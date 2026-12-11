@@ -443,6 +443,25 @@ describe("updateOwnUsername", () => {
       ],
     });
 
+  it("shows the new handle in the squads too (Firestore stores it in the transaction)", async () => {
+    // 11 Dec: renamed to @kishor_gst, GST TEAM's squad still said @kishor_1.
+    const raw = new MemoryDataSource({
+      users: [{ id: "u1", full_name: "Kishor", username: "kishor_1" }],
+      teams: [{ id: "t1", name: "GST TEAM", created_by: "owner", roster: [] }],
+      team_players: [],
+    });
+    Object.assign(raw, { firestore: serializableFirestore(raw) });
+    const ds = derivedFieldsDataSource(raw);
+    await ds.insert("team_players", [{ id: "tp1", team_id: "t1", user_id: "u1" }]);
+    const rosterHandle = () =>
+      (raw.all("teams")[0]!.roster as Array<{ user: { username: string } }>)[0]!
+        .user.username;
+    expect(rosterHandle()).toBe("kishor_1");
+
+    expect(await updateOwnUsername(ds, "u1", "kishor_gst")).toMatchObject({ ok: true });
+    expect(rosterHandle()).toBe("kishor_gst");
+  });
+
   it("gives a handle saved by two people at once to one of them", async () => {
     const ds = people();
     Object.assign(ds, { firestore: serializableFirestore(ds) });

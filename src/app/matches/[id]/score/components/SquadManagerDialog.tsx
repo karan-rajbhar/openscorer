@@ -47,8 +47,12 @@ export interface SquadManagerDialogProps {
   bowling: SquadTeam | null;
   /** Ids of players currently at the crease / bowling. */
   activeIds: Set<string>;
-  /** Ids of players who have batted or bowled in this match. */
-  usedIds: Set<string>;
+  /**
+   * By team id: the players who have played for that team in this match
+   * (`playedForTeams`). Someone in both squads who played for the other
+   * side has not played for this one, so they can come off its squad.
+   */
+  usedIds: ReadonlyMap<string, ReadonlySet<string>>;
   dismissedIds: Set<string>;
   /**
    * Adds a player to the side: a brand-new record named `name`, or with
@@ -67,6 +71,8 @@ export interface SquadManagerDialogProps {
   isOffline?: boolean;
 }
 
+const NOBODY: ReadonlySet<string> = new Set();
+
 const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 function SquadPanel({
@@ -83,7 +89,7 @@ function SquadPanel({
   side: "batting" | "bowling";
   team: SquadTeam;
   activeIds: Set<string>;
-  usedIds: Set<string>;
+  usedIds: ReadonlySet<string>;
   dismissedIds: Set<string>;
   onCreatePlayer: SquadManagerDialogProps["onCreatePlayer"];
   onChanged: SquadManagerDialogProps["onChanged"];
@@ -488,7 +494,7 @@ export function SquadManagerDialog({
                     side={s}
                     team={team}
                     activeIds={activeIds}
-                    usedIds={usedIds}
+                    usedIds={usedIds.get(team.id) ?? NOBODY}
                     dismissedIds={dismissedIds}
                     onCreatePlayer={onCreatePlayer}
                     onChanged={onChanged}
