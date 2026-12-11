@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("~/app/matches/mutations", () => ({
   replacePlayerInMatch: vi.fn(),
   removeReplacedPlayer: vi.fn(),
@@ -11,6 +11,7 @@ vi.mock("~/app/matches/mutations", () => ({
 vi.mock("~/app/teams/actions", () => ({
   addExistingPlayerQuick: vi.fn(),
   createPlayerQuick: vi.fn(),
+  removePlayerFromTeam: vi.fn(),
 }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
 
@@ -18,7 +19,11 @@ import {
   removeReplacedPlayer,
   replacePlayerInMatch,
 } from "~/app/matches/mutations";
-import { addExistingPlayerQuick, createPlayerQuick } from "~/app/teams/actions";
+import {
+  addExistingPlayerQuick,
+  createPlayerQuick,
+  removePlayerFromTeam,
+} from "~/app/teams/actions";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { makeMatch } from "~/test/factories";
 import { MatchPlayersEditor } from "./match-players-editor";
@@ -81,8 +86,10 @@ describe("Players page", () => {
     expect(screen.getByRole("heading", { name: "Tigers" })).toBeInTheDocument();
     expect(screen.getByText("34 (22)")).toBeInTheDocument();
     expect(screen.getByText("1/30")).toBeInTheDocument();
-    // Ravi has no part in the match: not on the sheet, only offered.
-    expect(screen.queryByText("Ravi Kumar")).toBeNull();
+    // Ravi has no part in the match: not among those who played (nothing to
+    // replace), only listed as in the squad.
+    expect(screen.queryByRole("button", { name: "Replace Ravi Kumar" })).toBeNull();
+    expect(screen.getByText("Did not play in this match")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Replace Rahul Sharma" }),
     ).toHaveAttribute("aria-expanded", "false");
@@ -272,5 +279,60 @@ describe("Players page", () => {
     await waitFor(() => expect(cancel).toBeEnabled());
     fireEvent.click(cancel);
     expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+});
+
+describe("Players page: squad players who did not play", () => {
+  // 5 Dec: Dev (here) was added to Lions by mistake and bowled for Tigers;
+  // nothing on the match's pages could take him off Lions' squad.
+  const both = makeMatch({
+    ...(match as object),
+    team1: {
+      id: "t1",
+      name: "Lions",
+      team_players: [
+        ...squad("t1", [
+          ["rahul", "Rahul Sharma"],
+          ["ravi", "Ravi Kumar"],
+        ]),
+        ...squad("t1", [["dev", "Dev Patel"]]),
+      ],
+    },
+  } as never);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(removePlayerFromTeam).mockResolvedValue({ success: true } as never);
+  });
+
+  it("lists them under each team, saying who played for the other side", () => {
+    render(<MatchPlayersEditor match={both} managedTeamIds={["t1"]} />);
+    const lions = screen.getByRole("heading", { name: "Lions" }).closest("section")!;
+    expect(within(lions).getByText("In the squad, did not play")).toBeInTheDocument();
+    expect(within(lions).getByText("Played for Tigers in this match")).toBeInTheDocument();
+    expect(within(lions).getByText("Did not play in this match")).toBeInTheDocument();
+    // Rahul batted for Lions: not offered.
+    expect(
+      within(lions).queryByRole("button", { name: "Remove Rahul Sharma from Lions" }),
+    ).toBeNull();
+    expect(
+      within(lions).getByRole("button", { name: "Remove Dev Patel from Lions" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Remove only for the teams the viewer runs", () => {
+    render(<MatchPlayersEditor match={both} managedTeamIds={[]} />);
+    expect(screen.getByText("Played for Tigers in this match")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+  });
+
+  it("removes one from that team's squad once confirmed", async () => {
+    render(<MatchPlayersEditor match={both} managedTeamIds={["t1"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dev Patel from Lions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from team" }));
+    await waitFor(() =>
+      expect(removePlayerFromTeam).toHaveBeenCalledWith("t1", "dev"),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 });
