@@ -15,6 +15,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError } from "../query-builder";
+import { parseScoreBasis } from "~/lib/score-basis";
 import {
   canDeleteMatch,
   canProduceOverlay,
@@ -116,6 +117,9 @@ export async function callRpc(
     uid: ctx.uid,
     // Offline-queue replays: an action already applied is not applied again.
     clientActionId: optStr(args, "p_client_action_id"),
+    // The score the scorer's screen showed when they made it: refused when
+    // the score has moved since (another phone scored meanwhile).
+    basis: parseScoreBasis(args.p_basis),
     // For live_state.last_change (who scored last), from the session.
     scorerName:
       ctx.user?.user_metadata?.full_name ?? ctx.user?.user_metadata?.name ?? null,

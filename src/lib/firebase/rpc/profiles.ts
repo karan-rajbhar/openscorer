@@ -558,17 +558,48 @@ async function teamsPlayedFor(ds: DataSource, userId: string): Promise<string[]>
   return [...teams].filter((t): t is string => typeof t === "string" && !!t);
 }
 
-/** Whether the caller may add players to any of `teams`. */
+/** Whether one of `people` may add players to any of `teams`. */
 async function runsAnyOf(
   ds: DataSource,
-  callerId: string,
+  people: string[],
   teams: string[],
   matchId: string | null,
 ): Promise<boolean> {
   const say = await Promise.all(
-    teams.map((teamId) => mayAddPlayers(ds, callerId, teamId, matchId)),
+    people.flatMap((person) =>
+      teams.map((teamId) => mayAddPlayers(ds, person, teamId, matchId)),
+    ),
   );
   return say.includes(true);
+}
+
+/**
+ * Whose say over other teams the caller acts with when adding a player to
+ * `teamId`: their own and, for a scorer the creator of `matchId` invited
+ * (`match_admins`, a match `teamId` plays in), the creator's too: such a
+ * co-scorer may bring in a regular from the creator's other squads, as the
+ * creator could from the same screen. Before, they were told only an admin
+ * could add them, and made a second profile instead.
+ */
+async function actingFor(
+  ds: DataSource,
+  callerId: string,
+  teamId: string,
+  matchId: string | null,
+): Promise<string[]> {
+  if (!matchId) return [callerId];
+  const match = (await ds.getById(
+    "matches",
+    matchId,
+  )) as unknown as MatchesRow | null;
+  const creator = match?.created_by;
+  if (!match || !creator || creator === callerId) return [callerId];
+  if (match.team1_id !== teamId && match.team2_id !== teamId) return [callerId];
+  // Only the scorers the creator invited (`match_admins`): club admins and
+  // tournament organisers who may also score keep their own say.
+  return (match.match_admins ?? []).includes(callerId)
+    ? [callerId, creator]
+    : [callerId];
 }
 
 /**
@@ -577,7 +608,9 @@ async function runsAnyOf(
  * handing its records or identity to someone (a merge) takes every team
  * whose squad has it (`every`); adding it to another squad takes one of
  * them, or else a team it has played for (one that took it out of the
- * squad by mistake, say). `known`: a team the caller is known to run.
+ * squad by mistake, say); a match's scorer adding it to one of the match's
+ * teams also has the match creator's say ({@link actingFor}). `known`: a
+ * team the caller is known to run.
  */
 export async function assertMayActForPlaceholder(
   ds: DataSource,
@@ -602,15 +635,15 @@ export async function assertMayActForPlaceholder(
       "42501",
     );
   }
-  if (teams.includes(known) || (await runsAnyOf(ds, callerId, teams, matchId))) {
-    return;
-  }
+  if (teams.includes(known)) return;
+  const people = await actingFor(ds, callerId, known, matchId);
+  if (await runsAnyOf(ds, people, teams, matchId)) return;
   const played = (await teamsPlayedFor(ds, userId)).filter(
     (teamId) => !teams.includes(teamId),
   );
   if (
     played.includes(known) ||
-    (await runsAnyOf(ds, callerId, played, matchId))
+    (await runsAnyOf(ds, people, played, matchId))
   ) {
     return;
   }

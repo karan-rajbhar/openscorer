@@ -24,6 +24,8 @@ import type { InningsRow, MatchesRow } from "~/lib/firebase/types";
 import { applyLiveResync, type ScoringDelta } from "~/lib/scoring-delta";
 import { recordBallArgsOf } from "~/lib/scoring-prediction";
 import type { ReplayBatch, ReplayBatchAction } from "~/lib/scoring-replay/protocol";
+import { sameScoreBasis, scoreBasisOf } from "~/lib/score-basis";
+import { friendlyError } from "../../errors";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: vi.fn() }));
 vi.mock("~/lib/report-error", () => ({ reportClientError: vi.fn() }));
@@ -298,6 +300,18 @@ class FakeServer {
             results.push({ id: action.id, status: "duplicate" });
             deltas.push(null);
             continue;
+          }
+          // As the engine: an action entered against a score that has
+          // moved on (another phone scored meanwhile) is refused.
+          const now = scoreBasisOf(this.innings);
+          if (action.basis && now && !sameScoreBasis(action.basis, now)) {
+            results.push({
+              id: action.id,
+              status: "failed",
+              code: "action_refused",
+              error: friendlyError("scored_elsewhere"),
+            });
+            break;
           }
           const error = this.fail(action);
           if (error) {
@@ -764,6 +778,56 @@ describe("useScoring: instant scoring", () => {
     expect(currentInnings(result.current.match)?.total_runs).toBe(4);
     expect(getPendingActions(M)).toHaveLength(0);
     expect(getScoringState).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not record a delivery twice when the other phone scored it while this one had no signal", async () => {
+    // 6 Dec: this phone's ball waits on a weak signal; the other phone
+    // scores the same delivery; then this phone's ball gets through.
+    const { result } = await open();
+    server.hold = true;
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+    });
+    expect(currentInnings(result.current.match)?.total_runs).toBe(2);
+    expect(server.batches[0]!.actions[0]!.basis).toEqual({
+      innings: 1,
+      balls: 0,
+      runs: 0,
+      wickets: 0,
+    });
+
+    server.recordElsewhere({
+      matchId: M,
+      bowlerId: "b1",
+      batsmanId: "p1",
+      nonStrikerId: "p2",
+      event: { runsScored: 2 },
+    });
+    await act(async () => server.release());
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+
+    // Recorded once (the other phone's), not 4 runs off two balls.
+    expect(server.innings.total_runs).toBe(2);
+    expect(server.innings.total_balls).toBe(1);
+    // This phone says why, and shows the score the server has.
+    expect(getDeadLetterCount(M)).toBe(1);
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^Not saved: The score had changed on another phone/),
+    );
+    await waitFor(() =>
+      expect(currentInnings(result.current.match)).toMatchObject({
+        total_runs: 2,
+        total_balls: 1,
+      }),
+    );
+
+    // It goes on scoring from there.
+    server.hold = false;
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(server.innings).toMatchObject({ total_runs: 3, total_balls: 2 });
   });
 
   it("undoes a co-scorer's ball at once when it saw it arrive", async () => {

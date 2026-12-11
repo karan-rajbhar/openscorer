@@ -24,6 +24,7 @@
  * response's `delta`.
  */
 
+import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 
 export const REPLAY_PATH = "/api/scoring/replay";
@@ -60,6 +61,12 @@ export type ReplayErrorCode =
 export type ReplayActionErrorCode =
   | "invalid_action"
   | "unsupported_action_type"
+  /**
+   * The engine refused it by its rules (the batters changed, the score
+   * moved on, the innings is over...): sending it again cannot succeed.
+   */
+  | "action_refused"
+  /** Anything else (a timeout, a lost connection to the database). */
   | "action_failed";
 
 // ---------------------------------------------------------------------------
@@ -81,6 +88,12 @@ export interface ReplayBatchAction {
    * reads that label duplicates (the engine refuses a replay on its own).
    */
   resent?: boolean;
+  /**
+   * The score it was entered against (optional, v1 still): the engine
+   * refuses it once the score has moved on, e.g. another phone scored the
+   * same delivery while this one had no signal (`~/lib/score-basis`).
+   */
+  basis?: ScoreBasis;
 }
 
 export interface ReplayBatch {

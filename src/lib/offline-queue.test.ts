@@ -22,11 +22,15 @@ import {
   discardDeadLetter,
   postReplayBatch,
   replayTimeoutMs,
+  toReplayBatch,
   type PendingBallParams,
   type QueuedActionType,
   type ReplayTransport,
 } from "./offline-queue";
-import type { ReplayActionResult } from "./scoring-replay/protocol";
+import type {
+  ReplayActionResult,
+  ReplayBatch,
+} from "./scoring-replay/protocol";
 
 type Handler = (payload: unknown, id: string) => Promise<{ error: string | null }>;
 type ActionFlushHandlers = Partial<Record<QueuedActionType, Handler>>;
@@ -632,6 +636,83 @@ describe("Offline queue replay through /api/scoring/replay", () => {
     const res = await flushPendingActions(matchId, routeLike({ recordBall }));
     expect(recordBall).toHaveBeenCalledTimes(1);
     expect(res.rejected?.dependents).toBe(0);
+  });
+
+  it("gives up at once on an action the server refused by its rules, though worded for people", async () => {
+    // As the route answers a crease conflict: the wording carries no code.
+    const crease = "The batters at the crease had changed, perhaps on another phone.";
+    const refuse = (code: "action_refused" | "action_failed"): ReplayTransport =>
+      vi.fn(async (batch) => ({
+        ok: true as const,
+        response: {
+          v: 1,
+          results: [
+            { id: batch.actions[0]!.id, status: "failed" as const, code, error: crease },
+          ],
+        },
+      }));
+
+    // Offline mode: dead-lettered on the first answer, not re-sent three
+    // times with backoff while the phone ignores the other scorer.
+    enqueuePendingBall(ball(1), "o1");
+    const send = refuse("action_refused");
+    const res = await flushPendingActions(matchId, send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(res.failed).toBe(1);
+    expect(getPendingActions(matchId)).toHaveLength(0);
+    expect(getDeadLetterActions(matchId)).toMatchObject([
+      { action: { queueId: "o1" }, error: crease },
+    ]);
+
+    // Instant: dropped with what came after it, without the extra try.
+    localStorage.clear();
+    enqueueAction(matchId, "recordBall", ball(1), "n1", { instant: true });
+    enqueueAction(matchId, "recordBall", ball(2), "n2", { instant: true });
+    const sendInstant = refuse("action_refused");
+    const out = await flushPendingActions(matchId, sendInstant);
+    expect(sendInstant).toHaveBeenCalledTimes(1);
+    expect(out.rejected).toMatchObject({ action: { queueId: "n1" }, dependents: 1 });
+
+    // A failure that may pass is still tried again.
+    localStorage.clear();
+    enqueuePendingBall(ball(1), "t1");
+    await flushPendingActions(matchId, refuse("action_failed"));
+    expect(getPendingActions(matchId)).toMatchObject([
+      { queueId: "t1", retryCount: 1 },
+    ]);
+  });
+
+  it("sends the score each action was entered against, until the scorer sends it again", async () => {
+    const basis = { innings: 1, balls: 14, runs: 23, wickets: 1 };
+    enqueueAction(matchId, "recordBall", ball(1), "s1", { instant: true, basis });
+    enqueueAction(matchId, "setBowler", { bowlerId: "b2" }, "s2", { instant: true });
+    const batches: ReplayBatch[] = [];
+    await flushPendingActions(matchId, async (batch) => {
+      batches.push(batch);
+      return {
+        ok: true,
+        response: {
+          v: 1,
+          results: [
+            {
+              id: "s1",
+              status: "failed",
+              code: "action_refused",
+              error: "scored_elsewhere",
+            },
+          ],
+        },
+      };
+    });
+    expect(batches[0]!.actions[0]).toMatchObject({ id: "s1", basis });
+    expect(batches[0]!.actions[1]).not.toHaveProperty("basis");
+
+    // Sent again from the unsaved actions, having seen the score: as is.
+    expect(requeueDeadLetters(matchId)).toBe(2);
+    expect(getPendingActions(matchId)[0]).not.toHaveProperty("basis");
+    expect(
+      toReplayBatch(matchId, getPendingActions(matchId)).actions[0],
+    ).not.toHaveProperty("basis");
   });
 
   it("runs one flush per match at a time", async () => {

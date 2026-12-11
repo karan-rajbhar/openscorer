@@ -25,6 +25,8 @@ import {
   updateBall,
 } from "~/app/matches/mutations";
 import type { ServerClient } from "~/lib/firebase/server";
+import { isRefusal } from "~/app/matches/errors";
+import { parseScoreBasis, type ScoreBasis } from "~/lib/score-basis";
 import { mergeScoringDeltas, type ScoringDelta } from "~/lib/scoring-delta";
 import type {
   ReplayActionResult,
@@ -55,11 +57,14 @@ const withDelta = (res: {
 /**
  * Runs one action; its id goes to the engine as the idempotency key
  * (`p_client_action_id`), so an action it has already applied is not
- * applied again.
+ * applied again. `basis`: the score it was entered against, for the
+ * actions the scoring screen predicts (the engine refuses them once the
+ * score has moved on); corrections name their balls and need none.
  */
 async function run(
   matchId: string,
   action: ValidReplayAction,
+  basis: ScoreBasis | null,
 ): Promise<RunOutcome> {
   const id = action.id;
   switch (action.type) {
@@ -73,11 +78,12 @@ async function run(
           nonStrikerId,
           event,
           clientActionId: id,
+          basis,
         }),
       );
     }
     case "undoLastBall":
-      return withDelta(await undoLastBall(matchId, id));
+      return withDelta(await undoLastBall(matchId, id, basis));
     case "endInnings":
       return withoutDelta(
         await endInnings(
@@ -102,21 +108,27 @@ async function run(
           action.payload.strikerId,
           action.payload.nonStrikerId,
           id,
+          basis,
         ),
       );
     case "setBowler":
       return withDelta(
-        await setCurrentBowler(matchId, action.payload.bowlerId, id),
+        await setCurrentBowler(matchId, action.payload.bowlerId, id, basis),
       );
     case "retireBatter":
       return withDelta(
-        await retirePlayer(matchId, { ...action.payload, clientActionId: id }),
+        await retirePlayer(matchId, {
+          ...action.payload,
+          clientActionId: id,
+          basis,
+        }),
       );
     case "awardPenalty":
       return withDelta(
         await awardTeamPenalty(matchId, {
           ...action.payload,
           clientActionId: id,
+          basis,
         }),
       );
     case "reassignOverBowler":
@@ -186,6 +198,21 @@ async function appliedActionIds(
 }
 
 /**
+ * An action the server code answered with `error`. A refusal by the
+ * engine's rules is final (`action_refused`): the client gives up on it,
+ * and on what it queued after it, and re-reads, instead of sending it again
+ * while the scorer waits.
+ */
+function failureOf(id: string, error: string): ReplayActionResult {
+  return {
+    id,
+    status: "failed",
+    code: isRefusal(error) ? "action_refused" : "action_failed",
+    error,
+  };
+}
+
+/**
  * Applies `actions` in order and stops at the first failure: the actions
  * after it are not attempted (and get no result), so the client keeps them
  * queued in order behind the failed one. `delta`: the documents the applied
@@ -219,7 +246,7 @@ export async function replayActions(
     }
     let outcome: RunOutcome;
     try {
-      outcome = await run(matchId, parsed.action);
+      outcome = await run(matchId, parsed.action, parseScoreBasis(raw.basis));
     } catch (err) {
       console.error(`replay: ${raw.type} failed:`, err);
       outcome = {
@@ -228,12 +255,7 @@ export async function replayActions(
       };
     }
     if (outcome.error) {
-      results.push({
-        id: raw.id,
-        status: "failed",
-        code: "action_failed",
-        error: outcome.error,
-      });
+      results.push(failureOf(raw.id, outcome.error));
       break;
     }
     seen.add(raw.id);

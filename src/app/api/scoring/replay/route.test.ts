@@ -285,12 +285,14 @@ describe("POST /api/scoring/replay", () => {
     );
 
     // Client-supplied extras (a user id) never reach the server code.
-    expect(mutations.setCurrentBowler).toHaveBeenCalledWith(M, "b1", "1");
+    // No basis sent (an older client): none checked.
+    expect(mutations.setCurrentBowler).toHaveBeenCalledWith(M, "b1", "1", null);
     expect(mutations.setCurrentBatsmen).toHaveBeenCalledWith(
       M,
       "a1",
       "a2",
       "2",
+      null,
     );
     expect(mutations.recordBall).toHaveBeenCalledWith({
       matchId: M,
@@ -299,13 +301,15 @@ describe("POST /api/scoring/replay", () => {
       nonStrikerId: "a2",
       event: expect.objectContaining({ runsScored: 4 }),
       clientActionId: "3",
+      basis: null,
     });
-    expect(mutations.undoLastBall).toHaveBeenCalledWith(M, "4");
+    expect(mutations.undoLastBall).toHaveBeenCalledWith(M, "4", null);
     expect(mutations.retirePlayer).toHaveBeenCalledWith(M, {
       playerId: "a1",
       type: "retired_hurt",
       reason: null,
       clientActionId: "5",
+      basis: null,
     });
     expect(mutations.awardTeamPenalty).toHaveBeenCalledWith(M, {
       teamId: "T2",
@@ -313,6 +317,7 @@ describe("POST /api/scoring/replay", () => {
       reason: "slow over rate",
       type: "penalty",
       clientActionId: "6",
+      basis: null,
     });
     expect(mutations.reassignCurrentOverBowler).toHaveBeenCalledWith(
       M,
@@ -370,11 +375,61 @@ describe("POST /api/scoring/replay", () => {
       {
         id: "x2",
         status: "failed",
-        code: "action_failed",
+        // A refusal by the engine's rules: final, so the client re-reads.
+        code: "action_refused",
         error: "Select a bowler before scoring the next ball.",
       },
     ]);
     expect(mutations.recordBall).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a failure that may pass from a refusal", async () => {
+    vi.mocked(mutations.recordBall).mockResolvedValueOnce({
+      data: null,
+      error: "The database query timed out. Please retry.",
+    });
+    const res = await POST(request(batch([ballAction("t1")])));
+    expect((await json(res)).results).toEqual([
+      {
+        id: "t1",
+        status: "failed",
+        code: "action_failed",
+        error: "The database query timed out. Please retry.",
+      },
+    ]);
+  });
+
+  it("passes on the score each action was entered against", async () => {
+    const basis = { innings: 1, balls: 14, runs: 23, wickets: 1 };
+    vi.mocked(mutations.recordBall).mockResolvedValueOnce({
+      data: null,
+      error:
+        "The score had changed on another phone before this was saved: check the score and enter only what is missing.",
+    });
+    const res = await POST(
+      request(
+        batch([
+          { ...ballAction("s1"), basis },
+          // Malformed: dropped, not a failed batch.
+          { ...ballAction("s2"), basis: { innings: "one" } },
+        ]),
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(mutations.recordBall).toHaveBeenCalledWith(
+      expect.objectContaining({ clientActionId: "s1", basis }),
+    );
+    expect((await json(res)).results).toEqual([
+      expect.objectContaining({ id: "s1", code: "action_refused" }),
+    ]);
+
+    vi.mocked(mutations.recordBall).mockClear();
+    await POST(
+      request(batch([{ ...ballAction("s2"), basis: { innings: "one" } }])),
+    );
+    expect(mutations.recordBall).toHaveBeenCalledWith(
+      expect.objectContaining({ clientActionId: "s2", basis: null }),
+    );
   });
 
   it("reports a thrown server error as that action's failure", async () => {

@@ -399,7 +399,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLACEHOLDER_DOMAIN = PLACEHOLDER_EMAIL_DOMAIN;
 
 const OTHER_TEAMS_PLAYER =
-  "Only an admin of a team this player is in or has played for can add them to a squad. Ask one of them, or add a new player";
+  "Only an admin of a team this player is in or has played for can add them to a squad. Ask one of them to add this player, rather than adding them again under a new name";
 
 /** A merge refusal in words: one of the player's teams is not the caller's. */
 function mergeError(message: string): string {

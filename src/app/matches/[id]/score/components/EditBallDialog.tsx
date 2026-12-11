@@ -32,6 +32,7 @@ import {
   battedOnAfter,
   battingAfterOut,
   laterBallsTo,
+  laterBatterProblem,
 } from "~/lib/scoring-correction";
 import type { BallByBallRow } from "~/lib/firebase/types";
 import { previewOf, type PreviewRules } from "../correction-preview";
@@ -668,7 +669,13 @@ export function EditBallDialog({
   const position = `${delivery.over_number ?? 0}.${delivery.ball_number ?? 1}`;
   const correction = correctionOf(delivery, form);
   const checked = preview
-    ? editPreviewOf(preview, preview.log ?? loaded, delivery, correction, laterBatterId)
+    ? editPreviewOf(
+        preview,
+        preview.log ?? loaded,
+        delivery,
+        correction,
+        laterBatterId,
+      )
     : null;
   const missing =
     correctionMissing(form) ??
@@ -745,18 +752,20 @@ export function EditBallDialog({
             )}
             {checked?.blocked && (
               <p role="alert" className="text-sm font-medium text-destructive">
-                That would put a batter at the crease after they were out.
-                Check the later balls in Fix a mistake first.
+                That would put a batter at the crease after they were out. Check
+                the later balls in Fix a mistake first.
               </p>
             )}
-            {preview && !checked?.blocked && !(checked?.conflict && !laterBatterId) && (
-              <EditChanges
-                preview={preview}
-                checked={checked}
-                waiting={!(preview.log ?? loaded)}
-                ready={!correctionMissing(form)}
-              />
-            )}
+            {preview &&
+              !checked?.blocked &&
+              !(checked?.conflict && !laterBatterId) && (
+                <EditChanges
+                  preview={preview}
+                  checked={checked}
+                  waiting={!(preview.log ?? loaded)}
+                  ready={!correctionMissing(form)}
+                />
+              )}
             {/* Runs made odd or even: the next ball was stored with the
                 batters where they were before. Only a hint: the scorer may
                 have set the strike right by hand then, so nothing is fixed
@@ -847,9 +856,15 @@ interface EditCheck {
   result: ReturnType<typeof previewOf>;
   /**
    * The edit makes this ball a wicket of a batter the later balls still
-   * have batting: who came in must be said (`laterBallsTo`).
+   * have batting: who came in must be said (`laterBallsTo`). `canComeIn`:
+   * whether a player can have been that batter (not the partner at the
+   * other end, nor a batter already out: `laterBatterProblem`).
    */
-  conflict: { outId: string; positions: string[] } | null;
+  conflict: {
+    outId: string;
+    positions: string[];
+    canComeIn: (id: string) => boolean;
+  } | null;
   /** The log would still have a batter at the crease after they were out. */
   blocked: boolean;
   /**
@@ -878,15 +893,23 @@ export function editPreviewOf(
   const innings = log
     .filter((b) => b.innings_id === stored.innings_id)
     .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-  const edited = editedBall(stored as unknown as BallByBallRow, correction) as unknown as LoggedBall;
-  let after: LoggedBall[] = innings.map((b) => (b.id === stored.id ? edited : b));
+  const edited = editedBall(
+    stored as unknown as BallByBallRow,
+    correction,
+  ) as unknown as LoggedBall;
+  let after: LoggedBall[] = innings.map((b) =>
+    b.id === stored.id ? edited : b,
+  );
   const on = battedOnAfter(after, edited);
+  const withEdit = after;
   const conflict = on
     ? {
         outId: on.outId,
         positions: on.later.map(
           (b) => `${b.over_number ?? 0}.${b.ball_number ?? 1}`,
         ),
+        canComeIn: (id: string) =>
+          !laterBatterProblem(withEdit, edited.id, on.outId, id),
       }
     : null;
   if (on && laterBatterId) {
@@ -922,7 +945,10 @@ export function editPreviewOf(
       ),
   );
   const endsFrom =
-    crossedBefore !== crossedNow && !stored.is_wicket && !edited.is_wicket && next
+    crossedBefore !== crossedNow &&
+    !stored.is_wicket &&
+    !edited.is_wicket &&
+    next
       ? {
           id: next.id,
           position: `${next.over_number ?? 0}.${next.ball_number ?? 1}`,
@@ -932,7 +958,11 @@ export function editPreviewOf(
   return { result, conflict, blocked, endsFrom };
 }
 
-/** "Nitin batted on after this ball (0.4, 0.5). Who came in?" */
+/**
+ * "Nitin is still batting at 0.4, 0.5. If Nitin was out here, the batter
+ * who came in took their place from then on. Who came in?", offering only
+ * players who can have come in.
+ */
 function LaterBatterFields({
   conflict,
   nameOf,
@@ -947,27 +977,37 @@ function LaterBatterFields({
   onChange: (id: string) => void;
 }) {
   const out = nameOf(conflict.outId);
+  const choices = players.filter((p) => conflict.canComeIn(p.user_id));
   return (
     <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
       <p>
-        {out} batted on after this ball ({conflict.positions.join(", ")}). If{" "}
-        {out} was out here, those balls were the next batter&apos;s. Who came
+        {out} is still batting at {conflict.positions.join(", ")}. If {out} was
+        out here, the batter who came in took their place from then on. Who came
         in?
       </p>
-      <Select value={value ?? ""} onValueChange={(v) => onChange(v)}>
-        <SelectTrigger id="edit-later-batter" className="h-11" aria-label="Who came in">
-          <SelectValue placeholder="Choose who came in" />
-        </SelectTrigger>
-        <SelectContent>
-          {players
-            .filter((p) => p.user_id !== conflict.outId)
-            .map((p) => (
+      {choices.length === 0 ? (
+        <p>
+          Everyone in the squad has batted already. Add the batter who came in
+          to the squad on the match&apos;s Players page, then correct this ball.
+        </p>
+      ) : (
+        <Select value={value ?? ""} onValueChange={(v) => onChange(v)}>
+          <SelectTrigger
+            id="edit-later-batter"
+            className="h-11"
+            aria-label="Who came in"
+          >
+            <SelectValue placeholder="Choose who came in" />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((p) => (
               <SelectItem key={p.user_id} value={p.user_id}>
                 {p.user?.full_name ?? "Unknown"}
               </SelectItem>
             ))}
-        </SelectContent>
-      </Select>
+          </SelectContent>
+        </Select>
+      )}
     </div>
   );
 }

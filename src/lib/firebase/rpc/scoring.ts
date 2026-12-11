@@ -47,6 +47,7 @@ import {
   battedOnAfter,
   battingAfterOut,
   laterBallsTo,
+  laterBatterProblem,
   overBowlerFixes,
   swapBattersFixes,
   type BallPlayersFix,
@@ -67,6 +68,7 @@ import {
 } from "../live-state";
 import { DbQueryError, newId } from "../query-builder";
 import { matchPositionOf, positionOf } from "~/lib/match-position";
+import { sameScoreBasis, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
 import {
   ballLogOf,
   ballRowsOf,
@@ -180,6 +182,13 @@ export interface ScoringContext {
    * again; see {@link guardClientAction}.
    */
   clientActionId?: string | null;
+  /**
+   * The score the action was entered against (`~/lib/score-basis`): when
+   * set and the current innings no longer has it (another phone scored
+   * meanwhile), the action is refused with `scored_elsewhere`; see
+   * {@link guardClientAction}.
+   */
+  basis?: ScoreBasis | null;
   /** The caller's display name, for `live_state.last_change`. */
   scorerName?: string | null;
   /**
@@ -272,6 +281,11 @@ export function appliedActionIdsOf(
  * mutation anyway; the queue replays in order, so a short memory is enough
  * to catch a retry after a lost response.
  *
+ * With `ctx.basis` (the score the action was entered against), it also
+ * refuses the action when the current innings no longer has that score:
+ * another phone scored, undid or corrected meanwhile, so the action was
+ * made looking at a score that is gone (`scored_elsewhere`).
+ *
  * Every mutation calls this, with or without an id: just before commit
  * ({@link stageClientActions}) the id is recorded on the match when the
  * transaction writes it anyway (a structural change, which also takes the
@@ -288,13 +302,27 @@ async function guardClientAction(
   const innings =
     current !== undefined
       ? current
-      : id
+      : id || ctx.basis
         ? ((await loadCurrentInnings(t, match)) as WithId<InningsRow> | null)
         : null;
   if (id && appliedActionIdsOf(match, innings).includes(id)) {
     throw new ActionAlreadyApplied();
   }
+  // After the replay check: an action already applied has moved the score
+  // itself, and its retry must still read as applied.
+  assertScoreBasis(ctx.basis, innings);
   t.beforeCommit(() => stageClientActions(t, match, innings, id));
+}
+
+/** Refuses an action entered against a score `innings` no longer has. */
+function assertScoreBasis(
+  basis: ScoreBasis | null | undefined,
+  innings: InningsRow | null,
+): void {
+  const now = scoreBasisOf(innings);
+  if (basis && now && !sameScoreBasis(basis, now)) {
+    throw new DbQueryError("scored_elsewhere", "22000");
+  }
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -1679,13 +1707,7 @@ export async function updateBall(
 
     let balls = bundle.balls.map((b) => (b.id === ball.id ? ball : b));
     if (args.p_later_batter_id) {
-      // A wicket added after the batter batted on: the later entries were
-      // the batter who came in.
-      const sorted = sortBySeq(balls);
-      const on = battedOnAfter(sorted, ball);
-      if (!on) throw new DbQueryError("invalid_input", "22000");
-      await requireInSquad(t, innings.team_id, new Set([args.p_later_batter_id]));
-      balls = laterBallsTo(sorted, ball.id, on.outId, args.p_later_batter_id);
+      balls = await withLaterBatter(t, innings, balls, ball, args.p_later_batter_id);
     }
     // Never a batter at the crease after they were out (a wicket added on
     // a ball the batter batted on after, without saying who came in).
@@ -1950,6 +1972,28 @@ function correctedBall(ball: BallByBallRow, fix: BallPlayersFix): BallByBallRow 
   if (!next.batsman_id || next.batsman_id === next.non_striker_id)
     throw new DbQueryError("invalid_input", "22000");
   return next;
+}
+
+/**
+ * A wicket added after the batter batted on: the later entries were the
+ * batter who came in, `laterId` (in the batting squad, and someone who can
+ * have come in: not the partner at the other end, nor out, nor a bowler of
+ * this innings, `laterBatterProblem`).
+ */
+async function withLaterBatter(
+  t: ScoringTx,
+  innings: InningsRow,
+  balls: BallByBallRow[],
+  ball: BallByBallRow,
+  laterId: string,
+): Promise<BallByBallRow[]> {
+  const sorted = sortBySeq(balls);
+  const on = battedOnAfter(sorted, ball);
+  if (!on) throw new DbQueryError("invalid_input", "22000");
+  await requireInSquad(t, innings.team_id, new Set([laterId]));
+  const problem = laterBatterProblem(sorted, ball.id, on.outId, laterId);
+  if (problem) throw new DbQueryError(problem, "22000");
+  return laterBallsTo(sorted, ball.id, on.outId, laterId);
 }
 
 /** The players a correction names are in the squads they played for. */

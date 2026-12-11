@@ -48,6 +48,72 @@ export function shouldPromptUpdate(args: {
   return args.hasWaitingWorker && args.pendingCount === 0;
 }
 
+/**
+ * The build the server runs, as `/api/health` reports it; null when it
+ * cannot be had (offline, an older server).
+ */
+export async function serverBuildId(
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  try {
+    const res = await fetchImpl("/api/health", { cache: "no-store" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { build?: unknown };
+    return typeof body.build === "string" && body.build ? body.build : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The page runs an older build than the server: an installed app kept in
+ * memory across a deploy (phones keep them for days). Its server action ids
+ * no longer exist there, so every screen that loads through one stays
+ * empty or keeps failing until the page is reloaded; before, only closing
+ * the app did that.
+ */
+export function isStaleBuild(
+  page: string | undefined,
+  server: string | null,
+): boolean {
+  return Boolean(page && server && page !== "dev" && page !== server);
+}
+
+const RELOADED_FOR_KEY = "cric_reloaded_for_build";
+
+/**
+ * Reloads for `server`'s build once per tab: if the page that comes back is
+ * still the old one (served from the worker's cache on a slow connection),
+ * it is not reloaded again and again. False when it already did.
+ */
+export function reloadOnceFor(
+  server: string,
+  storage: Pick<Storage, "getItem" | "setItem"> | null,
+  reload: () => void,
+): boolean {
+  try {
+    if (storage?.getItem(RELOADED_FOR_KEY) === server) return false;
+    storage?.setItem(RELOADED_FOR_KEY, server);
+  } catch {
+    // No session storage: reload anyway (once per page load at most).
+  }
+  reload();
+  return true;
+}
+
+/** Whether a rejected promise is Next.js not knowing a server action. */
+export function isUnknownServerAction(reason: unknown): boolean {
+  if (!reason || typeof reason !== "object") {
+    return typeof reason === "string" && reason.includes("was not found on the server");
+  }
+  const err = reason as { name?: unknown; message?: unknown };
+  return (
+    err.name === "UnrecognizedActionError" ||
+    (typeof err.message === "string" &&
+      err.message.includes("was not found on the server"))
+  );
+}
+
 /** Unregister every worker on this origin and drop our caches. */
 export async function removeServiceWorkers(): Promise<boolean> {
   let removed = false;

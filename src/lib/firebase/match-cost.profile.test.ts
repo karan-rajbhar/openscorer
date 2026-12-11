@@ -75,10 +75,12 @@ import {
   liveChangesOf,
   liveJournalEntry,
   liveResyncReads,
+  scoringPosition,
   type LiveJournalEntry,
   type ScoringDelta,
   type ScoringSnapshot,
 } from "~/lib/scoring-delta";
+import { scoreBasisOf } from "~/lib/score-basis";
 import type { QueuedAction } from "~/lib/offline-queue";
 import {
   baseWithDelta,
@@ -602,6 +604,21 @@ describe("Firestore cost of a whole match", () => {
         enqueuedAt: 0,
         instant: true,
       }) as QueuedAction;
+    /**
+     * The score the scorer's screen holds, sent with each action as the
+     * screen does (`basisOf` in useScoring): the engine refuses an action
+     * whose basis is not its score, so any gap between the two through a
+     * whole match fails here.
+     */
+    const basis = () =>
+      scoreBasisOf(scoringPosition(scorer.snap!.match as never).current);
+    const accepted = async <R extends { error: string | null }>(
+      call: Promise<R>,
+    ): Promise<R> => {
+      const res = await call;
+      expect(res.error).toBeNull();
+      return res;
+    };
     function expectPredicted(predicted: Snapshot | null) {
       if (!predicted) return;
       scorer.predictions += 1;
@@ -614,7 +631,7 @@ describe("Firestore cost of a whole match", () => {
       );
       await act(
         "setBatsmen",
-        () => m.setCurrentBatsmen(matchId, s, ns),
+        () => accepted(m.setCurrentBatsmen(matchId, s, ns, undefined, basis())),
         (res) => scorer.afterSetBatsmen(res),
       );
       expectPredicted(predicted);
@@ -623,7 +640,7 @@ describe("Firestore cost of a whole match", () => {
       const predicted = scorer.predict(queued("setBowler", { bowlerId: b }));
       await act(
         "setBowler",
-        () => m.setCurrentBowler(matchId, b),
+        () => accepted(m.setCurrentBowler(matchId, b, undefined, basis())),
         (res) => scorer.afterSetBowler(res),
       );
       expectPredicted(predicted);
@@ -662,6 +679,7 @@ describe("Firestore cost of a whole match", () => {
             nonStrikerId: cur.nonStrikerId!,
             event,
             clientActionId: `a${ballsScored}`,
+            basis: basis(),
           }),
         (r) => scorer.afterBall(r),
       );
@@ -718,7 +736,7 @@ describe("Firestore cost of a whole match", () => {
           expect(predicted.applied).toBe(1);
           await act(
             "undo",
-            () => m.undoLastBall(matchId),
+            () => accepted(m.undoLastBall(matchId, undefined, basis())),
             (res) => scorer.afterUndo(res),
           );
           expect(comparable(scorer.snap!)).toEqual(
@@ -759,7 +777,7 @@ describe("Firestore cost of a whole match", () => {
           expect(predicted).not.toBeNull();
           await act(
             "retire",
-            () => m.retirePlayer(matchId, payload),
+            () => accepted(m.retirePlayer(matchId, { ...payload, basis: basis() })),
             (res) => scorer.afterEvent(res),
           );
           expectPredicted(predicted);
@@ -778,7 +796,8 @@ describe("Firestore cost of a whole match", () => {
           expect(predicted).not.toBeNull();
           await act(
             "penalty",
-            () => m.awardTeamPenalty(matchId, payload),
+            () =>
+              accepted(m.awardTeamPenalty(matchId, { ...payload, basis: basis() })),
             (res) => scorer.afterEvent(res),
           );
           expectPredicted(predicted);

@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 import {
   MAX_REPLAY_ACTIONS,
@@ -86,6 +87,13 @@ export interface QueuedActionBase {
   instant?: boolean;
   /** When it was last sent (ms since epoch); set before each attempt. */
   sentAt?: number;
+  /**
+   * The score it was entered against (instant scoring's actions): the
+   * server refuses it once the score has moved on, e.g. another phone
+   * scored meanwhile (`~/lib/score-basis`). Dropped when the scorer sends
+   * it again from the unsaved actions, having seen the score.
+   */
+  basis?: ScoreBasis;
 }
 
 export interface QueuedRecordBall extends QueuedActionBase {
@@ -423,6 +431,8 @@ export function enqueueAction(
      * the server had not seen it.
      */
     sent?: boolean;
+    /** The score it was entered against (see `QueuedActionBase.basis`). */
+    basis?: ScoreBasis | null;
   },
 ): QueuedAction {
   const current = getPendingActions(matchId);
@@ -435,6 +445,7 @@ export function enqueueAction(
     enqueuedAt: now,
     ...(options?.instant ? { instant: true } : {}),
     ...(options?.sent ? { sentAt: now } : {}),
+    ...(options?.basis ? { basis: options.basis } : {}),
   } as QueuedAction;
 
   current.push(action);
@@ -565,12 +576,16 @@ export function requeueDeadLetters(matchId: string): number {
         lastError: _error,
         refused: _refused,
         instant: _instant,
+        // Sent again by the scorer, who has seen the score: not checked
+        // against the score it was first entered against.
+        basis: _basis,
         ...rest
       } = action;
       void _retries;
       void _error;
       void _refused;
       void _instant;
+      void _basis;
       return rest as QueuedAction;
     });
   safeSetItem(getActionsKey(matchId), JSON.stringify([...pending, ...back]));
@@ -621,6 +636,7 @@ export function isFatalSyncError(error: string): boolean {
     lower.includes("innings_already_completed") ||
     lower.includes("cannot_score_after_match_complete") ||
     lower.includes("striker_mismatch") ||
+    lower.includes("scored_elsewhere") ||
     lower.includes("awaiting_new_batsman") ||
     lower.includes("p0001") ||
     lower.includes("42501") ||
@@ -827,6 +843,7 @@ export function toReplayBatch(
       payload: a.payload,
       queuedAt: a.enqueuedAt,
       ...(a.sentAt ? { resent: true } : {}),
+      ...(a.basis ? { basis: a.basis } : {}),
     })),
   };
 }
@@ -871,7 +888,14 @@ function recordFailure(
   action: QueuedAction,
   error: string,
   maxRetries: number,
-  { noReply = false }: { noReply?: boolean } = {},
+  {
+    noReply = false,
+    refused = false,
+  }: {
+    noReply?: boolean;
+    /** The server refused it by its rules: sending it again cannot work. */
+    refused?: boolean;
+  } = {},
 ): boolean {
   const retries = (action.retryCount ?? 0) + 1;
   const updated: QueuedAction = {
@@ -886,7 +910,7 @@ function recordFailure(
     updateAction(matchId, updated);
     return false;
   }
-  if (isFatalSyncError(error) || retries >= maxRetries) {
+  if (refused || isFatalSyncError(error) || retries >= maxRetries) {
     console.warn(
       `OfflineQueue: Moving action ${action.type} (id: ${action.queueId}) to Dead Letter Queue:`,
       error,
@@ -1042,10 +1066,13 @@ async function flushSequentially(
       const error = res.error ?? "Replay failed";
       console.error(`OfflineQueue: Failed to sync ${action.type}:`, error);
       failed++;
+      // The server words its refusals for people ("The batters at the
+      // crease had changed..."), so the code says which failures are final.
+      const refused = res.code === "action_refused";
       if (action.instant) {
         // One more try for a transient failure, then give up on it and on
         // what was predicted on top of it: the screen re-reads.
-        if (!isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {
+        if (!refused && !isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {
           updateAction(matchId, {
             ...action,
             retryCount: (action.retryCount ?? 0) + 1,
@@ -1061,7 +1088,9 @@ async function flushSequentially(
         break;
       }
       // A dead-lettered action unblocks the ones behind it.
-      if (recordFailure(matchId, action, error, maxRetries)) progressed = true;
+      if (recordFailure(matchId, action, error, maxRetries, { refused })) {
+        progressed = true;
+      }
       else blocked = true;
       break;
     }

@@ -155,6 +155,17 @@ export const replayBatchSchemaV1 = z.object({
         payload: z.unknown().optional(),
         queuedAt: z.number().optional(),
         resent: z.boolean().optional(),
+        // Optional (v1 still): the score the action was entered against. A
+        // malformed one is dropped rather than failing the batch.
+        basis: z
+          .object({
+            innings: z.number().int().min(1).max(99),
+            balls: z.number().int().min(0).max(100_000),
+            runs: z.number().int().min(0).max(100_000),
+            wickets: z.number().int().min(0).max(99),
+          })
+          .optional()
+          .catch(undefined),
       }),
     )
     .min(1)

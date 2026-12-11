@@ -26,6 +26,8 @@ interface SwExports {
   PRECACHE_URLS: string[];
   STATIC_CACHE: string;
   PAGES_CACHE: string;
+  withinTime: <T>(promise: Promise<T>, ms: number) => Promise<T>;
+  NAV_GIVE_UP_MS: number;
 }
 
 /** Loads public/sw.js as a module (pure functions only, no listeners). */
@@ -34,6 +36,9 @@ function loadPure(version = "build1"): SwExports {
   vm.runInNewContext(SOURCE, {
     module: cjs,
     URL,
+    Promise,
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     self: { location: { href: `${ORIGIN}/sw.js?v=${version}` } },
   });
   return cjs.exports;
@@ -232,5 +237,34 @@ describe("sw.js lifecycle", () => {
     await w.run("activate");
     expect(w.self.registration.unregister).toHaveBeenCalled();
     expect([...w.store.keys()]).toEqual(["other-app"]);
+  });
+});
+
+describe("sw.js navigations on a stalled connection", () => {
+  it("stops waiting for a server that never answers, so the offline page shows", async () => {
+    vi.useFakeTimers();
+    try {
+      const never = new Promise<Response>(() => undefined);
+      const waited = sw.withinTime(never, sw.NAV_GIVE_UP_MS);
+      const outcome = waited.then(
+        () => "answered",
+        () => "gave up",
+      );
+      await vi.advanceTimersByTimeAsync(sw.NAV_GIVE_UP_MS - 1);
+      let settled = false;
+      void outcome.then(() => (settled = true));
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await outcome).toBe("gave up");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("passes on an answer that comes in time, and gives a slow server long enough", async () => {
+    await expect(sw.withinTime(Promise.resolve("page"), 50)).resolves.toBe("page");
+    await expect(sw.withinTime(Promise.reject(new Error("offline")), 50)).rejects.toThrow("offline");
+    expect(sw.NAV_GIVE_UP_MS).toBeGreaterThanOrEqual(10_000);
   });
 });
