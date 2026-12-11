@@ -6,6 +6,7 @@
 
 import type { AppUser } from "../auth-types";
 import type { DataSource, Doc } from "../datasource";
+import { refreshPlayerIdentity } from "../denorm";
 import { DbQueryError, newId } from "../query-builder";
 import { USER_REFERENCES, TABLE_DEFAULTS, TABLE_COLUMNS } from "../schema";
 import type { MatchesRow, TeamsRow, UsersRow } from "../types";
@@ -221,8 +222,13 @@ export async function updateOwnUsername(
     return true;
   });
   if (!claimed) return { ok: false, error: "This username is already taken" };
-  // Through the data source too: search keys and name copies follow it.
+  // Through the data source too: search keys follow it.
   await ds.update("users", uid, { username: norm, updated_at: now });
+  // The copies of the handle (squad rosters, club memberships, leaderboard
+  // names) explicitly: on Firestore the transaction above has stored it
+  // already, so the update sees no change and skipped them (squads kept
+  // showing the old @handle). Saving the same handle again repairs them.
+  await refreshPlayerIdentity(ds, uid);
   return { ok: true, username: norm };
 }
 
