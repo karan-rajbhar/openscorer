@@ -15,6 +15,7 @@ import {
   ReplacedPlayerNotice,
   type ReplacedPlayerInfo,
 } from "./replaced-player-notice";
+import { byName, inSquadOrder } from "~/lib/player-order";
 
 type EditorMatch = Pick<
   Match,
@@ -104,7 +105,13 @@ export function MatchPlayersEditor({
         same.
       </p>
       {[match.team1, match.team2].map((team) => {
-        const teamParts = parts.filter((p) => p.teamId === team.id);
+        // A to Z, like the squads: "first part in the match" put one
+        // innings' bowlers before the other's batters, hard to scan for
+        // the name to replace (the scorecard keeps the batting order).
+        const teamParts = byName(
+          parts.filter((p) => p.teamId === team.id),
+          (p) => p.name,
+        );
         return (
           <section key={team.id} className="space-y-3">
             <SectionHeader as="h2" title={team.name} />
@@ -204,8 +211,8 @@ function DidNotPlay({
   const played = new Set(
     parts.filter((p) => p.teamId === team.id).map((p) => p.id),
   );
-  const bench = (team.team_players ?? []).filter(
-    (tp) => !played.has(tp.user_id),
+  const bench = inSquadOrder(
+    (team.team_players ?? []).filter((tp) => !played.has(tp.user_id)),
   );
   if (bench.length === 0) return null;
   return (

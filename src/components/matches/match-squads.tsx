@@ -7,12 +7,14 @@ import { ListCard } from "~/components/ds/list";
 import { roleMark, squadRoleLine } from "~/lib/cricket";
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { teamRef } from "./match-hero";
+import { inSquadOrder } from "~/lib/player-order";
 
-/** A side's squad in batting order: picture, name, role, shirt number. */
+/**
+ * A side's squad in squad order (a set batting order, then A to Z):
+ * picture, name, role, shirt number.
+ */
 function Squad({ team }: { team: MatchTeam }) {
-  const players = [...(team.team_players ?? [])].sort(
-    (a, b) => (a.batting_order || 99) - (b.batting_order || 99),
-  );
+  const players = inSquadOrder(team.team_players ?? []);
   return (
     <section aria-label={`${team.name} squad`} className="space-y-2">
       <div className="flex items-center gap-2.5 px-1">

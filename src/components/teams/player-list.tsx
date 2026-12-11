@@ -26,6 +26,7 @@ import { MergePlayerDialog } from "~/components/teams/merge-player-dialog";
 import type { PlayerClaim } from "~/lib/squad-claims";
 import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { compareNames } from "~/lib/player-order";
 
 const ROLE_LABEL: Record<string, string> = {
   captain: "captain",
@@ -142,9 +143,11 @@ export function PlayerList({
     );
   }
   const claimOf = (userId: string) => claims[userId];
-  // Array sort is stable: the rest keep the squad's own order.
+  // Captain, vice-captain and keeper first, then A to Z.
   const ordered = [...players].sort(
-    (a, b) => rankOf(a.role_in_team) - rankOf(b.role_in_team),
+    (a, b) =>
+      rankOf(a.role_in_team) - rankOf(b.role_in_team) ||
+      compareNames(a.user?.full_name, b.user?.full_name),
   );
   // Mark the fewer: when most of the squad has no account (a club's usual
   // squad), say so once and mark the ones who are on CricScore instead of

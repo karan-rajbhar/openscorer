@@ -22,16 +22,14 @@ import {
 } from "./overlay-kit";
 import { InningsCard, inningsTeamName, scoreOf } from "./scorecard-cards";
 import type { LiveMatchState } from "./types";
+import { inSquadOrder } from "~/lib/player-order";
 
 /** The playing XI of a team: players flagged for this match, in order. */
 export function playingXi(players: TeamPlayer[] | undefined): TeamPlayer[] {
-  return (players ?? [])
-    .filter((p) => p.is_playing_xi === true)
-    .sort(
-      (a, b) =>
-        (a.batting_order ?? Number.MAX_SAFE_INTEGER) -
-        (b.batting_order ?? Number.MAX_SAFE_INTEGER),
-    );
+  // A set batting order, then A to Z (the stored order was shuffled).
+  return inSquadOrder(
+    (players ?? []).filter((p) => p.is_playing_xi === true),
+  );
 }
 
 /** The side that won the toss, from the match's team ids. */

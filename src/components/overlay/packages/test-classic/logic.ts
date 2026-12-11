@@ -25,6 +25,7 @@ import {
   oversLimitOf as limitedOversOf,
   oversText,
 } from "../shared/derive";
+import { inSquadOrder } from "~/lib/player-order";
 
 /** "1st", "2nd", "3rd", "4th", "11th", "21st". */
 export function ordinal(n: number): string {
@@ -315,13 +316,9 @@ export function yetToBat(innings: Innings, match: Match | null | undefined): str
       : innings.team_id === match.team2_id
         ? match.team2
         : null;
-  const xi = (team?.team_players ?? [])
-    .filter((p) => p.is_playing_xi === true)
-    .sort(
-      (a, b) =>
-        (a.batting_order ?? Number.MAX_SAFE_INTEGER) -
-        (b.batting_order ?? Number.MAX_SAFE_INTEGER),
-    );
+  const xi = inSquadOrder(
+    (team?.team_players ?? []).filter((p) => p.is_playing_xi === true),
+  );
   const batted = new Set(battingRows(innings).map((b) => b.user_id));
   return xi
     .filter((p) => !batted.has(p.user_id))

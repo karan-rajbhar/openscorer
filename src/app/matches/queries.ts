@@ -1,5 +1,6 @@
 "use server";
 
+import { inSquadOrder, type SquadOrderRow } from "~/lib/player-order";
 import {
   INNINGS_INTERNAL_FIELDS,
   overDocId,
@@ -418,21 +419,10 @@ export async function getTeamPlayers(teamId: string) {
       .maybeSingle();
     if (teamError) return { data: null, error: teamError.message };
     if (team) {
-      const rows = (team.team_players ?? []) as Array<{
-        batting_order: number | null;
-      }>;
-      // Same order as `.order("batting_order")` (nulls last, ties by id).
-      return {
-        data: [...rows].sort((a, b) => {
-          const x = a.batting_order;
-          const y = b.batting_order;
-          if (x === y) return 0;
-          if (x === null || x === undefined) return 1;
-          if (y === null || y === undefined) return -1;
-          return x - y;
-        }),
-        error: null,
-      };
+      const rows = (team.team_players ?? []) as SquadOrderRow[];
+      // A set batting order first, then A to Z (`inSquadOrder`): every
+      // picker on the scoring screen starts from this list.
+      return { data: inSquadOrder(rows), error: null };
     }
     const { data, error } = await db
       .from("team_players")
@@ -445,7 +435,10 @@ export async function getTeamPlayers(teamId: string) {
       .eq("team_id", teamId)
       .order("batting_order");
     if (error) return { data: null, error: error.message };
-    return { data, error: null };
+    return {
+      data: inSquadOrder((data ?? []) as SquadOrderRow[]),
+      error: null,
+    };
   } catch (err) {
     console.error("Error in getTeamPlayers:", err);
     return {

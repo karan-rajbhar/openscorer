@@ -85,7 +85,7 @@ describe("WicketDialog", () => {
     expect(screen.getByRole("button", { name: "Run out" })).toBeInTheDocument();
   });
 
-  it("picks a fielder from the list, keeper first for a stumping", () => {
+  it("picks a fielder from the list A to Z, the marked keeper not moved up for a stumping", () => {
     const onFielderChange = vi.fn();
     render(
       <WicketDialog
@@ -110,7 +110,13 @@ describe("WicketDialog", () => {
       />,
     );
     const fielders = screen.getAllByRole("radio", { name: /Jadeja|Rahul|Dhoni/ });
-    expect(fielders[0]).toHaveAccessibleName("MS Dhoni (wk)");
+    // "(wk)" is a standing squad role; today's keeper may be someone else.
+    expect(fielders.map((f) => f.getAttribute("aria-label") ?? f.textContent)).toEqual([
+      expect.stringContaining("KL Rahul"),
+      expect.stringContaining("MS Dhoni"),
+      expect.stringContaining("Ravindra Jadeja"),
+    ]);
+    expect(fielders[1]).toHaveAccessibleName("MS Dhoni (wk)");
     fireEvent.click(screen.getByRole("radio", { name: /Jadeja/ }));
     expect(onFielderChange).toHaveBeenCalledWith("u-1");
   });

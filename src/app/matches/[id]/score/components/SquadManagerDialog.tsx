@@ -33,6 +33,7 @@ import { rememberPlayer } from "~/lib/recent-players";
 import { roleLabel } from "./player-rows";
 import { ConfirmDialog } from "~/components/ui/confirm-dialog";
 import { PlayerSearchContext } from "./PlayerPicker";
+import { byName } from "~/lib/player-order";
 
 export interface SquadTeam {
   id: string;
@@ -123,16 +124,20 @@ function SquadPanel({
 
   const q = normalize(query);
   const sameName = useSameNameCheck(q, elsewhere);
-  const filtered = q
-    ? team.players.filter(
-        (p) =>
-          foundIds.has(p.user_id) ||
-          playerMatches(q, {
-            name: p.user?.full_name ?? "",
-            username: p.user?.username,
-          }),
-      )
-    : team.players;
+  // A to Z (a player added from here joins the list in place).
+  const filtered = byName(
+    q
+      ? team.players.filter(
+          (p) =>
+            foundIds.has(p.user_id) ||
+            playerMatches(q, {
+              name: p.user?.full_name ?? "",
+              username: p.user?.username,
+            }),
+        )
+      : team.players,
+    (p) => p.user?.full_name,
+  );
   // A new player waits for the search, and "@name" never names one.
   const canAddNew =
     handle === null && !isOffline && search.status !== "searching";
@@ -214,9 +219,7 @@ function SquadPanel({
           </span>
         )}
         {out && (
-          <span className="shrink-0 pr-2 text-xs text-destructive">
-            Out
-          </span>
+          <span className="shrink-0 pr-2 text-xs text-destructive">Out</span>
         )}
         {removable && (
           // The word, not a bare bin: what it takes them out of (the
