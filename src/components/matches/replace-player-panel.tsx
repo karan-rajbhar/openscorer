@@ -18,6 +18,7 @@ import type { MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
+import { byName } from "~/lib/player-order";
 
 /**
  * Opened under a player's row on the Players page: who really played
@@ -58,13 +59,16 @@ export function ReplacePlayerPanel({
   const [pending, startTransition] = useTransition();
 
   const candidates = useMemo(() => {
-    const squad = (team.team_players ?? [])
-      .filter((tp) => !inMatch.has(tp.user_id))
-      .map((tp) => ({
-        id: tp.user_id,
-        name: tp.user?.full_name ?? "Player",
-        username: tp.user?.username,
-      }));
+    const squad = byName(
+      (team.team_players ?? [])
+        .filter((tp) => !inMatch.has(tp.user_id))
+        .map((tp) => ({
+          id: tp.user_id,
+          name: tp.user?.full_name ?? "Player",
+          username: tp.user?.username,
+        })),
+      (p) => p.name,
+    );
     return [...squad, ...added.filter((a) => !squad.some((s) => s.id === a.id))];
   }, [team, inMatch, added]);
   const to = candidates.find((c) => c.id === toId) ?? null;

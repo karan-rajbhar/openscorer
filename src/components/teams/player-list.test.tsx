@@ -171,13 +171,14 @@ describe("PlayerList order and marks", () => {
     { id: "d", user_id: "u4", user: { id: "u4", full_name: "Ajay" } },
   ];
 
-  it("lists the captain and keeper first, the rest in squad order", () => {
+  it("lists the captain and keeper first, the rest A to Z", () => {
     render(<PlayerList teamId="t1" players={squad} />);
     // Each row's link reads the avatar's initials, then the name.
     const names = screen
       .getAllByRole("link")
       .map((l) => l.querySelector(".font-medium")?.textContent);
-    expect(names).toEqual(["Omkar (c)", "Sanket (wk)", "Hitesh", "Ajay"]);
+    // Not the squad's stored order (Hitesh, then Ajay).
+    expect(names).toEqual(["Omkar (c)", "Sanket (wk)", "Ajay", "Hitesh"]);
   });
 
   it("says once when most of the squad is not on CricScore, and marks the rest", () => {
@@ -220,3 +221,4 @@ describe("PlayerList possible duplicates", () => {
     expect(screen.queryByText("Possible duplicates")).toBeNull();
   });
 });
+

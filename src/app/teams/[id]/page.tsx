@@ -68,6 +68,7 @@ import { EntityActions } from "~/components/follow/entity-actions";
 import { cachedForMetadata } from "~/lib/metadata-cache";
 import { requestOrigin } from "~/lib/match-share-server";
 import { linkPreview } from "~/lib/link-preview";
+import { inSquadOrder } from "~/lib/player-order";
 
 /** The team: read once per request, by the page and its title. */
 const loadTeam = cache(getTeam);
@@ -199,8 +200,9 @@ export default async function TeamDetailsPage({
     );
   }
 
-  // Flatten the player structure for the PlayerList component
-  const players =
+  // Flatten the player structure for the PlayerList component, in squad
+  // order (A to Z) for the list and the squad's share text alike.
+  const players = inSquadOrder(
     (team.team_players as Array<{
       id: string;
       user_id: string;
@@ -211,7 +213,8 @@ export default async function TeamDetailsPage({
         full_name: string;
         avatar_url?: string;
       };
-    }> | null) || [];
+    }> | null) || [],
+  );
 
   // Team admins see who in the squad has no account yet ("Not on
   // CricScore") or was invited to claim their profile (masked email; the

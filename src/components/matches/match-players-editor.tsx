@@ -15,6 +15,7 @@ import {
   ReplacedPlayerNotice,
   type ReplacedPlayerInfo,
 } from "./replaced-player-notice";
+import { inSquadOrder } from "~/lib/player-order";
 
 type EditorMatch = Pick<
   Match,
@@ -204,8 +205,8 @@ function DidNotPlay({
   const played = new Set(
     parts.filter((p) => p.teamId === team.id).map((p) => p.id),
   );
-  const bench = (team.team_players ?? []).filter(
-    (tp) => !played.has(tp.user_id),
+  const bench = inSquadOrder(
+    (team.team_players ?? []).filter((tp) => !played.has(tp.user_id)),
   );
   if (bench.length === 0) return null;
   return (

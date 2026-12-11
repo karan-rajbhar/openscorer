@@ -3,6 +3,7 @@ import type {
   BowlingPerformance,
   TeamPlayer,
 } from "~/lib/match-types";
+import { byName, compareNames } from "~/lib/player-order";
 
 /** One selectable row in the scoring screen's player picker. */
 export interface PickerRow {
@@ -64,6 +65,9 @@ function rosterOf<T extends PickablePlayer>(
 
 const nameOf = (p: PickablePlayer) => p.user?.full_name || "Unknown";
 
+/** Picker rows A to Z (`~/lib/player-order`). */
+const byRowName = (rows: PickerRow[]) => byName(rows, (r) => r.name);
+
 /**
  * Who may play for this side today (`sideRuleOf` in `~/lib/match-players`):
  * a reason means they played for the other side, and their row is shown
@@ -90,9 +94,10 @@ function applySide(row: PickerRow, side: SideRules = {}): boolean {
 }
 
 /**
- * Batting candidates, ordered: yet to bat (batting order, then roster order;
- * in batting order, nobody preselected), retired hurt (may resume), the pair at the crease
- * (picking one swaps the slots), then dismissed batters (disabled).
+ * Batting candidates, ordered: yet to bat (a set batting order first, then
+ * A to Z; nobody preselected), retired hurt (may resume), the pair at the
+ * crease (picking one swaps the slots), then dismissed batters (disabled, in
+ * the order they batted), then those who played for the other side.
  */
 export function buildBatterRows({
   players,
@@ -116,13 +121,13 @@ export function buildBatterRows({
   const perfs = new Map(performances.map((p) => [p.user_id, p]));
   const roster = rosterOf(players, [excludeIds, bowlerId]);
 
-  const yetToBat: Array<{ row: PickerRow; order: number; index: number }> = [];
+  const yetToBat: Array<{ row: PickerRow; order: number }> = [];
   const retired: PickerRow[] = [];
   const crease: PickerRow[] = [];
   const out: Array<{ row: PickerRow; position: number }> = [];
   const otherSide: PickerRow[] = [];
 
-  roster.forEach((p, index) => {
+  roster.forEach((p) => {
     const perf = perfs.get(p.user_id);
     const row: PickerRow = {
       id: p.user_id,
@@ -147,20 +152,22 @@ export function buildBatterRows({
       row.note = "Retired hurt";
       retired.push(row);
     } else {
-      yetToBat.push({ row, order: p.batting_order ?? 99, index });
+      yetToBat.push({ row, order: p.batting_order ?? 99 });
     }
   });
 
-  yetToBat.sort((a, b) => a.order - b.order || a.index - b.index);
+  yetToBat.sort(
+    (a, b) => a.order - b.order || compareNames(a.row.name, b.row.name),
+  );
   out.sort((a, b) => a.position - b.position);
 
   return {
     rows: [
       ...yetToBat.map((y) => y.row),
-      ...retired,
+      ...byRowName(retired),
       ...crease,
       ...out.map((o) => o.row),
-      ...otherSide,
+      ...byRowName(otherSide),
     ],
   };
 }
@@ -173,9 +180,9 @@ export function bowlerQuota(oversPerInnings?: number | null): number | null {
 
 /**
  * Bowling candidates, ordered: bowlers already in the attack (most overs
- * first), then the rest of the side in roster order, then those past the
- * usual quota (still allowed: the engine does not enforce it), then the
- * bowler of the previous over (disabled).
+ * first, then A to Z), then the rest of the side A to Z, then those past
+ * the usual quota (still allowed: the engine does not enforce it), then the
+ * bowler of the previous over and anyone of the other side (disabled).
  */
 export function buildBowlerRows({
   players,
@@ -238,15 +245,21 @@ export function buildBowlerRows({
     }
   }
 
-  used.sort((a, b) => b.overs - a.overs);
-  const eligible = [...used.map((u) => u.row), ...fresh, ...capped];
+  used.sort(
+    (a, b) => b.overs - a.overs || compareNames(a.row.name, b.row.name),
+  );
+  const eligible = [
+    ...used.map((u) => u.row),
+    ...byRowName(fresh),
+    ...byRowName(capped),
+  ];
   return {
-    rows: [...eligible, ...blocked],
+    rows: [...eligible, ...byRowName(blocked)],
     onlyEligibleId: eligible.length === 1 ? (eligible[0]?.id ?? null) : null,
   };
 }
 
-/** Fielders: the keeper first for a stumping, otherwise roster order. */
+/** Fielders A to Z, the keeper first for a stumping; the other side's last. */
 export function buildFielderRows({
   players,
   bowlerId,
@@ -265,15 +278,13 @@ export function buildFielderRows({
     role: roleLabel(p.role_in_team),
     tag: p.user_id === bowlerId ? "Bowler" : null,
   }));
-  const otherSide = all.filter(
-    (r) => r.id !== bowlerId && applySide(r, side),
-  );
-  const rows = all.filter((r) => !otherSide.includes(r));
+  const otherSide = all.filter((r) => r.id !== bowlerId && applySide(r, side));
+  const rows = byRowName(all.filter((r) => !otherSide.includes(r)));
   const ordered = keeperFirst
     ? [
         ...rows.filter((r) => r.role === "(wk)"),
         ...rows.filter((r) => r.role !== "(wk)"),
       ]
     : rows;
-  return [...ordered, ...otherSide];
+  return [...ordered, ...byRowName(otherSide)];
 }

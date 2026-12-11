@@ -172,6 +172,78 @@ describe("buildFielderRows", () => {
   });
 });
 
+describe("names A to Z within each group, whatever the squad's stored order", () => {
+  // The squad as stored (document ids' order): names shuffled.
+  const named = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+    user_id: id,
+    user: { full_name: name },
+    ...extra,
+  });
+  const squad = [
+    named("5", "Kumar", { role_in_team: "wicket_keeper" }),
+    named("1", "Tatya"),
+    named("4", "Dnyaneshwar"),
+    named("2", "akashy"),
+    named("3", "Mahesh"),
+    named("6", "Bade Sir"),
+  ];
+
+  it("batters: yet to bat A to Z; the crease and the out keep their cricket order", () => {
+    const { rows } = buildBatterRows({
+      players: squad,
+      performances: [
+        bat("6", { is_out: true, batting_position: 2 }),
+        bat("1", { is_out: true, batting_position: 1 }),
+        bat("3"),
+        bat("4", { dismissal_type: "retired_hurt" }),
+      ],
+      strikerId: "3",
+      nonStrikerId: null,
+    });
+    expect(rows.map((r) => r.name)).toEqual([
+      "akashy",
+      "Kumar",
+      "Dnyaneshwar", // retired hurt
+      "Mahesh", // at the crease
+      "Tatya", // out first
+      "Bade Sir", // out second
+    ]);
+  });
+
+  it("bowlers: the attack by overs then name, the rest A to Z", () => {
+    const { rows } = buildBowlerRows({
+      players: squad,
+      performances: [
+        bowl("3", { overs_bowled: 1 }),
+        bowl("1", { overs_bowled: 1 }),
+        bowl("6", { overs_bowled: 2 }),
+      ],
+      lastOverBowlerId: "6",
+      oversPerInnings: 20,
+    });
+    expect(rows.map((r) => r.name)).toEqual([
+      "Mahesh",
+      "Tatya",
+      "akashy",
+      "Dnyaneshwar",
+      "Kumar",
+      "Bade Sir", // bowled the last over: disabled, last
+    ]);
+  });
+
+  it("fielders: the keeper first for a stumping, then A to Z", () => {
+    const rows = buildFielderRows({ players: squad, keeperFirst: true });
+    expect(rows.map((r) => r.name)).toEqual([
+      "Kumar",
+      "akashy",
+      "Bade Sir",
+      "Dnyaneshwar",
+      "Mahesh",
+      "Tatya",
+    ]);
+  });
+});
+
 describe("players in both squads (S1)", () => {
   const squad = [
     { user_id: "a", user: { full_name: "Asha" } },
