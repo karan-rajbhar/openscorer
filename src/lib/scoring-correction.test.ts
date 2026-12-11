@@ -6,6 +6,7 @@ import {
   overBowlerFixes,
   swapBattersFixes,
   withFixes,
+  laterBatterProblem,
 } from "./scoring-correction";
 
 const b = (id: string, over: number, ball: number, rest: Record<string, unknown> = {}) => ({
@@ -103,5 +104,27 @@ describe("correction notes", () => {
     expect(describeCorrection({ kind: "edit_ball", over: 0, ball: 1 }, nameOf)).toBe(
       "corrected ball 0.1",
     );
+  });
+});
+
+describe("laterBatterProblem", () => {
+  // 5 Dec, the last over: Jagtap (striker) and Patil; Pravin out earlier;
+  // the dot at 5.5 corrected to Jagtap stumped, who is still at 5.6.
+  const log = [
+    { id: "w", batsman_id: "pravin", non_striker_id: "jagtap", bowler_id: "shubham", is_wicket: true, dismissal_type: "run_out", dismissed_player_id: "pravin" },
+    { id: "s", batsman_id: "jagtap", non_striker_id: "patil", bowler_id: "shubham", is_wicket: true, dismissal_type: "stumped", dismissed_player_id: "jagtap" },
+    { id: "last", batsman_id: "patil", non_striker_id: "jagtap", bowler_id: "shubham" },
+  ];
+  const problem = (id: string) => laterBatterProblem(log, "s", "jagtap", id);
+
+  it("offers only a batter who can have come in", () => {
+    expect(problem("maddy")).toBeNull();
+    // The batter at the other end would be at both ends.
+    expect(problem("patil")).toBe("later_batter_at_crease");
+    // Out already, or the one out on this ball.
+    expect(problem("pravin")).toBe("batter_already_out");
+    expect(problem("jagtap")).toBe("batter_already_out");
+    // Bowled in this innings for the other side (in both squads).
+    expect(problem("shubham")).toBe("later_batter_bowled");
   });
 });

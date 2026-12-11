@@ -204,6 +204,39 @@ export function battedOnAfter<T extends CorrectableBall & { dismissal_type?: str
   return later.length ? { outId, later } : null;
 }
 
+/**
+ * Why `laterId` cannot be the batter who came in after the wicket of
+ * `outId` on the entry `atId` (`laterBallsTo`), null when they can. They
+ * cannot be the batter at the other end on those later entries (they would
+ * be at both ends), a batter already out by then, nor someone who bowled in
+ * this innings (for the other side; a player can be in both squads). `balls`:
+ * the innings' entries in `seq` order, `atId`'s as edited. One rule for Edit
+ * ball's list and for `update_ball`.
+ */
+export function laterBatterProblem<
+  T extends CorrectableBall & { dismissal_type?: string | null },
+>(
+  balls: readonly T[],
+  atId: string,
+  outId: string,
+  laterId: string,
+):
+  | "later_batter_at_crease"
+  | "later_batter_bowled"
+  | "batter_already_out"
+  | null {
+  if (laterId === outId) return "batter_already_out";
+  if (balls.some((b) => b.bowler_id === laterId)) return "later_batter_bowled";
+  const after = laterBallsTo(balls, atId, outId, laterId);
+  if (after.some((b) => b.batsman_id && b.batsman_id === b.non_striker_id)) {
+    return "later_batter_at_crease";
+  }
+  const already = battingAfterOut(balls);
+  return [...battingAfterOut(after)].some((k) => !already.has(k))
+    ? "batter_already_out"
+    : null;
+}
+
 /** `balls` with `fixes` applied (the screen's preview of a correction). */
 export function withFixes<T extends CorrectableBall>(
   balls: readonly T[],

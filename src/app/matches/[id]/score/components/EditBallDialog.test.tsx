@@ -233,11 +233,15 @@ describe("a wicket added on a ball the batter batted on after", () => {
     );
     fireEvent.click(screen.getByLabelText("Wicket on this ball"));
     fireEvent.click(screen.getByRole("radio", { name: "Bowled" }));
-    expect(screen.getByText(/Asha batted on after this ball \(0\.2, 0\.3\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Asha is still batting at 0\.2, 0\.3/)).toBeInTheDocument();
     const save = screen.getByRole("button", { name: "Save ball 0.1" });
     expect(save).toBeDisabled();
 
     fireEvent.click(screen.getByRole("combobox", { name: "Who came in" }));
+    // Only who can have come in: not Asha (out here), nor Bina, batting at
+    // the other end (she would be at both ends).
+    expect(screen.queryByRole("option", { name: "Bina" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Asha" })).toBeNull();
     fireEvent.click(await screen.findByRole("option", { name: "Cara" }));
     const changes = screen.getByText("What changes").parentElement!;
     expect(within(changes).getByText(/^Asha:/)).toHaveTextContent(/1 \(1\), bowled/);

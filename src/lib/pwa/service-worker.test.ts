@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isStaleBuild,
+  isUnknownServerAction,
   loadedAssetUrls,
+  reloadOnceFor,
   removeServiceWorkers,
+  serverBuildId,
   serviceWorkerUrl,
   shouldPromptUpdate,
   shouldRegisterServiceWorker,
@@ -120,5 +124,54 @@ describe("isIosSafari", () => {
     expect(isIosSafari(ipad, 5)).toBe(true);
     expect(isIosSafari(ipad, 0)).toBe(false);
     expect(isIosSafari(android)).toBe(false);
+  });
+});
+
+describe("a page from an older build (installed app kept open across a deploy)", () => {
+  it("is told apart from the server's build", () => {
+    expect(isStaleBuild("abc-1", "abc-2")).toBe(true);
+    expect(isStaleBuild("abc-1", "abc-1")).toBe(false);
+    // Unknown on either side, or a dev build: never reloaded for it.
+    expect(isStaleBuild("abc-1", null)).toBe(false);
+    expect(isStaleBuild(undefined, "abc-2")).toBe(false);
+    expect(isStaleBuild("dev", "abc-2")).toBe(false);
+  });
+
+  it("reads the server's build from the health check, or nothing", async () => {
+    const answer = (body: unknown, ok = true) =>
+      vi.fn(async () => ({ ok, json: async () => body }) as Response);
+    await expect(serverBuildId(answer({ status: "ok", build: "abc-2" }))).resolves.toBe("abc-2");
+    await expect(serverBuildId(answer({ status: "ok" }))).resolves.toBeNull();
+    await expect(serverBuildId(answer({}, false))).resolves.toBeNull();
+    await expect(
+      serverBuildId(vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      })),
+    ).resolves.toBeNull();
+  });
+
+  it("reloads once per server build, so a cached old page cannot loop", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    const reload = vi.fn();
+    expect(reloadOnceFor("abc-2", storage, reload)).toBe(true);
+    expect(reloadOnceFor("abc-2", storage, reload)).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The next deploy reloads again.
+    expect(reloadOnceFor("abc-3", storage, reload)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("recognises Next.js not knowing a server action", () => {
+    const unknown = new Error(
+      'Server Action "7f3a" was not found on the server. \nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action',
+    );
+    expect(isUnknownServerAction(unknown)).toBe(true);
+    expect(isUnknownServerAction(Object.assign(new Error("x"), { name: "UnrecognizedActionError" }))).toBe(true);
+    expect(isUnknownServerAction(new Error("Failed to fetch"))).toBe(false);
+    expect(isUnknownServerAction(undefined)).toBe(false);
   });
 });

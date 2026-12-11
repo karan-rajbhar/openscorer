@@ -89,9 +89,11 @@ import {
   applyLiveResync,
   applyScoringDelta,
   liveResyncReads,
+  scoringPosition,
   type LiveChanges,
   type ScoringDelta,
 } from "~/lib/scoring-delta";
+import { scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
 
 /**
  * Instant scoring (see `~/lib/scoring-prediction`): deliveries, crease and
@@ -121,6 +123,29 @@ import type { InningsRow } from "~/lib/firebase/types";
 
 /** A screen state and the stored documents behind it. */
 type ShownState = { snapshot: Snapshot; base: PredictionBase | null };
+
+/**
+ * The score `snapshot` shows: an action made on it is sent with it, and the
+ * server refuses the action once the score has moved on (another phone
+ * scored meanwhile), instead of recording a delivery twice.
+ */
+function basisOf(snapshot: Snapshot | null | undefined): ScoreBasis | null {
+  return snapshot ? scoreBasisOf(scoringPosition(snapshot.match).current) : null;
+}
+
+/** `action` entered against the score `snapshot` shows. */
+function withBasis(
+  action: QueuedAction,
+  snapshot: Snapshot | null | undefined,
+): QueuedAction {
+  const basis = basisOf(snapshot);
+  return basis ? { ...action, basis } : action;
+}
+
+/** The server refused the action by its rules (sending it again cannot work). */
+function isRefused(result: { code?: string } | undefined): boolean {
+  return result?.code === "action_refused";
+}
 
 /** What `getScoringState` returns. */
 type Snapshot = {
@@ -1465,13 +1490,11 @@ export function useScoring(
       offline: boolean;
       queueId: string;
     }> => {
-      const action = {
-        queueId,
-        matchId,
-        type,
-        payload,
-        enqueuedAt: Date.now(),
-      } as QueuedAction;
+      const action = withBasis(
+        { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction,
+        // Sent once the queue is empty: the screen shows the confirmed state.
+        snapshotRef.current,
+      );
       try {
         const out = await postReplayBatch(toReplayBatch(matchId, [action]));
         if (!out.ok) {
@@ -1494,6 +1517,10 @@ export function useScoring(
             queueId,
           };
         }
+        // Refused by the engine's rules (the batters or the score changed,
+        // mostly on another phone): show what the server has, so the next
+        // try starts from it rather than failing the same way.
+        if (isRefused(result)) await syncFromDb();
         return {
           error: result?.error ?? "The server could not save that.",
           delta: null,
@@ -1504,7 +1531,7 @@ export function useScoring(
         return { error: null, delta: null, offline: true, queueId };
       }
     },
-    [matchId],
+    [matchId, syncFromDb],
   );
 
   /**
@@ -1868,7 +1895,10 @@ export function useScoring(
       }
     }
 
-    enqueueAction(matchId, type, payload, queueId, { instant: true });
+    enqueueAction(matchId, type, payload, queueId, {
+      instant: true,
+      basis: basisOf(before.state.snapshot),
+    });
     setPendingCount(getPendingCount(matchId));
     // A delivery that ends the innings shows, then waits for the server:
     // the next innings or the result is its to decide.
@@ -2220,7 +2250,7 @@ export function useScoring(
       "undoLastBall",
       {} as Record<string, never>,
       queueId,
-      { instant: true },
+      { instant: true, basis: basisOf(shown.snapshot) },
     );
     setPendingCount(getPendingCount(matchId));
     noteUndone(entry.ball, false, sideEffectsOf(shown, entry.before));

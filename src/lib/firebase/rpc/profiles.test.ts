@@ -251,6 +251,88 @@ describe("addTeamPlayer for a placeholder", () => {
   });
 });
 
+describe("addTeamPlayer for a placeholder, by a match's co-scorer", () => {
+  // 29 Nov: the organiser makes two teams for the day's match and invites a
+  // co-scorer. A regular who is in the organiser's older squads could not
+  // be added by the co-scorer ("only an admin can add"), so the organiser
+  // had to stop scoring and add each one from their own phone.
+  const fixture = () =>
+    new MemoryDataSource({
+      teams: [
+        { id: "old", created_by: "organiser", club_id: null },
+        { id: "vinayak", created_by: "organiser", club_id: null },
+        { id: "hitesh", created_by: "organiser", club_id: null },
+        { id: "rivals", created_by: "rival", club_id: null },
+        { id: "elsewhere", created_by: "organiser", club_id: null },
+      ],
+      users: [
+        { id: "rohan", full_name: "Rohan", is_placeholder: true },
+        { id: "theirs", full_name: "Theirs", is_placeholder: true },
+        { id: "gone", full_name: "Gone", is_placeholder: true },
+      ],
+      team_players: [
+        { id: "tp1", team_id: "old", user_id: "rohan" },
+        { id: "tp2", team_id: "rivals", user_id: "theirs" },
+      ],
+      matches: [
+        {
+          id: "m1",
+          created_by: "organiser",
+          match_admins: ["organiser", "coscorer"],
+          team1_id: "vinayak",
+          team2_id: "hitesh",
+          status: "live",
+        },
+        { id: "m0", team1_id: "old", team2_id: "rivals", status: "completed" },
+      ],
+      innings: [{ id: "i0", match_id: "m0", team_id: "old", innings_number: 1 }],
+      player_matches: [
+        {
+          id: "m0_gone",
+          match_id: "m0",
+          user_id: "gone",
+          batting: [{ innings_id: "i0" }],
+          bowling: [],
+        },
+      ],
+    });
+  const squadOf = async (ds: MemoryDataSource, teamId: string) =>
+    (
+      await ds.query("team_players", [
+        { field: "team_id", op: "==", value: teamId },
+      ])
+    )
+      .map((r) => r.user_id)
+      .sort();
+
+  it("adds a regular from the creator's other squads to the match's teams", async () => {
+    const ds = fixture();
+    await addTeamPlayer(ds, "coscorer", "vinayak", "rohan", "m1");
+    expect(await squadOf(ds, "vinayak")).toEqual(["rohan"]);
+    // One the creator's team played with and then dropped, too.
+    await addTeamPlayer(ds, "coscorer", "hitesh", "gone", "m1");
+    expect(await squadOf(ds, "hitesh")).toEqual(["gone"]);
+  });
+
+  it("still refuses a player only someone else's teams have", async () => {
+    const ds = fixture();
+    await expect(
+      addTeamPlayer(ds, "coscorer", "vinayak", "theirs", "m1"),
+    ).rejects.toThrow(/placeholder_of_other_team/);
+    // Not without the match, nor for a team outside it, nor for a stranger.
+    await expect(
+      addTeamPlayer(ds, "coscorer", "vinayak", "rohan"),
+    ).rejects.toThrow(/not_authorized/);
+    await expect(
+      addTeamPlayer(ds, "coscorer", "elsewhere", "rohan", "m1"),
+    ).rejects.toThrow(/not_authorized/);
+    await expect(
+      addTeamPlayer(ds, "stranger", "vinayak", "rohan", "m1"),
+    ).rejects.toThrow(/not_authorized/);
+    expect(await squadOf(ds, "vinayak")).toEqual([]);
+  });
+});
+
 describe("addTeamPlayer for a placeholder in no squad", () => {
   it("adds them back for an admin of a team they played for", async () => {
     // Taken out of every squad by mistake; one batted for t1, one bowled

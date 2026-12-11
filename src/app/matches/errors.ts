@@ -1,8 +1,14 @@
 export const ERROR_MESSAGES: Record<string, string> = {
   awaiting_new_batsman: "Select the new batsman before scoring the next ball.",
   bowler_not_set: "Select a bowler before scoring the next ball.",
-  striker_mismatch: "Batsmen out of sync - reloading latest state.",
-  non_striker_mismatch: "Batsmen out of sync - reloading latest state.",
+  // Mostly another phone scoring the same match: it moved the strike, or
+  // brought in the next batter, before this phone's ball reached the server.
+  striker_mismatch:
+    "The batters at the crease had changed, perhaps on another phone.",
+  non_striker_mismatch:
+    "The batters at the crease had changed, perhaps on another phone.",
+  scored_elsewhere:
+    "The score had changed on another phone before this was saved: check the score and enter only what is missing.",
   same_bowler_next_over:
     "This bowler just bowled the previous over. Choose a different bowler.",
   player_not_in_batting_team: "Selected player is not on the batting team.",
@@ -29,6 +35,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
     "This player still has a part in this match, so they stay in the squad.",
   player_not_batted:
     "This batter has not faced a ball yet: change them instead of correcting.",
+  later_batter_bowled:
+    "That player bowled for the other side in this innings. Choose the batter who came in.",
+  later_batter_at_crease:
+    "That player was batting at the other end. Choose the batter who came in.",
   batter_already_out:
     "That would put a batter at the crease after they were out. Check the ball where the mix-up starts and the ball where it ends.",
   over_not_found: "That over has no balls to correct.",
@@ -66,6 +76,37 @@ export const ERROR_MESSAGES: Record<string, string> = {
   team_not_found: "The selected team could not be found.",
   name_required: "Please enter a player name.",
 };
+
+/**
+ * Failures that say nothing about the action itself (the connection, the
+ * session): sending it again later may work. Every other entry above is the
+ * engine refusing the action by its rules.
+ */
+const NOT_REFUSALS = new Set([
+  "ON CONFLICT specification",
+  "fetch failed",
+  "connection refused",
+  "statement timeout",
+  "canceling statement due to statement timeout",
+  "JWT expired",
+  "token expired",
+  // Database conflicts: may pass on a second try, as before.
+  "violates unique constraint",
+  "violates foreign key constraint",
+]);
+
+/**
+ * Whether `message` (raw, or as {@link friendlyError} words it) is the
+ * engine refusing an action by its rules, so that sending it again cannot
+ * succeed: the batters changed, the score moved on, the innings is over.
+ */
+export function isRefusal(message: string): boolean {
+  if (!message) return false;
+  return Object.entries(ERROR_MESSAGES).some(
+    ([key, text]) =>
+      !NOT_REFUSALS.has(key) && (message === text || message.includes(key)),
+  );
+}
 
 export function friendlyError(message: string): string {
   if (!message) return message;

@@ -9,7 +9,9 @@
  * - /_next/static/**, icons, manifest: cache-first (hashed / versioned).
  * - Navigations to /matches/:id/score: network-first with a short timeout,
  *   falling back to the cached HTML; other navigations fall back to
- *   /offline.html when the network is down.
+ *   /offline.html when the network is down, or has stalled for
+ *   NAV_GIVE_UP_MS (an installed app has no reload button: a page that never
+ *   answers left a blank screen until the app was closed).
  * - Everything else (POST / server actions, RSC fetches, /api, /__/auth,
  *   /__/firebase, cross-origin Firestore / Google APIs) is never touched.
  *
@@ -33,6 +35,12 @@ const PAGES_CACHE = CACHE_PREFIX + "pages-" + VERSION;
 const OFFLINE_URL = "/offline.html";
 const CONFIG_URL = "/sw-config.json";
 const NAV_TIMEOUT_MS = 3500;
+/**
+ * How long a navigation may go without the server answering before the
+ * offline page (with "Try again") is shown instead. Generous: it counts to
+ * the first byte, and a slow but working connection must still get through.
+ */
+const NAV_GIVE_UP_MS = 15000;
 const CONFIG_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 /** Small, unhashed files the offline experience needs; fetched on install. */
@@ -94,6 +102,20 @@ function pageCacheKey(url) {
   return u.origin + u.pathname.replace(/\/$/, "");
 }
 
+/**
+ * `promise`, or a rejection once `ms` have passed without it settling (the
+ * request itself carries on; its answer is just no longer waited for).
+ */
+function withinTime(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** Old CricScore caches to delete when this version activates. */
 function staleCaches(names, keep) {
   return names.filter((n) => n.startsWith(CACHE_PREFIX) && !keep.includes(n));
@@ -142,6 +164,8 @@ if (typeof module !== "undefined" && module.exports) {
     notificationFromPush,
     notificationUrl,
     classifyRequest,
+    withinTime,
+    NAV_GIVE_UP_MS,
     pageCacheKey,
     staleCaches,
     isCacheable,
@@ -234,7 +258,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
       const first = await Promise.race([network, timeout]);
       if (first) return first;
       const cached = await cache.match(key);
-      return cached || (await network);
+      return cached || (await withinTime(network, NAV_GIVE_UP_MS - NAV_TIMEOUT_MS));
     } catch {
       return (await cache.match(key)) || offlinePage();
     }
@@ -242,7 +266,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
 
   const navigate = async (event) => {
     try {
-      return await fetch(event.request);
+      return await withinTime(fetch(event.request), NAV_GIVE_UP_MS);
     } catch {
       return offlinePage();
     }

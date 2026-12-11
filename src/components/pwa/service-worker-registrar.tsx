@@ -7,13 +7,27 @@ import { initInstallPrompt } from "~/lib/pwa/install-prompt";
 import { setUpdateOffer } from "~/lib/pwa/update-offer";
 import {
   cacheCurrentPage,
+  isStaleBuild,
+  isUnknownServerAction,
+  reloadOnceFor,
   removeServiceWorkers,
+  serverBuildId,
   serviceWorkerUrl,
   shouldPromptUpdate,
   shouldRegisterServiceWorker,
 } from "~/lib/pwa/service-worker";
 
 const PENDING_RECHECK_MS = 15_000;
+/** At most one build check a minute when the app comes back to the front. */
+const BUILD_CHECK_MS = 60_000;
+
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 function registrationEnv() {
   return {
@@ -118,6 +132,63 @@ export function ServiceWorkerRegistrar() {
       cancelled = true;
       window.clearTimeout(recheck);
       sw.removeEventListener("controllerchange", onControllerChange);
+    };
+  }, []);
+
+  // A page from an older build (the installed app kept open across a
+  // deploy, then brought back) reloads itself: its server actions are gone
+  // from the server, so its screens would not load until the app was closed.
+  // Checked when the page opens, when it comes back to the front, and when
+  // a server action turns out unknown; never while scoring actions are
+  // queued on the device (they wait, and then it reloads).
+  useEffect(() => {
+    if (!shouldRegisterServiceWorker(registrationEnv())) return;
+    const page = process.env.NEXT_PUBLIC_BUILD_ID;
+    let cancelled = false;
+    let last = 0;
+    let waiting: number | undefined;
+
+    const reloadWhenIdle = (server: string) => {
+      window.clearTimeout(waiting);
+      if (cancelled) return;
+      if (getTotalPendingCount() > 0) {
+        waiting = window.setTimeout(
+          () => reloadWhenIdle(server),
+          PENDING_RECHECK_MS,
+        );
+        return;
+      }
+      reloadOnceFor(server, sessionStore(), () => window.location.reload());
+    };
+    const check = async (force: boolean) => {
+      const now = Date.now();
+      if (!force && now - last < BUILD_CHECK_MS) return;
+      last = now;
+      const server = await serverBuildId();
+      if (!cancelled && server && isStaleBuild(page, server)) {
+        reloadWhenIdle(server);
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check(false);
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void check(true);
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (isUnknownServerAction(e.reason)) void check(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("unhandledrejection", onRejection);
+    const stopIdle = whenIdle(() => void check(true));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(waiting);
+      stopIdle();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("unhandledrejection", onRejection);
     };
   }, []);
 

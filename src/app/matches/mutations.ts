@@ -43,6 +43,7 @@ import { getMatch } from "./queries";
 import { calculatePlayerOfTheMatch } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import type { ScoringDelta } from "~/lib/scoring-delta";
+import type { ScoreBasis } from "~/lib/score-basis";
 
 /**
  * The innings, overs and days a new match is made with: a Test always has
@@ -637,6 +638,8 @@ export async function recordBall(params: {
   event: BallEvent;
   /** Idempotency key (offline queue id): a replay is not recorded twice. */
   clientActionId?: string | null;
+  /** The score it was entered against: refused when that has moved on. */
+  basis?: ScoreBasis | null;
 }): Promise<{
   data: ScoringState | null;
   error: string | null;
@@ -676,6 +679,7 @@ export async function recordBall(params: {
       p_shot_zone: params.event.shotZone ?? undefined,
       p_no_ball_runs: params.event.noBallRuns ?? null,
       p_client_action_id: params.clientActionId ?? null,
+      p_basis: params.basis ?? null,
     });
     if (error) {
       console.error("record_ball failed:", error);
@@ -703,6 +707,7 @@ export async function recordBall(params: {
 export async function undoLastBall(
   matchId: string,
   clientActionId?: string | null,
+  basis?: ScoreBasis | null,
 ): Promise<{
   data: ScoringState | null;
   error: string | null;
@@ -735,6 +740,7 @@ export async function undoLastBall(
       p_with_delta: true,
       p_match_id: matchId,
       p_client_action_id: clientActionId ?? null,
+      p_basis: basis ?? null,
     });
     if (error) {
       console.error("undo_last_ball failed:", error);
@@ -759,6 +765,7 @@ export async function setCurrentBatsmen(
   strikerId: string,
   nonStrikerId: string,
   clientActionId?: string | null,
+  basis?: ScoreBasis | null,
 ): Promise<{ error: string | null; delta?: ScoringDelta | null }> {
   try {
     const db = await createServerClient();
@@ -780,6 +787,7 @@ export async function setCurrentBatsmen(
       p_striker_id: strikerId,
       p_non_striker_id: nonStrikerId,
       p_client_action_id: clientActionId ?? null,
+      p_basis: basis ?? null,
     });
     if (error) {
       console.error("set_current_batsmen failed:", error);
@@ -808,6 +816,7 @@ export async function setCurrentBowler(
   matchId: string,
   bowlerId: string,
   clientActionId?: string | null,
+  basis?: ScoreBasis | null,
 ): Promise<{ error: string | null; delta?: ScoringDelta | null }> {
   try {
     const db = await createServerClient();
@@ -828,6 +837,7 @@ export async function setCurrentBowler(
       p_match_id: matchId,
       p_bowler_id: bowlerId,
       p_client_action_id: clientActionId ?? null,
+      p_basis: basis ?? null,
     });
     if (error) {
       console.error("set_current_bowler failed:", error);
@@ -2110,6 +2120,7 @@ export async function awardTeamPenalty(
     reason: string;
     type?: "penalty" | "bonus";
     clientActionId?: string | null;
+    basis?: ScoreBasis | null;
   },
 ): Promise<{
   success: boolean;
@@ -2155,6 +2166,7 @@ export async function awardTeamPenalty(
       p_reason: params.reason,
       p_team_id: params.teamId,
       p_client_action_id: params.clientActionId ?? null,
+      p_basis: params.basis ?? null,
     });
     if (awardErr) {
       if (awardErr.message === "match_not_found") {
@@ -2188,6 +2200,7 @@ export async function retirePlayer(
     type: "retired_hurt" | "retired_out";
     reason?: string | null;
     clientActionId?: string | null;
+    basis?: ScoreBasis | null;
   },
 ): Promise<{
   success: boolean;
@@ -2226,6 +2239,7 @@ export async function retirePlayer(
       p_type: params.type,
       p_reason: params.reason ?? null,
       p_client_action_id: params.clientActionId ?? null,
+      p_basis: params.basis ?? null,
     });
 
     if (retireErr) {

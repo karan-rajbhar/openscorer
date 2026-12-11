@@ -366,6 +366,11 @@ describe("correct_ball_players", () => {
       });
     // Out at ball 1 and still facing ball 2: refused.
     await expect(edit(null)).rejects.toThrow("batter_already_out");
+    // Not the partner at the other end (5 Dec: it was accepted, and the
+    // later balls had that batter at both ends), nor one of the bowlers.
+    const partner = first.non_striker_id!;
+    await expect(edit(partner)).rejects.toThrow("later_batter_at_crease");
+    await expect(edit(first.bowler_id!)).rejects.toThrow(/player_not_in_team|later_batter_bowled/);
     const unused = TA.find(
       (id) => !JSON.stringify(side.ds.all("innings")).includes(JSON.stringify(id)),
     )!;

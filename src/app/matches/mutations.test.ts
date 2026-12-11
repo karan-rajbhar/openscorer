@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { friendlyError, ERROR_MESSAGES } from "./errors";
+import { friendlyError, ERROR_MESSAGES, isRefusal } from "./errors";
 
 vi.mock("server-only", () => ({}));
 vi.mock("~/lib/firebase/server", () => ({
@@ -75,8 +75,32 @@ describe("mutations error formatting", () => {
 
     const pgError2 = 'error: "striker_mismatch" at character 42';
     expect(friendlyError(pgError2)).toBe(
-      "Batsmen out of sync - reloading latest state.",
+      "The batters at the crease had changed, perhaps on another phone.",
     );
+  });
+
+  it("tells a refusal by the engine's rules from a connection failure", () => {
+    // Raw codes and their wording alike: the replay route sees the wording.
+    for (const refused of [
+      "striker_mismatch",
+      "scored_elsewhere",
+      friendlyError("scored_elsewhere"),
+      friendlyError("non_striker_mismatch"),
+      friendlyError("awaiting_new_batsman"),
+      friendlyError("bowler_not_set"),
+    ]) {
+      expect(isRefusal(refused)).toBe(true);
+    }
+    for (const transient of [
+      "fetch failed",
+      friendlyError("fetch failed"),
+      friendlyError("statement timeout"),
+      "10 ABORTED: Too much contention on these documents.",
+      "Failed to record delivery",
+      "",
+    ]) {
+      expect(isRefusal(transient)).toBe(false);
+    }
   });
 
   it("extracts error keys from multiline Postgres error outputs", () => {
