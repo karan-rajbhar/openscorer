@@ -268,10 +268,9 @@ export function WicketDialog({
       buildFielderRows({
         players: bowlingTeamPlayers,
         bowlerId,
-        keeperFirst: dismissalType === "stumped",
         side,
       }),
-    [bowlingTeamPlayers, bowlerId, dismissalType, side],
+    [bowlingTeamPlayers, bowlerId, side],
   );
 
   return (

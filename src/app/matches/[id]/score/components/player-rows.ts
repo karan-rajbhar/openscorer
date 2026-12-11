@@ -179,10 +179,12 @@ export function bowlerQuota(oversPerInnings?: number | null): number | null {
 }
 
 /**
- * Bowling candidates, ordered: bowlers already in the attack (most overs
- * first, then A to Z), then the rest of the side A to Z, then those past
- * the usual quota (still allowed: the engine does not enforce it), then the
- * bowler of the previous over and anyone of the other side (disabled).
+ * Bowling candidates, ordered: bowlers already in the attack, then the rest
+ * of the side, then those past the usual quota (still allowed: the engine
+ * does not enforce it), then the bowler of the previous over and anyone of
+ * the other side (disabled). A to Z inside each group, so a bowler keeps
+ * their place from over to over (by overs bowled, they moved as the innings
+ * went on, under a scorer's thumb).
  */
 export function buildBowlerRows({
   players,
@@ -207,7 +209,7 @@ export function buildBowlerRows({
   const quota = bowlerQuota(oversPerInnings);
   const roster = rosterOf(players, [excludeIds, ...batterIds]);
 
-  const used: Array<{ row: PickerRow; overs: number }> = [];
+  const used: PickerRow[] = [];
   const fresh: PickerRow[] = [];
   const capped: PickerRow[] = [];
   const blocked: PickerRow[] = [];
@@ -239,17 +241,14 @@ export function buildBowlerRows({
       row.note = "Quota used";
       capped.push(row);
     } else if (perf) {
-      used.push({ row, overs: perf.overs_bowled ?? 0 });
+      used.push(row);
     } else {
       fresh.push(row);
     }
   }
 
-  used.sort(
-    (a, b) => b.overs - a.overs || compareNames(a.row.name, b.row.name),
-  );
   const eligible = [
-    ...used.map((u) => u.row),
+    ...byRowName(used),
     ...byRowName(fresh),
     ...byRowName(capped),
   ];
@@ -259,16 +258,20 @@ export function buildBowlerRows({
   };
 }
 
-/** Fielders A to Z, the keeper first for a stumping; the other side's last. */
+/**
+ * Fielders A to Z, the other side's last. Nobody is moved up for their
+ * squad role: "(wk)" is a standing role, and today's keeper may be someone
+ * else (other scoring apps name the keeper in each match's line-up), so a
+ * marked keeper on top for a stumping invited recording the wrong one. The
+ * role still shows beside the name.
+ */
 export function buildFielderRows({
   players,
   bowlerId,
-  keeperFirst = false,
   side,
 }: {
   players: PickablePlayer[];
   bowlerId?: string | null;
-  keeperFirst?: boolean;
   side?: SideRules;
 }): PickerRow[] {
   const all = rosterOf(players).map<PickerRow>((p) => ({
@@ -280,11 +283,5 @@ export function buildFielderRows({
   }));
   const otherSide = all.filter((r) => r.id !== bowlerId && applySide(r, side));
   const rows = byRowName(all.filter((r) => !otherSide.includes(r)));
-  const ordered = keeperFirst
-    ? [
-        ...rows.filter((r) => r.role === "(wk)"),
-        ...rows.filter((r) => r.role !== "(wk)"),
-      ]
-    : rows;
-  return [...ordered, ...byRowName(otherSide)];
+  return [...rows, ...byRowName(otherSide)];
 }

@@ -105,7 +105,7 @@ describe("buildBatterRows", () => {
 });
 
 describe("buildBowlerRows", () => {
-  it("lists the attack by overs, then fresh bowlers, then quota used, then last over's bowler", () => {
+  it("lists the attack, then fresh bowlers, then quota used, then last over's bowler, A to Z inside each", () => {
     const { rows, onlyEligibleId } = buildBowlerRows({
       players: [
         p("fresh"),
@@ -130,14 +130,15 @@ describe("buildBowlerRows", () => {
       lastOverBowlerId: "last",
       oversPerInnings: 20,
     });
+    // The attack A to Z, not by overs: a bowler keeps their place.
     expect(rows.map((r) => r.id)).toEqual([
-      "three",
       "one",
+      "three",
       "fresh",
       "capped",
       "last",
     ]);
-    expect(rows[0]?.detail).toBe("3-1-12-2 · 1 left");
+    expect(rows[1]?.detail).toBe("3-1-12-2 · 1 left");
     expect(rows.find((r) => r.id === "capped")?.note).toBe("Quota used");
     expect(rows.find((r) => r.id === "last")?.disabledReason).toBe(
       "Bowled last over",
@@ -161,14 +162,14 @@ describe("buildBowlerRows", () => {
 });
 
 describe("buildFielderRows", () => {
-  it("puts the keeper first for a stumping and tags the bowler", () => {
+  it("lists fielders A to Z, the keeper marked but not moved up, and tags the bowler", () => {
     const rows = buildFielderRows({
-      players: [p("a"), p("k", { role_in_team: "wicket_keeper" }), p("bw")],
+      players: [p("bw"), p("k", { role_in_team: "wicket_keeper" }), p("a")],
       bowlerId: "bw",
-      keeperFirst: true,
     });
-    expect(rows.map((r) => r.id)).toEqual(["k", "a", "bw"]);
-    expect(rows[2]?.tag).toBe("Bowler");
+    expect(rows.map((r) => r.id)).toEqual(["a", "bw", "k"]);
+    expect(rows[2]?.role).toBe("(wk)");
+    expect(rows[1]?.tag).toBe("Bowler");
   });
 });
 
@@ -210,12 +211,12 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
     ]);
   });
 
-  it("bowlers: the attack by overs then name, the rest A to Z", () => {
+  it("bowlers: the attack A to Z, then the rest A to Z", () => {
     const { rows } = buildBowlerRows({
       players: squad,
       performances: [
         bowl("3", { overs_bowled: 1 }),
-        bowl("1", { overs_bowled: 1 }),
+        bowl("1", { overs_bowled: 3 }), // more overs: still after Mahesh
         bowl("6", { overs_bowled: 2 }),
       ],
       lastOverBowlerId: "6",
@@ -231,13 +232,13 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
     ]);
   });
 
-  it("fielders: the keeper first for a stumping, then A to Z", () => {
-    const rows = buildFielderRows({ players: squad, keeperFirst: true });
+  it("fielders: A to Z, the marked keeper in place", () => {
+    const rows = buildFielderRows({ players: squad });
     expect(rows.map((r) => r.name)).toEqual([
-      "Kumar",
       "akashy",
       "Bade Sir",
       "Dnyaneshwar",
+      "Kumar",
       "Mahesh",
       "Tatya",
     ]);
