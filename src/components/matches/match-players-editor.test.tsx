@@ -282,6 +282,41 @@ describe("Players page", () => {
   });
 });
 
+describe("Players page order", () => {
+  it("lists who played A to Z, not in the order they first had a part", () => {
+    const played = makeMatch({
+      ...(match as object),
+      team1: {
+        id: "t1",
+        name: "Lions",
+        team_players: squad("t1", [
+          ["zara", "Zara Khan"],
+          ["amit", "Amit Rao"],
+        ]),
+      },
+      innings: [
+        {
+          id: "i1",
+          match_id: "m1",
+          innings_number: 1,
+          team_id: "t1",
+          batting_performances: [
+            { user_id: "zara", runs_scored: 10, balls_faced: 8, is_out: true },
+            { user_id: "amit", runs_scored: 4, balls_faced: 3, is_out: false },
+          ],
+          bowling_performances: [],
+          fall_of_wickets: [],
+        },
+      ],
+    } as never);
+    render(<MatchPlayersEditor match={played} />);
+    const replace = screen
+      .getAllByRole("button", { name: /^Replace / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(replace.slice(0, 2)).toEqual(["Replace Amit Rao", "Replace Zara Khan"]);
+  });
+});
+
 describe("Players page: squad players who did not play", () => {
   // 5 Dec: Dev (here) was added to Lions by mistake and bowled for Tigers;
   // nothing on the match's pages could take him off Lions' squad.
