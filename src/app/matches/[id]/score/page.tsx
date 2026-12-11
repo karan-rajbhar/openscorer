@@ -265,7 +265,7 @@ import {
   oversFromBalls,
 } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
-import { matchParts, sideRuleOf } from "~/lib/match-players";
+import { matchParts, playedForTeams, sideRuleOf } from "~/lib/match-players";
 import type { SideRules } from "./components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { PlayerDescribeContext } from "~/components/players/recent-players";
@@ -1168,14 +1168,18 @@ function useScoringScreen() {
     [strikerId, nonStrikerId, currentBowlerId],
   );
 
+  // Who has played for each side: someone in both squads who played for
+  // the other side only (added to this one by mistake) can come off it.
   const squadUsedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const inn of match?.innings ?? []) {
-      for (const bp of inn.batting_performances ?? []) ids.add(bp.user_id);
-      for (const bw of inn.bowling_performances ?? []) ids.add(bw.user_id);
+    const byTeam = new Map<string, Set<string>>();
+    if (!match) return byTeam;
+    for (const [playerId, teamId] of playedForTeams(match)) {
+      const ids = byTeam.get(teamId) ?? new Set<string>();
+      ids.add(playerId);
+      byTeam.set(teamId, ids);
     }
-    return ids;
-  }, [match?.innings]);
+    return byTeam;
+  }, [match]);
 
   const handleRetirePlayerConfirm = async ({
     playerId,

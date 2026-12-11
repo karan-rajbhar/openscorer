@@ -38,7 +38,7 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
     batting,
     bowling: { id: "t2", name: "Chennai", players: [] },
     activeIds: new Set(["a"]),
-    usedIds: new Set(["a", "b"]),
+    usedIds: new Map([["t1", new Set(["a", "b"])]]),
     dismissedIds: new Set(["b"]),
     onCreatePlayer: vi.fn().mockResolvedValue({}),
     onChanged: vi.fn(),
@@ -73,6 +73,23 @@ describe("SquadManagerDialog", () => {
         name: "Remove Ajinkya Rahane from Mumbai",
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets a player who played only for the other side come off this squad", () => {
+    // 5 Dec: Chetan was added to GST B by mistake and bowled for the other
+    // side; GST B's list said he played, with no Remove.
+    renderDialog({
+      usedIds: new Map([
+        ["t1", new Set(["a", "b"])],
+        ["t2", new Set(["c"])],
+      ]),
+    });
+    expect(
+      screen.getByRole("button", { name: "Remove Cheteshwar Pujara from Mumbai" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove Bhuvneshwar from Mumbai" }),
+    ).toBeNull();
   });
 
   it("filters the squad and adds a new player from the same field", async () => {
@@ -259,7 +276,7 @@ describe("SquadManagerDialog", () => {
           batting={batting}
           bowling={{ id: "t2", name: "Chennai", players: [] }}
           activeIds={new Set()}
-          usedIds={new Set()}
+          usedIds={new Map()}
           dismissedIds={new Set()}
           onCreatePlayer={vi.fn()}
           onChanged={vi.fn()}
