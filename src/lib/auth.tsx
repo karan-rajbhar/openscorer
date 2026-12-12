@@ -389,7 +389,7 @@ export function AuthProvider({
     // Cached scoring pages and per-match data hold this user's view; don't
     // leave them behind (except what queued actions still need to be sent).
     await clearAppCaches(true);
-    clearScorerData(matchesWithPendingActions());
+    await clearScorerData(matchesWithPendingActions());
     clearRecentPlayers();
     router.push("/");
     router.refresh();

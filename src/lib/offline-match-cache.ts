@@ -1,4 +1,25 @@
+import {
+  COPY_MAX_AGE_MS,
+  deleteCopy,
+  deviceStoreReady,
+  getCopy,
+  isQuotaError,
+  MAX_KEPT_MATCHES,
+  pruneCopies,
+  putCopy,
+  type CopyKind,
+} from '~/lib/device-store';
 import type { Match, TeamPlayer } from '~/lib/match-types';
+
+export { isQuotaError, MAX_KEPT_MATCHES };
+
+/*
+ * The scoring screen's copies of a match (display cache, confirmed state,
+ * undo history) live in IndexedDB (`~/lib/device-store`): on 12 Dec a
+ * phone's localStorage was full of them and the send queue could no longer
+ * be written there. Copies still found in localStorage (saved before) are
+ * moved or removed by `moveLegacyCopies` when the scoring screen opens.
+ */
 
 export interface CachedMatchData {
   match: Match;
@@ -16,7 +37,7 @@ export interface CachedMatchData {
 }
 
 const CACHE_KEY_PREFIX = 'cric_match_cache_';
-const CACHE_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
+const CACHE_EXPIRY_MS = COPY_MAX_AGE_MS;
 
 function getStorageKey(matchId: string): string {
   return `${CACHE_KEY_PREFIX}${matchId}`;
@@ -31,85 +52,32 @@ function isLocalStorageAvailable(): boolean {
 }
 
 /**
- * Cache match data for offline use. Called after every successful syncFromDb.
- * @param matchId - The ID of the match to cache.
- * @param data - The match data to cache.
+ * Cache match data for offline use (written in the background; a failure
+ * only means the screen cannot reopen from it without signal).
  */
 export function cacheMatchData(matchId: string, data: Omit<CachedMatchData, 'cachedAt'>): void {
-  if (!isLocalStorageAvailable()) return;
-
-  const key = getStorageKey(matchId);
-  const cacheData: CachedMatchData = {
-    ...data,
-    cachedAt: Date.now(),
-  };
-
-  try {
-    window.localStorage.setItem(key, JSON.stringify(cacheData));
-  } catch (error) {
-    const errName = error instanceof Error ? error.name : (error as { name?: string })?.name;
-    if (
-      errName === 'QuotaExceededError' ||
-      errName === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-      (error as { code?: number })?.code === 22
-    ) {
-      console.warn('localStorage quota exceeded. Unable to cache match data.');
-    } else {
-      console.error('Error caching match data:', error);
-    }
-  }
+  const cachedAt = Date.now();
+  void saveCopy('match', matchId, { ...data, cachedAt }, cachedAt);
 }
 
-/**
- * Retrieve cached match data. Returns null if not found or expired (>24h).
- * @param matchId - The ID of the match to retrieve.
- * @returns The cached match data, or null if not found or expired.
- */
-export function getCachedMatchData(matchId: string): CachedMatchData | null {
-  if (!isLocalStorageAvailable()) return null;
-
-  const key = getStorageKey(matchId);
-  try {
-    const item = window.localStorage.getItem(key);
-    if (!item) return null;
-
-    const data = JSON.parse(item) as CachedMatchData;
-    
-    // Check expiration
-    if (Date.now() - data.cachedAt > CACHE_EXPIRY_MS) {
-      clearMatchCache(matchId);
-      return null;
-    }
-
-    return data;
-  } catch (error) {
-    console.error('Error reading match cache:', error);
-    return null;
-  }
+/** The cached match data, or null if not found or older than a day. */
+export function getCachedMatchData(matchId: string): Promise<CachedMatchData | null> {
+  return readCopy<CachedMatchData>('match', matchId);
 }
 
-/**
- * Clear cached data for a match (e.g., when match completes).
- * @param matchId - The ID of the match to clear from cache.
- */
-export function clearMatchCache(matchId: string): void {
-  if (!isLocalStorageAvailable()) return;
-  
+/** Clear cached data for a match (e.g., when match completes). */
+export async function clearMatchCache(matchId: string): Promise<void> {
   try {
     window.localStorage.removeItem(getStorageKey(matchId));
-  } catch (error) {
-    console.error('Error clearing match cache:', error);
+  } catch {
+    // No localStorage: nothing there.
   }
+  await deleteCopy('match', matchId);
 }
 
-/**
- * Check if we have cached data for a match.
- * @param matchId - The ID of the match to check.
- * @returns true if unexpired cache data exists.
- */
-export function hasMatchCache(matchId: string): boolean {
-  // getCachedMatchData already handles localStorage availability and expiration checks
-  return getCachedMatchData(matchId) !== null;
+/** Whether unexpired cached data exists for a match. */
+export async function hasMatchCache(matchId: string): Promise<boolean> {
+  return (await getCachedMatchData(matchId)) !== null;
 }
 
 const SCORER_KEY_PREFIX = 'cric_scorer_';
@@ -152,37 +120,187 @@ const CONFIRMED_KEY_PREFIX = 'cric_confirmed_state_';
 /**
  * The server's last confirmed scoring state and the stored documents behind
  * it (instant scoring's base), kept on the device so that a screen opened
- * offline predicts from it as it does online. Its own key: the display
+ * offline predicts from it as it does online. Its own copy: the display
  * cache above is rewritten on every render without it.
  */
 export function cacheConfirmedState<S>(matchId: string, state: S): void {
-  if (!isLocalStorageAvailable()) return;
-  try {
-    window.localStorage.setItem(
-      `${CONFIRMED_KEY_PREFIX}${matchId}`,
-      JSON.stringify({ state, cachedAt: Date.now() }),
-    );
-  } catch {
-    // Storage full: offline reopening falls back to the display cache.
-  }
+  void saveCopy('confirmed', matchId, state, Date.now());
 }
 
 /** {@link cacheConfirmedState}'s state, unless missing or older than a day. */
-export function getConfirmedState<S>(matchId: string): S | null {
-  if (!isLocalStorageAvailable()) return null;
+export function getConfirmedState<S>(matchId: string): Promise<S | null> {
+  return readCopy<S>('confirmed', matchId);
+}
+
+/** Saves a match's instant-undo history (`useScoring`). */
+export function saveUndoHistory(matchId: string, history: unknown): void {
+  void saveCopy('undo', matchId, history, Date.now());
+}
+
+/**
+ * {@link saveUndoHistory}'s history, however old (a match carried on the
+ * next day keeps it; each entry is checked against the ball log anyway).
+ */
+export function loadUndoHistory(matchId: string): Promise<unknown> {
+  return readCopy<unknown>('undo', matchId, Infinity);
+}
+
+/**
+ * Saves a copy in the device store or, on a page that cannot use it (no
+ * IndexedDB: Firefox with site data blocked, older private windows), in
+ * localStorage as before, in the same format (`offline.html` reads the
+ * match's title from it). Never throws.
+ */
+async function saveCopy(
+  kind: CopyKind,
+  matchId: string,
+  value: unknown,
+  savedAt: number,
+): Promise<void> {
+  if (await deviceStoreReady()) {
+    await putCopy(kind, matchId, value, savedAt);
+    return;
+  }
   try {
-    const raw = window.localStorage.getItem(`${CONFIRMED_KEY_PREFIX}${matchId}`);
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as { state: S; cachedAt: number };
-    if (Date.now() - saved.cachedAt > CACHE_EXPIRY_MS) return null;
-    return saved.state;
+    window.localStorage.setItem(legacyKey(kind, matchId), JSON.stringify(legacyValue(kind, value, savedAt)));
+  } catch {
+    // Full or blocked too: the screen reads the server again.
+  }
+}
+
+/** {@link saveCopy}'s copy, from wherever this page keeps them; null when none. */
+async function readCopy<T>(
+  kind: CopyKind,
+  matchId: string,
+  maxAgeMs = COPY_MAX_AGE_MS,
+): Promise<T | null> {
+  if (await deviceStoreReady()) return getCopy<T>(kind, matchId, maxAgeMs);
+  try {
+    const copy = legacyCopy(kind, window.localStorage.getItem(legacyKey(kind, matchId)) ?? '');
+    if (!copy || Date.now() - copy.savedAt > maxAgeMs) return null;
+    return copy.value as T;
   } catch {
     return null;
   }
 }
 
+/**
+ * Removes the device's copies of other matches (older than a day, or past
+ * the few saved last), never those in `keep` (`pruneCopies`).
+ */
+export function pruneDeviceCopies(keep: ReadonlySet<string>): Promise<number> {
+  return pruneCopies(keep);
+}
+
 /** Instant-undo history of a match (`useScoring`). */
 export const UNDO_KEY_PREFIX = 'cric_undo_history_';
+
+/**
+ * The scoring screen's copies of a match (display cache, confirmed state,
+ * undo history), by key prefix. Rebuilt from the server whenever needed;
+ * never the queued or not-saved actions, which only this device has.
+ */
+const MATCH_COPY_PREFIXES = [CACHE_KEY_PREFIX, CONFIRMED_KEY_PREFIX, UNDO_KEY_PREFIX];
+
+/**
+ * When a copy was saved (`cachedAt`, or the undo history's `savedAt`).
+ * Read from the end or the start, where each copy writes it, before parsing
+ * the whole copy: a full phone holds megabytes of them.
+ */
+function savedAtOf(raw: string | null): number {
+  if (!raw) return 0;
+  const at =
+    /"cachedAt":(\d+)\}$/.exec(raw.slice(-40)) ??
+    /^\{"v":1,"savedAt":(\d+)[,}]/.exec(raw.slice(0, 40));
+  if (at) return Number(at[1]);
+  try {
+    const v = JSON.parse(raw) as { cachedAt?: unknown; savedAt?: unknown };
+    if (typeof v.cachedAt === 'number') return v.cachedAt;
+    if (typeof v.savedAt === 'number') return v.savedAt;
+  } catch {
+    // Unreadable: as old as can be.
+  }
+  return 0;
+}
+
+/**
+ * Removes the scoring screen's copies of matches other than those in
+ * `keep` (the match on screen, matches with queued actions), and returns
+ * how many entries went.
+ *
+ * Every match scored on a phone left its copies behind for good (undo
+ * history alone holds several full screen states), until the site's
+ * storage was full: the queue could then no longer be written, and a
+ * scorer's picks showed but were never sent (12 Dec). So copies older than
+ * a day go (they are not read past {@link CACHE_EXPIRY_MS} anyway), and
+ * only the {@link MAX_KEPT_MATCHES} matches saved last keep theirs.
+ * `all`: every other match's copies, however recent (storage is full).
+ */
+export function pruneScorerData(
+  keep: ReadonlySet<string>,
+  options: PruneOptions = {},
+): number {
+  if (!isLocalStorageAvailable()) return 0;
+  try {
+    const storage = window.localStorage;
+    const byMatch = copiesByMatch(storage, keep, options);
+    const kept = options.all
+      ? new Set<string>()
+      : recentMatches(byMatch, options.now ?? Date.now());
+    let removed = 0;
+    for (const [matchId, entry] of byMatch) {
+      if (kept.has(matchId)) continue;
+      for (const key of entry.keys) storage.removeItem(key);
+      removed += entry.keys.length;
+    }
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+interface PruneOptions {
+  /** Every other match's copies, however recent (storage is full). */
+  all?: boolean;
+  /** Only undo histories (instant undo then waits for the server). */
+  undoOnly?: boolean;
+  now?: number;
+}
+
+type MatchCopies = Map<string, { keys: string[]; savedAt: number }>;
+
+/** The copies of each match not in `keep` (unless `all`, with when they were saved). */
+function copiesByMatch(
+  storage: Storage,
+  keep: ReadonlySet<string>,
+  { all, undoOnly }: PruneOptions,
+): MatchCopies {
+  const prefixes = undoOnly ? [UNDO_KEY_PREFIX] : MATCH_COPY_PREFIXES;
+  const dated = !all;
+  const byMatch: MatchCopies = new Map();
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i) ?? '';
+    const prefix = prefixes.find((p) => key.startsWith(p));
+    const matchId = prefix ? key.slice(prefix.length) : null;
+    if (!matchId || keep.has(matchId)) continue;
+    const entry = byMatch.get(matchId) ?? { keys: [], savedAt: 0 };
+    entry.keys.push(key);
+    if (dated) entry.savedAt = Math.max(entry.savedAt, savedAtOf(storage.getItem(key)));
+    byMatch.set(matchId, entry);
+  }
+  return byMatch;
+}
+
+/** The matches saved within a day, at most {@link MAX_KEPT_MATCHES}, latest first. */
+function recentMatches(byMatch: MatchCopies, now: number): Set<string> {
+  return new Set(
+    [...byMatch]
+      .filter(([, e]) => now - e.savedAt <= CACHE_EXPIRY_MS)
+      .sort((a, b) => b[1].savedAt - a[1].savedAt)
+      .slice(0, MAX_KEPT_MATCHES)
+      .map(([id]) => id),
+  );
+}
 
 /** What this device keeps of the matches its user scored, by key prefix. */
 const SCORER_DATA_PREFIXES = [
@@ -197,7 +315,15 @@ const SCORER_DATA_PREFIXES = [
  * confirmed state, scorer flag, undo history), except those in
  * `keepMatchIds`: matches whose queued actions still need them to be sent.
  */
-export function clearScorerData(keepMatchIds: ReadonlySet<string>): void {
+export async function clearScorerData(
+  keepMatchIds: ReadonlySet<string>,
+): Promise<void> {
+  clearLocalScorerData(keepMatchIds);
+  // Never throws: sign-out goes on whatever the device store does.
+  await pruneCopies(keepMatchIds, { all: true });
+}
+
+function clearLocalScorerData(keepMatchIds: ReadonlySet<string>): void {
   if (!isLocalStorageAvailable()) return;
   try {
     const keys: string[] = [];
@@ -214,4 +340,82 @@ export function clearScorerData(keepMatchIds: ReadonlySet<string>): void {
   } catch {
     // Storage unavailable: nothing kept.
   }
+}
+
+/** The legacy localStorage key prefix of each kind of copy. */
+const LEGACY_PREFIXES: Array<[string, CopyKind]> = [
+  [CACHE_KEY_PREFIX, 'match'],
+  [CONFIRMED_KEY_PREFIX, 'confirmed'],
+  [UNDO_KEY_PREFIX, 'undo'],
+];
+
+/** The scoring screen's copies still in localStorage. */
+function legacyCopyKeys(): Array<{ key: string; kind: CopyKind; matchId: string }> {
+  const found: Array<{ key: string; kind: CopyKind; matchId: string }> = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i) ?? '';
+      const legacy = LEGACY_PREFIXES.find(([p]) => key.startsWith(p));
+      if (legacy) found.push({ key, kind: legacy[1], matchId: key.slice(legacy[0].length) });
+    }
+  } catch {
+    // Storage unavailable: nothing there.
+  }
+  return found;
+}
+
+function legacyKey(kind: CopyKind, matchId: string): string {
+  const prefix = LEGACY_PREFIXES.find(([, k]) => k === kind)![0];
+  return `${prefix}${matchId}`;
+}
+
+/** A copy as localStorage kept it (the display cache carries its own `cachedAt`). */
+function legacyValue(kind: CopyKind, value: unknown, savedAt: number): unknown {
+  if (kind === 'confirmed') return { state: value, cachedAt: savedAt };
+  if (kind === 'undo') return { ...(value as object), savedAt };
+  return value;
+}
+
+/** A legacy copy as the device store keeps it, with when it was saved. */
+function legacyCopy(
+  kind: CopyKind,
+  raw: string,
+): { value: unknown; savedAt: number } | null {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const at = (k: string) => (typeof parsed[k] === 'number' ? (parsed[k] as number) : null);
+    if (kind === 'confirmed') {
+      return { value: parsed.state, savedAt: at('cachedAt') ?? Date.now() };
+    }
+    return { value: parsed, savedAt: at('cachedAt') ?? at('savedAt') ?? Date.now() };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Empties localStorage of the scoring screen's copies saved there before
+ * they moved to IndexedDB. Those older than a day or past the few matches
+ * saved last are removed (`pruneScorerData`, never those of `keep`: the
+ * match on screen, matches with queued actions); the rest move to the
+ * device store first. One that could not be moved stays when its match is
+ * in `keep` (reopening offline needs it), and goes otherwise (it can be
+ * rebuilt from the server). Returns how many entries left localStorage.
+ */
+export async function moveLegacyCopies(keep: ReadonlySet<string>): Promise<number> {
+  if (!isLocalStorageAvailable()) return 0;
+  let moved = pruneScorerData(keep);
+  // No device store on this page: the copies stay where they are read.
+  if (!(await deviceStoreReady())) return moved;
+  for (const { key, kind, matchId } of legacyCopyKeys()) {
+    const copy = legacyCopy(kind, window.localStorage.getItem(key) ?? '');
+    // Never over a newer copy (one saved there after a move that failed).
+    const saved =
+      copy !== null &&
+      (await putCopy(kind, matchId, copy.value, copy.savedAt, { onlyIfNewer: true }));
+    if (!saved && keep.has(matchId)) continue;
+    window.localStorage.removeItem(key);
+    moved++;
+  }
+  return moved;
 }

@@ -18,6 +18,8 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { reportStorageFull } from "~/lib/device-store";
+import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 import {
@@ -288,14 +290,94 @@ function safeGetItem(key: string): string | null {
   }
 }
 
-function safeSetItem(key: string, value: string): void {
+/** Writes `value`; the error when the browser refuses it (null: written). */
+function setItem(key: string, value: string): unknown {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
       window.localStorage.setItem(key, value);
     }
+    return null;
   } catch (err) {
-    console.warn("OfflineQueue: Failed to persist queue:", err);
+    return err ?? new Error("setItem failed");
   }
+}
+
+/** The match a queue key (pending or not-saved actions) belongs to. */
+function matchIdOfKey(key: string): string | null {
+  for (const prefix of [ACTIONS_KEY_PREFIX, DLQ_KEY_PREFIX, STORAGE_KEY_PREFIX]) {
+    if (key.startsWith(prefix)) return key.slice(prefix.length);
+  }
+  return null;
+}
+
+/**
+ * Writes a queue (pending or not-saved actions); false when it could not
+ * be written. When the site's storage is full, the scoring screen's copies
+ * of matches make room first (they are rebuilt from the server): those of
+ * other matches, then every match's, and the write is tried again. Before,
+ * a full storage dropped the write with only a console warning: the action
+ * showed on screen but was never queued, so never sent (12 Dec).
+ */
+let makingRoom = false;
+function safeSetItem(key: string, value: string): boolean {
+  let err = setItem(key, value);
+  // Not again while making room (reading the queues may write one back).
+  if (err && isQuotaError(err) && !makingRoom) {
+    makingRoom = true;
+    try {
+      const queued = matchesWithPendingActions();
+      const own = matchIdOfKey(key);
+      if (own) queued.add(own);
+      // Gentlest first: other matches' copies; then every undo history
+      // (undo then waits for the server); then every copy (a match then
+      // reopens without signal only once it has been read again).
+      const passes: Array<() => number> = [
+        () => pruneScorerData(queued, { all: true }),
+        () => pruneScorerData(new Set(), { all: true, undoOnly: true }),
+        () => pruneScorerData(new Set(), { all: true }),
+      ];
+      for (const pass of passes) {
+        if (pass() === 0) continue;
+        err = setItem(key, value);
+        if (!err) break;
+      }
+    } finally {
+      makingRoom = false;
+    }
+  }
+  if (err) {
+    console.warn("OfflineQueue: Failed to persist queue:", err);
+    if (isQuotaError(err)) reportStorageFull("scoring actions", err);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Moves actions from one list to another (queue, not-saved list) without
+ * ever losing them: `to` is written first and `from` is left as `fromAfter`
+ * (null: removed) only once it is. When the storage is too full for both
+ * at once, `from` gives way first to make the room and is put back if `to`
+ * still cannot be written. False when nothing moved.
+ */
+function moveBetween(
+  to: { key: string; value: string },
+  from: { key: string; after: string | null },
+): boolean {
+  const before = safeGetItem(from.key);
+  const leave = () =>
+    from.after === null
+      ? safeRemoveItem(from.key)
+      : void safeSetItem(from.key, from.after);
+  if (safeSetItem(to.key, to.value)) {
+    leave();
+    return true;
+  }
+  leave();
+  if (safeSetItem(to.key, to.value)) return true;
+  if (before === null) safeRemoveItem(from.key);
+  else safeSetItem(from.key, before);
+  return false;
 }
 
 function safeRemoveItem(key: string): void {
@@ -360,9 +442,16 @@ export function getPendingActions(matchId: string): QueuedAction[] {
             event: b.event,
           },
         }));
-        actions = [...converted, ...actions];
-        safeRemoveItem(getLegacyKey(matchId));
-        safeSetItem(getActionsKey(matchId), JSON.stringify(actions));
+        // Not twice if an earlier migration wrote them but could not
+        // remove the old list.
+        const ids = new Set(actions.map((a) => a.queueId));
+        actions = [...converted.filter((a) => !ids.has(a.queueId)), ...actions];
+        // The new list written before the old one goes (never lost when
+        // the storage is full: the converted list is the larger).
+        moveBetween(
+          { key: getActionsKey(matchId), value: JSON.stringify(actions) },
+          { key: getLegacyKey(matchId), after: null },
+        );
       }
     } catch {
       // Ignore migration errors
@@ -454,6 +543,15 @@ export function enqueueAction(
 }
 
 /**
+ * Whether the action `queueId` is in the match's queue on the device: an
+ * {@link enqueueAction} that could not be written (storage full) left it
+ * out, and the caller must not show it as if it would be sent.
+ */
+export function isQueued(matchId: string, queueId: string): boolean {
+  return getPendingActions(matchId).some((a) => a.queueId === queueId);
+}
+
+/**
  * Remove a specific action by its unique queue ID.
  */
 export function removeAction(matchId: string, queueId: string): void {
@@ -524,15 +622,43 @@ export function moveToDeadLetter(
   matchId: string,
   action: QueuedAction,
   error: string,
-): void {
-  const current = getDeadLetterActions(matchId);
-  current.push({
+): boolean {
+  return deadLetter(matchId, [{ action, error }], getPendingActions(matchId));
+}
+
+/** `action` as the not-saved list keeps it. */
+function deadLetterItem(action: QueuedAction, error: string): DeadLetterItem {
+  return {
     action,
     failedAt: Date.now(),
     error,
     retryCount: (action.retryCount ?? 0) + 1,
-  });
-  safeSetItem(getDlqKey(matchId), JSON.stringify(current));
+  };
+}
+
+/**
+ * Adds `moved` to the match's not-saved list, then leaves `pending` as its
+ * queue, never losing one (`moveBetween`): false when the storage could
+ * not take them, and they stayed queued as they were.
+ */
+function deadLetter(
+  matchId: string,
+  moved: Array<{ action: QueuedAction; error: string }>,
+  pending: QueuedAction[],
+): boolean {
+  const ids = new Set(moved.map((m) => m.action.queueId));
+  const list = [
+    ...getDeadLetterActions(matchId),
+    ...moved.map((m) => deadLetterItem(m.action, m.error)),
+  ];
+  const kept = pending.filter((a) => !ids.has(a.queueId));
+  return moveBetween(
+    { key: getDlqKey(matchId), value: JSON.stringify(list) },
+    {
+      key: getActionsKey(matchId),
+      after: kept.length ? JSON.stringify(kept) : null,
+    },
+  );
 }
 
 /**
@@ -588,9 +714,15 @@ export function requeueDeadLetters(matchId: string): number {
       void _basis;
       return rest as QueuedAction;
     });
-  safeSetItem(getActionsKey(matchId), JSON.stringify([...pending, ...back]));
-  clearDeadLetterActions(matchId);
-  return back.length;
+  // Never lost: the not-saved list stays until the queue has them.
+  const moved = moveBetween(
+    {
+      key: getActionsKey(matchId),
+      value: JSON.stringify([...pending, ...back]),
+    },
+    { key: getDlqKey(matchId), after: null },
+  );
+  return moved ? back.length : 0;
 }
 
 /**
@@ -601,8 +733,10 @@ export function skipHeadAction(matchId: string): QueuedAction | null {
   const pending = getPendingActions(matchId);
   if (pending.length === 0) return null;
   const head = pending[0]!;
-  moveToDeadLetter(matchId, head, "Manually skipped by scorer");
-  removeAction(matchId, head.queueId);
+  // Not skipped when the not-saved list cannot take it (storage full).
+  if (!deadLetter(matchId, [{ action: head, error: "Manually skipped by scorer" }], pending)) {
+    return null;
+  }
   return head;
 }
 
@@ -915,9 +1049,13 @@ function recordFailure(
       `OfflineQueue: Moving action ${action.type} (id: ${action.queueId}) to Dead Letter Queue:`,
       error,
     );
-    moveToDeadLetter(matchId, updated, error);
-    removeAction(matchId, action.queueId);
-    return true;
+    // Kept at the head (retried later) when the not-saved list cannot
+    // take it: never lost.
+    if (deadLetter(matchId, [{ action: updated, error }], getPendingActions(matchId))) {
+      return true;
+    }
+    updateAction(matchId, updated);
+    return false;
   }
   updateAction(matchId, updated);
   return false;
@@ -953,29 +1091,29 @@ function restoreSent(matchId: string, batch: QueuedAction[]): void {
 /**
  * Moves `action` and every action queued after it to the Dead Letter
  * Queue (instant actions were predicted on top of the ones before them).
- * Returns how many came after it.
+ * Returns how many came after it; null when the storage could not take
+ * them and they stay queued (sent again later, never lost).
  */
 function rejectWithDependents(
   matchId: string,
   action: QueuedAction,
   error: string,
-): number {
+): number | null {
   const pending = getPendingActions(matchId);
   const at = pending.findIndex((a) => a.queueId === action.queueId);
   const dropped = at >= 0 ? pending.slice(at) : [action];
-  for (const a of dropped) {
-    moveToDeadLetter(
-      matchId,
-      a.queueId === action.queueId ? { ...a, lastError: error } : a,
+  // All in one write, before the queue lets them go (`deadLetter`): when
+  // the storage cannot take them they stay queued, never lost.
+  const moved = deadLetter(
+    matchId,
+    dropped.map((a) =>
       a.queueId === action.queueId
-        ? error
-        : `Not sent: an earlier action was refused (${error})`,
-    );
-  }
-  const kept = at >= 0 ? pending.slice(0, at) : pending;
-  if (kept.length) safeSetItem(getActionsKey(matchId), JSON.stringify(kept));
-  else clearPendingActions(matchId);
-  return dropped.length - 1;
+        ? { action: { ...a, lastError: error }, error }
+        : { action: a, error: `Not sent: an earlier action was refused (${error})` },
+    ),
+    pending,
+  );
+  return moved ? dropped.length - 1 : null;
 }
 
 async function flushSequentially(
@@ -1083,7 +1221,7 @@ async function flushSequentially(
           break;
         }
         const dependents = rejectWithDependents(matchId, action, error);
-        rejected = { action, error, dependents };
+        if (dependents !== null) rejected = { action, error, dependents };
         blocked = true;
         break;
       }

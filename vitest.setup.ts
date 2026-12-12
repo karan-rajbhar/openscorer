@@ -1,9 +1,19 @@
 import "@testing-library/jest-dom/vitest";
+import "fake-indexeddb/auto";
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, vi } from "vitest";
 
 afterEach(() => {
   cleanup();
+});
+
+/**
+ * IndexedDB (the scoring screen's match copies, `~/lib/device-store`) is
+ * an in-memory one, empty for each test as localStorage is cleared.
+ */
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
 });
 
 /**
