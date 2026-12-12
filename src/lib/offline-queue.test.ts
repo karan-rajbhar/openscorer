@@ -807,22 +807,22 @@ describe("Offline queue replay through /api/scoring/replay", () => {
   });
 });
 
-describe("a full phone storage (12 Dec: picks showed but were never sent)", () => {
-  /** Fills the site's storage to the last character with `key`-prefixed entries. */
-  function fill(prefix: string, value: (n: number) => string = () => "") {
-    let n = 0;
-    let size = 400_000;
-    while (size >= 1) {
-      try {
-        localStorage.setItem(`${prefix}${n}`, value(n) + "x".repeat(size));
-        n++;
-      } catch {
-        size = Math.floor(size / 2);
-      }
+/** Fills the site's storage to the last character with `key`-prefixed entries. */
+function fill(prefix: string, value: (n: number) => string = () => "") {
+  let n = 0;
+  let size = 400_000;
+  while (size >= 1) {
+    try {
+      localStorage.setItem(`${prefix}${n}`, value(n) + "x".repeat(size));
+      n++;
+    } catch {
+      size = Math.floor(size / 2);
     }
-    return n;
   }
+  return n;
+}
 
+describe("a full phone storage (12 Dec: picks showed but were never sent)", () => {
   beforeEach(() => localStorage.clear());
 
   it("makes room from other matches' copies and keeps the action", () => {
@@ -857,6 +857,77 @@ describe("a full phone storage (12 Dec: picks showed but were never sent)", () =
     expect(getPendingActions("m1")).toHaveLength(1);
     expect(localStorage.getItem("someone_else_0")).not.toBeNull();
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("frees undo histories before the copies a match with queued actions needs", () => {
+    localStorage.setItem("cric_pending_actions_other", JSON.stringify([
+      { queueId: "q-other", matchId: "other", type: "setBowler", payload: { bowlerId: "b" }, enqueuedAt: 1 },
+    ]));
+    localStorage.setItem("cric_confirmed_state_other", "{}");
+    localStorage.setItem("cric_match_cache_other", "{}");
+    localStorage.setItem("cric_undo_history_other", "x".repeat(2000));
+    fill("someone_else_");
+
+    const action = enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+
+    expect(isQueued("m1", action.queueId)).toBe(true);
+    expect(localStorage.getItem("cric_undo_history_other")).toBeNull();
+    // Enough room came from the undo history: what reopening the other
+    // match without signal needs stays.
+    expect(localStorage.getItem("cric_confirmed_state_other")).toBe("{}");
+    expect(localStorage.getItem("cric_match_cache_other")).toBe("{}");
+  });
+
+});
+
+describe("a full phone storage never loses a queued or not-saved action", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("never loses a skipped action when the not-saved list cannot be written", () => {
+    enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+    fill("someone_else_");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(skipHeadAction("m1")).toBeNull();
+
+    // Still queued, to be sent (or skipped once there is room).
+    expect(getPendingActions("m1")).toHaveLength(1);
+    expect(getDeadLetterCount("m1")).toBe(0);
+    warn.mockRestore();
+  });
+
+  it("moves a refused action to the not-saved list once there is room", () => {
+    enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+    fill("cric_undo_history_old");
+
+    expect(skipHeadAction("m1")).not.toBeNull();
+    expect(getPendingActions("m1")).toHaveLength(0);
+    expect(getDeadLetterCount("m1")).toBe(1);
+  });
+
+  it("sends the not-saved actions again without losing them on a full storage", () => {
+    enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+    expect(skipHeadAction("m1")).not.toBeNull();
+    fill("someone_else_");
+
+    const back = requeueDeadLetters("m1");
+
+    // Wherever they are, each is in exactly one list.
+    expect(back + getDeadLetterCount("m1")).toBe(1);
+    expect(getPendingActions("m1")).toHaveLength(back);
+  });
+
+  it("keeps old-format queued balls when converting them on a full storage", () => {
+    localStorage.setItem("cric_pending_balls_m1", JSON.stringify([
+      { queueId: "old-1", matchId: "m1", enqueuedAt: 1, bowlerId: "b", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 1 } },
+    ]));
+    fill("someone_else_");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(getPendingActions("m1").map((a) => a.queueId)).toEqual(["old-1"]);
+    // Read again: still the one ball, from whichever list holds it.
+    expect(getPendingActions("m1").map((a) => a.queueId)).toEqual(["old-1"]);
     warn.mockRestore();
   });
 });

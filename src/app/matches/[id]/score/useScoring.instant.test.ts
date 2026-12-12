@@ -656,10 +656,16 @@ describe("useScoring: instant scoring", () => {
   });
 
   it("clears other matches' old copies when the screen opens, so picks are kept and sent", async () => {
+    // A match scored on this phone an hour ago keeps its copies.
+    localStorage.setItem(
+      "cric_match_cache_earlier-today",
+      JSON.stringify({ cachedAt: Date.now() - 3_600_000 }),
+    );
     // Left by every match scored on this phone before.
     fillStorage("cric_undo_history_old-match-");
     const { result } = await open();
     expect(localStorage.getItem("cric_undo_history_old-match-0")).toBeNull();
+    expect(localStorage.getItem("cric_match_cache_earlier-today")).not.toBeNull();
     await bowlAnOver(result);
     server.hold = true;
 
@@ -673,6 +679,28 @@ describe("useScoring: instant scoring", () => {
     await act(async () => server.release());
     await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
     expect(server.innings.bowling?.find((b) => b.is_current_bowler)?.user_id).toBe("b2");
+  });
+
+  it("sends a ball straight away when the phone's storage is full, showing it once saved", async () => {
+    const { result } = await open();
+    fillStorageWithNothingToFree();
+    server.hold = true;
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await waitFor(() => expect(server.batches).toHaveLength(1));
+    expect(server.batches[0]!.actions[0]).toMatchObject({ type: "recordBall" });
+    expect(currentInnings(result.current.match)?.total_runs).toBe(0);
+
+    await act(async () => {
+      server.release();
+      await done;
+    });
+    await waitFor(() => expect(currentInnings(result.current.match)?.total_runs).toBe(4));
+    expect(server.innings.total_runs).toBe(4);
+    expect(server.batches).toHaveLength(1);
+    expect(getPendingActions(M)).toHaveLength(0);
   });
 
   it("offline with the phone's storage full, says the pick was not kept and does not show it", async () => {

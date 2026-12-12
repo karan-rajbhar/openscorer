@@ -244,13 +244,15 @@ function savedAtOf(raw: string | null): number {
  */
 export function pruneScorerData(
   keep: ReadonlySet<string>,
-  { all = false, now = Date.now() }: { all?: boolean; now?: number } = {},
+  options: PruneOptions = {},
 ): number {
   if (!isLocalStorageAvailable()) return 0;
   try {
     const storage = window.localStorage;
-    const byMatch = copiesByMatch(storage, keep, !all);
-    const kept = all ? new Set<string>() : recentMatches(byMatch, now);
+    const byMatch = copiesByMatch(storage, keep, options);
+    const kept = options.all
+      ? new Set<string>()
+      : recentMatches(byMatch, options.now ?? Date.now());
     let removed = 0;
     for (const [matchId, entry] of byMatch) {
       if (kept.has(matchId)) continue;
@@ -263,18 +265,28 @@ export function pruneScorerData(
   }
 }
 
+interface PruneOptions {
+  /** Every other match's copies, however recent (storage is full). */
+  all?: boolean;
+  /** Only undo histories (instant undo then waits for the server). */
+  undoOnly?: boolean;
+  now?: number;
+}
+
 type MatchCopies = Map<string, { keys: string[]; savedAt: number }>;
 
-/** The copies of each match not in `keep` (`dated`: with when they were saved). */
+/** The copies of each match not in `keep` (unless `all`, with when they were saved). */
 function copiesByMatch(
   storage: Storage,
   keep: ReadonlySet<string>,
-  dated: boolean,
+  { all, undoOnly }: PruneOptions,
 ): MatchCopies {
+  const prefixes = undoOnly ? [UNDO_KEY_PREFIX] : MATCH_COPY_PREFIXES;
+  const dated = !all;
   const byMatch: MatchCopies = new Map();
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i) ?? '';
-    const prefix = MATCH_COPY_PREFIXES.find((p) => key.startsWith(p));
+    const prefix = prefixes.find((p) => key.startsWith(p));
     const matchId = prefix ? key.slice(prefix.length) : null;
     if (!matchId || keep.has(matchId)) continue;
     const entry = byMatch.get(matchId) ?? { keys: [], savedAt: 0 };
