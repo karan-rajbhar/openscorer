@@ -66,9 +66,12 @@ import {
   cacheMatchData,
   getCachedMatchData,
   getConfirmedState,
-  pruneScorerData,
-  UNDO_KEY_PREFIX,
+  loadUndoHistory,
+  moveLegacyCopies,
+  pruneDeviceCopies,
+  saveUndoHistory as saveUndoCopy,
 } from "~/lib/offline-match-cache";
+import { requestPersistentStorage } from "~/lib/device-store";
 import {
   addExistingPlayerQuick,
   createPlayerQuick,
@@ -714,6 +717,12 @@ export function useScoring(
    * delta) and the stored documents behind it (instant scoring's base).
    */
   const snapshotRef = useRef<Snapshot | null>(null);
+  /**
+   * The confirmed state this device kept (`getConfirmedState`), read when
+   * the screen opened from it without signal: what an undo on the device
+   * rebuilds from when the screen has no confirmed state of its own.
+   */
+  const deviceConfirmedRef = useRef<Snapshot | null>(null);
   const baseRef = useRef<PredictionBase | null>(null);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
@@ -747,25 +756,17 @@ export function useScoring(
 
   /** Save the undo history on the device (debounced; on page hide too). */
   const saveUndoHistory = useCallback(() => {
-    try {
-      if (typeof window === "undefined") return;
-      window.localStorage.setItem(
-        `${UNDO_KEY_PREFIX}${matchId}`,
-        JSON.stringify({
-          v: 1,
-          // When: copies of other matches older than a day are removed
-          // (`pruneScorerData`).
-          savedAt: Date.now(),
-          stack: undoStackRef.current.slice(-6),
-          targets: [...undoTargetsRef.current.entries()],
-          // Restore ball, so a reload (or the phone dropping the tab)
-          // keeps offering it.
-          redo: redoToSave(redoRef.current, shownForSaveRef.current()),
-        }),
-      );
-    } catch {
-      // Storage full or blocked: undo then waits for the server after a reload.
-    }
+    if (typeof window === "undefined") return;
+    // In the device store (`~/lib/device-store`); not saved (storage full
+    // or blocked): undo then waits for the server after a reload.
+    saveUndoCopy(matchId, {
+      v: 1,
+      stack: undoStackRef.current.slice(-6),
+      targets: [...undoTargetsRef.current.entries()],
+      // Restore ball, so a reload (or the phone dropping the tab) keeps
+      // offering it.
+      redo: redoToSave(redoRef.current, shownForSaveRef.current()),
+    });
   }, [matchId]);
   const scheduleUndoSave = useCallback(() => {
     if (saveUndoTimer.current) clearTimeout(saveUndoTimer.current);
@@ -784,10 +785,14 @@ export function useScoring(
     };
   }, [saveUndoHistory]);
   /** The saved history, once, when the screen first has a state. */
-  const restoreUndoHistory = useCallback(() => {
+  const restoreUndoHistory = useCallback(async () => {
     try {
-      const raw = window.localStorage.getItem(`${UNDO_KEY_PREFIX}${matchId}`);
-      const saved = raw ? JSON.parse(raw) : null;
+      const saved = (await loadUndoHistory(matchId)) as {
+        v?: number;
+        stack?: unknown;
+        targets?: unknown;
+        redo?: unknown;
+      } | null;
       if (saved?.v !== 1) return;
       if (!undoStackRef.current.length && Array.isArray(saved.stack)) {
         undoStackRef.current = saved.stack as UndoEntry<ShownState>[];
@@ -1134,9 +1139,13 @@ export function useScoring(
      * The last state seen on this device (server state plus every action
      * queued since), so the screen opens and scores without the network.
      */
-    const restoreFromCache = (): boolean => {
-      const cached = getCachedMatchData(matchId);
+    const restoreFromCache = async (): Promise<boolean> => {
+      const [cached, confirmed] = await Promise.all([
+        getCachedMatchData(matchId),
+        getConfirmedState<ShownState>(matchId),
+      ]);
       if (!cached || cancelled) return false;
+      deviceConfirmedRef.current = confirmed?.snapshot ?? null;
       playersRef.current = {
         batting: cached.battingTeamPlayers,
         bowling: cached.bowlingTeamPlayers,
@@ -1161,7 +1170,6 @@ export function useScoring(
       // The confirmed state and its documents: predicting from them shows
       // what is queued exactly as online, and keeps instant scoring and
       // undo working offline (when everything queued was scored that way).
-      const confirmed = getConfirmedState<ShownState>(matchId);
       if (confirmed?.base && getPendingActions(matchId).every((a) => a.instant)) {
         snapshotRef.current = confirmed.snapshot;
         baseRef.current = confirmed.base;
@@ -1171,18 +1179,22 @@ export function useScoring(
       return true;
     };
     const init = async () => {
-      // Copies of other matches this phone kept (older than a day, or past
-      // the few saved last) go, so its storage never fills up: a full one
-      // stopped picks being queued, so sent (12 Dec).
-      pruneScorerData(new Set([matchId, ...matchesWithPendingActions()]));
-      restoreUndoHistory();
+      // This match's copies, and those of matches with queued actions, are
+      // kept; other matches' copies go when older than a day or past the
+      // few saved last. Copies left in localStorage from before move out of
+      // it: a full one stopped picks being queued, so sent (12 Dec).
+      const keep = new Set([matchId, ...matchesWithPendingActions()]);
+      await moveLegacyCopies(keep);
+      void pruneDeviceCopies(keep);
+      requestPersistentStorage();
+      await restoreUndoHistory();
       // Offline: don't wait for a server call that cannot succeed.
-      if (!(isOfflineNow() && restoreFromCache())) {
+      if (!(isOfflineNow() && (await restoreFromCache()))) {
         try {
           await readFromServer();
         } catch {
           // Server unreachable — fall back to the device copy.
-          restoreFromCache();
+          await restoreFromCache();
         }
       }
       restoreRedoRef.current();
@@ -2376,7 +2388,7 @@ export function useScoring(
   const undoOnDevice = () => {
     const queuedLast = getPendingActions(matchId).at(-1);
     const confirmed =
-      snapshotRef.current ?? getConfirmedState<ShownState>(matchId)?.snapshot;
+      snapshotRef.current ?? deviceConfirmedRef.current;
     if (!queuedLast || !confirmed) {
       // Nothing queued, or no saved server state to rebuild the score from.
       toast.error(

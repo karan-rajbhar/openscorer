@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOT_KEPT_ON_PHONE, useScoring } from "./useScoring";
+import { getCachedMatchData } from "~/lib/offline-match-cache";
 import { getScoringState, getTeamPlayers } from "../../queries";
 import { recordBall, undoLastBall } from "../../mutations";
 import {
@@ -665,7 +666,9 @@ describe("useScoring: instant scoring", () => {
     fillStorage("cric_undo_history_old-match-");
     const { result } = await open();
     expect(localStorage.getItem("cric_undo_history_old-match-0")).toBeNull();
-    expect(localStorage.getItem("cric_match_cache_earlier-today")).not.toBeNull();
+    // Moved out of localStorage to the device store, not dropped.
+    expect(localStorage.getItem("cric_match_cache_earlier-today")).toBeNull();
+    expect(await getCachedMatchData("earlier-today")).not.toBeNull();
     await bowlAnOver(result);
     server.hold = true;
 

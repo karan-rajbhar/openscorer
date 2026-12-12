@@ -1,15 +1,21 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
+  cacheConfirmedState,
   cacheMatchData,
   getCachedMatchData,
+  getConfirmedState,
   clearMatchCache,
   hasMatchCache,
   clearScorerData,
   isQuotaError,
+  loadUndoHistory,
   MAX_KEPT_MATCHES,
+  moveLegacyCopies,
   pruneScorerData,
+  saveUndoHistory,
   type CachedMatchData,
 } from "./offline-match-cache";
+import { getCopy, putCopy } from "./device-store";
 import type { Match } from "./match-types";
 
 describe("offline-match-cache", () => {
@@ -46,75 +52,98 @@ describe("offline-match-cache", () => {
     vi.clearAllMocks();
   });
 
-  it("caches and retrieves match data", () => {
-    expect(hasMatchCache(matchId)).toBe(false);
+  it("caches and retrieves match data, on the device store (not localStorage)", async () => {
+    expect(await hasMatchCache(matchId)).toBe(false);
     cacheMatchData(matchId, sampleData);
-    expect(hasMatchCache(matchId)).toBe(true);
+    expect(await hasMatchCache(matchId)).toBe(true);
 
-    const cached = getCachedMatchData(matchId);
-    expect(cached).not.toBeNull();
+    const cached = await getCachedMatchData(matchId);
     expect(cached?.match.id).toBe(matchId);
     expect(cached?.strikerId).toBe("p1");
     expect(cached?.nonStrikerId).toBe("p2");
     expect(cached?.cachedAt).toBeGreaterThan(0);
+    expect(localStorage.length).toBe(0);
   });
 
-  it("clears cached match data", () => {
+  it("clears cached match data", async () => {
     cacheMatchData(matchId, sampleData);
-    expect(hasMatchCache(matchId)).toBe(true);
+    expect(await hasMatchCache(matchId)).toBe(true);
 
-    clearMatchCache(matchId);
-    expect(hasMatchCache(matchId)).toBe(false);
-    expect(getCachedMatchData(matchId)).toBeNull();
+    await clearMatchCache(matchId);
+    expect(await hasMatchCache(matchId)).toBe(false);
+    expect(await getCachedMatchData(matchId)).toBeNull();
   });
 
-  it("returns null and clears expired cache (>24 hours)", () => {
-    cacheMatchData(matchId, sampleData);
-    const key = `cric_match_cache_${matchId}`;
-    const raw = localStorage.getItem(key);
-    const parsed = JSON.parse(raw!);
-    // Age by 25 hours
-    parsed.cachedAt = Date.now() - 25 * 60 * 60 * 1000;
-    localStorage.setItem(key, JSON.stringify(parsed));
-
-    expect(getCachedMatchData(matchId)).toBeNull();
-    expect(hasMatchCache(matchId)).toBe(false);
+  it("does not read a copy older than a day", async () => {
+    await putCopy("match", matchId, sampleData, Date.now() - 25 * 60 * 60 * 1000);
+    expect(await getCachedMatchData(matchId)).toBeNull();
+    expect(await hasMatchCache(matchId)).toBe(false);
   });
 
-  it("handles storage quota errors gracefully", () => {
-    const consoleSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
-      const err = new DOMException("QuotaExceededError", "QuotaExceededError");
-      throw err;
-    });
-
-    expect(() => cacheMatchData(matchId, sampleData)).not.toThrow();
-    expect(consoleSpy).toHaveBeenCalled();
+  it("keeps the confirmed state and the undo history the same way", async () => {
+    cacheConfirmedState(matchId, { snapshot: { a: 1 }, base: null });
+    saveUndoHistory(matchId, { v: 1, stack: [] });
+    expect(await getConfirmedState(matchId)).toEqual({ snapshot: { a: 1 }, base: null });
+    expect(await loadUndoHistory(matchId)).toEqual({ v: 1, stack: [] });
+    expect(localStorage.length).toBe(0);
   });
 });
 
 describe("clearScorerData", () => {
-  it("forgets scored matches on sign-out, except those with actions to send", () => {
+  it("forgets scored matches on sign-out, except those with actions to send", async () => {
     localStorage.clear();
     for (const id of ["m1", "m2"]) {
       localStorage.setItem(`cric_match_cache_${id}`, "{}");
       localStorage.setItem(`cric_confirmed_state_${id}`, "{}");
       localStorage.setItem(`cric_scorer_${id}`, "u1");
       localStorage.setItem(`cric_undo_history_${id}`, "[]");
+      await putCopy("match", id, { id });
+      await putCopy("undo", id, { v: 1 });
     }
     localStorage.setItem("cric_pending_actions_m2", "[{}]");
     localStorage.setItem("theme", "dark");
 
-    clearScorerData(new Set(["m2"]));
+    await clearScorerData(new Set(["m2"]));
 
     expect(localStorage.getItem("cric_match_cache_m1")).toBeNull();
     expect(localStorage.getItem("cric_confirmed_state_m1")).toBeNull();
     expect(localStorage.getItem("cric_scorer_m1")).toBeNull();
     expect(localStorage.getItem("cric_undo_history_m1")).toBeNull();
+    expect(await getCopy("match", "m1")).toBeNull();
+    expect(await getCopy("undo", "m1")).toBeNull();
     // m2 still has a queued action: what sending it needs stays.
     expect(localStorage.getItem("cric_confirmed_state_m2")).toBe("{}");
     expect(localStorage.getItem("cric_pending_actions_m2")).toBe("[{}]");
+    expect(await getCopy("match", "m2")).toEqual({ id: "m2" });
     expect(localStorage.getItem("theme")).toBe("dark");
+  });
+});
+
+describe("moveLegacyCopies", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("moves the recent and queued matches' copies out of localStorage, and removes old ones", async () => {
+    const at = Date.now() - 60_000;
+    localStorage.setItem("cric_match_cache_queued", JSON.stringify({ strikerId: "p1", cachedAt: at }));
+    localStorage.setItem("cric_confirmed_state_queued", JSON.stringify({ state: { s: 1 }, cachedAt: at }));
+    localStorage.setItem("cric_undo_history_queued", JSON.stringify({ v: 1, savedAt: at, stack: [] }));
+    localStorage.setItem("cric_match_cache_recent", JSON.stringify({ strikerId: "p9", cachedAt: at }));
+    localStorage.setItem("cric_match_cache_old", JSON.stringify({ cachedAt: at - 3 * DAY }));
+    localStorage.setItem("cric_undo_history_old", "x".repeat(1000));
+    localStorage.setItem("cric_pending_actions_queued", "[{}]");
+    localStorage.setItem("cric_scorer_queued", "u1");
+
+    expect(await moveLegacyCopies(new Set(["queued"]))).toBe(6);
+
+    expect(Object.keys(localStorage).sort()).toEqual([
+      "cric_pending_actions_queued",
+      "cric_scorer_queued",
+    ]);
+    expect(await getCachedMatchData("queued")).toEqual({ strikerId: "p1", cachedAt: at });
+    expect(await getConfirmedState("queued")).toEqual({ s: 1 });
+    expect(await loadUndoHistory("queued")).toEqual({ v: 1, savedAt: at, stack: [] });
+    expect(await getCachedMatchData("recent")).toEqual({ strikerId: "p9", cachedAt: at });
+    expect(await getCopy("match", "old", Infinity)).toBeNull();
   });
 });
 

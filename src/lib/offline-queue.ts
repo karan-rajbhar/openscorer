@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { reportStorageFull } from "~/lib/device-store";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
@@ -346,6 +347,7 @@ function safeSetItem(key: string, value: string): boolean {
   }
   if (err) {
     console.warn("OfflineQueue: Failed to persist queue:", err);
+    if (isQuotaError(err)) reportStorageFull("scoring actions", err);
     return false;
   }
   return true;
