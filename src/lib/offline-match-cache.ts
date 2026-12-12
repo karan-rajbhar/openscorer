@@ -1,6 +1,7 @@
 import {
   COPY_MAX_AGE_MS,
   deleteCopy,
+  deviceStoreReady,
   getCopy,
   isQuotaError,
   MAX_KEPT_MATCHES,
@@ -56,12 +57,12 @@ function isLocalStorageAvailable(): boolean {
  */
 export function cacheMatchData(matchId: string, data: Omit<CachedMatchData, 'cachedAt'>): void {
   const cachedAt = Date.now();
-  void putCopy('match', matchId, { ...data, cachedAt }, cachedAt);
+  void saveCopy('match', matchId, { ...data, cachedAt }, cachedAt);
 }
 
 /** The cached match data, or null if not found or older than a day. */
 export function getCachedMatchData(matchId: string): Promise<CachedMatchData | null> {
-  return getCopy<CachedMatchData>('match', matchId);
+  return readCopy<CachedMatchData>('match', matchId);
 }
 
 /** Clear cached data for a match (e.g., when match completes). */
@@ -123,22 +124,64 @@ const CONFIRMED_KEY_PREFIX = 'cric_confirmed_state_';
  * cache above is rewritten on every render without it.
  */
 export function cacheConfirmedState<S>(matchId: string, state: S): void {
-  void putCopy('confirmed', matchId, state);
+  void saveCopy('confirmed', matchId, state, Date.now());
 }
 
 /** {@link cacheConfirmedState}'s state, unless missing or older than a day. */
 export function getConfirmedState<S>(matchId: string): Promise<S | null> {
-  return getCopy<S>('confirmed', matchId);
+  return readCopy<S>('confirmed', matchId);
 }
 
 /** Saves a match's instant-undo history (`useScoring`). */
 export function saveUndoHistory(matchId: string, history: unknown): void {
-  void putCopy('undo', matchId, history);
+  void saveCopy('undo', matchId, history, Date.now());
 }
 
-/** {@link saveUndoHistory}'s history, unless missing or older than a day. */
+/**
+ * {@link saveUndoHistory}'s history, however old (a match carried on the
+ * next day keeps it; each entry is checked against the ball log anyway).
+ */
 export function loadUndoHistory(matchId: string): Promise<unknown> {
-  return getCopy<unknown>('undo', matchId);
+  return readCopy<unknown>('undo', matchId, Infinity);
+}
+
+/**
+ * Saves a copy in the device store or, on a page that cannot use it (no
+ * IndexedDB: Firefox with site data blocked, older private windows), in
+ * localStorage as before, in the same format (`offline.html` reads the
+ * match's title from it). Never throws.
+ */
+async function saveCopy(
+  kind: CopyKind,
+  matchId: string,
+  value: unknown,
+  savedAt: number,
+): Promise<void> {
+  if (await deviceStoreReady()) {
+    await putCopy(kind, matchId, value, savedAt);
+    return;
+  }
+  try {
+    window.localStorage.setItem(legacyKey(kind, matchId), JSON.stringify(legacyValue(kind, value, savedAt)));
+  } catch {
+    // Full or blocked too: the screen reads the server again.
+  }
+}
+
+/** {@link saveCopy}'s copy, from wherever this page keeps them; null when none. */
+async function readCopy<T>(
+  kind: CopyKind,
+  matchId: string,
+  maxAgeMs = COPY_MAX_AGE_MS,
+): Promise<T | null> {
+  if (await deviceStoreReady()) return getCopy<T>(kind, matchId, maxAgeMs);
+  try {
+    const copy = legacyCopy(kind, window.localStorage.getItem(legacyKey(kind, matchId)) ?? '');
+    if (!copy || Date.now() - copy.savedAt > maxAgeMs) return null;
+    return copy.value as T;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -275,7 +318,12 @@ const SCORER_DATA_PREFIXES = [
 export async function clearScorerData(
   keepMatchIds: ReadonlySet<string>,
 ): Promise<void> {
+  clearLocalScorerData(keepMatchIds);
+  // Never throws: sign-out goes on whatever the device store does.
   await pruneCopies(keepMatchIds, { all: true });
+}
+
+function clearLocalScorerData(keepMatchIds: ReadonlySet<string>): void {
   if (!isLocalStorageAvailable()) return;
   try {
     const keys: string[] = [];
@@ -316,6 +364,18 @@ function legacyCopyKeys(): Array<{ key: string; kind: CopyKind; matchId: string 
   return found;
 }
 
+function legacyKey(kind: CopyKind, matchId: string): string {
+  const prefix = LEGACY_PREFIXES.find(([, k]) => k === kind)![0];
+  return `${prefix}${matchId}`;
+}
+
+/** A copy as localStorage kept it (the display cache carries its own `cachedAt`). */
+function legacyValue(kind: CopyKind, value: unknown, savedAt: number): unknown {
+  if (kind === 'confirmed') return { state: value, cachedAt: savedAt };
+  if (kind === 'undo') return { ...(value as object), savedAt };
+  return value;
+}
+
 /** A legacy copy as the device store keeps it, with when it was saved. */
 function legacyCopy(
   kind: CopyKind,
@@ -345,9 +405,14 @@ function legacyCopy(
 export async function moveLegacyCopies(keep: ReadonlySet<string>): Promise<number> {
   if (!isLocalStorageAvailable()) return 0;
   let moved = pruneScorerData(keep);
+  // No device store on this page: the copies stay where they are read.
+  if (!(await deviceStoreReady())) return moved;
   for (const { key, kind, matchId } of legacyCopyKeys()) {
     const copy = legacyCopy(kind, window.localStorage.getItem(key) ?? '');
-    const saved = copy !== null && (await putCopy(kind, matchId, copy.value, copy.savedAt));
+    // Never over a newer copy (one saved there after a move that failed).
+    const saved =
+      copy !== null &&
+      (await putCopy(kind, matchId, copy.value, copy.savedAt, { onlyIfNewer: true }));
     if (!saved && keep.has(matchId)) continue;
     window.localStorage.removeItem(key);
     moved++;

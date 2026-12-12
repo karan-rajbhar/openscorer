@@ -1140,10 +1140,11 @@ export function useScoring(
      * queued since), so the screen opens and scores without the network.
      */
     const restoreFromCache = async (): Promise<boolean> => {
+      // Unreadable copies read as none (they never throw; this is a guard).
       const [cached, confirmed] = await Promise.all([
         getCachedMatchData(matchId),
         getConfirmedState<ShownState>(matchId),
-      ]);
+      ]).catch(() => [null, null] as const);
       if (!cached || cancelled) return false;
       deviceConfirmedRef.current = confirmed?.snapshot ?? null;
       playersRef.current = {
@@ -1179,26 +1180,31 @@ export function useScoring(
       return true;
     };
     const init = async () => {
-      // This match's copies, and those of matches with queued actions, are
-      // kept; other matches' copies go when older than a day or past the
-      // few saved last. Copies left in localStorage from before move out of
-      // it: a full one stopped picks being queued, so sent (12 Dec).
-      const keep = new Set([matchId, ...matchesWithPendingActions()]);
-      await moveLegacyCopies(keep);
-      void pruneDeviceCopies(keep);
-      requestPersistentStorage();
-      await restoreUndoHistory();
-      // Offline: don't wait for a server call that cannot succeed.
-      if (!(isOfflineNow() && (await restoreFromCache()))) {
-        try {
-          await readFromServer();
-        } catch {
-          // Server unreachable — fall back to the device copy.
-          await restoreFromCache();
+      try {
+        // This match's copies, and those of matches with queued actions,
+        // are kept; other matches' copies go when older than a day or past
+        // the few saved last. Copies left in localStorage from before move
+        // out of it: a full one stopped picks being queued, so sent (12 Dec).
+        const keep = new Set([matchId, ...matchesWithPendingActions()]);
+        await moveLegacyCopies(keep).catch(() => 0);
+        void pruneDeviceCopies(keep).catch(() => 0);
+        requestPersistentStorage();
+        await restoreUndoHistory();
+        // Offline: don't wait for a server call that cannot succeed.
+        if (!(isOfflineNow() && (await restoreFromCache()))) {
+          try {
+            await readFromServer();
+          } catch {
+            // Server unreachable — fall back to the device copy.
+            await restoreFromCache();
+          }
         }
+        restoreRedoRef.current();
+      } finally {
+        // Whatever the device's storage does, the screen does not stay
+        // loading.
+        if (!cancelled) setLoading(false);
       }
-      restoreRedoRef.current();
-      if (!cancelled) setLoading(false);
     };
     void init();
     return () => {

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  deleteCopy,
+  deviceStoreReady,
   getCopy,
   isQuotaError,
   MAX_KEPT_MATCHES,
@@ -118,5 +120,61 @@ describe("device store: a full storage", () => {
     expect(isQuotaError(new DOMException("full", "QuotaExceededError"))).toBe(true);
     expect(isQuotaError(new Error("other"))).toBe(false);
     expect(isQuotaError(null)).toBe(false);
+  });
+});
+
+describe("device store: never in the way", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("keeps the copies of a match with queued actions when making room", async () => {
+    await copiesOf("queued", Date.now());
+    await copiesOf("other", Date.now());
+    localStorage.setItem("cric_pending_actions_queued", JSON.stringify([{ queueId: "q" }]));
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+
+    expect(await putCopy("match", "m", { id: "m" })).toBe(true);
+    expect(await has("queued")).toEqual([true, true, true]);
+    expect(await has("other")).toEqual([false, false, false]);
+  });
+
+  it("never writes an older copy over a newer one when asked not to", async () => {
+    await putCopy("match", "m", { v: "newer" }, 2000);
+    expect(await putCopy("match", "m", { v: "older" }, 1000, { onlyIfNewer: true })).toBe(true);
+    expect(await getCopy("match", "m", Infinity)).toEqual({ v: "newer" });
+    expect(await putCopy("match", "m", { v: "newest" }, 3000, { onlyIfNewer: true })).toBe(true);
+    expect(await getCopy("match", "m", Infinity)).toEqual({ v: "newest" });
+  });
+
+  it.each([
+    ["there is no IndexedDB", () => undefined],
+    [
+      "opening it throws",
+      () => ({ open: () => { throw new DOMException("blocked", "SecurityError"); } }),
+    ],
+  ])("reads none and saves nothing, without throwing, when %s", async (_, make) => {
+    vi.stubGlobal("indexedDB", make());
+    expect(await deviceStoreReady()).toBe(false);
+    expect(await getCopy("match", "m")).toBeNull();
+    expect(await putCopy("match", "m", { id: "m" })).toBe(false);
+    expect(await pruneCopies(new Set(), { all: true })).toBe(0);
+    await expect(deleteCopy("match", "m")).resolves.toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends a full-storage report made without signal once the phone is back online", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    reportStorageFull("offline report", new DOMException("full", "QuotaExceededError"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(reportClientError).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(reportClientError).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toContain("offline report");
   });
 });

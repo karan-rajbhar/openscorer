@@ -72,29 +72,95 @@ export function isQuotaError(error: unknown): boolean {
 let opened: { factory: IDBFactory; db: Promise<IDBPDatabase<DeviceDb>> } | null =
   null;
 
-/** The database, opened once per IndexedDB (tests swap it); null: none. */
+/** How long opening the database may take before the copies are done without. */
+const OPEN_TIMEOUT_MS = 5000;
+
+/** This page's IndexedDB; null when there is none (or reading it throws). */
+function factory(): IDBFactory | null {
+  try {
+    return typeof indexedDB === "undefined" ? null : (indexedDB ?? null);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The database, opened once per IndexedDB (tests swap it). Null, or a
+ * rejected promise, when it cannot be had: no IndexedDB (Firefox with site
+ * data blocked, older private windows), an open that throws, or one that
+ * has not answered within {@link OPEN_TIMEOUT_MS}. Never throws.
+ */
 function database(): Promise<IDBPDatabase<DeviceDb>> | null {
-  if (typeof indexedDB === "undefined") return null;
-  if (opened?.factory !== indexedDB) {
-    const db = openDB<DeviceDb>(DB_NAME, 1, {
+  const idb = factory();
+  if (!idb) return null;
+  if (opened?.factory === idb) return opened.db;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let db: Promise<IDBPDatabase<DeviceDb>>;
+  try {
+    const opening = openDB<DeviceDb>(DB_NAME, 1, {
       upgrade(d) {
         const store = d.createObjectStore(STORE, { keyPath: "key" });
         store.createIndex("savedAt", "savedAt");
       },
       // A newer version opened in another tab: let it upgrade.
       blocking() {
-        void db.then((d) => d.close());
-        opened = null;
+        void opening.then((d) => d.close());
+        if (opened?.db === db) opened = null;
+      },
+      // Closed by the browser (site data cleared, a storage error): opened
+      // again on the next call.
+      terminated() {
+        if (opened?.db === db) opened = null;
       },
     });
-    const entry = { factory: indexedDB, db };
-    opened = entry;
-    // Not open (private mode, blocked): tried again on the next call.
-    db.catch(() => {
-      if (opened === entry) opened = null;
-    });
+    db = Promise.race([
+      opening,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("open timed out")), OPEN_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  } catch {
+    return null;
   }
-  return opened.db;
+  const entry = { factory: idb, db };
+  opened = entry;
+  // Not open: tried again on the next call.
+  db.catch(() => {
+    if (opened === entry) opened = null;
+  });
+  return db;
+}
+
+/** Whether the device store can be used on this page (else the copies stay in localStorage). */
+export async function deviceStoreReady(): Promise<boolean> {
+  try {
+    return Boolean(await database());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Matches with actions queued on this device (`~/lib/offline-queue` keys,
+ * read here directly: that module imports this one). Their copies are
+ * what reopening them without signal needs, so making room never takes
+ * them.
+ */
+function queuedMatchIds(): Set<string> {
+  const ids = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? "";
+      const prefix = ["cric_pending_actions_", "cric_pending_balls_"].find((p) =>
+        key.startsWith(p),
+      );
+      const value = prefix ? localStorage.getItem(key) : null;
+      if (prefix && value && value !== "[]") ids.add(key.slice(prefix.length));
+    }
+  } catch {
+    // No localStorage: nothing queued there.
+  }
+  return ids;
 }
 
 const keyOf = (kind: CopyKind, matchId: string) => `${kind}:${matchId}`;
@@ -105,32 +171,54 @@ function matchIdOf(key: string): string | null {
 }
 
 /**
+ * Writes `record`; with `onlyIfNewer`, not over a copy saved since (it
+ * counts as written: a copy at least as new is there).
+ */
+async function writeRecord(
+  db: IDBPDatabase<DeviceDb>,
+  record: CopyRecord,
+  onlyIfNewer: boolean,
+): Promise<void> {
+  const tx = db.transaction(STORE, "readwrite");
+  const existing = onlyIfNewer ? await tx.store.get(record.key) : undefined;
+  const writes: Array<Promise<unknown>> = [tx.done];
+  if (!existing || existing.savedAt < record.savedAt) writes.push(tx.store.put(record));
+  // Sooner on its way (a page closing right after keeps more).
+  tx.commit?.();
+  await Promise.all(writes);
+}
+
+/**
  * Saves a copy (as JSON). On a full storage, other matches' copies make
- * room and it is tried once more. False when it was not saved.
+ * room (never those of the match itself or of matches with queued
+ * actions) and it is tried once more, not over a copy saved meanwhile.
+ * False when it was not saved. Never throws.
  */
 export async function putCopy(
   kind: CopyKind,
   matchId: string,
   value: unknown,
   savedAt = Date.now(),
+  { onlyIfNewer = false }: { onlyIfNewer?: boolean } = {},
 ): Promise<boolean> {
-  const db = database();
-  if (!db) return false;
   let record: CopyRecord;
+  let db: IDBPDatabase<DeviceDb> | null;
   try {
     record = { key: keyOf(kind, matchId), kind, matchId, savedAt, json: JSON.stringify(value) };
+    db = await database();
   } catch {
     return false;
   }
+  if (!db) return false;
   try {
-    await (await db).put(STORE, record);
+    await writeRecord(db, record, onlyIfNewer);
     return true;
   } catch (err) {
     if (!isQuotaError(err)) return false;
   }
   try {
-    await pruneCopies(new Set([matchId]), { all: true });
-    await (await db).put(STORE, record);
+    await pruneCopies(new Set([matchId, ...queuedMatchIds()]), { all: true });
+    await writeRecord(db, record, true);
     return true;
   } catch (err) {
     reportStorageFull("match copies", err);
@@ -144,10 +232,10 @@ export async function getCopy<T>(
   matchId: string,
   maxAgeMs = COPY_MAX_AGE_MS,
 ): Promise<T | null> {
-  const db = database();
-  if (!db) return null;
   try {
-    const record = await (await db).get(STORE, keyOf(kind, matchId));
+    const db = await database();
+    if (!db) return null;
+    const record = await db.get(STORE, keyOf(kind, matchId));
     if (!record || Date.now() - record.savedAt > maxAgeMs) return null;
     return JSON.parse(record.json) as T;
   } catch {
@@ -156,10 +244,10 @@ export async function getCopy<T>(
 }
 
 export async function deleteCopy(kind: CopyKind, matchId: string): Promise<void> {
-  const db = database();
-  if (!db) return;
   try {
-    await (await db).delete(STORE, keyOf(kind, matchId));
+    const db = await database();
+    if (!db) return;
+    await db.delete(STORE, keyOf(kind, matchId));
   } catch {
     // Gone or unreadable either way.
   }
@@ -183,10 +271,10 @@ export async function pruneCopies(
   keep: ReadonlySet<string>,
   options: PruneOptions = {},
 ): Promise<number> {
-  const db = database();
-  if (!db) return 0;
   try {
-    const tx = (await db).transaction(STORE, "readwrite");
+    const db = await database();
+    if (!db) return 0;
+    const tx = db.transaction(STORE, "readwrite");
     const byMatch = await copiesByMatch(tx, keep, options.undoOnly === true);
     const kept = options.all
       ? new Set<string>()
@@ -292,10 +380,19 @@ export function reportStorageFull(what: string, error: unknown): void {
         (quota ? `; site storage ${Math.round((usage ?? 0) / 1024)} of ${Math.round(quota / 1024)} KB` : "") +
         ")",
     });
-  const estimate = navigator.storage?.estimate?.();
-  if (!estimate) return send();
-  void estimate.then(
-    (e) => send(e.usage, e.quota),
-    () => send(),
-  );
+  const sendWithEstimate = () => {
+    const estimate = navigator.storage?.estimate?.();
+    if (!estimate) return send();
+    void estimate.then(
+      (e) => send(e.usage, e.quota),
+      () => send(),
+    );
+  };
+  // Without signal a report goes nowhere (sendBeacon still says yes): sent
+  // once the phone is back online.
+  if (navigator.onLine === false) {
+    window.addEventListener("online", sendWithEstimate, { once: true });
+  } else {
+    sendWithEstimate();
+  }
 }

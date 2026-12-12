@@ -1110,6 +1110,36 @@ describe("useScoring offline reload", () => {
     });
   });
 
+  it.each([
+    ["there is no IndexedDB", () => undefined],
+    ["opening IndexedDB throws", () => ({ open: () => { throw new Error("blocked"); } })],
+  ])("still opens, and reopens offline from localStorage, when %s", async (_, make) => {
+    vi.stubGlobal("indexedDB", make());
+    const first = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    expect(first.result.current.strikerId).toBe("u1");
+    // Kept where this phone can keep it: localStorage, as before.
+    await waitFor(() =>
+      expect(localStorage.getItem(`cric_match_cache_${matchId}`)).not.toBeNull(),
+    );
+    first.unmount();
+
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const second = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(second.result.current.strikerId).toBe("u1");
+    expect(second.result.current.match?.innings?.[0]?.total_runs).toBe(10);
+    vi.unstubAllGlobals();
+  });
+
+  it("stops loading when the server cannot be reached and IndexedDB cannot be used", async () => {
+    vi.stubGlobal("indexedDB", { open: () => { throw new Error("blocked"); } });
+    vi.mocked(getScoringState).mockRejectedValue(new Error("Failed to fetch"));
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.unstubAllGlobals();
+  });
+
   it("reopens offline from the device copy, including balls scored offline", async () => {
     // Online visit: the state is saved on the device.
     const first = renderHook(() => useScoring(matchId));

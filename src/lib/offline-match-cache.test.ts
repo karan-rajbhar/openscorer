@@ -234,3 +234,47 @@ describe("isQuotaError", () => {
     expect(isQuotaError(null)).toBe(false);
   });
 });
+
+describe("copies on a page without IndexedDB, and other edges", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("keeps copies in localStorage as before, and reads them back, when IndexedDB cannot be used", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    cacheMatchData("m", { strikerId: "p1" } as unknown as Omit<CachedMatchData, "cachedAt">);
+    cacheConfirmedState("m", { snapshot: 1 });
+    saveUndoHistory("m", { v: 1, stack: [] });
+    await vi.waitFor(() => expect(localStorage.getItem("cric_undo_history_m")).not.toBeNull());
+
+    expect((await getCachedMatchData("m"))?.strikerId).toBe("p1");
+    expect(await getConfirmedState("m")).toEqual({ snapshot: 1 });
+    expect(await loadUndoHistory("m")).toMatchObject({ v: 1, stack: [] });
+    // Not moved anywhere: localStorage is where this page reads them.
+    await moveLegacyCopies(new Set(["m"]));
+    expect(localStorage.getItem("cric_match_cache_m")).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("never moves an old localStorage copy over a newer one in the device store", async () => {
+    const now = Date.now();
+    await putCopy("match", "m", { strikerId: "newer", cachedAt: now }, now);
+    localStorage.setItem("cric_match_cache_m", JSON.stringify({ strikerId: "older", cachedAt: now - 60_000 }));
+
+    await moveLegacyCopies(new Set(["m"]));
+
+    expect((await getCachedMatchData("m"))?.strikerId).toBe("newer");
+    expect(localStorage.getItem("cric_match_cache_m")).toBeNull();
+  });
+
+  it("keeps the undo history of a match carried on the next day", async () => {
+    await putCopy("undo", "m", { v: 1, stack: [] }, Date.now() - 3 * DAY);
+    expect(await loadUndoHistory("m")).toEqual({ v: 1, stack: [] });
+  });
+
+  it("signs out (clearing localStorage) even when IndexedDB cannot be used", async () => {
+    localStorage.setItem("cric_match_cache_m1", "{}");
+    vi.stubGlobal("indexedDB", { open: () => { throw new Error("blocked"); } });
+    await expect(clearScorerData(new Set())).resolves.toBeUndefined();
+    expect(localStorage.getItem("cric_match_cache_m1")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
