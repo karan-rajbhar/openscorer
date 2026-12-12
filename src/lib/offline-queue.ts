@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 import {
@@ -288,14 +289,58 @@ function safeGetItem(key: string): string | null {
   }
 }
 
-function safeSetItem(key: string, value: string): void {
+/** Writes `value`; the error when the browser refuses it (null: written). */
+function setItem(key: string, value: string): unknown {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
       window.localStorage.setItem(key, value);
     }
+    return null;
   } catch (err) {
-    console.warn("OfflineQueue: Failed to persist queue:", err);
+    return err ?? new Error("setItem failed");
   }
+}
+
+/** The match a queue key (pending or not-saved actions) belongs to. */
+function matchIdOfKey(key: string): string | null {
+  for (const prefix of [ACTIONS_KEY_PREFIX, DLQ_KEY_PREFIX, STORAGE_KEY_PREFIX]) {
+    if (key.startsWith(prefix)) return key.slice(prefix.length);
+  }
+  return null;
+}
+
+/**
+ * Writes a queue (pending or not-saved actions); false when it could not
+ * be written. When the site's storage is full, the scoring screen's copies
+ * of matches make room first (they are rebuilt from the server): those of
+ * other matches, then every match's, and the write is tried again. Before,
+ * a full storage dropped the write with only a console warning: the action
+ * showed on screen but was never queued, so never sent (12 Dec).
+ */
+let makingRoom = false;
+function safeSetItem(key: string, value: string): boolean {
+  let err = setItem(key, value);
+  // Not again while making room (reading the queues may write one back).
+  if (err && isQuotaError(err) && !makingRoom) {
+    makingRoom = true;
+    try {
+      const queued = matchesWithPendingActions();
+      const own = matchIdOfKey(key);
+      if (own) queued.add(own);
+      for (const keep of [queued, new Set<string>()]) {
+        if (pruneScorerData(keep, { all: true }) === 0) continue;
+        err = setItem(key, value);
+        if (!err) break;
+      }
+    } finally {
+      makingRoom = false;
+    }
+  }
+  if (err) {
+    console.warn("OfflineQueue: Failed to persist queue:", err);
+    return false;
+  }
+  return true;
 }
 
 function safeRemoveItem(key: string): void {
@@ -451,6 +496,15 @@ export function enqueueAction(
   current.push(action);
   safeSetItem(getActionsKey(matchId), JSON.stringify(current));
   return action;
+}
+
+/**
+ * Whether the action `queueId` is in the match's queue on the device: an
+ * {@link enqueueAction} that could not be written (storage full) left it
+ * out, and the caller must not show it as if it would be sent.
+ */
+export function isQueued(matchId: string, queueId: string): boolean {
+  return getPendingActions(matchId).some((a) => a.queueId === queueId);
 }
 
 /**

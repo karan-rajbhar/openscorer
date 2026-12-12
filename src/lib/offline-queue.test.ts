@@ -8,6 +8,7 @@ import {
   enqueueAction,
   getPendingActions,
   getPendingCount,
+  isQueued,
   removeAction,
   popLastAction,
   clearPendingActions,
@@ -803,5 +804,59 @@ describe("Offline queue replay through /api/scoring/replay", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a full phone storage (12 Dec: picks showed but were never sent)", () => {
+  /** Fills the site's storage to the last character with `key`-prefixed entries. */
+  function fill(prefix: string, value: (n: number) => string = () => "") {
+    let n = 0;
+    let size = 400_000;
+    while (size >= 1) {
+      try {
+        localStorage.setItem(`${prefix}${n}`, value(n) + "x".repeat(size));
+        n++;
+      } catch {
+        size = Math.floor(size / 2);
+      }
+    }
+    return n;
+  }
+
+  beforeEach(() => localStorage.clear());
+
+  it("makes room from other matches' copies and keeps the action", () => {
+    localStorage.setItem("cric_pending_actions_other", JSON.stringify([
+      { queueId: "q-other", matchId: "other", type: "setBowler", payload: { bowlerId: "b" }, enqueuedAt: 1 },
+    ]));
+    localStorage.setItem("cric_undo_history_other", "{}");
+    // Weeks of matches scored on this phone, filling it.
+    fill("cric_undo_history_old");
+    expect(() => localStorage.setItem("probe", "x".repeat(200))).toThrow();
+
+    const action = enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+
+    expect(isQueued("m1", action.queueId)).toBe(true);
+    expect(getPendingActions("m1")).toHaveLength(1);
+    expect(localStorage.getItem("cric_undo_history_old0")).toBeNull();
+    // Never what only this phone has: another match's queued action and
+    // the copies sending it needs.
+    expect(getPendingActions("other")).toHaveLength(1);
+    expect(localStorage.getItem("cric_undo_history_other")).toBe("{}");
+  });
+
+  it("says the action was not kept when nothing can make room, keeping what was queued", () => {
+    const first = enqueueAction("m1", "setBowler", { bowlerId: "b1" });
+    fill("someone_else_");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const second = enqueueAction("m1", "setBatsmen", { strikerId: "p1", nonStrikerId: "p2" });
+
+    expect(isQueued("m1", second.queueId)).toBe(false);
+    expect(isQueued("m1", first.queueId)).toBe(true);
+    expect(getPendingActions("m1")).toHaveLength(1);
+    expect(localStorage.getItem("someone_else_0")).not.toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

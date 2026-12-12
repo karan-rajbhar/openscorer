@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useScoring } from "./useScoring";
+import { NOT_KEPT_ON_PHONE, useScoring } from "./useScoring";
 import { getScoringState, getTeamPlayers } from "../../queries";
 import { recordBall, undoLastBall } from "../../mutations";
 import {
@@ -586,6 +586,108 @@ describe("useScoring: instant scoring", () => {
     );
     // Refused: not shown as the bowler, nothing queued.
     expect(result.current.currentBowlerId).toBeNull();
+    expect(getPendingActions(M)).toHaveLength(0);
+  });
+
+  /** Fills the site's storage to the last character, as weeks of matches did. */
+  function fillStorage(prefix: string) {
+    let n = 0;
+    let size = 400_000;
+    while (size >= 1) {
+      try {
+        localStorage.setItem(`${prefix}${n}`, "x".repeat(size));
+        n++;
+      } catch {
+        size = Math.floor(size / 2);
+      }
+    }
+  }
+
+  /**
+   * Full, with nothing the app may remove to make room: the match copies
+   * it would free first are gone, the rest is other data.
+   */
+  function fillStorageWithNothingToFree() {
+    fillStorage("someone_else_");
+    for (const key of Object.keys(localStorage)) {
+      if (/^cric_(match_cache|confirmed_state|undo_history)_/.test(key)) {
+        localStorage.removeItem(key);
+      }
+    }
+    fillStorage("someone_else_more_");
+  }
+
+  async function bowlAnOver(result: { current: ReturnType<typeof useScoring> }) {
+    for (let i = 0; i < 6; i++) {
+      const s = result.current.strikerId!;
+      const ns = result.current.nonStrikerId!;
+      await act(async () => {
+        await result.current.handleScore("b1", s, ns, { runsScored: 0 });
+      });
+    }
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(result.current.currentBowlerId).toBeNull();
+  }
+
+  // 12 Dec: the phone's storage was full, so picks could not be queued.
+  // They showed (with "Saved") but were never sent, and vanished.
+  it("sends a pick straight away when the phone's storage is full, showing it once saved", async () => {
+    const { result } = await open();
+    await bowlAnOver(result);
+    fillStorageWithNothingToFree();
+    server.hold = true;
+    const sent = server.batches.length;
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = result.current.handleConfirmBowler("b2");
+    });
+    await waitFor(() => expect(server.batches).toHaveLength(sent + 1));
+    expect(server.batches.at(-1)!.actions[0]).toMatchObject({ type: "setBowler" });
+    // Not on screen as if saved while it could not be kept to send.
+    expect(result.current.currentBowlerId).toBeNull();
+
+    await act(async () => {
+      server.release();
+      await done;
+    });
+    expect(result.current.currentBowlerId).toBe("b2");
+    expect(server.innings.bowling?.find((b) => b.is_current_bowler)?.user_id).toBe("b2");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("clears other matches' old copies when the screen opens, so picks are kept and sent", async () => {
+    // Left by every match scored on this phone before.
+    fillStorage("cric_undo_history_old-match-");
+    const { result } = await open();
+    expect(localStorage.getItem("cric_undo_history_old-match-0")).toBeNull();
+    await bowlAnOver(result);
+    server.hold = true;
+
+    await act(async () => {
+      expect(await result.current.handleConfirmBowler("b2")).toEqual({ error: null });
+    });
+    // Shown at once, and kept on the phone to send.
+    expect(result.current.currentBowlerId).toBe("b2");
+    expect(getPendingActions(M)).toHaveLength(1);
+
+    await act(async () => server.release());
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(server.innings.bowling?.find((b) => b.is_current_bowler)?.user_id).toBe("b2");
+  });
+
+  it("offline with the phone's storage full, says the pick was not kept and does not show it", async () => {
+    const { result } = await open();
+    await bowlAnOver(result);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    fillStorageWithNothingToFree();
+
+    await act(async () => {
+      expect(await result.current.handleConfirmBowler("b2")).toEqual({
+        error: NOT_KEPT_ON_PHONE,
+      });
+    });
+    expect(result.current.currentBowlerId).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(NOT_KEPT_ON_PHONE);
     expect(getPendingActions(M)).toHaveLength(0);
   });
 

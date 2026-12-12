@@ -184,6 +184,118 @@ export function getConfirmedState<S>(matchId: string): S | null {
 /** Instant-undo history of a match (`useScoring`). */
 export const UNDO_KEY_PREFIX = 'cric_undo_history_';
 
+/**
+ * Whether `error` is the browser refusing a write because the site's
+ * storage is full (about 5 million characters a site on Chrome).
+ */
+export function isQuotaError(error: unknown): boolean {
+  const e = error as { name?: unknown; code?: unknown } | null;
+  return (
+    e?.name === 'QuotaExceededError' ||
+    e?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e?.code === 22 ||
+    e?.code === 1014
+  );
+}
+
+/**
+ * The scoring screen's copies of a match (display cache, confirmed state,
+ * undo history), by key prefix. Rebuilt from the server whenever needed;
+ * never the queued or not-saved actions, which only this device has.
+ */
+const MATCH_COPY_PREFIXES = [CACHE_KEY_PREFIX, CONFIRMED_KEY_PREFIX, UNDO_KEY_PREFIX];
+
+/** Most other matches whose copies are kept: the ones saved last. */
+export const MAX_KEPT_MATCHES = 3;
+
+/**
+ * When a copy was saved (`cachedAt`, or the undo history's `savedAt`).
+ * Read from the end or the start, where each copy writes it, before parsing
+ * the whole copy: a full phone holds megabytes of them.
+ */
+function savedAtOf(raw: string | null): number {
+  if (!raw) return 0;
+  const at =
+    /"cachedAt":(\d+)\}$/.exec(raw.slice(-40)) ??
+    /^\{"v":1,"savedAt":(\d+)[,}]/.exec(raw.slice(0, 40));
+  if (at) return Number(at[1]);
+  try {
+    const v = JSON.parse(raw) as { cachedAt?: unknown; savedAt?: unknown };
+    if (typeof v.cachedAt === 'number') return v.cachedAt;
+    if (typeof v.savedAt === 'number') return v.savedAt;
+  } catch {
+    // Unreadable: as old as can be.
+  }
+  return 0;
+}
+
+/**
+ * Removes the scoring screen's copies of matches other than those in
+ * `keep` (the match on screen, matches with queued actions), and returns
+ * how many entries went.
+ *
+ * Every match scored on a phone left its copies behind for good (undo
+ * history alone holds several full screen states), until the site's
+ * storage was full: the queue could then no longer be written, and a
+ * scorer's picks showed but were never sent (12 Dec). So copies older than
+ * a day go (they are not read past {@link CACHE_EXPIRY_MS} anyway), and
+ * only the {@link MAX_KEPT_MATCHES} matches saved last keep theirs.
+ * `all`: every other match's copies, however recent (storage is full).
+ */
+export function pruneScorerData(
+  keep: ReadonlySet<string>,
+  { all = false, now = Date.now() }: { all?: boolean; now?: number } = {},
+): number {
+  if (!isLocalStorageAvailable()) return 0;
+  try {
+    const storage = window.localStorage;
+    const byMatch = copiesByMatch(storage, keep, !all);
+    const kept = all ? new Set<string>() : recentMatches(byMatch, now);
+    let removed = 0;
+    for (const [matchId, entry] of byMatch) {
+      if (kept.has(matchId)) continue;
+      for (const key of entry.keys) storage.removeItem(key);
+      removed += entry.keys.length;
+    }
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+type MatchCopies = Map<string, { keys: string[]; savedAt: number }>;
+
+/** The copies of each match not in `keep` (`dated`: with when they were saved). */
+function copiesByMatch(
+  storage: Storage,
+  keep: ReadonlySet<string>,
+  dated: boolean,
+): MatchCopies {
+  const byMatch: MatchCopies = new Map();
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i) ?? '';
+    const prefix = MATCH_COPY_PREFIXES.find((p) => key.startsWith(p));
+    const matchId = prefix ? key.slice(prefix.length) : null;
+    if (!matchId || keep.has(matchId)) continue;
+    const entry = byMatch.get(matchId) ?? { keys: [], savedAt: 0 };
+    entry.keys.push(key);
+    if (dated) entry.savedAt = Math.max(entry.savedAt, savedAtOf(storage.getItem(key)));
+    byMatch.set(matchId, entry);
+  }
+  return byMatch;
+}
+
+/** The matches saved within a day, at most {@link MAX_KEPT_MATCHES}, latest first. */
+function recentMatches(byMatch: MatchCopies, now: number): Set<string> {
+  return new Set(
+    [...byMatch]
+      .filter(([, e]) => now - e.savedAt <= CACHE_EXPIRY_MS)
+      .sort((a, b) => b[1].savedAt - a[1].savedAt)
+      .slice(0, MAX_KEPT_MATCHES)
+      .map(([id]) => id),
+  );
+}
+
 /** What this device keeps of the matches its user scored, by key prefix. */
 const SCORER_DATA_PREFIXES = [
   CACHE_KEY_PREFIX,
