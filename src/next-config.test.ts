@@ -76,6 +76,17 @@ describe("next.config frame headers", () => {
     expect(framed("/__/auth/handler")).toBe(false);
   });
 
+  it("lets streaming tools frame an auction's big screen, and only it", () => {
+    expect(framed("/overlay/auction/abc")).toBe(false);
+    expect(framed("/overlay/auction/abc/")).toBe(false);
+    expect(framed("/overlay/auction/demo")).toBe(false);
+    expect(framed("/overlay/auction/abc/anything")).toBeTruthy();
+    expect(framed("/overlay/auction/abc/control")).toBeTruthy();
+    expect(framed("/overlay/channel/main-ground/anything")).toBeTruthy();
+    // The pages that act for someone are never framed.
+    expect(framed("/tournaments/abc/auction")).toBeTruthy();
+  });
+
   it("keeps control rooms and the stream setup page unframeable", () => {
     expect(framed("/overlay/abc/control")).toBeTruthy();
     expect(framed("/overlay/test/control")).toBeTruthy();

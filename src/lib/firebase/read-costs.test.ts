@@ -31,6 +31,10 @@ const state: { client: unknown } = { client: null };
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
+// The auction's pages read its documents straight from the data source.
+vi.mock("~/lib/firebase/server-ds", () => ({
+  serverDataSource: () => ds,
+}));
 
 import type { AppUser } from "./auth-types";
 import { clearMetadataCache } from "~/lib/metadata-cache";
@@ -116,8 +120,21 @@ async function detailPages() {
       await TournamentLayout({ params: params(id), children: null });
       await TournamentTab({ params: params(id), searchParams: search() });
     },
-    openTournamentTab: (id: string, tab: string) =>
-      TournamentTab({ params: params(id), searchParams: search(tab) }),
+    openTournamentTab: async (id: string, tab: string) => {
+      const shown = await TournamentTab({
+        params: params(id),
+        searchParams: search(tab),
+      });
+      // The Auction tab is handed to React as a component: run it as React
+      // would, or its reads go unmeasured.
+      const { type, props } = (shown ?? {}) as unknown as {
+        type?: unknown;
+        props?: { id?: string };
+      };
+      if (typeof type === "function" && props?.id) {
+        await (type as (p: unknown) => Promise<unknown>)(props);
+      }
+    },
   };
 }
 
@@ -344,6 +361,9 @@ describe("billed reads per page on the seed data", () => {
     );
     const tournamentId = String(completedMatch.tournament_id);
     results.tournamentPage = await cost(() => openTournament(tournamentId));
+    results.tournamentTabAuction = await cost(() =>
+      openTournamentTab(tournamentId, "auction"),
+    );
     results.tournamentTabStats = await cost(() =>
       openTournamentTab(tournamentId, "analysis"),
     );
@@ -411,6 +431,8 @@ describe("billed reads per page on the seed data", () => {
       // tab; most visitors stay on the first, and crawlers cannot open tabs.
       clubEveryTab: 72,
       tournamentTabStats: 13,
+      // The tournament with its club (2) and the auction's four documents.
+      tournamentTabAuction: 6,
       // 28 when the leaderboard was read on every visit.
       tournamentPage: 20,
       // +1 per live match listed: its innings in progress, which the match

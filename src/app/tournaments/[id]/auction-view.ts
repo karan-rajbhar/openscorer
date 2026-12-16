@@ -32,3 +32,8 @@ export const loadAuctionData = cache(
     };
   },
 );
+
+/** The auction's own document alone (1 read): its rules, teams and status. */
+export const loadAuctionDoc = cache(async (id: string) =>
+  auctionOf(await serverDataSource().getById(AUCTIONS, id)),
+);

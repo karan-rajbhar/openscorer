@@ -341,6 +341,8 @@ export interface AuctionRegistration {
   id: string;
   auction_id: string;
   name: string;
+  /** The name in lower case: how a second send of it is found. */
+  name_key?: string;
   role: string | null;
   batting_hand: string | null;
   bowling_style: string | null;
@@ -363,5 +365,19 @@ export class AuctionRefusal extends Error {
   }
 }
 
-/** Bad input or a refused setup change, with a message to show as is. */
-export class AuctionError extends Error {}
+/**
+ * Bad input or a refused setup change, with a message to show as is.
+ * `code` names the few refusals a caller tells apart (`closed`).
+ */
+export class AuctionError extends Error {
+  readonly code: string | null;
+  constructor(message: string, code: string | null = null) {
+    super(message);
+    this.name = "AuctionError";
+    this.code = code;
+  }
+}
+
+/** What the registration form takes (the form and the server agree). */
+export const MAX_REGISTRATION_NAME = 60;
+export const MAX_REGISTRATION_NOTE = 200;

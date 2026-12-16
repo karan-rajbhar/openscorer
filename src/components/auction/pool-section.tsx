@@ -1,0 +1,640 @@
+"use client";
+
+import { Check, Loader2, Search, UserPlus } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  addAuctionPlayers,
+  getAuctionPoolCandidates,
+  placeAuctionPlayer,
+  removeAuctionPlayer,
+  unplaceAuctionPlayer,
+  updateAuctionPlayer,
+} from "~/app/tournaments/auction-actions";
+import { Avatar } from "~/components/ds/avatar";
+import { Button } from "~/components/ds/button";
+import { cardSurface } from "~/components/ds/card";
+import { Chip } from "~/components/ds/chip";
+import {
+  Field,
+  Input,
+  SearchField,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ds/field";
+import { PlayerSearchNote } from "~/components/players/player-search-note";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { auctionMessage } from "~/lib/auction/errors";
+import { formatAmount, unitSuffix } from "~/lib/auction/format";
+import type { PoolSource } from "~/lib/auction/store";
+import {
+  categoryOf,
+  describePlayer,
+  startingPrice,
+  statsLine,
+  type AuctionSummary,
+} from "~/lib/auction/summary";
+import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
+import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { lookUpPlayers } from "~/lib/player-lookup";
+import { foundPlayerHint, typedHandle } from "~/lib/player-search";
+import { cn } from "~/lib/utils";
+import { PlaceDialog, typedAmount } from "./place-dialog";
+
+/**
+ * The pool: the existing players put up for the auction. They are found
+ * the way players are found everywhere in the app (so nobody is made
+ * twice), or taken in one go from the club's members or a team's squad.
+ */
+
+type Result<T> = { data: T; error: null } | { data: null; error: string };
+
+/** A server action's answer, or null after a toast saying why not. */
+async function attempt<T>(work: () => Promise<Result<T>>): Promise<T | null> {
+  try {
+    const result = await work();
+    if (result.error !== null) {
+      toast.error(result.error);
+      return null;
+    }
+    return result.data;
+  } catch {
+    toast.error(NETWORK_ERROR_MESSAGE);
+    return null;
+  }
+}
+
+/** Says what an add did: how many went in, and who was left out and why. */
+function reportAdded(result: {
+  added: number;
+  skipped: Array<{ name: string; reason: string }>;
+}): void {
+  if (result.added > 0) {
+    toast.success(
+      result.added === 1
+        ? "1 player added to the pool"
+        : `${result.added} players added to the pool`,
+    );
+  }
+  const [first] = result.skipped;
+  if (first) {
+    const others = result.skipped.length - 1;
+    toast.error(
+      `${first.name}${others > 0 ? ` and ${others} more` : ""} not added. ${first.reason}`,
+    );
+  } else if (result.added === 0) {
+    toast.message("They are already in the pool");
+  }
+}
+
+function AddPlayersDialog({
+  tournamentId,
+  clubId,
+  auction,
+  inPool,
+  onOpenChange,
+}: {
+  tournamentId: string;
+  clubId: string | null;
+  auction: AuctionDoc;
+  inPool: Set<string>;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const trimmed = query.trim();
+  const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
+  const find = useCallback(
+    (q: string) => lookUpPlayers(q, clubId ? { clubId } : undefined),
+    [clubId],
+  );
+  const search = usePlayerSearch(searchable ? trimmed : "", find);
+
+  const add = async (id: string) => {
+    setBusy(id);
+    const result = await attempt(() => addAuctionPlayers(tournamentId, [id]));
+    if (result) reportAdded(result);
+    setBusy(null);
+  };
+
+  const addAll = async (source: PoolSource, label: string) => {
+    setBusy(label);
+    const people = await attempt(() =>
+      getAuctionPoolCandidates(tournamentId, source),
+    );
+    if (people && people.length === 0) {
+      toast.message(`Everyone from ${label} is already in the pool`);
+    } else if (people) {
+      // In batches the server takes; the totals are said once.
+      const total = {
+        added: 0,
+        skipped: [] as Array<{ name: string; reason: string }>,
+      };
+      for (let i = 0; i < people.length; i += 100) {
+        const batch = people.slice(i, i + 100).map((p) => p.id);
+        const result = await attempt(() =>
+          addAuctionPlayers(tournamentId, batch),
+        );
+        if (!result) break;
+        total.added += result.added;
+        total.skipped.push(...result.skipped);
+      }
+      reportAdded(total);
+    }
+    setBusy(null);
+  };
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add players to the pool</DialogTitle>
+          <DialogDescription>
+            Players already on CricScore: type a name or @username. Someone new
+            can put themselves forward through the registration link.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              autoCorrect="off"
+              autoCapitalize="words"
+              spellCheck={false}
+              placeholder="Name or @username"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search players"
+              className="pl-9"
+            />
+          </div>
+          {searchable && (
+            <div
+              className="space-y-2 sm:max-h-[280px] sm:overflow-y-auto"
+              role="group"
+              aria-label="Players found"
+            >
+              {search.players.map((found) => {
+                const has = inPool.has(found.id);
+                return (
+                  <button
+                    key={found.id}
+                    type="button"
+                    disabled={busy !== null || has}
+                    onClick={() => void add(found.id)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-60"
+                  >
+                    <Avatar name={found.name} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-foreground">
+                        {found.name}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {has ? "Already in the pool" : foundPlayerHint(found)}
+                      </span>
+                    </span>
+                    {busy === found.id ? (
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : has ? (
+                      <Check
+                        className="h-4 w-4 text-success"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <UserPlus
+                        className="h-4 w-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+              <PlayerSearchNote
+                search={search}
+                query={trimmed}
+                listed={search.players.length}
+              />
+            </div>
+          )}
+          {!searchable && (clubId || auction.teams.length > 0) && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Or add in one go
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {clubId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    loading={busy === "the club"}
+                    onClick={() => void addAll({ kind: "club" }, "the club")}
+                  >
+                    The club&apos;s members
+                  </Button>
+                )}
+                {auction.teams.map((team) => (
+                  <Button
+                    key={team.id}
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    loading={busy === team.name}
+                    onClick={() =>
+                      void addAll({ kind: "team", team_id: team.id }, team.name)
+                    }
+                  >
+                    {team.name}&apos;s squad
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const NO_CATEGORY = "none";
+
+function EditPlayerDialog({
+  tournamentId,
+  auction,
+  player,
+  more,
+  onOpenChange,
+}: {
+  tournamentId: string;
+  auction: AuctionDoc;
+  player: PoolPlayer;
+  /** What else can be done with the player now, under the fields. */
+  more?: React.ReactNode;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { rules } = auction;
+  const [category, setCategory] = useState(player.category_id ?? NO_CATEGORY);
+  const [base, setBase] = useState(
+    player.base_price === null ? "" : String(player.base_price),
+  );
+  const [busy, setBusy] = useState(false);
+  const own = base.trim() === "" ? null : typedAmount(base);
+  const invalid = base.trim() !== "" && (own === null || own === 0);
+  const usual =
+    categoryOf(rules, category === NO_CATEGORY ? null : category)?.base_price ??
+    rules.base_price;
+
+  const save = async () => {
+    setBusy(true);
+    const done = await attempt(() =>
+      updateAuctionPlayer(tournamentId, player.id, {
+        category_id: category === NO_CATEGORY ? null : category,
+        base_price: own,
+      }),
+    );
+    setBusy(false);
+    if (done) onOpenChange(false);
+  };
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{player.name}</DialogTitle>
+          <DialogDescription>
+            Their category and where their bidding starts.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {rules.categories.length > 0 && (
+            <Field label="Category">
+              {(control) => (
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger {...control}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_CATEGORY}>No category</SelectItem>
+                    {rules.categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field
+            label={`Base price of their own (${unitSuffix(rules)})`}
+            optional
+            hint={`Empty: ${formatAmount(usual, rules)}, the usual base price`}
+            error={invalid ? auctionMessage("bad_amount") : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="numeric"
+                className="font-score tabular-nums"
+                value={base}
+                onChange={(e) => setBase(e.target.value)}
+              />
+            )}
+          </Field>
+          {more && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              {more}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} loading={busy} disabled={invalid}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Where a pool player stands: in a team, unsold, on the block, to come. */
+function standingOfPlayer(
+  player: PoolPlayer,
+  summary: AuctionSummary,
+  auction: AuctionDoc,
+): { label: string; tone: "success" | "warning" | "primary" | "neutral" } {
+  for (const { team, players } of summary.teams) {
+    const held = players.find((p) => p.id === player.id);
+    if (held) {
+      return {
+        label: `${team.short_name ?? team.name} · ${formatAmount(held.price, auction.rules, { compact: true })}`,
+        tone: "success",
+      };
+    }
+  }
+  if (summary.on_block?.id === player.id) {
+    return { label: "On the block", tone: "primary" };
+  }
+  if (summary.unsold.some((u) => u.player.id === player.id)) {
+    return { label: "Unsold", tone: "warning" };
+  }
+  return {
+    label: formatAmount(startingPrice(auction.rules, player), auction.rules, {
+      compact: true,
+    }),
+    tone: "neutral",
+  };
+}
+
+export function PoolSection({
+  tournamentId,
+  clubId,
+  auction,
+  pool,
+  summary,
+}: {
+  tournamentId: string;
+  clubId: string | null;
+  auction: AuctionDoc;
+  pool: PoolDoc | null;
+  summary: AuctionSummary;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<PoolPlayer | null>(null);
+  const [placing, setPlacing] = useState<PoolPlayer | null>(null);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const players = useMemo(
+    () =>
+      [...(pool?.players ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [pool],
+  );
+  const inPool = useMemo(() => new Set(players.map((p) => p.id)), [players]);
+  const placed = useMemo(
+    () => new Set(summary.teams.flatMap((t) => t.players.map((p) => p.id))),
+    [summary],
+  );
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? players.filter((p) => p.name.toLowerCase().includes(q))
+    : players;
+  const setup = auction.status === "setup";
+  const open = auction.status !== "finished";
+
+  const act = async (
+    id: string,
+    work: () => Promise<Result<unknown>>,
+  ): Promise<void> => {
+    setBusy(id);
+    await attempt(work);
+    setBusy(null);
+  };
+
+  /** What else can be done with a player now, in their dialog. */
+  const moreFor = (player: PoolPlayer): React.ReactNode => {
+    const isPlaced = placed.has(player.id);
+    const waiting = summary.waiting.some((p) => p.id === player.id);
+    if (!(setup || waiting)) return null;
+    return (
+      <>
+        {setup && !isPlaced && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setPlacing(player);
+            }}
+          >
+            Place in a team
+          </Button>
+        )}
+        {setup && isPlaced && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={busy === player.id}
+            onClick={() =>
+              void act(player.id, () =>
+                unplaceAuctionPlayer(tournamentId, player.id),
+              ).then(() => setEditing(null))
+            }
+          >
+            Take out of the team
+          </Button>
+        )}
+        {waiting && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={busy === `remove-${player.id}`}
+            onClick={() =>
+              void act(`remove-${player.id}`, () =>
+                removeAuctionPlayer(tournamentId, player.id),
+              ).then(() => setEditing(null))
+            }
+          >
+            Remove from the pool
+          </Button>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <section aria-labelledby="auction-pool" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3
+          id="auction-pool"
+          className="text-base font-semibold text-foreground"
+        >
+          Players
+          <span className="ml-2 font-normal text-muted-foreground">
+            {players.length}
+          </span>
+        </h3>
+        {open && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            Add players
+          </Button>
+        )}
+      </div>
+
+      {players.length === 0 ? (
+        <p className={cn(cardSurface, "p-4 text-sm text-muted-foreground")}>
+          Nobody is in the pool yet. Add the players who will be auctioned.
+        </p>
+      ) : (
+        <>
+          {players.length > 8 && (
+            <SearchField
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find a player in the pool"
+              aria-label="Find a player in the pool"
+              autoCorrect="off"
+            />
+          )}
+          <ul
+            className={cn(
+              cardSurface,
+              "divide-y divide-border [contain-intrinsic-size:auto_800px] [content-visibility:auto]",
+            )}
+          >
+            {shown.map((player) => {
+              const standing = standingOfPlayer(player, summary, auction);
+              const row = (
+                <>
+                  <Avatar
+                    name={player.name}
+                    src={player.avatar_url}
+                    size="sm"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-foreground">
+                      {player.name}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[
+                        describePlayer(auction.rules, player),
+                        statsLine(player),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <Chip
+                    tone={standing.tone}
+                    className="font-score tabular-nums"
+                  >
+                    {standing.label}
+                  </Chip>
+                </>
+              );
+              return (
+                <li key={player.id}>
+                  {open ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditing(player)}
+                      aria-label={`${player.name}: category, price and more`}
+                      className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      {row}
+                    </button>
+                  ) : (
+                    <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+                      {row}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {q && shown.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nobody in the pool matches “{query.trim()}”.
+            </p>
+          )}
+        </>
+      )}
+
+      {adding && (
+        <AddPlayersDialog
+          tournamentId={tournamentId}
+          clubId={clubId}
+          auction={auction}
+          inPool={inPool}
+          onOpenChange={setAdding}
+        />
+      )}
+      {editing && (
+        <EditPlayerDialog
+          tournamentId={tournamentId}
+          auction={auction}
+          player={editing}
+          more={moreFor(editing)}
+          onOpenChange={(next) => !next && setEditing(null)}
+        />
+      )}
+      {placing && (
+        <PlaceDialog
+          open
+          onOpenChange={(next) => !next && setPlacing(null)}
+          player={placing}
+          players={[]}
+          summary={summary}
+          rules={auction.rules}
+          onPlace={async (playerId, teamId, price) =>
+            (await attempt(() =>
+              placeAuctionPlayer(tournamentId, playerId, teamId, price),
+            )) !== null
+          }
+        />
+      )}
+    </section>
+  );
+}

@@ -430,12 +430,22 @@ export default async function TournamentLayout({
     />
   );
 
+  // The auction's tab is there for whoever can fill it (its organisers,
+  // while the tournament runs) and, once it has started, for everyone.
+  // `auction_status` is kept on the tournament by the auction's own writes.
+  const auctionStatus = (tournament as { auction_status?: string | null })
+    .auction_status;
+  const showAuction = isTournamentAdmin
+    ? !over || !!auctionStatus
+    : !!auctionStatus && auctionStatus !== "setup";
+
   // Stats have nothing to show until a match has finished.
   const tournamentTabs = [
     { value: "standings", label: "Points table" },
     { value: "fixtures", label: "Fixtures" },
     { value: "teams", label: "Teams" },
     completedMatches.length > 0 && { value: "analysis", label: "Stats" },
+    showAuction && { value: "auction", label: "Auction" },
   ].filter((t) => !!t);
 
   return (
@@ -570,7 +580,7 @@ export default async function TournamentLayout({
       <OnDemandTabs
         fallback="standings"
         tabs={tournamentTabs.map((t) => t.value)}
-        onDemand={["analysis"]}
+        onDemand={["analysis", "auction"]}
         className="mt-3 sm:mt-8"
       >
         <PinnedTabs label="Tournament sections" tabs={tournamentTabs} />

@@ -50,8 +50,12 @@ type Result<T> = { data: T; error: null } | { data: null; error: string };
 
 type Db = Awaited<ReturnType<typeof createServerClient>>;
 
+/**
+ * Runs `work` for the signed-in user. A change (`tournamentId` given) also
+ * refreshes the tournament's page; a read (`null`) leaves it alone.
+ */
 async function run<T>(
-  tournamentId: string,
+  tournamentId: string | null,
   work: (userId: string, db: Db) => Promise<T>,
 ): Promise<Result<T>> {
   try {
@@ -61,7 +65,7 @@ async function run<T>(
     } = await db.auth.getUser();
     if (!user) return { data: null, error: "You must be logged in" };
     const data = await work(user.id, db);
-    revalidatePath(`/tournaments/${tournamentId}`);
+    if (tournamentId) revalidatePath(`/tournaments/${tournamentId}`);
     return { data, error: null };
   } catch (err) {
     if (err instanceof AuctionError) return { data: null, error: err.message };
@@ -104,7 +108,7 @@ export async function saveAuctionRules(
 export async function getAuctionTeamChoices(
   id: string,
 ): Promise<Result<Array<{ id: string; name: string }>>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     const ds = serverDataSource();
     if (!(await isTournamentOrganiser(ds, id, userId))) {
       throw new AuctionError("Only the tournament's organisers can see this");
@@ -150,7 +154,7 @@ export async function removeAuctionOwner(
 export async function getPendingAuctionOwners(
   id: string,
 ): Promise<Result<PendingOwner[]>> {
-  return run(id, (userId) => pendingOwners(serverDataSource(), userId, id));
+  return run(null, (userId) => pendingOwners(serverDataSource(), userId, id));
 }
 
 export async function cancelAuctionOwnerInvite(
@@ -199,7 +203,7 @@ export async function getAuctionPoolCandidates(
   id: string,
   source: PoolSource,
 ): Promise<Result<Array<{ id: string; name: string }>>> {
-  return run(id, (userId) =>
+  return run(null, (userId) =>
     poolCandidates(serverDataSource(), userId, id, source),
   );
 }
@@ -272,7 +276,9 @@ export async function setAuctionRegistrationOpen(
 export async function getAuctionRegistrations(
   id: string,
 ): Promise<Result<AuctionRegistration[]>> {
-  return run(id, (userId) => listRegistrations(serverDataSource(), userId, id));
+  return run(null, (userId) =>
+    listRegistrations(serverDataSource(), userId, id),
+  );
 }
 
 export async function approveAuctionRegistration(

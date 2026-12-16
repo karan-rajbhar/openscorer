@@ -39,7 +39,7 @@ const broadcast = Barlow_Condensed({
 });
 
 /** Mirrors ThemeProvider (storage key, "system", reports always light). */
-const THEME_BEFORE_PAINT = `(function(){try{var p=location.pathname;if(/^\\/(matches|clubs)\\/[^/]+\\/(report|stats-report)\\/?$/.test(p))return;var t=localStorage.getItem("cricket-ui-theme")||"light";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+const THEME_BEFORE_PAINT = `(function(){try{var p=location.pathname;if(/^\\/(matches\\/[^/]+\\/report|clubs\\/[^/]+\\/stats-report|tournaments\\/[^/]+\\/auction\\/report)\\/?$/.test(p))return;var t=localStorage.getItem("cricket-ui-theme")||"light";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
 
 export const metadata: Metadata = {
   // Each page names itself: "<page> | CricScore".

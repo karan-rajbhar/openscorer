@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { defaultRules } from "./rules";
-import { statsLine, summarise } from "./summary";
+import { ruleLines, statsLine, summarise } from "./summary";
 import type {
   AuctionRules,
   AuctionTeam,
@@ -192,5 +192,48 @@ describe("statsLine", () => {
         },
       }),
     ).toBe("12 matches · 340 runs · 9 wickets");
+  });
+});
+
+describe("ruleLines", () => {
+  it("says the rules in the organiser's own figures", () => {
+    expect(
+      ruleLines({
+        ...rules,
+        increments: [
+          { from: 0, step: 100 },
+          { from: 1_000, step: 250 },
+        ],
+        categories: [
+          { id: "m", name: "Marquee", base_price: 1_000, max_per_team: 2 },
+          { id: "s", name: "Standard", base_price: 300, max_per_team: null },
+        ],
+        reoffer_percent: 50,
+      }),
+    ).toEqual([
+      "Each team has 10,000 pts for a squad of 3 to 5",
+      "Bidding starts at 200 pts and rises by 100 pts, 250 pts from 1,000 pts",
+      "Marquee: from 1,000 pts, at most 2 a team",
+      "Standard: from 300 pts",
+      "Unsold players can come back at 50 percent of their base price",
+      "The auctioneer takes every bid",
+    ]);
+  });
+
+  it("follows money, the clock and a no-return rule", () => {
+    const lines = ruleLines({
+      ...rules,
+      unit: "money",
+      currency: "₹",
+      purse: 100_000,
+      reoffer_unsold: false,
+      owner_bidding: true,
+      timer_seconds: 20,
+    });
+    expect(lines[0]).toBe("Each team has ₹1,00,000 for a squad of 3 to 5");
+    expect(lines).toContain("Unsold players do not come back");
+    expect(lines).toContain(
+      "Owners bid from their own phones, 20 seconds a bid",
+    );
   });
 });

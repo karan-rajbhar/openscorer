@@ -56,3 +56,17 @@ export function auctionMessage(code: string): string {
 export function isAuctionCode(code: string): boolean {
   return code in MESSAGES;
 }
+
+const SHORT: Record<string, string> = {
+  already_leading: "Holds the bid",
+  squad_full: "Squad full",
+  category_full: "Category limit reached",
+  purse_exceeded: "Not enough left",
+  reserve_needed: "Must keep the rest for its squad",
+  bid_too_low: "Below the next step",
+};
+
+/** A refusal in a few words, for a greyed-out team button. */
+export function shortRefusal(code: string): string {
+  return SHORT[code] ?? auctionMessage(code);
+}

@@ -10,6 +10,7 @@ import {
   AUCTIONS,
   type AuctionAction,
   type AuctionData,
+  type AuctionDoc,
   type LiveDoc,
 } from "~/lib/auction/types";
 import { getFirebaseDb } from "~/lib/firebase/client";
@@ -176,4 +177,28 @@ export function useCountdown(
     return () => clearInterval(timer);
   }, [deadline, left]);
   return seconds;
+}
+
+/**
+ * Sells (or passes) by itself when the lot's clock runs out, where the
+ * rules say so. Any screen that may (`enabled`: the auctioneer's, an
+ * owner's) sends it; the server checks the clock itself and takes one.
+ */
+export function useAutoClose(
+  auction: AuctionDoc | null,
+  live: LiveDoc | null,
+  seconds: number | null,
+  send: (action: AuctionAction) => Promise<boolean>,
+  enabled: boolean,
+): void {
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    const lot = live?.lot;
+    if (!enabled || !auction?.rules.auto_close) return;
+    if (!lot || live.status !== "live" || seconds !== 0) return;
+    const key = `${lot.seq}:${lot.bids}:${lot.deadline}`;
+    if (sent.current === key) return;
+    sent.current = key;
+    void send({ type: "close" });
+  }, [auction, live, seconds, send, enabled]);
 }

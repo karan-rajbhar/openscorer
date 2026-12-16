@@ -67,6 +67,8 @@ import {
   AUCTIONS,
   AuctionError,
   AuctionRefusal,
+  MAX_REGISTRATION_NAME,
+  MAX_REGISTRATION_NOTE,
   type Actor,
   type AuctionCommand,
   type AuctionDoc,
@@ -84,8 +86,7 @@ export const MAX_POOL = 400;
 /** Players added to the pool in one go. */
 export const MAX_ADD = 100;
 export const MAX_REGISTRATIONS = 500;
-export const MAX_REGISTRATION_NAME = 60;
-export const MAX_REGISTRATION_NOTE = 200;
+export { MAX_REGISTRATION_NAME, MAX_REGISTRATION_NOTE };
 
 const NOT_ORGANISER = "Only the tournament's organisers can change the auction";
 const NO_AUCTION = "This tournament has no auction yet";
@@ -1186,20 +1187,22 @@ export async function submitRegistration(
 ): Promise<AuctionRegistration> {
   const auction = await loadAuction(ds, id);
   if (!auction || !auction.registration_open || auction.status === "finished") {
-    throw new AuctionError("Registration is closed");
+    throw new AuctionError("Registration is closed", "closed");
   }
   const name = clip(raw.name, MAX_REGISTRATION_NAME);
   if (name.length < 2) throw new AuctionError("Enter your name");
-  const existing = (await ds.query(AUCTION_REGISTRATIONS, [
-    { field: "auction_id", op: "==", value: id },
-  ])) as unknown as AuctionRegistration[];
+  const ofAuction = { field: "auction_id", op: "==" as const, value: id };
   // The same name sent twice (a double tap, a second try) is one request.
-  const same = existing.find(
-    (r) =>
-      r.status === "pending" && r.name.toLowerCase() === name.toLowerCase(),
-  );
+  // Found by its key, so a submit never reads the whole list.
+  const sameName = (await ds.query(AUCTION_REGISTRATIONS, [
+    ofAuction,
+    { field: "name_key", op: "==", value: name.toLowerCase() },
+  ])) as unknown as AuctionRegistration[];
+  const same = sameName.find((r) => r.status === "pending");
   if (same) return same;
-  if (existing.length >= MAX_REGISTRATIONS) {
+  if (
+    (await ds.count(AUCTION_REGISTRATIONS, [ofAuction])) >= MAX_REGISTRATIONS
+  ) {
     throw new AuctionError("Registration is full. Ask the organiser");
   }
   const now = iso();
@@ -1207,6 +1210,7 @@ export async function submitRegistration(
     id: newId(),
     auction_id: id,
     name,
+    name_key: name.toLowerCase(),
     role: oneOf(PLAYING_ROLES, raw.role),
     batting_hand: oneOf(BATTING_HANDS, raw.batting_hand),
     bowling_style: oneOf(BOWLING_STYLES, raw.bowling_style),

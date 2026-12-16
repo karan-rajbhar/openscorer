@@ -34,13 +34,15 @@ export function firebaseAuthProxyRewrites() {
 /**
  * Source of the anti-framing headers (`X-Frame-Options`, CSP
  * `frame-ancestors`): every path except Firebase Auth's proxied helper
- * pages (`/__/`) and the overlays themselves (`/overlay/{matchId}` and the
- * stream channel links `/overlay/channel/{id}`), which web-based streaming
- * tools may embed in a frame. Their control rooms (`/overlay/{id}/control`)
- * stay unframeable: they act for a signed-in producer.
+ * pages (`/__/`) and the overlays themselves (`/overlay/{matchId}`, the
+ * stream channel links `/overlay/channel/{id}` and an auction's big screen
+ * `/overlay/auction/{id}`), which web-based streaming tools may embed in a
+ * frame. Their control rooms (`/overlay/{id}/control`) stay unframeable:
+ * they act for a signed-in producer. So does any path deeper than those
+ * three shapes.
  */
 export const FRAME_HEADERS_SOURCE =
-  "/:path((?!__/|overlay/(?:channel/)?[^/]+/?$).*)";
+  "/:path((?!__/|overlay/(?:(?:channel|auction)/)?[^/]+/?$).*)";
 
 /**
  * Every rewrite, by phase.

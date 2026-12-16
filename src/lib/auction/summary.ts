@@ -5,6 +5,8 @@
  * screen, the share image and the report, so they cannot disagree.
  */
 
+import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
+import { formatAmount } from "./format";
 import { basePriceOf, standingOf, teamTotals, type Standing } from "./rules";
 import type {
   AuctionCategory,
@@ -168,4 +170,66 @@ export function statsLine(player: Pick<PoolPlayer, "stats">): string {
     );
   }
   return parts.join(" · ");
+}
+
+/** "All-rounder · Right-hand bat · Marquee": what is known of a player. */
+export function describePlayer(
+  rules: Pick<AuctionRules, "categories">,
+  player: Pick<
+    PoolPlayer,
+    "role" | "batting_hand" | "bowling_style" | "category_id"
+  > | null,
+): string {
+  if (!player) return "";
+  return [
+    playingRoleLabel(player.role),
+    playerDetailLine({
+      batting_hand: player.batting_hand as never,
+      bowling_style: player.bowling_style as never,
+    }),
+    categoryOf(rules, player.category_id)?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** "Bid", "Placed before the auction", "Placed by the organiser". */
+export function saleKindLabel(kind: SaleKind): string {
+  if (kind === "pre") return "Placed before the auction";
+  if (kind === "direct") return "Placed by the organiser";
+  return "Bid";
+}
+
+/** The rules in a few lines, as the organiser set them. */
+export function ruleLines(rules: AuctionRules): string[] {
+  const steps = rules.increments
+    .map((slab, i) =>
+      i === 0
+        ? formatAmount(slab.step, rules)
+        : `${formatAmount(slab.step, rules)} from ${formatAmount(slab.from, rules)}`,
+    )
+    .join(", ");
+  const lines = [
+    `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${rules.min_squad} to ${rules.max_squad}`,
+    `Bidding starts at ${formatAmount(rules.base_price, rules)} and rises by ${steps}`,
+  ];
+  for (const category of rules.categories) {
+    lines.push(
+      `${category.name}: from ${formatAmount(category.base_price, rules)}` +
+        (category.max_per_team === null
+          ? ""
+          : `, at most ${category.max_per_team} a team`),
+    );
+  }
+  lines.push(
+    rules.reoffer_unsold
+      ? `Unsold players can come back at ${rules.reoffer_percent} percent of their base price`
+      : "Unsold players do not come back",
+  );
+  lines.push(
+    rules.owner_bidding
+      ? `Owners bid from their own phones${rules.timer_seconds ? `, ${rules.timer_seconds} seconds a bid` : ""}`
+      : "The auctioneer takes every bid",
+  );
+  return lines;
 }

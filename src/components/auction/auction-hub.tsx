@@ -1,0 +1,399 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  copyAuctionSquads,
+  resetAuctionBidding,
+  setUpAuction,
+} from "~/app/tournaments/auction-actions";
+import { Button } from "~/components/ds/button";
+import { cardSurface } from "~/components/ds/card";
+import { Chip, LiveChip } from "~/components/ds/chip";
+import { Disclosure } from "~/components/ds/disclosure";
+import { useConfirm } from "~/components/ui/confirm-dialog";
+import { formatAmount } from "~/lib/auction/format";
+import {
+  ruleLines,
+  summarise,
+  type AuctionSummary,
+} from "~/lib/auction/summary";
+import type { AuctionData, AuctionDoc, LiveDoc } from "~/lib/auction/types";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { cn } from "~/lib/utils";
+import { AuctionShareMenu } from "./auction-share-menu";
+import { Squads, TeamPurses } from "./parts";
+import { PoolSection } from "./pool-section";
+import { RegistrationsPanel } from "./registrations-panel";
+import { RulesDialog } from "./rules-dialog";
+import { TeamsSection } from "./teams-section";
+import { TradeDialog } from "./trade-dialog";
+import { useAuction } from "./use-auction";
+
+/**
+ * The tournament's Auction tab. For organisers it is where the auction is
+ * set up (rules, teams and owners, the pool, registrations) and finished
+ * off (trades, squads to the teams); for everyone else, where it stands
+ * and the way to the board. The bidding itself is on its own screens.
+ */
+
+function SetUp({
+  tournamentId,
+  isOrganiser,
+  over,
+}: {
+  tournamentId: string;
+  isOrganiser: boolean;
+  over: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  if (!isOrganiser || over) {
+    return (
+      <p className={cn(cardSurface, "p-5 text-sm text-muted-foreground")}>
+        This tournament has no auction.
+      </p>
+    );
+  }
+  const start = async () => {
+    setBusy(true);
+    try {
+      const result = await setUpAuction(tournamentId);
+      if (result.error !== null) toast.error(result.error);
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={cn(cardSurface, "space-y-3 p-5")}>
+      <h3 className="text-base font-semibold text-foreground">
+        Run a player auction
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        Every team gets the same purse and bids for players from a pool. One
+        person runs it from their phone, everyone follows on theirs or on a big
+        screen, and the squads go to the teams when it is over. Nothing is
+        charged: the amounts only decide who gets whom.
+      </p>
+      <Button loading={busy} onClick={() => void start()}>
+        Set up the auction
+      </Button>
+    </section>
+  );
+}
+
+function StatusChip({
+  auction,
+  live,
+}: {
+  auction: AuctionDoc;
+  live: LiveDoc | null;
+}) {
+  const status = live?.status ?? auction.status;
+  if (status === "live") return <LiveChip label="Auction live" />;
+  if (status === "paused") return <Chip tone="warning">Paused</Chip>;
+  if (status === "finished") return <Chip>Finished</Chip>;
+  return <Chip tone="primary">Being set up</Chip>;
+}
+
+/** What the organiser does once players have teams. */
+function AfterBidding({
+  tournamentId,
+  auction,
+  live,
+  summary,
+}: {
+  tournamentId: string;
+  auction: AuctionDoc;
+  live: LiveDoc | null;
+  summary: AuctionSummary;
+}) {
+  const [ask, confirmDialog] = useConfirm();
+  const [trading, setTrading] = useState(false);
+  const [busy, setBusy] = useState<"copy" | "reset" | null>(null);
+  const blocked = !!live?.lot;
+
+  const copy = async () => {
+    const ok = await ask({
+      title: "Copy the squads to the teams?",
+      description:
+        "Every player the auction placed joins their team's own squad, ready for the fixtures. A player a trade moved leaves the team they were in. Nobody else in a squad is touched, and you can run this again after a change.",
+      confirmLabel: "Copy squads",
+    });
+    if (!ok) return;
+    setBusy("copy");
+    try {
+      const result = await copyAuctionSquads(tournamentId);
+      if (result.error !== null) toast.error(result.error);
+      else {
+        const { added, removed, missing } = result.data;
+        toast.success(
+          added + removed === 0
+            ? "The teams' squads already match"
+            : `${added} added to squads${removed ? `, ${removed} moved out` : ""}`,
+        );
+        if (missing.length > 0) {
+          toast.error(
+            `Not copied, their profile is gone: ${missing.join(", ")}`,
+          );
+        }
+      }
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reset = async () => {
+    const ok = await ask({
+      title: "Start the bidding over?",
+      description:
+        "Everything bid, sold and passed is removed. The rules, teams, pool and players placed before the start stay. Squads already copied to the teams are not changed.",
+      confirmLabel: "Start over",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy("reset");
+    try {
+      const result = await resetAuctionBidding(tournamentId);
+      if (result.error !== null) toast.error(result.error);
+      else toast.success("The auction is back to its setup");
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section aria-labelledby="auction-after" className="space-y-3">
+      <h3
+        id="auction-after"
+        className="text-base font-semibold text-foreground"
+      >
+        After the bidding
+      </h3>
+      <div className={cn(cardSurface, "space-y-3 p-4")}>
+        <p className="text-sm text-muted-foreground">
+          {auction.squads_synced_at
+            ? "The squads have been copied to the teams. Copy again after a trade or a late change."
+            : "When the squads are settled, copy them to the teams so fixtures and scoring use them."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={auction.status === "finished" ? "primary" : "outline"}
+            disabled={summary.sold === 0 || blocked || busy !== null}
+            loading={busy === "copy"}
+            onClick={() => void copy()}
+          >
+            Copy squads to the teams
+          </Button>
+          <Button
+            variant="outline"
+            disabled={summary.sold === 0 || blocked || busy !== null}
+            onClick={() => setTrading(true)}
+          >
+            Record a trade
+          </Button>
+        </div>
+        {blocked && (
+          <p className="text-xs text-muted-foreground">
+            Finish with the player on the block first.
+          </p>
+        )}
+      </div>
+      <Disclosure title="Start over">
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Removes the bidding and goes back to the setup, for a practice round
+            or a false start.
+          </p>
+          <Button
+            variant="destructive"
+            size="sm"
+            loading={busy === "reset"}
+            disabled={busy !== null}
+            onClick={() => void reset()}
+          >
+            Start the bidding over
+          </Button>
+        </div>
+      </Disclosure>
+      {trading && (
+        <TradeDialog
+          tournamentId={tournamentId}
+          summary={summary}
+          rules={auction.rules}
+          onOpenChange={setTrading}
+        />
+      )}
+      {confirmDialog}
+    </section>
+  );
+}
+
+export function AuctionHub({
+  tournamentId,
+  tournamentName,
+  clubId,
+  isOrganiser,
+  over,
+  initial,
+}: {
+  tournamentId: string;
+  tournamentName: string;
+  clubId: string | null;
+  isOrganiser: boolean;
+  /** The tournament is completed or cancelled. */
+  over: boolean;
+  initial: AuctionData;
+}) {
+  const data = useAuction(tournamentId, initial);
+  const { auction, pool, results, live } = data;
+  const [editingRules, setEditingRules] = useState(false);
+  const summary = useMemo(
+    () => (auction ? summarise(auction, pool, results, live) : null),
+    [auction, pool, results, live],
+  );
+
+  if (!auction || !summary) {
+    return (
+      <SetUp
+        tournamentId={tournamentId}
+        isOrganiser={isOrganiser}
+        over={over}
+      />
+    );
+  }
+
+  const { rules } = auction;
+  const started = auction.status !== "setup";
+  const board = `/tournaments/${tournamentId}/auction`;
+  const rulesOpen = auction.status === "setup" || auction.status === "paused";
+
+  return (
+    <div className="space-y-6">
+      <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip auction={auction} live={live} />
+          <span className="text-sm text-muted-foreground">
+            {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
+            {summary.waiting.length} to come
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {isOrganiser && auction.status !== "finished" && (
+            <Button asChild>
+              <Link href={`${board}/run`}>
+                {started ? "Run the auction" : "Open the auction screen"}
+              </Link>
+            </Button>
+          )}
+          <Button variant={isOrganiser ? "outline" : "primary"} asChild>
+            <Link href={board}>
+              {auction.status === "live"
+                ? "Watch the auction"
+                : "See the board"}
+            </Link>
+          </Button>
+          <AuctionShareMenu
+            tournamentId={tournamentId}
+            tournamentName={tournamentName}
+            data={{ auction, pool, results, live }}
+          />
+        </div>
+      </section>
+
+      <section aria-labelledby="auction-rules" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3
+            id="auction-rules"
+            className="text-base font-semibold text-foreground"
+          >
+            Rules
+          </h3>
+          {isOrganiser && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!rulesOpen}
+              onClick={() => setEditingRules(true)}
+            >
+              Edit rules
+            </Button>
+          )}
+        </div>
+        <ul
+          className={cn(cardSurface, "space-y-1.5 p-4 text-sm text-foreground")}
+        >
+          {ruleLines(rules).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        {isOrganiser && !rulesOpen && (
+          <p className="text-xs text-muted-foreground">
+            {auction.status === "live"
+              ? "Pause the auction to change its rules."
+              : "Reopen the auction to change its rules."}
+          </p>
+        )}
+      </section>
+
+      {isOrganiser ? (
+        <>
+          <TeamsSection
+            tournament={{ id: tournamentId, name: tournamentName }}
+            auction={auction}
+            summary={summary}
+          />
+          <PoolSection
+            tournamentId={tournamentId}
+            clubId={clubId}
+            auction={auction}
+            pool={pool}
+            summary={summary}
+          />
+          <RegistrationsPanel
+            tournamentId={tournamentId}
+            tournamentName={tournamentName}
+            open={auction.registration_open}
+            canChange={auction.status !== "finished"}
+          />
+          {started && (
+            <AfterBidding
+              tournamentId={tournamentId}
+              auction={auction}
+              live={live}
+              summary={summary}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <section aria-labelledby="auction-teams" className="space-y-2">
+            <h3
+              id="auction-teams"
+              className="text-base font-semibold text-foreground"
+            >
+              Teams
+            </h3>
+            <TeamPurses summary={summary} rules={rules} />
+          </section>
+          {summary.sold > 0 && <Squads summary={summary} rules={rules} />}
+        </>
+      )}
+
+      {editingRules && (
+        <RulesDialog
+          tournamentId={tournamentId}
+          rules={rules}
+          open
+          onOpenChange={setEditingRules}
+        />
+      )}
+    </div>
+  );
+}
