@@ -23,7 +23,9 @@ import {
   isClubMember,
   isMatchAdmin,
   isTeamMember,
+  isTournamentOrganiser,
 } from "./auth-helpers";
+import { deleteAuction } from "~/lib/auction/store";
 import { inviteEmail, revokeInvitation } from "./access";
 import { inviteStreamerEmail } from "./streamers";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
@@ -346,6 +348,17 @@ export async function callRpc(
         { ds: ctx.ds, db: ctx.db, uid: ctx.uid },
         str(args, "p_tournament_id"),
       );
+    case "delete_auction": {
+      // The tournament's player auction, for whoever may delete it.
+      const tournamentId = str(args, "p_tournament_id");
+      if (!(await isTournamentOrganiser(ctx.ds, tournamentId, ctx.uid))) {
+        throw new DbQueryError(
+          "not_authorized: Only the tournament's organisers can delete its auction",
+          "42501",
+        );
+      }
+      return deleteAuction(ctx.ds, tournamentId);
+    }
     case "can_delete_match":
       return canDeleteMatch(
         ctx.ds,

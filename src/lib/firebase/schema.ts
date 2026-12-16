@@ -131,6 +131,8 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "accepted_by",
     "scorer_match_ids",
     "streamer_match_ids",
+    "auction_owner_keys",
+    "auction_ids",
     "created_at",
     "updated_at",
   ],

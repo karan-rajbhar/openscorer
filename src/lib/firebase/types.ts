@@ -157,6 +157,13 @@ export interface InvitationsRow {
   scorer_match_ids?: string[] | null;
   /** Matches the invitee becomes a streamer for (overlay graphics only). */
   streamer_match_ids?: string[] | null;
+  /**
+   * Auction teams the invitee becomes an owner of (may bid from their own
+   * phone): `auctionId|teamId` each, with the auctions in `auction_ids`
+   * so an auction finds its pending owners (`~/lib/auction/owner-invites`).
+   */
+  auction_owner_keys?: string[] | null;
+  auction_ids?: string[] | null;
   created_at: string | null;
   updated_at: string | null;
 }

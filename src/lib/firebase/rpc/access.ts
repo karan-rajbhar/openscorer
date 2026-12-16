@@ -17,7 +17,8 @@ import type {
   UsersRow,
 } from "../types";
 import { normaliseEmail, userIdsByEmail } from "../user-private";
-import { isMatchAdmin } from "./auth-helpers";
+import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
+import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
 import { addStreamerToMatch } from "./streamers";
 
 /** Comma-separated emails that may always sign in (the first admins). */
@@ -173,6 +174,8 @@ export async function acceptInvitations(
     for (const matchId of invite.streamer_match_ids ?? []) {
       await addStreamerToMatch(ds, matchId, uid);
     }
+    // Teams they were named an owner of in a tournament's auction.
+    await acceptOwnerInvite(ds, invite, uid);
     await ds.update("invitations", invite.id, {
       status: "accepted",
       accepted_by: uid,
@@ -266,6 +269,30 @@ export async function inviteEmail(
 }
 
 /**
+ * Whether `callerId` has a say over everything the invite would grant:
+ * a scorer of each of its matches and an organiser of each of its auctions.
+ */
+async function hasSayOverInvite(
+  ds: DataSource,
+  invite: InvitationsRow,
+  callerId: string,
+): Promise<boolean> {
+  const matchIds = [
+    ...(invite.scorer_match_ids ?? []),
+    ...(invite.streamer_match_ids ?? []),
+  ];
+  const auctionIds = invite.auction_ids ?? [];
+  if (matchIds.length + auctionIds.length === 0) return false;
+  for (const matchId of matchIds) {
+    if (!(await isMatchAdmin(ds, matchId, callerId))) return false;
+  }
+  for (const auctionId of auctionIds) {
+    if (!(await isTournamentOrganiser(ds, auctionId, callerId))) return false;
+  }
+  return true;
+}
+
+/**
  * Withdraws a pending app invite so its email can no longer sign in with it
  * (`canSignIn` and `acceptInvitations` only honour pending invites). The
  * inviter may revoke it; so may a scorer of every match the invite would
@@ -284,20 +311,9 @@ export async function revokeInvitation(
   )) as unknown as InvitationsRow | null;
   if (!invite) throw new DbQueryError("Invite not found", "P0002");
 
-  let allowed = invite.invited_by === callerId;
-  const matchIds = [
-    ...(invite.scorer_match_ids ?? []),
-    ...(invite.streamer_match_ids ?? []),
-  ];
-  if (!allowed && matchIds.length > 0) {
-    allowed = true;
-    for (const matchId of matchIds) {
-      if (!(await isMatchAdmin(ds, matchId, callerId))) {
-        allowed = false;
-        break;
-      }
-    }
-  }
+  const allowed =
+    invite.invited_by === callerId ||
+    (await hasSayOverInvite(ds, invite, callerId));
   if (!allowed) {
     throw new DbQueryError(
       "Only the person who sent this invite can revoke it",

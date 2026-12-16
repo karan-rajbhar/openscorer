@@ -1,0 +1,737 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
+import { acceptInvitations } from "~/lib/firebase/rpc/access";
+import { lotId } from "./engine";
+import { auctionOf, liveOf, poolOf, resultsOf } from "./parse";
+import { remapAuctionUser } from "./remap";
+import {
+  addPoolPlayers,
+  approveRegistration,
+  cancelOwnerInvite,
+  createAuction,
+  deleteAuction,
+  inviteOwner,
+  listRegistrations,
+  pendingOwners,
+  placePlayer,
+  poolCandidates,
+  recordTrade,
+  rejectRegistration,
+  removeOwner,
+  removePoolPlayer,
+  resetAuction,
+  runCommand,
+  saveRules,
+  setRegistrationOpen,
+  setTeams,
+  submitRegistration,
+  syncSquads,
+  unplacePlayer,
+  updatePoolPlayer,
+} from "./store";
+import {
+  AUCTION_LIVE,
+  AUCTION_LOTS,
+  AUCTION_POOL,
+  AUCTION_REGISTRATIONS,
+  AUCTION_RESULTS,
+  AUCTIONS,
+  AuctionError,
+  AuctionRefusal,
+  type Actor,
+  type AuctionAction,
+  type AuctionRules,
+} from "./types";
+
+const T = "tournament-1";
+const ORG = "org";
+const ORGANISER: Actor = { uid: ORG, organiser: true };
+const NOW = "2026-12-16T10:00:00.000Z";
+
+function user(id: string, over: Record<string, unknown> = {}): Doc {
+  return {
+    id,
+    full_name: `Player ${id}`,
+    username: id,
+    avatar_url: null,
+    is_placeholder: true,
+    is_active: true,
+    ...over,
+  };
+}
+
+function squadRow(teamId: string, userId: string): Doc {
+  return {
+    id: `${teamId}_${userId}`,
+    team_id: teamId,
+    user_id: userId,
+    role_in_team: "player",
+  };
+}
+
+function teamDoc(id: string, name: string, players: string[]): Doc {
+  return {
+    id,
+    name,
+    short_name: id.toUpperCase(),
+    logo_url: null,
+    primary_color: "#112233",
+    club_id: null,
+    captain_id: null,
+    vice_captain_id: null,
+    created_by: ORG,
+    roster: players.map((p) => ({
+      ...squadRow(id, p),
+      user: { id: p, full_name: `Player ${p}`, avatar_url: null, username: p },
+    })),
+  };
+}
+
+function seed(): MemoryDataSource {
+  return new MemoryDataSource({
+    users: [
+      user(ORG, { full_name: "Organiser", is_placeholder: false }),
+      user("owner-a", { full_name: "Asha Owner", is_placeholder: false }),
+      user("stranger", { full_name: "Someone", is_placeholder: false }),
+      ...["p1", "p2", "p3", "p4", "p5", "p6"].map((p) => user(p)),
+      user("outsider"),
+      user("member", { full_name: "Signed In", is_placeholder: false }),
+    ],
+    users_private: [
+      { id: "owner-a", email: "asha@example.org" },
+      { id: ORG, email: "org@example.org" },
+    ],
+    tournaments: [
+      { id: T, name: "Summer League", created_by: ORG, club_id: null },
+    ],
+    teams: [
+      teamDoc("ta", "Lions", ["p1", "p2", "p3"]),
+      teamDoc("tb", "Tigers", ["p4", "p5", "p6"]),
+      teamDoc("tc", "Bears", []),
+      // Somebody else's team, with a player only it has.
+      { ...teamDoc("tx", "Elsewhere", ["outsider"]), created_by: "stranger" },
+    ],
+    team_players: [
+      ...["p1", "p2", "p3"].map((p) => squadRow("ta", p)),
+      ...["p4", "p5", "p6"].map((p) => squadRow("tb", p)),
+      squadRow("tx", "outsider"),
+    ],
+    tournament_registrations: [
+      { id: "r1", tournament_id: T, team_id: "ta", status: "confirmed" },
+      { id: "r2", tournament_id: T, team_id: "tb", status: "confirmed" },
+      { id: "r3", tournament_id: T, team_id: "tc", status: "pending" },
+    ],
+    player_career_stats: [
+      {
+        id: "p1",
+        total_matches: 12,
+        total_runs: 340,
+        total_wickets: 9,
+        strike_rate: 131.2,
+        economy_rate: 7.4,
+      },
+    ],
+  });
+}
+
+const RULES: Partial<AuctionRules> = {
+  purse: 10_000,
+  base_price: 200,
+  increments: [{ from: 0, step: 100 }],
+  min_squad: 2,
+  max_squad: 4,
+};
+
+let ds: MemoryDataSource;
+let n = 0;
+
+/** Sends a command the way a screen does: against the state it shows. */
+async function send(action: AuctionAction, actor: Actor = ORGANISER) {
+  const live = liveOf(await ds.getById(AUCTION_LIVE, T));
+  n += 1;
+  return runCommand(
+    ds,
+    actor,
+    T,
+    { ...action, id: `cmd-${n}`, rev: live?.rev ?? 0 },
+    { now: NOW, random: () => 0 },
+  );
+}
+
+async function ready(rules: Partial<AuctionRules> = {}) {
+  const auction = await createAuction(ds, ORG, T);
+  await saveRules(ds, ORG, T, { ...auction.rules, ...RULES, ...rules });
+  await addPoolPlayers(ds, ORG, T, ["p1", "p2", "p3", "p4", "p5", "p6"]);
+}
+
+async function results() {
+  return resultsOf(await ds.getById(AUCTION_RESULTS, T))!;
+}
+
+async function live() {
+  return liveOf(await ds.getById(AUCTION_LIVE, T))!;
+}
+
+beforeEach(() => {
+  ds = seed();
+  n = 0;
+});
+
+describe("setting an auction up", () => {
+  it("is for the tournament's organisers", async () => {
+    await expect(createAuction(ds, "stranger", T)).rejects.toThrow(
+      /organisers/,
+    );
+    await expect(createAuction(ds, null, T)).rejects.toThrow(AuctionError);
+  });
+
+  it("starts from the confirmed teams, once", async () => {
+    const auction = await createAuction(ds, ORG, T);
+    expect(auction).toMatchObject({
+      id: T,
+      status: "setup",
+      name: "Summer League",
+    });
+    expect(auction.teams.map((t) => [t.id, t.name, t.primary_color])).toEqual([
+      ["ta", "Lions", "#112233"],
+      ["tb", "Tigers", "#112233"],
+    ]);
+    await saveRules(ds, ORG, T, { ...auction.rules, purse: 50_000 });
+    // Opening the tab again keeps what was set.
+    expect((await createAuction(ds, ORG, T)).rules.purse).toBe(50_000);
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
+  });
+
+  it("checks the rules it is given", async () => {
+    const auction = await createAuction(ds, ORG, T);
+    await expect(
+      saveRules(ds, ORG, T, { ...auction.rules, purse: 5 }),
+    ).rejects.toThrow(/purse/i);
+    await expect(saveRules(ds, "stranger", T, auction.rules)).rejects.toThrow(
+      /organisers/,
+    );
+  });
+
+  it("takes only confirmed teams, and keeps their owners", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "asha@example.org");
+    await expect(setTeams(ds, ORG, T, ["ta", "tc"])).rejects.toThrow(
+      /confirmed/,
+    );
+    await ds.update("tournament_registrations", "r3", { status: "confirmed" });
+    const auction = await setTeams(ds, ORG, T, ["ta", "tc"]);
+    expect(auction.teams.map((t) => t.id)).toEqual(["tc", "ta"]);
+    expect(auction.teams[1]!.owners).toEqual([
+      { id: "owner-a", name: "Asha Owner" },
+    ]);
+  });
+});
+
+describe("the pool", () => {
+  it("takes existing players with their figures", async () => {
+    await createAuction(ds, ORG, T);
+    const result = await addPoolPlayers(ds, ORG, T, ["p1", "member", "p1"]);
+    expect(result).toEqual({ added: 2, skipped: [] });
+    const stored = await ds.getById(AUCTION_POOL, T);
+    expect(stored!.player_ids).toEqual(["p1", "member"]);
+    const pool = poolOf(stored)!;
+    expect(pool.players[0]).toMatchObject({
+      id: "p1",
+      name: "Player p1",
+      stats: {
+        matches: 12,
+        runs: 340,
+        wickets: 9,
+        strike_rate: 131.2,
+        economy: 7.4,
+      },
+    });
+    expect(pool.players[1]!.stats).toBeNull();
+    // Adding the same people again changes nothing.
+    expect((await addPoolPlayers(ds, ORG, T, ["p1"])).added).toBe(0);
+  });
+
+  it("leaves out another team's player without an account", async () => {
+    await createAuction(ds, ORG, T);
+    const result = await addPoolPlayers(ds, ORG, T, ["outsider", "p2"]);
+    expect(result.added).toBe(1);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ id: "outsider", name: "Player outsider" }),
+    ]);
+  });
+
+  it("sets a player's category and base price", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 },
+      ],
+    });
+    await updatePoolPlayer(ds, ORG, T, "p1", {
+      category_id: "m",
+      base_price: 1_200,
+    });
+    await expect(
+      updatePoolPlayer(ds, ORG, T, "p1", { category_id: "nope" }),
+    ).rejects.toThrow(/category/);
+    let pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players[0]).toMatchObject({
+      category_id: "m",
+      base_price: 1_200,
+    });
+    // A category taken out of the rules leaves its players in none.
+    const auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    await saveRules(ds, ORG, T, { ...auction.rules, categories: [] });
+    pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players[0]!.category_id).toBeNull();
+  });
+
+  it("offers a team's squad in one go, without those already in", async () => {
+    await createAuction(ds, ORG, T);
+    await addPoolPlayers(ds, ORG, T, ["p1"]);
+    expect(
+      await poolCandidates(ds, ORG, T, { kind: "team", team_id: "ta" }),
+    ).toEqual([
+      { id: "p2", name: "Player p2" },
+      { id: "p3", name: "Player p3" },
+    ]);
+    await expect(
+      poolCandidates(ds, ORG, T, { kind: "team", team_id: "tx" }),
+    ).rejects.toThrow(AuctionError);
+  });
+
+  it("keeps a player the auction has placed", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    await expect(removePoolPlayer(ds, ORG, T, "p1")).rejects.toThrow(
+      /Player p1/,
+    );
+    await removePoolPlayer(ds, ORG, T, "p2");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.id)).not.toContain("p2");
+  });
+});
+
+describe("placing players before the start", () => {
+  it("counts them in their team's purse from the first lot", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    await expect(placePlayer(ds, ORG, T, "p1", "tb", 0)).rejects.toThrow(
+      /already in a team/,
+    );
+    // The Tigers have nobody yet: one more place to fill at 200.
+    await expect(placePlayer(ds, ORG, T, "p2", "tb", 9_900)).rejects.toThrow(
+      /keep enough/,
+    );
+    await send({ type: "start" });
+    expect((await live()).teams).toEqual([
+      { id: "ta", spent: 500, count: 1, cats: {} },
+      { id: "tb", spent: 0, count: 0, cats: {} },
+    ]);
+    await expect(placePlayer(ds, ORG, T, "p2", "ta", 0)).rejects.toThrow(
+      /started/,
+    );
+  });
+
+  it("can be taken back", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    await unplacePlayer(ds, ORG, T, "p1");
+    expect((await results()).sales).toEqual([]);
+  });
+});
+
+describe("running the auction", () => {
+  it("writes the lot, the results and the live document together", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "bid", team_id: "tb", amount: 300 });
+    await send({ type: "sell" });
+
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.status).toBe("live");
+    expect((await results()).sales).toEqual([
+      expect.objectContaining({ player_id: "p1", team_id: "tb", price: 300 }),
+    ]);
+    const lot = await ds.getById(AUCTION_LOTS, lotId(T, 1));
+    expect(lot).toMatchObject({
+      auction_id: T,
+      player_id: "p1",
+      outcome: { type: "sold", team_id: "tb", price: 300 },
+    });
+    expect((await live()).teams.find((t) => t.id === "tb")).toMatchObject({
+      spent: 300,
+      count: 1,
+    });
+    // The owners' index survives the engine's write of the auction.
+    expect((await ds.getById(AUCTIONS, T))!.owner_ids).toEqual([]);
+  });
+
+  it("applies a command sent twice once", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    const rev = (await live()).rev;
+    const tap = {
+      type: "bid",
+      team_id: "ta",
+      amount: 200,
+      id: "tap",
+      rev,
+    } as const;
+    const first = await runCommand(ds, ORGANISER, T, tap, { now: NOW });
+    const again = await runCommand(ds, ORGANISER, T, tap, { now: NOW });
+    expect([first.status, again.status]).toEqual(["applied", "duplicate"]);
+    expect((await ds.getById(AUCTION_LOTS, lotId(T, 1)))!.bids).toHaveLength(1);
+    expect((await live()).lot!.bids).toBe(1);
+  });
+
+  it("lets one of two bids entered at the same moment win", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    const rev = (await live()).rev;
+    await runCommand(
+      ds,
+      ORGANISER,
+      T,
+      { type: "bid", team_id: "ta", amount: 200, id: "phone-1", rev },
+      { now: NOW },
+    );
+    await expect(
+      runCommand(
+        ds,
+        ORGANISER,
+        T,
+        { type: "bid", team_id: "tb", amount: 200, id: "phone-2", rev },
+        { now: NOW },
+      ),
+    ).rejects.toMatchObject({ code: "stale" });
+    expect((await live()).lot).toMatchObject({ team_id: "ta", amount: 200 });
+    // Nothing of the refused bid was written.
+    expect((await ds.getById(AUCTION_LOTS, lotId(T, 1)))!.bids).toHaveLength(1);
+  });
+
+  it("refuses commands before there is an auction", async () => {
+    await expect(send({ type: "start" })).rejects.toBeInstanceOf(
+      AuctionRefusal,
+    );
+  });
+});
+
+describe("owners", () => {
+  it("names someone on CricScore by email at once", async () => {
+    await ready({ owner_bidding: true });
+    expect(await inviteOwner(ds, ORG, T, "ta", " Asha@Example.org ")).toEqual({
+      status: "added_owner",
+      name: "Asha Owner",
+    });
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "asha@example.org")).status,
+    ).toBe("already_owner");
+    expect((await ds.getById(AUCTIONS, T))!.owner_ids).toEqual(["owner-a"]);
+
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    const owner: Actor = { uid: "owner-a", organiser: false };
+    await send({ type: "bid", team_id: "ta", amount: 200 }, owner);
+    await expect(
+      send({ type: "bid", team_id: "tb", amount: 300 }, owner),
+    ).rejects.toMatchObject({ code: "not_your_team" });
+    await expect(send({ type: "sell" }, owner)).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+  });
+
+  it("invites someone new, who becomes an owner at first sign-in", async () => {
+    await ready();
+    expect(
+      (await inviteOwner(ds, ORG, T, "tb", "new@example.org")).status,
+    ).toBe("invited");
+    expect(
+      (await inviteOwner(ds, ORG, T, "tb", "new@example.org")).status,
+    ).toBe("already_invited");
+    expect(await pendingOwners(ds, ORG, T)).toEqual([
+      expect.objectContaining({ team_id: "tb", email: "new@example.org" }),
+    ]);
+
+    await ds.insert("users", [
+      user("new-uid", { full_name: "New Owner", is_placeholder: false }),
+    ]);
+    await acceptInvitations(ds, "new@example.org", "new-uid");
+    const auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    expect(auction.teams.find((t) => t.id === "tb")!.owners).toEqual([
+      { id: "new-uid", name: "New Owner" },
+    ]);
+    expect(await pendingOwners(ds, ORG, T)).toEqual([]);
+  });
+
+  it("can take an owner or a pending invite off a team", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "asha@example.org");
+    await removeOwner(ds, ORG, T, "ta", "owner-a");
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.teams[0]!.owners).toEqual(
+      [],
+    );
+    await inviteOwner(ds, ORG, T, "tb", "new@example.org");
+    const [pending] = await pendingOwners(ds, ORG, T);
+    await cancelOwnerInvite(ds, ORG, T, pending!.invite_id, "tb");
+    expect(await pendingOwners(ds, ORG, T)).toEqual([]);
+    await expect(
+      inviteOwner(ds, "stranger", T, "ta", "x@example.org"),
+    ).rejects.toThrow(/organisers/);
+  });
+});
+
+/** A finished auction: p1 and p2 with the Lions, p4 with the Tigers. */
+async function finished() {
+  await ready();
+  await send({ type: "start" });
+  for (const [player, team, amount] of [
+    ["p1", "ta", 400],
+    ["p2", "ta", 200],
+    ["p4", "tb", 600],
+  ] as const) {
+    await send({ type: "next", player_id: player });
+    await send({ type: "bid", team_id: team, amount });
+    await send({ type: "sell" });
+  }
+  await send({ type: "finish" });
+}
+
+describe("trades", () => {
+  it("move players with their prices, and a payment between the teams", async () => {
+    await finished();
+    await recordTrade(ds, ORG, T, {
+      a: { team_id: "ta", player_ids: ["p1"] },
+      b: { team_id: "tb", player_ids: ["p4"] },
+      a_pays_b: 100,
+      note: "Swap of openers",
+    });
+    const r = await results();
+    expect(r.sales.map((s) => [s.player_id, s.team_id])).toEqual([
+      ["p1", "tb"],
+      ["p2", "ta"],
+      ["p4", "ta"],
+    ]);
+    expect(r.trades).toHaveLength(1);
+    expect((await live()).teams).toEqual([
+      // Lions: p2 (200) + p4 (600) + 100 paid.
+      { id: "ta", spent: 900, count: 2, cats: {} },
+      // Tigers: p1 (400) - 100 received.
+      { id: "tb", spent: 300, count: 1, cats: {} },
+    ]);
+  });
+
+  it("are refused for a player who is not in that team", async () => {
+    await finished();
+    await expect(
+      recordTrade(ds, ORG, T, {
+        a: { team_id: "ta", player_ids: ["p4"] },
+        b: { team_id: "tb", player_ids: [] },
+      }),
+    ).rejects.toThrow(/not in that team/);
+  });
+});
+
+describe("squads into teams", () => {
+  it("adds each player to their team's squad, once", async () => {
+    await finished();
+    // p4 (Tigers' own) stays; the Lions get nobody new; nothing to move
+    // yet. Give the Tigers a Lions player to see an addition.
+    await recordTrade(ds, ORG, T, {
+      a: { team_id: "ta", player_ids: ["p2"] },
+      b: { team_id: "tb", player_ids: [] },
+    });
+    const sync = await syncSquads(ds, ORG, T);
+    expect(sync).toMatchObject({ added: 1, removed: 1, missing: [] });
+    expect(sync.team_ids.sort()).toEqual(["ta", "tb"]);
+
+    const tigers = await ds.query("team_players", [
+      { field: "team_id", op: "==", value: "tb" },
+    ]);
+    expect(tigers.map((row) => row.user_id).sort()).toEqual([
+      "p2",
+      "p4",
+      "p5",
+      "p6",
+    ]);
+    const lions = await ds.query("team_players", [
+      { field: "team_id", op: "==", value: "ta" },
+    ]);
+    // p3 was never in the auction's results and is left alone.
+    expect(lions.map((row) => row.user_id).sort()).toEqual(["p1", "p3"]);
+    // The team documents' rosters follow.
+    const roster = (await ds.getById("teams", "tb"))!.roster as Doc[];
+    expect(roster.map((entry) => entry.user_id)).toContain("p2");
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at).toEqual(
+      expect.any(String),
+    );
+
+    expect(await syncSquads(ds, ORG, T)).toMatchObject({
+      added: 0,
+      removed: 0,
+    });
+  });
+
+  it("is the organisers' to run, with at least one player placed", async () => {
+    await ready();
+    await expect(syncSquads(ds, ORG, T)).rejects.toThrow(/No player/);
+    await expect(syncSquads(ds, "stranger", T)).rejects.toThrow(/organisers/);
+  });
+});
+
+describe("starting over and deleting", () => {
+  it("keeps the setup and early placements, drops the bidding", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p6", "tb", 0);
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "sell" });
+
+    const auction = await resetAuction(ds, ORG, T);
+    expect(auction.status).toBe("setup");
+    expect((await results()).sales.map((s) => s.player_id)).toEqual(["p6"]);
+    expect(await ds.getById(AUCTION_LIVE, T)).toBeNull();
+    expect(await ds.getById(AUCTION_LOTS, lotId(T, 1))).toBeNull();
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toHaveLength(6);
+    // And it can start again.
+    await send({ type: "start" });
+    expect((await live()).lots).toBe(0);
+  });
+
+  it("removes every document with the tournament", async () => {
+    await ready();
+    await setRegistrationOpen(ds, ORG, T, true);
+    await submitRegistration(ds, T, { name: "Ravi" });
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "sell" });
+    await deleteAuction(ds, T);
+    for (const table of [
+      AUCTIONS,
+      AUCTION_POOL,
+      AUCTION_RESULTS,
+      AUCTION_LIVE,
+    ]) {
+      expect(await ds.getById(table, T)).toBeNull();
+    }
+    expect(ds.all(AUCTION_LOTS)).toEqual([]);
+    expect(ds.all(AUCTION_REGISTRATIONS)).toEqual([]);
+  });
+});
+
+describe("registrations", () => {
+  it("are taken only while the link is open", async () => {
+    await createAuction(ds, ORG, T);
+    await expect(submitRegistration(ds, T, { name: "Ravi" })).rejects.toThrow(
+      /closed/,
+    );
+    await setRegistrationOpen(ds, ORG, T, true);
+    await expect(submitRegistration(ds, T, { name: " " })).rejects.toThrow(
+      /name/,
+    );
+    const first = await submitRegistration(ds, T, {
+      name: "  Ravi   Kumar ",
+      role: "bowler",
+      batting_hand: "sideways",
+      note: "Available on Sundays",
+    });
+    expect(first).toMatchObject({
+      name: "Ravi Kumar",
+      role: "bowler",
+      batting_hand: null,
+      status: "pending",
+    });
+    // A double tap is one registration.
+    const again = await submitRegistration(ds, T, { name: "ravi kumar" });
+    expect(again.id).toBe(first.id);
+    expect(ds.all(AUCTION_REGISTRATIONS)).toHaveLength(1);
+    // Nobody becomes a player by registering.
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
+  });
+
+  it("enter the pool when an organiser approves them", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const fresh = await submitRegistration(ds, T, {
+      name: "Ravi Kumar",
+      role: "bowler",
+      bowling_style: "left_arm_orthodox",
+    });
+    const known = await submitRegistration(ds, T, { name: "Player p1" });
+    const spam = await submitRegistration(ds, T, { name: "zzzz" });
+    await expect(listRegistrations(ds, "stranger", T)).rejects.toThrow(
+      /organisers/,
+    );
+
+    await approveRegistration(ds, ORG, T, fresh.id, { create: true });
+    await approveRegistration(ds, ORG, T, known.id, { player_id: "p1" });
+    await rejectRegistration(ds, ORG, T, spam.id);
+
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.name)).toEqual([
+      "Ravi Kumar",
+      "Player p1",
+    ]);
+    expect(pool.players[0]).toMatchObject({
+      role: "bowler",
+      bowling_style: "left_arm_orthodox",
+    });
+    const made = await ds.getById("users", pool.players[0]!.id);
+    expect(made).toMatchObject({
+      full_name: "Ravi Kumar",
+      is_placeholder: true,
+    });
+
+    const list = await listRegistrations(ds, ORG, T);
+    expect(list.map((r) => r.status).sort()).toEqual([
+      "approved",
+      "approved",
+      "rejected",
+    ]);
+    await expect(
+      approveRegistration(ds, ORG, T, fresh.id, { create: true }),
+    ).rejects.toThrow(/already decided/);
+  });
+});
+
+describe("a profile that changes id", () => {
+  it("is followed into the pool, the results and the owners", async () => {
+    await ready({ owner_bidding: true });
+    await inviteOwner(ds, ORG, T, "ta", "asha@example.org");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "sell" });
+    await send({ type: "next", player_id: "p2" });
+
+    await remapAuctionUser(ds, "p1", "account-1");
+    await remapAuctionUser(ds, "p2", "account-2");
+    await remapAuctionUser(ds, "owner-a", "owner-new");
+
+    const pool = await ds.getById(AUCTION_POOL, T);
+    expect((pool!.player_ids as string[]).slice(0, 2)).toEqual([
+      "account-1",
+      "account-2",
+    ]);
+    expect((await results()).sales[0]!.player_id).toBe("account-1");
+    expect((await live()).lot!.player_id).toBe("account-2");
+    expect((await live()).last!.player_id).toBe("account-1");
+    expect((await ds.getById(AUCTION_LOTS, lotId(T, 2)))!.player_id).toBe(
+      "account-2",
+    );
+    const auction = await ds.getById(AUCTIONS, T);
+    expect(auction!.owner_ids).toEqual(["owner-new"]);
+    // The lot on the block can still be sold to its new id.
+    await send({ type: "bid", team_id: "tb", amount: 200 });
+    await send({ type: "sell" });
+    expect((await results()).sales[1]!.player_id).toBe("account-2");
+  });
+});
