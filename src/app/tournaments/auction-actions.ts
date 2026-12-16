@@ -1,0 +1,296 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import {
+  addPoolPlayers,
+  approveRegistration,
+  cancelOwnerInvite,
+  confirmedTeams,
+  createAuction,
+  inviteOwner,
+  listRegistrations,
+  pendingOwners,
+  placePlayer,
+  poolCandidates,
+  recordTrade,
+  rejectRegistration,
+  removeOwner,
+  removePoolPlayer,
+  resetAuction,
+  saveRules,
+  setRegistrationOpen,
+  setTeams,
+  syncSquads,
+  unplacePlayer,
+  updatePoolPlayer,
+  type OwnerInviteStatus,
+  type PendingOwner,
+  type PoolAddResult,
+  type PoolSource,
+  type SquadSync,
+} from "~/lib/auction/store";
+import type { TradeInput } from "~/lib/auction/trade";
+import { AuctionError, type AuctionRegistration } from "~/lib/auction/types";
+import { notifySquadChanged } from "~/lib/firebase/live-sync";
+import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
+import { createServerClient } from "~/lib/firebase/server";
+import { serverDataSource } from "~/lib/firebase/server-ds";
+import { ensureUserProfile } from "~/lib/firebase/user-profile";
+import { isTournamentOver } from "./rules";
+
+/**
+ * The organiser's side of a tournament's auction (`~/lib/auction/store`):
+ * setting it up, the pool, owners, registrations, trades and copying the
+ * squads to the teams. The bidding itself goes through the stable route
+ * `POST /api/auction/command`, never through these: a screen left open
+ * across a deploy must still be able to bid.
+ */
+
+type Result<T> = { data: T; error: null } | { data: null; error: string };
+
+type Db = Awaited<ReturnType<typeof createServerClient>>;
+
+async function run<T>(
+  tournamentId: string,
+  work: (userId: string, db: Db) => Promise<T>,
+): Promise<Result<T>> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) return { data: null, error: "You must be logged in" };
+    const data = await work(user.id, db);
+    revalidatePath(`/tournaments/${tournamentId}`);
+    return { data, error: null };
+  } catch (err) {
+    if (err instanceof AuctionError) return { data: null, error: err.message };
+    console.error("auction action failed:", err);
+    return { data: null, error: "Something went wrong" };
+  }
+}
+
+/** Sets the auction up with default rules, or opens the one there is. */
+export async function setUpAuction(id: string): Promise<Result<true>> {
+  return run(id, async (userId, db) => {
+    const { data: tournament } = await db
+      .from("tournaments")
+      .select("status")
+      .eq("id", id)
+      .maybeSingle();
+    if (tournament && isTournamentOver(tournament.status)) {
+      throw new AuctionError("This tournament is over");
+    }
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    await ensureUserProfile(db, user);
+    await createAuction(serverDataSource(), userId, id);
+    return true as const;
+  });
+}
+
+export async function saveAuctionRules(
+  id: string,
+  rules: unknown,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await saveRules(serverDataSource(), userId, id, rules);
+    return true as const;
+  });
+}
+
+/** The tournament's confirmed teams, for choosing who takes part. */
+export async function getAuctionTeamChoices(
+  id: string,
+): Promise<Result<Array<{ id: string; name: string }>>> {
+  return run(id, async (userId) => {
+    const ds = serverDataSource();
+    if (!(await isTournamentOrganiser(ds, id, userId))) {
+      throw new AuctionError("Only the tournament's organisers can see this");
+    }
+    return (await confirmedTeams(ds, id)).map(({ id: teamId, name }) => ({
+      id: teamId,
+      name,
+    }));
+  });
+}
+
+export async function setAuctionTeams(
+  id: string,
+  teamIds: string[],
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await setTeams(serverDataSource(), userId, id, teamIds);
+    return true as const;
+  });
+}
+
+export async function inviteAuctionOwner(
+  id: string,
+  teamId: string,
+  email: string,
+): Promise<Result<{ status: OwnerInviteStatus; name?: string | null }>> {
+  return run(id, (userId) =>
+    inviteOwner(serverDataSource(), userId, id, teamId, email),
+  );
+}
+
+export async function removeAuctionOwner(
+  id: string,
+  teamId: string,
+  ownerId: string,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await removeOwner(serverDataSource(), userId, id, teamId, ownerId);
+    return true as const;
+  });
+}
+
+export async function getPendingAuctionOwners(
+  id: string,
+): Promise<Result<PendingOwner[]>> {
+  return run(id, (userId) => pendingOwners(serverDataSource(), userId, id));
+}
+
+export async function cancelAuctionOwnerInvite(
+  id: string,
+  inviteId: string,
+  teamId: string,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await cancelOwnerInvite(serverDataSource(), userId, id, inviteId, teamId);
+    return true as const;
+  });
+}
+
+export async function addAuctionPlayers(
+  id: string,
+  playerIds: string[],
+): Promise<Result<PoolAddResult>> {
+  return run(id, (userId) =>
+    addPoolPlayers(serverDataSource(), userId, id, playerIds),
+  );
+}
+
+export async function removeAuctionPlayer(
+  id: string,
+  playerId: string,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await removePoolPlayer(serverDataSource(), userId, id, playerId);
+    return true as const;
+  });
+}
+
+export async function updateAuctionPlayer(
+  id: string,
+  playerId: string,
+  change: { category_id?: string | null; base_price?: number | null },
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await updatePoolPlayer(serverDataSource(), userId, id, playerId, change);
+    return true as const;
+  });
+}
+
+/** People to put forward in one go: the club's members or a team's squad. */
+export async function getAuctionPoolCandidates(
+  id: string,
+  source: PoolSource,
+): Promise<Result<Array<{ id: string; name: string }>>> {
+  return run(id, (userId) =>
+    poolCandidates(serverDataSource(), userId, id, source),
+  );
+}
+
+/** Before the start: puts a pool player in a team at a price. */
+export async function placeAuctionPlayer(
+  id: string,
+  playerId: string,
+  teamId: string,
+  price: number,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await placePlayer(serverDataSource(), userId, id, playerId, teamId, price);
+    return true as const;
+  });
+}
+
+export async function unplaceAuctionPlayer(
+  id: string,
+  playerId: string,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await unplacePlayer(serverDataSource(), userId, id, playerId);
+    return true as const;
+  });
+}
+
+export async function recordAuctionTrade(
+  id: string,
+  trade: TradeInput,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await recordTrade(serverDataSource(), userId, id, trade);
+    return true as const;
+  });
+}
+
+/** Copies the auction's squads to the teams' own squads. */
+export async function copyAuctionSquads(
+  id: string,
+): Promise<Result<SquadSync>> {
+  return run(id, async (userId, db) => {
+    const sync = await syncSquads(serverDataSource(), userId, id);
+    for (const teamId of sync.team_ids) {
+      revalidatePath(`/teams/${teamId}`);
+      await notifySquadChanged(db, { teamId });
+    }
+    return sync;
+  });
+}
+
+/** Back to before the start; rules, teams and pool stay. */
+export async function resetAuctionBidding(id: string): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await resetAuction(serverDataSource(), userId, id);
+    return true as const;
+  });
+}
+
+export async function setAuctionRegistrationOpen(
+  id: string,
+  open: boolean,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await setRegistrationOpen(serverDataSource(), userId, id, open);
+    return true as const;
+  });
+}
+
+export async function getAuctionRegistrations(
+  id: string,
+): Promise<Result<AuctionRegistration[]>> {
+  return run(id, (userId) => listRegistrations(serverDataSource(), userId, id));
+}
+
+export async function approveAuctionRegistration(
+  id: string,
+  registrationId: string,
+  choice: { player_id: string } | { create: true },
+): Promise<Result<PoolAddResult>> {
+  return run(id, (userId) =>
+    approveRegistration(serverDataSource(), userId, id, registrationId, choice),
+  );
+}
+
+export async function rejectAuctionRegistration(
+  id: string,
+  registrationId: string,
+): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await rejectRegistration(serverDataSource(), userId, id, registrationId);
+    return true as const;
+  });
+}

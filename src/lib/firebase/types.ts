@@ -299,6 +299,12 @@ export interface TournamentsRow {
   created_by: string;
   /** Overlay sponsor logos, in display order (ahead of the club's). */
   sponsors?: Sponsor[] | null;
+  /**
+   * Where the tournament's player auction stands (`auctions/{id}`), kept
+   * here by the auction's own writes so the page knows whether to offer
+   * its tab without reading it. Absent: no auction.
+   */
+  auction_status?: "setup" | "live" | "paused" | "finished" | null;
   name_lower?: string;
   search_prefixes?: string[];
   created_at: string | null;

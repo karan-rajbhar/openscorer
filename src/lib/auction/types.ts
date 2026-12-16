@@ -294,6 +294,14 @@ export interface LiveDoc {
   updated_at: string | null;
 }
 
+/** The auction's four public documents, as a screen holds them. */
+export interface AuctionData {
+  auction: AuctionDoc | null;
+  pool: PoolDoc | null;
+  results: ResultsDoc | null;
+  live: LiveDoc | null;
+}
+
 export type AuctionAction =
   | { type: "start" }
   | { type: "pause" }

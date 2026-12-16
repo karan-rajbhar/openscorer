@@ -20,10 +20,62 @@ export const TOURNAMENT_MATCH_COLUMNS = `
 /** The tournament: read once per request, by the page and its title. */
 export const loadTournament = cache(async (id: string) => {
   const db = await createServerClient();
-  return db
-    .from("tournaments")
-    // owner_id: the club admin check below needs no second club read.
-    .select("*, club:clubs(id, name, short_name, owner_id)")
-    .eq("id", id)
-    .single();
+  return (
+    db
+      .from("tournaments")
+      // owner_id: the club admin check below needs no second club read.
+      .select("*, club:clubs(id, name, short_name, owner_id)")
+      .eq("id", id)
+      .single()
+  );
+});
+
+type Db = Awaited<ReturnType<typeof createServerClient>>;
+
+/**
+ * Whether `userId` organises the tournament: its creator, or an admin of
+ * its club (the owner from the club the tournament was read with, else an
+ * active owner / admin membership: 1 read).
+ */
+export async function organisesTournament(
+  db: Db,
+  tournament: {
+    created_by: string;
+    club_id: string | null;
+    club?: unknown;
+  },
+  userId: string,
+): Promise<boolean> {
+  if (tournament.created_by === userId) return true;
+  if (!tournament.club_id) return false;
+  const club = tournament.club as { owner_id?: string | null } | null;
+  if (club?.owner_id === userId) return true;
+  const { data: membership } = await db
+    .from("club_memberships")
+    .select("id")
+    .eq("club_id", tournament.club_id)
+    .eq("user_id", userId)
+    .in("role", ["owner", "admin"])
+    .eq("status", "active")
+    .maybeSingle();
+  return !!membership;
+}
+
+/**
+ * Who is looking at the tournament, for a tab's page: a tab renders
+ * without the layout, so it checks for itself.
+ */
+export const loadTournamentViewer = cache(async (id: string) => {
+  const db = await createServerClient();
+  const [
+    { data: tournament },
+    {
+      data: { user },
+    },
+  ] = await Promise.all([loadTournament(id), db.auth.getUser()]);
+  const isOrganiser =
+    !!user &&
+    !!tournament &&
+    (await organisesTournament(db, tournament, user.id));
+  return { db, user, tournament, isOrganiser };
 });

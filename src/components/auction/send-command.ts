@@ -1,0 +1,79 @@
+import {
+  AUCTION_COMMAND_PATH,
+  AUCTION_PROTOCOL_VERSION,
+  type CommandReply,
+  type CommandStatus,
+} from "~/lib/auction/protocol";
+import type { AuctionAction } from "~/lib/auction/types";
+
+export type SendResult =
+  | { ok: true; status: CommandStatus }
+  | { ok: false; code: string; message: string };
+
+/** How long one try may take before it counts as unanswered. */
+export const COMMAND_TIMEOUT_MS = 8_000;
+/** Tries per command; a retry repeats the same id, so it is applied once. */
+export const COMMAND_TRIES = 3;
+
+const NO_CONNECTION: SendResult = {
+  ok: false,
+  code: "no_connection",
+  message: "No answer from the server. Check the signal, then try again",
+};
+
+function newCommandId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `c-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One try; null when it went unanswered (no reply, a timeout, a 5xx). */
+async function tryOnce(body: string): Promise<SendResult | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
+  try {
+    const res = await fetch(AUCTION_COMMAND_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      body,
+      signal: controller.signal,
+    });
+    if (res.status >= 500) return null;
+    const reply = (await res.json()) as CommandReply;
+    if ("ok" in reply) return { ok: true, status: reply.status };
+    return { ok: false, ...reply.error };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Sends one command to the auction (`POST /api/auction/command`), against
+ * the state the screen shows (`rev`). A try that goes unanswered is sent
+ * again under the same id: on a weak signal the first one may have landed
+ * with only its reply lost, and the server then answers "already done"
+ * instead of doing it twice.
+ */
+export async function sendAuctionCommand(
+  auctionId: string,
+  action: AuctionAction,
+  rev: number,
+): Promise<SendResult> {
+  const body = JSON.stringify({
+    v: AUCTION_PROTOCOL_VERSION,
+    auctionId,
+    command: { ...action, id: newCommandId(), rev },
+  });
+  for (let attempt = 0; attempt < COMMAND_TRIES; attempt += 1) {
+    if (attempt > 0) await wait(400 * attempt);
+    const result = await tryOnce(body);
+    if (result) return result;
+  }
+  return NO_CONNECTION;
+}

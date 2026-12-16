@@ -227,6 +227,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "golden_ball",
     "created_by",
     "sponsors",
+    "auction_status",
     "name_lower",
     "search_prefixes",
     "created_at",

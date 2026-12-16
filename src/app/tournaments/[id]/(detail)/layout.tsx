@@ -6,6 +6,7 @@ import { cachedForMetadata } from "~/lib/metadata-cache";
 import {
   isTournamentId,
   loadTournament,
+  organisesTournament,
   TOURNAMENT_MATCH_COLUMNS,
 } from "../tournament-view";
 import { attachMatchTeams } from "~/lib/firebase/team-snapshot";
@@ -219,29 +220,8 @@ export default async function TournamentLayout({
   const {
     data: { user },
   } = await db.auth.getUser();
-
-  let isClubAdmin = false;
-  if (user && tournament.club_id) {
-    const club = tournament.club as { owner_id?: string | null } | null;
-
-    if (club?.owner_id === user.id) {
-      isClubAdmin = true;
-    } else {
-      const { data: mem } = await db
-        .from("club_memberships")
-        .select("id")
-        .eq("club_id", tournament.club_id)
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (mem) isClubAdmin = true;
-    }
-  }
-
   const isTournamentAdmin =
-    !!user && (tournament.created_by === user.id || isClubAdmin);
+    !!user && (await organisesTournament(db, tournament, user.id));
   // "8 overs", not "Custom" (the app's one wording of a format).
   const formatLabel = tournamentFormatLabel(tournament);
 

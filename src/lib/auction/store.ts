@@ -71,6 +71,7 @@ import {
   type AuctionCommand,
   type AuctionDoc,
   type AuctionRegistration,
+  type AuctionStatus,
   type AuctionTeam,
   type LiveDoc,
   type PoolDoc,
@@ -153,6 +154,23 @@ function putResults(
   return next;
 }
 
+/**
+ * Copies the auction's status onto its tournament (`auction_status`), which
+ * the tournament page reads anyway: it then knows whether to offer the
+ * Auction tab without another read. Only a tournament that still exists is
+ * written (a patch would otherwise create a stub).
+ */
+async function stageTournamentStatus(
+  t: ScoringTx,
+  id: string,
+  status: AuctionStatus,
+): Promise<void> {
+  const tournament = await t.getById("tournaments", id);
+  if (tournament && tournament.auction_status !== status) {
+    t.patch("tournaments", id, { auction_status: status });
+  }
+}
+
 export async function loadAuction(
   ds: DataSource,
   id: string,
@@ -161,7 +179,7 @@ export async function loadAuction(
 }
 
 /** The tournament's confirmed teams, as the auction lists them. */
-async function confirmedTeams(
+export async function confirmedTeams(
   ds: DataSource,
   tournamentId: string,
 ): Promise<AuctionTeam[]> {
@@ -230,6 +248,7 @@ export async function createAuction(
       version: 1,
       updated_at: now,
     });
+    await stageTournamentStatus(t, tournamentId, "setup");
     return auction;
   });
 }
@@ -887,7 +906,10 @@ export async function runCommand(
     if (result.status === "applied") {
       const { writes } = result;
       t.put(AUCTION_LIVE, id, writes.live);
-      if (writes.auction) t.put(AUCTIONS, id, auctionRow(writes.auction));
+      if (writes.auction) {
+        t.put(AUCTIONS, id, auctionRow(writes.auction));
+        await stageTournamentStatus(t, id, writes.auction.status);
+      }
       if (writes.results) t.put(AUCTION_RESULTS, id, writes.results);
       if (writes.lot) t.put(AUCTION_LOTS, writes.lot.id, writes.lot);
     }
@@ -1115,6 +1137,7 @@ export async function resetAuction(
       now,
     );
     t.delete(AUCTION_LIVE, id);
+    await stageTournamentStatus(t, id, "setup");
     return putAuction(t, { ...current, status: "setup" }, now);
   });
   await deleteLots(ds, id);
