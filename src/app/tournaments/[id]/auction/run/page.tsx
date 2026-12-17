@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuctionConsole } from "~/components/auction/auction-console";
+import { buttonVariants } from "~/components/ds/button";
+import { EmptyState } from "~/components/ds/empty-state";
 import { ScreenBar } from "~/components/ds/screen";
 import { loadAuctionPage } from "../../auction-view";
 import { isTournamentId, loadTournamentViewer } from "../../tournament-view";
@@ -53,15 +56,19 @@ export default async function RunAuctionPage({
           serverNow={loaded.serverNow}
         />
       ) : (
-        <p className="rounded-xl bg-card p-5 text-center text-sm text-muted-foreground shadow-soft">
-          Only the tournament&apos;s organisers can run its auction.{" "}
-          <Link
-            href={`/tournaments/${id}/auction`}
-            className="font-medium text-primary underline"
-          >
-            Watch the auction
-          </Link>
-        </p>
+        <EmptyState
+          icon={Lock}
+          title="Only the tournament's organisers can run its auction"
+          description="Everyone can follow it on the board: the player on the block, the bids and every team's purse."
+          action={
+            <Link
+              href={`/tournaments/${id}/auction`}
+              className={buttonVariants()}
+            >
+              Watch the auction
+            </Link>
+          }
+        />
       )}
     </div>
   );

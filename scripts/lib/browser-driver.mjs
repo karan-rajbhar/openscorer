@@ -9,7 +9,13 @@
  * Elements are found the way a person finds them: by their visible name.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -58,12 +64,133 @@ function fieldFinder(label) {
 }
 
 /**
+ * @typedef {object} Spill
+ * @property {"outside its surface" | "wider than its box" | "off the screen" | "cut with no ellipsis" | "page scrolls sideways"} kind
+ * @property {string} text the words concerned
+ * @property {string} where the element holding them (tag and classes)
+ * @property {number} by how many pixels
+ * @property {{ x: number, y: number, width: number, height: number }} box in page coordinates
+ */
+
+/**
+ * Finds text that leaves its surface. Every piece of text is measured
+ * line by line (a Range's client rects) and compared with the nearest
+ * thing drawn around it (something with a border, a background or a
+ * shadow), unless something nearer clips it; clipped text must say so
+ * with an ellipsis or a line clamp, or be inside a scroller. Text must
+ * also stay inside its own block (a long word that cannot wrap runs out
+ * of its paragraph and under whatever is beside it, a close button say).
+ */
+const SPILLS = `(() => {
+  const vw = document.documentElement.clientWidth;
+  const found = [];
+  const seen = new Set();
+  const style = (el) => getComputedStyle(el);
+  const drawn = (cs) =>
+    parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0 ||
+    (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") ||
+    cs.boxShadow !== "none";
+  const add = (kind, el, text, by, rect) => {
+    const key = kind + "|" + text;
+    if (seen.has(key)) return;
+    seen.add(key);
+    found.push({
+      kind,
+      text: text.replace(/\\s+/g, " ").trim().slice(0, 90),
+      where: el.tagName.toLowerCase() + "." + String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className).split(/\\s+/).slice(0, 8).join("."),
+      by: Math.round(by),
+      box: { x: Math.max(0, Math.round(rect.left + scrollX) - 24), y: Math.max(0, Math.round(rect.top + scrollY) - 24), width: Math.round(Math.min(rect.width, 900)) + 48, height: Math.round(Math.min(rect.height, 500)) + 48 },
+    });
+  };
+  if (document.documentElement.scrollWidth > vw + 1) {
+    found.push({ kind: "page scrolls sideways", text: "", where: "html", by: document.documentElement.scrollWidth - vw, box: { x: 0, y: 0, width: vw, height: 400 } });
+  }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent;
+    if (!text || !text.trim()) continue;
+    const el = node.parentElement;
+    if (!el || el.closest("script, style, noscript, nextjs-portal, [data-sonner-toaster], [aria-hidden='true']")) continue;
+    // What a closed fold holds is not on show (its summary is).
+    let folded = false;
+    for (let d = el.closest("details"); d && !folded; d = d.parentElement && d.parentElement.closest("details")) {
+      const summary = d.querySelector(":scope > summary");
+      if (!d.open && !(summary && summary.contains(el))) folded = true;
+    }
+    if (folded) continue;
+    const cs = style(el);
+    // A line of text is a little taller than its line box in most fonts,
+    // more so with a tight leading: that is not text cut off.
+    const slack = Math.max(2.5, parseFloat(cs.fontSize) * 0.2);
+    if (cs.visibility === "hidden" || cs.display === "none") continue;
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (rects.length === 0) continue;
+    const left = Math.min(...rects.map((r) => r.left));
+    const right = Math.max(...rects.map((r) => r.right));
+    const top = Math.min(...rects.map((r) => r.top));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    // Screen-reader-only text takes a pixel.
+    const own = el.getBoundingClientRect();
+    if (own.width <= 2 && own.height <= 2) continue;
+    let clipped = false;
+    let done = false;
+    let boxed = false;
+    for (let a = el; a && a !== document.documentElement && !done; a = a.parentElement) {
+      const acs = style(a);
+      // Its own block: the first ancestor that is not inline.
+      if (!boxed && acs.display !== "inline" && acs.display !== "contents") {
+        boxed = true;
+        const br = a.getBoundingClientRect();
+        // On a scaled canvas (the big screen) padding is scaled too.
+        const scale = a.offsetWidth > 0 ? br.width / a.offsetWidth : 1;
+        const inL = br.left + (parseFloat(acs.borderLeftWidth) + parseFloat(acs.paddingLeft)) * scale;
+        const inR = br.right - (parseFloat(acs.borderRightWidth) + parseFloat(acs.paddingRight)) * scale;
+        const over = Math.max(right - inR, inL - left);
+        if (over > 1.5 && acs.overflowX === "visible") {
+          add("wider than its box", a, text, over, br);
+        }
+      }
+      if (acs.opacity === "0" || acs.display === "none") { done = true; break; }
+      const ar = a.getBoundingClientRect();
+      if (ar.width <= 2 && ar.height <= 2) { done = true; break; }
+      const clipsX = acs.overflowX !== "visible";
+      const clipsY = acs.overflowY !== "visible";
+      if (clipsX || clipsY) {
+        const scrolls = /auto|scroll/.test(acs.overflowX + acs.overflowY);
+        const overX = clipsX ? Math.max(right - ar.right, ar.left - left) : 0;
+        const overY = clipsY ? Math.max(bottom - ar.bottom, ar.top - top) : 0;
+        const says = acs.textOverflow === "ellipsis" || cs.textOverflow === "ellipsis" || acs.webkitLineClamp !== "none";
+        if ((overX > 1.5 || overY > slack) && !scrolls && !says) {
+          add("cut with no ellipsis", a, text, Math.max(overX, overY), ar);
+        }
+        if (overX > 1.5 || overY > slack || scrolls) clipped = true;
+        if (clipsX && clipsY) { done = true; break; }
+      }
+      if (a !== el && drawn(acs) && !clipped) {
+        const overX = Math.max(right - ar.right, ar.left - left);
+        const overY = Math.max(bottom - ar.bottom, ar.top - top);
+        const over = Math.max(overX, overY);
+        if (overX > 1.5 || overY > slack) add("outside its surface", a, text, over, { left: Math.min(left, ar.left), top: Math.min(top, ar.top), width: Math.max(right, ar.right) - Math.min(left, ar.left), height: Math.max(bottom, ar.bottom) - Math.min(top, ar.top) });
+        done = true;
+      }
+    }
+    if (!clipped && (right > vw + 1.5 || left < -1.5)) {
+      add("off the screen", el, text, Math.max(right - vw, -left), { left, top, width: right - left, height: bottom - top });
+    }
+  }
+  return found;
+})()`;
+
+/**
  * @param {{ shots: string }} options where screenshots are written
  */
 export async function launch({ shots }) {
   mkdirSync(shots, { recursive: true });
   const port = 9400 + Math.floor(Math.random() * 400);
-  const profile = join(tmpdir(), `cricscore-walk-chrome-${port}-${Date.now()}`);
+  // A profile of this run's own, made here and removed on close.
+  const profile = mkdtempSync(join(tmpdir(), "cricscore-walk-chrome-"));
   const chrome = spawn(
     findChrome(),
     [
@@ -290,10 +417,11 @@ export async function launch({ shots }) {
       await sleep(150);
     },
     /**
-     * Presses a key on what has focus.
-     * @param {"Enter" | "ArrowDown" | "ArrowUp" | "Escape" | "Tab" | " "} key
+     * Presses a key on what has focus: a named key, or one letter or digit.
+     * @param {string} key "Enter", "ArrowDown", "ArrowUp", "Escape", "Tab", " ", or a single a-z / 0-9
      */
     async press(key) {
+      /** @type {Record<string, number>} */
       const codes = {
         Enter: 13,
         ArrowDown: 40,
@@ -302,12 +430,21 @@ export async function launch({ shots }) {
         Tab: 9,
         " ": 32,
       };
+      const typed = /^[a-z0-9]$/.test(key);
+      if (!typed && !(key in codes)) throw new Error(`No such key: ${key}`);
+      const code = typed ? key.toUpperCase().charCodeAt(0) : codes[key];
       const base = {
         key,
-        code: key === " " ? "Space" : key,
-        windowsVirtualKeyCode: codes[key],
-        nativeVirtualKeyCode: codes[key],
-        ...(key === "Enter" ? { text: "\r" } : {}),
+        code: typed
+          ? /\d/.test(key)
+            ? `Digit${key}`
+            : `Key${key.toUpperCase()}`
+          : key === " "
+            ? "Space"
+            : key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+        ...(key === "Enter" ? { text: "\r" } : typed ? { text: key } : {}),
       };
       await send("Input.dispatchKeyEvent", { type: "keyDown", ...base });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
@@ -353,10 +490,11 @@ export async function launch({ shots }) {
     /**
      * A screenshot into the shots folder; answers its path.
      * @param {string} name
-     * @param {{ full?: boolean }} [options] the whole page, not the window
+     * @param {{ full?: boolean, clip?: { x: number, y: number, width: number, height: number } | null }} [options]
+     *   `full`: the whole page, not the window; `clip`: one part of it
      * @returns {Promise<string>}
      */
-    async shot(name, { full = false } = {}) {
+    async shot(name, { full = false, clip = null } = {}) {
       await page.eval("document.fonts.ready.then(() => true)");
       await page.eval(
         "document.querySelectorAll('nextjs-portal').forEach((e) => e.remove())",
@@ -369,6 +507,11 @@ export async function launch({ shots }) {
           "({ width: document.documentElement.clientWidth, height: Math.min(document.documentElement.scrollHeight, 6000) })",
         );
         params.clip = { x: 0, y: 0, width, height, scale: 1 };
+        params.captureBeyondViewport = true;
+      }
+      if (clip) {
+        // A part of the page, in page coordinates (scrolled or not).
+        params.clip = { ...clip, scale: 1 };
         params.captureBeyondViewport = true;
       }
       const { data } = await send("Page.captureScreenshot", params);
@@ -417,9 +560,23 @@ export async function launch({ shots }) {
       popup.close();
       return result?.result?.value;
     },
+    /**
+     * Text that does not stay inside what holds it, as someone looking at
+     * the screen would see it: outside its card, button or dialog, off the
+     * side of the screen, or cut off with no ellipsis to say so.
+     * @returns {Promise<Spill[]>}
+     */
+    async spills() {
+      await page.eval("document.fonts.ready.then(() => true)");
+      return page.eval(SPILLS);
+    },
     async close() {
       ws.close();
+      const gone = new Promise((resolve) => chrome.once("exit", resolve));
       chrome.kill();
+      await Promise.race([gone, sleep(3000)]);
+      // Only the folder this run made for itself.
+      rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
     },
   };
   return page;

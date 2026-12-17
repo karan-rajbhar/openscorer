@@ -8,6 +8,7 @@ import {
   confirmedTeams,
   createAuction,
   createPoolPlayer,
+  createPoolPlayers,
   inviteOwner,
   listRegistrations,
   pendingOwners,
@@ -26,6 +27,7 @@ import {
   updatePoolPlayer,
   type OwnerInviteStatus,
   type PendingOwner,
+  type NewPlayersResult,
   type PoolAddResult,
   type PoolSource,
   type SquadSync,
@@ -33,10 +35,12 @@ import {
 import type { TradeInput } from "~/lib/auction/trade";
 import { AuctionError, type AuctionRegistration } from "~/lib/auction/types";
 import { notifySquadChanged } from "~/lib/firebase/live-sync";
+import { searchPlayers } from "~/lib/firebase/search-players";
 import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
 import { createServerClient } from "~/lib/firebase/server";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
+import { similarNamePlayer } from "~/lib/player-search";
 
 /**
  * The organiser's side of a tournament's auction (`~/lib/auction/store`):
@@ -184,6 +188,41 @@ export async function addNewAuctionPlayer(
   return run(null, (userId) =>
     createPoolPlayer(serverDataSource(), userId, id, name, requestId),
   );
+}
+
+/**
+ * Adds several people not on CricScore from a pasted list of names. Each
+ * is looked up the way every "add a player" box looks (the club's members
+ * first, spelling variants included): a name that is or sounds like
+ * someone found is held back for the organiser to decide singly.
+ */
+export async function addNewAuctionPlayers(
+  id: string,
+  names: string[],
+): Promise<Result<NewPlayersResult>> {
+  return run(null, async (userId, db) => {
+    const { data: tournament } = await db
+      .from("tournaments")
+      .select("club_id")
+      .eq("id", id)
+      .maybeSingle();
+    return createPoolPlayers(
+      serverDataSource(),
+      userId,
+      id,
+      names,
+      async (name) => {
+        const found = await searchPlayers(db, name, {
+          clubId: tournament?.club_id ?? null,
+        });
+        // Could not look is never "nobody of that name".
+        if (!found.data) {
+          throw new AuctionError("Could not check the names. Try again");
+        }
+        return similarNamePlayer(name, found.data.players)?.name ?? null;
+      },
+    );
+  });
 }
 
 export async function removeAuctionPlayer(

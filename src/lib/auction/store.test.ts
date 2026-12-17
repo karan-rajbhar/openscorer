@@ -14,6 +14,7 @@ import {
   cancelOwnerInvite,
   createAuction,
   createPoolPlayer,
+  createPoolPlayers,
   deleteAuction,
   inviteOwner,
   listRegistrations,
@@ -954,12 +955,32 @@ describe("a new player added by name", () => {
     expect(ds.all("users")).toHaveLength(users + 1);
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players).toEqual([
-      expect.objectContaining({ id: request, name: "Rahul Sharma" }),
+      expect.objectContaining({ name: "Rahul Sharma" }),
     ]);
-    expect(await ds.getById("users", request)).toMatchObject({
+    // The profile's id is the server's own, never the one the screen sent.
+    const made = pool.players[0]!.id;
+    expect(made).not.toBe(request);
+    expect(await ds.getById("users", made)).toMatchObject({
       full_name: "Rahul Sharma",
       is_placeholder: true,
     });
+    expect(await ds.getById("users", request)).toBeNull();
+  });
+
+  it("cannot be used to bring in someone else's player by their id", async () => {
+    await createAuction(ds, ORG, T);
+    // "outsider" is another team's player without an account, whom the
+    // organiser may not put forward. Sent as the request's id it must
+    // not become the player.
+    await createPoolPlayer(ds, ORG, T, "Somebody", "outsider");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.id)).not.toContain("outsider");
+    expect(pool.players).toEqual([
+      expect.objectContaining({ name: "Somebody" }),
+    ]);
+    expect((await ds.getById("users", "outsider"))!.full_name).toBe(
+      "Player outsider",
+    );
   });
 
   it("is the organisers' to add, with a real name", async () => {
@@ -1048,5 +1069,149 @@ describe("an invite that names an auction's owner", () => {
       "revoked",
     );
     expect(await pendingOwners(ds, ORG, T)).toEqual([]);
+  });
+});
+
+describe("several new players added from a list", () => {
+  /** Nobody of these names is on CricScore, except "Ravi Kumar". */
+  const similarTo = async (name: string) =>
+    /^ravi kumar$/i.test(name) ? "Ravi Kumar" : null;
+
+  it("adds the new names and holds back the ones that may be someone", async () => {
+    await createAuction(ds, ORG, T);
+    await addPoolPlayers(ds, ORG, T, ["p1"]);
+    const result = await createPoolPlayers(
+      ds,
+      ORG,
+      T,
+      [
+        " Imran  Qureshi ",
+        "Sandeep Patil",
+        "Sandip Patil", // sounds like the one above
+        "Ravi Kumar", // already on CricScore
+        "Player p1", // already in the pool
+        "x", // not a name
+      ],
+      similarTo,
+    );
+    expect(result.added).toEqual(["Imran Qureshi", "Sandeep Patil"]);
+    expect(result.held.map((h) => h.name)).toEqual([
+      "Sandip Patil",
+      "Ravi Kumar",
+      "Player p1",
+    ]);
+    expect(result.held[0]!.reason).toMatch(/Sandeep Patil/);
+    expect(result.held[1]!.reason).toMatch(/already on CricScore/);
+    expect(result.held[2]!.reason).toMatch(/pool/);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.name)).toEqual([
+      "Player p1",
+      "Imran Qureshi",
+      "Sandeep Patil",
+    ]);
+  });
+
+  it("makes nobody twice when the same list is sent again", async () => {
+    await createAuction(ds, ORG, T);
+    const names = ["Imran Qureshi", "Sandeep Patil"];
+    await createPoolPlayers(ds, ORG, T, names, similarTo);
+    const users = ds.all("users").length;
+    const again = await createPoolPlayers(ds, ORG, T, names, similarTo);
+    expect(again.added).toEqual([]);
+    expect(again.held).toHaveLength(2);
+    expect(ds.all("users")).toHaveLength(users);
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toHaveLength(2);
+  });
+
+  it("never reads a failed look-up as a new name", async () => {
+    await createAuction(ds, ORG, T);
+    await expect(
+      createPoolPlayers(ds, ORG, T, ["Imran Qureshi"], async () => {
+        throw new AuctionError("Could not check the names. Try again");
+      }),
+    ).rejects.toThrow(/Could not check/);
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
+  });
+
+  it("is the organisers', a list of up to fifty", async () => {
+    await createAuction(ds, ORG, T);
+    await expect(
+      createPoolPlayers(ds, "stranger", T, ["Imran Qureshi"], similarTo),
+    ).rejects.toThrow(/organisers/);
+    await expect(
+      createPoolPlayers(
+        ds,
+        ORG,
+        T,
+        Array.from({ length: 51 }, (_, i) => `Player Number ${i}`),
+        similarTo,
+      ),
+    ).rejects.toThrow(/50/);
+    await expect(
+      createPoolPlayers(ds, ORG, T, [" "], similarTo),
+    ).rejects.toThrow(/name/);
+  });
+});
+
+describe("a pool that is full", () => {
+  /** Fills the pool to its limit without making 400 profiles. */
+  async function fill() {
+    await createAuction(ds, ORG, T);
+    const pool = (await ds.getById(AUCTION_POOL, T))!;
+    const players = Array.from({ length: 400 }, (_, i) => ({
+      id: `full-${i}`,
+      name: `Filler ${i}`,
+    }));
+    await ds.update(AUCTION_POOL, T, {
+      ...pool,
+      players,
+      player_ids: players.map((p) => p.id),
+    });
+  }
+
+  it("takes no new player by name, and makes no profile for one", async () => {
+    await fill();
+    const users = ds.all("users").length;
+    await expect(
+      createPoolPlayer(ds, ORG, T, "Rahul Sharma", "11111111-aaaa-4bbb-8ccc"),
+    ).rejects.toThrow(/up to 400/);
+    await expect(
+      createPoolPlayers(ds, ORG, T, ["Imran Qureshi"], async () => null),
+    ).rejects.toThrow(/up to 400/);
+    expect(ds.all("users")).toHaveLength(users);
+  });
+});
+
+describe("squads copied by two people at once", () => {
+  it("leave one row for each player in a team", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await placePlayer(ds, ORG, T, "p4", "ta", 0);
+    await send({ type: "start" });
+    await Promise.all([syncSquads(ds, ORG, T), syncSquads(ds, ORG, T)]);
+    const rows = await ds.query("team_players", [
+      { field: "team_id", op: "==", value: "ta" },
+    ]);
+    const held = rows.map((row) => String(row.user_id)).sort();
+    expect(held).toEqual([...new Set(held)]);
+    expect(held).toEqual(expect.arrayContaining(["p1", "p4"]));
+  });
+});
+
+describe("an organiser who runs none of the teams", () => {
+  it("is told so, and the squads are not marked as copied", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await send({ type: "start" });
+    // Every team in the auction is somebody else's.
+    for (const team of auctionOf(await ds.getById(AUCTIONS, T))!.teams) {
+      await ds.update("teams", team.id, { created_by: "stranger" });
+    }
+    const sync = await syncSquads(ds, ORG, T);
+    expect(sync).toMatchObject({ added: 0, removed: 0, covered: 0 });
+    expect(sync.skipped.length).toBeGreaterThan(0);
+    expect(
+      auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at,
+    ).toBeNull();
   });
 });

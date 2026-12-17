@@ -2,6 +2,7 @@ import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
 import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
+import { ListCard, ListRow } from "~/components/ds/list";
 import { formatAmount, playersText } from "~/lib/auction/format";
 import {
   describePlayer,
@@ -16,13 +17,50 @@ import type {
   LiveLot,
   PoolPlayer,
 } from "~/lib/auction/types";
-import { cn } from "~/lib/utils";
+import { cn, deriveShortName } from "~/lib/utils";
 
 /**
  * The pieces the auctioneer's screen and the public board share, so both
  * show the player on the block, the purses and the squads the same way.
- * Presentational: plain props, no data of their own.
+ * Presentational: plain props, no data of their own. Built from the house
+ * list (`ListCard`, `ListRow`): a name is the last thing to be cut, chips
+ * sit on the line under it, and an amount is a figure (`font-score`).
  */
+
+/**
+ * A team in a chip: its own short name when that is short, else a code
+ * made from its name. Never the whole name, which no chip can hold.
+ */
+export function teamCode(team: Pick<AuctionTeam, "name" | "short_name">) {
+  const short = team.short_name?.trim();
+  if (short && short.length <= 10) return short;
+  return deriveShortName(short || team.name) || "Team";
+}
+
+/** An amount at the end of a row, with a word under it when it needs one. */
+function Figure({
+  children,
+  unit,
+}: {
+  children: React.ReactNode;
+  unit?: string;
+}) {
+  return (
+    <>
+      <span className="block font-score text-sm font-semibold tabular-nums text-foreground">
+        {children}
+      </span>
+      {unit && (
+        <span className="block text-xs text-muted-foreground">{unit}</span>
+      )}
+    </>
+  );
+}
+
+/** One row of a list card that is a real list (`role="list"` on the card). */
+function Item({ children }: { children: React.ReactNode }) {
+  return <div role="listitem">{children}</div>;
+}
 
 /** Where the auction stands and its counts, the same on every screen. */
 export function AuctionStatusLine({
@@ -54,7 +92,7 @@ function Clock({ seconds }: { seconds: number }) {
       role="timer"
       aria-label={`${seconds} seconds left`}
     >
-      <span className="font-score text-2xl font-bold tabular-nums text-foreground">
+      <span className="font-score text-2xl font-semibold tabular-nums text-foreground">
         {seconds}
       </span>
       <span className="block text-xs text-muted-foreground">seconds</span>
@@ -92,7 +130,7 @@ export function LotCard({
             Player {lot.seq}
             {lot.reoffer ? " · back from the unsold list" : ""}
           </p>
-          <h2 className="text-balance text-lg font-semibold text-foreground">
+          <h2 className="text-balance break-words text-xl font-semibold text-foreground">
             {lot.name}
           </h2>
           {details && (
@@ -109,22 +147,24 @@ export function LotCard({
         )}
       </div>
 
+      {/* The bid and who holds it share a line where there is room; on a
+          narrow phone, or with a large amount, the holder goes under it. */}
       <div
-        className="mt-4 flex items-end justify-between gap-3 border-t border-border pt-4"
+        className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-border pt-4"
         aria-live="polite"
       >
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">
+        <div className="shrink-0">
+          <p className="text-xs text-muted-foreground">
             {lot.amount === null ? "Base price" : "Current bid"}
           </p>
-          <p className="font-score text-4xl font-bold tabular-nums text-foreground">
+          <p className="font-score text-3xl font-semibold tabular-nums text-foreground sm:text-4xl">
             {formatAmount(lot.amount ?? lot.base, rules)}
           </p>
         </div>
         {leader ? (
-          <div className="min-w-0 text-right">
-            <p className="text-sm text-muted-foreground">Held by</p>
-            <p className="flex items-center justify-end gap-2 font-semibold text-foreground">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Held by</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <TeamCrest
                 name={leader.name}
                 shortName={leader.short_name}
@@ -148,9 +188,11 @@ export function LotCard({
                 <Chip
                   tone={i === lot.recent.length - 1 ? "primary" : "neutral"}
                 >
-                  {team?.short_name ?? team?.name ?? "Team"}{" "}
-                  <span className="font-score tabular-nums">
-                    {formatAmount(bid.amount, rules, { compact: true })}
+                  <span>
+                    {team ? teamCode(team) : "Team"}{" "}
+                    <span className="font-score tabular-nums">
+                      {formatAmount(bid.amount, rules, { compact: true })}
+                    </span>
                   </span>
                 </Chip>
               </li>
@@ -188,44 +230,45 @@ export function TeamPurses({
   mine?: string[];
 }) {
   return (
-    <ul
-      aria-label="Teams and purses"
-      className={cn(cardSurface, "divide-y divide-border")}
-    >
+    <ListCard role="list" aria-label="Teams and purses">
       {summary.teams.map(({ team, standing }) => (
-        <li key={team.id} className="flex items-center gap-3 px-4 py-3">
-          <TeamCrest
-            name={team.name}
-            shortName={team.short_name}
-            logoUrl={team.logo_url}
-            size="sm"
+        <Item key={team.id}>
+          <ListRow
+            selected={mine.includes(team.id)}
+            leading={
+              <TeamCrest
+                name={team.name}
+                shortName={team.short_name}
+                logoUrl={team.logo_url}
+                size="sm"
+              />
+            }
+            title={team.name}
+            // Under the name, and free to take a second line: what a team
+            // may still bid is never cut short.
+            subtitle={
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal">
+                {leaderId === team.id && (
+                  <Chip size="sm" tone="primary">
+                    Holds the bid
+                  </Chip>
+                )}
+                {mine.includes(team.id) && <Chip size="sm">Yours</Chip>}
+                <span>
+                  {standing.count} of {rules.max_squad} players ·{" "}
+                  {standing.slots > 0
+                    ? `may bid up to ${formatAmount(standing.max_bid, rules)}`
+                    : "squad full"}
+                </span>
+              </span>
+            }
+            trailing={
+              <Figure unit="left">{formatAmount(standing.left, rules)}</Figure>
+            }
           />
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 font-medium text-foreground">
-              <span className="truncate">{team.name}</span>
-              {mine.includes(team.id) && <Chip size="sm">Yours</Chip>}
-              {leaderId === team.id && (
-                <Chip size="sm" tone="primary">
-                  Holds the bid
-                </Chip>
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {standing.count} of {rules.max_squad} players
-              {standing.slots > 0
-                ? ` · may bid up to ${formatAmount(standing.max_bid, rules)}`
-                : " · squad full"}
-            </p>
-          </div>
-          <p className="shrink-0 text-right">
-            <span className="font-score text-base font-bold tabular-nums text-foreground">
-              {formatAmount(standing.left, rules)}
-            </span>
-            <span className="block text-xs text-muted-foreground">left</span>
-          </p>
-        </li>
+        </Item>
       ))}
-    </ul>
+    </ListCard>
   );
 }
 
@@ -246,27 +289,40 @@ export function Squads({
         <Disclosure
           key={team.id}
           title={team.name}
-          aside={`${playersText(players.length)} · ${formatAmount(standing.spent, rules)} spent`}
+          aside={
+            <span className="font-score text-sm tabular-nums text-muted-foreground">
+              {players.length}
+            </span>
+          }
+          below={
+            <span className="text-xs text-muted-foreground">
+              {playersText(players.length)} ·{" "}
+              {formatAmount(standing.spent, rules)} spent ·{" "}
+              {formatAmount(standing.left, rules)} left
+            </span>
+          }
         >
           {players.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No players yet</p>
+            <p className="px-4 pb-4 text-sm text-muted-foreground">
+              No players yet
+            </p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-border border-t border-border">
               {players.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-foreground">
-                      {p.name}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {describePlayer(rules, p.player) ||
-                        (p.kind === "bid" ? "Won at auction" : "Placed")}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-score font-bold tabular-nums text-foreground">
-                    {formatAmount(p.price, rules)}
-                  </span>
-                  {action?.(p)}
+                <li key={p.id}>
+                  <ListRow
+                    title={p.name}
+                    subtitle={
+                      describePlayer(rules, p.player) ||
+                      (p.kind === "bid" ? "Won at auction" : "Placed")
+                    }
+                    trailing={
+                      <span className="flex items-center gap-2">
+                        <Figure>{formatAmount(p.price, rules)}</Figure>
+                        {action?.(p)}
+                      </span>
+                    }
+                  />
                 </li>
               ))}
             </ul>
@@ -282,25 +338,39 @@ export function PlayerRow({
   player,
   rules,
   note,
+  price,
   trailing,
 }: {
   player: PoolPlayer;
   rules: AuctionRules;
   /** Replaces the career line (e.g. "Came up twice"). */
   note?: string;
+  /** Where the bidding starts for them, said first on the line. */
+  price?: string;
   trailing?: React.ReactNode;
 }) {
   const details = describePlayer(rules, player);
+  const rest = [details, note ?? statsLine(player)].filter(Boolean).join(" · ");
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <Avatar name={player.name} src={player.avatar_url} size="sm" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-foreground">{player.name}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {[details, note ?? statsLine(player)].filter(Boolean).join(" · ")}
-        </p>
-      </div>
-      {trailing}
-    </li>
+    <Item>
+      <ListRow
+        leading={
+          <Avatar name={player.name} src={player.avatar_url} size="sm" />
+        }
+        title={player.name}
+        subtitle={
+          <>
+            {price && (
+              <span className="font-score font-medium tabular-nums text-foreground">
+                {price}
+              </span>
+            )}
+            {price && rest ? " · " : ""}
+            {rest}
+          </>
+        }
+        trailing={trailing}
+      />
+    </Item>
   );
 }

@@ -13,6 +13,7 @@
  * `AuctionRefusal` (a code, worded by `auctionMessage`).
  */
 
+import { createHash } from "node:crypto";
 import { chunk, type DataSource, type Doc } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { DbQueryError, newId } from "~/lib/firebase/query-builder";
@@ -34,6 +35,7 @@ import type {
   UsersRow,
 } from "~/lib/firebase/types";
 import { normaliseEmail, userIdsByEmail } from "~/lib/firebase/user-private";
+import { similarNamePlayer } from "~/lib/player-search";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
@@ -724,13 +726,43 @@ export async function addPoolPlayers(
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
     if (fresh.length === 0) return 0;
-    if (pool.players.length + fresh.length > MAX_POOL) {
-      throw new AuctionError(`The pool holds up to ${MAX_POOL} players`);
-    }
+    assertRoomFor(pool, fresh.length);
     putPool(t, { ...pool, players: [...pool.players, ...fresh] }, now);
     return fresh.length;
   });
   return { added, skipped };
+}
+
+/**
+ * An id worked out from what it names, shaped like any other: the same
+ * parts give the same id, so a thing made twice is one thing.
+ */
+function stableId(...parts: string[]): string {
+  const hex = createHash("sha256").update(parts.join(":")).digest("hex");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join("-");
+}
+
+/**
+ * The profile id of a player added by name: worked out here from the
+ * auction and the screen's request id, never the request id itself. What
+ * the screen sends must not be able to name an existing profile, or it
+ * would be a way to pool anyone, past the rule for players without an
+ * account. The same request still gives the same id (one player).
+ */
+function newPlayerIdOf(auctionId: string, requestId: string): string {
+  return stableId("auction-new-player", auctionId, requestId);
+}
+
+function assertRoomFor(pool: PoolDoc | null, more: number): void {
+  if ((pool?.players.length ?? 0) + more > MAX_POOL) {
+    throw new AuctionError(`The pool holds up to ${MAX_POOL} players`);
+  }
 }
 
 /** A new player's name, as the organiser types it. */
@@ -741,8 +773,8 @@ export const MAX_PLAYER_NAME = 60;
  * without an account, as a squad's "add as a new player" makes. The
  * screen searches first and asks twice for a name that is already taken;
  * this only makes the player. `requestId` is the screen's id for this one
- * addition and becomes the profile's: the same request sent twice (a slow
- * answer, a second press) is one player.
+ * addition: the same request sent twice (a slow answer, a second press) is
+ * one player.
  */
 export async function createPoolPlayer(
   ds: DataSource,
@@ -762,13 +794,114 @@ export async function createPoolPlayer(
   if (auction.status === "finished") {
     throw new AuctionError("The auction has finished");
   }
+  // Asked before the profile is made: a full pool leaves nobody behind.
+  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+  assertRoomFor(pool, 1);
   const created = await createPlaceholderProfile(
     derivedFieldsDataSource(ds),
     name,
     {},
-    requestId,
+    newPlayerIdOf(id, requestId),
   );
   return addPoolPlayers(ds, by, id, [created.userId], { trusted: true });
+}
+
+/** New players added from one pasted list. */
+export const MAX_NEW_AT_ONCE = 50;
+/** Names looked up on CricScore at the same moment. */
+const LOOK_UPS_AT_ONCE = 5;
+
+export interface NewPlayersResult {
+  /** The names added as new players. */
+  added: string[];
+  /** Names not added, each with why: the organiser decides those singly. */
+  held: Array<{ name: string; reason: string }>;
+}
+
+/**
+ * Adds several people who are not on CricScore from a list of names. A
+ * list is the one place a name is not looked at by a person first, so it
+ * only makes the players nobody could be mistaken for: a name that is, or
+ * sounds like, someone in the pool, earlier in the list or on CricScore
+ * (`similarTo`, which answers that person's name) is held back with the
+ * reason, to be added by search or singly, where a second tap is asked.
+ * `similarTo` must throw when it could not look: that is never "nobody".
+ */
+export async function createPoolPlayers(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+  rawNames: string[],
+  similarTo: (name: string) => Promise<string | null>,
+): Promise<NewPlayersResult> {
+  const by = await assertOrganiser(ds, id, uid);
+  const names = (Array.isArray(rawNames) ? rawNames : [])
+    .map((name) => clip(name, MAX_PLAYER_NAME))
+    .filter((name) => name.length >= 2);
+  if (names.length === 0) throw new AuctionError("Enter at least one name");
+  if (names.length > MAX_NEW_AT_ONCE) {
+    throw new AuctionError(`Add up to ${MAX_NEW_AT_ONCE} names at a time`);
+  }
+  const auction = await loadAuction(ds, id);
+  if (!auction) throw new AuctionError(NO_AUCTION);
+  if (auction.status === "finished") {
+    throw new AuctionError("The auction has finished");
+  }
+  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+  const inPool = (pool?.players ?? []).map((p) => ({ id: p.id, name: p.name }));
+  // First what needs no look-up: someone in the pool, or earlier in the list.
+  const reasons = new Map<string, string>();
+  const candidates: Array<{ id: string; name: string }> = [];
+  for (const name of names) {
+    const here = similarNamePlayer(name, inPool);
+    const earlier = here ? null : similarNamePlayer(name, candidates);
+    if (here) {
+      reasons.set(name, `${here.name} is already in the pool`);
+    } else if (earlier) {
+      reasons.set(name, `Sounds like ${earlier.name}, earlier in the list`);
+    } else {
+      candidates.push({
+        id: newPlayerIdOf(id, `list:${name.toLowerCase()}`),
+        name,
+      });
+    }
+  }
+  // Then everyone else is looked up on CricScore, a few at a time.
+  for (let i = 0; i < candidates.length; i += LOOK_UPS_AT_ONCE) {
+    await Promise.all(
+      candidates.slice(i, i + LOOK_UPS_AT_ONCE).map(async ({ name }) => {
+        const twin = await similarTo(name);
+        if (twin) {
+          reasons.set(
+            name,
+            `${twin} is already on CricScore: add them by search, or this name on its own if it is someone else`,
+          );
+        }
+      }),
+    );
+  }
+  const fresh = candidates.filter(({ name }) => !reasons.has(name));
+  assertRoomFor(pool, fresh.length);
+  const dds = derivedFieldsDataSource(ds);
+  for (const player of fresh) {
+    await createPlaceholderProfile(dds, player.name, {}, player.id);
+  }
+  if (fresh.length > 0) {
+    await addPoolPlayers(
+      ds,
+      by,
+      id,
+      fresh.map((player) => player.id),
+      { trusted: true },
+    );
+  }
+  return {
+    added: fresh.map((player) => player.name),
+    held: names.flatMap((name) => {
+      const reason = reasons.get(name);
+      return reason ? [{ name, reason }] : [];
+    }),
+  };
 }
 
 /** Takes a player out of the pool, unless the auction has placed them. */
@@ -1096,6 +1229,8 @@ export interface SquadSync {
    * they are, for whoever runs them to copy.
    */
   skipped: Array<{ team_id: string; name: string }>;
+  /** How many teams this copy covered: the ones the caller has a say over. */
+  covered: number;
 }
 
 /** Whether `uid` may add players to the team (the rule for any squad). */
@@ -1168,6 +1303,7 @@ export async function syncSquads(
       .filter((sale) => mineIds.has(sale.team_id) && !known.has(sale.player_id))
       .map((sale) => sale.name),
     team_ids: [],
+    covered: mine.length,
     skipped: organiser
       ? auction.teams
           .filter((_, i) => !say[i])
@@ -1191,7 +1327,10 @@ export async function syncSquads(
       await dds.insert(
         "team_players",
         joining.map((sale) => ({
-          id: newId(),
+          // The same row whoever copies, and however many at once: an
+          // organiser and the team's own manager tapping together write
+          // one row, not two.
+          id: stableId("auction-squad", team.id, sale.player_id),
           team_id: team.id,
           user_id: sale.player_id,
           jersey_number: null,
@@ -1219,7 +1358,9 @@ export async function syncSquads(
     sync.removed += leaving.length;
   }
 
-  if (organiser) {
+  // Marked as copied only when this copy reached a team: an organiser
+  // with a say over none has copied nothing.
+  if (organiser && mine.length > 0) {
     await tx(ds, async (t) => {
       const current = await auctionIn(t, id);
       putAuction(t, { ...current, squads_synced_at: now }, now);
@@ -1418,7 +1559,10 @@ export async function submitRegistration(
   return registration;
 }
 
-/** Every registration of the auction, waiting ones first (organisers). */
+/**
+ * The auction's registrations for its organisers: those waiting first
+ * (up to 200), then up to 50 already decided, each newest first.
+ */
 export async function listRegistrations(
   ds: DataSource,
   uid: string | null,
@@ -1426,8 +1570,9 @@ export async function listRegistrations(
 ): Promise<AuctionRegistration[]> {
   await assertOrganiser(ds, id, uid);
   const ofAuction = { field: "auction_id", op: "==" as const, value: id };
-  // Two bounded reads, never the whole list: who is waiting, and the
-  // latest decided.
+  // Two bounded reads, never the whole list: who is waiting, and some of
+  // those decided (not promised to be the latest: ordering the query by
+  // time would need a composite index).
   const [waiting, decided] = (await Promise.all([
     ds.query(
       AUCTION_REGISTRATIONS,

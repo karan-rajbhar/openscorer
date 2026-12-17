@@ -124,7 +124,7 @@ describe("the organiser's registrations, down to the documents", () => {
     expect(statusOf("Ravi Kumar")).toBe("approved");
     // The list was read again: nobody is waiting now.
     expect(await screen.findByText("Nobody is waiting.")).toBeInTheDocument();
-    expect(screen.getByText("Added to the player list")).toBeInTheDocument();
+    expect(screen.getByText("Added")).toBeInTheDocument();
   });
 
   it("puts the existing player in the pool, and makes no second profile", async () => {

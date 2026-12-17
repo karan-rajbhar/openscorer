@@ -95,7 +95,7 @@ export function PlaceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="text-balance break-words">
             {player
               ? `Place ${player.name} in a team`
               : "Place a player in a team"}
@@ -170,7 +170,14 @@ export function PlaceDialog({
             disabled={!ready}
             loading={busy}
           >
-            Place player
+            {/* While it cannot be pressed it says what is still missing. */}
+            {!chosen
+              ? "Choose a player"
+              : !team
+                ? "Choose a team"
+                : amount === null
+                  ? "Enter a price"
+                  : "Place player"}
           </Button>
         </DialogFooter>
       </DialogContent>

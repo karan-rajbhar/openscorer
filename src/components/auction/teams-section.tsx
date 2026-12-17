@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Loader2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -11,11 +11,12 @@ import {
   removeAuctionOwner,
   setAuctionTeams,
 } from "~/app/tournaments/auction-actions";
-import { TeamCrest } from "~/components/ds/avatar";
+import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
-import { cardSurface } from "~/components/ds/card";
-import { Chip } from "~/components/ds/chip";
+import { EmptyState } from "~/components/ds/empty-state";
 import { Checkbox, Field, Input } from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
+import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { inviteLink, InviteShare } from "~/components/invite-share";
 import {
   Dialog,
@@ -31,7 +32,6 @@ import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { cn } from "~/lib/utils";
 import { attempt } from "./attempt";
 
 /**
@@ -121,18 +121,16 @@ function ChooseTeamsDialog({
         </DialogHeader>
         <div className="max-h-[50dvh] space-y-3 overflow-y-auto py-2">
           {failed ? (
-            <p role="alert" className="text-sm text-destructive">
-              Could not load the teams.{" "}
-              <button
-                type="button"
-                className="font-medium underline"
-                onClick={load}
-              >
-                Try again
-              </button>
-            </p>
+            <CouldNotLoad what="the teams" onRetry={load} />
           ) : choices === null ? (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+              <Loader2
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               Loading the teams
             </p>
           ) : choices.length === 0 ? (
@@ -143,6 +141,8 @@ function ChooseTeamsDialog({
             choices.map((team) => (
               <Checkbox
                 key={team.id}
+                // A row to tap, not a 16 px box.
+                className="min-h-11 items-center"
                 label={team.name}
                 checked={picked.has(team.id)}
                 onChange={(e) => {
@@ -228,7 +228,9 @@ function AddOwnerDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add an owner for {team.name}</DialogTitle>
+          <DialogTitle className="text-balance break-words">
+            Add an owner for {team.name}
+          </DialogTitle>
           <DialogDescription>
             {message
               ? "They are not on CricScore yet. Send them this message: they become an owner when they sign in."
@@ -330,40 +332,48 @@ export function TeamsSection({
         )}
       </div>
       {auction.teams.length === 0 ? (
-        <p className={cn(cardSurface, "p-4 text-sm text-muted-foreground")}>
-          No teams yet. Register teams on the Teams tab and confirm them, then
-          choose them here.
-        </p>
+        <EmptyState
+          icon={Users}
+          title="No teams yet"
+          description="Register teams on the Teams tab and confirm them, then choose them here."
+          action={
+            editable ? (
+              <Button variant="outline" onClick={() => setChoosing(true)}>
+                Choose teams
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <ul className={cn(cardSurface, "divide-y divide-border")}>
+        <ListCard role="list" aria-label="Teams in the auction">
           {summary.teams.map(({ team, standing }) => (
-            <li key={team.id} className="space-y-2 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <TeamCrest
-                  name={team.name}
-                  shortName={team.short_name}
-                  logoUrl={team.logo_url}
-                  size="sm"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-foreground">
-                    {team.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {playersText(standing.count)} ·{" "}
-                    {formatAmount(standing.left, auction.rules)} left
-                  </p>
-                </div>
-                {ownersOn && auction.status !== "finished" && (
-                  <Button
-                    variant="soft"
+            <div key={team.id} role="listitem">
+              <ListRow
+                leading={
+                  <TeamCrest
+                    name={team.name}
+                    shortName={team.short_name}
+                    logoUrl={team.logo_url}
                     size="sm"
-                    onClick={() => setAdding(team)}
-                  >
-                    Add owner
-                  </Button>
-                )}
-              </div>
+                  />
+                }
+                title={team.name}
+                // Short enough to stay whole beside the button; the exact
+                // purse is on the board and the auctioneer's screen.
+                subtitle={`${playersText(standing.count)} · ${formatAmount(standing.left, auction.rules, { compact: true })} left`}
+                trailing={
+                  ownersOn && auction.status !== "finished" ? (
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      onClick={() => setAdding(team)}
+                      aria-label={`Add owner for ${team.name}`}
+                    >
+                      Add owner
+                    </Button>
+                  ) : undefined
+                }
+              />
               {ownersOn && (
                 <Owners
                   tournamentId={tournament.id}
@@ -372,9 +382,9 @@ export function TeamsSection({
                   onChanged={loadPending}
                 />
               )}
-            </li>
+            </div>
           ))}
-        </ul>
+        </ListCard>
       )}
       {ownersOn && (
         <p className="text-xs text-muted-foreground">
@@ -413,56 +423,71 @@ function Owners({
   pending: PendingOwner[];
   onChanged: () => void;
 }) {
+  // Under the team's name, in line with it. An owner is a row of their
+  // own: an email is far too long for a chip, and removing one is a full
+  // button, not a cross inside a label.
+  const row = "min-h-11 py-1 pl-[3.75rem] pr-2";
   if (team.owners.length + pending.length === 0) {
-    return <p className="text-xs text-muted-foreground">No owner yet</p>;
+    return (
+      <p className="pb-3 pl-[3.75rem] pr-4 text-xs text-muted-foreground">
+        No owner yet
+      </p>
+    );
   }
   return (
-    <ul
-      className="flex flex-wrap gap-1.5"
-      aria-label={`Owners of ${team.name}`}
-    >
+    <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
       {team.owners.map((owner) => (
         <li key={owner.id}>
-          <Chip tone="primary" className="h-7 gap-1 pr-1">
-            {owner.name ?? "Owner"}
-            <button
-              type="button"
-              className="rounded-full p-0.5 hover:bg-primary/10"
-              aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
-              onClick={() =>
-                void attempt(() =>
-                  removeAuctionOwner(tournamentId, team.id, owner.id),
-                )
-              }
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </Chip>
+          <ListRow
+            className={row}
+            leading={<Avatar name={owner.name ?? "Owner"} size="xs" />}
+            title={owner.name ?? "Owner"}
+            subtitle="Owner"
+            trailing={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
+                onClick={() =>
+                  void attempt(() =>
+                    removeAuctionOwner(tournamentId, team.id, owner.id),
+                  )
+                }
+              >
+                <X aria-hidden="true" />
+              </Button>
+            }
+          />
         </li>
       ))}
       {pending.map((invite) => (
         <li key={invite.invite_id}>
-          <Chip tone="outline" className="h-7 gap-1 pr-1">
-            {invite.email} (not signed in yet)
-            <button
-              type="button"
-              className="rounded-full p-0.5 hover:bg-accent"
-              aria-label={`Cancel the invite of ${invite.email}`}
-              onClick={() =>
-                void attempt(() =>
-                  cancelAuctionOwnerInvite(
-                    tournamentId,
-                    invite.invite_id,
-                    team.id,
-                  ),
-                ).then((done) => {
-                  if (done !== null) onChanged();
-                })
-              }
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </Chip>
+          <ListRow
+            className={row}
+            leading={<Avatar name={invite.email} size="xs" />}
+            title={invite.email}
+            subtitle="Not signed in yet"
+            trailing={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Cancel the invite of ${invite.email}`}
+                onClick={() =>
+                  void attempt(() =>
+                    cancelAuctionOwnerInvite(
+                      tournamentId,
+                      invite.invite_id,
+                      team.id,
+                    ),
+                  ).then((done) => {
+                    if (done !== null) onChanged();
+                  })
+                }
+              >
+                <X aria-hidden="true" />
+              </Button>
+            }
+          />
         </li>
       ))}
     </ul>

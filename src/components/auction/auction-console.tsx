@@ -1,15 +1,19 @@
 "use client";
 
+import { Gavel, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
+import { EmptyState } from "~/components/ds/empty-state";
 import { ChoiceGroup, SearchField } from "~/components/ds/field";
+import { ListCard, SectionHeader } from "~/components/ds/list";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { shortRefusal } from "~/lib/auction/errors";
-import { formatAmount, playersText } from "~/lib/auction/format";
+import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
 import {
   startingPrice,
@@ -27,6 +31,7 @@ import type {
 } from "~/lib/auction/types";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { cn } from "~/lib/utils";
+import { asideFigure, keyCap, wrapLabel } from "./classes";
 import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   AuctionStatusLine,
@@ -72,7 +77,7 @@ function Note({ children }: { children: React.ReactNode }) {
     <p
       className={cn(
         cardSurface,
-        "p-5 text-center text-sm text-muted-foreground",
+        "p-4 text-center text-sm text-muted-foreground sm:p-5",
       )}
     >
       {children}
@@ -102,8 +107,13 @@ function StartCard({
         ? "Add players to the pool first."
         : null;
   return (
-    <section className={cn(cardSurface, "space-y-4 p-5")} aria-label="Start">
-      <h2 className="text-lg font-semibold text-foreground">Ready to start</h2>
+    <section
+      className={cn(cardSurface, "space-y-4 p-4 sm:p-5")}
+      aria-label="Start"
+    >
+      <h2 className="text-base font-semibold text-foreground">
+        Ready to start
+      </h2>
       <p className="text-sm text-muted-foreground">
         {auction.teams.length} teams with{" "}
         {formatAmount(auction.rules.purse, auction.rules)} each, {players}{" "}
@@ -134,27 +144,33 @@ function StartCard({
   );
 }
 
-/** What a key does while a player is on the block. */
+/** What a key asks for: which of them act depends on what is on screen. */
 export type ConsoleKey =
   | { kind: "bid"; team: number }
   | { kind: "sell" }
   | { kind: "unsold" }
-  | { kind: "undo" };
+  | { kind: "undo" }
+  | { kind: "next" };
 
 /**
  * The auctioneer's keys, for running the auction from a laptop beside a
  * projector: 1 to 9 take that team's bid, S sells, X passes, U takes the
- * last thing back. Never while typing or with a dialog open, and never
- * with Ctrl, Alt or Cmd held (the browser's own shortcuts).
+ * last thing back and, between players, N brings up the next one. Never
+ * while typing or with a dialog open, never with
+ * Ctrl, Alt or Cmd held (the browser's own shortcuts), and once for each
+ * press: a key held down repeats, and must not undo bid after bid.
  */
 export function consoleKeyOf(event: {
   key: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
+  repeat: boolean;
   target: EventTarget | null;
 }): ConsoleKey | null {
-  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return null;
+  }
   const target = event.target as HTMLElement | null;
   if (
     target?.closest?.(
@@ -168,6 +184,7 @@ export function consoleKeyOf(event: {
   const key = event.key.toLowerCase();
   if (key === "s") return { kind: "sell" };
   if (key === "x") return { kind: "unsold" };
+  if (key === "n") return { kind: "next" };
   if (key === "u") return { kind: "undo" };
   return null;
 }
@@ -190,12 +207,15 @@ function TeamBidButtons({
   const amount = nextBidOf(rules, lot);
   return (
     <section aria-labelledby="bid-heading" className="space-y-2">
-      <h3 id="bid-heading" className="text-sm font-medium text-foreground">
+      <h2
+        id="bid-heading"
+        className="text-balance text-base font-semibold text-foreground"
+      >
         Tap the team that bids{" "}
-        <span className="font-score tabular-nums">
+        <span className="whitespace-nowrap font-score tabular-nums">
           {formatAmount(amount, rules)}
         </span>
-      </h3>
+      </h2>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {auction.teams.map((team, index) => {
           const total = live.teams.find((t) => t.id === team.id);
@@ -209,26 +229,33 @@ function TeamBidButtons({
               type="button"
               disabled={disabled || refusal !== null}
               onClick={() => onBid(team.id, amount)}
+              // The house key (the scoring keypad's): a soft card to tap.
+              // The team's name takes two lines before it is cut.
               className={cn(
-                "flex min-h-16 flex-col justify-center rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-h-16 cursor-pointer select-none flex-col justify-center gap-0.5 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none",
                 lot.team_id === team.id
-                  ? "border-primary bg-primary-soft text-primary-soft-foreground"
+                  ? "bg-primary-soft text-primary-soft-foreground ring-1 ring-primary/40"
                   : refusal
-                    ? "border-border bg-muted/50 text-muted-foreground"
-                    : "border-border bg-card text-foreground hover:bg-accent",
-                disabled && !refusal && "opacity-60",
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-card text-foreground shadow-soft ring-1 ring-border/50 hover:bg-accent",
+                disabled && !refusal && "opacity-50",
               )}
             >
-              <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
+              <span className="flex w-full items-start gap-1.5 text-sm font-semibold">
+                <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                  {team.name}
+                </span>
                 {index < 9 && (
                   <kbd
                     aria-hidden="true"
-                    className="hidden rounded border border-border px-1 font-score text-xs font-normal text-muted-foreground [@media(pointer:fine)]:inline"
+                    className={cn(
+                      keyCap,
+                      "hidden shrink-0 [@media(pointer:fine)]:inline",
+                    )}
                   >
                     {index + 1}
                   </kbd>
                 )}
-                <span className="min-w-0 truncate">{team.name}</span>
               </span>
               <span className="w-full truncate text-xs">
                 {refusal
@@ -312,7 +339,7 @@ function Block({
       <div className="grid grid-cols-2 gap-2">
         <Button
           size="lg"
-          className="col-span-2 h-auto min-h-12 whitespace-normal py-2"
+          className={cn("col-span-2", wrapLabel.lg)}
           disabled={!leader || !idle}
           loading={busy === "sell"}
           onClick={() => void send({ type: "sell" })}
@@ -323,6 +350,7 @@ function Block({
         </Button>
         <Button
           variant="outline"
+          className={wrapLabel.md}
           disabled={lot.bids > 0 || !idle}
           loading={busy === "unsold"}
           onClick={() => void send({ type: "unsold" })}
@@ -331,14 +359,16 @@ function Block({
         </Button>
         <Button
           variant="outline"
+          className={wrapLabel.md}
           disabled={!idle}
           loading={busy === "undo"}
           onClick={() => void send({ type: "undo" })}
         >
-          {lot.bids > 0 ? "Take back the last bid" : "Take off the block"}
+          {lot.bids > 0 ? "Undo last bid" : "Take off the block"}
         </Button>
         <Button
           variant="ghost"
+          className={wrapLabel.md}
           disabled={!idle || paused}
           onClick={() => setCustom(true)}
         >
@@ -346,6 +376,7 @@ function Block({
         </Button>
         <Button
           variant="ghost"
+          className={wrapLabel.md}
           disabled={!idle}
           onClick={() => void send({ type: paused ? "resume" : "pause" })}
         >
@@ -399,6 +430,20 @@ function Between({
     summary.waiting.length > 0 ||
     (rules.reoffer_unsold && summary.unsold.length > 0);
   const next = (player_id?: string) => send({ type: "next", player_id });
+  const mayUndo = live.undo !== null && busy === null;
+  const mayDraw = rules.order !== "manual" && idle && anyLeft;
+
+  // Between players the keys go on: U takes the sale back, N brings up
+  // the next player, each only where its button would.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const key = consoleKeyOf(event);
+      if (key?.kind === "undo" && mayUndo) void send({ type: "undo" });
+      else if (key?.kind === "next" && mayDraw) void send({ type: "next" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mayDraw, mayUndo, send]);
 
   return (
     <>
@@ -408,7 +453,7 @@ function Between({
           aria-label="Last player"
           aria-live="polite"
         >
-          <p className="min-w-0 flex-1 text-sm font-medium text-foreground">
+          <p className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">
             {outcomeText(live.last, auction.teams, rules)}
           </p>
           {live.undo !== null && (
@@ -446,17 +491,11 @@ function Between({
         </Note>
       ) : (
         <section aria-labelledby="next-heading" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h3
-              id="next-heading"
-              className="text-base font-semibold text-foreground"
-            >
-              Next player
-            </h3>
-            <span className="text-sm text-muted-foreground">
-              {summary.waiting.length} to come
-            </span>
-          </div>
+          <SectionHeader
+            id="next-heading"
+            title="Next player"
+            count={summary.waiting.length}
+          />
           {rules.order !== "manual" && (
             <div className="space-y-1.5">
               <Button
@@ -470,6 +509,11 @@ function Between({
               </Button>
               <p className="text-xs text-muted-foreground">
                 {ORDER_HINT[rules.order]}, or pick one below.
+                <span className="hidden [@media(pointer:fine)]:inline">
+                  {" "}
+                  Keys: N brings up the next player, U takes the last thing
+                  back.
+                </span>
               </p>
             </div>
           )}
@@ -483,30 +527,29 @@ function Between({
             />
           )}
           {waiting.length > 0 && (
-            <ul
-              className={cn(cardSurface, "divide-y divide-border")}
-              aria-label="Players still to come"
-            >
+            <ListCard role="list" aria-label="Players still to come">
               {waiting.map((player) => (
                 <PlayerRow
                   key={player.id}
                   player={player}
                   rules={rules}
+                  price={formatAmount(startingPrice(rules, player), rules, {
+                    compact: true,
+                  })}
                   trailing={
                     <Button
                       variant="soft"
+                      size="sm"
                       disabled={!idle}
                       onClick={() => void next(player.id)}
                       aria-label={`Bring up ${player.name}`}
                     >
-                      {formatAmount(startingPrice(rules, player), rules, {
-                        compact: true,
-                      })}
+                      Bring up
                     </Button>
                   }
                 />
               ))}
-            </ul>
+            </ListCard>
           )}
           {q && waiting.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -519,10 +562,14 @@ function Between({
       {summary.unsold.length > 0 && (
         <Disclosure
           title="Unsold"
-          aside={playersText(summary.unsold.length)}
+          aside={<span className={asideFigure}>{summary.unsold.length}</span>}
           defaultOpen={summary.waiting.length === 0}
         >
-          <ul className="divide-y divide-border">
+          <div
+            role="list"
+            aria-label="Unsold players"
+            className="divide-y divide-border border-t border-border"
+          >
             {summary.unsold.map(({ player, entry }) => (
               <PlayerRow
                 key={player.id}
@@ -533,26 +580,26 @@ function Between({
                     ? "Came up once"
                     : `Came up ${entry.rounds} times`
                 }
+                price={
+                  rules.reoffer_unsold
+                    ? `Back at ${formatAmount(startingPrice(rules, player, true), rules, { compact: true })}`
+                    : undefined
+                }
+                // One action a row, so the name keeps its room. With
+                // unsold players coming back that is bringing them back
+                // (placing one is in the tools below); otherwise placing.
                 trailing={
-                  <span className="flex shrink-0 gap-1.5">
-                    {rules.reoffer_unsold && (
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        disabled={!idle}
-                        onClick={() => void next(player.id)}
-                        aria-label={`Bring ${player.name} back at ${formatAmount(startingPrice(rules, player, true), rules)}`}
-                      >
-                        Back at{" "}
-                        {formatAmount(
-                          startingPrice(rules, player, true),
-                          rules,
-                          {
-                            compact: true,
-                          },
-                        )}
-                      </Button>
-                    )}
+                  rules.reoffer_unsold ? (
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      disabled={!idle}
+                      onClick={() => void next(player.id)}
+                      aria-label={`Bring back ${player.name} at ${formatAmount(startingPrice(rules, player, true), rules)}`}
+                    >
+                      Bring back
+                    </Button>
+                  ) : (
                     <Button
                       variant="outline"
                       size="sm"
@@ -562,11 +609,11 @@ function Between({
                     >
                       Place
                     </Button>
-                  </span>
+                  )
                 }
               />
             ))}
-          </ul>
+          </div>
         </Disclosure>
       )}
     </>
@@ -613,8 +660,15 @@ function Tools({
         rules={auction.rules}
         leaderId={live.lot?.team_id ?? null}
       />
-      <Disclosure title="Big screen" aside="Projector, OBS or a stream">
-        <div className="space-y-3">
+      <Disclosure
+        title="Big screen"
+        below={
+          <span className="text-xs text-muted-foreground">
+            Projector, OBS or a stream
+          </span>
+        }
+      >
+        <div className="space-y-3 px-4 pb-4">
           <ChoiceGroup
             legend="What it shows"
             name="auction-screen"
@@ -644,27 +698,27 @@ function Tools({
           </div>
         </div>
       </Disclosure>
-      <Disclosure title="Squads" aside={`${summary.sold} placed`}>
-        <Squads
-          summary={summary}
-          rules={auction.rules}
-          action={
-            running && !open
-              ? (player) => (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy !== null}
-                    onClick={() => onRelease(player)}
-                    aria-label={`Put ${player.name} back in the pool`}
-                  >
-                    Put back
-                  </Button>
-                )
-              : undefined
-          }
-        />
-      </Disclosure>
+      {/* Each team's squad is a fold of its own: never one inside another. */}
+      <SectionHeader title="Squads" count={summary.sold} className="pt-2" />
+      <Squads
+        summary={summary}
+        rules={auction.rules}
+        action={
+          running && !open
+            ? (player) => (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy !== null}
+                  onClick={() => onRelease(player)}
+                  aria-label={`Put back ${player.name} in the pool`}
+                >
+                  Put back
+                </Button>
+              )
+            : undefined
+        }
+      />
       {running && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -725,12 +779,16 @@ export function AuctionConsole({
 
   if (!auction || !summary) {
     return (
-      <Note>
-        This tournament has no auction yet.{" "}
-        <Link href={tab} className="font-medium text-primary underline">
-          Set one up
-        </Link>
-      </Note>
+      <EmptyState
+        icon={Gavel}
+        title="This tournament has no auction yet"
+        description="Set one up from the tournament's Auction tab: the rules, the teams and the players to bid for."
+        action={
+          <Button asChild>
+            <Link href={tab}>Set one up</Link>
+          </Button>
+        }
+      />
     );
   }
 
@@ -763,12 +821,12 @@ export function AuctionConsole({
         summary={summary}
       />
       {lost && (
-        <p
-          role="status"
-          className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning"
-        >
-          Reconnecting to the auction. What you see may be a moment old.
-        </p>
+        <Alert role="status" className="rounded-xl">
+          <WifiOff className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            Reconnecting to the auction. What you see may be a moment old.
+          </AlertDescription>
+        </Alert>
       )}
 
       {!live || auction.status === "setup" ? (
@@ -780,8 +838,8 @@ export function AuctionConsole({
           backHref={tab}
         />
       ) : live.status === "finished" ? (
-        <section className={cn(cardSurface, "space-y-3 p-5")}>
-          <h2 className="text-lg font-semibold text-foreground">
+        <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
+          <h2 className="text-base font-semibold text-foreground">
             The auction has finished
           </h2>
           <p className="text-sm text-muted-foreground">

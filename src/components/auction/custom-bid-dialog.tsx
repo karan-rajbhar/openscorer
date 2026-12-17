@@ -126,9 +126,14 @@ export function CustomBidDialog({
             disabled={!team || !!refusal}
             loading={busy}
           >
-            {amount !== null && !refusal
-              ? `Bid ${formatAmount(amount, rules)}`
-              : "Bid"}
+            {/* While it cannot be pressed it says what is still missing. */}
+            {!team
+              ? "Choose a team"
+              : amount === null
+                ? "Enter an amount"
+                : refusal
+                  ? "Bid"
+                  : `Bid ${formatAmount(amount, rules)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

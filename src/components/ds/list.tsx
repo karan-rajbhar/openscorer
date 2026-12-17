@@ -90,6 +90,7 @@ export function ListRow({
   onClick,
   disabled = false,
   selected = false,
+  label,
   className,
 }: {
   leading?: React.ReactNode;
@@ -100,6 +101,11 @@ export function ListRow({
   onClick?: () => void;
   disabled?: boolean;
   selected?: boolean;
+  /**
+   * The row's accessible name when it is a link or a button and its text
+   * alone does not say what it does. Start it with the title.
+   */
+  label?: string;
   className?: string;
 }) {
   const body = (
@@ -137,6 +143,7 @@ export function ListRow({
         href={href}
         className={classes}
         aria-current={selected || undefined}
+        aria-label={label}
       >
         {body}
       </Link>
@@ -148,6 +155,7 @@ export function ListRow({
         type="button"
         onClick={onClick}
         disabled={disabled}
+        aria-label={label}
         className={cn(classes, "w-full text-left disabled:opacity-50")}
       >
         {body}

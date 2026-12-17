@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "~/components/ds/button";
-import { cardSurface } from "~/components/ds/card";
+import { EmptyState } from "~/components/ds/empty-state";
 import { ScreenBar } from "~/components/ds/screen";
 import {
   MAX_REGISTRATION_NAME,
   MAX_REGISTRATION_NOTE,
 } from "~/lib/auction/types";
-import { cn } from "~/lib/utils";
 import { loadAuctionDoc } from "../../auction-view";
 import { isTournamentId, loadTournament } from "../../tournament-view";
 import { RegisterForm } from "./register-form";
@@ -61,23 +61,20 @@ export default async function AuctionRegisterPage({
           noteMax={MAX_REGISTRATION_NOTE}
         />
       ) : (
-        <div className={cn(cardSurface, "space-y-4 p-5 text-center sm:p-6")}>
-          <div className="space-y-1">
-            <h2 className="text-balance text-base font-semibold text-foreground">
-              Registration is closed
-            </h2>
-            <p className="text-pretty text-sm text-muted-foreground">
-              To be in the auction, ask the organiser of {tournament.name}.
-            </p>
-          </div>
-          <Link
-            href={`/tournaments/${id}`}
-            prefetch={false}
-            className={buttonVariants({ variant: "soft" })}
-          >
-            Go to the tournament
-          </Link>
-        </div>
+        <EmptyState
+          icon={Lock}
+          title="Registration is closed"
+          description={`To be in the auction, ask the organiser of ${tournament.name}.`}
+          action={
+            <Link
+              href={`/tournaments/${id}`}
+              prefetch={false}
+              className={buttonVariants({ variant: "soft" })}
+            >
+              Go to the tournament
+            </Link>
+          }
+        />
       )}
     </div>
   );

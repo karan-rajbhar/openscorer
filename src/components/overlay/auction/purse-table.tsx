@@ -21,7 +21,19 @@ import {
 } from "./view-model";
 
 const TH = "px-4 text-right font-medium";
-const TD = "px-4 text-right tabular-nums";
+const TD = "whitespace-nowrap px-4 text-right tabular-nums";
+
+/**
+ * An amount for a column a sixth of the table wide: whole while it fits
+ * on one line there, short ("1.2Cr") once it would not. A figure that
+ * wrapped would grow its row past the screen.
+ */
+function columnAmount(value: number, rules: AuctionRules): string {
+  const whole = formatAmount(value, rules);
+  return whole.length <= 11
+    ? whole
+    : formatAmount(value, rules, { compact: true });
+}
 const COLUMNS = ["Players", "Spent", "Left", "Can bid up to"];
 
 function PurseRow({
@@ -53,11 +65,11 @@ function PurseRow({
       <td className={TD}>
         {standing.count}/{rules.max_squad}
       </td>
-      <td className={TD}>{formatAmount(standing.spent, rules)}</td>
+      <td className={TD}>{columnAmount(standing.spent, rules)}</td>
       <td className={cn(TD, "font-bold")}>
-        {formatAmount(standing.left, rules)}
+        {columnAmount(standing.left, rules)}
       </td>
-      <td className={TD}>{formatAmount(standing.max_bid, rules)}</td>
+      <td className={TD}>{columnAmount(standing.max_bid, rules)}</td>
     </tr>
   );
 }

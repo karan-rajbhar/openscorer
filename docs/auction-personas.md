@@ -40,7 +40,8 @@ laptop beside the projector.
 
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
-  (step 16). From a keyboard: 1 to 9, S, X, U.
+  (step 16). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
+  U undo and N the next player (step 18).
 - A team that cannot bid is greyed out with the reason, the same reason
   the server would give.
 - Undo takes back the last thing: a bid, a player brought up by mistake,
@@ -96,6 +97,15 @@ Follows from home or from the back of the hall, signed out.
   the squads at the end. The auctioneer can hold it on one view.
 - A reload does not replay an old sale, and a hall whose network is slow
   gets a holding card, never a black screen.
+
+## Long names and large amounts
+
+A second script, `node scripts/auction-layout.mjs`, runs an auction with
+the longest names a league would type (a 56-letter name, a 35-letter name
+with no space, a 64-letter email, a 200-letter note) and amounts in
+crores, and measures every screen and dialog at phone, tablet and desktop
+widths. It reports any text that leaves its card or button, runs off the
+screen, or is cut with no ellipsis.
 
 ## What the walk does not cover
 

@@ -58,7 +58,14 @@ function OutcomeWords({
   const heading = useHeading();
   if (line === null) {
     return (
-      <h2 className={cn("text-balance text-[4.5rem] leading-tight", heading)}>
+      // Sized by the name and held to three lines, as the sold name is.
+      <h2
+        className={cn(
+          "line-clamp-3 text-balance break-words leading-tight",
+          heading,
+        )}
+        style={{ fontSize: rem(Math.min(72, nameFontPx(last.name))) }}
+      >
         {last.name} goes unsold
       </h2>
     );

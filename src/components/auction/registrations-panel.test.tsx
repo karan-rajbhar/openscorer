@@ -145,7 +145,7 @@ describe("the registrations", () => {
     const decided = screen.getByText("Already decided").closest("details")!;
     expect(
       within(decided).getByText("Old One").closest("li"),
-    ).toHaveTextContent("Added to the player list");
+    ).toHaveTextContent("Added");
     expect(
       within(decided).getByText("Gone Away").closest("li"),
     ).toHaveTextContent("Rejected");
@@ -271,7 +271,7 @@ describe("deciding on a registration", () => {
     );
     expect(getAuctionRegistrations).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Ravi Kumar").closest("li")).toHaveTextContent(
-      "Added to the player list",
+      "Added",
     );
   });
 
@@ -596,6 +596,24 @@ describe("the registration link", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show registrations" }));
     expect(await screen.findByText("Ravi Kumar")).toBeInTheDocument();
     expect(getAuctionRegistrations).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the names that came in on show when the link is closed", async () => {
+    const view = renderPanel({ open: true });
+    await screen.findByText("Ravi Kumar");
+    view.rerender(
+      <RegistrationsPanel
+        tournamentId={T}
+        tournamentName="Sunday League"
+        open={false}
+        canChange
+      />,
+    );
+    // Still to be decided, and shown once: no second way in beside them.
+    expect(screen.getByText("Ravi Kumar")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Show registrations" }),
+    ).toBeNull();
   });
 
   it("opens and closes registration", async () => {

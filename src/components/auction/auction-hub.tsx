@@ -1,5 +1,6 @@
 "use client";
 
+import { Gavel } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import {
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
+import { EmptyState } from "~/components/ds/empty-state";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { formatAmount } from "~/lib/auction/format";
 import {
@@ -22,6 +24,7 @@ import type { SquadSync } from "~/lib/auction/store";
 import type { AuctionData, AuctionDoc, LiveDoc } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
+import { squadCopyMessages } from "./squad-copy-report";
 import { attempt } from "./attempt";
 import { AuctionShareMenu } from "./auction-share-menu";
 import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
@@ -51,9 +54,11 @@ function SetUp({
   const [busy, setBusy] = useState(false);
   if (!isOrganiser || over) {
     return (
-      <p className={cn(cardSurface, "p-5 text-sm text-muted-foreground")}>
-        This tournament has no auction.
-      </p>
+      <EmptyState
+        icon={Gavel}
+        title="This tournament has no auction"
+        description="Its organisers can set one up while the tournament runs."
+      />
     );
   }
   const start = async () => {
@@ -62,7 +67,7 @@ function SetUp({
     setBusy(false);
   };
   return (
-    <section className={cn(cardSurface, "space-y-3 p-5")}>
+    <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
       <h3 className="text-base font-semibold text-foreground">
         Run a player auction
       </h3>
@@ -81,20 +86,10 @@ function SetUp({
 
 /** Says what a copy of the squads did, and which teams it left alone. */
 function reportCopy(sync: SquadSync): void {
-  const { added, removed, missing, skipped } = sync;
-  toast.success(
-    added + removed === 0
-      ? "The squads already match"
-      : `${added} added to squads${removed ? `, ${removed} moved out` : ""}`,
-  );
-  if (skipped.length > 0) {
-    toast.message(
-      `Not copied: ${skipped.map((team) => team.name).join(", ")}. Whoever runs ${skipped.length === 1 ? "that team" : "those teams"} can copy its squad from this tab`,
-    );
-  }
-  if (missing.length > 0) {
-    toast.error(`Not copied, their profile is gone: ${missing.join(", ")}`);
-  }
+  const say = squadCopyMessages(sync);
+  if (say.done) toast.success(say.done);
+  if (say.skipped) toast.message(say.skipped);
+  if (say.missing) toast.error(say.missing);
 }
 
 /** What the organiser does once players have teams. */
@@ -151,7 +146,7 @@ function AfterBidding({
       >
         After the bidding
       </h3>
-      <div className={cn(cardSurface, "space-y-3 p-4")}>
+      <div className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
         <p className="text-sm text-muted-foreground">
           {auction.squads_synced_at
             ? "The squads have been copied to the teams. Copy again after a trade or a late change."
@@ -181,7 +176,7 @@ function AfterBidding({
         )}
       </div>
       <Disclosure title="Start over">
-        <div className="space-y-3">
+        <div className="space-y-3 px-4 pb-4">
           <p className="text-sm text-muted-foreground">
             Removes the bidding and goes back to the setup, for a practice round
             or a false start.
@@ -226,7 +221,7 @@ function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
     setBusy(false);
   };
   return (
-    <section className={cn(cardSurface, "space-y-3 p-4")}>
+    <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
       <p className="text-sm text-muted-foreground">
         Run one of these teams? Copy its auction squad to the team, ready for
         the fixtures. Nobody already in the squad is touched.

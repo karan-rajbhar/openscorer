@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const actions = vi.hoisted(() => ({
   addAuctionPlayers: vi.fn(),
   addNewAuctionPlayer: vi.fn(),
+  addNewAuctionPlayers: vi.fn(),
   getAuctionPoolCandidates: vi.fn(),
   placeAuctionPlayer: vi.fn(),
   removeAuctionPlayer: vi.fn(),
@@ -160,6 +161,36 @@ describe("someone not on CricScore yet", () => {
     expect(second![2]).toBe(first![2]);
   });
 
+  it("is a new request when the same name is added again later", async () => {
+    // Added, taken out of the pool, typed again: a second, separate
+    // addition, not the first one sent twice.
+    show();
+    await search("Rahul Sharma");
+    fireEvent.click(
+      await newPlayerButton("Add “Rahul Sharma” as a new player"),
+    );
+    await waitFor(() =>
+      expect(actions.addNewAuctionPlayer).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Search players")).toHaveProperty(
+        "value",
+        "",
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Search players"), {
+      target: { value: "Rahul Sharma" },
+    });
+    fireEvent.click(
+      await newPlayerButton("Add “Rahul Sharma” as a new player"),
+    );
+    await waitFor(() =>
+      expect(actions.addNewAuctionPlayer).toHaveBeenCalledTimes(2),
+    );
+    const [first, second] = actions.addNewAuctionPlayer.mock.calls;
+    expect(second![2]).not.toBe(first![2]);
+  });
+
   it("is never offered for an @username", async () => {
     show();
     await search("@rahul");
@@ -167,5 +198,137 @@ describe("someone not on CricScore yet", () => {
     expect(
       screen.queryByRole("button", { name: /as a new player/ }),
     ).toBeNull();
+  });
+});
+
+describe("a pasted list of new names", () => {
+  async function paste(text: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Add players" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Paste a list of names" }),
+    );
+    fireEvent.change(
+      screen.getByLabelText("New players, one name on each line"),
+      { target: { value: text } },
+    );
+  }
+
+  it("adds the names as they were sent in a chat, numbering dropped", async () => {
+    actions.addNewAuctionPlayers.mockResolvedValue(
+      ok({ added: ["Imran Qureshi", "Sandeep Patil"], held: [] }),
+    );
+    show();
+    await paste("1. Imran Qureshi\n2. Sandeep Patil\n");
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 new players" }));
+    await waitFor(() =>
+      expect(actions.addNewAuctionPlayers).toHaveBeenCalledWith(T, [
+        "Imran Qureshi",
+        "Sandeep Patil",
+      ]),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "2 new players added to the pool",
+      ),
+    );
+  });
+
+  it("lists a name held back with why, and looks it up on a tap", async () => {
+    actions.addNewAuctionPlayers.mockResolvedValue(
+      ok({
+        added: ["Imran Qureshi"],
+        held: [
+          { name: "Ravi Kumar", reason: "Ravi Kumar is already on CricScore" },
+        ],
+      }),
+    );
+    lookUpPlayers.mockResolvedValue({
+      players: [{ id: "u9", name: "Ravi Kumar", matches: 12 }],
+      more: false,
+    });
+    show();
+    await paste("Imran Qureshi\nRavi Kumar");
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 new players" }));
+    const held = await screen.findByRole("group", { name: "Names not added" });
+    expect(held.textContent).toMatch(/1 name not added/);
+    expect(held.textContent).toMatch(/Ravi Kumar is already on CricScore/);
+    // A tap decides it like any single name: the search finds who it may be.
+    fireEvent.click(screen.getByRole("button", { name: /^Ravi Kumar/ }));
+    expect(screen.getByLabelText("Search players")).toHaveProperty(
+      "value",
+      "Ravi Kumar",
+    );
+    await waitFor(() =>
+      expect(lookUpPlayers).toHaveBeenCalledWith("Ravi Kumar", {
+        clubId: "club-1",
+      }),
+    );
+    // Still listed while it is being decided, and can be left out.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Leave Ravi Kumar out" }),
+    );
+    expect(screen.queryByRole("group", { name: "Names not added" })).toBeNull();
+  });
+
+  it("says so when a pasted name is already in the pool", async () => {
+    // Asha Rao is in the pool before the list is sent: she is listed as
+    // not added, with why, until the organiser has seen it.
+    actions.addNewAuctionPlayers.mockResolvedValue(
+      ok({
+        added: [],
+        held: [{ name: "Asha Rao", reason: "Asha Rao is already in the pool" }],
+      }),
+    );
+    show();
+    await paste("Asha Rao");
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 new player" }));
+    const held = await screen.findByRole("group", { name: "Names not added" });
+    expect(held.textContent).toMatch(/Asha Rao is already in the pool/);
+    fireEvent.click(screen.getByRole("button", { name: "Leave Asha Rao out" }));
+    expect(screen.queryByRole("group", { name: "Names not added" })).toBeNull();
+  });
+
+  it("sends a long list in parts, and keeps what was not sent", async () => {
+    const names = Array.from({ length: 30 }, (_, i) => `Someone Number${i}`);
+    actions.addNewAuctionPlayers
+      .mockResolvedValueOnce(ok({ added: names.slice(0, 25), held: [] }))
+      .mockResolvedValueOnce({
+        data: null,
+        error: "Could not check the names",
+      });
+    show();
+    await paste(names.join("\n"));
+    fireEvent.click(screen.getByRole("button", { name: "Add 30 new players" }));
+    await waitFor(() =>
+      expect(actions.addNewAuctionPlayers).toHaveBeenCalledTimes(2),
+    );
+    expect(actions.addNewAuctionPlayers.mock.calls[0]![1]).toHaveLength(25);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Could not check the names"),
+    );
+    // The five that were refused are still in the box, to send again.
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByLabelText(
+            "New players, one name on each line",
+          ) as HTMLTextAreaElement
+        ).value.split("\n"),
+      ).toEqual(names.slice(25)),
+    );
+    expect(toast.success).toHaveBeenCalledWith(
+      "25 new players added to the pool",
+    );
+  });
+
+  it("takes no more than two hundred names at once", async () => {
+    show();
+    await paste(
+      Array.from({ length: 201 }, (_, i) => `Someone ${i}x`).join("\n"),
+    );
+    expect(screen.getByText("Paste up to 200 names at a time")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add 201 new players" }),
+    ).toHaveProperty("disabled", true);
   });
 });

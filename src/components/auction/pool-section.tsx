@@ -14,8 +14,8 @@ import {
 } from "~/app/tournaments/auction-actions";
 import { Avatar } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
-import { cardSurface } from "~/components/ds/card";
 import { Chip } from "~/components/ds/chip";
+import { EmptyState } from "~/components/ds/empty-state";
 import {
   Field,
   Input,
@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
 import {
   PlayerSearchNote,
   SameNameNote,
@@ -52,8 +53,10 @@ import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle } from "~/lib/player-search";
-import { cn } from "~/lib/utils";
 import { attempt, type Result } from "./attempt";
+import { wrapLabel } from "./classes";
+import { teamCode } from "./parts";
+import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
 import { newRequestId } from "./send-command";
 
@@ -91,12 +94,14 @@ function AddPlayersDialog({
   clubId,
   auction,
   inPool,
+  poolNames,
   onOpenChange,
 }: {
   tournamentId: string;
   clubId: string | null;
   auction: AuctionDoc;
   inPool: Set<string>;
+  poolNames: ReadonlySet<string>;
   onOpenChange: (open: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -126,6 +131,9 @@ function AddPlayersDialog({
     if (result) {
       toast.success(`${trimmed} added to the pool as a new player`);
       setQuery("");
+      // Done: the same name typed again later is another addition. Only
+      // a try that went unanswered is sent again under the same id.
+      request.current = { name: "", id: "" };
     }
     setBusy(null);
   };
@@ -185,49 +193,48 @@ function AddPlayersDialog({
             aria-label="Search players"
           />
           {searchable && (
-            <div
-              className="space-y-2 sm:max-h-[280px] sm:overflow-y-auto"
-              role="group"
-              aria-label="Players found"
-            >
-              {search.players.map((found) => {
-                const has = inPool.has(found.id);
-                return (
-                  <button
-                    key={found.id}
-                    type="button"
-                    disabled={busy !== null || has}
-                    onClick={() => void add(found.id)}
-                    className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-60"
-                  >
-                    <Avatar name={found.name} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-foreground">
-                        {found.name}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {has ? "Already in the pool" : foundPlayerHint(found)}
-                      </span>
-                    </span>
-                    {busy === found.id ? (
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
+            <div className="space-y-2">
+              {search.players.length > 0 && (
+                <ListCard
+                  role="group"
+                  aria-label="Players found"
+                  className="sm:max-h-[280px] sm:overflow-y-auto"
+                >
+                  {search.players.map((found) => {
+                    const has = inPool.has(found.id);
+                    return (
+                      <ListRow
+                        key={found.id}
+                        disabled={busy !== null || has}
+                        onClick={() => void add(found.id)}
+                        leading={<Avatar name={found.name} size="sm" />}
+                        title={found.name}
+                        subtitle={
+                          has ? "Already in the pool" : foundPlayerHint(found)
+                        }
+                        trailing={
+                          busy === found.id ? (
+                            <Loader2
+                              className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                              aria-hidden="true"
+                            />
+                          ) : has ? (
+                            <Check
+                              className="h-4 w-4 text-success"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <UserPlus
+                              className="h-4 w-4 text-primary"
+                              aria-hidden="true"
+                            />
+                          )
+                        }
                       />
-                    ) : has ? (
-                      <Check
-                        className="h-4 w-4 text-success"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <UserPlus
-                        className="h-4 w-4 shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                    );
+                  })}
+                </ListCard>
+              )}
               <PlayerSearchNote
                 search={search}
                 query={trimmed}
@@ -242,7 +249,7 @@ function AddPlayersDialog({
             <Button
               type="button"
               variant="outline"
-              className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+              className={`w-full justify-start text-left ${wrapLabel.md}`}
               disabled={busy !== null || search.status === "searching"}
               loading={busy === "new"}
               onClick={() => void addNew()}
@@ -263,6 +270,7 @@ function AddPlayersDialog({
                   <Button
                     variant="outline"
                     size="sm"
+                    className={wrapLabel.sm}
                     disabled={busy !== null}
                     loading={busy === "the club"}
                     onClick={() => void addAll({ kind: "club" }, "the club")}
@@ -275,6 +283,7 @@ function AddPlayersDialog({
                     key={team.id}
                     variant="outline"
                     size="sm"
+                    className={wrapLabel.sm}
                     disabled={busy !== null}
                     loading={busy === team.name}
                     onClick={() =>
@@ -287,6 +296,14 @@ function AddPlayersDialog({
               </div>
             </div>
           )}
+          <PasteNames
+            tournamentId={tournamentId}
+            searching={searchable}
+            disabled={busy !== null}
+            poolNames={poolNames}
+            onLookUp={setQuery}
+            onBusy={(on) => setBusy(on ? "list" : null)}
+          />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -342,7 +359,9 @@ function EditPlayerDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{player.name}</DialogTitle>
+          <DialogTitle className="text-balance break-words">
+            {player.name}
+          </DialogTitle>
           <DialogDescription>
             Their category and where their bidding starts.
           </DialogDescription>
@@ -407,12 +426,19 @@ function standingOfPlayer(
   player: PoolPlayer,
   summary: AuctionSummary,
   auction: AuctionDoc,
-): { label: string; tone: "success" | "warning" | "primary" | "neutral" } {
+): {
+  /** Words: a team's code, "Unsold". Never a whole team name. */
+  label?: string;
+  /** A figure, drawn as one. */
+  amount?: string;
+  tone: "success" | "warning" | "primary" | "neutral";
+} {
   for (const { team, players } of summary.teams) {
     const held = players.find((p) => p.id === player.id);
     if (held) {
       return {
-        label: `${team.short_name ?? team.name} · ${formatAmount(held.price, auction.rules, { compact: true })}`,
+        label: teamCode(team),
+        amount: formatAmount(held.price, auction.rules, { compact: true }),
         tone: "success",
       };
     }
@@ -424,7 +450,7 @@ function standingOfPlayer(
     return { label: "Unsold", tone: "warning" };
   }
   return {
-    label: formatAmount(startingPrice(auction.rules, player), auction.rules, {
+    amount: formatAmount(startingPrice(auction.rules, player), auction.rules, {
       compact: true,
     }),
     tone: "neutral",
@@ -456,6 +482,10 @@ export function PoolSection({
     [pool],
   );
   const inPool = useMemo(() => new Set(players.map((p) => p.id)), [players]);
+  const poolNames = useMemo(
+    () => new Set(players.map((p) => p.name.toLowerCase())),
+    [players],
+  );
   const placed = useMemo(
     () => new Set(summary.teams.flatMap((t) => t.players.map((p) => p.id))),
     [summary],
@@ -532,14 +562,14 @@ export function PoolSection({
       <div className="flex items-center justify-between gap-3">
         <h3
           id="auction-pool"
-          className="text-base font-semibold text-foreground"
+          className="flex items-center gap-2 text-base font-semibold text-foreground"
         >
           Players
-          <span className="ml-2 font-normal text-muted-foreground">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {players.length}
           </span>
         </h3>
-        {open && (
+        {open && players.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
             Add players
           </Button>
@@ -547,9 +577,16 @@ export function PoolSection({
       </div>
 
       {players.length === 0 ? (
-        <p className={cn(cardSurface, "p-4 text-sm text-muted-foreground")}>
-          Nobody is in the pool yet. Add the players who will be auctioned.
-        </p>
+        <EmptyState
+          icon={UserPlus}
+          title="Nobody is in the pool yet"
+          description="Add the players who will be auctioned: a team's squad, the club's members, or anyone by name."
+          action={
+            open ? (
+              <Button onClick={() => setAdding(true)}>Add players</Button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           {players.length > 8 && (
@@ -561,62 +598,58 @@ export function PoolSection({
               autoCorrect="off"
             />
           )}
-          <ul
-            className={cn(
-              cardSurface,
-              "divide-y divide-border [contain-intrinsic-size:auto_800px] [content-visibility:auto]",
-            )}
-          >
-            {shown.map((player) => {
-              const standing = standingOfPlayer(player, summary, auction);
-              const row = (
-                <>
-                  <Avatar
-                    name={player.name}
-                    src={player.avatar_url}
-                    size="sm"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-foreground">
-                      {player.name}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {[
+          {shown.length > 0 && (
+            <ListCard
+              role="list"
+              aria-label="Players in the pool"
+              className="[contain-intrinsic-size:auto_800px] [content-visibility:auto]"
+            >
+              {shown.map((player) => {
+                const standing = standingOfPlayer(player, summary, auction);
+                return (
+                  <div key={player.id} role="listitem">
+                    <ListRow
+                      onClick={open ? () => setEditing(player) : undefined}
+                      label={
+                        open
+                          ? `${player.name}: category, price and more`
+                          : undefined
+                      }
+                      leading={
+                        <Avatar
+                          name={player.name}
+                          src={player.avatar_url}
+                          size="sm"
+                        />
+                      }
+                      title={player.name}
+                      subtitle={[
                         describePlayer(auction.rules, player),
                         statsLine(player),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                    </span>
-                  </span>
-                  <Chip
-                    tone={standing.tone}
-                    className="font-score tabular-nums"
-                  >
-                    {standing.label}
-                  </Chip>
-                </>
-              );
-              return (
-                <li key={player.id}>
-                  {open ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditing(player)}
-                      aria-label={`${player.name}: category, price and more`}
-                      className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                      {row}
-                    </button>
-                  ) : (
-                    <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
-                      {row}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                      trailing={
+                        <Chip tone={standing.tone}>
+                          {/* One run of text: a chip is a flex box, and
+                              pieces side by side would read as lines. */}
+                          <span>
+                            {standing.label}
+                            {standing.label && standing.amount && " · "}
+                            {standing.amount && (
+                              <span className="font-score tabular-nums">
+                                {standing.amount}
+                              </span>
+                            )}
+                          </span>
+                        </Chip>
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </ListCard>
+          )}
           {q && shown.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Nobody in the pool matches “{query.trim()}”.
@@ -631,6 +664,7 @@ export function PoolSection({
           clubId={clubId}
           auction={auction}
           inPool={inPool}
+          poolNames={poolNames}
           onOpenChange={setAdding}
         />
       )}

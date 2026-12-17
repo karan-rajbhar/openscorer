@@ -17,6 +17,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./lib/browser-driver.mjs";
+import { signInWithEmulator } from "./lib/emulator-sign-in.mjs";
 
 /** @typedef {import("./lib/browser-driver.mjs").Page} Page */
 
@@ -66,38 +67,12 @@ async function shot(page, name, full = false) {
 }
 
 /**
- * Signs in through the emulator's Google pop-up, as the README says.
  * @param {Page} page
  * @param {{ email: string, name: string }} person
  * @param {string} next where to land afterwards
  */
 async function signIn(page, person, next) {
-  await page.size(1280, 900, false);
-  await page.goto(`${BASE}/auth/login?redirect=${encodeURIComponent(next)}`);
-  await page.waitForText("Continue with Google", 120_000);
-  await page.click("Continue with Google");
-  await page.inPopup(
-    "emulator/auth/handler",
-    `new Promise((resolve) => {
-      const go = () => {
-        const add = [...document.querySelectorAll("button")].find((b) => b.innerText.includes("Add new account"));
-        if (!add) return setTimeout(go, 200);
-        add.click();
-        setTimeout(() => {
-          const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-          set("email-input", ${JSON.stringify(person.email)});
-          set("display-name-input", ${JSON.stringify(person.name)});
-          setTimeout(() => { document.getElementById("sign-in").click(); resolve(true); }, 300);
-        }, 400);
-      };
-      go();
-    })`,
-  );
-  await page.waitFor(
-    `location.origin === ${JSON.stringify(BASE)} && !location.pathname.startsWith("/auth")`,
-    120_000,
-    `${person.name} signed in`,
-  );
+  await signInWithEmulator(page, BASE, person, next);
   await page.size(...PHONE);
 }
 
@@ -169,7 +144,7 @@ async function main() {
 
   step(
     "Organiser",
-    "fills the pool: four teams' squads, and someone new by name",
+    "fills the pool: four teams' squads, someone new by name, and a pasted list",
   );
   for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
     await organiser.click("Add players", { exact: true });
@@ -196,11 +171,24 @@ async function main() {
     "Imran Qureshi added to the pool as a new player",
     45_000,
   );
+  // A list as it comes in a chat. Two are new; the third is already in
+  // the pool, so it is held back with the reason instead of made twice.
+  await organiser.click("Paste a list of names");
+  await organiser.fill(
+    "New players, one name on each line",
+    "1. Kabir Vohra\n2. Zoya Farooqui\n3. Aaron Green",
+  );
+  await organiser.click("Add 3 new players");
+  await organiser.waitForText("2 new players added to the pool", 60_000);
+  await organiser.waitForText("1 name not added", 30_000);
+  await organiser.waitForText("Aaron Green is already in the pool");
+  await shot(organiser, "02a-pasted-names");
+  await organiser.click("Leave Aaron Green out");
   await organiser.click("Done", { exact: true });
   await organiser.waitFor(
-    `/Players\\s*31/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    `/Players\\s*33/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
     30_000,
-    "the new player in the pool",
+    "the new players in the pool",
   );
 
   step(
@@ -244,7 +232,7 @@ async function main() {
   await organiser.click("Review Aman Verma");
   await organiser.click("Add as a new player");
   await organiser.waitFor(
-    `/Players\\s*32/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    `/Players\\s*34/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
     45_000,
     "the registered player in the pool",
   );
@@ -265,7 +253,8 @@ async function main() {
   await organiser.waitForText("They are not on CricScore yet", 30_000);
   await shot(organiser, "05-owner-invite");
   await organiser.click("Done", { exact: true });
-  await organiser.waitForText(`${NEW_OWNER.email} (not signed in yet)`, 30_000);
+  await organiser.waitForText(NEW_OWNER.email, 30_000);
+  await organiser.waitForText("Not signed in yet", 30_000);
 
   // --------------------------------------------------------------- owners
   const owner = await open("owner");
@@ -343,7 +332,7 @@ async function main() {
 
   step(
     "Organiser",
-    "sells one, takes the sale back, and sells to the other bidder",
+    "sells one, takes the sale back with a key, and sells to the other bidder",
   );
   await organiser.click("Bring up ");
   await organiser.waitForText("Tap the team that bids", 60_000);
@@ -351,11 +340,13 @@ async function main() {
   await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 30_000);
   await organiser.click("Sold to ");
   await organiser.waitForText(`sold to ${STRIKERS} for 200 pts`, 60_000);
-  await organiser.click("Undo", { exact: true });
+  // From the keyboard, as at a laptop beside the projector: U takes the
+  // sale back, S sells.
+  await organiser.press("u");
   await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 60_000);
   await organiser.click(WARRIORS, { role: "button" });
   await organiser.waitForText(`Sold to ${WARRIORS} for 300 pts`, 30_000);
-  await organiser.click("Sold to ");
+  await organiser.press("s");
   await organiser.waitForText(`sold to ${WARRIORS} for 300 pts`, 60_000);
 
   step("Organiser", "runs more players through, every team buying");
@@ -449,6 +440,14 @@ async function main() {
   await visitor.size(1100, 1400, false);
   await visitor.goto(`${BOARD}/report`);
   await visitor.waitForText("Auction results", 120_000);
+  // The report builds its PDF once the page is idle. Wait for it before
+  // anything else: a full-page screenshot resizes the page under the
+  // build and breaks it, and leaving mid-build logs an error of our own.
+  await visitor.waitFor(
+    `[...document.querySelectorAll("button")].some((b) => b.innerText.includes("Share PDF") && !b.disabled)`,
+    60_000,
+    "the report's PDF ready to share",
+  );
   await shot(visitor, "12-report", true);
   await visitor.size(1920, 1080, false);
   await visitor.goto(`${BASE}/overlay/auction/${T}?bg=night`);

@@ -60,11 +60,13 @@ const TABLES: Array<[Key, string, (raw: unknown) => unknown]> = [
  * Whether the lot and the results belong together. They arrive through
  * separate listeners: right after a sale one of them is a moment ahead,
  * and shown together they would put the sold player back in "to come".
- * `results_version` 0 is a live document from before it was kept.
+ * `results_version` 0 is a live document from before it was kept;
+ * `givenUp` the results version this screen stopped waiting for.
  */
-function paired(data: AuctionData): boolean {
+function paired(data: AuctionData, givenUp: number | null): boolean {
   const { live, results } = data;
   if (!live || !results || live.results_version === 0) return true;
+  if (live.results_version === givenUp) return true;
   return results.version === live.results_version;
 }
 
@@ -76,11 +78,17 @@ interface State {
   loaded: boolean;
   status: DocWatchStatus | "idle";
   offset: number;
+  /**
+   * The results version waited for and never heard (a write this screen
+   * missed): lots that name it are shown without it, as holding every
+   * bid for it would leave the screen on an old lot.
+   */
+  givenUp: number | null;
 }
 
 function heard(state: State, key: Key, value: unknown, all: boolean): State {
   const latest = { ...state.latest, [key]: value } as AuctionData;
-  const shown = paired(latest)
+  const shown = paired(latest, state.givenUp)
     ? latest
     : { ...state.shown, auction: latest.auction, pool: latest.pool };
   // The server stamped this change: its clock cannot be behind that. A
@@ -120,6 +128,7 @@ export function useAuction(
     loaded: false,
     status: "idle",
     offset: serverNow === undefined ? 0 : serverNow - Date.now(),
+    givenUp: null,
   }));
   /** Bumped to attach the listeners afresh. */
   const [round, setRound] = useState(0);
@@ -157,16 +166,24 @@ export function useAuction(
   }, [id, keepAwake, round]);
 
   // A pair that never completes (a write this screen missed) is not held
-  // for ever: after a few seconds what was last heard is shown.
-  const waiting = state.latest !== state.shown && !paired(state.latest);
+  // for ever: after a few seconds what was last heard is shown. The wait
+  // runs from when it began, not from the last bid: bids arriving all the
+  // while must not put it off.
+  const waiting =
+    state.latest !== state.shown && !paired(state.latest, state.givenUp);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(
-      () => setState((s) => ({ ...s, shown: s.latest })),
+      () =>
+        setState((s) => ({
+          ...s,
+          shown: s.latest,
+          givenUp: s.latest.live?.results_version ?? null,
+        })),
       PAIR_WAIT_MS,
     );
     return () => clearTimeout(timer);
-  }, [waiting, state.latest]);
+  }, [waiting]);
 
   useEffect(() => {
     if (!keepAwake) return;

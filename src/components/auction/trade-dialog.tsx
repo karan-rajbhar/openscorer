@@ -95,6 +95,8 @@ function Side({
             {team.players.map((player) => (
               <Checkbox
                 key={player.id}
+                // A row to tap, not a 16 px box.
+                className="min-h-11 items-center"
                 label={player.name}
                 description={formatAmount(player.price, rules)}
                 checked={picked.has(player.id)}
@@ -142,7 +144,18 @@ export function TradeDialog({
     paid !== null &&
     (fromA.size + fromB.size > 0 || paid > 0);
 
-  const [confirming, setConfirming] = useState(false);
+  // What was read back is this very trade: change anything and it is
+  // read back again before it can be recorded.
+  const tradeKey = JSON.stringify([
+    a,
+    b,
+    [...fromA],
+    [...fromB],
+    payer,
+    amount,
+  ]);
+  const [readBack, setReadBack] = useState<string | null>(null);
+  const confirming = readBack === tradeKey;
   const namesOf = (team: string, ids: Set<string>) =>
     summary.teams
       .find((t) => t.team.id === team)
@@ -302,8 +315,15 @@ export function TradeDialog({
               Yes, record it
             </Button>
           ) : (
-            <Button onClick={() => setConfirming(true)} disabled={!ready}>
-              Record the trade
+            <Button onClick={() => setReadBack(tradeKey)} disabled={!ready}>
+              {/* While it cannot be pressed it says what is still missing. */}
+              {a === "" || b === ""
+                ? "Choose both teams"
+                : paid === null
+                  ? "Enter the amount"
+                  : ready
+                    ? "Record the trade"
+                    : "Choose players or a payment"}
             </Button>
           )}
         </DialogFooter>

@@ -581,9 +581,10 @@ function Summary({
           <span className="text-sm text-muted-foreground">Auction results</span>
         </span>
         {club && (
-          <Chip tone="outline">
-            <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-            {club}
+          // A club's name is free text: the chip gives way, the name is cut.
+          <Chip tone="outline" className="min-w-0 max-w-full shrink">
+            <Shield className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{club}</span>
           </Chip>
         )}
       </header>

@@ -113,7 +113,7 @@ describe("between players", () => {
     show({ unsold: ["p3"], rules: { reoffer_percent: 50 } });
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Bring Chetan Shah back at 100 pts",
+        name: "Bring back Chetan Shah at 100 pts",
       }),
     );
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
@@ -243,6 +243,7 @@ describe("the auctioneer's keys", () => {
       ctrlKey: false,
       metaKey: false,
       altKey: false,
+      repeat: false,
       target,
       ...mod,
     });
@@ -280,6 +281,51 @@ describe("the auctioneer's keys", () => {
     fireEvent.keyDown(window, { key: "2" });
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
     expect(sent().action).toEqual({ type: "bid", team_id: "tb", amount: 300 });
+  });
+
+  it("work between players too: U takes the sale back, N brings up the next", async () => {
+    expect(key("n")).toEqual({ kind: "next" });
+    show({
+      rules: { order: "random" },
+      sales: [sale("p1", "Asha Rao", "ta", 300)],
+      last: {
+        seq: 1,
+        player_id: "p1",
+        name: "Asha Rao",
+        outcome: "sold",
+        team_id: "ta",
+        price: 300,
+        at: "2026-12-16T10:00:00.000Z",
+      },
+      undo: 1,
+    });
+    fireEvent.keyDown(window, { key: "u" });
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
+    expect(sent().action).toEqual({ type: "undo" });
+  });
+
+  it("bring up the next player with N, unless the organiser picks each one", async () => {
+    const view = show({ rules: { order: "random" } });
+    fireEvent.keyDown(window, { key: "n" });
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
+    expect(sent().action).toEqual({ type: "next", player_id: undefined });
+    view.unmount();
+    sendAuctionCommand.mockClear();
+    show({ rules: { order: "manual" } });
+    fireEvent.keyDown(window, { key: "n" });
+    fireEvent.keyDown(window, { key: "u" }); // nothing to take back
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+  });
+
+  it("do nothing more while a key is held down", async () => {
+    // A held key repeats some thirty times a second: one press is one
+    // undo, never the whole lot's bids taken back.
+    expect(key("u", document.body, { repeat: true })).toBeNull();
+    expect(key("1", document.body, { repeat: true })).toBeNull();
+    show({ lot: lot({ amount: 200, bids: 1, team_id: "ta" }) });
+    fireEvent.keyDown(window, { key: "u", repeat: true });
+    fireEvent.keyDown(window, { key: "2", repeat: true });
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
   });
 
   it("sell only when a bid stands, and pass only when none does", async () => {

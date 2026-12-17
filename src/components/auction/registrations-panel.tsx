@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Check, Copy, Loader2, MessageCircle } from "lucide-react";
+import { Check, Copy, Loader2, MessageCircle, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
   approveAuctionRegistration,
@@ -22,6 +22,7 @@ import { Card } from "~/components/ds/card";
 import { Chip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
 import { Field, SearchField, Textarea } from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
 import { LocalDate } from "~/components/ds/local-date";
 import {
   PlayerSearchNote,
@@ -34,6 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { AuctionRegistration } from "~/lib/auction/types";
 import {
@@ -52,6 +54,7 @@ import {
   auctionRegistrationPath,
   registrationDetailLine,
 } from "./registration-message";
+import { asideFigure, wrapLabel } from "./classes";
 
 /**
  * The organiser's side of the auction's registration link: opening and
@@ -337,22 +340,23 @@ function FoundPlayerButton({
   onPick: () => void;
 }) {
   return (
-    <Button
-      type="button"
-      variant="outline"
+    <ListRow
       disabled={disabled}
       onClick={onPick}
-      className="h-auto min-h-14 w-full justify-start gap-3 rounded-xl px-3 py-2 text-left"
-    >
-      <Avatar name={player.name} size="sm" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{player.name}</span>
-        <span className="block truncate text-xs font-normal text-muted-foreground">
-          {foundPlayerHint(player)}
-        </span>
-      </span>
-      {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-    </Button>
+      leading={<Avatar name={player.name} size="sm" />}
+      title={player.name}
+      subtitle={foundPlayerHint(player)}
+      trailing={
+        busy ? (
+          <Loader2
+            className="h-4 w-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : (
+          <UserPlus className="h-4 w-4 text-primary" aria-hidden="true" />
+        )
+      }
+    />
   );
 }
 
@@ -409,7 +413,9 @@ function ExistingPlayerDialog({
         onOpenAutoFocus={focusDialogItself}
       >
         <DialogHeader>
-          <DialogTitle>Which player is {registration.name}?</DialogTitle>
+          <DialogTitle className="text-balance break-words">
+            Which player is {registration.name}?
+          </DialogTitle>
           <DialogDescription>
             Pick the player they already are on CricScore, so their matches and
             figures stay together. Type a name or @username to look for someone
@@ -424,20 +430,24 @@ function ExistingPlayerDialog({
             onChange={(e) => setQuery(e.target.value)}
           />
           {searchable && (
-            <div
-              role="group"
-              aria-label="Players on CricScore"
-              className="space-y-2 sm:max-h-[300px] sm:overflow-y-auto"
-            >
-              {search.players.map((player) => (
-                <FoundPlayerButton
-                  key={player.id}
-                  player={player}
-                  disabled={off}
-                  busy={picked === player.id}
-                  onPick={() => void pick(player)}
-                />
-              ))}
+            <div className="space-y-2">
+              {search.players.length > 0 && (
+                <ListCard
+                  role="group"
+                  aria-label="Players on CricScore"
+                  className="sm:max-h-[300px] sm:overflow-y-auto"
+                >
+                  {search.players.map((player) => (
+                    <FoundPlayerButton
+                      key={player.id}
+                      player={player}
+                      disabled={off}
+                      busy={picked === player.id}
+                      onPick={() => void pick(player)}
+                    />
+                  ))}
+                </ListCard>
+              )}
               <PlayerSearchNote
                 search={search}
                 query={trimmed}
@@ -518,6 +528,7 @@ function ReviewActions({
       <Button
         type="button"
         variant={lead === "new" ? "soft" : "outline"}
+        className={wrapLabel.md}
         disabled={off || searching}
         loading={acting === "new"}
         onClick={onNew}
@@ -686,11 +697,7 @@ function DecidedList({ rows }: { rows: AuctionRegistration[] }) {
   return (
     <Disclosure
       title="Already decided"
-      aside={
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {rows.length}
-        </span>
-      }
+      aside={<span className={asideFigure}>{rows.length}</span>}
     >
       <ul className="divide-y divide-border border-t border-border">
         {rows.map((row) => (
@@ -706,10 +713,9 @@ function DecidedList({ rows }: { rows: AuctionRegistration[] }) {
                 <LocalDate value={row.updated_at} format="cardTime" />
               </p>
             </div>
+            {/* A short word: the name keeps the room. */}
             <Chip tone={row.status === "approved" ? "success" : "neutral"}>
-              {row.status === "approved"
-                ? "Added to the player list"
-                : "Rejected"}
+              {row.status === "approved" ? "Added" : "Rejected"}
             </Chip>
           </li>
         ))}
@@ -831,7 +837,10 @@ export function RegistrationsPanel({
         open={open}
         canChange={canChange}
       />
-      {!wanted && (
+      {/* Offered only while nothing has been read: a list already on
+          show (the link was open, then closed) stays, with its own
+          refresh. */}
+      {!wanted && listing.status === "loading" && (
         <Button
           type="button"
           variant="outline"
@@ -853,17 +862,15 @@ export function RegistrationsPanel({
         </Card>
       )}
       {listing.status === "failed" && (
-        <Card role="alert" className="space-y-3 p-5 text-center">
-          <h4 className="text-sm font-semibold text-foreground">
-            Could not load registrations
-          </h4>
-          <p className="text-sm text-muted-foreground">
-            {listing.message ?? "Check your connection and try again."}
-          </p>
-          <Button type="button" variant="outline" onClick={retry}>
-            Try again
-          </Button>
-        </Card>
+        <div role="alert" className="space-y-2">
+          <CouldNotLoad what="registrations" onRetry={retry} />
+          {/* What the server said, when it said something of its own. */}
+          {listing.message && (
+            <p className="text-center text-sm text-muted-foreground">
+              {listing.message}
+            </p>
+          )}
+        </div>
       )}
       {listing.status === "ready" && (
         <RegistrationList

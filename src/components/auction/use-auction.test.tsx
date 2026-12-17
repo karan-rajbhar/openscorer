@@ -287,6 +287,54 @@ describe("the lot and the results, heard separately", () => {
   });
 });
 
+describe("results that never arrive while the bidding goes on", () => {
+  it("do not hold the screen on an old lot: bids every two seconds still show", () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() =>
+        useAuction("t1", {
+          ...EMPTY,
+          live: { ...live(7), results_version: 2 },
+          results: { id: "t1", version: 2 } as never,
+        }),
+      );
+      const bid = (rev: number) =>
+        act(() =>
+          watchOf("auction_live").next({
+            ...live(rev),
+            results_version: 3,
+            id: undefined,
+          }),
+        );
+      // The results write was missed; bids keep arriving faster than the wait.
+      for (const rev of [8, 9, 10]) {
+        bid(rev);
+        act(() => {
+          vi.advanceTimersByTime(2_000);
+        });
+      }
+      // Six seconds in, the wait (four) is over, whatever came meanwhile.
+      expect(result.current.live?.rev).toBe(10);
+      // And having given up on those results, each bid shows as it comes.
+      bid(11);
+      expect(result.current.live?.rev).toBe(11);
+      // The next sale is held as a pair again.
+      act(() =>
+        watchOf("auction_live").next({
+          ...live(12),
+          results_version: 4,
+          id: undefined,
+        }),
+      );
+      expect(result.current.live?.rev).toBe(11);
+      act(() => watchOf("auction_results").next({ version: 4, sales: [] }));
+      expect(result.current.live?.rev).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("the server's clock", () => {
   it("is corrected by each live change, never set back", () => {
     vi.useFakeTimers();

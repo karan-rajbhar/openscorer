@@ -1,13 +1,16 @@
 "use client";
 
+import { Gavel, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
+import { EmptyState } from "~/components/ds/empty-state";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { ownedTeamIds } from "~/lib/auction/engine";
 import { shortRefusal } from "~/lib/auction/errors";
-import { formatAmount, playersText } from "~/lib/auction/format";
+import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf, standingOf } from "~/lib/auction/rules";
 import { startingPrice, summarise } from "~/lib/auction/summary";
 import type {
@@ -20,6 +23,7 @@ import type {
 import { useAuth } from "~/lib/auth";
 import { useSignInHref } from "~/lib/sign-in";
 import { cn } from "~/lib/utils";
+import { asideFigure, wrapLabel } from "./classes";
 import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   AuctionStatusLine,
@@ -72,7 +76,10 @@ function OwnerBid({
     send({ type: "bid", team_id, amount: value });
 
   return (
-    <section aria-label="Your bid" className={cn(cardSurface, "space-y-3 p-4")}>
+    <section
+      aria-label="Your bid"
+      className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}
+    >
       {teams.map((team) => {
         const total = live.teams.find((t) => t.id === team.id);
         if (!total) return null;
@@ -87,7 +94,7 @@ function OwnerBid({
             </p>
             <Button
               size="lg"
-              className="w-full"
+              className={cn("w-full", wrapLabel.lg)}
               disabled={refusal !== null || closed || paused || busy}
               loading={busy}
               onClick={() => void bid(team.id, amount)}
@@ -166,14 +173,11 @@ export function AuctionBoard({
 
   if (!auction || !summary) {
     return (
-      <p
-        className={cn(
-          cardSurface,
-          "p-5 text-center text-sm text-muted-foreground",
-        )}
-      >
-        This tournament has no auction.
-      </p>
+      <EmptyState
+        icon={Gavel}
+        title="This tournament has no auction"
+        description="When its organisers set one up, the bidding, the purses and the squads show here."
+      />
     );
   }
   const { rules } = auction;
@@ -187,16 +191,21 @@ export function AuctionBoard({
         summary={summary}
       />
       {snap.status === "error" && (
-        <p
-          role="status"
-          className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning"
-        >
-          Reconnecting to the auction. What you see may be a moment old.
-        </p>
+        <Alert role="status" className="rounded-xl">
+          <WifiOff className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            Reconnecting to the auction. What you see may be a moment old.
+          </AlertDescription>
+        </Alert>
       )}
 
       {!started && (
-        <p className={cn(cardSurface, "p-5 text-sm text-muted-foreground")}>
+        <p
+          className={cn(
+            cardSurface,
+            "p-4 text-sm text-muted-foreground sm:p-5",
+          )}
+        >
           The auction has not started. {auction.teams.length} teams will have{" "}
           {formatAmount(rules.purse, rules)} each for squads of{" "}
           {rules.min_squad} to {rules.max_squad} players.
@@ -229,7 +238,10 @@ export function AuctionBoard({
 
       {live && !lot && live.last && (
         <p
-          className={cn(cardSurface, "p-4 text-sm font-medium text-foreground")}
+          className={cn(
+            cardSurface,
+            "break-words p-4 text-sm font-medium text-foreground",
+          )}
           aria-live="polite"
         >
           {outcomeText(live.last, auction.teams, rules)}
@@ -290,16 +302,20 @@ export function AuctionBoard({
       {summary.waiting.length > 0 && (
         <Disclosure
           title="Still to come"
-          aside={playersText(summary.waiting.length)}
+          aside={<span className={asideFigure}>{summary.waiting.length}</span>}
         >
-          <ul className="divide-y divide-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]">
+          <div
+            role="list"
+            aria-label="Players still to come"
+            className="divide-y divide-border border-t border-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]"
+          >
             {summary.waiting.map((player) => (
               <PlayerRow
                 key={player.id}
                 player={player}
                 rules={rules}
                 trailing={
-                  <span className="shrink-0 font-score text-sm tabular-nums text-muted-foreground">
+                  <span className="font-score text-sm font-semibold tabular-nums text-foreground">
                     {formatAmount(startingPrice(rules, player), rules, {
                       compact: true,
                     })}
@@ -307,13 +323,20 @@ export function AuctionBoard({
                 }
               />
             ))}
-          </ul>
+          </div>
         </Disclosure>
       )}
 
       {summary.unsold.length > 0 && (
-        <Disclosure title="Unsold" aside={playersText(summary.unsold.length)}>
-          <ul className="divide-y divide-border">
+        <Disclosure
+          title="Unsold"
+          aside={<span className={asideFigure}>{summary.unsold.length}</span>}
+        >
+          <div
+            role="list"
+            aria-label="Unsold players"
+            className="divide-y divide-border border-t border-border"
+          >
             {summary.unsold.map(({ player, entry }) => (
               <PlayerRow
                 key={player.id}
@@ -326,7 +349,7 @@ export function AuctionBoard({
                 }
               />
             ))}
-          </ul>
+          </div>
         </Disclosure>
       )}
     </div>
