@@ -343,6 +343,43 @@
       "collectionGroup": "club_memberships",
       "fieldPath": "user_snapshot",
       "indexes": []
-    }
+    },
+    { "collectionGroup": "auctions", "fieldPath": "rules", "indexes": [] },
+    { "collectionGroup": "auctions", "fieldPath": "teams", "indexes": [] },
+    {
+      "collectionGroup": "auction_pool",
+      "fieldPath": "players",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auction_results",
+      "fieldPath": "sales",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auction_results",
+      "fieldPath": "unsold",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auction_results",
+      "fieldPath": "trades",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auction_results",
+      "fieldPath": "adjustments",
+      "indexes": []
+    },
+    { "collectionGroup": "auction_live", "fieldPath": "lot", "indexes": [] },
+    { "collectionGroup": "auction_live", "fieldPath": "last", "indexes": [] },
+    { "collectionGroup": "auction_live", "fieldPath": "teams", "indexes": [] },
+    {
+      "collectionGroup": "auction_live",
+      "fieldPath": "recent_command_ids",
+      "indexes": []
+    },
+    { "collectionGroup": "auction_lots", "fieldPath": "bids", "indexes": [] },
+    { "collectionGroup": "auction_lots", "fieldPath": "removed", "indexes": [] }
   ]
 }

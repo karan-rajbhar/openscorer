@@ -157,6 +157,13 @@ export interface InvitationsRow {
   scorer_match_ids?: string[] | null;
   /** Matches the invitee becomes a streamer for (overlay graphics only). */
   streamer_match_ids?: string[] | null;
+  /**
+   * Auction teams the invitee becomes an owner of (may bid from their own
+   * phone): `auctionId|teamId` each, with the auctions in `auction_ids`
+   * so an auction finds its pending owners (`~/lib/auction/owner-invites`).
+   */
+  auction_owner_keys?: string[] | null;
+  auction_ids?: string[] | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -292,6 +299,12 @@ export interface TournamentsRow {
   created_by: string;
   /** Overlay sponsor logos, in display order (ahead of the club's). */
   sponsors?: Sponsor[] | null;
+  /**
+   * Where the tournament's player auction stands (`auctions/{id}`), kept
+   * here by the auction's own writes so the page knows whether to offer
+   * its tab without reading it. Absent: no auction.
+   */
+  auction_status?: "setup" | "live" | "paused" | "finished" | null;
   name_lower?: string;
   search_prefixes?: string[];
   created_at: string | null;

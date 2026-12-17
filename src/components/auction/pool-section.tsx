@@ -1,0 +1,760 @@
+"use client";
+
+import { Check, Loader2, UserPlus } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  addAuctionPlayers,
+  addNewAuctionPlayer,
+  getAuctionPoolCandidates,
+  placeAuctionPlayer,
+  refreshAuctionFigures,
+  removeAuctionPlayer,
+  unplaceAuctionPlayer,
+  updateAuctionPlayer,
+} from "~/app/tournaments/auction-actions";
+import { Avatar } from "~/components/ds/avatar";
+import { Button } from "~/components/ds/button";
+import { Chip } from "~/components/ds/chip";
+import { EmptyState } from "~/components/ds/empty-state";
+import {
+  Field,
+  Input,
+  SearchField,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
+import {
+  PlayerSearchNote,
+  SameNameNote,
+} from "~/components/players/player-search-note";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { auctionMessage } from "~/lib/auction/errors";
+import {
+  amountHint,
+  formatAmount,
+  typedAmount,
+  unitSuffix,
+} from "~/lib/auction/format";
+import type { PoolSource } from "~/lib/auction/store";
+import {
+  categoryOf,
+  describePlayer,
+  startingPrice,
+  statsLine,
+  type AuctionSummary,
+} from "~/lib/auction/summary";
+import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
+import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
+import { lookUpPlayers } from "~/lib/player-lookup";
+import { foundPlayerHint, typedHandle } from "~/lib/player-search";
+import { attempt, type Result } from "./attempt";
+import { wrapLabel } from "./classes";
+import { teamCode } from "./parts";
+import { MergeDialog } from "./merge-dialog";
+import { PasteNames } from "./paste-names";
+import { PlaceDialog } from "./place-dialog";
+import { newRequestId } from "./send-command";
+
+/**
+ * The pool: the existing players put up for the auction. They are found
+ * the way players are found everywhere in the app (so nobody is made
+ * twice), or taken in one go from the club's members or a team's squad.
+ */
+
+/** Says what an add did: how many went in, and who was left out and why. */
+function reportAdded(result: {
+  added: number;
+  skipped: Array<{ name: string; reason: string }>;
+}): void {
+  if (result.added > 0) {
+    toast.success(
+      result.added === 1
+        ? "1 player added to the pool"
+        : `${result.added} players added to the pool`,
+    );
+  }
+  const [first] = result.skipped;
+  if (first) {
+    const others = result.skipped.length - 1;
+    toast.error(
+      `${first.name}${others > 0 ? ` and ${others} more` : ""} not added. ${first.reason}`,
+    );
+  } else if (result.added === 0) {
+    toast.message("They are already in the pool");
+  }
+}
+
+function AddPlayersDialog({
+  tournamentId,
+  clubId,
+  auction,
+  inPool,
+  poolNames,
+  onOpenChange,
+}: {
+  tournamentId: string;
+  clubId: string | null;
+  auction: AuctionDoc;
+  inPool: Set<string>;
+  poolNames: ReadonlySet<string>;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const trimmed = query.trim();
+  const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
+  const find = useCallback(
+    (q: string) => lookUpPlayers(q, clubId ? { clubId } : undefined),
+    [clubId],
+  );
+  const search = usePlayerSearch(searchable ? trimmed : "", find);
+  // A name that is already someone's takes a second, deliberate tap: a
+  // regular made twice would have their records split.
+  const sameName = useSameNameCheck(trimmed, search.players);
+  // One id per name typed: the same addition sent twice is one player.
+  const request = useRef({ name: "", id: "" });
+
+  const addNew = async () => {
+    if (!sameName.allow()) return;
+    if (request.current.name !== trimmed) {
+      request.current = { name: trimmed, id: newRequestId() };
+    }
+    setBusy("new");
+    const result = await attempt(() =>
+      addNewAuctionPlayer(tournamentId, trimmed, request.current.id),
+    );
+    if (result) {
+      toast.success(`${trimmed} added to the pool as a new player`);
+      setQuery("");
+      // Done: the same name typed again later is another addition. Only
+      // a try that went unanswered is sent again under the same id.
+      request.current = { name: "", id: "" };
+    }
+    setBusy(null);
+  };
+
+  const add = async (id: string) => {
+    setBusy(id);
+    const result = await attempt(() => addAuctionPlayers(tournamentId, [id]));
+    if (result) reportAdded(result);
+    setBusy(null);
+  };
+
+  const addAll = async (source: PoolSource, label: string) => {
+    setBusy(label);
+    const people = await attempt(() =>
+      getAuctionPoolCandidates(tournamentId, source),
+    );
+    if (people && people.length === 0) {
+      toast.message(`Everyone from ${label} is already in the pool`);
+    } else if (people) {
+      // In batches the server takes; the totals are said once.
+      const total = {
+        added: 0,
+        skipped: [] as Array<{ name: string; reason: string }>,
+      };
+      for (let i = 0; i < people.length; i += 100) {
+        const batch = people.slice(i, i + 100).map((p) => p.id);
+        const result = await attempt(() =>
+          addAuctionPlayers(tournamentId, batch),
+        );
+        if (!result) break;
+        total.added += result.added;
+        total.skipped.push(...result.skipped);
+      }
+      reportAdded(total);
+    }
+    setBusy(null);
+  };
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add players to the pool</DialogTitle>
+          <DialogDescription>
+            Type a name or @username to find a player on CricScore. Someone who
+            is not can be added as a new player.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <SearchField
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
+            placeholder="Name or @username"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search players"
+          />
+          {searchable && (
+            <div className="space-y-2">
+              {search.players.length > 0 && (
+                <ListCard
+                  role="group"
+                  aria-label="Players found"
+                  className="sm:max-h-[280px] sm:overflow-y-auto"
+                >
+                  {search.players.map((found) => {
+                    const has = inPool.has(found.id);
+                    return (
+                      <ListRow
+                        key={found.id}
+                        disabled={busy !== null || has}
+                        onClick={() => void add(found.id)}
+                        leading={<Avatar name={found.name} size="sm" />}
+                        title={found.name}
+                        subtitle={
+                          has ? "Already in the pool" : foundPlayerHint(found)
+                        }
+                        trailing={
+                          busy === found.id ? (
+                            <Loader2
+                              className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                              aria-hidden="true"
+                            />
+                          ) : has ? (
+                            <Check
+                              className="h-4 w-4 text-success"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <UserPlus
+                              className="h-4 w-4 text-primary"
+                              aria-hidden="true"
+                            />
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </ListCard>
+              )}
+              <PlayerSearchNote
+                search={search}
+                query={trimmed}
+                listed={search.players.length}
+              />
+            </div>
+          )}
+          {sameName.asking && sameName.twin && (
+            <SameNameNote twin={sameName.twin} similar={!sameName.exact} />
+          )}
+          {searchable && typedHandle(trimmed) === null && (
+            <Button
+              type="button"
+              variant="outline"
+              className={`w-full justify-start text-left ${wrapLabel.md}`}
+              disabled={busy !== null || search.status === "searching"}
+              loading={busy === "new"}
+              onClick={() => void addNew()}
+            >
+              <UserPlus aria-hidden="true" />
+              {sameName.asking
+                ? `Yes, add a second “${trimmed}”`
+                : `Add “${trimmed}” as a new player`}
+            </Button>
+          )}
+          {!searchable && (clubId || auction.teams.length > 0) && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Or add in one go
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {clubId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={wrapLabel.sm}
+                    disabled={busy !== null}
+                    loading={busy === "the club"}
+                    onClick={() => void addAll({ kind: "club" }, "the club")}
+                  >
+                    The club&apos;s members
+                  </Button>
+                )}
+                {auction.teams.map((team) => (
+                  <Button
+                    key={team.id}
+                    variant="outline"
+                    size="sm"
+                    className={wrapLabel.sm}
+                    disabled={busy !== null}
+                    loading={busy === team.name}
+                    onClick={() =>
+                      void addAll({ kind: "team", team_id: team.id }, team.name)
+                    }
+                  >
+                    {team.name}&apos;s squad
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          <PasteNames
+            tournamentId={tournamentId}
+            searching={searchable}
+            disabled={busy !== null}
+            poolNames={poolNames}
+            onLookUp={setQuery}
+            onBusy={(on) => setBusy(on ? "list" : null)}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const NO_CATEGORY = "none";
+
+function EditPlayerDialog({
+  tournamentId,
+  auction,
+  player,
+  more,
+  onOpenChange,
+}: {
+  tournamentId: string;
+  auction: AuctionDoc;
+  player: PoolPlayer;
+  /** What else can be done with the player now, under the fields. */
+  more?: React.ReactNode;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { rules } = auction;
+  const [category, setCategory] = useState(player.category_id ?? NO_CATEGORY);
+  const [base, setBase] = useState(
+    player.base_price === null ? "" : String(player.base_price),
+  );
+  const [busy, setBusy] = useState(false);
+  const own = base.trim() === "" ? null : typedAmount(base);
+  const invalid = base.trim() !== "" && (own === null || own === 0);
+  const usual =
+    categoryOf(rules, category === NO_CATEGORY ? null : category)?.base_price ??
+    rules.base_price;
+
+  const save = async () => {
+    setBusy(true);
+    const done = await attempt(() =>
+      updateAuctionPlayer(tournamentId, player.id, {
+        category_id: category === NO_CATEGORY ? null : category,
+        base_price: own,
+      }),
+    );
+    setBusy(false);
+    if (done) onOpenChange(false);
+  };
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-balance break-words">
+            {player.name}
+          </DialogTitle>
+          <DialogDescription>
+            Their category and where their bidding starts.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {rules.categories.length > 0 && (
+            <Field label="Category">
+              {(control) => (
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger {...control}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_CATEGORY}>No category</SelectItem>
+                    {rules.categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field
+            label={`Base price of their own (${unitSuffix(rules)})`}
+            optional
+            hint={
+              amountHint(base, rules) ??
+              `Empty: ${formatAmount(usual, rules)}, the usual base price`
+            }
+            error={invalid ? auctionMessage("bad_amount") : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="numeric"
+                className="font-score tabular-nums"
+                value={base}
+                onChange={(e) => setBase(e.target.value)}
+              />
+            )}
+          </Field>
+          {more && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              {more}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} loading={busy} disabled={invalid}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Where a pool player stands: in a team, unsold, on the block, to come. */
+function standingOfPlayer(
+  player: PoolPlayer,
+  summary: AuctionSummary,
+  auction: AuctionDoc,
+): {
+  /** Words: a team's code, "Unsold". Never a whole team name. */
+  label?: string;
+  /** A figure, drawn as one. */
+  amount?: string;
+  tone: "success" | "warning" | "primary" | "neutral";
+} {
+  for (const { team, players } of summary.teams) {
+    const held = players.find((p) => p.id === player.id);
+    if (held) {
+      return {
+        label: teamCode(team),
+        amount: formatAmount(held.price, auction.rules, { compact: true }),
+        tone: "success",
+      };
+    }
+  }
+  if (summary.on_block?.id === player.id) {
+    return { label: "On the block", tone: "primary" };
+  }
+  if (summary.unsold.some((u) => u.player.id === player.id)) {
+    return { label: "Unsold", tone: "warning" };
+  }
+  return {
+    amount: formatAmount(startingPrice(auction.rules, player), auction.rules, {
+      compact: true,
+    }),
+    tone: "neutral",
+  };
+}
+
+export function PoolSection({
+  tournamentId,
+  clubId,
+  auction,
+  pool,
+  summary,
+}: {
+  tournamentId: string;
+  clubId: string | null;
+  auction: AuctionDoc;
+  pool: PoolDoc | null;
+  summary: AuctionSummary;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<PoolPlayer | null>(null);
+  const [placing, setPlacing] = useState<PoolPlayer | null>(null);
+  const [merging, setMerging] = useState<PoolPlayer | null>(null);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const players = useMemo(
+    () =>
+      [...(pool?.players ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [pool],
+  );
+  const inPool = useMemo(() => new Set(players.map((p) => p.id)), [players]);
+  const poolNames = useMemo(
+    () => new Set(players.map((p) => p.name.toLowerCase())),
+    [players],
+  );
+  const placed = useMemo(
+    () => new Set(summary.teams.flatMap((t) => t.players.map((p) => p.id))),
+    [summary],
+  );
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? players.filter((p) => p.name.toLowerCase().includes(q))
+    : players;
+  const setup = auction.status === "setup";
+  const open = auction.status !== "finished";
+
+  const act = async (
+    id: string,
+    work: () => Promise<Result<unknown>>,
+  ): Promise<void> => {
+    setBusy(id);
+    await attempt(work);
+    setBusy(null);
+  };
+
+  const refresh = async () => {
+    setBusy("figures");
+    const done = await attempt(() => refreshAuctionFigures(tournamentId));
+    if (done) {
+      toast.success(
+        done.updated === 1
+          ? "1 player's figures updated"
+          : `${done.updated} players' figures updated`,
+      );
+    }
+    setBusy(null);
+  };
+
+  /** What else can be done with a player now, in their dialog. */
+  const moreFor = (player: PoolPlayer): React.ReactNode => {
+    const isPlaced = placed.has(player.id);
+    const waiting = summary.waiting.some((p) => p.id === player.id);
+    // A player the auction made may turn out to be on CricScore already.
+    const mergeable = player.added_new && summary.on_block?.id !== player.id;
+    if (!(setup || waiting || mergeable)) return null;
+    return (
+      <>
+        {mergeable && (
+          <Button
+            variant="outline"
+            size="sm"
+            className={wrapLabel.sm}
+            onClick={() => {
+              setEditing(null);
+              setMerging(player);
+            }}
+          >
+            Already on CricScore?
+          </Button>
+        )}
+        {setup && !isPlaced && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setPlacing(player);
+            }}
+          >
+            Place in a team
+          </Button>
+        )}
+        {setup && isPlaced && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={busy === player.id}
+            onClick={() =>
+              void act(player.id, () =>
+                unplaceAuctionPlayer(tournamentId, player.id),
+              ).then(() => setEditing(null))
+            }
+          >
+            Take out of the team
+          </Button>
+        )}
+        {waiting && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={busy === `remove-${player.id}`}
+            onClick={() =>
+              void act(`remove-${player.id}`, () =>
+                removeAuctionPlayer(tournamentId, player.id),
+              ).then(() => setEditing(null))
+            }
+          >
+            Remove from the pool
+          </Button>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <section aria-labelledby="auction-pool" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3
+          id="auction-pool"
+          className="flex items-center gap-2 text-base font-semibold text-foreground"
+        >
+          Players
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+            {players.length}
+          </span>
+        </h3>
+        {open && players.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            Add players
+          </Button>
+        )}
+      </div>
+
+      {players.length === 0 ? (
+        <EmptyState
+          icon={UserPlus}
+          title="Nobody is in the pool yet"
+          description="Add the players who will be auctioned: a team's squad, the club's members, or anyone by name."
+          action={
+            open ? (
+              <Button onClick={() => setAdding(true)}>Add players</Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          {players.length > 8 && (
+            <SearchField
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find a player in the pool"
+              aria-label="Find a player in the pool"
+              autoCorrect="off"
+            />
+          )}
+          {shown.length > 0 && (
+            <ListCard
+              role="list"
+              aria-label="Players in the pool"
+              className="[contain-intrinsic-size:auto_800px] [content-visibility:auto]"
+            >
+              {shown.map((player) => {
+                const standing = standingOfPlayer(player, summary, auction);
+                return (
+                  <div key={player.id} role="listitem">
+                    <ListRow
+                      onClick={open ? () => setEditing(player) : undefined}
+                      label={
+                        open
+                          ? `${player.name}: category, price and more`
+                          : undefined
+                      }
+                      leading={
+                        <Avatar
+                          name={player.name}
+                          src={player.avatar_url}
+                          size="sm"
+                        />
+                      }
+                      title={player.name}
+                      subtitle={[
+                        describePlayer(auction.rules, player),
+                        statsLine(player),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={
+                        <Chip tone={standing.tone}>
+                          {/* One run of text: a chip is a flex box, and
+                              pieces side by side would read as lines. */}
+                          <span>
+                            {standing.label}
+                            {standing.label && standing.amount && " · "}
+                            {standing.amount && (
+                              <span className="font-score tabular-nums">
+                                {standing.amount}
+                              </span>
+                            )}
+                          </span>
+                        </Chip>
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </ListCard>
+          )}
+          {q && shown.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nobody in the pool matches “{query.trim()}”.
+            </p>
+          )}
+          {open && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                Figures and photos are as they were when each player was added.
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={busy === "figures"}
+                disabled={busy !== null}
+                onClick={() => void refresh()}
+              >
+                Update figures
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+
+      {adding && (
+        <AddPlayersDialog
+          tournamentId={tournamentId}
+          clubId={clubId}
+          auction={auction}
+          inPool={inPool}
+          poolNames={poolNames}
+          onOpenChange={setAdding}
+        />
+      )}
+      {editing && (
+        <EditPlayerDialog
+          tournamentId={tournamentId}
+          auction={auction}
+          player={editing}
+          more={moreFor(editing)}
+          onOpenChange={(next) => !next && setEditing(null)}
+        />
+      )}
+      {merging && (
+        <MergeDialog
+          tournamentId={tournamentId}
+          clubId={clubId}
+          player={merging}
+          onOpenChange={(next) => !next && setMerging(null)}
+        />
+      )}
+      {placing && (
+        <PlaceDialog
+          open
+          onOpenChange={(next) => !next && setPlacing(null)}
+          player={placing}
+          players={[]}
+          summary={summary}
+          rules={auction.rules}
+          onPlace={async (playerId, teamId, price) =>
+            (await attempt(() =>
+              placeAuctionPlayer(tournamentId, playerId, teamId, price),
+            )) !== null
+          }
+        />
+      )}
+    </section>
+  );
+}

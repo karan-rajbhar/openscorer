@@ -72,5 +72,21 @@ service cloud.firestore {
     // writes it, after checking the producer may run that match's overlay
     // (/api/overlay/command).
     match /overlay_state/{id}            { allow read: if publicData(); allow write: if false; }
+
+    // A tournament's player auction (one per tournament, under its id):
+    // the board, the big screen and owners' phones follow these. Rules,
+    // teams and who may bid (names and user ids, no contact details), the
+    // players put up, who went where for how much, and the lot on the
+    // block. Only the server writes them (/api/auction/command, which
+    // runs each command in a transaction, and the organiser's actions).
+    match /auctions/{id}                 { allow read: if publicData(); allow write: if false; }
+    match /auction_pool/{id}             { allow read: if publicData(); allow write: if false; }
+    match /auction_results/{id}          { allow read: if publicData(); allow write: if false; }
+    match /auction_live/{id}             { allow read: if publicData(); allow write: if false; }
+    // The log of each lot (every bid, who placed it) and the names people
+    // sent through the registration link, until an organiser decides:
+    // Admin SDK only.
+    match /auction_lots/{id}             { allow read, write: if false; }
+    match /auction_registrations/{id}    { allow read, write: if false; }
   }
 }

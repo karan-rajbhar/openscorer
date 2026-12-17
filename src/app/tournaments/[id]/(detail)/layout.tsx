@@ -6,10 +6,12 @@ import { cachedForMetadata } from "~/lib/metadata-cache";
 import {
   isTournamentId,
   loadTournament,
+  organisesTournament,
   TOURNAMENT_MATCH_COLUMNS,
 } from "../tournament-view";
 import { attachMatchTeams } from "~/lib/firebase/team-snapshot";
 import { Button } from "~/components/ui/button";
+import { DialogClose } from "~/components/ui/dialog";
 import { PageTrail } from "~/components/ds/page-trail";
 import { backLabelOf, parentOf, tournamentTrail } from "~/lib/navigation";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
@@ -21,6 +23,7 @@ import {
   Calendar,
   MapPin,
   Trophy,
+  Gavel,
   Users,
   Plus,
   Shield,
@@ -219,29 +222,8 @@ export default async function TournamentLayout({
   const {
     data: { user },
   } = await db.auth.getUser();
-
-  let isClubAdmin = false;
-  if (user && tournament.club_id) {
-    const club = tournament.club as { owner_id?: string | null } | null;
-
-    if (club?.owner_id === user.id) {
-      isClubAdmin = true;
-    } else {
-      const { data: mem } = await db
-        .from("club_memberships")
-        .select("id")
-        .eq("club_id", tournament.club_id)
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (mem) isClubAdmin = true;
-    }
-  }
-
   const isTournamentAdmin =
-    !!user && (tournament.created_by === user.id || isClubAdmin);
+    !!user && (await organisesTournament(db, tournament, user.id));
   // "8 overs", not "Custom" (the app's one wording of a format).
   const formatLabel = tournamentFormatLabel(tournament);
 
@@ -450,12 +432,37 @@ export default async function TournamentLayout({
     />
   );
 
+  // The auction's tab is there for whoever can fill it (its organisers,
+  // while the tournament runs) and, once it has started, for everyone.
+  // `auction_status` is kept on the tournament by the auction's own writes.
+  const auctionStatus = tournament.auction_status;
+  const showAuction = isTournamentAdmin
+    ? !over || !!auctionStatus
+    : !!auctionStatus && auctionStatus !== "setup";
+
+  // The way to the auction from the tournament's own actions, so an
+  // organiser finds it without looking along the tabs.
+  const auctionAction = (inSheet: boolean) => {
+    if (!isTournamentAdmin || over) return null;
+    const link = (
+      <Button asChild size="sm" variant="outline" className="gap-1.5">
+        <Link href={`/tournaments/${tournament.id}?tab=auction`}>
+          <Gavel className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {auctionStatus ? "Player auction" : "Run a player auction"}
+        </Link>
+      </Button>
+    );
+    // The tab is on this page: the sheet closes as it opens.
+    return inSheet ? <DialogClose asChild>{link}</DialogClose> : link;
+  };
+
   // Stats have nothing to show until a match has finished.
   const tournamentTabs = [
     { value: "standings", label: "Points table" },
     { value: "fixtures", label: "Fixtures" },
     { value: "teams", label: "Teams" },
     completedMatches.length > 0 && { value: "analysis", label: "Stats" },
+    showAuction && { value: "auction", label: "Auction" },
   ].filter((t) => !!t);
 
   return (
@@ -478,6 +485,7 @@ export default async function TournamentLayout({
             <ActionsSheet title={tournament.name} label="Tournament actions">
               {scheduleMatch}
               {registerTeam}
+              {auctionAction(true)}
               <EntityActions
                 kind="tournament"
                 id={tournament.id}
@@ -558,6 +566,7 @@ export default async function TournamentLayout({
             {/* One primary action: Schedule match for an organiser, else
                 Register team. */}
             {registerTeamWith(scheduleMatch ? "outline" : "default")}
+            {auctionAction(false)}
             {sponsors}
             {scheduleMatch}
             {manage}
@@ -590,7 +599,7 @@ export default async function TournamentLayout({
       <OnDemandTabs
         fallback="standings"
         tabs={tournamentTabs.map((t) => t.value)}
-        onDemand={["analysis"]}
+        onDemand={["analysis", "auction"]}
         className="mt-3 sm:mt-8"
       >
         <PinnedTabs label="Tournament sections" tabs={tournamentTabs} />

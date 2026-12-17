@@ -258,7 +258,7 @@ export async function playerLeftover(
 }
 
 /** Whether anything but squads still names the player. */
-async function stillReferenced(ds: DataSource, userId: string): Promise<boolean> {
+export async function stillReferenced(ds: DataSource, userId: string): Promise<boolean> {
   for (const ref of USER_REFERENCES) {
     if (ref.table === "team_players" && ref.column === "user_id") continue;
     const rows = await ds.query(

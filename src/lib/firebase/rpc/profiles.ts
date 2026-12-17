@@ -17,6 +17,7 @@ import {
   userIdsByEmail,
   userIdsByPhone,
 } from "../user-private";
+import { remapAuctionUser } from "~/lib/auction/remap";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
@@ -317,6 +318,8 @@ export async function rewriteUserReferences(
     followKey("player", oldId),
     followKey("player", newId),
   );
+  // Auctions name their players and owners inside lists.
+  await remapAuctionUser(ds, oldId, newId);
 }
 
 function buildUserDoc(values: Partial<UsersRow> & { id: string }): Doc {
@@ -656,6 +659,47 @@ export async function assertMayActForPlaceholder(
   throw new DbQueryError(`not_authorized: ${PLACEHOLDER_OF_OTHER_TEAM}`, "42501");
 }
 
+/**
+ * A profile for a player with no account yet (`is_placeholder`), as the
+ * scoring screen makes them for a squad and the auction for an approved
+ * registration. `ds` must keep derived fields (search keys). Callers check
+ * who may. With `id`, the profile is made under that id, once: asking
+ * again answers the one there is, so a step repeated after a failure (or
+ * tapped twice) cannot make a second player.
+ */
+export async function createPlaceholderProfile(
+  ds: DataSource,
+  fullName: string,
+  details: Partial<
+    Pick<UsersRow, "playing_role" | "batting_hand" | "bowling_style">
+  > = {},
+  id?: string,
+): Promise<{ userId: string; username: string }> {
+  if (id) {
+    const existing = (await ds.getById("users", id)) as unknown as UsersRow | null;
+    if (existing) return { userId: id, username: existing.username ?? "" };
+  }
+  const slug = fullName.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
+  const username = await generateUniqueUsername(ds, fullName, null, null);
+  const userId = id ?? newId();
+  await ds.insert("users", [
+    buildUserDoc({
+      id: userId,
+      full_name: fullName,
+      username,
+      is_placeholder: true,
+      ...details,
+    }),
+  ]);
+  await upsertUserPrivate(
+    ds,
+    userId,
+    { email: `player.${slug}.${userId.slice(0, 8)}@players.local` },
+    null,
+  );
+  return { userId, username };
+}
+
 export async function createTeamPlayer(
   ds: DataSource,
   callerId: string | null,
@@ -680,24 +724,8 @@ export async function createTeamPlayer(
 
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
 
-  const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
-  const username = await generateUniqueUsername(ds, name, null, null);
-  const userId = newId();
+  const { userId, username } = await createPlaceholderProfile(ds, name);
   const now = new Date().toISOString();
-  await ds.insert("users", [
-    buildUserDoc({
-      id: userId,
-      full_name: name,
-      username,
-      is_placeholder: true,
-    }),
-  ]);
-  await upsertUserPrivate(
-    ds,
-    userId,
-    { email: `player.${slug}.${userId.slice(0, 8)}@players.local` },
-    null,
-  );
   await ds.insert("team_players", [
     {
       id: newId(),

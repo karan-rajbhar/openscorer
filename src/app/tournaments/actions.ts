@@ -762,6 +762,15 @@ export async function deleteTournament(tournamentId: string) {
     return { error: fixturesError.message };
   }
 
+  // Its auction goes with it, while the tournament still says who may.
+  const { error: auctionError } = await db.rpc("delete_auction", {
+    p_tournament_id: tournamentId,
+  });
+  if (auctionError) {
+    console.error("deleteTournament auction error:", auctionError);
+    return { error: auctionError.message };
+  }
+
   const { error } = await db
     .from("tournaments")
     .delete()

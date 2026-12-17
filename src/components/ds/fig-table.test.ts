@@ -22,6 +22,7 @@ describe("figure table classes", () => {
     for (const file of [
       "src/components/report/report-sections.tsx",
       "src/components/report/club-stats-report-view.tsx",
+      "src/components/report/auction-report-view.tsx",
     ]) {
       const source = readFileSync(join(process.cwd(), file), "utf8");
       const fromScorecard = source.match(

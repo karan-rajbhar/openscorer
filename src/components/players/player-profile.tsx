@@ -4,6 +4,7 @@ import { TeamCrest } from "~/components/ds/avatar";
 import { Card, CardHeader } from "~/components/ds/card";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { formatPlayerRole } from "~/lib/cricket";
+import { cn } from "~/lib/utils";
 import type { PlayerTeamMembership } from "./player-activity-tabs";
 
 /** The player's teams as white pills: crest, name, shirt number, role. */
@@ -70,21 +71,37 @@ export function ProfileHighlights({
 
 export type Figure = [label: string, value: string | number];
 
+/**
+ * Small labelled figures on muted tiles, three to a row: a discipline's
+ * card here, and the player on the block in an auction.
+ */
+export function FigureGrid({
+  figures,
+  className,
+}: {
+  figures: readonly Figure[];
+  className?: string;
+}) {
+  return (
+    <dl className={cn("grid grid-cols-3 gap-2", className)}>
+      {figures.map(([label, value]) => (
+        <div key={label} className="min-w-0 rounded-xl bg-muted p-3">
+          <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+          <dd className="mt-1 font-score text-xl font-semibold tabular-nums text-foreground">
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** One discipline's career figures: a card of small labelled figures. */
 function FigureCard({ title, figures }: { title: string; figures: Figure[] }) {
   return (
     <Card>
       <CardHeader title={title} className="pb-3" />
-      <dl className="grid grid-cols-3 gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
-        {figures.map(([label, value]) => (
-          <div key={label} className="rounded-xl bg-muted p-3">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 font-score text-xl font-semibold tabular-nums text-foreground">
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <FigureGrid figures={figures} className="px-4 pb-4 sm:px-5 sm:pb-5" />
     </Card>
   );
 }

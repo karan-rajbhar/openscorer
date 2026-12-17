@@ -137,11 +137,17 @@ describe("Tournament Server Actions", () => {
           }),
         })
         .mockReturnValueOnce({ delete: mockDelete });
-      mockRpc.mockResolvedValueOnce({ data: 0, error: null });
+      mockRpc
+        .mockResolvedValueOnce({ data: 0, error: null })
+        .mockResolvedValueOnce({ data: null, error: null });
 
       const res = await deleteTournament("t-1");
       expect(res).toEqual({ success: true });
       expect(mockRpc).toHaveBeenCalledWith("delete_unplayed_fixtures", {
+        p_tournament_id: "t-1",
+      });
+      // Its auction goes with it.
+      expect(mockRpc).toHaveBeenCalledWith("delete_auction", {
         p_tournament_id: "t-1",
       });
     });
