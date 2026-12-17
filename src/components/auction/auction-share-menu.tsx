@@ -1,20 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, ImageIcon, Link2 } from "lucide-react";
+import {
+  FileSpreadsheet,
+  FileText,
+  ImageIcon,
+  Link2,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ShareMenu } from "~/components/ds/share-menu";
+import { auctionFileName, playersCsv, squadsCsv } from "~/lib/auction/export";
 import { auctionReportPath } from "~/lib/auction/report";
+import { summarise } from "~/lib/auction/summary";
 import type { AuctionData } from "~/lib/auction/types";
-import { shareMatch } from "~/lib/share-match";
+import { downloadFile, shareMatch } from "~/lib/share-match";
 import { auctionBoardUrl, useAuctionShare } from "./use-auction-share";
 
 /**
  * What an auction has to send, behind one Share button: the link to its
  * public board, the squads as one image (the share sheet on phones, a
- * download elsewhere) and the printable report, a page that shares or
- * prints as a PDF. The image and the report wait until someone has been
+ * download elsewhere), the printable report (a page that shares or prints
+ * as a PDF) and two spreadsheets that open in Excel: the squads, and every
+ * player with where they stand. The image and the report wait until someone has been
  * placed in a team. The image starts when the menu opens, because browsers
  * open the share sheet only right after a tap.
  */
@@ -33,6 +42,19 @@ export function AuctionShareMenu({
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const image = useAuctionShare(tournamentId, tournamentName, data);
+  const { auction, pool, results, live } = data;
+  const summary = useMemo(
+    () => (auction ? summarise(auction, pool, results, live) : null),
+    [auction, pool, results, live],
+  );
+
+  /** A spreadsheet, made here from what the screen holds: nothing is read. */
+  const download = (label: string, csv: string) =>
+    downloadFile(
+      new File([csv], auctionFileName(tournamentName, label), {
+        type: "text/csv;charset=utf-8",
+      }),
+    );
 
   // The share sheet where there is one (phones), else the link is copied.
   const shareLink = async () => {
@@ -87,6 +109,32 @@ export function AuctionShareMenu({
             icon: FileText,
             disabled: !image.ready,
             onSelect: openReport,
+          },
+          {
+            label: "Squads spreadsheet",
+            icon: FileSpreadsheet,
+            disabled: !auction || !summary || summary.sold === 0,
+            onSelect: () =>
+              auction &&
+              summary &&
+              download("squads", squadsCsv(auction, summary)),
+          },
+          {
+            label: "All players spreadsheet",
+            icon: Users,
+            disabled: !auction || !summary || !pool?.players.length,
+            onSelect: () =>
+              auction &&
+              summary &&
+              download(
+                "players",
+                playersCsv(
+                  auction,
+                  pool,
+                  summary,
+                  live?.status ?? auction.status,
+                ),
+              ),
           },
         ]}
       />

@@ -10,10 +10,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const drawn = vi.hoisted(() => ({ auctionSquadsImageFile: vi.fn() }));
 vi.mock("./squads-share-image", () => drawn);
 
-const sharing = vi.hoisted(() => ({ shareImage: vi.fn() }));
+const sharing = vi.hoisted(() => ({
+  shareImage: vi.fn(),
+  downloadFile: vi.fn(),
+}));
 vi.mock("~/lib/share-match", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/share-match")>()),
   shareImage: sharing.shareImage,
+  downloadFile: sharing.downloadFile,
 }));
 
 const toast = vi.hoisted(() =>
@@ -148,6 +152,55 @@ describe("AuctionShareMenu", () => {
     open(placed);
     expect(await item("Squads image")).not.toHaveAttribute("aria-disabled");
     expect(await item("Auction report")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("downloads the squads and every player as spreadsheets", async () => {
+    open({
+      ...placed,
+      pool: {
+        id: "t1",
+        players: [
+          {
+            id: "p1",
+            name: "Asha Rao",
+            username: null,
+            avatar_url: null,
+            role: null,
+            batting_hand: null,
+            bowling_style: null,
+            category_id: null,
+            base_price: null,
+            stats: null,
+          },
+        ],
+        version: 1,
+        updated_at: null,
+      },
+    });
+    fireEvent.click(await item("Squads spreadsheet"));
+    await waitFor(() => expect(sharing.downloadFile).toHaveBeenCalledTimes(1));
+    const squads = sharing.downloadFile.mock.calls[0]![0] as File;
+    expect(squads.name).toMatch(/ – auction squads \d{4}-\d{2}-\d{2}\.csv$/);
+    expect(squads.type).toMatch(/^text\/csv/);
+    expect(await squads.text()).toMatch(/^\uFEFF?Team,Player,/);
+
+    // The menu closes on a choice: open it again.
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Share" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await item("All players spreadsheet"));
+    await waitFor(() => expect(sharing.downloadFile).toHaveBeenCalledTimes(2));
+    const players = sharing.downloadFile.mock.calls[1]![0] as File;
+    expect(players.name).toMatch(/ – auction players /);
+  });
+
+  it("offers the squads spreadsheet only once someone has been placed", async () => {
+    open(nobody);
+    expect(await item("Squads spreadsheet")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("starts the image when it opens, ready for the tap", async () => {
