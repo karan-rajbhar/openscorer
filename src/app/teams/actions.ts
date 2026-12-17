@@ -23,6 +23,7 @@ import { redirect } from "next/navigation";
 import { parseTeamColor } from "~/lib/team-colors";
 import { readImageUpload } from "~/lib/image-upload";
 import { maskEmail } from "~/lib/mask-email";
+import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
   PLACEHOLDER_EMAIL_DOMAIN,
@@ -631,6 +632,11 @@ export async function createPlayerQuick(
   teamId: string,
   fullName: string,
   matchId?: string | null,
+  /**
+   * The request's own id, from a screen that asks again when no answer
+   * came: the same request is then one player (`createTeamPlayer`).
+   */
+  requestId?: string | null,
 ) {
   try {
     const db = await createServerClient();
@@ -649,6 +655,7 @@ export async function createPlayerQuick(
       p_team_id: teamId,
       p_full_name: fullName,
       ...(matchId ? { p_match_id: matchId } : {}),
+      ...(requestId ? { p_request_id: requestId } : {}),
     });
 
     if (error) {
@@ -715,6 +722,116 @@ export async function addExistingPlayerQuick(
       error: err instanceof Error ? err.message : "Failed to add player",
     };
   }
+}
+
+/**
+ * Adds several players who have profiles to a team's squad in one request
+ * (`add_team_players`): a side made for the day is ticked off a list of
+ * the people who play every week. Those who could not be added come back
+ * in `refused`, with why in the words the other additions use; the rest
+ * are in the squad.
+ */
+export async function addExistingPlayersQuick(
+  teamId: string,
+  userIds: string[],
+  matchId?: string | null,
+): Promise<{
+  data: {
+    added: { user_id: string; full_name: string }[];
+    refused: { user_id: string; reason: string }[];
+  } | null;
+  error: string | null;
+}> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) {
+      return { data: null, error: "You must be logged in to add players" };
+    }
+    const { data, error } = await db.rpc("add_team_players", {
+      p_team_id: teamId,
+      p_user_ids: userIds,
+      ...(matchId ? { p_match_id: matchId } : {}),
+    });
+    if (error) {
+      console.error("Error adding players:", error);
+      return {
+        data: null,
+        error: error.message.includes("too_many_players")
+          ? "That is too many players to add at once. Add them in two goes"
+          : addPlayerError(error.message),
+      };
+    }
+    const result = data as {
+      added: { user_id: string; full_name: string }[];
+      refused: { user_id: string; reason: string }[];
+    };
+    if (result.added.length > 0) {
+      if (!matchId) revalidatePath(`/teams/${teamId}`);
+      await notifySquadChanged(db, { teamId, matchId });
+    }
+    return {
+      data: {
+        added: result.added,
+        refused: result.refused.map((r) => ({
+          user_id: r.user_id,
+          reason: addPlayerError(r.reason),
+        })),
+      },
+      error: null,
+    };
+  } catch (err) {
+    console.error("Unexpected error in addExistingPlayersQuick:", err);
+    return {
+      data: null,
+      error: err instanceof Error ? err.message : "Failed to add players",
+    };
+  }
+}
+
+/**
+ * An addition to a squad made on the scoring screen and sent through its
+ * queue (`addSquadPlayer`, `/api/scoring/replay`): the player already shows
+ * on the scorer's phone, chosen and perhaps bowling, and the actions queued
+ * behind this one name them by `userId`. So for a new player the server
+ * must arrive at that same id (worked out from the team and the action's
+ * own id, `~/lib/squad-player-id`), and says so when it does not.
+ * `refused`: by the rules (who may add, a player of another team), so
+ * sending it again cannot succeed.
+ */
+export async function addSquadPlayerQueued(
+  matchId: string,
+  payload: { teamId: string; userId: string; name: string; isNew: boolean },
+  actionId: string,
+): Promise<{ error: string | null; refused?: boolean }> {
+  const mismatch = {
+    error:
+      "That player could not be added the way this phone showed them. Add them again",
+    refused: true,
+  };
+  // Asked before anyone is made: a phone that shows a new player under
+  // another id than the server's would leave a player nobody chose.
+  if (
+    payload.isNew &&
+    (!SQUAD_REQUEST_ID.test(actionId) ||
+      payload.userId !== (await squadPlayerIdOf(payload.teamId, actionId)))
+  ) {
+    return mismatch;
+  }
+  const result = payload.isNew
+    ? await createPlayerQuick(payload.teamId, payload.name, matchId, actionId)
+    : await addExistingPlayerQuick(payload.teamId, payload.userId, matchId);
+  if (result.error || !result.data) {
+    const error = result.error ?? "Could not add player";
+    return {
+      error,
+      refused: ADD_PLAYER_ERRORS.some(([, text]) => text === error),
+    };
+  }
+  if (result.data.user_id !== payload.userId) return mismatch;
+  return { error: null };
 }
 
 /** Roles a squad row holds (the squad's row menu offers each). */

@@ -90,6 +90,7 @@ export function ListRow({
   onClick,
   disabled = false,
   selected = false,
+  pressed,
   label,
   className,
 }: {
@@ -101,6 +102,11 @@ export function ListRow({
   onClick?: () => void;
   disabled?: boolean;
   selected?: boolean;
+  /**
+   * For a row that is ticked and unticked (`onClick`): whether it is now.
+   * Say it with `selected` too, and a tick in `leading`.
+   */
+  pressed?: boolean;
   /**
    * The row's accessible name when it is a link or a button and its text
    * alone does not say what it does. Start it with the title.
@@ -156,6 +162,7 @@ export function ListRow({
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
+        aria-pressed={pressed}
         className={cn(classes, "w-full text-left disabled:opacity-50")}
       >
         {body}

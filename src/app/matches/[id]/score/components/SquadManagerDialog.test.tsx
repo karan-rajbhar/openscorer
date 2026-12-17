@@ -52,6 +52,9 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
 describe("SquadManagerDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // A device that has added nobody: players added lately are offered as
+    // a name is typed.
+    localStorage.clear();
     vi.mocked(lookUpPlayers).mockResolvedValue({ players: [], more: false });
     actions.removePlayerFromTeam.mockResolvedValue({ error: null });
   });
@@ -119,21 +122,42 @@ describe("SquadManagerDialog", () => {
     await waitFor(() => expect(addAnother).toBeEnabled());
   });
 
-  it("disables squad changes while offline and does not search", () => {
-    renderDialog({ isOffline: true });
+  it("adds a player without signal (kept on the phone), but takes nobody out and does not search", async () => {
+    const props = renderDialog({ isOffline: true });
     expect(
       screen.getByRole("button", {
         name: "Remove Cheteshwar Pujara from Mumbai",
       }),
     ).toBeDisabled();
+    expect(
+      screen.getByText(/No signal: a player you add is kept on this phone/),
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Ravi" },
     });
-    expect(screen.getByRole("button", { name: /Add .Ravi./ })).toBeDisabled();
-    expect(
-      screen.getByText("Changing squads needs a connection."),
-    ).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: /Add .Ravi./ });
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+    await waitFor(() =>
+      expect(props.onCreatePlayer).toHaveBeenCalledWith("batting", "Ravi"),
+    );
     expect(lookUpPlayers).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing without signal on a phone that cannot work a new player's id out", () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      renderDialog({ isOffline: true });
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "Ravi" },
+      });
+      expect(screen.getByRole("button", { name: /Add .Ravi./ })).toBeDisabled();
+      expect(
+        screen.getByText("Changing squads needs a connection."),
+      ).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks before removing a player from the team, and says it is the team", async () => {

@@ -75,5 +75,7 @@ export function describeQueuedAction(
       return "Batters' ends corrected";
     case "correctOverBowler":
       return `Over ${action.payload.overNumber + 1} given to ${name(action.payload.bowlerId, "another bowler")}`;
+    case "addSquadPlayer":
+      return `${action.payload.name} added to the squad`;
   }
 }

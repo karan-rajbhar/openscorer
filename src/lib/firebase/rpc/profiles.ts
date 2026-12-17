@@ -19,6 +19,11 @@ import {
 } from "../user-private";
 import { remapAuctionUser } from "~/lib/auction/remap";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import {
+  SQUAD_REQUEST_ID,
+  squadEntryIdOf,
+  squadPlayerIdOf,
+} from "~/lib/squad-player-id";
 import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
@@ -712,6 +717,14 @@ export async function createTeamPlayer(
    * during it or (to correct it) after.
    */
   matchId?: string | null,
+  /**
+   * The id of the request that adds them, from a scoring screen that shows
+   * the player before the server has them: the profile is made under the
+   * id worked out from it (`~/lib/squad-player-id`, the same on the phone),
+   * once, so the request sent again (a reply lost on a weak signal) is one
+   * player and one squad entry. Never an id from the phone itself.
+   */
+  requestId?: string | null,
 ): Promise<{
   user_id: string;
   full_name: string;
@@ -721,30 +734,140 @@ export async function createTeamPlayer(
   if (!callerId) throw new DbQueryError("Authentication required", "42501");
   const name = (fullName ?? "").trim();
   if (!name) throw new DbQueryError("Player name is required", "22023");
+  if (requestId && !SQUAD_REQUEST_ID.test(requestId)) {
+    throw new DbQueryError("Not a valid request id for a new player", "22023");
+  }
 
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
 
-  const { userId, username } = await createPlaceholderProfile(ds, name);
-  const now = new Date().toISOString();
-  await ds.insert("team_players", [
-    {
-      id: newId(),
-      team_id: teamId,
-      user_id: userId,
-      jersey_number: jerseyNumber ?? null,
-      batting_order: null,
-      is_playing_xi: true,
-      role_in_team: null,
-      added_by: callerId,
-      created_at: now,
-    },
-  ]);
+  const id = requestId ? await squadPlayerIdOf(teamId, requestId) : undefined;
+  const { userId, username } = await createPlaceholderProfile(ds, name, {}, id);
+  // Under a request's id this may be a repeat: the squad entry is there.
+  const already = id
+    ? await ds.query(
+        "team_players",
+        [
+          { field: "team_id", op: "==", value: teamId },
+          { field: "user_id", op: "==", value: userId },
+        ],
+        { limit: 1 },
+      )
+    : [];
+  if (already.length === 0) {
+    await ds.insert("team_players", [
+      {
+        // Under a request's id the entry has an id of its own too: asked
+        // twice at once, it is written once.
+        id: id ? await squadEntryIdOf(teamId, userId) : newId(),
+        team_id: teamId,
+        user_id: userId,
+        jersey_number: jerseyNumber ?? null,
+        batting_order: null,
+        is_playing_xi: true,
+        role_in_team: null,
+        added_by: callerId,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+  }
   return {
     user_id: userId,
     full_name: name,
     jersey_number: jerseyNumber ?? null,
     username,
   };
+}
+
+/** Players one request may add to a squad (two sides' worth). */
+export const ADD_PLAYERS_MAX = 30;
+
+/**
+ * Adds several players who have profiles to a team's squad in one request:
+ * a side made for the day is picked from the people who play every week,
+ * and adding them one at a time was a request, and a wait, for each. The
+ * rules are `addTeamPlayer`'s, asked of each player: those who may not be
+ * added are answered with why (`refused`), the rest are added, each once
+ * (the entry's id is worked out from the team and the player, so the same
+ * request sent twice writes the same entries).
+ */
+export async function addTeamPlayers(
+  ds: DataSource,
+  callerId: string | null,
+  teamId: string,
+  userIds: readonly string[],
+  matchId?: string | null,
+): Promise<{
+  added: { user_id: string; full_name: string }[];
+  refused: { user_id: string; reason: string }[];
+}> {
+  if (!callerId) throw new DbQueryError("Authentication required", "42501");
+  const ids = Array.from(new Set(userIds));
+  if (ids.length > ADD_PLAYERS_MAX) {
+    throw new DbQueryError("too_many_players", "22000");
+  }
+  await assertMayAddPlayers(ds, callerId, teamId, matchId);
+  if (ids.length === 0) return { added: [], refused: [] };
+
+  const [profiles, squad] = await Promise.all([
+    ds.getByIds("users", ids),
+    ds.query("team_players", [{ field: "team_id", op: "==", value: teamId }]),
+  ]);
+  const byId = new Map(
+    (profiles as unknown as UsersRow[]).map((u) => [u.id, u]),
+  );
+  const inSquad = new Set(squad.map((r) => String(r.user_id)));
+  // Why each may not be added (null: they may), asked side by side.
+  const reasons = await Promise.all(
+    ids.map(async (id): Promise<string | null> => {
+      const user = byId.get(id);
+      if (!user) return "player_not_found";
+      if (user.is_placeholder !== true || inSquad.has(id)) return null;
+      try {
+        await assertMayActForPlaceholder(ds, callerId, id, {
+          every: false,
+          known: teamId,
+          matchId,
+        });
+        return null;
+      } catch (err) {
+        if (err instanceof DbQueryError) return err.message;
+        throw err;
+      }
+    }),
+  );
+  const added: { user_id: string; full_name: string }[] = [];
+  const refused: { user_id: string; reason: string }[] = [];
+  ids.forEach((id, at) => {
+    const reason = reasons[at];
+    if (reason) refused.push({ user_id: id, reason });
+    else {
+      added.push({
+        user_id: id,
+        full_name: byId.get(id)?.full_name ?? "Player",
+      });
+    }
+  });
+  const fresh = added.filter((p) => !inSquad.has(p.user_id));
+  if (fresh.length > 0) {
+    const now = new Date().toISOString();
+    await ds.insert(
+      "team_players",
+      await Promise.all(
+        fresh.map(async (p) => ({
+          id: await squadEntryIdOf(teamId, p.user_id),
+          team_id: teamId,
+          user_id: p.user_id,
+          jersey_number: null,
+          batting_order: null,
+          is_playing_xi: true,
+          role_in_team: null,
+          added_by: callerId,
+          created_at: now,
+        })),
+      ),
+    );
+  }
+  return { added, refused };
 }
 
 /**

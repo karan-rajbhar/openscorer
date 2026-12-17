@@ -109,3 +109,16 @@ export interface ScoringState {
   is_wicket?: boolean | null;
   dismissal_type?: string | null;
 }
+
+/**
+ * Who is asking for the scoring state, by their session, and whether they
+ * may score the match: the scoring screen's answer to "may I score?", from
+ * the same place that enforces it (`getScoringState`'s `access`). It comes
+ * with the state the screen reads anyway, so the screen does not depend on
+ * a second check through the browser's Firebase client, which waits on the
+ * phone's storage before it can ask anything.
+ */
+export interface ScoringAccess {
+  uid: string;
+  canScore: boolean;
+}

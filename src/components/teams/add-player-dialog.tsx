@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +12,15 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Search, UserPlus, Loader2 } from "lucide-react";
-import { addPlayerToTeam, createPlayerQuick } from "~/app/teams/actions";
+import {
+  addExistingPlayersQuick,
+  addPlayerToTeam,
+  createPlayerQuick,
+} from "~/app/teams/actions";
+import { TickPlayers } from "~/components/players/tick-players";
+import { useAuth } from "~/lib/auth";
+import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
+import { matchMyPlayers, noteMyPlayers } from "~/lib/my-players";
 import {
   PlayerSearchNote,
   SameNameNote,
@@ -43,8 +51,11 @@ interface AddPlayerDialogProps {
 }
 
 /**
- * Adds a player to a team: search registered players as you type, or create
- * a new player record from a name when they are not on the platform yet.
+ * Adds players to a team: the user's own regulars ticked off a list and
+ * added together, a registered player found as a name is typed, or a new
+ * player made from a name when they are not on the platform yet. It stays
+ * open from one player to the next (a squad is eleven or more of them) and
+ * closes when the user is done.
  */
 export function AddPlayerDialog({
   teamId,
@@ -56,6 +67,14 @@ export function AddPlayerDialog({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  // Added since the box opened: no longer offered, and listed so the user
+  // sees the squad filling.
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { user: me } = useAuth();
+  // The people the user's own teams are made of, once the box is open.
+  const regulars = useMyPlayers(open ? me?.id : null);
 
   const trimmed = query.trim();
   const handle = typedHandle(trimmed);
@@ -67,19 +86,95 @@ export function AddPlayerDialog({
   const search = usePlayerSearch(searchable ? trimmed : "", find);
   // Each found person says who they are, or why they cannot be added
   // (P1, /design#spec-add-player): someone in this squad stays listed.
-  const inSquad = new Set(squadIds);
-  const results = search.players.map((p) =>
-    inSquad.has(p.id)
-      ? { ...p, teams: [...new Set([...(p.teams ?? []), teamName])] }
-      : p,
+  const inSquad = new Set([...squadIds, ...added.map((a) => a.id)]);
+  const tickable = matchMyPlayers(
+    regulars.filter((p) => !inSquad.has(p.id)),
+    trimmed,
   );
-  const sameName = useSameNameCheck(trimmed, results);
+  const tickableIds = new Set(tickable.map((p) => p.id));
+  // Those ticked who can still join (one added by name meanwhile no
+  // longer counts).
+  const ticked = new Set([...picked].filter((id) => !inSquad.has(id)));
+  const results = search.players
+    .filter((p) => !tickableIds.has(p.id))
+    .map((p) =>
+      inSquad.has(p.id)
+        ? { ...p, teams: [...new Set([...(p.teams ?? []), teamName])] }
+        : p,
+    );
+  const sameName = useSameNameCheck(trimmed, [
+    ...(trimmed
+      ? tickable.map(({ id, name, username }) => ({ id, name, username }))
+      : []),
+    ...results,
+  ]);
 
-  const finish = (message: string) => {
+  const openChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setQuery("");
+      setPicked(new Set());
+      setAdded([]);
+    }
+  };
+  // Stays open for the next player: the name box is ready again.
+  const finish = (message: string, players: { id: string; name: string }[]) => {
     toast.success(message);
-    setOpen(false);
+    noteMyPlayers(players, teamName);
+    setAdded((prev) => [...prev, ...players]);
     setQuery("");
+    inputRef.current?.focus();
     onSuccess?.();
+  };
+
+  const tick = (id: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+    if (trimmed) {
+      setQuery("");
+      inputRef.current?.focus();
+    }
+  };
+  // Everyone ticked, in one request.
+  const addPicked = async () => {
+    const ids = [...ticked];
+    if (ids.length === 0 || busy) return;
+    setBusy("picked");
+    try {
+      const res = await addExistingPlayersQuick(teamId, ids);
+      if (res.error || !res.data) {
+        toast.error(res.error ?? "The players could not be added");
+        return;
+      }
+      const joined = res.data.added.map((p) => ({
+        id: p.user_id,
+        name: p.full_name,
+      }));
+      setPicked(new Set());
+      const refused = res.data.refused;
+      if (refused.length > 0) {
+        const nameOf = (id: string) =>
+          regulars.find((p) => p.id === id)?.name ?? "A player";
+        toast.error(
+          `${refused.map((r) => nameOf(r.user_id)).join(", ")} could not be added: ${refused[0]!.reason}`,
+        );
+      }
+      if (joined.length > 0) {
+        finish(
+          joined.length === 1
+            ? `${joined[0]!.name} added to the squad`
+            : `${joined.length} players added to the squad`,
+          joined,
+        );
+      }
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const addExisting = async (user: FoundPlayer) => {
@@ -89,7 +184,9 @@ export function AddPlayerDialog({
       if (result.error) toast.error(result.error);
       else {
         rememberPlayer(user);
-        finish(`${user.name} added to the squad`);
+        finish(`${user.name} added to the squad`, [
+          { id: user.id, name: user.name },
+        ]);
       }
     } catch {
       toast.error(NETWORK_ERROR_MESSAGE);
@@ -108,7 +205,10 @@ export function AddPlayerDialog({
         if (result.data) {
           rememberPlayer({ id: result.data.user_id, name: trimmed });
         }
-        finish(`${trimmed} added to the squad`);
+        finish(
+          `${trimmed} added to the squad`,
+          result.data ? [{ id: result.data.user_id, name: trimmed }] : [],
+        );
       }
     } catch {
       toast.error(NETWORK_ERROR_MESSAGE);
@@ -118,7 +218,7 @@ export function AddPlayerDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openChange}>
       <DialogTrigger asChild>
         <Button>
           <UserPlus className="mr-2 h-4 w-4" />
@@ -127,10 +227,10 @@ export function AddPlayerDialog({
       </DialogTrigger>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>Add player to squad</DialogTitle>
+          <DialogTitle>Add players to squad</DialogTitle>
           <DialogDescription>
-            Type a name or @username to find a registered player, or add them
-            as a new player if they are not on CricScore yet.
+            Tick your own players, or type a name or @username to find
+            someone. Anyone not on CricScore yet can be added as a new player.
           </DialogDescription>
         </DialogHeader>
 
@@ -146,13 +246,25 @@ export function AddPlayerDialog({
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search players"
               autoFocus
+              ref={inputRef}
               className="pl-9"
             />
           </div>
 
-          {!trimmed && (
+          <TickPlayers
+            players={tickable}
+            picked={ticked}
+            teamName={teamName}
+            saving={busy === "picked"}
+            disabled={busy !== null}
+            onToggle={tick}
+            onAdd={() => void addPicked()}
+          />
+
+          {!trimmed && tickable.length === 0 && (
             <RecentPlayers
               teamName="the squad"
+              exclude={inSquad}
               disabled={busy !== null}
               onPick={(p) => void addExisting(p)}
             />
@@ -234,6 +346,23 @@ export function AddPlayerDialog({
               </span>
             </Button>
           )}
+          <div className="flex items-center gap-3">
+            <p
+              className="min-w-0 flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+              aria-live="polite"
+            >
+              {added.length > 0 &&
+                `Added: ${added.map((a) => a.name).join(", ")}.`}
+            </p>
+            <Button
+              type="button"
+              variant={added.length > 0 ? "default" : "outline"}
+              className="h-11 shrink-0"
+              onClick={() => openChange(false)}
+            >
+              Done
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

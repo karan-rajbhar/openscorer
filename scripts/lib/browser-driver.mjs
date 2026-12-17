@@ -191,9 +191,11 @@ const SPILLS = `(() => {
 })()`;
 
 /**
- * @param {{ shots: string }} options where screenshots are written
+ * @param {{ shots: string, args?: string[] }} options where screenshots
+ *   are written, and extra Chrome flags (a repro's own: a host mapping, a
+ *   self-signed certificate let through)
  */
-export async function launch({ shots }) {
+export async function launch({ shots, args = [] }) {
   mkdirSync(shots, { recursive: true });
   const port = 9400 + Math.floor(Math.random() * 400);
   // A profile of this run's own, made here and removed on close.
@@ -211,6 +213,7 @@ export async function launch({ shots }) {
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       "--window-size=420,900",
+      ...args,
       "about:blank",
     ],
     { stdio: "ignore" },
@@ -280,6 +283,11 @@ export async function launch({ shots }) {
     /** Errors the page logged or threw. */
     logs,
     sleep,
+    /**
+     * A DevTools protocol command of the caller's own (a slow network:
+     * `Network.emulateNetworkConditions`).
+     */
+    cdp: send,
     /**
      * @param {number} width
      * @param {number} height
@@ -583,8 +591,20 @@ export async function launch({ shots }) {
       const gone = new Promise((resolve) => chrome.once("exit", resolve));
       chrome.kill();
       await Promise.race([gone, sleep(3000)]);
-      // Only the folder this run made for itself.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+      // Only the folder this run made for itself. Chrome's helpers may
+      // still be writing to it for a moment: tried a few times, and left
+      // for the system's own clean-up of its temporary folder otherwise
+      // (a run's result never depends on it).
+      try {
+        rmSync(profile, {
+          recursive: true,
+          force: true,
+          maxRetries: 8,
+          retryDelay: 250,
+        });
+      } catch {
+        // Left behind.
+      }
     },
   };
   return page;

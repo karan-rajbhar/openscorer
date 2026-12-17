@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import type { ScoreBasis } from "~/lib/score-basis";
@@ -68,7 +69,8 @@ export type QueuedActionType =
   | "swapBatters"
   | "correctOverBowler"
   | "setFollowOn"
-  | "drawMatch";
+  | "drawMatch"
+  | "addSquadPlayer";
 
 export interface QueuedActionBase {
   queueId: string;
@@ -237,6 +239,28 @@ export interface QueuedDrawMatch extends QueuedActionBase {
   payload: Record<string, never>;
 }
 
+/**
+ * A player put in a squad from the scoring screen: shown and chosen there
+ * at once, and sent in its turn, ahead of the balls that name them.
+ */
+export interface AddSquadPlayerPayload {
+  teamId: string;
+  /**
+   * Their profile id: an existing player's, or the one a new player gets
+   * (worked out from the team and this action's id, the same on the phone
+   * and on the server: `~/lib/squad-player-id`).
+   */
+  userId: string;
+  name: string;
+  /** Someone with no profile yet, to be made under `userId`. */
+  isNew: boolean;
+}
+
+export interface QueuedAddSquadPlayer extends QueuedActionBase {
+  type: "addSquadPlayer";
+  payload: AddSquadPlayerPayload;
+}
+
 export type QueuedAction =
   | QueuedRecordBall
   | QueuedSetBatsmen
@@ -252,7 +276,8 @@ export type QueuedAction =
   | QueuedSwapBatters
   | QueuedCorrectOverBowler
   | QueuedSetFollowOn
-  | QueuedDrawMatch;
+  | QueuedDrawMatch
+  | QueuedAddSquadPlayer;
 
 // ---------------------------------------------------------------------------
 // Storage helpers
@@ -601,6 +626,44 @@ export function getDeadLetterActions(matchId: string): DeadLetterItem[] {
   }
 }
 
+/** How long a not-saved list of a match nobody has open is kept. */
+export const DEAD_LETTER_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes the not-saved lists of other matches whose every entry is older
+ * than {@link DEAD_LETTER_MAX_AGE_MS}: a list is only ever cleared by the
+ * scorer from that match's screen, and one from a match long over stayed
+ * on the phone for good. Never the list of `keepMatchId` (the match on
+ * screen), never a queue. Returns how many lists went.
+ */
+export function pruneOldDeadLetters(
+  keepMatchId: string,
+  now: number = Date.now(),
+): number {
+  let removed = 0;
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return 0;
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key?.startsWith(DLQ_KEY_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) {
+      const matchId = key.slice(DLQ_KEY_PREFIX.length);
+      if (matchId === keepMatchId) continue;
+      const items = getDeadLetterActions(matchId);
+      const latest = Math.max(0, ...items.map((item) => item.failedAt ?? 0));
+      if (now - latest > DEAD_LETTER_MAX_AGE_MS) {
+        safeRemoveItem(key);
+        removed += 1;
+      }
+    }
+  } catch {
+    // Storage unavailable: nothing kept.
+  }
+  return removed;
+}
+
 /**
  * Total count of dead-letter actions.
  */
@@ -930,6 +993,7 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
   );
   let res: Response;
   let json: unknown = null;
+  const startedAt = Date.now();
   try {
     res = await fetch(REPLAY_PATH, {
       method: "POST",
@@ -948,6 +1012,9 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
       if (controller.signal.aborted) throw err;
       // Not JSON (a proxy error page): handled below by status.
     }
+    // An answer, whatever it says: the connection was in use, and how long
+    // it took tells whoever keeps it from idling (`~/lib/connection-keeper`).
+    noteRoundTrip(startedAt, Date.now());
   } finally {
     clearTimeout(timer);
   }

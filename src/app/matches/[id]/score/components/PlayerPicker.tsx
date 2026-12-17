@@ -14,10 +14,14 @@ import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
-import { RecentPlayers } from "~/components/players/recent-players";
+import {
+  useYourPlayers,
+  YourPlayers,
+} from "~/components/players/your-players";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
+import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import {
   foundPlayerHint,
   playerMatches,
@@ -27,6 +31,7 @@ import {
   type FoundPlayer,
   type PlayerSearchResult,
 } from "~/lib/player-search";
+import { noteMyPlayers } from "~/lib/my-players";
 import { rememberPlayer } from "~/lib/recent-players";
 import { cn } from "~/lib/utils";
 import type { PickerRow } from "./player-rows";
@@ -102,6 +107,9 @@ export function focusPickerRow(e: Event, container: HTMLElement | null) {
 
 const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+/** How long "Add <name>" waits for the search of who exists already. */
+const SEARCH_WAIT_MS = 1_500;
+
 /**
  * Phone-first player list shared by the scoring dialogs: 44px rows with role
  * and today's figures, disabled rows that say why, search for long lists and
@@ -140,6 +148,15 @@ export function PlayerPicker({
   const lookup = canAdd && findPlayers && searchable ? q : "";
   const search = usePlayerSearch(lookup, findPlayers ?? undefined);
   const foundIds = new Set(search.players.map((p) => p.id));
+  // The scorer's own players (kept on the phone): offered before anything
+  // is typed and narrowed as a name is, with no request to wait for.
+  const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows]);
+  const yours = useYourPlayers(
+    addPlayer && !addPlayer.disabledReason ? q : "",
+    addPlayer?.teamName ?? "",
+    rowIds,
+  );
+  const yourIds = new Set(yours.map((y) => y.player.id));
 
   // Whoever the search found in this list shows here, even if the row
   // itself cannot tell (no username on it).
@@ -153,7 +170,7 @@ export function PlayerPicker({
     firstEnabled?.id;
 
   const elsewhere = search.players.filter(
-    (p) => !rows.some((r) => r.id === p.id),
+    (p) => !rowIds.has(p.id) && !yourIds.has(p.id),
   );
   const suggestions = elsewhere.slice(0, SUGGESTIONS_SHOWN);
   const moreElsewhere = search.more || elsewhere.length > SUGGESTIONS_SHOWN;
@@ -173,12 +190,26 @@ export function PlayerPicker({
     ],
     [rows, alsoNamed, addPlayer],
   );
-  const sameName = useSameNameCheck(q, elsewhere, onScreen);
+  // (Their own players count as found: one of them named the same takes
+  // a second tap even before the search has answered.)
+  const namedAlike = useMemo(
+    () => [...yours.map((y) => y.player), ...elsewhere],
+    [yours, elsewhere],
+  );
+  const sameName = useSameNameCheck(q, namedAlike, onScreen);
 
   // A new player waits for the search: nobody is added twice because the
-  // answer was still on its way. A "@" text finds people, it names no one.
+  // answer was still on its way. But not for long: on a weak signal play
+  // is waiting for this player, and the scorer knows who they mean. A "@"
+  // text finds people, it names no one.
+  const searchSlow = useTakingLong(
+    search.status === "searching",
+    SEARCH_WAIT_MS,
+  );
   const canAddNew =
-    canAdd && handle === null && search.status !== "searching";
+    canAdd &&
+    handle === null &&
+    (search.status !== "searching" || searchSlow);
 
   const repeatedNames = useMemo(() => {
     const seen = new Set<string>();
@@ -217,6 +248,10 @@ export function PlayerPicker({
         : await addPlayer.onAdd(name);
       if (id) {
         rememberPlayer({ id, name, username: existing?.username });
+        noteMyPlayers(
+          [{ id, name, username: existing?.username }],
+          addPlayer.teamName,
+        );
         onSelect(id);
         setQuery("");
       }
@@ -237,7 +272,8 @@ export function PlayerPicker({
       } else if (
         canAddNew &&
         search.status !== "failed" &&
-        suggestions.length === 0
+        suggestions.length === 0 &&
+        yours.length === 0
       ) {
         // With registered players listed, or none to go by, the scorer
         // picks one or taps "new player": Enter does not guess.
@@ -300,14 +336,18 @@ export function PlayerPicker({
               "Add <name>" shows while the keyboard is open instead of
               below the list, out of sight. */}
           <div className="mt-2 space-y-2 empty:hidden">
-            {addPlayer && !addPlayer.disabledReason && !q && boxUsed && (
-              <RecentPlayers
-                teamName={addPlayer.teamName}
-                exclude={new Set(rows.map((r) => r.id))}
-                disabled={Boolean(adding)}
-                onPick={(p) => void add(p)}
-              />
-            )}
+            {addPlayer &&
+              !addPlayer.disabledReason &&
+              (q || boxUsed || rows.length === 0) && (
+                <YourPlayers
+                  rows={yours}
+                  label={q ? "From your teams" : "Your players"}
+                  teamName={addPlayer.teamName}
+                  disabled={Boolean(adding)}
+                  adding={adding}
+                  onPick={(p) => void add(p)}
+                />
+              )}
             {addPlayer && q && (
               <div className="space-y-1">
                 {exactMatch && (
@@ -535,6 +575,28 @@ export function PlayerPicker({
           </p>
         )}
       </div>
+
+      {/* The way to someone who is not in the squad, said where the
+          scorer ends up after reading the list without finding them
+          (the box at the top only says "Search"). */}
+      {addPlayer &&
+        !addPlayer.disabledReason &&
+        rows.length > 0 &&
+        !q &&
+        !boxUsed && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full justify-start gap-2 text-muted-foreground"
+            onClick={() => {
+              setBoxUsed(true);
+              document.getElementById(inputId)?.focus();
+            }}
+          >
+            <UserPlus className="h-4 w-4" aria-hidden />
+            Not in the list? Add a player
+          </Button>
+        )}
     </div>
   );
 }

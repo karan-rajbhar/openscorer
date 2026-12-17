@@ -31,6 +31,7 @@ import { inviteStreamerEmail } from "./streamers";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
 import {
   addTeamPlayer,
+  addTeamPlayers,
   assertMayActForPlaceholder,
   checkUsernameAvailable,
   createTeamPlayer,
@@ -319,6 +320,7 @@ export async function callRpc(
         str(args, "p_full_name"),
         typeof args.p_jersey_number === "number" ? args.p_jersey_number : null,
         optStr(args, "p_match_id"),
+        optStr(args, "p_request_id"),
       );
     case "assert_may_act_for_placeholder":
       // Server-only: the placeholder rule of the team page's actions
@@ -329,6 +331,16 @@ export async function callRpc(
         known: str(args, "p_team_id"),
       });
       return null;
+    case "add_team_players":
+      return addTeamPlayers(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_team_id"),
+        Array.isArray(args.p_user_ids)
+          ? args.p_user_ids.filter((id): id is string => typeof id === "string")
+          : [],
+        optStr(args, "p_match_id"),
+      );
     case "add_team_player":
       return addTeamPlayer(
         ctx.ds,
