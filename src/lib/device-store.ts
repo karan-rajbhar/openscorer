@@ -17,6 +17,12 @@
  * screen carries on; a read that fails reads as no copy. Values are stored
  * as JSON text, exactly as they were in localStorage (no structured-clone
  * surprises with what React state holds).
+ *
+ * Nor does it keep anyone waiting. IndexedDB can stop answering (an iPhone
+ * back from the background, a phone short of space): opening it and every
+ * read and write are given a few seconds, and after one that got no answer
+ * the store reads as not there for a while (`COOL_OFF_MS`), so the next
+ * calls come back at once instead of each waiting its turn.
  */
 
 import {
@@ -73,7 +79,38 @@ let opened: { factory: IDBFactory; db: Promise<IDBPDatabase<DeviceDb>> } | null 
   null;
 
 /** How long opening the database may take before the copies are done without. */
-const OPEN_TIMEOUT_MS = 5000;
+export const OPEN_TIMEOUT_MS = 3000;
+/** How long a read or a write may take. */
+export const OP_TIMEOUT_MS = 3000;
+/** After no answer, how long the store is left alone before it is tried again. */
+export const COOL_OFF_MS = 60_000;
+
+/** The IndexedDB that did not answer, and until when it is left alone. */
+let resting: { factory: IDBFactory; until: number } | null = null;
+
+/** No answer from this IndexedDB: left alone for a while, opened afresh after. */
+function rest(idb: IDBFactory): void {
+  resting = { factory: idb, until: Date.now() + COOL_OFF_MS };
+  if (opened?.factory === idb) opened = null;
+}
+
+class NoAnswer extends Error {
+  constructor(what: string) {
+    super(`${what} got no answer`);
+    this.name = "NoAnswer";
+  }
+}
+
+/** `work`, given up (a `NoAnswer`) when it has not settled within `ms`. */
+function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new NoAnswer(what)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /** This page's IndexedDB; null when there is none (or reading it throws). */
 function factory(): IDBFactory | null {
@@ -93,8 +130,11 @@ function factory(): IDBFactory | null {
 function database(): Promise<IDBPDatabase<DeviceDb>> | null {
   const idb = factory();
   if (!idb) return null;
+  if (resting?.factory === idb) {
+    if (Date.now() < resting.until) return null;
+    resting = null;
+  }
   if (opened?.factory === idb) return opened.db;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let db: Promise<IDBPDatabase<DeviceDb>>;
   try {
     const opening = openDB<DeviceDb>(DB_NAME, 1, {
@@ -113,22 +153,64 @@ function database(): Promise<IDBPDatabase<DeviceDb>> | null {
         if (opened?.db === db) opened = null;
       },
     });
-    db = Promise.race([
-      opening,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("open timed out")), OPEN_TIMEOUT_MS);
-      }),
-    ]).finally(() => clearTimeout(timer));
+    db = within(opening, OPEN_TIMEOUT_MS, "opening the device store");
+    // One that opens after it was given up is closed, not left open.
+    db.catch(() => void opening.then((d) => d.close()).catch(() => undefined));
   } catch {
     return null;
   }
   const entry = { factory: idb, db };
   opened = entry;
-  // Not open: tried again on the next call.
+  // Not open: left alone for a while, then tried again.
   db.catch(() => {
     if (opened === entry) opened = null;
+    rest(idb);
   });
   return db;
+}
+
+/**
+ * A read or a write on the open database, given {@link OP_TIMEOUT_MS}. One
+ * that gets no answer has the store left alone for a while; one that fails
+ * in a way that is not the storage being full (a connection the browser
+ * dropped without saying) has it opened afresh by the next call.
+ */
+async function withDb<T>(
+  what: string,
+  work: (db: IDBPDatabase<DeviceDb>) => Promise<T>,
+): Promise<T | null> {
+  const idb = factory();
+  const db = await database();
+  if (!db || !idb) return null;
+  try {
+    return await within(work(db), OP_TIMEOUT_MS, what);
+  } catch (err) {
+    if (err instanceof NoAnswer) {
+      // It stopped answering: left alone for a while.
+      rest(idb);
+      try {
+        db.close();
+      } catch {
+        // Closed already.
+      }
+    } else if (!maybeFull(err) && opened?.factory === idb) {
+      // A connection the browser dropped: opened afresh by the next call.
+      opened = null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Whether a write may have failed for want of space: the browser said so,
+ * or aborted it without a reason (a full storage found only as the write
+ * was committed shows as a bare `AbortError` on some phones).
+ */
+function maybeFull(error: unknown): boolean {
+  return (
+    isQuotaError(error) ||
+    (error as { name?: unknown } | null)?.name === "AbortError"
+  );
 }
 
 /** Whether the device store can be used on this page (else the copies stay in localStorage). */
@@ -146,7 +228,7 @@ export async function deviceStoreReady(): Promise<boolean> {
  * what reopening them without signal needs, so making room never takes
  * them.
  */
-function queuedMatchIds(): Set<string> {
+export function queuedMatchIds(): Set<string> {
   const ids = new Set<string>();
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -178,7 +260,7 @@ async function writeRecord(
   db: IDBPDatabase<DeviceDb>,
   record: CopyRecord,
   onlyIfNewer: boolean,
-): Promise<void> {
+): Promise<true> {
   const tx = db.transaction(STORE, "readwrite");
   const existing = onlyIfNewer ? await tx.store.get(record.key) : undefined;
   const writes: Array<Promise<unknown>> = [tx.done];
@@ -186,6 +268,7 @@ async function writeRecord(
   // Sooner on its way (a page closing right after keeps more).
   tx.commit?.();
   await Promise.all(writes);
+  return true;
 }
 
 /**
@@ -202,26 +285,25 @@ export async function putCopy(
   { onlyIfNewer = false }: { onlyIfNewer?: boolean } = {},
 ): Promise<boolean> {
   let record: CopyRecord;
-  let db: IDBPDatabase<DeviceDb> | null;
   try {
     record = { key: keyOf(kind, matchId), kind, matchId, savedAt, json: JSON.stringify(value) };
-    db = await database();
   } catch {
     return false;
   }
-  if (!db) return false;
+  const write = (newerOnly: boolean) =>
+    withDb("saving a match copy", (db) => writeRecord(db, record, newerOnly)).then(
+      (done) => done !== null,
+    );
   try {
-    await writeRecord(db, record, onlyIfNewer);
-    return true;
+    return await write(onlyIfNewer);
   } catch (err) {
-    if (!isQuotaError(err)) return false;
+    if (!maybeFull(err)) return false;
   }
   try {
     await pruneCopies(new Set([matchId, ...queuedMatchIds()]), { all: true });
-    await writeRecord(db, record, true);
-    return true;
+    return await write(true);
   } catch (err) {
-    reportStorageFull("match copies", err);
+    if (maybeFull(err)) reportStorageFull("match copies", err);
     return false;
   }
 }
@@ -232,12 +314,21 @@ export async function getCopy<T>(
   matchId: string,
   maxAgeMs = COPY_MAX_AGE_MS,
 ): Promise<T | null> {
+  return (await getDatedCopy<T>(kind, matchId, maxAgeMs))?.value ?? null;
+}
+
+/** {@link getCopy}'s copy with when it was saved. */
+export async function getDatedCopy<T>(
+  kind: CopyKind,
+  matchId: string,
+  maxAgeMs = COPY_MAX_AGE_MS,
+): Promise<{ value: T; savedAt: number } | null> {
   try {
-    const db = await database();
-    if (!db) return null;
-    const record = await db.get(STORE, keyOf(kind, matchId));
+    const record = await withDb("reading a match copy", (db) =>
+      db.get(STORE, keyOf(kind, matchId)),
+    );
     if (!record || Date.now() - record.savedAt > maxAgeMs) return null;
-    return JSON.parse(record.json) as T;
+    return { value: JSON.parse(record.json) as T, savedAt: record.savedAt };
   } catch {
     return null;
   }
@@ -245,9 +336,9 @@ export async function getCopy<T>(
 
 export async function deleteCopy(kind: CopyKind, matchId: string): Promise<void> {
   try {
-    const db = await database();
-    if (!db) return;
-    await db.delete(STORE, keyOf(kind, matchId));
+    await withDb("removing a match copy", (db) =>
+      db.delete(STORE, keyOf(kind, matchId)),
+    );
   } catch {
     // Gone or unreadable either way.
   }
@@ -272,18 +363,19 @@ export async function pruneCopies(
   options: PruneOptions = {},
 ): Promise<number> {
   try {
-    const db = await database();
-    if (!db) return 0;
-    const tx = db.transaction(STORE, "readwrite");
-    const byMatch = await copiesByMatch(tx, keep, options.undoOnly === true);
-    const kept = options.all
-      ? new Set<string>()
-      : recentMatches(byMatch, options.now ?? Date.now());
-    const doomed = [...byMatch]
-      .filter(([id]) => !kept.has(id))
-      .flatMap(([, e]) => e.keys);
-    await Promise.all([...doomed.map((k) => tx.store.delete(k)), tx.done]);
-    return doomed.length;
+    const removed = await withDb("making room in the device store", async (db) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const byMatch = await copiesByMatch(tx, keep, options.undoOnly === true);
+      const kept = options.all
+        ? new Set<string>()
+        : recentMatches(byMatch, options.now ?? Date.now());
+      const doomed = [...byMatch]
+        .filter(([id]) => !kept.has(id))
+        .flatMap(([, e]) => e.keys);
+      await Promise.all([...doomed.map((k) => tx.store.delete(k)), tx.done]);
+      return doomed.length;
+    });
+    return removed ?? 0;
   } catch {
     return 0;
   }
@@ -356,6 +448,47 @@ function localStorageChars(): number | null {
     return total;
   } catch {
     return null;
+  }
+}
+
+/** A site gets about this many characters of localStorage (Chrome, Safari). */
+const LOCAL_STORAGE_CHARS = 5_000_000;
+/** Past this share of it, the server log is told what fills it. */
+const FILLING_SHARE = 0.6;
+
+/**
+ * Tells the server log, once per page, when localStorage is filling up and
+ * what with (characters by kind of key), while there is still room: on 12
+ * Dec it was found full only after a scorer's picks had stopped being
+ * kept. Only the send queue and small flags belong there now, so this
+ * much of it means something is wrong before anyone has to notice.
+ */
+export function reportStorageFilling(): void {
+  if (typeof window === "undefined" || reported.has("filling")) return;
+  try {
+    const byKind = new Map<string, number>();
+    let total = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? "";
+      const size = key.length + (localStorage.getItem(key)?.length ?? 0);
+      total += size;
+      // "cric_pending_actions_<match>" counts under "cric_pending_actions".
+      const kind = key.replace(/[_:-]?[0-9a-f]{8}-[0-9a-f-]{20,}.*$/i, "").slice(0, 40);
+      byKind.set(kind, (byKind.get(kind) ?? 0) + size);
+    }
+    if (total < LOCAL_STORAGE_CHARS * FILLING_SHARE) return;
+    reported.add("filling");
+    const largest = [...byKind]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([kind, size]) => `${kind} ${size}`)
+      .join(", ");
+    reportClientError({
+      kind: "error",
+      message: `Storage filling: localStorage holds ${total} chars (${largest})`,
+    });
+  } catch {
+    // No localStorage: nothing to fill.
   }
 }
 

@@ -2,11 +2,12 @@ import {
   COPY_MAX_AGE_MS,
   deleteCopy,
   deviceStoreReady,
-  getCopy,
+  getDatedCopy,
   isQuotaError,
   MAX_KEPT_MATCHES,
   pruneCopies,
   putCopy,
+  queuedMatchIds,
   type CopyKind,
 } from '~/lib/device-store';
 import type { Match, TeamPlayer } from '~/lib/match-types';
@@ -161,27 +162,50 @@ async function saveCopy(
     await putCopy(kind, matchId, value, savedAt);
     return;
   }
-  try {
+  const write = () =>
     window.localStorage.setItem(legacyKey(kind, matchId), JSON.stringify(legacyValue(kind, value, savedAt)));
-  } catch {
-    // Full or blocked too: the screen reads the server again.
+  try {
+    write();
+  } catch (err) {
+    if (!isQuotaError(err)) return;
+    // Full: other matches' copies here make room, and it is tried once
+    // more. Still full or blocked: the screen reads the server again.
+    try {
+      // Never those of a match with actions still to send.
+      const keep = new Set([matchId, ...queuedMatchIds()]);
+      if (pruneScorerData(keep, { all: true }) > 0) write();
+    } catch {
+      // Not kept.
+    }
   }
 }
 
-/** {@link saveCopy}'s copy, from wherever this page keeps them; null when none. */
+/**
+ * {@link saveCopy}'s copy, the newer of the device store's and
+ * localStorage's; null when none. Both are looked at: a copy is in
+ * localStorage when it was saved while the device store did not answer, or
+ * before copies moved out of it and not moved yet (`moveLegacyCopies` runs
+ * in the background).
+ */
 async function readCopy<T>(
   kind: CopyKind,
   matchId: string,
   maxAgeMs = COPY_MAX_AGE_MS,
 ): Promise<T | null> {
-  if (await deviceStoreReady()) return getCopy<T>(kind, matchId, maxAgeMs);
+  const stored = (await deviceStoreReady())
+    ? await getDatedCopy<T>(kind, matchId, maxAgeMs)
+    : null;
+  let local: { value: unknown; savedAt: number } | null = null;
   try {
-    const copy = legacyCopy(kind, window.localStorage.getItem(legacyKey(kind, matchId)) ?? '');
-    if (!copy || Date.now() - copy.savedAt > maxAgeMs) return null;
-    return copy.value as T;
+    // One without a date (saved before copies had one) is as old as can
+    // be: read when it is all there is, never ahead of a dated copy.
+    local = legacyCopy(kind, window.localStorage.getItem(legacyKey(kind, matchId)) ?? '', 0);
+    if (local && Date.now() - local.savedAt > maxAgeMs) local = null;
   } catch {
-    return null;
+    local = null;
   }
+  if (local && (!stored || local.savedAt > stored.savedAt)) return local.value as T;
+  return stored?.value ?? null;
 }
 
 /**
@@ -380,14 +404,16 @@ function legacyValue(kind: CopyKind, value: unknown, savedAt: number): unknown {
 function legacyCopy(
   kind: CopyKind,
   raw: string,
+  /** When a copy without a date counts as saved (default: now). */
+  undated: number = Date.now(),
 ): { value: unknown; savedAt: number } | null {
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const at = (k: string) => (typeof parsed[k] === 'number' ? (parsed[k] as number) : null);
     if (kind === 'confirmed') {
-      return { value: parsed.state, savedAt: at('cachedAt') ?? Date.now() };
+      return { value: parsed.state, savedAt: at('cachedAt') ?? undated };
     }
-    return { value: parsed, savedAt: at('cachedAt') ?? at('savedAt') ?? Date.now() };
+    return { value: parsed, savedAt: at('cachedAt') ?? at('savedAt') ?? undated };
   } catch {
     return null;
   }
@@ -405,6 +431,9 @@ function legacyCopy(
 export async function moveLegacyCopies(keep: ReadonlySet<string>): Promise<number> {
   if (!isLocalStorageAvailable()) return 0;
   let moved = pruneScorerData(keep);
+  // Nothing left to move (every phone, after its first visit): the device
+  // store is not even asked.
+  if (legacyCopyKeys().length === 0) return moved;
   // No device store on this page: the copies stay where they are read.
   if (!(await deviceStoreReady())) return moved;
   for (const { key, kind, matchId } of legacyCopyKeys()) {

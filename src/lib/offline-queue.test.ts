@@ -16,6 +16,7 @@ import {
   flushPendingActions,
   getDeadLetterActions,
   getDeadLetterCount,
+  pruneOldDeadLetters,
   clearDeadLetterActions,
   skipHeadAction,
   refusedHeadAction,
@@ -929,5 +930,31 @@ describe("a full phone storage never loses a queued or not-saved action", () => 
     // Read again: still the one ball, from whichever list holds it.
     expect(getPendingActions("m1").map((a) => a.queueId)).toEqual(["old-1"]);
     warn.mockRestore();
+  });
+});
+
+describe("pruneOldDeadLetters", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = 1_800_000_000_000;
+  const list = (matchId: string, failedAt: number) =>
+    localStorage.setItem(
+      `cric_dead_letter_actions_${matchId}`,
+      JSON.stringify([{ action: { queueId: "q", matchId }, failedAt, error: "x", retryCount: 0 }]),
+    );
+
+  beforeEach(() => localStorage.clear());
+
+  it("removes other matches' not-saved lists once they are two weeks old, never a queue", () => {
+    list("old", NOW - 15 * DAY);
+    list("recent", NOW - 2 * DAY);
+    list("on-screen", NOW - 30 * DAY);
+    localStorage.setItem("cric_pending_actions_old", JSON.stringify([{ queueId: "a" }]));
+
+    expect(pruneOldDeadLetters("on-screen", NOW)).toBe(1);
+
+    expect(getDeadLetterCount("old")).toBe(0);
+    expect(getDeadLetterCount("recent")).toBe(1);
+    expect(getDeadLetterCount("on-screen")).toBe(1);
+    expect(localStorage.getItem("cric_pending_actions_old")).not.toBeNull();
   });
 });

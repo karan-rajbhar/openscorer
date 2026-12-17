@@ -265,6 +265,28 @@ describe("copies on a page without IndexedDB, and other edges", () => {
     expect(localStorage.getItem("cric_match_cache_m")).toBeNull();
   });
 
+  it("reads the newer of the two copies: one saved to localStorage while the device store did not answer", async () => {
+    const now = Date.now();
+    await putCopy("match", "m", { strikerId: "before", cachedAt: now - 60_000 }, now - 60_000);
+    // Saved while the store was not there (not moved back yet).
+    localStorage.setItem("cric_match_cache_m", JSON.stringify({ strikerId: "since", cachedAt: now }));
+    expect((await getCachedMatchData("m"))?.strikerId).toBe("since");
+
+    // And a copy still in localStorage from before the move is read too.
+    localStorage.setItem("cric_match_cache_old", JSON.stringify({ strikerId: "left", cachedAt: now }));
+    expect((await getCachedMatchData("old"))?.strikerId).toBe("left");
+  });
+
+  it("does not ask the device store when there is nothing left to move", async () => {
+    const open = vi.fn(() => new IDBOpenDBRequest());
+    // A store that would never answer: the move must not wait on it.
+    vi.stubGlobal("indexedDB", { open });
+    localStorage.setItem("cric_pending_actions_m", "[]");
+    expect(await moveLegacyCopies(new Set(["m"]))).toBe(0);
+    expect(open).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("keeps the undo history of a match carried on the next day", async () => {
     await putCopy("undo", "m", { v: 1, stack: [] }, Date.now() - 3 * DAY);
     expect(await loadUndoHistory("m")).toEqual({ v: 1, stack: [] });

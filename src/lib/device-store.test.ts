@@ -1,12 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  COOL_OFF_MS,
   deleteCopy,
   deviceStoreReady,
   getCopy,
   isQuotaError,
   MAX_KEPT_MATCHES,
+  OP_TIMEOUT_MS,
+  OPEN_TIMEOUT_MS,
   pruneCopies,
   putCopy,
+  reportStorageFilling,
   reportStorageFull,
   requestPersistentStorage,
 } from "./device-store";
@@ -176,5 +181,127 @@ describe("device store: never in the way", () => {
     window.dispatchEvent(new Event("online"));
     await vi.waitFor(() => expect(reportClientError).toHaveBeenCalledTimes(1));
     expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toContain("offline report");
+  });
+});
+
+describe("device store: never keeps the scorer waiting", () => {
+  /** An IndexedDB whose open never answers (an iPhone back from sleep). */
+  const hanging = () => {
+    const open = vi.fn(() => new IDBOpenDBRequest());
+    vi.stubGlobal("indexedDB", { open });
+    return open;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("gives up an open that does not answer, and does not ask again for a while", async () => {
+    const open = hanging();
+    const first = deviceStoreReady();
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+    expect(await first).toBe(false);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    // The calls behind it come back at once: no second wait, no second open.
+    let answered = false;
+    void getCopy("match", "m").then(() => (answered = true));
+    void putCopy("match", "m", { id: "m" }).then(() => (answered = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toBe(true);
+    expect(await deviceStoreReady()).toBe(false);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    // Later it is tried again.
+    await vi.advanceTimersByTimeAsync(COOL_OFF_MS);
+    void deviceStoreReady();
+    expect(open).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+  });
+
+  it("gives up a read that does not answer, and leaves the store alone for a while", async () => {
+    // Its own database: the others' is open already.
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    await putCopy("match", "m", { id: "m" });
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(
+      () => new IDBRequest() as never,
+    );
+
+    const read = getCopy("match", "m");
+    await vi.advanceTimersByTimeAsync(OP_TIMEOUT_MS);
+    expect(await read).toBeNull();
+    // Not there for now: the next call does not wait on it.
+    expect(await deviceStoreReady()).toBe(false);
+
+    // And it works again once the phone's storage does.
+    vi.mocked(IDBObjectStore.prototype.get).mockRestore();
+    await vi.advanceTimersByTimeAsync(COOL_OFF_MS);
+    expect(await getCopy("match", "m")).toEqual({ id: "m" });
+  });
+
+  it("takes a write aborted without a reason as a full storage: makes room and tries again", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    await copiesOf("other", Date.now());
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw new DOMException("The transaction was aborted", "AbortError");
+    });
+
+    expect(await putCopy("match", "m", { id: "m" })).toBe(true);
+    expect(await has("other")).toEqual([false, false, false]);
+    expect(await getCopy("match", "m")).toEqual({ id: "m" });
+    // Still there for the next call.
+    expect(await deviceStoreReady()).toBe(true);
+  });
+});
+
+describe("device store: a connection the browser dropped", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("is opened afresh by the next call, without a wait", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    await putCopy("match", "m", { id: "m" });
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementationOnce(() => {
+      throw new DOMException("The database connection is closing.", "InvalidStateError");
+    });
+    expect(await getCopy("match", "m")).toBeNull();
+    // No cool-off for this: the store is there for the very next call.
+    expect(await deviceStoreReady()).toBe(true);
+    expect(await getCopy("match", "m")).toEqual({ id: "m" });
+  });
+});
+
+describe("device store: a localStorage that is filling up", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("says nothing while there is plenty of room", () => {
+    localStorage.setItem("cric_pending_actions_11111111-2222-4333-8444-555555555555", "[]");
+    reportStorageFilling();
+    expect(reportClientError).not.toHaveBeenCalled();
+  });
+
+  it("tells the server log what fills it, once, before it is full", () => {
+    const big = "x".repeat(1_100_000);
+    localStorage.setItem("cric_match_cache_11111111-2222-4333-8444-555555555555", big);
+    localStorage.setItem("cric_match_cache_22222222-2222-4333-8444-555555555555", big);
+    localStorage.setItem("somebody_elses", big);
+    reportStorageFilling();
+    reportStorageFilling();
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toMatch(
+      /^Storage filling: localStorage holds 33\d{5} chars \(cric_match_cache 22\d{5}, somebody_elses 11\d{5}\)$/,
+    );
+    localStorage.clear();
   });
 });

@@ -397,6 +397,68 @@ describe("useScoring: instant scoring", () => {
     expect(getScoringState).toHaveBeenCalledTimes(1);
   });
 
+  describe("when the phone's storage does not answer", () => {
+    /** An IndexedDB whose open never answers (an iPhone back from sleep). */
+    const hangingIndexedDb = () => {
+      // A real request that no event ever comes to.
+      const open = vi.fn(() => new IDBOpenDBRequest());
+      vi.stubGlobal("indexedDB", { open });
+      return open;
+    };
+
+    it("opens from the server at once, without waiting for it", async () => {
+      hangingIndexedDb();
+      const hook = renderHook(() => useScoring(M));
+      // The server is asked straight away, not after the storage gave up.
+      await waitFor(() => expect(getScoringState).toHaveBeenCalledTimes(1), {
+        timeout: 500,
+      });
+      // And the screen shows within a moment, storage or no storage.
+      await waitFor(() => expect(hook.result.current.loading).toBe(false), {
+        timeout: 2500,
+      });
+      expect(hook.result.current.match?.id).toBe(M);
+    });
+
+    it("still scores and saves", async () => {
+      hangingIndexedDb();
+      const hook = renderHook(() => useScoring(M));
+      await waitFor(() => expect(hook.result.current.loading).toBe(false), {
+        timeout: 2500,
+      });
+      await act(async () => {
+        const res = await hook.result.current.handleScore("b1", "p1", "p2", {
+          runsScored: 4,
+        });
+        expect(res.error).toBeNull();
+      });
+      expect(currentInnings(hook.result.current.match)?.total_runs).toBe(4);
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.innings.total_runs).toBe(4);
+    });
+  });
+
+  it("never stays on Saving when a reply cannot be put on screen", async () => {
+    const { result } = await open();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    // A reply whose documents the screen cannot read (a field of a shape
+    // no build of the app expects).
+    server.tamper = (inn) => {
+      (inn as unknown as { batting: unknown }).batting = 7;
+    };
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+    });
+    server.tamper = null;
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    // The save status settles, whatever the reply held.
+    await waitFor(() => expect(result.current.isSaving).toBe(false));
+    await new Promise((r) => setTimeout(r, 20));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   it("retires a batter at once, keeping the partner at their end", async () => {
     const { result } = await open();
     await act(async () => {

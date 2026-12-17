@@ -601,6 +601,44 @@ export function getDeadLetterActions(matchId: string): DeadLetterItem[] {
   }
 }
 
+/** How long a not-saved list of a match nobody has open is kept. */
+export const DEAD_LETTER_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes the not-saved lists of other matches whose every entry is older
+ * than {@link DEAD_LETTER_MAX_AGE_MS}: a list is only ever cleared by the
+ * scorer from that match's screen, and one from a match long over stayed
+ * on the phone for good. Never the list of `keepMatchId` (the match on
+ * screen), never a queue. Returns how many lists went.
+ */
+export function pruneOldDeadLetters(
+  keepMatchId: string,
+  now: number = Date.now(),
+): number {
+  let removed = 0;
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return 0;
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key?.startsWith(DLQ_KEY_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) {
+      const matchId = key.slice(DLQ_KEY_PREFIX.length);
+      if (matchId === keepMatchId) continue;
+      const items = getDeadLetterActions(matchId);
+      const latest = Math.max(0, ...items.map((item) => item.failedAt ?? 0));
+      if (now - latest > DEAD_LETTER_MAX_AGE_MS) {
+        safeRemoveItem(key);
+        removed += 1;
+      }
+    }
+  } catch {
+    // Storage unavailable: nothing kept.
+  }
+  return removed;
+}
+
 /**
  * Total count of dead-letter actions.
  */

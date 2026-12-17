@@ -13,6 +13,7 @@ import {
   getPendingActions,
   isQueued,
   matchesWithPendingActions,
+  pruneOldDeadLetters,
   getDeadLetterActions,
   clearDeadLetterActions,
   discardDeadLetter,
@@ -71,7 +72,10 @@ import {
   pruneDeviceCopies,
   saveUndoHistory as saveUndoCopy,
 } from "~/lib/offline-match-cache";
-import { requestPersistentStorage } from "~/lib/device-store";
+import {
+  reportStorageFilling,
+  requestPersistentStorage,
+} from "~/lib/device-store";
 import {
   addExistingPlayerQuick,
   createPlayerQuick,
@@ -122,6 +126,24 @@ const RETRY_DELAYS = [2_000, 4_000, 8_000, 15_000, 30_000];
  * connection.
  */
 const SYNC_TIMEOUT_MS = 15_000;
+/**
+ * How long the screen waits, once the server has answered, for what the
+ * device is still reading (the undo history). Past it the screen shows
+ * without: undo then waits for the server, as on a new phone.
+ */
+const DEVICE_WAIT_MS = 1_000;
+
+/** `work`, or nothing once `ms` have passed; never throws. */
+function atMost(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(done, done);
+  });
+}
 import { getFirebaseDb } from "~/lib/firebase/client";
 import { readDoc } from "~/lib/firebase/realtime";
 import type { OversRow } from "~/lib/firebase/scorecard";
@@ -160,7 +182,7 @@ function isRefused(result: { code?: string } | undefined): boolean {
  * silently never sent.
  */
 export const NOT_KEPT_ON_PHONE =
-  "Not saved: this phone's storage for CricScore is full, so it could not keep that to send. Once you have signal, check the score and enter what is missing.";
+  "Not saved: this phone's storage for CricScore is full, so it could not keep that to send. Once you have signal, check the score and enter what is missing. If it happens again, free some space on the phone.";
 
 /**
  * {@link enqueueAction}, or null when the phone could not keep it (its
@@ -1020,7 +1042,11 @@ export function useScoring(
    * server cannot be reached, including no answer within SYNC_TIMEOUT_MS
    * (a connection that stalled while the phone switched networks).
    */
-  const readFromServer = useCallback(async (): Promise<boolean> => {
+  const readFromServer = useCallback(
+    async (
+      /** What the device is still reading, wanted before the state shows. */
+      device?: Promise<unknown>,
+    ): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const result = await Promise.race([
       getScoringState(matchId),
@@ -1031,13 +1057,18 @@ export function useScoring(
         );
       }),
     ]).finally(() => clearTimeout(timer));
+    // Read while the server was asked, not before: waited for a moment at
+    // most (a phone's storage that does not answer never holds the screen).
+    if (device) await atMost(device, DEVICE_WAIT_MS);
     if (result.error || !result.data) return false;
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
     );
     return true;
-  }, [matchId, applySnapshot]);
+    },
+    [matchId, applySnapshot],
+  );
 
   /**
    * {@link readFromServer}, never throwing: when the server cannot be
@@ -1186,19 +1217,41 @@ export function useScoring(
         // the few saved last. Copies left in localStorage from before move
         // out of it: a full one stopped picks being queued, so sent (12 Dec).
         const keep = new Set([matchId, ...matchesWithPendingActions()]);
-        await moveLegacyCopies(keep).catch(() => 0);
-        void pruneDeviceCopies(keep).catch(() => 0);
+        // The device's housekeeping runs behind the screen, never before
+        // it: the server is asked at once, and the undo history is read
+        // meanwhile (a storage that is slow to answer, or does not, cost
+        // the scorer ten seconds of a blank screen otherwise).
+        void moveLegacyCopies(keep)
+          .catch(() => 0)
+          .then(() => pruneDeviceCopies(keep))
+          .catch(() => 0);
+        pruneOldDeadLetters(matchId);
         requestPersistentStorage();
-        await restoreUndoHistory();
+        reportStorageFilling();
+        const history = restoreUndoHistory();
+        // "Restore ball" is checked against the state on screen, so only
+        // once one shows (below); and again when the history comes in
+        // after that, on a phone whose storage was slow to answer.
+        let shown = false;
+        void history.then(() => {
+          if (!cancelled && shown) restoreRedoRef.current();
+        });
         // Offline: don't wait for a server call that cannot succeed.
-        if (!(isOfflineNow() && (await restoreFromCache()))) {
+        let fromDevice = false;
+        if (isOfflineNow()) {
+          await atMost(history, DEVICE_WAIT_MS);
+          fromDevice = await restoreFromCache();
+        }
+        if (!fromDevice) {
           try {
-            await readFromServer();
+            await readFromServer(history);
           } catch {
             // Server unreachable — fall back to the device copy.
+            await atMost(history, DEVICE_WAIT_MS);
             await restoreFromCache();
           }
         }
+        shown = true;
         restoreRedoRef.current();
       } finally {
         // Whatever the device's storage does, the screen does not stay
@@ -1307,6 +1360,30 @@ export function useScoring(
     [loadMatch],
   );
 
+  /**
+   * After a pass: says whether actions are left queued by one that did not
+   * end cleanly (`stuck`), and has them sent again shortly (`retry`: unless
+   * the server said why it will not take them), each time a little later.
+   */
+  const retryIfStuck = useCallback((stuck: boolean, retry: boolean) => {
+    setSyncStuck(stuck);
+    const state = retryRef.current;
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = null;
+    if (!stuck) {
+      state.attempt = 0;
+    } else if (retry && !isOfflineNow()) {
+      // No reply while "online" (a weak signal): try again shortly.
+      const delay =
+        RETRY_DELAYS[Math.min(state.attempt, RETRY_DELAYS.length - 1)]!;
+      state.attempt += 1;
+      state.timer = setTimeout(() => {
+        state.timer = null;
+        void flushQueueRef.current?.();
+      }, delay);
+    }
+  }, []);
+
   /** Sends what is queued, once; see {@link flushQueue}. */
   const flushPass = useCallback(
     async (manual: boolean): Promise<FlushResult> => {
@@ -1322,108 +1399,112 @@ export function useScoring(
       const before = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
+      let res: FlushResult = { synced: 0, failed: 1 };
+      // Whatever happens below, the save status settles: a reply the
+      // screen could not show left it on "Saving" for good.
+      try {
+        // Replayed through /api/scoring/replay, not server actions: their ids
+        // change with each deploy, and this queue may predate the current build.
+        // Each action carries its queue id as the idempotency key, so a replay
+        // after a lost response is not applied twice.
+        res = await flushPendingActions(matchId, postReplayBatch);
 
-      // Replayed through /api/scoring/replay, not server actions: their ids
-      // change with each deploy, and this queue may predate the current build.
-      // Each action carries its queue id as the idempotency key, so a replay
-      // after a lost response is not applied twice.
-      const res = await flushPendingActions(matchId, postReplayBatch);
-
-      refreshQueueState();
-      const appliedIds = new Set(res.applied ?? []);
-      const applied = sent.filter((a) => appliedIds.has(a.queueId));
-      // Every applied action is one this pass knew of (not one queued while
-      // it ran): only then can its prediction be compared.
-      const knownAll = applied.length === appliedIds.size;
-      if (res.rejected) {
-        const { dependents } = res.rejected;
-        const error = res.rejected.error.replace(/\.?\s*$/, ".");
-        toast.error(
-          dependents > 0
-            ? `Not saved: ${error} The ${dependents} later action(s) were not sent either. The score shows what was saved.`
-            : `Not saved: ${error} The score shows what was saved.`,
-        );
-        await syncFromDb();
-      } else if (res.synced > 0) {
-        if (applied.some((a) => !a.instant)) {
-          toast.success(
-            `Synced ${res.synced} change${res.synced === 1 ? "" : "s"} made offline`,
+        refreshQueueState();
+        const appliedIds = new Set(res.applied ?? []);
+        const applied = sent.filter((a) => appliedIds.has(a.queueId));
+        // Every applied action is one this pass knew of (not one queued while
+        // it ran): only then can its prediction be compared.
+        const knownAll = applied.length === appliedIds.size;
+        if (res.rejected) {
+          const { dependents } = res.rejected;
+          const error = res.rejected.error.replace(/\.?\s*$/, ".");
+          toast.error(
+            dependents > 0
+              ? `Not saved: ${error} The ${dependents} later action(s) were not sent either. The score shows what was saved.`
+              : `Not saved: ${error} The score shows what was saved.`,
           );
-        }
-        const next =
-          before && res.delta && snapshotRef.current === before.snapshot
-            ? applyScoringDelta(before.snapshot, res.delta, squadNames())
-            : null;
-        if (next && res.delta) {
-          if (knownAll) checkPrediction(before!, applied, next);
-          await applySnapshot(
-            next,
-            baseWithDelta(before!.base, next, res.delta),
-          );
-        } else {
-          // An undo answers without its documents: re-read, then compare
-          // with what the screen showed for it.
           await syncFromDb();
-          if (
-            knownAll &&
-            before &&
-            snapshotRef.current &&
-            applied.some((a) => a.type === "undoLastBall")
-          ) {
-            checkPrediction(before, applied, snapshotRef.current);
+        } else if (res.synced > 0) {
+          if (applied.some((a) => !a.instant)) {
+            toast.success(
+              `Synced ${res.synced} change${res.synced === 1 ? "" : "s"} made offline`,
+            );
+          }
+          const next =
+            before && res.delta && snapshotRef.current === before.snapshot
+              ? applyScoringDelta(before.snapshot, res.delta, squadNames())
+              : null;
+          if (next && res.delta) {
+            if (knownAll) checkPrediction(before!, applied, next);
+            await applySnapshot(
+              next,
+              baseWithDelta(before!.base, next, res.delta),
+            );
+          } else {
+            // An undo answers without its documents: re-read, then compare
+            // with what the screen showed for it.
+            await syncFromDb();
+            if (
+              knownAll &&
+              before &&
+              snapshotRef.current &&
+              applied.some((a) => a.type === "undoLastBall")
+            ) {
+              checkPrediction(before, applied, snapshotRef.current);
+            }
+          }
+          // A delivery that ended the innings or the match (instant actions
+          // wait for the server there; offline mode announces its own).
+          if (before && applied.some((a) => a.instant)) {
+            announceChange(before.snapshot, snapshotRef.current);
           }
         }
-        // A delivery that ended the innings or the match (instant actions
-        // wait for the server there; offline mode announces its own).
-        if (before && applied.some((a) => a.instant)) {
-          announceChange(before.snapshot, snapshotRef.current);
+        if (res.errorCode) {
+          toast.error(
+            res.errorCode === "not_authenticated"
+              ? "Sign in again to sync the queued actions. They are kept on this device."
+              : res.errorCode === "unsupported_version"
+                ? "The server cannot accept this app version's queued actions yet. They are kept on this device."
+                : `Could not sync queued actions (${res.errorMessage ?? res.errorCode}). They are kept on this device.`,
+          );
+        } else if (res.failed > 0 && !res.rejected && loud) {
+          toast.error(
+            `Failed to sync ${res.failed} offline item(s). Will retry automatically on next connection.`,
+          );
         }
-      }
-      if (res.errorCode) {
-        toast.error(
-          res.errorCode === "not_authenticated"
-            ? "Sign in again to sync the queued actions. They are kept on this device."
-            : res.errorCode === "unsupported_version"
-              ? "The server cannot accept this app version's queued actions yet. They are kept on this device."
-              : `Could not sync queued actions (${res.errorMessage ?? res.errorCode}). They are kept on this device.`,
-        );
-      } else if (res.failed > 0 && !res.rejected && loud) {
-        toast.error(
-          `Failed to sync ${res.failed} offline item(s). Will retry automatically on next connection.`,
-        );
-      }
 
-      // Undo states of actions no longer queued are not needed.
-      const queued = new Set(getPendingActions(matchId).map((a) => a.queueId));
-      for (const id of undoTargetsRef.current.keys()) {
-        if (!queued.has(id)) undoTargetsRef.current.delete(id);
-      }
+        // Undo states of actions no longer queued are not needed.
+        const queued = new Set(getPendingActions(matchId).map((a) => a.queueId));
+        for (const id of undoTargetsRef.current.keys()) {
+          if (!queued.has(id)) undoTargetsRef.current.delete(id);
+        }
 
-      // Actions left queued by a pass that did not end cleanly (nothing
-      // saved, or one of them unanswered or refused) are retried: nothing
-      // else may come to send them (the keypad waits on a ball that ends
-      // the innings).
-      const stuck =
-        getPendingCount(matchId) > 0 && (res.synced === 0 || res.failed > 0);
-      setSyncStuck(stuck);
-      const retry = retryRef.current;
-      if (retry.timer) clearTimeout(retry.timer);
-      retry.timer = null;
-      if (!stuck) {
-        retry.attempt = 0;
-      } else if (!res.errorCode && !isOfflineNow()) {
-        // No reply while "online" (a weak signal): try again shortly.
-        const delay =
-          RETRY_DELAYS[Math.min(retry.attempt, RETRY_DELAYS.length - 1)]!;
-        retry.attempt += 1;
-        retry.timer = setTimeout(() => {
-          retry.timer = null;
-          void flushQueueRef.current?.();
-        }, delay);
+        // Actions left queued by a pass that did not end cleanly (nothing
+        // saved, or one of them unanswered or refused) are retried: nothing
+        // else may come to send them (the keypad waits on a ball that ends
+        // the innings).
+        retryIfStuck(
+          getPendingCount(matchId) > 0 && (res.synced === 0 || res.failed > 0),
+          !res.errorCode,
+        );
+        return res;
+      } catch (err) {
+        // The server has what it answered for; what the screen made of it
+        // is put aside and its state read again.
+        reportClientError({
+          kind: "error",
+          message: `Scoring: a reply could not be shown (${err instanceof Error ? err.message : String(err)})`,
+        });
+        await syncFromDb();
+        refreshQueueState();
+        // What is still queued is sent again, as after any pass that did
+        // not end cleanly.
+        retryIfStuck(getPendingCount(matchId) > 0, true);
+        return res;
+      } finally {
+        setIsSaving(false);
+        if (loud) setIsProcessing(false);
       }
-      setIsSaving(false);
-      if (loud) setIsProcessing(false);
-      return res;
     },
     [
       matchId,
@@ -1433,6 +1514,7 @@ export function useScoring(
       checkPrediction,
       announceChange,
       refreshQueueState,
+      retryIfStuck,
     ],
   );
 
@@ -2282,9 +2364,12 @@ export function useScoring(
         : null);
     restoreRedoRef.current = () => {
       const saved = savedRedoRef.current;
+      // Checked against the state on screen: kept until there is one.
+      const shown = shownForSaveRef.current();
+      if (!shown) return;
       savedRedoRef.current = null;
       if (!saved || redoRef.current.length > 0) return;
-      const balls = restoredRedo(saved, shownForSaveRef.current());
+      const balls = restoredRedo(saved, shown);
       const last = balls.at(-1);
       if (!last) return;
       redoRef.current = balls;
