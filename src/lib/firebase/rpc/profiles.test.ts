@@ -4,7 +4,9 @@ import { MemoryDataSource, type Doc, type NativeFilter } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
 import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
+  ADD_PLAYERS_MAX,
   addTeamPlayer,
+  addTeamPlayers,
   createTeamPlayer,
   ensureOwnProfile,
   updateOwnUsername,
@@ -259,6 +261,82 @@ describe("addTeamPlayer", () => {
       { field: "user_id", op: "==", value: "u1" },
     ]);
     expect(rows).toMatchObject([{ team_id: "t1", added_by: "coscorer" }]);
+  });
+});
+
+describe("addTeamPlayers (a squad filled in one go)", () => {
+  const seed = () =>
+    new MemoryDataSource({
+      teams: [
+        { id: "today", created_by: "owner", club_id: null },
+        { id: "last-week", created_by: "owner", club_id: null },
+        { id: "theirs", created_by: "someone", club_id: null },
+      ],
+      users: [
+        { id: "u1", full_name: "Sam Lee" },
+        { id: "u2", full_name: "Ravi Kumar" },
+        // Players with no account: one of the owner's own teams, one of
+        // somebody else's.
+        { id: "p1", full_name: "Amit Kale", is_placeholder: true },
+        { id: "p2", full_name: "Their Player", is_placeholder: true },
+      ],
+      team_players: [
+        { id: "tp1", team_id: "last-week", user_id: "p1" },
+        { id: "tp2", team_id: "theirs", user_id: "p2" },
+        { id: "tp3", team_id: "today", user_id: "u2" },
+      ],
+    });
+  const squadOf = async (ds: MemoryDataSource, team: string) =>
+    (await ds.query("team_players", [{ field: "team_id", op: "==", value: team }]))
+      .map((r) => String(r.user_id))
+      .sort();
+
+  it("adds everyone who may be added, each once, and says who could not be and why", async () => {
+    const ds = seed();
+    const res = await addTeamPlayers(ds, "owner", "today", [
+      "u1",
+      "u2", // in the squad already
+      "p1",
+      "p2", // another team's player
+      "gone", // no such profile
+      "u1", // asked twice
+    ]);
+    expect(res.added).toEqual([
+      { user_id: "u1", full_name: "Sam Lee" },
+      { user_id: "u2", full_name: "Ravi Kumar" },
+      { user_id: "p1", full_name: "Amit Kale" },
+    ]);
+    expect(res.refused).toEqual([
+      { user_id: "p2", reason: "not_authorized: placeholder_of_other_team" },
+      { user_id: "gone", reason: "player_not_found" },
+    ]);
+    expect(await squadOf(ds, "today")).toEqual(["p1", "u1", "u2"]);
+    const entry = (
+      await ds.query("team_players", [{ field: "user_id", op: "==", value: "u1" }])
+    )[0];
+    expect(entry).toMatchObject({ added_by: "owner", is_playing_xi: true });
+
+    // Sent again (the reply was lost): nobody is in the squad twice.
+    await addTeamPlayers(ds, "owner", "today", ["u1", "p1"]);
+    expect(await squadOf(ds, "today")).toEqual(["p1", "u1", "u2"]);
+  });
+
+  it("is for the people who may add one player, and for a squad's worth at a time", async () => {
+    const ds = seed();
+    await expect(addTeamPlayers(ds, "stranger", "today", ["u1"])).rejects.toThrow(
+      /not_authorized/,
+    );
+    await expect(addTeamPlayers(ds, null, "today", ["u1"])).rejects.toThrow(
+      /Authentication required/,
+    );
+    await expect(addTeamPlayers(ds, "owner", "nowhere", ["u1"])).rejects.toThrow(
+      /team_not_found/,
+    );
+    const many = Array.from({ length: ADD_PLAYERS_MAX + 1 }, (_, i) => `x${i}`);
+    await expect(addTeamPlayers(ds, "owner", "today", many)).rejects.toThrow(
+      /too_many_players/,
+    );
+    expect(await squadOf(ds, "today")).toEqual(["u2"]);
   });
 });
 

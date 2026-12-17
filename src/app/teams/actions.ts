@@ -725,6 +725,73 @@ export async function addExistingPlayerQuick(
 }
 
 /**
+ * Adds several players who have profiles to a team's squad in one request
+ * (`add_team_players`): a side made for the day is ticked off a list of
+ * the people who play every week. Those who could not be added come back
+ * in `refused`, with why in the words the other additions use; the rest
+ * are in the squad.
+ */
+export async function addExistingPlayersQuick(
+  teamId: string,
+  userIds: string[],
+  matchId?: string | null,
+): Promise<{
+  data: {
+    added: { user_id: string; full_name: string }[];
+    refused: { user_id: string; reason: string }[];
+  } | null;
+  error: string | null;
+}> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) {
+      return { data: null, error: "You must be logged in to add players" };
+    }
+    const { data, error } = await db.rpc("add_team_players", {
+      p_team_id: teamId,
+      p_user_ids: userIds,
+      ...(matchId ? { p_match_id: matchId } : {}),
+    });
+    if (error) {
+      console.error("Error adding players:", error);
+      return {
+        data: null,
+        error: error.message.includes("too_many_players")
+          ? "That is too many players to add at once. Add them in two goes"
+          : addPlayerError(error.message),
+      };
+    }
+    const result = data as {
+      added: { user_id: string; full_name: string }[];
+      refused: { user_id: string; reason: string }[];
+    };
+    if (result.added.length > 0) {
+      if (!matchId) revalidatePath(`/teams/${teamId}`);
+      await notifySquadChanged(db, { teamId, matchId });
+    }
+    return {
+      data: {
+        added: result.added,
+        refused: result.refused.map((r) => ({
+          user_id: r.user_id,
+          reason: addPlayerError(r.reason),
+        })),
+      },
+      error: null,
+    };
+  } catch (err) {
+    console.error("Unexpected error in addExistingPlayersQuick:", err);
+    return {
+      data: null,
+      error: err instanceof Error ? err.message : "Failed to add players",
+    };
+  }
+}
+
+/**
  * An addition to a squad made on the scoring screen and sent through its
  * queue (`addSquadPlayer`, `/api/scoring/replay`): the player already shows
  * on the scorer's phone, chosen and perhaps bowling, and the actions queued

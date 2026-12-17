@@ -1,17 +1,25 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { MyPlayer } from "~/lib/my-players";
 import { AddPlayerDialog } from "./add-player-dialog";
 
 const lookUpPlayers = vi.fn();
 const addPlayerToTeam = vi.fn();
 const createPlayerQuick = vi.fn();
+const addExistingPlayersQuick = vi.fn();
 vi.mock("~/app/teams/actions", () => ({
   addPlayerToTeam: (teamId: string, userId: string) =>
     addPlayerToTeam(teamId, userId),
   createPlayerQuick: (teamId: string, name: string) =>
     createPlayerQuick(teamId, name),
+  addExistingPlayersQuick: (teamId: string, ids: string[]) =>
+    addExistingPlayersQuick(teamId, ids),
 }));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: { id: "me" } }) }));
+/** The signed-in user's own regulars (`useMyPlayers`). */
+let regulars: MyPlayer[] = [];
+vi.mock("~/lib/hooks/useMyPlayers", () => ({ useMyPlayers: () => regulars }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("~/lib/player-lookup", () => ({
   lookUpPlayers: (...args: unknown[]) => lookUpPlayers(...args),
@@ -30,6 +38,65 @@ describe("AddPlayerDialog", () => {
     lookUpPlayers.mockReset();
     addPlayerToTeam.mockReset();
     createPlayerQuick.mockReset();
+    addExistingPlayersQuick.mockReset();
+    regulars = [];
+    localStorage.clear();
+  });
+
+  it("stays open from one player to the next, and closes on Done", async () => {
+    lookUpPlayers.mockResolvedValue({
+      players: [{ id: "u9", name: "Rahul Sharma", username: "rahul" }],
+      more: false,
+    });
+    addPlayerToTeam.mockResolvedValue({ success: true });
+    const user = await openAndSearch("Rahul");
+    await user.click(await screen.findByRole("button", { name: /rahul sharma/i }));
+
+    // Still there, the name box empty and ready, the squad filling.
+    const box = await screen.findByLabelText(/search players/i);
+    await waitFor(() => expect(box).toHaveValue(""));
+    expect(screen.getByText("Added: Rahul Sharma.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/search players/i)).toBeNull(),
+    );
+  });
+
+  it("adds the user's own players ticked off a list in one request", async () => {
+    const mine = (id: string, name: string): MyPlayer => ({
+      id,
+      name,
+      username: null,
+      teams: 5,
+      latest: ["Sunday A"],
+    });
+    regulars = [mine("r", "Rahul Patil"), mine("s", "Sagar More"), mine("x", "In Squad")];
+    addExistingPlayersQuick.mockResolvedValue({
+      data: {
+        added: [
+          { user_id: "r", full_name: "Rahul Patil" },
+          { user_id: "s", full_name: "Sagar More" },
+        ],
+        refused: [],
+      },
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(<AddPlayerDialog teamId="t1" teamName="Lions" squadIds={["x"]} />);
+    await user.click(screen.getByRole("button", { name: /add player/i }));
+    expect(screen.queryByRole("button", { name: /In Squad/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Rahul Patil/ }));
+    await user.click(screen.getByRole("button", { name: /Sagar More/ }));
+    await user.click(screen.getByRole("button", { name: "Add 2 players to Lions" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Added: Rahul Patil, Sagar More.")).toBeInTheDocument(),
+    );
+    expect(addExistingPlayersQuick).toHaveBeenCalledTimes(1);
+    expect(addExistingPlayersQuick).toHaveBeenCalledWith("t1", ["r", "s"]);
+    expect(addPlayerToTeam).not.toHaveBeenCalled();
+    // Added, they leave the list.
+    expect(screen.queryByRole("button", { name: /Rahul Patil/ })).toBeNull();
   });
 
   it("adds exactly one player when a registered player is picked", async () => {

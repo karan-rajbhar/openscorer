@@ -6,6 +6,7 @@
  * "nobody has that name", or the scorer adds a duplicate.
  */
 
+import type { MyPlayer } from "./my-players";
 import type { PlayerSearchResult } from "./player-search";
 
 /** A phone at a ground gets this long before the scorer is told. */
@@ -26,6 +27,24 @@ export async function lookUpPlayers(
     });
     if (!res.ok) throw new Error(`Player search answered ${res.status}`);
     return (await res.json()) as PlayerSearchResult;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The browser's call to `GET /api/players/mine`: the people the signed-in
+ * user's teams are made of (`~/lib/my-players`). Rejects without an answer;
+ * the device's copy is then what is offered.
+ */
+export async function lookUpMyPlayers(): Promise<MyPlayer[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLAYER_LOOKUP_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/players/mine", { signal: controller.signal });
+    if (!res.ok) throw new Error(`Your players answered ${res.status}`);
+    const body = (await res.json()) as { players?: MyPlayer[] };
+    return Array.isArray(body.players) ? body.players : [];
   } finally {
     clearTimeout(timer);
   }

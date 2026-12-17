@@ -21,6 +21,7 @@ import {
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
 import { clearAppCaches } from "~/lib/pwa/service-worker";
 import { clearScorerData } from "~/lib/offline-match-cache";
+import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { removeDevicePush } from "~/lib/push/client";
@@ -391,6 +392,7 @@ export function AuthProvider({
     await clearAppCaches(true);
     await clearScorerData(matchesWithPendingActions());
     clearRecentPlayers();
+    clearMyPlayers();
     router.push("/");
     router.refresh();
   }, [router]);

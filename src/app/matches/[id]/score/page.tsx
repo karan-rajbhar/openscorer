@@ -215,6 +215,8 @@ import { useScoringUIStore } from "~/lib/stores/useScoringUIStore";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
+import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
+import { MyPlayersContext } from "~/components/players/your-players";
 import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import { cn } from "~/lib/utils";
@@ -797,6 +799,11 @@ function useScoringScreen() {
     },
     [describePlayer, matchClubId],
   );
+  // The people the scorer's own teams are made of, kept on the phone: the
+  // one missing from today's squad is nearly always one of them, and is
+  // then a tap away with no search (and no signal needed). Read while the
+  // screen opens, so it is there by the time someone is missing.
+  const myPlayers = useMyPlayers(isScorer ? user?.id : null);
 
   const strikerDisplay = useMemo(() => {
     if (!strikerId) return null;
@@ -1421,6 +1428,7 @@ function useScoringScreen() {
     wicketRunsKind,
     findPlayers,
     describePlayer,
+    myPlayers,
     authLoading,
     batsmenFocus,
     battingBench,
@@ -4003,7 +4011,9 @@ export default function ScoringPage() {
 
       <PlayerSearchContext.Provider value={s.findPlayers}>
         <PlayerDescribeContext.Provider value={s.describePlayer}>
-          <ScoringDialogs s={screen} />
+          <MyPlayersContext.Provider value={s.myPlayers}>
+            <ScoringDialogs s={screen} />
+          </MyPlayersContext.Provider>
         </PlayerDescribeContext.Provider>
       </PlayerSearchContext.Provider>
     </Tabs>

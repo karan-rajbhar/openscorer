@@ -14,7 +14,10 @@ import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
-import { RecentPlayers } from "~/components/players/recent-players";
+import {
+  useYourPlayers,
+  YourPlayers,
+} from "~/components/players/your-players";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
@@ -144,6 +147,15 @@ export function PlayerPicker({
   const lookup = canAdd && findPlayers && searchable ? q : "";
   const search = usePlayerSearch(lookup, findPlayers ?? undefined);
   const foundIds = new Set(search.players.map((p) => p.id));
+  // The scorer's own players (kept on the phone): offered before anything
+  // is typed and narrowed as a name is, with no request to wait for.
+  const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows]);
+  const yours = useYourPlayers(
+    addPlayer && !addPlayer.disabledReason ? q : "",
+    addPlayer?.teamName ?? "",
+    rowIds,
+  );
+  const yourIds = new Set(yours.map((y) => y.player.id));
 
   // Whoever the search found in this list shows here, even if the row
   // itself cannot tell (no username on it).
@@ -157,7 +169,7 @@ export function PlayerPicker({
     firstEnabled?.id;
 
   const elsewhere = search.players.filter(
-    (p) => !rows.some((r) => r.id === p.id),
+    (p) => !rowIds.has(p.id) && !yourIds.has(p.id),
   );
   const suggestions = elsewhere.slice(0, SUGGESTIONS_SHOWN);
   const moreElsewhere = search.more || elsewhere.length > SUGGESTIONS_SHOWN;
@@ -177,7 +189,13 @@ export function PlayerPicker({
     ],
     [rows, alsoNamed, addPlayer],
   );
-  const sameName = useSameNameCheck(q, elsewhere, onScreen);
+  // (Their own players count as found: one of them named the same takes
+  // a second tap even before the search has answered.)
+  const namedAlike = useMemo(
+    () => [...yours.map((y) => y.player), ...elsewhere],
+    [yours, elsewhere],
+  );
+  const sameName = useSameNameCheck(q, namedAlike, onScreen);
 
   // A new player waits for the search: nobody is added twice because the
   // answer was still on its way. But not for long: on a weak signal play
@@ -249,7 +267,8 @@ export function PlayerPicker({
       } else if (
         canAddNew &&
         search.status !== "failed" &&
-        suggestions.length === 0
+        suggestions.length === 0 &&
+        yours.length === 0
       ) {
         // With registered players listed, or none to go by, the scorer
         // picks one or taps "new player": Enter does not guess.
@@ -312,14 +331,18 @@ export function PlayerPicker({
               "Add <name>" shows while the keyboard is open instead of
               below the list, out of sight. */}
           <div className="mt-2 space-y-2 empty:hidden">
-            {addPlayer && !addPlayer.disabledReason && !q && boxUsed && (
-              <RecentPlayers
-                teamName={addPlayer.teamName}
-                exclude={new Set(rows.map((r) => r.id))}
-                disabled={Boolean(adding)}
-                onPick={(p) => void add(p)}
-              />
-            )}
+            {addPlayer &&
+              !addPlayer.disabledReason &&
+              (q || boxUsed || rows.length === 0) && (
+                <YourPlayers
+                  rows={yours}
+                  label={q ? "From your teams" : "Your players"}
+                  teamName={addPlayer.teamName}
+                  disabled={Boolean(adding)}
+                  adding={adding}
+                  onPick={(p) => void add(p)}
+                />
+              )}
             {addPlayer && q && (
               <div className="space-y-1">
                 {exactMatch && (

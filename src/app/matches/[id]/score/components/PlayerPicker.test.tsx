@@ -1,8 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recentPlayers, rememberPlayer } from "~/lib/recent-players";
+import { PlayerDescribeContext } from "~/components/players/recent-players";
+import { MyPlayersContext } from "~/components/players/your-players";
+import type { MyPlayer } from "~/lib/my-players";
+import type { PlayerSearchResult } from "~/lib/player-search";
 import { PlayerPicker, PlayerSearchContext } from "./PlayerPicker";
 import type { PickerRow } from "./player-rows";
+
+// Players a device added lately are offered as a name is typed: each test
+// starts on a device that has added nobody.
+beforeEach(() => localStorage.clear());
 
 const rows: PickerRow[] = [
   { id: "a", name: "Anil Kumble", role: "(c)", detail: "2-0-14-1" },
@@ -556,7 +564,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     it("shows once the box is used, and is one tap away", async () => {
       rememberPlayer({ id: "r", name: "Rahul Dravid", username: "rahul" });
       const onAdd = renderPicker(async () => none);
-      expect(screen.queryByRole("group", { name: "Recently added" })).toBeNull();
+      expect(screen.queryByRole("group", { name: "Your players" })).toBeNull();
       fireEvent.focus(screen.getByRole("searchbox"));
       fireEvent.click(
         screen.getByRole("button", { name: /Add Rahul Dravid to Lions/ }),
@@ -570,7 +578,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       rememberPlayer({ id: "a", name: "Anil Kumble" });
       renderPicker(async () => none);
       fireEvent.focus(screen.getByRole("searchbox"));
-      expect(screen.queryByRole("group", { name: "Recently added" })).toBeNull();
+      expect(screen.queryByRole("group", { name: "Your players" })).toBeNull();
     });
 
     it("remembers a player once added", async () => {
@@ -587,12 +595,113 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       );
     });
 
-    it("gives way to what is typed", () => {
+    it("gives way to what is typed, unless it is them", () => {
       rememberPlayer({ id: "r", name: "Rahul Dravid" });
       renderPicker(async () => none);
       fireEvent.focus(screen.getByRole("searchbox"));
-      type("Vi");
-      expect(screen.queryByRole("group", { name: "Recently added" })).toBeNull();
+      type("Xy");
+      expect(screen.queryByRole("button", { name: /Rahul Dravid/ })).toBeNull();
+      type("Rah");
+      expect(
+        screen.getByRole("button", { name: /Add Rahul Dravid to Lions/ }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("the scorer's own players", () => {
+    const mine = (id: string, name: string, teams: number): MyPlayer => ({
+      id,
+      name,
+      username: null,
+      teams,
+      latest: ["Sunday A", "Vinayak 11"].slice(0, Math.min(teams, 2)),
+    });
+    const REGULARS = [
+      mine("a", "Anil Kumble", 9), // in this squad already
+      mine("s", "Sagar More", 8),
+      mine("o", "Omkar Patil", 6), // in the other side's squad
+      mine("n", "Nilesh Jadhav", 1),
+    ];
+    function renderWithRegulars(
+      find: Parameters<typeof renderPicker>[0] = async () => none,
+    ) {
+      const onAdd = vi.fn().mockResolvedValue("new-id");
+      const search = vi.fn(find as (q: string) => Promise<PlayerSearchResult>);
+      render(
+        <MyPlayersContext.Provider value={REGULARS}>
+          <PlayerDescribeContext.Provider
+            value={(p) => ({ ...p, teams: p.id === "o" ? ["Tigers"] : [] })}
+          >
+            <PlayerSearchContext.Provider value={search}>
+              <PlayerPicker
+                label="Choose"
+                rows={[{ id: "a", name: "Anil Kumble" }]}
+                selectedId={null}
+                onSelect={() => {}}
+                addPlayer={{ teamName: "Lions", onAdd }}
+              />
+            </PlayerSearchContext.Provider>
+          </PlayerDescribeContext.Provider>
+        </MyPlayersContext.Provider>,
+      );
+      return { onAdd, search };
+    }
+
+    it("are one tap away before anything is typed: those in neither squad, regulars first", async () => {
+      const { onAdd, search } = renderWithRegulars();
+      fireEvent.focus(screen.getByRole("searchbox"));
+      const group = screen.getByRole("group", { name: "Your players" });
+      expect(
+        Array.from(group.querySelectorAll("button")).map((b) => b.textContent),
+      ).toEqual([
+        "Add Sagar More to LionsIn 8 of your teams",
+        "Add Nilesh Jadhav to LionsPlays for Sunday A",
+      ]);
+      fireEvent.click(screen.getByRole("button", { name: /Add Sagar More to Lions/ }));
+      await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Sagar More", "s"));
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it("are found from the first letter, with no search to wait for", () => {
+      const { search } = renderWithRegulars();
+      type("s");
+      expect(
+        screen.getByRole("button", { name: /Add Sagar More to Lions/ }),
+      ).toBeInTheDocument();
+      // Someone on the other side shows when asked for, with where they are.
+      type("omk");
+      expect(
+        screen.getByRole("button", { name: /Add Omkar Patil to Lions/ }),
+      ).toHaveTextContent("Plays for Tigers");
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it("are not listed a second time when the search finds them too", async () => {
+      renderWithRegulars(async () => ({
+        players: [
+          { id: "s", name: "Sagar More" },
+          { id: "z", name: "Sagar Zende" },
+        ],
+        more: false,
+      }));
+      type("Sagar");
+      await screen.findByRole("button", { name: /Add Sagar Zende to Lions/ });
+      expect(screen.getAllByRole("button", { name: /Sagar More/ })).toHaveLength(1);
+    });
+
+    it("take a second tap to add a new player named like one of them", async () => {
+      const { onAdd } = renderWithRegulars();
+      type("Sagar More");
+      const addNew = await screen.findByRole("button", {
+        name: /Add .Sagar More. as a new player to Lions|Add .Sagar More. to Lions/,
+      });
+      await waitFor(() => expect(addNew).toBeEnabled());
+      fireEvent.click(addNew);
+      expect(onAdd).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", { name: /Yes, add a second .Sagar More./ }),
+      );
+      await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Sagar More"));
     });
   });
 

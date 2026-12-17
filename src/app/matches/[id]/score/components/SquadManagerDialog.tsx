@@ -17,7 +17,11 @@ import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
-import { RecentPlayers } from "~/components/players/recent-players";
+import {
+  useYourPlayers,
+  YourPlayers,
+} from "~/components/players/your-players";
+import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import { removePlayerFromTeam } from "~/app/teams/actions";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import type { TeamPlayer } from "~/lib/match-types";
@@ -68,7 +72,11 @@ export interface SquadManagerDialogProps {
   /** Called after any roster change so the page can reload squads. */
   onChanged: () => Promise<void> | void;
   isProcessing: boolean;
-  /** Squad changes need the server; they are disabled while offline. */
+  /**
+   * Without signal a player can still be added (the addition is queued
+   * with the scoring, on a phone that can work the new id out); taking
+   * one out, and finding registered players, need the server.
+   */
   isOffline?: boolean;
 }
 
@@ -118,12 +126,23 @@ function SquadPanel({
   const searchable = (handle ?? activeQuery).length >= 2 && !isOffline;
   const search = usePlayerSearch(searchable ? activeQuery : "", findPlayers);
   const foundIds = new Set(search.players.map((p) => p.id));
-  const elsewhere = search.players.filter((u) => !rosterIds.has(u.id));
+  // Whether a player can be added now: always with signal; without, where
+  // the phone can work a new player's id out (the addition is queued).
+  const canAdd = !isOffline || canDeriveSquadPlayerId();
+  // The scorer's own players (kept on the phone), with no request.
+  const yours = useYourPlayers(canAdd ? activeQuery : "", team.name, rosterIds);
+  const yourIds = new Set(yours.map((y) => y.player.id));
+  const elsewhere = search.players.filter(
+    (u) => !rosterIds.has(u.id) && !yourIds.has(u.id),
+  );
   const visibleResults = elsewhere.slice(0, SUGGESTIONS_SHOWN);
   const more = search.more || elsewhere.length > SUGGESTIONS_SHOWN;
 
   const q = normalize(query);
-  const sameName = useSameNameCheck(q, elsewhere);
+  const sameName = useSameNameCheck(q, [
+    ...(q ? yours.map((y) => y.player) : []),
+    ...elsewhere,
+  ]);
   // A to Z (a player added from here joins the list in place).
   const filtered = byName(
     q
@@ -140,7 +159,7 @@ function SquadPanel({
   );
   // A new player waits for the search, and "@name" never names one.
   const canAddNew =
-    handle === null && !isOffline && search.status !== "searching";
+    handle === null && canAdd && search.status !== "searching";
   const hasPlayed = (id: string) => activeIds.has(id) || usedIds.has(id);
   const played = filtered.filter((p) => hasPlayed(p.user_id));
   const yetToPlay = filtered.filter((p) => !hasPlayed(p.user_id));
@@ -149,7 +168,7 @@ function SquadPanel({
     : undefined;
 
   const addExisting = async (u: FoundPlayer) => {
-    if (isOffline) return;
+    if (!canAdd) return;
     setBusyId(u.id);
     try {
       await onCreatePlayer(side, u.name, u.id);
@@ -180,7 +199,7 @@ function SquadPanel({
 
   const createNew = async () => {
     const name = query.trim().replace(/\s+/g, " ");
-    if (!name || isOffline || !sameName.allow()) return;
+    if (!name || !canAdd || !sameName.allow()) return;
     setBusyId("new");
     try {
       const res = (await onCreatePlayer(side, name)) as
@@ -286,6 +305,7 @@ function SquadPanel({
               q &&
               filtered.length === 0 &&
               visibleResults.length === 0 &&
+              yours.length === 0 &&
               canAddNew &&
               search.status !== "failed"
             ) {
@@ -299,15 +319,19 @@ function SquadPanel({
 
       {isOffline && (
         <p className="text-xs text-muted-foreground">
-          Changing squads needs a connection.
+          {canAdd
+            ? "No signal: a player you add is kept on this phone and sent when it is back. Taking one out needs a connection."
+            : "Changing squads needs a connection."}
         </p>
       )}
 
-      {!q && !isOffline && (
-        <RecentPlayers
+      {canAdd && (
+        <YourPlayers
+          rows={yours}
+          label={q ? "From your teams" : "Your players"}
           teamName={team.name}
-          exclude={rosterIds}
           disabled={isProcessing || busyId !== null}
+          adding={busyId}
           onPick={(p) => void addExisting(p)}
         />
       )}

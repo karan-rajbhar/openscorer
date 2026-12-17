@@ -217,6 +217,68 @@ describe("addSquadPlayerQueued (a player added on the scoring screen, sent with 
   });
 });
 
+describe("addExistingPlayersQuick (a squad ticked off a list in one go)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("asks once for all of them, and words why some could not be added", async () => {
+    const { addExistingPlayersQuick } = await import("./actions");
+    const { notifySquadChanged } = await import("~/lib/firebase/live-sync");
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-scorer", email: "scorer@test.com" } },
+      error: null,
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        added: [
+          { user_id: "u1", full_name: "Sam Lee" },
+          { user_id: "u2", full_name: "Ravi Kumar" },
+        ],
+        refused: [
+          { user_id: "p2", reason: "not_authorized: placeholder_of_other_team" },
+          { user_id: "gone", reason: "player_not_found" },
+        ],
+      },
+      error: null,
+    });
+    const res = await addExistingPlayersQuick("team-1", ["u1", "u2", "p2", "gone"]);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith("add_team_players", {
+      p_team_id: "team-1",
+      p_user_ids: ["u1", "u2", "p2", "gone"],
+    });
+    expect(res.error).toBeNull();
+    expect(res.data?.added.map((p) => p.user_id)).toEqual(["u1", "u2"]);
+    expect(res.data?.refused[0]?.reason).toMatch(
+      /Only an admin of a team this player is in/,
+    );
+    expect(res.data?.refused[1]?.reason).toBe("That player no longer exists");
+    // The team's live matches are told once, not once a player.
+    expect(notifySquadChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("is for someone signed in, and says in plain words when it is not allowed", async () => {
+    const { addExistingPlayersQuick } = await import("./actions");
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    expect(await addExistingPlayersQuick("team-1", ["u1"])).toEqual({
+      data: null,
+      error: "You must be logged in to add players",
+    });
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-scorer", email: "scorer@test.com" } },
+      error: null,
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "not_authorized: Not authorized to add players to this team" },
+    });
+    const res = await addExistingPlayersQuick("team-1", ["u1"]);
+    expect(res.error).toBe(
+      "Only team captains, club admins or this match's scorers can add players",
+    );
+  });
+});
+
 describe("squad changes tell live matches of the team", () => {
   /** A query builder whose every call chains; reads resolve `row`. */
   function chain(row: unknown, error: unknown = null) {

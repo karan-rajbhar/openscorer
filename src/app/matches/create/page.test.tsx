@@ -42,11 +42,14 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
 }));
 /** Players who have played in the club (`hasClubRecords`). */
 let knownToClub = new Set<string>();
+// The user's own regulars (the tick list has tests of its own).
+vi.mock("~/lib/hooks/useMyPlayers", () => ({ useMyPlayers: () => [] }));
 vi.mock("../mutations", () => ({ createMatch: vi.fn() }));
 vi.mock("../../teams/actions", () => ({
   createTeamQuick: vi.fn(),
   createPlayerQuick: vi.fn(),
   addExistingPlayerQuick: vi.fn(),
+  addExistingPlayersQuick: vi.fn(),
 }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
 

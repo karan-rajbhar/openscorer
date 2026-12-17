@@ -6,16 +6,22 @@ import { Button as DsButton } from "~/components/ds/button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { addExistingPlayerQuick, createPlayerQuick } from "../../teams/actions";
+import {
+  addExistingPlayerQuick,
+  addExistingPlayersQuick,
+  createPlayerQuick,
+} from "../../teams/actions";
 import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
 import { RecentPlayers } from "~/components/players/recent-players";
+import { TickPlayers } from "~/components/players/tick-players";
 import { useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { rememberPlayer } from "~/lib/recent-players";
+import { matchMyPlayers, type MyPlayer } from "~/lib/my-players";
 import {
   foundPlayerHint,
   playerMatches,
@@ -58,7 +64,9 @@ export function QuickPlayers({
   teamName,
   playerCount,
   existingIds = [],
+  elsewhereIds = [],
   teammates = [],
+  regulars = [],
   onAdded,
 }: {
   teamId: string;
@@ -73,6 +81,14 @@ export function QuickPlayers({
    * their teams, before anyone else of that name on CricScore.
    */
   teammates?: readonly FoundPlayer[];
+  /**
+   * The people the user's own teams are made of (`useMyPlayers`), the
+   * regulars first: ticked off a list and added in one go, instead of a
+   * name typed and a wait for each.
+   */
+  regulars?: readonly MyPlayer[];
+  /** Players of the match's other side: not listed to tick (found by name). */
+  elsewhereIds?: readonly string[];
   onAdded: (player: { id: string }) => void;
 }) {
   const inputId = useId();
@@ -90,6 +106,8 @@ export function QuickPlayers({
   // The name a search could not answer for, and a way to ask again.
   const [failedQ, setFailedQ] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // Regulars ticked, to add in one go.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
   const q = normalize(name);
   const lookup = open && q.length >= SEARCH_MIN ? q : "";
@@ -116,21 +134,42 @@ export function QuickPlayers({
     };
   }, [lookupOthers, excludeKey, attempt, clubId]);
   const taken = new Set([...existingIds, ...added.map((a) => a.id)]);
+  // The user's own regulars who can still join this side, narrowed by what
+  // is typed: ticked, then added together.
+  const otherSide = new Set(elsewhereIds);
+  const tickable = matchMyPlayers(
+    regulars.filter((p) => !taken.has(p.id) && !otherSide.has(p.id)),
+    q,
+  );
+  const tickableIds = new Set(tickable.map((p) => p.id));
   // People from the user's teams first (known without a read), then
   // anyone else on CricScore of that name.
   const fromTeams = lookup
     ? teammates
-        .filter((p) => !taken.has(p.id) && playerMatches(lookup, p))
+        .filter(
+          (p) =>
+            !taken.has(p.id) &&
+            !tickableIds.has(p.id) &&
+            playerMatches(lookup, p),
+        )
         .slice(0, SUGGESTIONS_SHOWN)
     : [];
   const fromTeamIds = new Set(fromTeams.map((p) => p.id));
   const others =
     lookupOthers && found.q === lookupOthers
-      ? found.players.filter((p) => !fromTeamIds.has(p.id))
+      ? found.players.filter(
+          (p) => !fromTeamIds.has(p.id) && !tickableIds.has(p.id),
+        )
       : [];
   const suggestions = [...fromTeams, ...others];
+  // A regular named like what is typed may be the same person too.
+  const typedRegulars = q ? tickable : [];
+  const maybeThem = suggestions.length > 0 || typedRegulars.length > 0;
   const searchFailed = Boolean(q) && failedQ === q && found.q !== q;
-  const sameName = useSameNameCheck(q, suggestions);
+  const sameName = useSameNameCheck(q, [
+    ...typedRegulars.map(({ id, name, username }) => ({ id, name, username })),
+    ...suggestions,
+  ]);
   const handle = typedHandle(q);
 
   // The page adds each new player to `playerCount` (via onAdded).
@@ -184,6 +223,56 @@ export function QuickPlayers({
 
   const addExisting = (p: FoundPlayer) =>
     run(p.id, () => addExistingPlayerQuick(teamId, p.id));
+
+  const tick = (id: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+    // Back to the whole list for the next one, the keyboard still up.
+    if (q) {
+      setName("");
+      setFound({ q: "", players: [] });
+      inputRef.current?.focus();
+    }
+    if (error) setError(null);
+  };
+  // Everyone ticked, in one request.
+  const addPicked = async () => {
+    const ids = [...picked].filter((id) => !taken.has(id));
+    if (ids.length === 0 || saving) return;
+    setSaving("picked");
+    setError(null);
+    let res: Awaited<ReturnType<typeof addExistingPlayersQuick>>;
+    try {
+      res = await addExistingPlayersQuick(teamId, ids);
+    } catch {
+      setError(NETWORK_ERROR_MESSAGE);
+      return;
+    } finally {
+      setSaving(null);
+    }
+    if (res.error || !res.data) {
+      setError(res.error ?? "The players could not be added");
+      return;
+    }
+    const joined = res.data.added.map((p) => ({
+      id: p.user_id,
+      name: p.full_name,
+    }));
+    setAdded((prev) => [...prev, ...joined]);
+    setPicked(new Set());
+    for (const p of joined) onAdded({ id: p.id });
+    const refused = res.data.refused;
+    if (refused.length > 0) {
+      const nameOf = (id: string) =>
+        regulars.find((p) => p.id === id)?.name ?? "A player";
+      setError(
+        `${refused.map((r) => nameOf(r.user_id)).join(", ")} could not be added: ${refused[0]!.reason}`,
+      );
+    }
+  };
   const addNew = () => {
     if (!sameName.allow()) return;
     void run("new", () => createPlayerQuick(teamId, q));
@@ -196,7 +285,7 @@ export function QuickPlayers({
       setError("Enter a player name");
       return;
     }
-    if (fromTeams.length) return;
+    if (fromTeams.length || typedRegulars.length) return;
     if (q.length >= SEARCH_OTHERS_MIN && found.q !== q) {
       setSaving("search");
       let players: FoundPlayer[];
@@ -272,7 +361,20 @@ export function QuickPlayers({
           <span className="ml-1">Add</span>
         </Button>
       </div>
-      {!q && (
+      {(tickable.length > 0 || picked.size > 0) && (
+        <div className="mt-2">
+          <TickPlayers
+            players={tickable}
+            picked={picked}
+            teamName={teamName}
+            saving={saving === "picked"}
+            disabled={Boolean(saving)}
+            onToggle={tick}
+            onAdd={() => void addPicked()}
+          />
+        </div>
+      )}
+      {!q && tickable.length === 0 && (
         <div className="mt-2">
           <RecentPlayers
             teamName={teamName}
@@ -282,12 +384,14 @@ export function QuickPlayers({
           />
         </div>
       )}
-      {suggestions.length > 0 && (
+      {maybeThem && (
         <div className="mt-2 space-y-2">
-          <p className="text-xs text-muted-foreground">
-            Is it one of these? Pick the same person instead of adding them
-            twice.
-          </p>
+          {suggestions.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Is it one of these? Pick the same person instead of adding them
+              twice.
+            </p>
+          )}
           <SuggestionGroup
             label="From your teams"
             players={fromTeams}

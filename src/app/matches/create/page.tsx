@@ -34,6 +34,7 @@ import {
   useMatchWizardScopeQuery,
   useTournamentRegistrationsQuery,
 } from "~/lib/hooks/useMatchQueries";
+import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { cn } from "~/lib/utils";
 import { createMatch } from "../mutations";
 import { createTeamQuick } from "../../teams/actions";
@@ -189,6 +190,9 @@ function MatchSetupForm({ userId }: { userId: string }) {
   }, [createdTeams, wizardData?.teams, scopeData?.teams, addedPlayers]);
   // The people on the user's teams: offered first when adding by name.
   const teammates = useMemo(() => teammatesOf(teams), [teams]);
+  // And the regulars among them, kept on the device: ticked off a list to
+  // fill a side made for the day.
+  const myPlayers = useMyPlayers(userId);
   const tournaments = uniqueById([
     ...((wizardData?.tournaments ?? []) as TournamentOption[]),
     ...((scopeData?.tournaments ?? []) as TournamentOption[]),
@@ -565,6 +569,8 @@ function MatchSetupForm({ userId }: { userId: string }) {
                       teamName={team1.name}
                       playerCount={team1.player_count}
                       existingIds={team1.player_ids}
+                      elsewhereIds={team2?.player_ids}
+                      regulars={myPlayers}
                       teammates={teammates}
                       onAdded={addPlayer(team1.id)}
                     />
@@ -594,6 +600,8 @@ function MatchSetupForm({ userId }: { userId: string }) {
                       teamName={team2.name}
                       playerCount={team2.player_count}
                       existingIds={team2.player_ids}
+                      elsewhereIds={team1?.player_ids}
+                      regulars={myPlayers}
                       teammates={teammates}
                       onAdded={addPlayer(team2.id)}
                     />
