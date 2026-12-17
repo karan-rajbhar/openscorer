@@ -40,7 +40,10 @@ vi.mock("~/app/matches/mutations", () => ({
   updateBall: vi.fn(),
 }));
 
+vi.mock("~/app/teams/actions", () => ({ addSquadPlayerQueued: vi.fn() }));
+
 import * as mutations from "~/app/matches/mutations";
+import { addSquadPlayerQueued } from "~/app/teams/actions";
 import { POST } from "./route";
 
 const M = "match-1";
@@ -527,6 +530,71 @@ describe("POST /api/scoring/replay", () => {
       innings: [inn(5)],
       overs: [over(0, 6), over(1, 1)],
     });
+  });
+
+  it("puts a player in the squad ahead of the balls that name them, and still answers with their documents", async () => {
+    const match = { id: M, status: "live" };
+    const delta = { match, innings: [{ id: "inn1", total_runs: 1 }], overs: [] };
+    vi.mocked(addSquadPlayerQueued).mockResolvedValue({ error: null });
+    vi.mocked(mutations.setCurrentBowler).mockResolvedValueOnce({
+      error: null,
+      delta,
+    } as never);
+    const added = { teamId: "t2", userId: "new-1", name: "Sam Lee", isNew: true };
+    const res = await POST(
+      request(
+        batch([
+          { id: "a1", type: "addSquadPlayer", payload: added },
+          { id: "x2", type: "setBowler", payload: { bowlerId: "new-1" } },
+        ]),
+      ),
+    );
+    const body = await json(res);
+    expect(body.results!.map((r) => r.status)).toEqual(["applied", "applied"]);
+    // With its own id: what a new player's profile id is worked out from.
+    expect(addSquadPlayerQueued).toHaveBeenCalledWith(M, added, "a1");
+    // It writes no scoring document: the batch's are the bowler change's.
+    expect(body.delta).toEqual(delta);
+    expect(
+      vi.mocked(addSquadPlayerQueued).mock.invocationCallOrder[0]!,
+    ).toBeLessThan(vi.mocked(mutations.setCurrentBowler).mock.invocationCallOrder[0]!);
+  });
+
+  it("tells an addition refused by the rules from one that may pass on a second try", async () => {
+    vi.mocked(addSquadPlayerQueued)
+      .mockResolvedValueOnce({
+        error: "Only team captains, club admins or this match's scorers can add players",
+        refused: true,
+      })
+      .mockResolvedValueOnce({ error: "fetch failed" });
+    const action = {
+      id: "a1",
+      type: "addSquadPlayer",
+      payload: { teamId: "t2", userId: "u9", name: "Sam Lee", isNew: false },
+    };
+    const refused = await json(await POST(request(batch([action, ballAction("x2")]))));
+    expect(refused.results).toEqual([
+      expect.objectContaining({ id: "a1", status: "failed", code: "action_refused" }),
+    ]);
+    // What was queued behind it was not attempted.
+    expect(mutations.recordBall).not.toHaveBeenCalled();
+
+    const failed = await json(await POST(request(batch([action]))));
+    expect(failed.results![0]).toMatchObject({ status: "failed", code: "action_failed" });
+  });
+
+  it("refuses an addition without a name or a player", async () => {
+    const res = await json(
+      await POST(
+        request(
+          batch([
+            { id: "a1", type: "addSquadPlayer", payload: { teamId: "t2", userId: "u9", name: " ", isNew: true } },
+          ]),
+        ),
+      ),
+    );
+    expect(res.results![0]).toMatchObject({ status: "failed", code: "invalid_action" });
+    expect(addSquadPlayerQueued).not.toHaveBeenCalled();
   });
 
   it("answers without documents when an action has none or was a duplicate", async () => {

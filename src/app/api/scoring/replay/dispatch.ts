@@ -24,6 +24,7 @@ import {
   undoLastBall,
   updateBall,
 } from "~/app/matches/mutations";
+import { addSquadPlayerQueued } from "~/app/teams/actions";
 import type { ServerClient } from "~/lib/firebase/server";
 import { isRefusal } from "~/app/matches/errors";
 import { parseScoreBasis, type ScoreBasis } from "~/lib/score-basis";
@@ -42,6 +43,13 @@ interface RunOutcome {
   error: string | null;
   /** The documents it committed, when the mutation answers with them. */
   delta: ScoringDelta | null;
+  /**
+   * It writes no scoring document (a player put in a squad): its `delta`
+   * is neither known nor needed, and the batch's is made of the others'.
+   */
+  offScore?: boolean;
+  /** Refused by its own rules (not the engine's): final all the same. */
+  refused?: boolean;
 }
 
 const withoutDelta = (res: { error: string | null }): RunOutcome => ({
@@ -160,6 +168,17 @@ async function run(
           clientActionId: id,
         }),
       );
+    case "addSquadPlayer": {
+      // Its own id is what a new player's profile id is worked out from:
+      // sent again, it names the same player.
+      const added = await addSquadPlayerQueued(matchId, action.payload, id);
+      return {
+        error: added.error,
+        delta: null,
+        offScore: true,
+        refused: added.refused,
+      };
+    }
   }
 }
 
@@ -203,11 +222,15 @@ async function appliedActionIds(
  * and on what it queued after it, and re-reads, instead of sending it again
  * while the scorer waits.
  */
-function failureOf(id: string, error: string): ReplayActionResult {
+function failureOf(
+  id: string,
+  error: string,
+  refused = false,
+): ReplayActionResult {
   return {
     id,
     status: "failed",
-    code: isRefusal(error) ? "action_refused" : "action_failed",
+    code: refused || isRefusal(error) ? "action_refused" : "action_failed",
     error,
   };
 }
@@ -255,11 +278,11 @@ export async function replayActions(
       };
     }
     if (outcome.error) {
-      results.push(failureOf(raw.id, outcome.error));
+      results.push(failureOf(raw.id, outcome.error, outcome.refused));
       break;
     }
     seen.add(raw.id);
-    deltas.push(outcome.delta);
+    if (!outcome.offScore) deltas.push(outcome.delta);
     results.push({ id: raw.id, status: "applied" });
   }
   // A duplicate wrote nothing this time, so its documents are unknown.

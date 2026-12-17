@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppUser } from "../auth-types";
 import { MemoryDataSource, type Doc, type NativeFilter } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
+import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   addTeamPlayer,
   createTeamPlayer,
@@ -106,6 +107,55 @@ describe("createTeamPlayer", () => {
     expect(String(priv?.email)).toMatch(
       /^player\.samlee\.[0-9a-f]{8}@players\.local$/,
     );
+  });
+
+  it("makes one player for a request sent twice, under the id the phone worked out", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "owner", club_id: null }],
+    });
+    const request = "1766000000000_ab12cd3";
+    const expected = await squadPlayerIdOf("t1", request);
+
+    const first = await createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, request);
+    // The reply was lost; the phone sends it again.
+    const again = await createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, request);
+
+    expect(first.user_id).toBe(expected);
+    expect(again.user_id).toBe(expected);
+    expect(await ds.query("users", [])).toHaveLength(1);
+    expect(
+      await ds.query("team_players", [{ field: "team_id", op: "==", value: "t1" }]),
+    ).toHaveLength(1);
+  });
+
+  it("puts a player whose profile was made but not their squad entry in the squad", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "owner", club_id: null }],
+    });
+    const request = "1766000000000_zz99zz9";
+    const id = await squadPlayerIdOf("t1", request);
+    // The first try got as far as the profile.
+    await ds.insert("users", [{ id, full_name: "Sam Lee", username: "samlee", is_placeholder: true }]);
+
+    const res = await createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, request);
+
+    expect(res.user_id).toBe(id);
+    expect(
+      await ds.query("team_players", [{ field: "user_id", op: "==", value: id }]),
+    ).toHaveLength(1);
+  });
+
+  it("refuses a request id that is not one, and still asks who may add", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "owner", club_id: null }],
+    });
+    await expect(
+      createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, "x y"),
+    ).rejects.toThrow(/request/);
+    await expect(
+      createTeamPlayer(ds, "stranger", "t1", "Sam Lee", null, null, "1766000000000_ab12cd3"),
+    ).rejects.toThrow(/not_authorized/);
+    expect(await ds.query("users", [])).toHaveLength(0);
   });
 
   it("lets a match's invited scorer add players to its teams, also to correct it after it is over", async () => {

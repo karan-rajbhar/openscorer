@@ -69,7 +69,8 @@ export type QueuedActionType =
   | "swapBatters"
   | "correctOverBowler"
   | "setFollowOn"
-  | "drawMatch";
+  | "drawMatch"
+  | "addSquadPlayer";
 
 export interface QueuedActionBase {
   queueId: string;
@@ -238,6 +239,28 @@ export interface QueuedDrawMatch extends QueuedActionBase {
   payload: Record<string, never>;
 }
 
+/**
+ * A player put in a squad from the scoring screen: shown and chosen there
+ * at once, and sent in its turn, ahead of the balls that name them.
+ */
+export interface AddSquadPlayerPayload {
+  teamId: string;
+  /**
+   * Their profile id: an existing player's, or the one a new player gets
+   * (worked out from the team and this action's id, the same on the phone
+   * and on the server: `~/lib/squad-player-id`).
+   */
+  userId: string;
+  name: string;
+  /** Someone with no profile yet, to be made under `userId`. */
+  isNew: boolean;
+}
+
+export interface QueuedAddSquadPlayer extends QueuedActionBase {
+  type: "addSquadPlayer";
+  payload: AddSquadPlayerPayload;
+}
+
 export type QueuedAction =
   | QueuedRecordBall
   | QueuedSetBatsmen
@@ -253,7 +276,8 @@ export type QueuedAction =
   | QueuedSwapBatters
   | QueuedCorrectOverBowler
   | QueuedSetFollowOn
-  | QueuedDrawMatch;
+  | QueuedDrawMatch
+  | QueuedAddSquadPlayer;
 
 // ---------------------------------------------------------------------------
 // Storage helpers

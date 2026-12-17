@@ -631,6 +631,11 @@ export async function createPlayerQuick(
   teamId: string,
   fullName: string,
   matchId?: string | null,
+  /**
+   * The request's own id, from a screen that asks again when no answer
+   * came: the same request is then one player (`createTeamPlayer`).
+   */
+  requestId?: string | null,
 ) {
   try {
     const db = await createServerClient();
@@ -649,6 +654,7 @@ export async function createPlayerQuick(
       p_team_id: teamId,
       p_full_name: fullName,
       ...(matchId ? { p_match_id: matchId } : {}),
+      ...(requestId ? { p_request_id: requestId } : {}),
     });
 
     if (error) {
@@ -715,6 +721,41 @@ export async function addExistingPlayerQuick(
       error: err instanceof Error ? err.message : "Failed to add player",
     };
   }
+}
+
+/**
+ * An addition to a squad made on the scoring screen and sent through its
+ * queue (`addSquadPlayer`, `/api/scoring/replay`): the player already shows
+ * on the scorer's phone, chosen and perhaps bowling, and the actions queued
+ * behind this one name them by `userId`. So for a new player the server
+ * must arrive at that same id (worked out from the team and the action's
+ * own id, `~/lib/squad-player-id`), and says so when it does not.
+ * `refused`: by the rules (who may add, a player of another team), so
+ * sending it again cannot succeed.
+ */
+export async function addSquadPlayerQueued(
+  matchId: string,
+  payload: { teamId: string; userId: string; name: string; isNew: boolean },
+  actionId: string,
+): Promise<{ error: string | null; refused?: boolean }> {
+  const result = payload.isNew
+    ? await createPlayerQuick(payload.teamId, payload.name, matchId, actionId)
+    : await addExistingPlayerQuick(payload.teamId, payload.userId, matchId);
+  if (result.error || !result.data) {
+    const error = result.error ?? "Could not add player";
+    return {
+      error,
+      refused: ADD_PLAYER_ERRORS.some(([, text]) => text === error),
+    };
+  }
+  if (result.data.user_id !== payload.userId) {
+    return {
+      error:
+        "That player could not be added the way this phone showed them. Add them again",
+      refused: true,
+    };
+  }
+  return { error: null };
 }
 
 /** Roles a squad row holds (the squad's row menu offers each). */

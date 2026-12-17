@@ -4,9 +4,12 @@ import { NOT_KEPT_ON_PHONE, useScoring } from "./useScoring";
 import { getCachedMatchData } from "~/lib/offline-match-cache";
 import { getScoringState, getTeamPlayers } from "../../queries";
 import { recordBall, undoLastBall } from "../../mutations";
+import { createPlayerQuick } from "../../../teams/actions";
+import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   getDeadLetterCount,
   getPendingActions,
+  type AddSquadPlayerPayload,
   type AwardPenaltyPayload,
   type RetireBatterPayload,
 } from "~/lib/offline-queue";
@@ -51,7 +54,10 @@ vi.mock("../../mutations", () => ({
   reassignCurrentOverBowler: vi.fn(),
 }));
 
-vi.mock("../../../teams/actions", () => ({ createPlayerQuick: vi.fn() }));
+vi.mock("../../../teams/actions", () => ({
+  createPlayerQuick: vi.fn(),
+  addExistingPlayerQuick: vi.fn(),
+}));
 
 vi.mock("sonner", () => ({
   toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -189,6 +195,10 @@ class FakeServer {
   /** Changes the committed innings before it is answered (a drift). */
   tamper: ((inn: InningsRow & { id: string }) => void) | null = null;
   batches: ReplayBatch[] = [];
+  /** Players put in a squad through the queue, in the order they came. */
+  squad: AddSquadPlayerPayload[] = [];
+  /** `fail`'s errors are refusals by the rules (final), not passing failures. */
+  refuses = false;
   /** Hold replies until `release()` (to look at the screen meanwhile). */
   hold = false;
   private waiting: Array<() => void> = [];
@@ -316,8 +326,20 @@ class FakeServer {
           }
           const error = this.fail(action);
           if (error) {
-            results.push({ id: action.id, status: "failed", code: "action_failed", error });
+            results.push({
+              id: action.id,
+              status: "failed",
+              code: this.refuses ? "action_refused" : "action_failed",
+              error,
+            });
             break;
+          }
+          if (action.type === "addSquadPlayer") {
+            // As the route: put in the squad, no scoring document written.
+            this.squad.push(action.payload as AddSquadPlayerPayload);
+            this.applied.add(action.id);
+            results.push({ id: action.id, status: "applied" });
+            continue;
           }
           deltas.push(this.apply(action));
           this.applied.add(action.id);
@@ -466,6 +488,170 @@ describe("useScoring: instant scoring", () => {
       await result.current.syncFromDb();
     });
     expect(vi.mocked(getScoringState).mock.calls[1]).toEqual([M, { access: true }]);
+  });
+
+  describe("a player missing from the squad", () => {
+    const bowlingMatch = () =>
+      ({ ...MATCH, innings: [{ innings_number: 1, team_id: T1 }] }) as never;
+
+    it("is in the squad and can bowl at once, the addition sent ahead of the over that names them", async () => {
+      const { result } = await open();
+      server.hold = true;
+      let added: { data: { user_id: string } | null } | null = null;
+      await act(async () => {
+        added = (await result.current.handleAddPlayerInline(
+          "bowling",
+          "  Sam   Lee ",
+          bowlingMatch(),
+        )) as typeof added;
+      });
+      const id = added!.data!.user_id;
+      // The id the server will work out for this request, known here already.
+      expect(id).toBe(await squadPlayerIdOf(T2, getPendingActions(M)[0]!.queueId));
+      // In the squad on screen, before the server has answered; nothing waits.
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user?.full_name)).toContain(
+        "Sam Lee",
+      );
+      expect(result.current.isProcessing).toBe(false);
+      expect(createPlayerQuick).not.toHaveBeenCalled();
+
+      // And a ball is scored meanwhile, as ever.
+      await act(async () => {
+        await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+      });
+      expect(currentInnings(result.current.match)?.total_runs).toBe(4);
+
+      await act(async () => {
+        server.hold = false;
+        server.release();
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      await waitFor(() => expect(result.current.isSaving).toBe(false));
+      // In the order they were made: the player first.
+      const types = server.batches.flatMap((b) => b.actions.map((a) => a.type));
+      expect(types).toEqual(["addSquadPlayer", "recordBall"]);
+      expect(server.squad).toEqual([
+        { teamId: T2, userId: id, name: "Sam Lee", isNew: true },
+      ]);
+      expect(server.innings.total_runs).toBe(4);
+      // Nothing had to be read again, and nothing was announced as offline work.
+      expect(getScoringState).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(reportClientError).not.toHaveBeenCalled();
+    });
+
+    it("can be added without signal, and reaches the server when it is back", async () => {
+      const { result } = await open();
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        const res = await result.current.handleAddPlayerInline(
+          "bowling",
+          "Sam Lee",
+          bowlingMatch(),
+        );
+        expect(res?.error).toBeNull();
+      });
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user?.full_name)).toContain(
+        "Sam Lee",
+      );
+      expect(server.batches).toHaveLength(0);
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["addSquadPlayer"]);
+
+      online.mockReturnValue(true);
+      await act(async () => {
+        await result.current.flushOfflineQueue();
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.squad.map((p) => p.name)).toEqual(["Sam Lee"]);
+    });
+
+    it("adds someone who has a profile under their own id", async () => {
+      const { result } = await open();
+      await act(async () => {
+        const res = await result.current.handleAddPlayerInline(
+          "batting",
+          "Ravi Kumar",
+          bowlingMatch(),
+          "u-ravi",
+        );
+        expect(res?.data).toEqual({ user_id: "u-ravi", full_name: "Ravi Kumar" });
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.squad).toEqual([
+        { teamId: T1, userId: "u-ravi", name: "Ravi Kumar", isNew: false },
+      ]);
+      expect(result.current.battingTeamPlayers.map((p) => p.user_id)).toContain("u-ravi");
+    });
+
+    it("leaves the squad as the server has it when the addition is refused", async () => {
+      const { result } = await open();
+      server.refuses = true;
+      server.fail = (a) =>
+        a.type === "addSquadPlayer" ? "Only an admin of a team this player is in can add them" : undefined;
+      const squadReads = vi.mocked(getTeamPlayers).mock.calls.length;
+      await act(async () => {
+        await result.current.handleAddPlayerInline("bowling", "Ravi Kumar", bowlingMatch(), "u-ravi");
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      await waitFor(() =>
+        expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).not.toContain("u-ravi"),
+      );
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("Only an admin of a team this player is in can add them"),
+      );
+      // The squads were read again from the server.
+      expect(vi.mocked(getTeamPlayers).mock.calls.length).toBeGreaterThan(squadReads);
+    });
+
+    it("is not taken back by Undo without signal: the ball before it is", async () => {
+      const { result } = await open();
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+      });
+      await act(async () => {
+        await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+      });
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["recordBall", "addSquadPlayer"]);
+      await act(async () => {
+        await result.current.handleUndo();
+      });
+      // The player stays in the squad and queued; the ball is gone.
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["addSquadPlayer"]);
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user?.full_name)).toContain(
+        "Sam Lee",
+      );
+    });
+
+    it("asks the server directly where the phone cannot work the id out, and never leaves the screen locked", async () => {
+      const { result } = await open();
+      vi.stubGlobal("crypto", {});
+      vi.mocked(createPlayerQuick).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await act(async () => {
+        const res = await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+        expect(res).toBeNull();
+      });
+      expect(toast.error).toHaveBeenCalledWith("Could not reach the server. Try again.");
+      // Before, a throw here left the scoring screen locked until a reload.
+      expect(result.current.isProcessing).toBe(false);
+
+      vi.mocked(createPlayerQuick).mockResolvedValueOnce({
+        data: { user_id: "srv-1", full_name: "Sam Lee" },
+        error: null,
+      } as never);
+      await act(async () => {
+        await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+      });
+      // Under a request id: asked again after no answer, it is one player.
+      expect(vi.mocked(createPlayerQuick).mock.calls.at(-1)).toEqual([
+        T2,
+        "Sam Lee",
+        M,
+        expect.stringMatching(/^[\w-]{8,64}$/),
+      ]);
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).toContain("srv-1");
+      expect(getPendingActions(M)).toHaveLength(0);
+    });
   });
 
   it("never stays on Saving when a reply cannot be put on screen", async () => {

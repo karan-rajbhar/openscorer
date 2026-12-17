@@ -498,6 +498,12 @@ export function predictAction<M extends SnapshotMatch, D>(
     case "retireBatter":
     case "awardPenalty":
       return predictEvent(state, action, names, now);
+    case "addSquadPlayer":
+      // The squads are not part of the score: nothing on it changes, and
+      // what is queued behind (the new player bowling) is shown as ever.
+      return state.base
+        ? { ok: true, state: { ...state, base: state.base }, endsInnings: false }
+        : fail("no_base");
     default:
       return fail(`unpredicted_${action.type}`);
   }

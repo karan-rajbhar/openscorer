@@ -18,6 +18,7 @@ import { RecentPlayers } from "~/components/players/recent-players";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
+import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import {
   foundPlayerHint,
   playerMatches,
@@ -102,6 +103,9 @@ export function focusPickerRow(e: Event, container: HTMLElement | null) {
 
 const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+/** How long "Add <name>" waits for the search of who exists already. */
+const SEARCH_WAIT_MS = 1_500;
+
 /**
  * Phone-first player list shared by the scoring dialogs: 44px rows with role
  * and today's figures, disabled rows that say why, search for long lists and
@@ -176,9 +180,17 @@ export function PlayerPicker({
   const sameName = useSameNameCheck(q, elsewhere, onScreen);
 
   // A new player waits for the search: nobody is added twice because the
-  // answer was still on its way. A "@" text finds people, it names no one.
+  // answer was still on its way. But not for long: on a weak signal play
+  // is waiting for this player, and the scorer knows who they mean. A "@"
+  // text finds people, it names no one.
+  const searchSlow = useTakingLong(
+    search.status === "searching",
+    SEARCH_WAIT_MS,
+  );
   const canAddNew =
-    canAdd && handle === null && search.status !== "searching";
+    canAdd &&
+    handle === null &&
+    (search.status !== "searching" || searchSlow);
 
   const repeatedNames = useMemo(() => {
     const seen = new Set<string>();

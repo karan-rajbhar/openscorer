@@ -119,6 +119,15 @@ export const replayPayloadSchemasV1 = {
   }),
   setFollowOn: z.object({ enforce: z.boolean() }),
   drawMatch: empty,
+  // A player put in a squad from the scoring screen (shown there at once).
+  // `userId` of a new player is checked against the id the server works
+  // out itself; it is never used to make the profile.
+  addSquadPlayer: z.object({
+    teamId: id,
+    userId: id,
+    name: z.string().trim().min(1).max(120),
+    isNew: z.boolean(),
+  }),
   // Exactly the queue's types: adding one to the queue fails to compile here.
 } as const satisfies Record<QueuedActionType, z.ZodTypeAny>;
 

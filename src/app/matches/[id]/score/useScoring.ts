@@ -4,13 +4,18 @@ import { sideRuleOf } from "~/lib/match-players";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import {
+  canDeriveSquadPlayerId,
+  squadPlayerIdOf,
+} from "~/lib/squad-player-id";
 import { startMatch } from "../../mutations";
 import {
   enqueuePendingBall,
   enqueueAction,
   flushPendingActions,
   getPendingCount,
-  popLastAction,
+  removeAction,
   getPendingActions,
   isQueued,
   matchesWithPendingActions,
@@ -378,6 +383,10 @@ function matchWithInningsEnded(prev: Match, runs: number): Match {
     ],
   };
 }
+
+/** A player put in a squad from this screen (`addSquadPlayer`): not a scoring action. */
+const isSquadAddition = (a: QueuedAction): boolean =>
+  a.type === "addSquadPlayer";
 
 /** Queued actions that add an entry to the ball log (what an undo removes). */
 const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
@@ -1405,8 +1414,10 @@ export function useScoring(
       if (sent.length === 0 || isOfflineNow()) {
         return { synced: 0, failed: sent.length ? 1 : 0 };
       }
-      // Offline-mode work is announced; instant saves are quiet.
-      const loud = manual || sent.some((a) => !a.instant);
+      // Offline-mode work is announced; instant saves are quiet, and so is
+      // a player put in the squad (it changes nothing on the score).
+      const loud =
+        manual || sent.some((a) => !a.instant && !isSquadAddition(a));
       // The banner and the save status show it; no toast.
       if (loud) setIsProcessing(true);
       setIsSaving(true);
@@ -1438,8 +1449,14 @@ export function useScoring(
               : `Not saved: ${error} The score shows what was saved.`,
           );
           await syncFromDb();
+          // A player this screen showed in a squad may not be in it: the
+          // squads as the server has them.
+          const shownMatch = snapshotRef.current?.match;
+          if (shownMatch && sent.some(isSquadAddition)) {
+            await loadPlayers(shownMatch);
+          }
         } else if (res.synced > 0) {
-          if (applied.some((a) => !a.instant)) {
+          if (applied.some((a) => !a.instant && !isSquadAddition(a))) {
             toast.success(
               `Synced ${res.synced} change${res.synced === 1 ? "" : "s"} made offline`,
             );
@@ -1448,7 +1465,10 @@ export function useScoring(
             before && res.delta && snapshotRef.current === before.snapshot
               ? applyScoringDelta(before.snapshot, res.delta, squadNames())
               : null;
-          if (next && res.delta) {
+          if (applied.length > 0 && applied.every(isSquadAddition)) {
+            // Only players put in a squad: the score is as it was, with
+            // nothing to apply and nothing to read again.
+          } else if (next && res.delta) {
             if (knownAll) checkPrediction(before!, applied, next);
             await applySnapshot(
               next,
@@ -1529,6 +1549,7 @@ export function useScoring(
       announceChange,
       refreshQueueState,
       retryIfStuck,
+      loadPlayers,
     ],
   );
 
@@ -2491,7 +2512,11 @@ export function useScoring(
    * queued with an undo behind it.
    */
   const undoOnDevice = () => {
-    const queuedLast = getPendingActions(matchId).at(-1);
+    // A player put in the squad is not what Undo takes back: the last
+    // scoring action is (the addition stays queued, the player in the squad).
+    const queuedLast = getPendingActions(matchId)
+      .filter((a) => !isSquadAddition(a))
+      .at(-1);
     const confirmed =
       snapshotRef.current ?? deviceConfirmedRef.current;
     if (!queuedLast || !confirmed) {
@@ -2511,14 +2536,16 @@ export function useScoring(
         return;
       }
     } else {
-      popLastAction(matchId);
+      removeAction(matchId, queuedLast.queueId);
     }
     showUndoneOnDevice(queuedLast, confirmed);
   };
 
   const handleUndo = async () => {
     const pending = getPendingActions(matchId);
-    const last = pending.at(-1);
+    // The last scoring action: a player put in the squad since is not what
+    // Undo takes back, and stays queued.
+    const last = pending.filter((a) => !isSquadAddition(a)).at(-1);
     if (INSTANT_SCORING && pending.every((a) => a.instant)) {
       // A delivery the server has not seen yet: just take it back. One
       // that was sent (on its way, or with no reply) may be on the server:
@@ -2529,7 +2556,7 @@ export function useScoring(
           ? takeUndo(undoStackRef.current, shown)
           : { entry: null, stack: undoStackRef.current };
         undoStackRef.current = stack;
-        popLastAction(matchId);
+        removeAction(matchId, last.queueId);
         setPendingCount(getPendingCount(matchId));
         noteUndone(
           entry?.ball ??
@@ -3324,43 +3351,107 @@ export function useScoring(
       toast.error("Could not find team to add player to");
       return null;
     }
-    setIsProcessing(true);
-    const result = existingUserId
-      ? await addExistingPlayerQuick(targetTeamId, existingUserId, matchId)
-      : await createPlayerQuick(targetTeamId, name.trim(), matchId);
-    if (result.error || !result.data) {
-      toast.error(result.error ?? "Could not add player");
-    } else {
+    const fullName = name.trim().replace(/\s+/g, " ");
+    /** The player in the squad on this screen, on the side they were added to. */
+    const showInSquad = (userId: string, shownName: string) => {
       const newPlayer: Player = {
-        id: result.data.user_id,
+        id: userId,
         team_id: targetTeamId,
-        user_id: result.data.user_id,
-        user: { id: result.data.user_id, full_name: result.data.full_name },
+        user_id: userId,
+        user: { id: userId, full_name: shownName },
       };
-      if (target === "batting") {
-        setBattingTeamPlayers((prev) => {
-          if (prev.some((p) => p.user_id === newPlayer.user_id)) return prev;
-          return [...prev, newPlayer];
-        });
-        setBowlingTeamPlayers((prev) =>
-          prev.filter((p) => p.user_id !== newPlayer.user_id),
-        );
-        // Not put at the crease here: that is the batsmen dialog's to
-        // confirm (a crease the server does not have breaks the next ball).
-      } else {
-        setBowlingTeamPlayers((prev) => {
-          if (prev.some((p) => p.user_id === newPlayer.user_id)) return prev;
-          return [...prev, newPlayer];
-        });
-        setBattingTeamPlayers((prev) =>
-          prev.filter((p) => p.user_id !== newPlayer.user_id),
-        );
+      const [own, other] =
+        target === "batting"
+          ? (["batting", "bowling"] as const)
+          : (["bowling", "batting"] as const);
+      const withThem = playersRef.current[own].some(
+        (p) => p.user_id === userId,
+      )
+        ? playersRef.current[own]
+        : [...playersRef.current[own], newPlayer];
+      const withoutThem = playersRef.current[other].filter(
+        (p) => p.user_id !== userId,
+      );
+      // The names the predictions read (`squadNames`) follow at once.
+      playersRef.current = {
+        ...playersRef.current,
+        [own]: withThem,
+        [other]: withoutThem,
+      };
+      (own === "batting" ? setBattingTeamPlayers : setBowlingTeamPlayers)(
+        withThem,
+      );
+      (other === "batting" ? setBattingTeamPlayers : setBowlingTeamPlayers)(
+        withoutThem,
+      );
+      // Not put at the crease here: that is the batsmen dialog's to
+      // confirm (a crease the server does not have breaks the next ball).
+    };
+
+    // Shown and chosen at once, and sent in its turn: the addition goes
+    // through the queue ahead of the balls that name the player, as a
+    // delivery does, so play does not wait for the server (and goes on
+    // without signal). The request's id is what a new player's profile id
+    // is worked out from, the same here and on the server.
+    const requestId = newActionId();
+    if (existingUserId || canDeriveSquadPlayerId()) {
+      const userId =
+        existingUserId ?? (await squadPlayerIdOf(targetTeamId, requestId));
+      const pending = getPendingActions(matchId);
+      const queued = queueAction(
+        matchId,
+        "addSquadPlayer",
+        {
+          teamId: targetTeamId,
+          userId,
+          name: fullName,
+          isNew: !existingUserId,
+        },
+        requestId,
+        {
+          // Among actions shown at once it is one of them (it changes
+          // nothing on the score); otherwise it waits its turn like the rest.
+          instant:
+            INSTANT_SCORING &&
+            Boolean(snapshotRef.current && baseRef.current) &&
+            pending.every((a) => a.instant),
+        },
+      );
+      if (queued) {
+        showInSquad(userId, fullName);
+        setPendingCount(getPendingCount(matchId));
+        if (!isOfflineNow()) void flushQueue();
+        return { data: { user_id: userId, full_name: fullName }, error: null };
       }
-      toast.success(`${result.data.full_name} added to squad`);
-      await loadPlayers(currentMatch);
+      // Not kept on this phone (its storage is full): asked of the server
+      // directly, below.
     }
-    setIsProcessing(false);
-    return result;
+    if (isOfflineNow()) {
+      toast.error(
+        "Adding players needs a connection on this phone. Use the squad you have or reconnect.",
+      );
+      return null;
+    }
+    setIsProcessing(true);
+    try {
+      const result = existingUserId
+        ? await addExistingPlayerQuick(targetTeamId, existingUserId, matchId)
+        : await createPlayerQuick(targetTeamId, fullName, matchId, requestId);
+      if (result.error || !result.data) {
+        toast.error(result.error ?? "Could not add player");
+      } else {
+        showInSquad(result.data.user_id, result.data.full_name);
+      }
+      return result;
+    } catch {
+      // No answer: nothing is known to have been added. Asked again, the
+      // same request is the same player.
+      toast.error(NETWORK_ERROR_MESSAGE);
+      return null;
+    } finally {
+      // Whatever the answer, the screen is not left locked.
+      setIsProcessing(false);
+    }
   };
 
   /**

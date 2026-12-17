@@ -216,6 +216,7 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useTakingLong } from "~/lib/hooks/useTakingLong";
+import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import { cn } from "~/lib/utils";
 import {
   updateMatchSettings,
@@ -1181,9 +1182,12 @@ function useScoringScreen() {
       const res = await handleAddPlayerInline(side, name, match, existingId);
       return res?.data?.user_id ?? null;
     };
-  const addPlayerDisabledReason = isOffline
-    ? "Adding players needs a connection. Use the squad you have or reconnect."
-    : null;
+  // Without signal a player is still added by name (shown at once, sent
+  // with the queue); only a phone that cannot work their id out has to wait.
+  const addPlayerDisabledReason =
+    isOffline && !canDeriveSquadPlayerId()
+      ? "Adding players needs a connection. Use the squad you have or reconnect."
+      : null;
 
   const refreshSquads = async () => {
     if (match) await loadPlayers(match);

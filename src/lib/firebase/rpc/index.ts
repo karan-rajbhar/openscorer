@@ -319,6 +319,7 @@ export async function callRpc(
         str(args, "p_full_name"),
         typeof args.p_jersey_number === "number" ? args.p_jersey_number : null,
         optStr(args, "p_match_id"),
+        optStr(args, "p_request_id"),
       );
     case "assert_may_act_for_placeholder":
       // Server-only: the placeholder rule of the team page's actions

@@ -19,6 +19,7 @@ import {
 } from "../user-private";
 import { remapAuctionUser } from "~/lib/auction/remap";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
@@ -712,6 +713,14 @@ export async function createTeamPlayer(
    * during it or (to correct it) after.
    */
   matchId?: string | null,
+  /**
+   * The id of the request that adds them, from a scoring screen that shows
+   * the player before the server has them: the profile is made under the
+   * id worked out from it (`~/lib/squad-player-id`, the same on the phone),
+   * once, so the request sent again (a reply lost on a weak signal) is one
+   * player and one squad entry. Never an id from the phone itself.
+   */
+  requestId?: string | null,
 ): Promise<{
   user_id: string;
   full_name: string;
@@ -721,24 +730,40 @@ export async function createTeamPlayer(
   if (!callerId) throw new DbQueryError("Authentication required", "42501");
   const name = (fullName ?? "").trim();
   if (!name) throw new DbQueryError("Player name is required", "22023");
+  if (requestId && !SQUAD_REQUEST_ID.test(requestId)) {
+    throw new DbQueryError("Not a valid request id for a new player", "22023");
+  }
 
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
 
-  const { userId, username } = await createPlaceholderProfile(ds, name);
-  const now = new Date().toISOString();
-  await ds.insert("team_players", [
-    {
-      id: newId(),
-      team_id: teamId,
-      user_id: userId,
-      jersey_number: jerseyNumber ?? null,
-      batting_order: null,
-      is_playing_xi: true,
-      role_in_team: null,
-      added_by: callerId,
-      created_at: now,
-    },
-  ]);
+  const id = requestId ? await squadPlayerIdOf(teamId, requestId) : undefined;
+  const { userId, username } = await createPlaceholderProfile(ds, name, {}, id);
+  // Under a request's id this may be a repeat: the squad entry is there.
+  const already = id
+    ? await ds.query(
+        "team_players",
+        [
+          { field: "team_id", op: "==", value: teamId },
+          { field: "user_id", op: "==", value: userId },
+        ],
+        { limit: 1 },
+      )
+    : [];
+  if (already.length === 0) {
+    await ds.insert("team_players", [
+      {
+        id: newId(),
+        team_id: teamId,
+        user_id: userId,
+        jersey_number: jerseyNumber ?? null,
+        batting_order: null,
+        is_playing_xi: true,
+        role_in_team: null,
+        added_by: callerId,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+  }
   return {
     user_id: userId,
     full_name: name,
