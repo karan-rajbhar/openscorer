@@ -37,7 +37,7 @@ function open(props: Partial<Parameters<typeof QuickPlayers>[0]> = {}) {
   render(
     <QuickPlayers
       teamId="t1"
-      teamName="Vinayak 11"
+      teamName="Lions 11"
       playerCount={1}
       existingIds={["h"]}
       elsewhereIds={["o"]}
@@ -47,7 +47,7 @@ function open(props: Partial<Parameters<typeof QuickPlayers>[0]> = {}) {
     />,
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "Add players to Vinayak 11" }),
+    screen.getByRole("button", { name: "Add players to Lions 11" }),
   );
   return onAdded;
 }
@@ -93,7 +93,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     expect(row(/Sagar More/)).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Add 2 players to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 2 players to Lions 11" }),
     );
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
     expect(addExistingPlayersQuick).toHaveBeenCalledTimes(1);
@@ -125,7 +125,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     ).toHaveLength(3);
     expect(row(/Sagar More/)).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByRole("button", { name: "Add 1 player to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 1 player to Lions 11" }),
     ).toBeInTheDocument();
   });
 
@@ -139,7 +139,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     });
     const props = {
       teamId: "t1",
-      teamName: "Vinayak 11",
+      teamName: "Lions 11",
       playerCount: 1,
       existingIds: ["h"],
       regulars: REGULARS,
@@ -147,17 +147,17 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     };
     const view = render(<QuickPlayers {...props} elsewhereIds={["o"]} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Add players to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add players to Lions 11" }),
     );
     fireEvent.click(row(/Rahul Patil/));
     fireEvent.click(row(/Sagar More/));
     expect(
-      screen.getByRole("button", { name: "Add 2 players to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 2 players to Lions 11" }),
     ).toBeInTheDocument();
     // Sagar is added to the other side from its own box.
     view.rerender(<QuickPlayers {...props} elsewhereIds={["o", "s"]} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Add 1 player to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 1 player to Lions 11" }),
     );
     await waitFor(() =>
       expect(addExistingPlayersQuick).toHaveBeenCalledWith("t1", ["r"]),
@@ -193,7 +193,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     fireEvent.click(row(/Rahul Patil/));
     fireEvent.click(row(/Sagar More/));
     fireEvent.click(
-      screen.getByRole("button", { name: "Add 2 players to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 2 players to Lions 11" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Sagar More could not be added: Only an admin of a team this player is in can add them",
@@ -206,13 +206,13 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     const onAdded = open();
     fireEvent.click(row(/Rahul Patil/));
     fireEvent.click(
-      screen.getByRole("button", { name: "Add 1 player to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 1 player to Lions 11" }),
     );
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(onAdded).not.toHaveBeenCalled();
     expect(row(/Rahul Patil/)).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByRole("button", { name: "Add 1 player to Vinayak 11" }),
+      screen.getByRole("button", { name: "Add 1 player to Lions 11" }),
     ).toBeEnabled();
   });
 

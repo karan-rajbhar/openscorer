@@ -48,7 +48,7 @@ describe("readMyPlayers", () => {
           entry("u3", "Amit Kale"),
         ]),
         team("plays", 13, {}, [
-          entry("me", "Karan"),
+          entry("me", "Asha Scorer"),
           entry("u4", "Nilesh Jadhav"),
         ]),
         // Nothing to do with them.
@@ -79,7 +79,7 @@ describe("readMyPlayers", () => {
     expect(error).toBeNull();
     expect(data?.map((p) => `${p.name} ${p.teams}`)).toEqual([
       "Rahul Patil 2",
-      "Karan 1",
+      "Asha Scorer 1",
       "Nilesh Jadhav 1",
       "Sagar More 1",
       "Amit Kale 1",

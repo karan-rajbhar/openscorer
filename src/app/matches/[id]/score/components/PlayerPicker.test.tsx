@@ -614,7 +614,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       name,
       username: null,
       teams,
-      latest: ["Sunday A", "Vinayak 11"].slice(0, Math.min(teams, 2)),
+      latest: ["Sunday A", "Lions 11"].slice(0, Math.min(teams, 2)),
     });
     const REGULARS = [
       mine("a", "Anil Kumble", 9), // in this squad already
