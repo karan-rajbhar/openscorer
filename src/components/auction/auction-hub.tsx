@@ -27,6 +27,7 @@ import { cn } from "~/lib/utils";
 import { squadCopyMessages } from "./squad-copy-report";
 import { attempt } from "./attempt";
 import { AuctionShareMenu } from "./auction-share-menu";
+import { CategoriesSection } from "./categories-section";
 import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
 import { PoolSection } from "./pool-section";
 import { RegistrationsPanel } from "./registrations-panel";
@@ -339,6 +340,12 @@ export function AuctionHub({
 
       {isOrganiser ? (
         <>
+          <CategoriesSection
+            tournamentId={tournamentId}
+            auction={auction}
+            pool={pool}
+            summary={summary}
+          />
           <TeamsSection
             tournament={{ id: tournamentId, name: tournamentName }}
             auction={auction}

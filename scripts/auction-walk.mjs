@@ -113,7 +113,7 @@ async function main() {
 
   step(
     "Organiser",
-    "sets the rules: purse, squads, a category, owners bidding with a clock",
+    "sets the rules: purse, squads, bid steps, owners bidding with a clock",
   );
   await organiser.click("Edit rules");
   await organiser.waitForText("Auction rules");
@@ -123,11 +123,6 @@ async function main() {
   await organiser.fill("Largest squad", "6");
   await organiser.click("Same step every time", { role: "label" });
   await organiser.fill("Each bid adds", "100");
-  // Categories are under More options, folded on a phone.
-  await organiser.click("More options");
-  await organiser.click("Add a category");
-  await organiser.fill("Name", "Marquee");
-  await organiser.fill("Most per team", "1");
   await organiser.click("Team owners may bid from their own phones", {
     role: "label",
   });
@@ -138,11 +133,18 @@ async function main() {
   await shot(organiser, "01-rules", true);
   await organiser.click("Save rules");
   await organiser.waitForText(
-    "Marquee: from 200 pts, at most 1 a team",
+    "Owners bid from their own phones, 20 seconds a bid",
     30_000,
   );
+
+  step("Organiser", "adds a category, Marquee, on the Auction tab");
+  await organiser.click("Add category");
+  await organiser.fill("Category name", "Marquee");
+  await organiser.fill("Most per team", "1");
+  await organiser.click("Save category");
   await organiser.waitForText(
-    "Owners bid from their own phones, 20 seconds a bid",
+    "Marquee: from 200 pts, at most 1 a team",
+    30_000,
   );
 
   step(
@@ -198,10 +200,15 @@ async function main() {
     "Organiser",
     "puts a player in the Marquee category and places a captain before the start",
   );
-  await organiser.click("Aaron Green: category, price and more");
-  await organiser.choose("Category", "Marquee");
-  await organiser.click("Save", { exact: true, within: "[role=dialog]" });
-  await organiser.waitForText("Marquee", 20_000);
+  await organiser.click("Marquee", { role: "summary" });
+  await organiser.click("Add players to Marquee");
+  await organiser.fill("Find a player to put in Marquee", "Aaron");
+  await organiser.click("Put Aaron Green in Marquee");
+  await organiser.waitForText("Aaron Green is in Marquee", 20_000);
+  await organiser.click("Done", {
+    exact: true,
+    within: "section[aria-labelledby=auction-categories]",
+  });
   await organiser.click("Alex Davis: category, price and more");
   await organiser.click("Place in a team");
   await organiser.choose("Team", STRIKERS);

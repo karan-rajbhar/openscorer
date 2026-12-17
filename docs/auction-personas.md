@@ -19,26 +19,27 @@ season, on his phone, the evening before.
 - Sets the auction up from the tournament's Auction tab in a few minutes:
   purse, base price, squad sizes, how bids go up (the same step every
   time, or bigger steps at higher prices, with the bids that follow shown
-  as he types), whether owners bid from their phones; a category or two
-  under More options (steps 1, 2). He sees what the purse means before he
+  as he types), whether owners bid from their phones (steps 1, 2).
+- Adds a category or two on the Auction tab's own Categories section, and
+  puts players in each from there, finding them by name (steps 3, 5). He sees what the purse means before he
   saves: the most a team can bid for its first player.
 - Fills the pool fast: a whole team's squad or the club's members in one
   go, others by search, and someone who is not on CricScore by name
-  (step 3). A name that is already someone's takes a second tap, so a
+  (step 4). A name that is already someone's takes a second tap, so a
   regular is not made twice.
 - Places captains or retained players in their teams before the start,
-  and sets a player's category or own base price (step 4).
+  and sets a player's category or own base price (step 5).
 - Opens registration and shares the link; decides on each name that comes
-  in (steps 5, 7).
+  in (steps 6, 8).
 - Finds that someone who registered, or whom he added by name, is on
   CricScore already, and merges the two: one player in the auction, with
-  the place, price and anything the auction did (step 8). Updates every
-  player's figures and photo before the evening (step 9).
+  the place, price and anything the auction did (step 9). Updates every
+  player's figures and photo before the evening (step 10).
 - Names each team's owner by email; for someone not on CricScore he gets
-  a message to pass on (step 8).
+  a message to pass on (step 11).
 - Afterwards: records a trade and has it read back first, copies the
   squads to the teams he runs and is told which teams he does not run,
-  shares the result (steps 22, 23).
+  shares the result (steps 25, 26).
 - Must never be able to leave the auction in a state the rules forbid: a
   purse or squad size below what a team already holds, or a change of
   rules while a bid stands on the block, is refused in words.
@@ -56,13 +57,13 @@ laptop beside the projector.
 
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
-  (step 16). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
-  U undo and N the next player (step 18).
+  (step 19). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
+  U undo and N the next player (step 21).
 - A team that cannot bid is greyed out with the reason, the same reason
   the server would give.
 - Undo takes back the last thing: a bid, a player brought up by mistake,
-  a sale (step 18).
-- Pause, change the rules (points to money, say), resume (step 20).
+  a sale (step 21).
+- Pause, change the rules (points to money, say), resume (step 23).
 - A weak signal must not double anything: a tap sent twice is applied
   once, and a tap that arrives after the auction moved on is refused, not
   applied to the wrong state. The screen says when it is reconnecting.
@@ -71,7 +72,7 @@ laptop beside the projector.
 
 Captain of one team and admin of her own club. Signed in already.
 
-- Cannot run the auction; is pointed to the board (step 9).
+- Cannot run the auction; is pointed to the board (step 12).
 - Sees the player on the block as on their profile: photo, role, how
   they bat and bowl, and the four figures their role is picked for, the
   rest a tap away.
@@ -80,27 +81,27 @@ Captain of one team and admin of her own club. Signed in already.
   this price would leave it: left to spend, the squad, players still
   needed, the most it could bid next, and a category's limit. She is told
   whether any other team could still go past the price, and how far, and
-  what her squad is made of so far (step 15). Another amount says what
+  what her squad is made of so far (step 16). Another amount says what
   it would leave as she types it. A bid cannot be taken back, and the
   screen says so.
 - Sees the clock by the server's time, and is told when it ran out.
 - Runs teams the organiser does not: copies their auction squads herself
-  (step 24).
+  (step 27).
 
 ## Farhan, an owner who is not on CricScore yet
 
 Gets a WhatsApp message from Ravi on auction morning.
 
 - Opens the link, signs in with Google using the invited email, lands on
-  the board and is an owner from that moment (step 10).
-- Bids like Sarah (step 14).
+  the board and is an owner from that moment (step 13).
+- Bids like Sarah (step 17).
 
 ## Aman, a player without an account
 
 Wants to be picked. Has a cheap Android and the link from a group chat.
 
 - Registers without signing in: name, role, how he bats and bowls, a note.
-  Nothing else is asked or kept (step 6).
+  Nothing else is asked or kept (step 7).
 - Is told his name went to the organisers. Nothing of his exists as a
   player until one of them approves it.
 
@@ -109,9 +110,9 @@ Wants to be picked. Has a cheap Android and the link from a group chat.
 Follows from home or from the back of the hall, signed out.
 
 - Opens the board link and sees the player on the block, the bid and
-  every purse change without reloading (steps 11, 15).
+  every purse change without reloading (steps 14, 18).
 - Afterwards reads the squads, the report and, in the hall, the big
-  screen (step 25).
+  screen (step 28).
 
 ## Dev, who runs the projector or the stream
 

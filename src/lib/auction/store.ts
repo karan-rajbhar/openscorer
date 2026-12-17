@@ -1275,6 +1275,65 @@ export async function updatePoolPlayer(
   });
 }
 
+/**
+ * Puts several pool players in a category at once, or in none (`null`).
+ * A player already in a team keeps the category they were bought in (the
+ * team's count of it was taken then), and so does the player on the block
+ * (their lot was opened under it): both are left out, with why.
+ */
+export async function setPlayersCategory(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+  playerIds: string[],
+  categoryId: string | null,
+): Promise<{
+  updated: number;
+  skipped: Array<{ id: string; name: string; reason: string }>;
+}> {
+  await assertOrganiser(ds, id, uid);
+  const wanted = new Set(playerIds.filter((p) => typeof p === "string"));
+  if (wanted.size > MAX_POOL) {
+    throw new AuctionError(`Change up to ${MAX_POOL} players at a time`);
+  }
+  const now = iso();
+  return tx(ds, async (t) => {
+    const auction = await auctionIn(t, id);
+    if (
+      categoryId !== null &&
+      !auction.rules.categories.some((c) => c.id === categoryId)
+    ) {
+      throw new AuctionError("The rules have no such category");
+    }
+    const pool = await poolIn(t, id);
+    const results = await resultsIn(t, id);
+    const live = liveOf(await t.getById(AUCTION_LIVE, id));
+    const placed = new Set(results.sales.map((sale) => sale.player_id));
+    const skipped: Array<{ id: string; name: string; reason: string }> = [];
+    let updated = 0;
+    const players = pool.players.map((player) => {
+      if (!wanted.has(player.id)) return player;
+      if (placed.has(player.id)) {
+        skipped.push({
+          id: player.id,
+          name: player.name,
+          reason: "Already in a team",
+        });
+        return player;
+      }
+      if (live?.lot?.player_id === player.id) {
+        skipped.push({ id: player.id, name: player.name, reason: "On the block" });
+        return player;
+      }
+      if (player.category_id === categoryId) return player;
+      updated += 1;
+      return { ...player, category_id: categoryId };
+    });
+    if (updated > 0) putPool(t, { ...pool, players }, now);
+    return { updated, skipped };
+  });
+}
+
 export type PoolSource = { kind: "club" } | { kind: "team"; team_id: string };
 
 /**

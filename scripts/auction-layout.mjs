@@ -173,11 +173,6 @@ async function main() {
   await organiser.fill("Each bid adds", "500000");
   await organiser.click("Bigger steps at higher prices", { role: "label" });
   await organiser.waitForText("From the base price, bids go");
-  // Categories are under More options, folded on a phone.
-  await organiser.click("More options");
-  await organiser.click("Add a category");
-  await organiser.fill("Name", CATEGORY);
-  await organiser.fill("Most per team", "1");
   await organiser.click("Team owners may bid from their own phones", {
     role: "label",
   });
@@ -192,6 +187,14 @@ async function main() {
   await organiser.click("Save rules");
   await organiser.waitForText("Owners bid from their own phones", 30_000);
   await check(organiser, "tab-rules-set");
+
+  // A category with a long name, on its own section of the tab.
+  await organiser.click("Add category");
+  await organiser.fill("Category name", CATEGORY);
+  await organiser.fill("Most per team", "1");
+  await check(organiser, "category-form");
+  await organiser.click("Save category");
+  await organiser.waitForText(`${CATEGORY}: from`, 30_000);
 
   // The pool: four squads, long names typed, a pasted list with one held.
   for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
@@ -236,6 +239,18 @@ async function main() {
   await check(organiser, "player-dialog");
   await organiser.click("Save", { exact: true, within: "[role=dialog]" });
   await organiser.waitForText(CATEGORY, 20_000);
+  // Players put in it from the category itself.
+  await organiser.click(CATEGORY, { role: "summary" });
+  await organiser.click(`Add players to ${CATEGORY}`);
+  await organiser.fill(`Find a player to put in ${CATEGORY}`, "Venkat");
+  await check(organiser, "category-picker");
+  await organiser.click(`Put ${LISTED} in ${CATEGORY}`);
+  await organiser.waitForText(`${LISTED} is in ${CATEGORY}`, 20_000);
+  await organiser.click("Done", {
+    exact: true,
+    within: "section[aria-labelledby=auction-categories]",
+  });
+  await check(organiser, "tab-categories");
   await organiser.click(`${ONE_WORD}: category, price and more`);
   await organiser.click("Place in a team");
   await check(organiser, "place-dialog");
