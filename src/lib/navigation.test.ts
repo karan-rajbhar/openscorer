@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backLabelOf,
+  isTaskPath,
   matchTrail,
   navSectionOf,
   parentOf,
@@ -73,5 +74,16 @@ describe("a page's parent comes from what it shows", () => {
 
   it("survives a parent with no name yet", () => {
     expect(matchTrail({ club: { id: "c1" } })[1]?.label).toBe("Club");
+  });
+});
+
+describe("task screens, without the phone tab bar", () => {
+  it("are the create forms and the auction's own working screens", () => {
+    expect(isTaskPath("/tournaments/create")).toBe(true);
+    expect(isTaskPath("/tournaments/abc/auction/run")).toBe(true);
+    expect(isTaskPath("/tournaments/abc/auction/register")).toBe(true);
+    // The board is followed like any page.
+    expect(isTaskPath("/tournaments/abc/auction")).toBe(false);
+    expect(isTaskPath("/tournaments/abc")).toBe(false);
   });
 });

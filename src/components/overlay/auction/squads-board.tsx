@@ -120,7 +120,7 @@ export function SquadsBoard({
       headerPx={SQUADS.headerPx}
       title={final ? "Final squads" : "Squads"}
       eyebrow={`${auction.name} · Player auction`}
-      aside={progressLine(summary)}
+      aside={progressLine(summary, final)}
       bodyStyle={{ padding: SQUADS.padPx }}
     >
       <div

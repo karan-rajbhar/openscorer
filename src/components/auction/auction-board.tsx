@@ -2,7 +2,7 @@
 
 import { Gavel, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TeamCrest } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
@@ -23,13 +23,13 @@ import {
 } from "~/lib/auction/rules";
 import {
   categoryOf,
+  outbidBy,
   squadMix,
   startingPrice,
   summarise,
   type AuctionSummary,
 } from "~/lib/auction/summary";
 import type {
-  AuctionAction,
   AuctionData,
   AuctionDoc,
   AuctionRules,
@@ -39,6 +39,8 @@ import type {
   LiveTeam,
 } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { triggerHaptic } from "~/lib/haptics";
+import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useSignInHref } from "~/lib/sign-in";
 import { cn } from "~/lib/utils";
 import { asideFigure, wrapLabel } from "./classes";
@@ -46,7 +48,6 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   AuctionStatusLine,
   LotCard,
-  PlayerFiguresFold,
   PlayerRow,
   Squads,
   TeamPurses,
@@ -188,8 +189,8 @@ function rivalsText(
   return `${others} could still bid more. The most any of them may bid is ${formatAmount(top.max_bid, rules)} (${name}).`;
 }
 
-/** One of the owner's teams: where it stands, what a win leaves, its Bid. */
-function TeamBid({
+/** One of the owner's teams: where it stands and what a win would leave. */
+function TeamStanding({
   team,
   total,
   lot,
@@ -198,9 +199,6 @@ function TeamBid({
   mine,
   teams,
   squad,
-  disabled,
-  busy,
-  onBid,
 }: {
   team: AuctionTeam;
   total: LiveTeam;
@@ -211,9 +209,6 @@ function TeamBid({
   teams: readonly AuctionTeam[];
   /** The team's players so far, for the make-up of its squad. */
   squad: AuctionSummary["teams"][number]["players"];
-  disabled: boolean;
-  busy: boolean;
-  onBid: (teamId: string, amount: number) => void;
 }) {
   const amount = nextBidOf(rules, lot);
   const refusal = bidRefusal(rules, lot, total, amount);
@@ -254,20 +249,7 @@ function TeamBid({
             : null
         }
       />
-      <div className="space-y-3 p-4">
-        <Button
-          size="lg"
-          className={cn("w-full", wrapLabel.lg)}
-          disabled={refusal !== null || disabled}
-          loading={busy}
-          onClick={() => onBid(team.id, amount)}
-        >
-          {holds
-            ? "You hold the bid"
-            : refusal
-              ? shortRefusal(refusal)
-              : `Bid ${formatAmount(amount, rules)}`}
-        </Button>
+      <div className="space-y-2 p-4">
         {canHold && (
           <p className="text-sm text-muted-foreground">
             {rivalsText(rules, lot, live.teams, mine, teams, price)}
@@ -282,80 +264,238 @@ function TeamBid({
 }
 
 /**
- * An owner's own bid, for each team they run: where the team stands and
- * where a win at this price would leave it, who else could still bid, one
- * button at the next step, or another amount.
+ * Where each of the owner's teams stands with this player on the block:
+ * the details under the bid bar, which holds the button.
  */
-function OwnerBid({
+function OwnerStanding({
   lot,
   auction,
   live,
   summary,
   mine,
-  closed,
-  send,
-  busy,
 }: {
   lot: LiveLot;
   auction: AuctionDoc;
   live: LiveDoc;
   summary: AuctionSummary;
   mine: string[];
-  /** The clock has run out for this player. */
-  closed: boolean;
+}) {
+  return (
+    <section
+      aria-label="Your team"
+      className={cn(cardSurface, "overflow-hidden")}
+    >
+      {auction.teams
+        .filter((team) => mine.includes(team.id))
+        .map((team) => {
+          const total = live.teams.find((t) => t.id === team.id);
+          if (!total) return null;
+          return (
+            <TeamStanding
+              key={team.id}
+              team={team}
+              total={total}
+              lot={lot}
+              rules={auction.rules}
+              live={live}
+              mine={mine}
+              teams={auction.teams}
+              squad={
+                summary.teams.find((t) => t.team.id === team.id)?.players ?? []
+              }
+            />
+          );
+        })}
+    </section>
+  );
+}
+
+/** "If you win: ₹9.75 Cr left · 4 of 15", or why the team cannot bid. */
+function bidLine(
+  rules: AuctionRules,
+  lot: LiveLot,
+  total: LiveTeam,
+  refusal: string | null,
+): string | null {
+  const holds = lot.team_id === total.id;
+  if (holds && lot.amount !== null) {
+    const after = standingAfter(rules, total, lot.amount);
+    return `If sold now: ${formatAmount(after.left, rules)} left · ${after.count} of ${rules.max_squad}`;
+  }
+  if (refusal) {
+    const now = standingOf(rules, total);
+    return now.slots === 0
+      ? "Your squad is full"
+      : `The most you can bid is ${formatAmount(now.max_bid, rules)}`;
+  }
+  const after = standingAfter(rules, total, nextBidOf(rules, lot));
+  return `If you win: ${formatAmount(after.left, rules)} left · ${after.count} of ${rules.max_squad}`;
+}
+
+/**
+ * The team that has just gone past the owner's bid on this player, with a
+ * buzz of the phone each time it happens: an owner looking away (talking
+ * in the hall) learns it at once. Gone when they bid again or the next
+ * player comes up.
+ */
+function useOutbid(lot: LiveLot | null, mine: string[]): string | null {
+  const [seen, setSeen] = useState<{
+    lot: LiveLot | null;
+    by: string | null;
+    times: number;
+  }>({ lot, by: null, times: 0 });
+  if (seen.lot !== lot) {
+    const by = outbidBy(seen.lot, lot, mine);
+    const same = !!lot && !!seen.lot && lot.seq === seen.lot.seq;
+    const theirs = !!lot?.team_id && mine.includes(lot.team_id);
+    setSeen({
+      lot,
+      // Once outbid, the banner follows whoever holds the bid now.
+      by: by ?? (same && !theirs && seen.by ? (lot.team_id ?? null) : null),
+      times: by ? seen.times + 1 : seen.times,
+    });
+  }
+  useEffect(() => {
+    if (seen.times > 0) triggerHaptic([80, 50, 80]);
+  }, [seen.times]);
+  return seen.by;
+}
+
+/**
+ * The owner's bid, always in reach: docked at the bottom of the screen
+ * (above a phone's tab bar) while a player is on the block. The team and
+ * what it has left, the clock, one large Bid at the next step, what a win
+ * would leave, and another amount.
+ */
+function BidBar({
+  lot,
+  auction,
+  live,
+  mine,
+  seconds,
+  send,
+  busy,
+}: {
+  lot: LiveLot;
+  auction: AuctionDoc;
+  live: LiveDoc;
+  mine: string[];
+  seconds: number | null;
   send: Send;
   busy: boolean;
 }) {
+  const outbid = useOutbid(lot, mine);
+  const rival = auction.teams.find((team) => team.id === outbid);
   const [custom, setCustom] = useState(false);
   const { rules } = auction;
   const teams = auction.teams.filter((team) => mine.includes(team.id));
   const paused = live.status !== "live";
+  const closed = seconds === 0;
+  const amount = nextBidOf(rules, lot);
   const bid = (team_id: string, value: number) =>
     send({ type: "bid", team_id, amount: value });
 
   return (
-    <section
-      aria-label="Your bid"
-      className={cn(cardSurface, "overflow-hidden")}
-    >
-      {teams.map((team) => {
-        const total = live.teams.find((t) => t.id === team.id);
-        if (!total) return null;
-        return (
-          <TeamBid
-            key={team.id}
-            team={team}
-            total={total}
-            lot={lot}
-            rules={rules}
-            live={live}
-            mine={mine}
-            teams={auction.teams}
-            squad={
-              summary.teams.find((t) => t.team.id === team.id)?.players ?? []
-            }
+    // Phones: just above the floating tab bar (MobileTabBar: a 4.25rem bar
+    // over max(0.75rem, the safe area)); larger screens: near the bottom.
+    <div className="sticky z-20 max-md:bottom-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] md:bottom-4">
+      <section
+        aria-label="Your bid"
+        className={cn(cardSurface, "space-y-3 p-3 shadow-float sm:p-4")}
+      >
+        {rival && lot.amount !== null && (
+          <p
+            role="status"
+            className="rounded-lg bg-warning/10 px-3 py-2 text-sm font-medium text-warning"
+          >
+            Outbid by {rival.name} at{" "}
+            <span className="whitespace-nowrap font-score tabular-nums">
+              {formatAmount(lot.amount, rules)}
+            </span>
+          </p>
+        )}
+        {teams.map((team) => {
+          const total = live.teams.find((t) => t.id === team.id);
+          if (!total) return null;
+          const refusal = bidRefusal(rules, lot, total, amount);
+          const holds = lot.team_id === team.id;
+          const line = bidLine(rules, lot, total, refusal);
+          return (
+            <div key={team.id} className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <TeamCrest
+                  name={team.name}
+                  shortName={team.short_name}
+                  logoUrl={team.logo_url}
+                  size="xs"
+                />
+                {/* The name may be cut short; what is left and the most
+                    they may bid never are: on a phone they take a line of
+                    their own. */}
+                <p className="min-w-0 flex-1 text-sm text-foreground sm:truncate">
+                  <span className="block truncate font-medium sm:inline">
+                    {team.name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground sm:inline sm:text-sm">
+                    <span className="hidden sm:inline"> · </span>
+                    <span className="font-score tabular-nums">
+                      {formatAmount(standingOf(rules, total).left, rules)}
+                    </span>{" "}
+                    left · up to{" "}
+                    <span className="font-score tabular-nums">
+                      {formatAmount(standingOf(rules, total).max_bid, rules)}
+                    </span>
+                  </span>
+                </p>
+                {seconds !== null && !paused && (
+                  // The clock is read out on the card above; here it is a
+                  // glance, beside the button.
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "shrink-0 font-score text-sm font-semibold tabular-nums",
+                      seconds <= 5 ? "text-destructive" : "text-foreground",
+                    )}
+                  >
+                    {seconds}s
+                  </span>
+                )}
+              </div>
+              <Button
+                size="lg"
+                className={cn("w-full", wrapLabel.lg)}
+                disabled={refusal !== null || closed || paused || busy}
+                loading={busy}
+                onClick={() => void bid(team.id, amount)}
+              >
+                {holds
+                  ? "You hold the bid"
+                  : refusal
+                    ? shortRefusal(refusal)
+                    : `Bid ${formatAmount(amount, rules)}`}
+              </Button>
+              {line && <p className="text-xs text-muted-foreground">{line}</p>}
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {paused
+              ? "The auction is paused."
+              : closed
+                ? "The clock ran out for this player."
+                : "A bid cannot be taken back once it is in."}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={closed || paused || busy}
-            busy={busy}
-            onBid={(teamId, amount) => void bid(teamId, amount)}
-          />
-        );
-      })}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {paused
-            ? "The auction is paused."
-            : closed
-              ? "The clock ran out for this player."
-              : "A bid cannot be taken back once it is in."}
-        </p>
-        <Button
-          variant="ghost"
-          disabled={closed || paused || busy}
-          onClick={() => setCustom(true)}
-        >
-          Another amount
-        </Button>
-      </div>
+            onClick={() => setCustom(true)}
+          >
+            Another amount
+          </Button>
+        </div>
+      </section>
       {custom && (
         <CustomBidDialog
           open
@@ -367,6 +507,68 @@ function OwnerBid({
           onBid={bid}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Between players, the owner's team at a glance: what is left, the squad,
+ * and the most it can bid for the next player.
+ */
+function YourTeamBetween({
+  auction,
+  live,
+  mine,
+}: {
+  auction: AuctionDoc;
+  live: LiveDoc;
+  mine: string[];
+}) {
+  const { rules } = auction;
+  return (
+    <section
+      aria-label="Your team"
+      className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}
+    >
+      {auction.teams
+        .filter((team) => mine.includes(team.id))
+        .map((team) => {
+          const total = live.teams.find((t) => t.id === team.id);
+          if (!total) return null;
+          const now = standingOf(rules, total);
+          return (
+            <div key={team.id} className="flex items-center gap-3">
+              <TeamCrest
+                name={team.name}
+                shortName={team.short_name}
+                logoUrl={team.logo_url}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {team.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {now.count} of {rules.max_squad} players ·{" "}
+                  {now.slots === 0
+                    ? "squad full"
+                    : `up to ${formatAmount(now.max_bid, rules)} for the next player`}
+                </p>
+              </div>
+              <p className="shrink-0 text-right">
+                <span className="block font-score text-sm font-semibold tabular-nums text-foreground">
+                  {formatAmount(now.left, rules)}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  left
+                </span>
+              </p>
+            </div>
+          );
+        })}
+      <p className="text-xs text-muted-foreground">
+        Your Bid button shows here when the next player comes up.
+      </p>
     </section>
   );
 }
@@ -383,7 +585,7 @@ export function AuctionBoard({
 }) {
   const snap = useAuction(tournamentId, initial, { serverNow });
   const { auction, pool, results, live } = snap;
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const signIn = useSignInHref();
   const { send, busy } = useAuctionCommands(tournamentId, live, snap.refresh);
   const seconds = useCountdown(live?.lot?.deadline, snap.offset);
@@ -398,6 +600,9 @@ export function AuctionBoard({
   );
   const mayBid = mine.length > 0 && auction?.rules.owner_bidding === true;
   useAutoClose(auction, live, seconds, send, mayBid, closeDelay);
+  // An owner's phone stays awake while the bidding runs: a screen that
+  // locks mid-player is a bid missed.
+  useWakeLock(mayBid && live?.status === "live");
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
     [auction, pool, results, live],
@@ -455,21 +660,19 @@ export function AuctionBoard({
             seconds={seconds}
             paused={live.status === "paused"}
           />
-          {/* What they have done, before anyone bids on them. */}
-          <PlayerFiguresFold player={summary.on_block} />
           {mayBid && (
-            <OwnerBid
+            <OwnerStanding
               lot={lot}
               auction={auction}
               live={live}
               summary={summary}
               mine={mine}
-              closed={seconds === 0}
-              send={send}
-              busy={busy !== null}
             />
           )}
         </>
+      )}
+      {live && !lot && mayBid && live.status !== "finished" && (
+        <YourTeamBetween auction={auction} live={live} mine={mine} />
       )}
 
       {live && !lot && live.last && (
@@ -480,28 +683,54 @@ export function AuctionBoard({
           )}
           aria-live="polite"
         >
-          {outcomeText(live.last, auction.teams, rules)}
+          {live.last.outcome === "sold" &&
+          live.last.team_id &&
+          mine.includes(live.last.team_id) &&
+          live.last.price !== null
+            ? `You won ${live.last.name} for ${formatAmount(live.last.price, rules)}`
+            : outcomeText(live.last, auction.teams, rules)}
         </p>
       )}
 
-      {started && rules.owner_bidding && !mayBid && !loading && (
-        <p className="text-sm text-muted-foreground">
-          {mine.length > 0 ? null : user ? (
-            "Team owners named by the organiser can bid from this page."
-          ) : (
-            <>
-              Team owners:{" "}
-              <Link
-                href={signIn}
-                className="font-medium text-primary underline"
-              >
-                sign in
-              </Link>{" "}
-              to bid for your team.
-            </>
-          )}
-        </p>
-      )}
+      {started &&
+        rules.owner_bidding &&
+        !mayBid &&
+        !loading &&
+        auction.status !== "finished" && (
+          <p className="text-sm text-muted-foreground">
+            {mine.length > 0 ? null : user ? (
+              // An owner on the wrong Google account learns which one this is.
+              <>
+                Team owners bid from this page with the Google account the
+                organiser named. You are signed in as{" "}
+                <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                  {user.email ?? "another account"}
+                </span>
+                .{" "}
+                <button
+                  type="button"
+                  className="font-medium text-primary underline"
+                  onClick={() =>
+                    void signOut().then(() => window.location.assign(signIn))
+                  }
+                >
+                  Use another account
+                </button>
+              </>
+            ) : (
+              <>
+                Team owners:{" "}
+                <Link
+                  href={signIn}
+                  className="font-medium text-primary underline"
+                >
+                  sign in
+                </Link>{" "}
+                to bid for your team.
+              </>
+            )}
+          </p>
+        )}
       {started && !rules.owner_bidding && mine.length > 0 && (
         <p className="text-sm text-muted-foreground">
           The auctioneer takes the bids in this auction: call yours out.
@@ -587,6 +816,20 @@ export function AuctionBoard({
             ))}
           </div>
         </Disclosure>
+      )}
+
+      {/* Last in the page, so it stays docked at the bottom all the way
+          down: the owner's Bid is always in reach. */}
+      {live && lot && mayBid && live.status !== "finished" && (
+        <BidBar
+          lot={lot}
+          auction={auction}
+          live={live}
+          mine={mine}
+          seconds={seconds}
+          send={send}
+          busy={busy !== null}
+        />
       )}
     </div>
   );

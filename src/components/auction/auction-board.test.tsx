@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -8,13 +9,36 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
-vi.mock("~/lib/firebase/realtime", () => ({ watchDoc: () => () => undefined }));
+/** Each document the board follows, by table: a test pushes a change. */
+const watching = new Map<
+  string,
+  (data: Record<string, unknown> | null) => void
+>();
+vi.mock("~/lib/firebase/realtime", () => ({
+  watchDoc: (
+    _db: unknown,
+    table: string,
+    _id: string,
+    handlers: { next: (data: Record<string, unknown> | null) => void },
+  ) => {
+    watching.set(table, handlers.next);
+    return () => undefined;
+  },
+}));
+const triggerHaptic = vi.fn();
+vi.mock("~/lib/haptics", () => ({
+  triggerHaptic: (...args: unknown[]) => triggerHaptic(...args),
+}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 const sendAuctionCommand = vi.fn();
 vi.mock("./send-command", () => ({
   sendAuctionCommand: (...args: unknown[]) => sendAuctionCommand(...args),
 }));
-const viewer = { user: null as { id: string } | null, loading: false };
+const viewer = {
+  user: null as { id: string; email?: string } | null,
+  loading: false,
+  signOut: vi.fn().mockResolvedValue(undefined),
+};
 vi.mock("~/lib/auth", () => ({ useAuth: () => viewer }));
 vi.mock("~/lib/sign-in", () => ({
   useSignInHref: () => "/auth/login?redirect=%2Ftournaments%2Fx%2Fauction",
@@ -25,6 +49,7 @@ import {
   lot,
   sale,
   T,
+  team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
 import { AuctionBoard } from "./auction-board";
@@ -40,6 +65,7 @@ function show(options: FixtureOptions = {}, serverNow = Date.now()) {
 }
 
 beforeEach(() => {
+  triggerHaptic.mockReset();
   viewer.user = null;
   viewer.loading = false;
   sendAuctionCommand.mockReset();
@@ -74,22 +100,22 @@ describe("for everyone", () => {
       name: "Career figures",
     });
     expect(figures.textContent).toBe("Matches12Runs340Wickets9Strike rate131");
-    // The rest in a fold, each figure once.
-    const fold = screen
-      .getByText("Career figures", { selector: "h3" })
-      .closest("details")!;
+    // The rest one tap away inside the same card, each figure once.
+    const fold = within(card).getByText("All figures").closest("details")!;
+    expect(fold.open).toBe(false);
     expect(fold.textContent).toMatch(/Bowling.*Economy7/);
     expect(fold.textContent).not.toMatch(/Runs340/);
-    expect(
-      within(fold).getByRole("link", { name: /Full profile/ }),
-    ).toHaveAttribute("target", "_blank");
+    // The name opens their whole profile in a tab of its own.
+    const name = within(card).getByRole("link", { name: /^Asha Rao/ });
+    expect(name).toHaveAttribute("href", "/players/p1");
+    expect(name).toHaveAttribute("target", "_blank");
   });
 
   it("says so for a player with no matches yet", () => {
     show({ lot: lot({ player_id: "p2", name: "Bala Iyer" }) });
     const card = screen.getByRole("region", { name: "On the block" });
     expect(within(card).getByText("No matches on CricScore yet")).toBeTruthy();
-    expect(screen.queryByText("Career figures", { selector: "h3" })).toBeNull();
+    expect(within(card).queryByText("All figures")).toBeNull();
   });
 
   it("says so before the auction starts", () => {
@@ -117,6 +143,25 @@ describe("for everyone", () => {
     expect(screen.getByText("Bala Iyer went unsold")).toBeTruthy();
   });
 
+  it("tells someone signed in on another account which one it is", () => {
+    viewer.user = { id: "someone", email: "me@example.org" };
+    show({ rules: { owner_bidding: true }, lot: lot() });
+    expect(screen.getByText("me@example.org")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Use another account" }),
+    ).toBeTruthy();
+  });
+
+  it("says players never brought up were not auctioned once it is over", () => {
+    show({
+      status: "finished",
+      rules: { owner_bidding: true },
+      sales: [sale("p4", "Dev Patel", "ta", 1_200)],
+    });
+    expect(screen.getByText(/3 not auctioned/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "sign in" })).toBeNull();
+  });
+
   it("points owners to sign in where owners bid", () => {
     show({ rules: { owner_bidding: true }, lot: lot() });
     expect(
@@ -130,7 +175,7 @@ describe("for a team's owner", () => {
 
   /** The row of the owner's table: its label, now, and if they win. */
   const row = (name: string) =>
-    within(screen.getByRole("region", { name: "Your bid" }))
+    within(screen.getByRole("region", { name: "Your team" }))
       .getByRole("row", { name: new RegExp(`^${name}`) })
       .querySelectorAll("td");
   const cells = (name: string) => [...row(name)].map((td) => td.textContent);
@@ -193,6 +238,111 @@ describe("for a team's owner", () => {
         "If Lions wins at this price: 9,000 pts left, and up to 9,000 pts for the next player.",
       ),
     ).toBeTruthy();
+  });
+
+  it("has the Bid in a bar of its own, with what a win would leave", () => {
+    viewer.user = { id: "owner-a" };
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    const bar = within(screen.getByRole("region", { name: "Your bid" }));
+    expect(bar.getByText("Lions")).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Bid 400 pts" })).toBeTruthy();
+    expect(bar.getByText("If you win: 9,600 pts left · 1 of 4")).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Another amount" })).toBeTruthy();
+  });
+
+  it("says in the bar what a sale now would leave while holding the bid", () => {
+    viewer.user = { id: "owner-a" };
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "ta" }) });
+    const bar = within(screen.getByRole("region", { name: "Your bid" }));
+    expect(bar.getByText("If sold now: 9,700 pts left · 1 of 4")).toBeTruthy();
+  });
+
+  it("shows the team at a glance between players, and no bar", () => {
+    viewer.user = { id: "owner-a" };
+    show({
+      ...owners,
+      sales: [sale("p4", "Dev Patel", "ta", 1_200)],
+    });
+    expect(screen.queryByRole("region", { name: "Your bid" })).toBeNull();
+    const team = within(screen.getByRole("region", { name: "Your team" }));
+    expect(team.getByText("8,800 pts")).toBeTruthy();
+    expect(
+      team.getByText(/1 of 4 players · up to 8,800 pts for the next player/),
+    ).toBeTruthy();
+  });
+
+  it("is told at once, with a buzz, when another team goes past them", () => {
+    viewer.user = { id: "owner-a" };
+    const options = {
+      ...owners,
+      lot: lot({ amount: 300, bids: 2, team_id: "ta" }),
+    };
+    show(options);
+    expect(screen.queryByText(/Outbid by/)).toBeNull();
+    // Tigers bid 400 on the same player.
+    const live = auctionData(options).live!;
+    act(() =>
+      watching.get("auction_live")!({
+        ...live,
+        lot: { ...live.lot!, amount: 400, bids: 3, team_id: "tb" },
+        rev: live.rev + 1,
+        version: live.version + 1,
+      }),
+    );
+    const bar = within(screen.getByRole("region", { name: "Your bid" }));
+    expect(bar.getByRole("status")).toHaveTextContent(
+      "Outbid by Tigers at 400 pts",
+    );
+    expect(triggerHaptic).toHaveBeenCalledTimes(1);
+    expect(bar.getByRole("button", { name: "Bid 500 pts" })).toBeTruthy();
+  });
+
+  it("is told who holds it now when a third team goes past", () => {
+    viewer.user = { id: "owner-a" };
+    const options = {
+      ...owners,
+      teams: [
+        team("ta", "Lions", "owner-a"),
+        team("tb", "Tigers"),
+        team("tc", "Bears"),
+      ],
+      lot: lot({ amount: 300, bids: 2, team_id: "ta" }),
+    };
+    show(options);
+    const live = auctionData(options).live!;
+    const push = (team_id: string, amount: number, n: number) =>
+      act(() =>
+        watching.get("auction_live")!({
+          ...live,
+          lot: { ...live.lot!, amount, bids: 2 + n, team_id },
+          rev: live.rev + n,
+          version: live.version + n,
+        }),
+      );
+    push("tb", 400, 1);
+    push("tc", 500, 2);
+    const bar = within(screen.getByRole("region", { name: "Your bid" }));
+    expect(bar.getByRole("status")).toHaveTextContent(
+      "Outbid by Bears at 500 pts",
+    );
+  });
+
+  it("is told when the player is theirs", () => {
+    viewer.user = { id: "owner-a" };
+    show({
+      ...owners,
+      sales: [sale("p4", "Dev Patel", "ta", 1_200)],
+      last: {
+        seq: 1,
+        player_id: "p4",
+        name: "Dev Patel",
+        outcome: "sold",
+        team_id: "ta",
+        price: 1_200,
+        at: "2026-12-16T10:00:00.000Z",
+      },
+    });
+    expect(screen.getByText("You won Dev Patel for 1,200 pts")).toBeTruthy();
   });
 
   it("bids for their own team at the next step", async () => {

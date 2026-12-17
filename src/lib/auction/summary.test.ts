@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultRules } from "./rules";
 import {
+  outbidBy,
+  setupSteps,
   playerFigures,
   ruleLines,
   squadMix,
@@ -420,5 +422,85 @@ describe("ruleLines", () => {
     expect(lines).toContain(
       "Owners bid from their own phones, 20 seconds a bid",
     );
+  });
+});
+
+describe("an owner outbid", () => {
+  const lot = (seq: number, team_id: string | null, amount: number | null) => ({
+    seq,
+    team_id,
+    amount,
+  });
+
+  it("is told who went past them on the same player", () => {
+    expect(outbidBy(lot(4, "a", 300), lot(4, "b", 400), ["a"])).toBe("b");
+  });
+
+  it("is not told when they still hold it, or nobody held it", () => {
+    expect(outbidBy(lot(4, "a", 300), lot(4, "a", 300), ["a"])).toBeNull();
+    expect(outbidBy(lot(4, null, null), lot(4, "b", 200), ["a"])).toBeNull();
+    // Another owner's team going past a third team is not their news.
+    expect(outbidBy(lot(4, "c", 300), lot(4, "b", 400), ["a"])).toBeNull();
+  });
+
+  it("is not told across players, or when their bid was taken back", () => {
+    expect(outbidBy(lot(4, "a", 300), lot(5, "b", 200), ["a"])).toBeNull();
+    // Undo: the bid before theirs stands again, lower.
+    expect(outbidBy(lot(4, "a", 300), lot(4, "b", 200), ["a"])).toBeNull();
+    expect(outbidBy(null, lot(4, "b", 200), ["a"])).toBeNull();
+  });
+});
+
+describe("getting an auction ready", () => {
+  const teams = [team("a", "Lions"), team("b", "Tigers")];
+  const owned = (t: AuctionTeam): AuctionTeam => ({
+    ...t,
+    owners: [{ id: "o", name: "Owner" }],
+  });
+
+  it("says each step and leads to the first one missing", () => {
+    const steps = setupSteps(
+      { rules: { ...rules, owner_bidding: true }, teams },
+      { players: [] },
+    );
+    expect(steps.items.map((i) => [i.key, i.done])).toEqual([
+      ["rules", true],
+      ["teams", true],
+      ["players", false],
+      ["owners", false],
+    ]);
+    expect(steps.next).toEqual({ key: "players", label: "Next: add players" });
+    expect(steps.items.find((i) => i.key === "players")!.detail).toBe(
+      "None yet: 6 fill every team's smallest squad",
+    );
+  });
+
+  it("is ready once there are teams, players and, where they bid, owners", () => {
+    const players = ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) =>
+      player(id, id),
+    );
+    const steps = setupSteps(
+      { rules: { ...rules, owner_bidding: true }, teams: teams.map(owned) },
+      { players },
+    );
+    expect(steps.items.every((i) => i.done)).toBe(true);
+    expect(steps.next).toBeNull();
+    // Too few players to fill every smallest squad is said, not blocked.
+    expect(steps.items.find((i) => i.key === "players")!.detail).toBe(
+      "6 players: enough for every team's smallest squad",
+    );
+  });
+
+  it("asks for teams first, and leaves owners out where the auctioneer bids", () => {
+    const steps = setupSteps(
+      { rules: { ...rules, owner_bidding: false }, teams: [] },
+      null,
+    );
+    expect(steps.items.map((i) => i.key)).toEqual([
+      "rules",
+      "teams",
+      "players",
+    ]);
+    expect(steps.next).toEqual({ key: "teams", label: "Next: choose teams" });
   });
 });

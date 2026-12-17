@@ -128,9 +128,15 @@ export const playerTrail = (): NavCrumb[] => [
 ];
 
 /**
- * A task screen (a create form): no phone tab bar, so the form has the
- * screen and one way out (its Back); the submit stays in reach (F2).
+ * A task screen: no phone tab bar, so the screen has its job and one way
+ * out (its Back), and its main buttons stay in reach (F2). A create form,
+ * the auctioneer's screen (Sold and Undo docked at the bottom, where the
+ * tab bar would cover them) and an auction's public registration form.
  */
 export function isTaskPath(pathname: string | null | undefined): boolean {
-  return /^\/(matches|teams|clubs|tournaments)\/create\/?$/.test(pathname ?? "");
+  const path = pathname ?? "";
+  return (
+    /^\/(matches|teams|clubs|tournaments)\/create\/?$/.test(path) ||
+    /^\/tournaments\/[^/]+\/auction\/(run|register)\/?$/.test(path)
+  );
 }

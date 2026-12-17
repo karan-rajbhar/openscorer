@@ -66,6 +66,8 @@ export interface AuctionStageProps {
   showSafeZone?: boolean;
   /** The link names no tournament: a small note instead of a blank page. */
   missing?: boolean;
+  /** A QR code of the auction's public board, on the holding card. */
+  boardQr?: string | null;
   /** A preview: honours prefers-reduced-motion (the output never does). */
   preview?: boolean;
 }
@@ -84,7 +86,15 @@ const VIEW_ENTER: Record<Look, MotionSpec> = {
   broadcast: MOTION.slideUp(450, "36px"),
 };
 
-function HoldingCard({ name, missing }: { name: string; missing: boolean }) {
+function HoldingCard({
+  name,
+  missing,
+  boardQr,
+}: {
+  name: string;
+  missing: boolean;
+  boardQr?: string | null;
+}) {
   const heading = useHeading();
   const look = useLook();
   if (missing) {
@@ -113,6 +123,23 @@ function HoldingCard({ name, missing }: { name: string; missing: boolean }) {
         <p className={cn("mt-3 text-[2.25rem] leading-tight", OV.barMuted)}>
           Auction starts soon
         </p>
+        {boardQr && (
+          // The room's way onto the board: owners scan, sign in and bid.
+          <div className="mt-10 flex items-center justify-center gap-8 text-left">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
+            <img
+              src={boardQr}
+              alt="QR code of the auction's page"
+              className="h-48 w-48 shrink-0 rounded-md bg-white p-2"
+            />
+            <p className="max-w-[26rem] text-[1.75rem] leading-snug">
+              Follow it on your phone.{" "}
+              <span className={OV.barMuted}>
+                Team owners: scan, sign in and bid from there.
+              </span>
+            </p>
+          </div>
+        )}
       </section>
     </Enter>
   );
@@ -223,12 +250,14 @@ function ViewOnAir({
   title,
   clockOffsetMs,
   missing,
+  boardQr,
 }: {
   view: StageView;
   data: AuctionData;
   title?: string | null;
   clockOffsetMs?: number;
   missing?: boolean;
+  boardQr?: string | null;
 }) {
   const { auction, live } = data;
   if (view === "holding" || !auction || !live) {
@@ -236,6 +265,7 @@ function ViewOnAir({
       <HoldingCard
         name={auction?.name ?? title ?? "Player auction"}
         missing={!!missing && !auction}
+        boardQr={boardQr}
       />
     );
   }
@@ -288,10 +318,17 @@ function StageLayers({
   sponsors,
   clockOffsetMs,
   missing,
+  boardQr,
   theme,
 }: Pick<
   AuctionStageProps,
-  "data" | "cue" | "title" | "sponsors" | "clockOffsetMs" | "missing"
+  | "data"
+  | "cue"
+  | "title"
+  | "sponsors"
+  | "clockOffsetMs"
+  | "missing"
+  | "boardQr"
 > & {
   view: StageView;
   theme: string;
@@ -317,6 +354,7 @@ function StageLayers({
         title={title}
         clockOffsetMs={clockOffsetMs}
         missing={missing}
+        boardQr={boardQr}
       />
       {auction && (
         <SoldLayer
@@ -341,6 +379,7 @@ export function AuctionStage({
   backdrop,
   showSafeZone,
   missing,
+  boardQr,
   preview,
 }: AuctionStageProps) {
   const view = ready ? stageViewOf(data, cue !== null) : null;
@@ -368,6 +407,7 @@ export function AuctionStage({
                 sponsors={sponsors}
                 clockOffsetMs={clockOffsetMs}
                 missing={missing}
+                boardQr={boardQr}
                 theme={theme}
               />
             )}

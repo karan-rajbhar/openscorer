@@ -1,3 +1,4 @@
+import { ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
@@ -87,7 +88,8 @@ export function AuctionStatusLine({
       {status === "setup" && <Chip tone="primary">Not started</Chip>}
       <span className="text-sm text-muted-foreground">
         {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
-        {summary.waiting.length} to come
+        {summary.waiting.length}{" "}
+        {status === "finished" ? "not auctioned" : "to come"}
       </span>
     </div>
   );
@@ -179,6 +181,9 @@ export function LotCard({
       })
     : "";
   const category = categoryOf(rules, lot.category_id)?.name;
+  // Where their whole record is: none for a player the pool no longer has.
+  const profile =
+    player && player.id === lot.player_id ? playerPath(player) : null;
   return (
     <section
       aria-label="On the block"
@@ -194,22 +199,60 @@ export function LotCard({
             {lot.reoffer ? " · back from the unsold list" : ""}
           </p>
           <h2 className="mt-1 text-balance break-words text-2xl font-semibold leading-tight tracking-tight text-foreground">
-            {lot.name}
+            {profile ? (
+              // Their whole record, in a tab of its own: the board stays
+              // open behind it, and so does the bidding.
+              <Link
+                href={profile}
+                target="_blank"
+                rel="noopener"
+                className="rounded-sm decoration-2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {lot.name}
+                <ExternalLink
+                  className="ml-1.5 inline h-4 w-4 align-baseline text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span className="sr-only"> (their profile, in a new tab)</span>
+              </Link>
+            ) : (
+              lot.name
+            )}
           </h2>
           {role && (
             <p className="mt-2 text-sm font-medium text-foreground">{role}</p>
           )}
           {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
         </div>
-        <Avatar
-          name={lot.name}
-          src={player?.avatar_url}
-          size="xl"
-          className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
-        />
+        {profile ? (
+          // The photo opens the profile too; the name is the link read out.
+          <Link
+            href={profile}
+            target="_blank"
+            rel="noopener"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="shrink-0 rounded-full"
+          >
+            <Avatar
+              name={lot.name}
+              src={player?.avatar_url}
+              size="xl"
+              className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
+            />
+          </Link>
+        ) : (
+          <Avatar
+            name={lot.name}
+            src={player?.avatar_url}
+            size="xl"
+            className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
+          />
+        )}
       </div>
 
       <KeyFigures player={player} narrow={narrow} />
+      <MoreFigures player={player} />
 
       {/* The bid, who holds it and the clock share a line where there is
           room; on a narrow phone, or with a large amount, they wrap. */}
@@ -284,49 +327,46 @@ export function LotCard({
 }
 
 /**
- * Everything else the player has done on CricScore, by discipline, with
- * the way to their profile: a fold under the card, open from tablets up.
- * Nothing for a player with no matches (the card says so).
+ * The rest of the player's figures, inside their card: one tap under the
+ * key figures opens batting, bowling and fielding in place, with the way to
+ * their profile. One place for everything a player has done, kept compact
+ * until asked for. Nothing for a player with no matches (the card says so).
  */
-export function PlayerFiguresFold({ player }: { player: PoolPlayer | null }) {
+function MoreFigures({ player }: { player: PoolPlayer | null }) {
   const figures = player ? playerFigures(player) : null;
-  if (!player || !figures) return null;
+  if (!player || !figures || figures.groups.length === 0) return null;
   return (
-    <Disclosure
-      title="Career figures"
-      below={
-        <span className="text-xs text-muted-foreground">
-          {statsLine(player)}
+    <details className="group mt-3 rounded-xl bg-muted/50">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          All figures{" "}
+          <span className="font-normal text-muted-foreground">
+            · {figures.groups.map((g) => g.title).join(", ")}
+          </span>
         </span>
-      }
-    >
-      <div className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
+        <ChevronDown
+          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="space-y-4 px-3 pb-3 pt-1">
         {figures.groups.map((group) => (
           <section key={group.title} aria-label={group.title}>
-            <h4 className="mb-2 text-sm font-medium text-foreground">
+            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {group.title}
-            </h4>
+            </h3>
             <FigureGrid
               figures={group.figures}
-              className="grid-cols-2 sm:grid-cols-3"
+              className="grid-cols-2 sm:grid-cols-3 [&>div]:bg-card"
             />
           </section>
         ))}
         <p className="text-xs text-muted-foreground">
           As they stood when {player.name} was added to the pool, or the
-          organiser last updated them.{" "}
-          <Link
-            href={playerPath(player)}
-            target="_blank"
-            rel="noopener"
-            className="font-medium text-primary underline"
-          >
-            Full profile
-            <span className="sr-only"> (opens in a new tab)</span>
-          </Link>
+          organiser last updated them. Their name above opens their profile.
         </p>
       </div>
-    </Disclosure>
+    </details>
   );
 }
 

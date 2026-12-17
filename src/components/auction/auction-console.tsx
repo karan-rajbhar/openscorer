@@ -24,6 +24,7 @@ import type {
   AuctionAction,
   AuctionData,
   AuctionDoc,
+  AuctionTeam,
   AuctionScreen,
   LiveDoc,
   LiveLot,
@@ -36,7 +37,6 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   AuctionStatusLine,
   LotCard,
-  PlayerFiguresFold,
   PlayerRow,
   Squads,
   TeamPurses,
@@ -122,8 +122,8 @@ function StartCard({
         {players === 1 ? "player" : "players"} to come.{" "}
         {summary.sold > 0 &&
           `${summary.sold} already placed in ${summary.sold === 1 ? "a team" : "teams"}. `}
-        Once it has started, teams are fixed; the rules can still change while
-        it is paused.
+        Once it has started, teams are fixed; the rules can still change between
+        players.
       </p>
       {problem && (
         <p className="text-sm font-medium text-destructive" role="alert">
@@ -191,6 +191,13 @@ export function consoleKeyOf(event: {
   return null;
 }
 
+/** A team's colour when it is one a browser can paint ("#rrggbb"). */
+function colourOf(team: Pick<AuctionTeam, "primary_color">): string | null {
+  return team.primary_color && /^#[0-9a-f]{6}$/i.test(team.primary_color)
+    ? team.primary_color
+    : null;
+}
+
 /** One button per team: a tap is that team's bid at the next step. */
 function TeamBidButtons({
   lot,
@@ -231,6 +238,13 @@ function TeamBidButtons({
               type="button"
               disabled={disabled || refusal !== null}
               onClick={() => onBid(team.id, amount)}
+              // The team's own colour down its edge: two names that start
+              // alike ("Metropolitan …") are told apart at a glance.
+              style={
+                colourOf(team)
+                  ? { boxShadow: `inset 4px 0 0 ${colourOf(team)}` }
+                  : undefined
+              }
               // The house key (the scoring keypad's): a soft card to tap.
               // The team's name takes two lines before it is cut.
               className={cn(
@@ -323,13 +337,14 @@ function Block({
 
   return (
     // On a laptop the player and their figures sit beside the controls, so
-    // the auctioneer can read them out while taking bids; on a phone the
-    // figures fold under the player, above the team buttons.
+    // the auctioneer can read them out while taking bids. On a phone the
+    // figures fold under the player, the team buttons follow, and Sold,
+    // Unsold and Undo stay docked at the bottom of the screen.
     <div
       data-wide
-      className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0"
+      className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0"
     >
-      <div className="space-y-4">
+      <div className="space-y-4 lg:row-span-3">
         <LotCard
           lot={lot}
           player={summary.on_block}
@@ -340,46 +355,47 @@ function Block({
           paused={paused}
           narrow
         />
-        <PlayerFiguresFold player={summary.on_block} />
       </div>
-      <div className="space-y-4 lg:sticky lg:top-4">
-        <TeamBidButtons
-          lot={lot}
-          auction={auction}
-          live={live}
-          disabled={!idle || paused}
-          onBid={(teamId, amount) => void bid(teamId, amount)}
-        />
+      <TeamBidButtons
+        lot={lot}
+        auction={auction}
+        live={live}
+        disabled={!idle || paused}
+        onBid={(teamId, amount) => void bid(teamId, amount)}
+      />
+      <div className="grid grid-cols-2 gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:px-4 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur sm:max-lg:-mx-6 sm:max-lg:px-6">
+        <Button
+          size="lg"
+          className={cn("col-span-2", wrapLabel.lg)}
+          disabled={!leader || !idle}
+          loading={busy === "sell"}
+          onClick={() => void send({ type: "sell" })}
+        >
+          {leader && lot.amount !== null
+            ? `Sold to ${leader.name} for ${formatAmount(lot.amount, rules)}`
+            : "Sold"}
+        </Button>
+        <Button
+          variant="outline"
+          className={wrapLabel.md}
+          disabled={lot.bids > 0 || !idle}
+          loading={busy === "unsold"}
+          onClick={() => void send({ type: "unsold" })}
+        >
+          Unsold
+        </Button>
+        <Button
+          variant="outline"
+          className={wrapLabel.md}
+          disabled={!idle}
+          loading={busy === "undo"}
+          onClick={() => void send({ type: "undo" })}
+        >
+          {lot.bids > 0 ? "Undo last bid" : "Take off the block"}
+        </Button>
+      </div>
+      <div className="space-y-2">
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="lg"
-            className={cn("col-span-2", wrapLabel.lg)}
-            disabled={!leader || !idle}
-            loading={busy === "sell"}
-            onClick={() => void send({ type: "sell" })}
-          >
-            {leader && lot.amount !== null
-              ? `Sold to ${leader.name} for ${formatAmount(lot.amount, rules)}`
-              : "Sold"}
-          </Button>
-          <Button
-            variant="outline"
-            className={wrapLabel.md}
-            disabled={lot.bids > 0 || !idle}
-            loading={busy === "unsold"}
-            onClick={() => void send({ type: "unsold" })}
-          >
-            Unsold
-          </Button>
-          <Button
-            variant="outline"
-            className={wrapLabel.md}
-            disabled={!idle}
-            loading={busy === "undo"}
-            onClick={() => void send({ type: "undo" })}
-          >
-            {lot.bids > 0 ? "Undo last bid" : "Take off the block"}
-          </Button>
           <Button
             variant="ghost"
             className={wrapLabel.md}

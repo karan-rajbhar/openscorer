@@ -39,6 +39,8 @@ interface ScreenSettings {
   showSafeZone?: boolean;
   /** The link names no tournament. */
   missing?: boolean;
+  /** A QR code of the auction's public board (a data URL), for the room. */
+  boardQr?: string | null;
 }
 
 interface AuctionOverlayClientProps extends ScreenSettings {
@@ -84,6 +86,7 @@ function Stage({
       backdrop={settings.backdrop}
       showSafeZone={settings.showSafeZone}
       missing={settings.missing}
+      boardQr={settings.boardQr}
     />
   );
 }

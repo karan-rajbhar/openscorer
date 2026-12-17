@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import QRCode from "qrcode";
 import {
   backdropOf,
   delayMsOf,
@@ -8,6 +9,7 @@ import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
 import { TransparentPage } from "~/components/overlay/transparent-page";
 import type { SponsorItem } from "~/components/overlay/types";
 import { serverDataSource } from "~/lib/firebase/server-ds";
+import { requestOrigin } from "~/lib/match-share-server";
 import { overlaySponsorItems, type Sponsor } from "~/lib/overlay/sponsors";
 import { AuctionOverlayClient } from "./auction-overlay-client";
 import {
@@ -94,6 +96,27 @@ function loadDemo(query: { state?: string; unit?: string }) {
   };
 }
 
+/**
+ * A QR code of the auction's public board, for the holding card: the room
+ * follows on its phones, and owners scan, sign in and bid. Null when it
+ * cannot be made: the card is shown without it.
+ */
+async function boardQrOf(auctionId: string): Promise<string | null> {
+  try {
+    return await QRCode.toDataURL(
+      `${await requestOrigin()}/tournaments/${auctionId}/auction`,
+      {
+        margin: 2,
+        width: 384,
+        errorCorrectionLevel: "M",
+        color: { dark: "#181745", light: "#ffffff" },
+      },
+    );
+  } catch {
+    return null;
+  }
+}
+
 export default async function AuctionOverlayPage({
   params,
   searchParams,
@@ -131,6 +154,7 @@ export default async function AuctionOverlayPage({
   }
 
   const { name, sponsors, missing, serverNow } = await loadScreen(auctionId);
+  const boardQr = missing ? null : await boardQrOf(auctionId);
   return (
     <>
       <TransparentPage />
@@ -139,6 +163,7 @@ export default async function AuctionOverlayPage({
         title={name}
         sponsors={sponsors}
         missing={missing}
+        boardQr={boardQr}
         serverNow={serverNow}
         delayMs={delayMsOf(query.delay)}
         {...look}

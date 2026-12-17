@@ -226,6 +226,8 @@ describe("AuctionStage: the outcome of a lot", () => {
     expect(viewOnAir(container)).toBe("sold");
     const card = screen.getByRole("status");
     expect(card).toHaveAttribute("data-outcome", "sold");
+    // The word the room waits for, stamped above the name.
+    expect(within(card).getByText("Sold")).toBeInTheDocument();
     expect(
       within(card).getByRole("heading", { name: data.live!.last!.name }),
     ).toBeInTheDocument();
@@ -398,6 +400,16 @@ describe("AuctionStage: before the auction, and around it", () => {
     expect(screen.getByRole("heading", { name: LEAGUE })).toBeInTheDocument();
     expect(screen.getByText("Auction starts soon")).toBeInTheDocument();
     expect(container).not.toHaveTextContent("!");
+  });
+
+  it("shows the room a QR code of the board while it waits", () => {
+    stage("waiting", { boardQr: "data:image/png;base64,AAAA" });
+    expect(
+      screen.getByRole("img", { name: "QR code of the auction's page" }),
+    ).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(
+      screen.getByText(/Team owners: scan, sign in and bid/),
+    ).toBeInTheDocument();
   });
 
   it("names the tournament before any auction document is there", () => {

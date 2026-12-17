@@ -1,6 +1,6 @@
 "use client";
 
-import { Gavel } from "lucide-react";
+import { CheckCircle2, Circle, Gavel } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -13,11 +13,15 @@ import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
+import { ListRow } from "~/components/ds/list";
 import { useConfirm } from "~/components/ui/confirm-dialog";
+import { ownedTeamIds } from "~/lib/auction/engine";
 import { formatAmount } from "~/lib/auction/format";
 import {
   ruleLines,
+  setupSteps,
   summarise,
+  type SetupStep,
   type AuctionSummary,
 } from "~/lib/auction/summary";
 import type { SquadSync } from "~/lib/auction/store";
@@ -26,6 +30,7 @@ import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
 import { squadCopyMessages } from "./squad-copy-report";
 import { attempt } from "./attempt";
+import { wrapLabel } from "./classes";
 import { AuctionShareMenu } from "./auction-share-menu";
 import { CategoriesSection } from "./categories-section";
 import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
@@ -234,6 +239,52 @@ function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
   );
 }
 
+/** Where each step of getting ready is done, on this tab. */
+const STEP_ANCHOR: Record<SetupStep["key"], string> = {
+  rules: "auction-rules",
+  teams: "auction-teams",
+  players: "auction-pool",
+  owners: "auction-teams",
+};
+
+/**
+ * Before the start, what is ready and what is not, each step a row that
+ * leads to its section: an organiser running a first auction sees the
+ * way through setup at a glance.
+ */
+function ReadyList({ steps }: { steps: SetupStep[] }) {
+  return (
+    <ul
+      aria-label="Getting the auction ready"
+      className="divide-y divide-border overflow-hidden rounded-xl border border-border"
+    >
+      {steps.map((step) => (
+        <li key={step.key}>
+          <ListRow
+            href={`#${STEP_ANCHOR[step.key]}`}
+            label={`${step.label}: ${step.done ? "ready" : "to do"}`}
+            leading={
+              step.done ? (
+                <CheckCircle2
+                  className="h-5 w-5 text-success"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Circle
+                  className="h-5 w-5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              )
+            }
+            title={step.label}
+            subtitle={step.detail}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function AuctionHub({
   tournamentId,
   tournamentName,
@@ -253,6 +304,12 @@ export function AuctionHub({
   const data = useAuction(tournamentId, initial);
   const { auction, pool, results, live } = data;
   const [editingRules, setEditingRules] = useState(false);
+  const { user } = useAuth();
+  // The teams this person bids for: their way in is their own button.
+  const mine = useMemo(
+    () => (auction ? ownedTeamIds(auction, user?.id) : []),
+    [auction, user?.id],
+  );
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
     [auction, pool, results, live],
@@ -274,6 +331,17 @@ export function AuctionHub({
   // Any time but with a player on the block (their bids were taken under
   // the rules as they stand) or once it is over.
   const rulesOpen = auction.status !== "finished" && !live?.lot;
+  const myTeams = auction.teams.filter((team) => mine.includes(team.id));
+  const steps = setupSteps(auction, pool);
+  const bids = myTeams.length > 0 && rules.owner_bidding;
+  const finished = auction.status === "finished";
+  const teamWords = myTeams.length === 1 ? myTeams[0]!.name : "your teams";
+  const boardLabel =
+    bids && !finished
+      ? `Bid for ${teamWords}`
+      : auction.status === "live"
+        ? "Watch the auction"
+        : "See the board";
 
   return (
     <div className="space-y-6">
@@ -282,20 +350,40 @@ export function AuctionHub({
           status={live?.status ?? auction.status}
           summary={summary}
         />
+        {myTeams.length > 0 && !finished && (
+          // An owner learns here where and how they bid.
+          <p className="text-sm text-foreground">
+            {bids
+              ? started
+                ? `You bid for ${teamWords} from the auction's page, on this phone.`
+                : `You bid for ${teamWords}. Open the auction's page when it starts: your Bid button is there.`
+              : `You run ${teamWords}. The auctioneer takes the bids in this auction: call yours out in the room.`}
+          </p>
+        )}
+        {isOrganiser && !started && <ReadyList steps={steps.items} />}
         <div className="flex flex-wrap items-center gap-2">
-          {isOrganiser && auction.status !== "finished" && (
+          {isOrganiser && !started && steps.next && (
+            // The first step still missing leads; the screen waits for it.
             <Button asChild>
+              <a href={`#${STEP_ANCHOR[steps.next.key]}`}>{steps.next.label}</a>
+            </Button>
+          )}
+          {isOrganiser && auction.status !== "finished" && (
+            <Button
+              variant={!started && steps.next ? "outline" : "primary"}
+              asChild
+            >
               <Link href={`${board}/run`}>
                 {started ? "Run the auction" : "Open the auction screen"}
               </Link>
             </Button>
           )}
-          <Button variant={isOrganiser ? "outline" : "primary"} asChild>
-            <Link href={board}>
-              {auction.status === "live"
-                ? "Watch the auction"
-                : "See the board"}
-            </Link>
+          <Button
+            variant={isOrganiser ? "outline" : "primary"}
+            className={wrapLabel.md}
+            asChild
+          >
+            <Link href={board}>{boardLabel}</Link>
           </Button>
           <AuctionShareMenu
             tournamentId={tournamentId}
@@ -385,7 +473,7 @@ export function AuctionHub({
             >
               Teams
             </h3>
-            <TeamPurses summary={summary} rules={rules} />
+            <TeamPurses summary={summary} rules={rules} mine={mine} />
           </section>
           {summary.sold > 0 && <Squads summary={summary} rules={rules} />}
           {started && summary.sold > 0 && !live?.lot && (

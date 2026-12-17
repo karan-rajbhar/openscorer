@@ -145,6 +145,10 @@ describe("RegisterForm", () => {
     });
     // The form has gone: a second tap cannot send it again.
     expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+    // The way to follow the auction on the day.
+    expect(
+      screen.getByRole("link", { name: "Follow the auction" }),
+    ).toHaveAttribute("href", "/tournaments/tournament-1/auction");
 
     await user.click(
       screen.getByRole("button", { name: "Register someone else" }),

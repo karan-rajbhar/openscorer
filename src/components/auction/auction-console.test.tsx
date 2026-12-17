@@ -128,7 +128,11 @@ describe("a player on the block", () => {
   it("records a team's bid at the next step with one tap", async () => {
     show({ lot: lot({ amount: 200, bids: 1, team_id: "ta" }) });
     expect(screen.getByText("Asha Rao")).toBeTruthy();
-    expect(screen.getByText("12 matches · 340 runs · 9 wickets")).toBeTruthy();
+    // Their figures on the card, the rest one tap away inside it.
+    expect(
+      screen.getByRole("group", { name: "Career figures" }).textContent,
+    ).toBe("Matches12Runs340Wickets9Strike rate131");
+    expect(screen.getByText("All figures")).toBeTruthy();
     expect(
       screen.getByRole("heading", { name: /Tap the team that bids 300 pts/ }),
     ).toBeTruthy();
