@@ -176,7 +176,14 @@ const SPILLS = `(() => {
         done = true;
       }
     }
-    if (!clipped && (right > vw + 1.5 || left < -1.5)) {
+    // In a row that scrolls sideways (a phone's tabs) text off the screen
+    // is a swipe away, not lost: its own surface (a tab) ends the walk
+    // above before the row is reached, so the row is looked for here.
+    let sideways = false;
+    for (let a = el.parentElement; a && a !== document.documentElement && !sideways; a = a.parentElement) {
+      sideways = /auto|scroll/.test(style(a).overflowX);
+    }
+    if (!clipped && !sideways && (right > vw + 1.5 || left < -1.5)) {
       add("off the screen", el, text, Math.max(right - vw, -left), { left, top, width: right - left, height: bottom - top });
     }
   }
@@ -395,7 +402,8 @@ export async function launch({ shots }) {
       })()`;
       await page.waitFor(find, timeout, `clickable "${name}"`);
       await page.eval(
-        `(() => { const el = ${find}; el.scrollIntoView({block: "center"}); el.click(); })()`,
+        // A tab (Radix) is chosen as the pointer goes down, before the click.
+        `(() => { const el = ${find}; el.scrollIntoView({block: "center"}); if (el.getAttribute("role") === "tab") el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })); el.click(); })()`,
       );
       await sleep(250);
     },

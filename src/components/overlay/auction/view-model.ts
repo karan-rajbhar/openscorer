@@ -493,13 +493,19 @@ export function lotViewOf(
   };
 }
 
-/** "42 sold · 18 to come · 3 unsold": where the auction stands. */
+/**
+ * "42 sold · 18 to come · 3 unsold": where the auction stands. Once it is
+ * over, the players never brought up are "not auctioned", not to come.
+ */
 export function progressLine(
   summary: Pick<AuctionSummary, "sold" | "waiting" | "unsold">,
+  finished = false,
 ): string {
   const parts = [`${summary.sold} sold`];
   if (summary.waiting.length > 0) {
-    parts.push(`${summary.waiting.length} to come`);
+    parts.push(
+      `${summary.waiting.length} ${finished ? "not auctioned" : "to come"}`,
+    );
   }
   if (summary.unsold.length > 0) parts.push(`${summary.unsold.length} unsold`);
   return parts.join(" · ");

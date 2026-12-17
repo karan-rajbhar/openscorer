@@ -145,6 +145,15 @@ async function addByName(page, name) {
   );
 }
 
+/**
+ * Opens a part of the organiser's Auction tab: Rules, Teams, Players...
+ * @param {{ click: (name: string, options?: { role?: string, within?: string }) => Promise<void> }} page
+ * @param {string} name
+ */
+const part = (page, name) =>
+  // Within the auction's own parts: the tournament's tabs have a Teams too.
+  page.click(name, { role: "[role=tab]", within: "#auction-parts" });
+
 async function main() {
   const organiser = await open();
   await signInWithEmulator(
@@ -161,6 +170,7 @@ async function main() {
   await organiser.waitForText("Not started", 60_000);
 
   // Rules: money, in crores, with a long category name.
+  await part(organiser, "Rules");
   await organiser.click("Edit rules");
   await organiser.waitForText("Auction rules");
   await organiser.click("Money", { role: "label" });
@@ -189,15 +199,19 @@ async function main() {
   await check(organiser, "tab-rules-set");
 
   // A category with a long name, on its own section of the tab.
+  await part(organiser, "Categories");
   await organiser.click("Add category");
   await organiser.fill("Category name", CATEGORY);
   await organiser.fill("Most per team", "1");
   await check(organiser, "category-form");
   await organiser.click("Save category");
+  // The rules say it once it is saved.
+  await part(organiser, "Rules");
   await organiser.waitForText(`${CATEGORY}: from`, 30_000);
 
   // The pool: four squads, long names typed, a pasted list with one held.
   for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
+    await part(organiser, "Players");
     await organiser.click("Add players", { exact: true });
     await organiser.waitForText("Add players to the pool");
     await organiser.click(`${team}'s squad`);
@@ -240,6 +254,7 @@ async function main() {
   await organiser.click("Save", { exact: true, within: "[role=dialog]" });
   await organiser.waitForText(CATEGORY, 20_000);
   // Players put in it from the category itself.
+  await part(organiser, "Categories");
   await organiser.click(CATEGORY, { role: "summary" });
   await organiser.click(`Add players to ${CATEGORY}`);
   await organiser.fill(`Find a player to put in ${CATEGORY}`, "Venkat");
@@ -251,6 +266,7 @@ async function main() {
     within: "section[aria-labelledby=auction-categories]",
   });
   await check(organiser, "tab-categories");
+  await part(organiser, "Players");
   await organiser.click(`${ONE_WORD}: category, price and more`);
   await organiser.click("Place in a team");
   await check(organiser, "place-dialog");
@@ -259,6 +275,7 @@ async function main() {
   await organiser.waitForText("1 placed", 30_000);
 
   // Registration: the link, a long registration, its review.
+  await part(organiser, "Registration");
   await organiser.click("Open registration");
   await organiser.waitForText("Close registration", 30_000);
   await check(organiser, "tab-registration-open");
@@ -291,6 +308,7 @@ async function main() {
 
   // The registered player may be someone on CricScore: the merge, looked
   // at in both its steps, and left.
+  await part(organiser, "Players");
   await organiser.click(`${REGISTRANT}: category, price and more`);
   await organiser.click("Already on CricScore?");
   await sleep(1500);
@@ -303,6 +321,7 @@ async function main() {
   await organiser.click("Cancel", { exact: true });
 
   // Owners: one on CricScore, one invited by a long email.
+  await part(organiser, "Teams");
   await organiser.click("Add owner", { nth: 3 });
   await organiser.waitForText(`Add an owner for ${WARRIORS}`);
   await organiser.fill("Email", OWNER.email);
@@ -318,6 +337,8 @@ async function main() {
   await organiser.click("Done", { exact: true });
   await organiser.waitForText("Not signed in yet", 30_000);
   await check(organiser, "tab-ready");
+  await part(organiser, "Players");
+  await check(organiser, "tab-players");
 
   // The auctioneer's screen, the owner's phone and the board, mid-bid.
   const owner = await open();
@@ -393,6 +414,7 @@ async function main() {
   await organiser.goto(TAB);
   await organiser.waitForText("After the bidding", 120_000);
   await check(organiser, "tab-finished");
+  await part(organiser, "Results");
   await organiser.click("Record a trade");
   await organiser.choose("Team", TITANS);
   await organiser.click(LONG_NAME, { role: "label" });

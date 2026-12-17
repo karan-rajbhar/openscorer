@@ -15,7 +15,11 @@ season, on his phone, the evening before.
 
 - Finds the auction on the tournament he already made: its Auction tab,
   or "Run a player auction" among the tournament's own actions (the
-  phone's actions sheet).
+  phone's actions sheet). The tab is in parts (Rules, Categories, Teams,
+  Players, Registration, Results), one at a time instead of one long
+  page. Before the start it lists what is ready (rules, teams, players,
+  owners where they bid), each row opening its part, and its first button
+  takes him to the first thing still to do.
 - Sets the auction up from the tournament's Auction tab in a few minutes:
   purse, base price, squad sizes, how bids go up (the same step every
   time, or bigger steps at higher prices, with the bids that follow shown
@@ -39,7 +43,9 @@ season, on his phone, the evening before.
   a message to pass on (step 11).
 - Afterwards: records a trade and has it read back first, copies the
   squads to the teams he runs and is told which teams he does not run,
-  shares the result (steps 25, 26).
+  shares the result (steps 25, 26). The Share menu also downloads the
+  squads, and every player with where they stand, as spreadsheets that
+  open in Excel.
 - Must never be able to leave the auction in a state the rules forbid: a
   purse or squad size below what a team already holds, or a change of
   rules while a bid stands on the block, is refused in words.
@@ -53,8 +59,15 @@ laptop beside the projector.
   figures their role is picked for and the rest of their card under it.
   On a laptop the player and the figures sit beside the team buttons, so
   he never scrolls between them. Each team's purse if the hammer fell now
-  is under the team holding the bid.
-
+  is under the team holding the bid, and each team's tile carries its
+  colour. On a phone the screen is his alone (no tab bar), and Sold,
+  Unsold and Undo stay docked at the bottom; Undo says what it takes back
+  ("Undo LIO 300 pts"). A tap slow to get through on a weak signal, or
+  refused, is said right above those buttons.
+- Chooses on the Ready card how players come up: he picks each, at
+  random, or category by category.
+- Shares each sale to the league's group as a picture: SOLD in the team's
+  colour, the player, the team, the price and the board's QR code.
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
   (step 19). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
@@ -76,9 +89,17 @@ Captain of one team and admin of her own club. Signed in already.
 - Cannot run the auction; is pointed to the board (step 12).
 - Sees the player on the block as on their profile: photo, role, how
   they bat and bowl, and the four figures their role is picked for, the
-  rest a tap away.
-- With owners bidding on, gets one large Bid button for her own team
-  only, over a table of where the team stands now and where a win at
+  rest a tap away inside the same card; the name or photo opens their
+  whole profile in a tab of its own, so the board stays open.
+- On the Auction tab her button reads "Bid for" her team. With owners
+  bidding on, the board docks one large Bid button for her own team flush
+  with the bottom of her phone's screen (the tab bar steps aside while she
+  may bid; on a laptop it sits beside the player), with what is left, the
+  most she may bid, the clock and what a win would leave, and Other beside
+  it for another amount, with quick jumps; when another team goes past her the
+  bar says who and at what, and an Android phone buzzes. The screen stays
+  awake while the bidding runs. Between players she sees her team at a
+  glance. Above the bar, a table of where the team stands now and where a win at
   this price would leave it: left to spend, the squad, players still
   needed, the most it could bid next, and a category's limit. She is told
   whether any other team could still go past the price, and how far, and
@@ -88,6 +109,8 @@ Captain of one team and admin of her own club. Signed in already.
 - Sees the clock by the server's time, and is told when it ran out.
 - Runs teams the organiser does not: copies their auction squads herself
   (step 27).
+- Signed in with the wrong Google account, she is told which account she
+  is using and can switch.
 
 ## Farhan, an owner who is not on CricScore yet
 
@@ -103,8 +126,9 @@ Wants to be picked. Has a cheap Android and the link from a group chat.
 
 - Registers without signing in: name, role, how he bats and bowls, a note.
   Nothing else is asked or kept (step 7).
-- Is told his name went to the organisers. Nothing of his exists as a
-  player until one of them approves it.
+- Is told his name went to the organisers, and can follow the auction
+  from there. Nothing of his exists as a player until one of them
+  approves it.
 
 ## Priya, a spectator
 
@@ -127,6 +151,9 @@ Follows from home or from the back of the hall, signed out.
   bidding panel in the colour of the team holding the bid, and what that
   team would have left if the hammer fell now; after a sale, the team's
   purse and squad with the player in it.
+- Before the start the holding card carries a QR code of the board: the
+  room follows on its phones, owners scan, sign in and bid. A sale is
+  stamped SOLD in the buying team's colour.
 - A reload does not replay an old sale, and a hall whose network is slow
   gets a holding card, never a black screen.
 

@@ -21,7 +21,8 @@ import { OV } from "../overlay-kit";
 import { MOTION } from "../packages/motion";
 import { AvatarSlot } from "../packages/shared/slots";
 import { TeamCrest, useHeading, useLook, usePresence } from "./kit";
-import { nameFontPx, rem, soldLine } from "./view-model";
+import { readableTextOn } from "../overlay-themes";
+import { nameFontPx, rem, soldLine, teamColourOf } from "./view-model";
 
 const PLAIN_MOTION = {
   enter: MOTION.slideUp(450),
@@ -32,14 +33,16 @@ const BROADCAST_MOTION = {
   exit: MOTION.wipeOut(350),
 };
 
-/** The buying team's crest, beside the sale that names it. */
+/** The buying team's crest on the team's own colour, beside the sale. */
 function BuyerPanel({ team }: { team: AuctionTeam }) {
+  const colour = teamColourOf(team);
   return (
     <div
       className={cn(
         "flex w-[22rem] shrink-0 items-center justify-center px-8",
-        OV.panel,
+        !colour && OV.panel,
       )}
+      style={colour ? { background: colour } : undefined}
     >
       <TeamCrest
         team={team}
@@ -47,6 +50,31 @@ function BuyerPanel({ team }: { team: AuctionTeam }) {
         textClassName="text-[4.5rem]"
       />
     </div>
+  );
+}
+
+/**
+ * "SOLD" or "UNSOLD", stamped above the name: the word the room is
+ * waiting for, read from the back. A sale takes the buying team's colour.
+ */
+function Stamp({ sold, team }: { sold: boolean; team: AuctionTeam | null }) {
+  const colour = sold ? teamColourOf(team) : null;
+  return (
+    <p
+      className={cn(
+        "inline-block self-start rounded-md px-5 py-1.5 text-[2.75rem] font-bold uppercase leading-none tracking-wider",
+        sold
+          ? !colour && OV.accent
+          : "bg-[color:var(--ov-bar-muted)] text-[color:var(--ov-bar)]",
+      )}
+      style={
+        colour
+          ? { background: colour, color: readableTextOn(colour) }
+          : undefined
+      }
+    >
+      {sold ? "Sold" : "Unsold"}
+    </p>
   );
 }
 
@@ -156,6 +184,7 @@ function SoldCard({
         textClassName="text-[6.5rem] font-semibold leading-none"
       />
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-4 py-10 pr-10">
+        <Stamp sold={sold} team={team ?? null} />
         <OutcomeWords
           last={last}
           line={sold ? soldLine(last, team?.name ?? null, auction.rules) : null}

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
@@ -103,10 +105,13 @@ async function sendRegistration(
 function Sent({
   name,
   tournamentName,
+  boardHref,
   onAgain,
 }: {
   name: string;
   tournamentName: string;
+  /** The auction's public board, to follow it on the day. */
+  boardHref: string;
   onAgain: () => void;
 }) {
   const message = useRef<HTMLParagraphElement>(null);
@@ -126,9 +131,14 @@ function Sent({
         </p>
         <p className="text-sm text-muted-foreground">Name sent: {name}</p>
       </div>
-      <Button type="button" variant="soft" onClick={onAgain}>
-        Register someone else
-      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button asChild>
+          <Link href={boardHref}>Follow the auction</Link>
+        </Button>
+        <Button type="button" variant="soft" onClick={onAgain}>
+          Register someone else
+        </Button>
+      </div>
     </div>
   );
 }
@@ -302,6 +312,7 @@ export function RegisterForm({
       <Sent
         name={form.sentName}
         tournamentName={tournamentName}
+        boardHref={`/tournaments/${auctionId}/auction`}
         onAgain={form.again}
       />
     );

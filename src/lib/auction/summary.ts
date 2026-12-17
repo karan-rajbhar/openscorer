@@ -14,6 +14,7 @@ import type {
   AuctionRules,
   AuctionTeam,
   LiveDoc,
+  LiveLot,
   PoolDoc,
   PoolPlayer,
   PoolStats,
@@ -390,6 +391,99 @@ export function squadMix(
     ...roles.map((r) => r.text),
     ...(others > 0 ? [`${others} ${others === 1 ? "other" : "others"}`] : []),
   ].join(" · ");
+}
+
+/**
+ * The team that went past one of `mine` on the player on the block, from
+ * the lot as it was and as it is: null when nothing of theirs was beaten
+ * (they still hold it, a new player came up, or their bid was taken back
+ * with Undo and an older, lower one stands again).
+ */
+export function outbidBy(
+  before: Pick<LiveLot, "seq" | "team_id" | "amount"> | null,
+  after: Pick<LiveLot, "seq" | "team_id" | "amount"> | null,
+  mine: readonly string[],
+): string | null {
+  if (!before || !after || before.seq !== after.seq) return null;
+  if (!before.team_id || !mine.includes(before.team_id)) return null;
+  if (!after.team_id || mine.includes(after.team_id)) return null;
+  if ((after.amount ?? 0) <= (before.amount ?? 0)) return null;
+  return after.team_id;
+}
+
+/** One step of getting an auction ready, as its checklist shows it. */
+export interface SetupStep {
+  key: "rules" | "teams" | "players" | "owners";
+  label: string;
+  /** What stands now, in a few words. */
+  detail: string;
+  done: boolean;
+}
+
+/**
+ * What an organiser still has to do before the start: rules, at least two
+ * teams, players in the pool and, where owners bid from their phones, an
+ * owner for every team. `next` is the first step missing, with the words
+ * of the button that leads to it; null when it is ready to run.
+ */
+export function setupSteps(
+  auction: Pick<AuctionDoc, "rules" | "teams">,
+  pool: Pick<PoolDoc, "players"> | null,
+): {
+  items: SetupStep[];
+  next: { key: SetupStep["key"]; label: string } | null;
+} {
+  const { rules, teams } = auction;
+  const players = pool?.players.length ?? 0;
+  const needed = teams.length * rules.min_squad;
+  const owned = teams.filter((team) => team.owners.length > 0).length;
+  const items: SetupStep[] = [
+    {
+      key: "rules",
+      label: "Rules",
+      detail: `${formatAmount(rules.purse, rules)} a team, squads of ${rules.min_squad} to ${rules.max_squad}`,
+      done: true,
+    },
+    {
+      key: "teams",
+      label: "Teams",
+      detail:
+        teams.length >= 2
+          ? `${teams.length} teams`
+          : "At least two confirmed teams take part",
+      done: teams.length >= 2,
+    },
+    {
+      key: "players",
+      label: "Players",
+      detail:
+        players === 0
+          ? `None yet: ${needed} fill every team's smallest squad`
+          : players >= needed
+            ? `${players} ${players === 1 ? "player" : "players"}: enough for every team's smallest squad`
+            : `${players} ${players === 1 ? "player" : "players"}: ${needed} fill every team's smallest squad`,
+      done: players > 0,
+    },
+  ];
+  if (rules.owner_bidding) {
+    items.push({
+      key: "owners",
+      label: "Owners",
+      detail: `${owned} of ${teams.length} teams have an owner signed in`,
+      done: teams.length > 0 && owned === teams.length,
+    });
+  }
+  const LEAD: Record<SetupStep["key"], string> = {
+    rules: "Next: the rules",
+    teams: "Next: choose teams",
+    players: "Next: add players",
+    owners: "Next: add owners",
+  };
+  const missing = items.find((item) => !item.done);
+  return {
+    items,
+    next: missing ? { key: missing.key, label: LEAD[missing.key] } : null,
+  };
 }
 
 /** "All-rounder · Right-hand bat · Marquee": what is known of a player. */

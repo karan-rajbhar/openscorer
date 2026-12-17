@@ -221,6 +221,8 @@ export interface SendOptions {
    * screen got there first.
    */
   quiet?: boolean;
+  /** Say it beside the buttons (`notice`), not in a toast: see `useAuctionCommands`. */
+  inline?: boolean;
 }
 
 export type Send = (
@@ -233,7 +235,25 @@ export interface AuctionCommands {
   send: Send;
   /** The action on its way, if any: one at a time. */
   busy: AuctionAction["type"] | null;
+  /**
+   * With `inline`: what to say beside the buttons (`CommandNotice`): a tap
+   * slow to get through, or why the last one was refused. Null otherwise.
+   */
+  notice: CommandNotice | null;
 }
+
+export interface CommandNotice {
+  tone: "slow" | "error";
+  text: string;
+}
+
+/** How long a tap is on its way before the screen says the signal is weak. */
+export const SLOW_SEND_MS = 2_500;
+
+const SLOW_TEXT =
+  "Still sending: the signal is weak. Your tap counts once, however long it takes.";
+/** A tap dropped while the screen's own change (the clock's close) is out. */
+const WAIT_TEXT = "One moment: the last change is still on its way. Tap again.";
 
 /**
  * Sends commands against the state on screen (`live.rev`), one at a time.
@@ -242,35 +262,75 @@ export interface AuctionCommands {
  * sooner it would carry the old state and be refused as out of date. A
  * refusal is shown as a toast in the engine's own words; one that says the
  * screen is behind (`stale`) also makes it read everything again.
+ *
+ * With `inline`, for screens whose buttons are docked at the bottom (the
+ * auctioneer's, an owner's Bid): the refusal, and a tap slow to get
+ * through on a weak signal, are said beside the buttons (`notice`), where
+ * the eye is, rather than in a toast at the top.
  */
 export function useAuctionCommands(
   id: string,
   live: LiveDoc | null,
   refresh?: () => void,
+  { inline = false }: { inline?: boolean } = {},
 ): AuctionCommands {
   const [busy, setBusy] = useState<AuctionAction["type"] | null>(null);
+  // Said for the player it was about: the next one up starts clean.
+  const [said, setSaid] = useState<
+    (CommandNotice & { lot: number | null }) | null
+  >(null);
+  const lotNow = live?.lot?.seq ?? null;
+  const lotRef = useRef(lotNow);
+  // Whether what is on its way was sent by the screen itself, quietly.
+  const quietOut = useRef(false);
   const rev = useRef(live?.rev ?? 0);
   const inFlight = useRef(false);
   useEffect(() => {
     rev.current = live?.rev ?? 0;
   }, [live?.rev]);
+  useEffect(() => {
+    lotRef.current = lotNow;
+  }, [lotNow]);
+  const setNotice = useCallback((next: CommandNotice | null) => {
+    setSaid(next && { ...next, lot: lotRef.current });
+  }, []);
 
   const send = useCallback<Send>(
-    async (action, { quiet = false } = {}) => {
+    async (action, { quiet = false, inline: here = inline } = {}) => {
       if (inFlight.current) {
-        if (!quiet) toast.message("Still sending the last change");
+        if (quiet) return false;
+        if (here) {
+          setNotice({
+            tone: "slow",
+            text: quietOut.current ? WAIT_TEXT : SLOW_TEXT,
+          });
+        } else toast.message("Still sending the last change");
         return false;
       }
       inFlight.current = true;
+      quietOut.current = quiet;
       setBusy(action.type);
+      if (!quiet) setNotice(null);
+      const slow =
+        here && !quiet
+          ? setTimeout(
+              () => setNotice({ tone: "slow", text: SLOW_TEXT }),
+              SLOW_SEND_MS,
+            )
+          : undefined;
       const sentAt = rev.current;
       try {
         const result = await sendAuctionCommand(id, action, sentAt);
+        clearTimeout(slow);
         if (!result.ok) {
           if (result.code === "stale") refresh?.();
-          if (!quiet) toast.error(result.message);
+          if (!quiet) {
+            if (here) setNotice({ tone: "error", text: result.message });
+            else toast.error(result.message);
+          }
           return false;
         }
+        if (!quiet) setNotice(null);
         // The big screen's view does not move the state.
         if (action.type !== "screen") {
           const until = Date.now() + ECHO_WAIT_MS;
@@ -282,14 +342,17 @@ export function useAuctionCommands(
         }
         return true;
       } finally {
+        clearTimeout(slow);
         inFlight.current = false;
         setBusy(null);
       }
     },
-    [id, refresh],
+    [id, inline, refresh, setNotice],
   );
 
-  return { send, busy };
+  const notice =
+    said && said.lot === lotNow ? { tone: said.tone, text: said.text } : null;
+  return { send, busy, notice };
 }
 
 /**

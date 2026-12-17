@@ -10,6 +10,7 @@ import {
   floorPrice,
   holdRefusal,
   nextBidOf,
+  quickBids,
   rivalsAfter,
   standingAfter,
   standingOf,
@@ -647,5 +648,32 @@ describe("amounts typed into a field", () => {
     expect(playersText(1)).toBe("1 player");
     expect(playersText(0)).toBe("0 players");
     expect(playersText(12)).toBe("12 players");
+  });
+});
+
+describe("quickBids", () => {
+  const rules = {
+    increments: [
+      { from: 0, step: 100 },
+      { from: 1_000, step: 250 },
+    ],
+  };
+
+  it("offers the next bid, then one, two and four steps on", () => {
+    expect(quickBids(rules, { amount: 300, base: 200 })).toEqual([
+      400, 500, 600, 800,
+    ]);
+  });
+
+  it("starts from the base price before the first bid", () => {
+    expect(quickBids(rules, { amount: null, base: 200 })).toEqual([
+      200, 300, 400, 600,
+    ]);
+  });
+
+  it("takes the bigger step where the amounts reach it", () => {
+    expect(quickBids(rules, { amount: 800, base: 200 })).toEqual([
+      900, 1_000, 1_250, 1_750,
+    ]);
   });
 });

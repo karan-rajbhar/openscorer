@@ -23,3 +23,12 @@ export const keyCap =
 /** A figure beside a Disclosure's title: short, never a sentence. */
 export const asideFigure =
   "font-score text-sm tabular-nums text-muted-foreground";
+
+/**
+ * A bar docked at the bottom of a phone's or tablet's screen (an owner's
+ * Bid, the auctioneer's Sold): the page's side padding undone, so it runs
+ * edge to edge, and given back inside, clear of a notch in landscape. The
+ * same as the app shell's padding (`app-shell.tsx`).
+ */
+export const dockBleed =
+  "-ml-[max(1rem,env(safe-area-inset-left))] -mr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:-ml-[max(1.5rem,env(safe-area-inset-left))] sm:-mr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]";

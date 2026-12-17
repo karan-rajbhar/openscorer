@@ -13,6 +13,7 @@ import type {
   LeaderboardData,
   MvpLeaderboardEntry,
 } from "~/lib/leaderboard";
+import { CSV_BOM, csvCell } from "~/lib/csv";
 
 export interface ClubStatsRow {
   /** Competition ranking: players level on points share a rank. */
@@ -105,19 +106,8 @@ const COLUMNS: readonly [string, (r: ClubStatsRow) => string | number][] = [
   ["Run outs", (r) => figure(r.fielding?.runOuts ?? 0)],
 ];
 
-/**
- * One CSV cell. A text cell a spreadsheet would run as a formula (a name
- * starting with = + - @) is led by a tab, so it stays text.
- */
-function cell(value: string | number): string {
-  let text = String(value);
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text))
-    text = `\t${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-/** Byte order mark: tells Excel the file is UTF-8 (names with accents). */
-const BOM = String.fromCharCode(0xfeff);
+const cell = csvCell;
+const BOM = CSV_BOM;
 
 /** The CSV, opening cleanly in Excel (byte order mark, CRLF lines). */
 export function clubStatsCsv(rows: readonly ClubStatsRow[]): string {
