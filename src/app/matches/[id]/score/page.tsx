@@ -210,6 +210,8 @@ import { ClubSuggestionCard } from "~/components/matches/club-suggestion";
 import { useScoringUIStore } from "~/lib/stores/useScoringUIStore";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
+import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
+import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import { cn } from "~/lib/utils";
 import {
   updateMatchSettings,
@@ -533,6 +535,13 @@ function useScoringScreen() {
   }, [isScorer, isOffline]);
 
   const { isLocked: isScreenAwake } = useWakeLock(match?.status === "live");
+  // A scorer's connection is kept in use from the toss to the last ball, so
+  // a save after a quiet spell (the innings break, a drinks pause) does not
+  // go out on a connection the phone's network dropped meanwhile.
+  useKeepConnectionWarm(
+    isScorer &&
+      (match?.status === "scheduled" || match?.status === "live"),
+  );
 
   const [selectedTossWinner, setSelectedTossWinner] = useState<string>("");
   // Nothing chosen until the scorer says (S7): a default Bat went on the
@@ -1531,6 +1540,12 @@ type LoadedScreen = ScoringScreen & {
 };
 
 /**
+ * How long a save may take before the screen says "Saving…". An ordinary
+ * save is back in well under a second; past this it is worth a word.
+ */
+const SAVE_QUIET_MS = 2_000;
+
+/**
  * Save, offline, sunlight and awake status, and the other scorer's notice:
  * on the score card's top line (`onBoard`), or above the Score view when
  * there is no score card (before the start, after the end).
@@ -1558,6 +1573,8 @@ function ScoringStatus({
     battingTeamPlayers,
     bowlingTeamPlayers,
   } = s;
+  const saving = pendingCount > 0 || isSaving || isProcessing;
+  const savingLong = useTakingLong(saving, SAVE_QUIET_MS);
   // Quiet text on the dark score card, or on the page.
   const quiet = onBoard
     ? sunlightMode
@@ -1591,15 +1608,18 @@ function ScoringStatus({
             <span className="tabular-nums">({pendingCount})</span>
           </button>
         ) : (
+          // What is true (`data-save-state`) and what is worth saying differ
+          // for a moment: a ball is kept on the phone the instant it is
+          // tapped and sent behind the screen, so a save that is done in a
+          // moment shows no spinner (one on every ball made ordinary
+          // scoring look like trouble). One that drags says so; one that
+          // fails says "Not saved" above.
           <span
+            data-save-state={saving ? "saving" : "saved"}
             className={cn("flex items-center gap-1 px-1 text-xs font-medium", quiet)}
-            title={
-              pendingCount > 0 || isSaving || isProcessing
-                ? "Saving to the server"
-                : "All changes saved"
-            }
+            title={saving ? "Saving to the server" : "All changes saved"}
           >
-            {pendingCount > 0 || isSaving || isProcessing ? (
+            {savingLong ? (
               <Loader2
                 className="h-3 w-3 shrink-0 animate-spin"
                 aria-hidden="true"
@@ -1607,11 +1627,7 @@ function ScoringStatus({
             ) : (
               <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
             )}
-            <span>
-              {pendingCount > 0 || isSaving || isProcessing
-                ? "Saving…"
-                : "Saved"}
-            </span>
+            <span>{savingLong ? "Saving…" : "Saved"}</span>
           </span>
         ))}
       {/* Offline indicator */}
