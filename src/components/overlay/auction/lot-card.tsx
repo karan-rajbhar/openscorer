@@ -2,8 +2,9 @@
 
 /**
  * The player on the block: who they are on the left (photo or initials,
- * role, career line, base price), the bidding on the right (the standing
- * bid and who holds it, the clock, the last few bids).
+ * role, base price) over their batting, bowling and fielding figures, the
+ * bidding on the right (the standing bid and who holds it, what a sale now
+ * would leave that team, the clock, the last few bids).
  */
 
 import { useCountdown } from "~/components/auction/use-auction";
@@ -17,86 +18,163 @@ import {
   fitFontPx,
   nameFontPx,
   rem,
+  SHEET_ROWS,
+  teamColourOf,
   type LotView,
+  type StatGroup,
 } from "./view-model";
 
 /** Width of the bid figure's line inside the bidding panel (px). */
 const BID_LINE_PX = 576;
 
+/**
+ * One discipline of the player's figures: its name, then a row a figure,
+ * the label on the left and the figure on the right, as a scorecard reads.
+ */
+function StatColumn({ group, rows }: { group: StatGroup; rows: number }) {
+  return (
+    <section
+      aria-label={group.title}
+      className={cn("min-w-0 rounded-lg border px-5 py-4", OV.cardLine)}
+    >
+      <h3
+        className={cn(
+          "text-[1.375rem] font-semibold uppercase leading-tight tracking-wide",
+          OV.cardMuted,
+        )}
+      >
+        {group.title}
+      </h3>
+      {group.rows.length > 0 ? (
+        <dl className="mt-2">
+          {group.rows.slice(0, rows).map(([label, value]) => (
+            <div
+              key={label}
+              className={cn(
+                "flex items-baseline justify-between gap-4 border-t py-1.5",
+                OV.cardLine,
+              )}
+            >
+              <dt
+                className={cn(
+                  "min-w-0 truncate text-[1.375rem] leading-tight",
+                  OV.cardMuted,
+                )}
+              >
+                {label}
+              </dt>
+              <dd className="shrink-0 text-[1.75rem] font-semibold tabular-nums leading-tight">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className={cn("mt-3 text-[1.375rem] leading-tight", OV.cardMuted)}>
+          {group.empty}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
   const heading = useHeading();
+  const about = [lot.role, lot.detail].filter(Boolean).join(" · ");
   return (
     <div
-      className={cn("flex min-w-0 flex-1 items-center gap-10 px-10", OV.card)}
+      className={cn(
+        "flex min-w-0 flex-1 flex-col gap-6 overflow-hidden px-10 py-8",
+        OV.card,
+      )}
     >
-      <AvatarSlot
-        url={lot.player?.avatar_url}
-        name={lot.name}
-        className={cn(
-          "flex shrink-0 items-center justify-center overflow-hidden rounded-lg",
-          OV.panel,
-          dense ? "h-[21rem] w-[17rem]" : "h-[27rem] w-[21rem]",
-        )}
-        imgClassName="h-full w-full object-cover"
-        textClassName="text-[8rem] font-semibold leading-none"
-      />
-      <div className="min-w-0 flex-1">
-        {lot.category && (
-          <p
-            className={cn(
-              "mb-4 inline-block max-w-full truncate rounded-md px-3.5 py-1 text-[1.5rem] font-medium leading-tight",
-              OV.accent,
-            )}
-          >
-            {lot.category}
-          </p>
-        )}
-        <h2
+      {/* Who they are: the photo, the name, how they play, the price. */}
+      <div className="flex shrink-0 items-center gap-8">
+        <AvatarSlot
+          url={lot.player?.avatar_url}
+          name={lot.name}
           className={cn(
-            "line-clamp-2 text-balance break-words leading-[1.04]",
-            heading,
+            "flex shrink-0 items-center justify-center overflow-hidden rounded-lg",
+            OV.panel,
+            dense ? "h-[11rem] w-[9rem]" : "h-[15rem] w-[12.5rem]",
           )}
-          style={{ fontSize: rem(nameFontPx(lot.name)) }}
-        >
-          {lot.name}
-        </h2>
-        {lot.role && (
-          <p className="mt-4 truncate text-[2.25rem] font-medium leading-tight">
-            {lot.role}
-          </p>
-        )}
-        {lot.detail && (
-          <p
-            className={cn(
-              "mt-1 truncate text-[1.75rem] leading-tight",
-              OV.cardMuted,
+          imgClassName="h-full w-full object-cover"
+          textClassName={cn(
+            "font-semibold leading-none",
+            dense ? "text-[4rem]" : "text-[5.5rem]",
+          )}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-4">
+            {lot.category && (
+              <p
+                className={cn(
+                  "min-w-0 truncate rounded-md px-3.5 py-1 text-[1.5rem] font-medium leading-tight",
+                  OV.accent,
+                )}
+              >
+                {lot.category}
+              </p>
             )}
+            {lot.matches !== null && lot.matches > 0 && (
+              <p
+                className={cn(
+                  "shrink-0 text-[1.5rem] tabular-nums leading-tight",
+                  OV.cardMuted,
+                )}
+              >
+                {lot.matches} {lot.matches === 1 ? "match" : "matches"}
+              </p>
+            )}
+          </div>
+          <h2
+            className={cn(
+              "mt-3 line-clamp-2 text-balance break-words leading-[1.04]",
+              heading,
+            )}
+            style={{ fontSize: rem(Math.min(84, nameFontPx(lot.name))) }}
           >
-            {lot.detail}
-          </p>
-        )}
-        <p
-          className={cn(
-            "mt-1 truncate text-[1.75rem] tabular-nums leading-tight",
-            OV.cardMuted,
+            {lot.name}
+          </h2>
+          {about && (
+            <p className="mt-3 truncate text-[1.75rem] font-medium leading-tight">
+              {about}
+            </p>
           )}
-        >
+          <p className="mt-4 flex items-baseline gap-4">
+            <span className={cn("text-[1.5rem] leading-none", OV.cardMuted)}>
+              Base price
+            </span>
+            <span className="text-[2.25rem] font-semibold tabular-nums leading-none">
+              {lot.base}
+            </span>
+            {lot.reoffer && (
+              <span
+                className={cn("text-[1.375rem] leading-none", OV.cardMuted)}
+              >
+                Back after going unsold
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+
+      {/* What they have done: batting, bowling and fielding, side by side. */}
+      {lot.sheet.length > 0 ? (
+        <div className="grid min-h-0 flex-1 grid-cols-3 gap-5">
+          {lot.sheet.map((group) => (
+            <StatColumn
+              key={group.title}
+              group={group}
+              rows={dense ? 3 : SHEET_ROWS}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className={cn("text-[1.75rem] leading-tight", OV.cardMuted)}>
           {lot.stats}
         </p>
-        <p className="mt-8 flex items-baseline gap-4">
-          <span className={cn("text-[1.75rem] leading-none", OV.cardMuted)}>
-            Base price
-          </span>
-          <span className="text-[2.75rem] font-semibold tabular-nums leading-none">
-            {lot.base}
-          </span>
-        </p>
-        {lot.reoffer && (
-          <p className={cn("mt-2 text-[1.5rem] leading-tight", OV.cardMuted)}>
-            Back after going unsold
-          </p>
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -104,30 +182,46 @@ function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
 /** The lot's clock, in plain figures; nothing when no clock is running. */
 function Clock({
   deadline,
+  timer,
   offsetMs,
 }: {
   deadline: string | null;
+  /** The clock's whole, for the bar that runs down under it. */
+  timer: number | null;
   offsetMs: number;
 }) {
   const seconds = useCountdown(deadline, offsetMs);
   if (seconds === null) return null;
+  const share = timer ? Math.max(0, Math.min(1, seconds / timer)) : null;
   return (
-    <p className="shrink-0 text-right">
-      <span
+    <div className="w-[9rem] shrink-0 text-right">
+      <p
         className={cn(
-          "block text-[1.375rem] font-medium leading-tight",
+          "text-[1.375rem] font-medium leading-tight",
           OV.panelMuted,
         )}
       >
         Time left
-      </span>
-      <span
+      </p>
+      <p
         role="timer"
-        className="block text-[3.5rem] font-bold tabular-nums leading-none"
+        className="text-[3.5rem] font-bold tabular-nums leading-none"
       >
         {clockText(seconds)}
-      </span>
-    </p>
+      </p>
+      {share !== null && (
+        // What is left of the clock, as a bar that runs down to nothing.
+        <div
+          aria-hidden="true"
+          className="mt-3 h-2 overflow-hidden rounded-full bg-[color:var(--ov-line)]"
+        >
+          <div
+            className="ml-auto h-full rounded-full bg-[color:var(--ov-accent)] transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
+            style={{ width: `${share * 100}%` }}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -153,7 +247,7 @@ function StandingBid({ lot, dense }: { lot: LotView; dense: boolean }) {
   return (
     <>
       <p
-        className="mt-2 overflow-hidden whitespace-nowrap font-bold leading-none"
+        className="mt-2 shrink-0 overflow-hidden whitespace-nowrap font-bold leading-none"
         style={{
           fontSize: rem(fitFontPx(lot.bid, BID_LINE_PX, dense ? 112 : 136)),
         }}
@@ -164,7 +258,7 @@ function StandingBid({ lot, dense }: { lot: LotView; dense: boolean }) {
         />
       </p>
       {lot.leader && (
-        <div className="mt-6 flex items-center gap-5">
+        <div className="mt-6 flex shrink-0 items-center gap-5">
           <TeamCrest
             team={lot.leader}
             className="h-20 w-20 p-2"
@@ -175,10 +269,17 @@ function StandingBid({ lot, dense }: { lot: LotView; dense: boolean }) {
           </p>
         </div>
       )}
+      {lot.ifSold && (
+        // What the team would have if the hammer fell now.
+        <p className="mt-4 shrink-0 truncate text-[1.75rem] tabular-nums leading-tight">
+          <span className={OV.panelMuted}>If sold now: </span>
+          <span className="font-semibold">{lot.ifSold}</span>
+        </p>
+      )}
       {!dense && (
         <p
           className={cn(
-            "mt-3 text-[1.75rem] tabular-nums leading-tight",
+            "mt-3 shrink-0 text-[1.75rem] tabular-nums leading-tight",
             OV.panelMuted,
           )}
         >
@@ -223,17 +324,22 @@ function RecentBids({ lot, dense }: { lot: LotView; dense: boolean }) {
 export function LotCard({
   lot,
   title,
+  progress,
   clockOffsetMs,
   dense = false,
 }: {
   lot: LotView;
   /** The auction's name, in the card's header. */
   title: string;
+  /** "34 sold · 12 to come", beside the lot's number. */
+  progress?: string;
   /** The server's clock minus this device's (ms). */
   clockOffsetMs: number;
   /** Less room (two rows of teams under it): fewer lines. */
   dense?: boolean;
 }) {
+  // The bidding panel takes the colour of the team holding the bid.
+  const colour = teamColourOf(lot.leader);
   return (
     <section
       aria-label="On the block"
@@ -258,18 +364,21 @@ export function LotCard({
             OV.barMuted,
           )}
         >
-          Lot {lot.seq}
+          {progress ? `${progress} · ` : ""}Lot {lot.seq}
         </p>
       </header>
       <div className="flex min-h-0 flex-1">
         <PlayerSide lot={lot} dense={dense} />
         <div
           className={cn(
-            "flex w-[41rem] shrink-0 flex-col overflow-hidden px-10 py-8",
+            "flex w-[41rem] shrink-0 flex-col overflow-hidden px-10 py-8 transition-shadow duration-500 motion-reduce:transition-none",
             OV.panel,
           )}
+          style={
+            colour ? { boxShadow: `inset 0 0.75rem 0 ${colour}` } : undefined
+          }
         >
-          <div className="flex items-start justify-between gap-6">
+          <div className="flex shrink-0 items-start justify-between gap-6">
             <p
               className={cn(
                 "text-[1.75rem] font-medium leading-tight",
@@ -278,7 +387,11 @@ export function LotCard({
             >
               Current bid
             </p>
-            <Clock deadline={lot.deadline} offsetMs={clockOffsetMs} />
+            <Clock
+              deadline={lot.deadline}
+              timer={lot.timer}
+              offsetMs={clockOffsetMs}
+            />
           </div>
           <StandingBid lot={lot} dense={dense} />
           <RecentBids lot={lot} dense={dense} />

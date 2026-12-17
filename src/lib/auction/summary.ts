@@ -16,6 +16,7 @@ import type {
   LiveDoc,
   PoolDoc,
   PoolPlayer,
+  PoolStats,
   ResultsDoc,
   SaleKind,
   UnsoldEntry,
@@ -172,6 +173,225 @@ export function statsLine(player: Pick<PoolPlayer, "stats">): string {
   return parts.join(" · ");
 }
 
+/** A figure as a player's card shows it: its label and its value. */
+export type Figure = [label: string, value: string];
+
+interface FigureDef {
+  id: string;
+  label: string;
+  /** Undefined: not kept for this player (added before it was). */
+  value: (s: PoolStats) => string | undefined;
+}
+
+const plain = (n: number | undefined) =>
+  n === undefined ? undefined : String(n);
+/** A rate or an average: a dash when it cannot be worked out. */
+const rate = (n: number | null | undefined) =>
+  n === undefined ? undefined : n === null ? "–" : String(n);
+/** A milestone count, shown only when there is one. */
+const some = (n: number | undefined) => (n ? String(n) : undefined);
+
+const FIGURES = {
+  matches: { id: "matches", label: "Matches", value: (s) => String(s.matches) },
+  runs: { id: "runs", label: "Runs", value: (s) => String(s.runs) },
+  innings: { id: "innings", label: "Innings", value: (s) => plain(s.innings) },
+  not_outs: {
+    id: "not_outs",
+    label: "Not outs",
+    value: (s) => plain(s.not_outs),
+  },
+  highest: {
+    id: "highest",
+    label: "Highest",
+    value: (s) =>
+      s.highest === undefined
+        ? undefined
+        : s.highest === null
+          ? "–"
+          : `${s.highest}${s.highest_not_out ? "*" : ""}`,
+  },
+  average: { id: "average", label: "Average", value: (s) => rate(s.average) },
+  strike_rate: {
+    id: "strike_rate",
+    label: "Strike rate",
+    value: (s) => rate(s.strike_rate),
+  },
+  fours: { id: "fours", label: "4s", value: (s) => plain(s.fours) },
+  sixes: { id: "sixes", label: "6s", value: (s) => plain(s.sixes) },
+  fifties: { id: "fifties", label: "50s", value: (s) => some(s.fifties) },
+  hundreds: { id: "hundreds", label: "100s", value: (s) => some(s.hundreds) },
+  wickets: { id: "wickets", label: "Wickets", value: (s) => String(s.wickets) },
+  overs: { id: "overs", label: "Overs", value: (s) => plain(s.overs) },
+  best: {
+    id: "best",
+    label: "Best",
+    value: (s) => (s.best === undefined ? undefined : (s.best ?? "–")),
+  },
+  bowling_average: {
+    id: "bowling_average",
+    label: "Average",
+    value: (s) => rate(s.bowling_average),
+  },
+  economy: { id: "economy", label: "Economy", value: (s) => rate(s.economy) },
+  five_fors: {
+    id: "five_fors",
+    label: "5 wickets",
+    value: (s) => some(s.five_fors),
+  },
+  catches: { id: "catches", label: "Catches", value: (s) => plain(s.catches) },
+  stumpings: {
+    id: "stumpings",
+    label: "Stumpings",
+    value: (s) => plain(s.stumpings),
+  },
+  run_outs: {
+    id: "run_outs",
+    label: "Run outs",
+    value: (s) => plain(s.run_outs),
+  },
+} satisfies Record<string, FigureDef>;
+
+const F = FIGURES;
+
+/** What a player is picked for, in order: the first four known lead. */
+const KEY_BY_ROLE: Record<string, FigureDef[]> = {
+  batter: [F.matches, F.runs, F.average, F.strike_rate, F.highest, F.wickets],
+  wicket_keeper: [
+    F.matches,
+    F.runs,
+    F.average,
+    F.strike_rate,
+    F.highest,
+    F.wickets,
+  ],
+  bowler: [F.matches, F.wickets, F.economy, F.best, F.bowling_average, F.runs],
+};
+const KEY_OTHERWISE = [F.matches, F.runs, F.wickets, F.strike_rate, F.economy];
+
+const GROUPS: Array<{
+  title: string;
+  figures: FigureDef[];
+  /** Whether the player took part in it. */
+  played: (s: PoolStats) => boolean;
+}> = [
+  {
+    title: "Batting",
+    figures: [
+      F.runs,
+      F.innings,
+      F.not_outs,
+      F.highest,
+      F.average,
+      F.strike_rate,
+      F.fours,
+      F.sixes,
+      F.fifties,
+      F.hundreds,
+    ],
+    played: (s) =>
+      s.innings === undefined
+        ? s.runs > 0 || s.strike_rate !== null
+        : s.innings > 0,
+  },
+  {
+    title: "Bowling",
+    figures: [
+      F.wickets,
+      F.overs,
+      F.best,
+      F.bowling_average,
+      F.economy,
+      F.five_fors,
+    ],
+    played: (s) =>
+      s.bowling_innings === undefined
+        ? s.wickets > 0 || s.economy !== null
+        : s.bowling_innings > 0,
+  },
+  {
+    title: "Fielding",
+    figures: [F.catches, F.stumpings, F.run_outs],
+    played: (s) => !!(s.catches || s.stumpings || s.run_outs),
+  },
+];
+
+function known(defs: FigureDef[], stats: PoolStats): Array<[string, Figure]> {
+  return defs.flatMap((def) => {
+    const value = def.value(stats);
+    return value === undefined ? [] : [[def.id, [def.label, value]]];
+  });
+}
+
+export interface PlayerFigures {
+  /** Up to four, for what the player is picked for. */
+  key: Figure[];
+  /** The rest by discipline, each figure once: none on top again. */
+  groups: Array<{ title: string; figures: Figure[] }>;
+}
+
+/**
+ * A player's career figures for their card: the few that matter most for
+ * their role on top, the others under Batting, Bowling and Fielding where
+ * they took part. Null for a player with no matches on CricScore.
+ */
+export function playerFigures(
+  player: Pick<PoolPlayer, "role" | "stats">,
+): PlayerFigures | null {
+  const stats = player.stats;
+  if (!stats || stats.matches === 0) return null;
+  const lead = known(
+    KEY_BY_ROLE[player.role ?? ""] ?? KEY_OTHERWISE,
+    stats,
+  ).slice(0, 4);
+  const shown = new Set(lead.map(([id]) => id));
+  return {
+    key: lead.map(([, figure]) => figure),
+    groups: GROUPS.filter((group) => group.played(stats))
+      .map((group) => ({
+        title: group.title,
+        figures: known(group.figures, stats)
+          .filter(([id]) => !shown.has(id))
+          .map(([, figure]) => figure),
+      }))
+      .filter((group) => group.figures.length > 0),
+  };
+}
+
+const ROLE_WORDS: Array<[role: string, one: string, many: string]> = [
+  ["batter", "batter", "batters"],
+  ["bowler", "bowler", "bowlers"],
+  ["all_rounder", "all-rounder", "all-rounders"],
+  ["wicket_keeper", "wicket-keeper", "wicket-keepers"],
+];
+
+/**
+ * "2 batters · 1 bowler · 1 wicket-keeper · 2 others": what a squad is
+ * made of, the most common role first; players of no role last.
+ */
+export function squadMix(
+  players: ReadonlyArray<{ player: Pick<PoolPlayer, "role"> | null }>,
+): string {
+  const counts = new Map<string, number>();
+  for (const { player } of players) {
+    const role = player?.role ?? "";
+    counts.set(role, (counts.get(role) ?? 0) + 1);
+  }
+  const roles = ROLE_WORDS.filter(([role]) => counts.has(role))
+    .map(([role, one, many]) => {
+      const n = counts.get(role)!;
+      return { n, text: `${n} ${n === 1 ? one : many}` };
+    })
+    .sort((a, b) => b.n - a.n);
+  const known = new Set(ROLE_WORDS.map(([role]) => role));
+  const others = [...counts]
+    .filter(([role]) => !known.has(role))
+    .reduce((sum, [, n]) => sum + n, 0);
+  return [
+    ...roles.map((r) => r.text),
+    ...(others > 0 ? [`${others} ${others === 1 ? "other" : "others"}`] : []),
+  ].join(" · ");
+}
+
 /** "All-rounder · Right-hand bat · Marquee": what is known of a player. */
 export function describePlayer(
   rules: Pick<AuctionRules, "categories">,
@@ -200,19 +420,40 @@ export function saleKindLabel(kind: SaleKind): string {
   return "Bid";
 }
 
+/**
+ * "Each bid adds 100 pts below 1,000 pts, and 250 pts from 1,000 pts":
+ * how a bid goes up, in words.
+ */
+export function stepsText(
+  rules: Pick<AuctionRules, "increments" | "unit" | "currency">,
+): string {
+  const [first, ...rest] = rules.increments;
+  if (!first) return "";
+  const amount = (n: number) => formatAmount(n, rules);
+  if (rest.length === 0) return `Each bid adds ${amount(first.step)}`;
+  const later = rest.map(
+    (slab) => `${amount(slab.step)} from ${amount(slab.from)}`,
+  );
+  const tail =
+    later.length === 1
+      ? `and ${later[0]}`
+      : `${later.slice(0, -1).join(", ")} and ${later.at(-1)}`;
+  return `Each bid adds ${amount(first.step)} below ${amount(rest[0]!.from)}, ${tail}`;
+}
+
 /** The rules in a few lines, as the organiser set them. */
 export function ruleLines(rules: AuctionRules): string[] {
-  const steps = rules.increments
-    .map((slab, i) =>
-      i === 0
-        ? formatAmount(slab.step, rules)
-        : `${formatAmount(slab.step, rules)} from ${formatAmount(slab.from, rules)}`,
-    )
-    .join(", ");
+  const opening = standingOf(rules, { spent: 0, count: 0 });
+  const others = Math.max(0, rules.min_squad - 1);
   const lines = [
     `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${rules.min_squad} to ${rules.max_squad}`,
-    `Bidding starts at ${formatAmount(rules.base_price, rules)} and rises by ${steps}`,
+    `Bidding starts at ${formatAmount(rules.base_price, rules)}. ${stepsText(rules)}`,
   ];
+  if (others > 0) {
+    lines.push(
+      `A team may bid up to ${formatAmount(opening.max_bid, rules)} for its first player: it keeps the lowest base price for each of the ${others === 1 ? "1 other" : `${others} others`} it still needs`,
+    );
+  }
   for (const category of rules.categories) {
     lines.push(
       `${category.name}: from ${formatAmount(category.base_price, rules)}` +

@@ -7,10 +7,13 @@
  * on broadcast ones. `useSoldCue` decides when it is on air.
  */
 
+import { formatAmount } from "~/lib/auction/format";
+import { standingOf } from "~/lib/auction/rules";
 import type {
   AuctionDoc,
   AuctionTeam,
   LiveLast,
+  LiveTeam,
   PoolDoc,
 } from "~/lib/auction/types";
 import { cn } from "~/lib/utils";
@@ -50,10 +53,13 @@ function BuyerPanel({ team }: { team: AuctionTeam }) {
 function OutcomeWords({
   last,
   line,
+  after,
 }: {
   last: LiveLast;
   /** "Sold to <team> for <amount>"; null: the player went unsold. */
   line: string | null;
+  /** Where the buying team stands now: "₹2,000 left · 10 of 15 players". */
+  after: string | null;
 }) {
   const heading = useHeading();
   if (line === null) {
@@ -84,6 +90,16 @@ function OutcomeWords({
       <p className="text-balance text-[3.25rem] font-semibold tabular-nums leading-tight">
         {line}
       </p>
+      {after && (
+        <p
+          className={cn(
+            "truncate text-[2rem] tabular-nums leading-tight",
+            OV.barMuted,
+          )}
+        >
+          {after}
+        </p>
+      )}
     </>
   );
 }
@@ -92,14 +108,23 @@ function SoldCard({
   last,
   auction,
   pool,
+  teams,
 }: {
   last: LiveLast;
   auction: AuctionDoc;
   pool: PoolDoc | null;
+  teams: readonly LiveTeam[];
 }) {
   const sold = last.outcome === "sold";
   const team = auction.teams.find((t) => t.id === last.team_id);
   const player = pool?.players.find((p) => p.id === last.player_id);
+  // The buying team's purse and squad with this player in it.
+  const total = teams.find((t) => t.id === last.team_id);
+  const standing = sold && total ? standingOf(auction.rules, total) : null;
+  const after =
+    standing && team
+      ? `${team.name} now: ${formatAmount(standing.left, auction.rules)} left · ${standing.count} of ${auction.rules.max_squad} players`
+      : null;
   return (
     <section
       role="status"
@@ -134,6 +159,7 @@ function SoldCard({
         <OutcomeWords
           last={last}
           line={sold ? soldLine(last, team?.name ?? null, auction.rules) : null}
+          after={after}
         />
       </div>
       {sold && team && <BuyerPanel team={team} />}
@@ -145,11 +171,14 @@ export function SoldLayer({
   cue,
   auction,
   pool,
+  teams = [],
 }: {
   /** The outcome on air; null takes it off (after its exit has played). */
   cue: LiveLast | null;
   auction: AuctionDoc;
   pool: PoolDoc | null;
+  /** Each team's totals, the sale counted (`live.teams`). */
+  teams?: readonly LiveTeam[];
 }) {
   const look = useLook();
   const { ref, shown } = usePresence(
@@ -162,7 +191,7 @@ export function SoldLayer({
       ref={ref}
       className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-24"
     >
-      <SoldCard last={shown} auction={auction} pool={pool} />
+      <SoldCard last={shown} auction={auction} pool={pool} teams={teams} />
     </div>
   );
 }

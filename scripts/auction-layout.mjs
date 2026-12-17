@@ -168,7 +168,13 @@ async function main() {
   await organiser.fill("Base price", "2000000");
   await organiser.fill("Smallest squad", "2");
   await organiser.fill("Largest squad", "4");
-  await organiser.fill("Rise by", "500000");
+  // Bigger steps at higher prices, worked out from a step of five lakh.
+  await organiser.click("Same step every time", { role: "label" });
+  await organiser.fill("Each bid adds", "500000");
+  await organiser.click("Bigger steps at higher prices", { role: "label" });
+  await organiser.waitForText("From the base price, bids go");
+  // Categories are under More options, folded on a phone.
+  await organiser.click("More options");
   await organiser.click("Add a category");
   await organiser.fill("Name", CATEGORY);
   await organiser.fill("Most per team", "1");
@@ -177,6 +183,12 @@ async function main() {
   });
   await organiser.fill("Clock for each bid", "120");
   await check(organiser, "rules-dialog");
+  // A mistake, said under its field.
+  await organiser.fill("Each bid adds", "0");
+  await organiser.click("Save rules");
+  await organiser.waitForText("A bid step is a whole amount above 0");
+  await check(organiser, "rules-dialog-mistake");
+  await organiser.fill("Each bid adds", "500000");
   await organiser.click("Save rules");
   await organiser.waitForText("Owners bid from their own phones", 30_000);
   await check(organiser, "tab-rules-set");
@@ -262,6 +274,19 @@ async function main() {
     "the registration approved",
   );
 
+  // The registered player may be someone on CricScore: the merge, looked
+  // at in both its steps, and left.
+  await organiser.click(`${REGISTRANT}: category, price and more`);
+  await organiser.click("Already on CricScore?");
+  await sleep(1500);
+  await check(organiser, "merge-dialog-search");
+  await organiser.fill("Search players", "Ryan");
+  await organiser.click(`Ryan Martinez: merge ${REGISTRANT} into them`);
+  await organiser.waitForText("This cannot be undone");
+  await check(organiser, "merge-dialog-confirm");
+  await organiser.click("Back", { exact: true });
+  await organiser.click("Cancel", { exact: true });
+
   // Owners: one on CricScore, one invited by a long email.
   await organiser.click("Add owner", { nth: 3 });
   await organiser.waitForText(`Add an owner for ${WARRIORS}`);
@@ -314,6 +339,18 @@ async function main() {
   await organiser.waitForText("Next player", 60_000);
   await check(organiser, "run-after-a-sale");
   await check(visitor, "board-after-a-sale");
+
+  // A player with figures: the card's tiles, the fold, and the owner's
+  // table of what a win would leave, with crores in it.
+  await organiser.click("Bring up Ryan Martinez");
+  await organiser.waitForText("Tap the team that bids", 60_000);
+  await organiser.click(THUNDER, { role: "button" });
+  await organiser.waitForText(`Sold to ${THUNDER}`, 30_000);
+  await check(organiser, "run-player-with-figures");
+  await owner.waitForText("If you win this player at", 60_000);
+  await check(owner, "board-owner-figures");
+  await organiser.click("Sold to ");
+  await organiser.waitForText("Next player", 60_000);
 
   await lot(organiser, [THUNDER, WARRIORS], LISTED);
   await lot(organiser, [THUNDER]);

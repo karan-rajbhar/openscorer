@@ -13,9 +13,15 @@ Runs a colony league of four to ten teams. He set the tournament up and
 is the one person who knows everyone. Not technical; does this once a
 season, on his phone, the evening before.
 
+- Finds the auction on the tournament he already made: its Auction tab,
+  or "Run a player auction" among the tournament's own actions (the
+  phone's actions sheet).
 - Sets the auction up from the tournament's Auction tab in a few minutes:
-  purse, base price, squad sizes, bid steps, a category or two, whether
-  owners bid from their phones (steps 1, 2).
+  purse, base price, squad sizes, how bids go up (the same step every
+  time, or bigger steps at higher prices, with the bids that follow shown
+  as he types), whether owners bid from their phones; a category or two
+  under More options (steps 1, 2). He sees what the purse means before he
+  saves: the most a team can bid for its first player.
 - Fills the pool fast: a whole team's squad or the club's members in one
   go, others by search, and someone who is not on CricScore by name
   (step 3). A name that is already someone's takes a second tap, so a
@@ -24,6 +30,10 @@ season, on his phone, the evening before.
   and sets a player's category or own base price (step 4).
 - Opens registration and shares the link; decides on each name that comes
   in (steps 5, 7).
+- Finds that someone who registered, or whom he added by name, is on
+  CricScore already, and merges the two: one player in the auction, with
+  the place, price and anything the auction did (step 8). Updates every
+  player's figures and photo before the evening (step 9).
 - Names each team's owner by email; for someone not on CricScore he gets
   a message to pass on (step 8).
 - Afterwards: records a trade and has it read back first, copies the
@@ -37,6 +47,12 @@ season, on his phone, the evening before.
 
 On the day he runs the bidding in a hall, phone in one hand, or from a
 laptop beside the projector.
+
+- Reads the player out to the room from his screen: photo, role, the four
+  figures their role is picked for and the rest of their card under it.
+  On a laptop the player and the figures sit beside the team buttons, so
+  he never scrolls between them. Each team's purse if the hammer fell now
+  is under the team holding the bid.
 
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
@@ -56,9 +72,17 @@ laptop beside the projector.
 Captain of one team and admin of her own club. Signed in already.
 
 - Cannot run the auction; is pointed to the board (step 9).
+- Sees the player on the block as on their profile: photo, role, how
+  they bat and bowl, and the four figures their role is picked for, the
+  rest a tap away.
 - With owners bidding on, gets one large Bid button for her own team
-  only, with what the team has left and the most it may bid (step 13).
-  A bid cannot be taken back, and the screen says so.
+  only, over a table of where the team stands now and where a win at
+  this price would leave it: left to spend, the squad, players still
+  needed, the most it could bid next, and a category's limit. She is told
+  whether any other team could still go past the price, and how far, and
+  what her squad is made of so far (step 15). Another amount says what
+  it would leave as she types it. A bid cannot be taken back, and the
+  screen says so.
 - Sees the clock by the server's time, and is told when it ran out.
 - Runs teams the organiser does not: copies their auction squads herself
   (step 24).
@@ -95,6 +119,12 @@ Follows from home or from the back of the hall, signed out.
   projector or as an OBS browser source. It follows the auction by
   itself: the player, the bids, "Sold to", the purses between players,
   the squads at the end. The auctioneer can hold it on one view.
+- The room reads from it what the owners read on their phones: the
+  player's photo, role, base price and their batting, bowling and fielding
+  figures side by side, the clock running down, the
+  bidding panel in the colour of the team holding the bid, and what that
+  team would have left if the hammer fell now; after a sale, the team's
+  purse and squad with the player in it.
 - A reload does not replay an old sale, and a hall whose network is slow
   gets a holding card, never a black screen.
 

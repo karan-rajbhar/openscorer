@@ -36,6 +36,7 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   AuctionStatusLine,
   LotCard,
+  PlayerFiguresFold,
   PlayerRow,
   Squads,
   TeamPurses,
@@ -320,73 +321,86 @@ function Block({
   }, [auction.teams, idle, leader, live.teams, lot, paused, rules, send]);
 
   return (
-    <>
-      <LotCard
-        lot={lot}
-        player={summary.on_block}
-        rules={rules}
-        teams={auction.teams}
-        seconds={seconds}
-        paused={paused}
-      />
-      <TeamBidButtons
-        lot={lot}
-        auction={auction}
-        live={live}
-        disabled={!idle || paused}
-        onBid={(teamId, amount) => void bid(teamId, amount)}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          size="lg"
-          className={cn("col-span-2", wrapLabel.lg)}
-          disabled={!leader || !idle}
-          loading={busy === "sell"}
-          onClick={() => void send({ type: "sell" })}
-        >
-          {leader && lot.amount !== null
-            ? `Sold to ${leader.name} for ${formatAmount(lot.amount, rules)}`
-            : "Sold"}
-        </Button>
-        <Button
-          variant="outline"
-          className={wrapLabel.md}
-          disabled={lot.bids > 0 || !idle}
-          loading={busy === "unsold"}
-          onClick={() => void send({ type: "unsold" })}
-        >
-          Unsold
-        </Button>
-        <Button
-          variant="outline"
-          className={wrapLabel.md}
-          disabled={!idle}
-          loading={busy === "undo"}
-          onClick={() => void send({ type: "undo" })}
-        >
-          {lot.bids > 0 ? "Undo last bid" : "Take off the block"}
-        </Button>
-        <Button
-          variant="ghost"
-          className={wrapLabel.md}
-          disabled={!idle || paused}
-          onClick={() => setCustom(true)}
-        >
-          Another amount
-        </Button>
-        <Button
-          variant="ghost"
-          className={wrapLabel.md}
-          disabled={!idle}
-          onClick={() => void send({ type: paused ? "resume" : "pause" })}
-        >
-          {paused ? "Resume" : "Pause"}
-        </Button>
+    // On a laptop the player and their figures sit beside the controls, so
+    // the auctioneer can read them out while taking bids; on a phone the
+    // figures fold under the player, above the team buttons.
+    <div
+      data-wide
+      className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0"
+    >
+      <div className="space-y-4">
+        <LotCard
+          lot={lot}
+          player={summary.on_block}
+          rules={rules}
+          teams={auction.teams}
+          totals={live.teams}
+          seconds={seconds}
+          paused={paused}
+          narrow
+        />
+        <PlayerFiguresFold player={summary.on_block} />
       </div>
-      <p className="hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
-        Keys: 1 to 9 take a team&apos;s bid, S sells, X passes, U takes the last
-        thing back.
-      </p>
+      <div className="space-y-4 lg:sticky lg:top-4">
+        <TeamBidButtons
+          lot={lot}
+          auction={auction}
+          live={live}
+          disabled={!idle || paused}
+          onBid={(teamId, amount) => void bid(teamId, amount)}
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="lg"
+            className={cn("col-span-2", wrapLabel.lg)}
+            disabled={!leader || !idle}
+            loading={busy === "sell"}
+            onClick={() => void send({ type: "sell" })}
+          >
+            {leader && lot.amount !== null
+              ? `Sold to ${leader.name} for ${formatAmount(lot.amount, rules)}`
+              : "Sold"}
+          </Button>
+          <Button
+            variant="outline"
+            className={wrapLabel.md}
+            disabled={lot.bids > 0 || !idle}
+            loading={busy === "unsold"}
+            onClick={() => void send({ type: "unsold" })}
+          >
+            Unsold
+          </Button>
+          <Button
+            variant="outline"
+            className={wrapLabel.md}
+            disabled={!idle}
+            loading={busy === "undo"}
+            onClick={() => void send({ type: "undo" })}
+          >
+            {lot.bids > 0 ? "Undo last bid" : "Take off the block"}
+          </Button>
+          <Button
+            variant="ghost"
+            className={wrapLabel.md}
+            disabled={!idle || paused}
+            onClick={() => setCustom(true)}
+          >
+            Another amount
+          </Button>
+          <Button
+            variant="ghost"
+            className={wrapLabel.md}
+            disabled={!idle}
+            onClick={() => void send({ type: paused ? "resume" : "pause" })}
+          >
+            {paused ? "Resume" : "Pause"}
+          </Button>
+        </div>
+        <p className="hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
+          Keys: 1 to 9 take a team&apos;s bid, S sells, X passes, U takes the
+          last thing back.
+        </p>
+      </div>
       {custom && (
         <CustomBidDialog
           open
@@ -398,7 +412,7 @@ function Block({
           onBid={bid}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -815,7 +829,9 @@ export function AuctionConsole({
 
   const lost = snap.status === "error";
   return (
-    <div className="space-y-4">
+    // On a laptop the player on the block takes the width; the rest keeps
+    // the phone's column.
+    <div className="space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
       <AuctionStatusLine
         status={live?.status ?? auction.status}
         summary={summary}

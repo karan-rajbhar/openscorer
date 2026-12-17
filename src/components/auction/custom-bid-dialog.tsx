@@ -20,8 +20,13 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
-import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
+import {
+  amountHint,
+  formatAmount,
+  typedAmount,
+  unitSuffix,
+} from "~/lib/auction/format";
+import { bidRefusal, nextBidOf, standingAfter } from "~/lib/auction/rules";
 import type {
   AuctionRules,
   AuctionTeam,
@@ -65,6 +70,13 @@ export function CustomBidDialog({
         ? bidRefusal(rules, lot, team, amount)
         : null;
 
+  // What the team would have left: said under the amount as it is typed.
+  const after =
+    team && amount !== null && !refusal
+      ? standingAfter(rules, team, amount)
+      : null;
+  const teamName = teams.find((t) => t.id === teamId)?.name ?? "The team";
+
   const submit = async () => {
     if (!team || amount === null) return;
     setBusy(true);
@@ -105,6 +117,20 @@ export function CustomBidDialog({
           <Field
             label={`Bid (${unitSuffix(rules)})`}
             error={refusal ? auctionMessage(refusal) : undefined}
+            hint={
+              [
+                amountHint(text, rules),
+                after
+                  ? `If ${teamName} wins at this price: ${formatAmount(after.left, rules)} left, ${
+                      after.slots === 0
+                        ? "and a full squad"
+                        : `and up to ${formatAmount(after.max_bid, rules)} for the next player`
+                    }.`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(". ") || undefined
+            }
           >
             {(control) => (
               <Input

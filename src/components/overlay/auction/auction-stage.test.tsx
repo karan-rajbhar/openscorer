@@ -68,12 +68,30 @@ describe("AuctionStage: the player on the block", () => {
     const player = data.live!.lot!.name;
     expect(lot.getByRole("heading", { name: player })).toBeInTheDocument();
     expect(lot.getByText(`${LEAGUE} · Player auction`)).toBeInTheDocument();
-    expect(lot.getByText(`Lot ${data.live!.lot!.seq}`)).toBeInTheDocument();
-    expect(lot.getByText("Marquee")).toBeInTheDocument();
-    expect(lot.getByText("All-rounder")).toBeInTheDocument();
     expect(
-      lot.getByText(/^\d+ matches · \d+ runs · \d+ wickets$/),
+      lot.getByText(new RegExp(`· Lot ${data.live!.lot!.seq}$`)),
     ).toBeInTheDocument();
+    expect(lot.getByText("Marquee")).toBeInTheDocument();
+    expect(lot.getByText(/^All-rounder · .+-hand bat/)).toBeInTheDocument();
+    // Batting, bowling and fielding side by side, a figure a row.
+    for (const title of ["Batting", "Bowling", "Fielding"]) {
+      expect(lot.getByRole("region", { name: title })).toBeInTheDocument();
+    }
+    const batting = within(lot.getByRole("region", { name: "Batting" }));
+    expect(
+      batting.getAllByRole("term").map((term) => term.textContent),
+    ).toEqual([
+      "Innings",
+      "Runs",
+      "Highest",
+      "Average",
+      "Strike rate",
+      "4s / 6s",
+    ]);
+    expect(
+      within(lot.getByRole("region", { name: "Bowling" })).getByText("Best")
+        .nextSibling,
+    ).toHaveTextContent(/^\d\/\d+$/);
     expect(lot.getByText("Base price").nextSibling).toHaveTextContent(
       "₹10,000",
     );
@@ -84,6 +102,12 @@ describe("AuctionStage: the player on the block", () => {
     expect(figure).toHaveClass("tabular-nums");
     expect(lot.getByText("Quarry Lane Kites")).toBeInTheDocument();
     expect(lot.getByText("Next bid ₹20,000")).toBeInTheDocument();
+    // What the team holding the bid would have if the hammer fell now.
+    expect(lot.getByText("If sold now:").parentElement).toHaveTextContent(
+      "If sold now: ₹2,000 left · 10 of 15 players",
+    );
+    // Where the auction stands, beside the lot's number.
+    expect(lot.getByText(/ sold · .* · Lot \d+$/)).toBeInTheDocument();
   });
 
   it("lists the last few bids, newest first", () => {
@@ -137,10 +161,13 @@ describe("AuctionStage: the player on the block", () => {
 
     expect(tile("RR")).toHaveAttribute("data-state", "open");
     expect(tile("RR")).toHaveTextContent("7/15");
-    expect(tile("RR")).toHaveTextContent("₹32K");
+    expect(tile("RR")).toHaveTextContent("₹32,000");
 
     expect(tile("QLK")).toHaveAttribute("data-state", "leading");
-    expect(within(tile("QLK")).getByText("Holds the bid")).toBeInTheDocument();
+    // Holding the bid: what a sale now would leave it.
+    expect(
+      within(tile("QLK")).getByText("₹2,000 left if sold"),
+    ).toBeInTheDocument();
 
     // Greyed, each for its own reason.
     for (const [code, why] of [
@@ -165,7 +192,7 @@ describe("AuctionStage: the player on the block", () => {
     expect(lot.getByText("Base price").nextSibling).toHaveTextContent(
       "10,000 pts",
     );
-    expect(teams()[0]).toHaveTextContent("32K pts");
+    expect(teams()[0]).toHaveTextContent("32,000 pts");
     expect(container).not.toHaveTextContent("₹");
   });
 
@@ -206,6 +233,12 @@ describe("AuctionStage: the outcome of a lot", () => {
       within(card).getByText("Sold to Quarry Lane Kites for ₹19,000"),
     ).toBeInTheDocument();
     expect(within(card).getByText("QLK")).toBeInTheDocument();
+    // The buying team's purse and squad with the player in it.
+    expect(
+      within(card).getByText(
+        /^Quarry Lane Kites now: ₹[\d,]+ left · \d+ of 15 players$/,
+      ),
+    ).toBeInTheDocument();
     // It has the screen to itself.
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("list", { name: "Teams" })).toBeNull();

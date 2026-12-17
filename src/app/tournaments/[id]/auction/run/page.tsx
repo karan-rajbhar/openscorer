@@ -40,7 +40,7 @@ export default async function RunAuctionPage({
   const loaded = isOrganiser ? await loadAuctionPage(id) : null;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl">
       <ScreenBar
         title="Run the auction"
         backHref={`/tournaments/${id}?tab=auction`}

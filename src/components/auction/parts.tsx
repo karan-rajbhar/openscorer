@@ -1,20 +1,29 @@
+import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
 import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
 import { ListCard, ListRow } from "~/components/ds/list";
+import { StatTile } from "~/components/ds/stat-tile";
+import { FigureGrid } from "~/components/players/player-profile";
 import { formatAmount, playersText } from "~/lib/auction/format";
 import {
+  categoryOf,
   describePlayer,
+  playerFigures,
   statsLine,
   type AuctionSummary,
 } from "~/lib/auction/summary";
+import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
+import { playerPath } from "~/lib/player-ref";
+import { standingAfter } from "~/lib/auction/rules";
 import type {
   AuctionRules,
   AuctionStatus,
   AuctionTeam,
   LiveLast,
   LiveLot,
+  LiveTeam,
   PoolPlayer,
 } from "~/lib/auction/types";
 import { cn, deriveShortName } from "~/lib/utils";
@@ -88,7 +97,7 @@ export function AuctionStatusLine({
 function Clock({ seconds }: { seconds: number }) {
   return (
     <p
-      className="shrink-0 text-right"
+      className="ml-auto shrink-0 text-right"
       role="timer"
       aria-label={`${seconds} seconds left`}
     >
@@ -100,57 +109,112 @@ function Clock({ seconds }: { seconds: number }) {
   );
 }
 
+/**
+ * The four figures a player is picked for, as the profile's tiles: two to
+ * a row on the smallest phones, where four would squeeze the figures.
+ */
+function KeyFigures({
+  player,
+  narrow,
+}: {
+  player: PoolPlayer | null;
+  /** Two to a row from laptops up too: the card is half the screen. */
+  narrow: boolean;
+}) {
+  const figures = player ? playerFigures(player) : null;
+  if (!figures) {
+    return (
+      <p className="mt-4 text-sm text-muted-foreground">
+        {player ? statsLine(player) : "No figures for this player"}
+      </p>
+    );
+  }
+  return (
+    <div
+      role="group"
+      aria-label="Career figures"
+      className={cn(
+        "mt-4 grid grid-cols-2 gap-2 min-[400px]:grid-cols-4",
+        narrow && "lg:grid-cols-2",
+      )}
+    >
+      {figures.key.map(([label, value]) => (
+        <StatTile key={label} compact label={label} value={value} />
+      ))}
+    </div>
+  );
+}
+
 export function LotCard({
   lot,
   player,
   rules,
   teams,
+  totals = [],
   seconds,
   paused = false,
+  narrow = false,
 }: {
   lot: LiveLot;
   player: PoolPlayer | null;
   rules: AuctionRules;
   teams: AuctionTeam[];
+  /** Each team's totals (`live.teams`): what a sale now would leave. */
+  totals?: readonly LiveTeam[];
+  /** Half the screen from laptops up (beside the auctioneer's controls). */
+  narrow?: boolean;
   /** Seconds left on the clock; null when none runs. */
   seconds: number | null;
   paused?: boolean;
 }) {
   const leader = teams.find((team) => team.id === lot.team_id) ?? null;
-  const details = describePlayer(rules, player);
+  const held = totals.find((team) => team.id === lot.team_id);
+  const after =
+    held && lot.amount !== null ? standingAfter(rules, held, lot.amount) : null;
+  const role = playingRoleLabel(player?.role);
+  const detail = player
+    ? playerDetailLine({
+        batting_hand: player.batting_hand as never,
+        bowling_style: player.bowling_style as never,
+      })
+    : "";
+  const category = categoryOf(rules, lot.category_id)?.name;
   return (
     <section
       aria-label="On the block"
       className={cn(cardSurface, "p-4 sm:p-5")}
     >
-      <div className="flex items-start gap-3">
-        <Avatar name={lot.name} src={player?.avatar_url} size="lg" />
+      {/* After the profile's header: who they are on the left, their
+          photo large on the right. */}
+      <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">
             Player {lot.seq}
+            {category ? ` · ${category}` : ""}
             {lot.reoffer ? " · back from the unsold list" : ""}
           </p>
-          <h2 className="text-balance break-words text-xl font-semibold text-foreground">
+          <h2 className="mt-1 text-balance break-words text-2xl font-semibold leading-tight tracking-tight text-foreground">
             {lot.name}
           </h2>
-          {details && (
-            <p className="text-sm text-muted-foreground">{details}</p>
+          {role && (
+            <p className="mt-2 text-sm font-medium text-foreground">{role}</p>
           )}
-          {player && (
-            <p className="text-xs text-muted-foreground">{statsLine(player)}</p>
-          )}
+          {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
         </div>
-        {paused ? (
-          <Chip tone="warning">Paused</Chip>
-        ) : (
-          seconds !== null && <Clock seconds={seconds} />
-        )}
+        <Avatar
+          name={lot.name}
+          src={player?.avatar_url}
+          size="xl"
+          className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
+        />
       </div>
 
-      {/* The bid and who holds it share a line where there is room; on a
-          narrow phone, or with a large amount, the holder goes under it. */}
+      <KeyFigures player={player} narrow={narrow} />
+
+      {/* The bid, who holds it and the clock share a line where there is
+          room; on a narrow phone, or with a large amount, they wrap. */}
       <div
-        className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-border pt-4"
+        className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-border pt-4"
         aria-live="polite"
       >
         <div className="shrink-0">
@@ -173,9 +237,24 @@ export function LotCard({
               />
               <span className="truncate">{leader.name}</span>
             </p>
+            {after && (
+              <p className="text-xs text-muted-foreground">
+                <span className="font-score font-medium tabular-nums text-foreground">
+                  {formatAmount(after.left, rules)}
+                </span>{" "}
+                left if sold now
+              </p>
+            )}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">No bid yet</p>
+        )}
+        {paused ? (
+          <Chip tone="warning" className="ml-auto">
+            Paused
+          </Chip>
+        ) : (
+          seconds !== null && <Clock seconds={seconds} />
         )}
       </div>
 
@@ -201,6 +280,53 @@ export function LotCard({
         </ol>
       )}
     </section>
+  );
+}
+
+/**
+ * Everything else the player has done on CricScore, by discipline, with
+ * the way to their profile: a fold under the card, open from tablets up.
+ * Nothing for a player with no matches (the card says so).
+ */
+export function PlayerFiguresFold({ player }: { player: PoolPlayer | null }) {
+  const figures = player ? playerFigures(player) : null;
+  if (!player || !figures) return null;
+  return (
+    <Disclosure
+      title="Career figures"
+      below={
+        <span className="text-xs text-muted-foreground">
+          {statsLine(player)}
+        </span>
+      }
+    >
+      <div className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
+        {figures.groups.map((group) => (
+          <section key={group.title} aria-label={group.title}>
+            <h4 className="mb-2 text-sm font-medium text-foreground">
+              {group.title}
+            </h4>
+            <FigureGrid
+              figures={group.figures}
+              className="grid-cols-2 sm:grid-cols-3"
+            />
+          </section>
+        ))}
+        <p className="text-xs text-muted-foreground">
+          As they stood when {player.name} was added to the pool, or the
+          organiser last updated them.{" "}
+          <Link
+            href={playerPath(player)}
+            target="_blank"
+            rel="noopener"
+            className="font-medium text-primary underline"
+          >
+            Full profile
+            <span className="sr-only"> (opens in a new tab)</span>
+          </Link>
+        </p>
+      </div>
+    </Disclosure>
   );
 }
 

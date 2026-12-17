@@ -119,13 +119,40 @@ export interface AuctionDoc {
   version: number;
 }
 
-/** Career figures shown on a player's card (from the app's own matches). */
+/**
+ * Career figures shown on a player's card (from the app's own matches), as
+ * they stood when the player was put in the pool or the organiser last
+ * updated them. The optional ones came later: a player put in the pool
+ * before has only the first five until their figures are updated.
+ */
 export interface PoolStats {
   matches: number;
   runs: number;
   wickets: number;
   strike_rate: number | null;
   economy: number | null;
+  /** Batting. */
+  innings?: number;
+  not_outs?: number;
+  highest?: number | null;
+  /** The highest score was not out. */
+  highest_not_out?: boolean;
+  average?: number | null;
+  fours?: number;
+  sixes?: number;
+  fifties?: number;
+  hundreds?: number;
+  /** Bowling. Overs as cricket writes them: 12.3 is 12 overs and 3 balls. */
+  bowling_innings?: number;
+  overs?: number;
+  /** "3/24". */
+  best?: string | null;
+  bowling_average?: number | null;
+  five_fors?: number;
+  /** Fielding. */
+  catches?: number;
+  stumpings?: number;
+  run_outs?: number;
 }
 
 export interface PoolPlayer {
@@ -141,6 +168,12 @@ export interface PoolPlayer {
   /** A base price of this player's own; null: the category's or the rules'. */
   base_price: number | null;
   stats: PoolStats | null;
+  /**
+   * The auction made this player's profile (added by name or from a
+   * registration): the organiser may merge it into a player who turns out
+   * to be on CricScore already.
+   */
+  added_new?: boolean;
 }
 
 export interface PoolDoc {
@@ -381,14 +414,22 @@ export class AuctionRefusal extends Error {
 
 /**
  * Bad input or a refused setup change, with a message to show as is.
- * `code` names the few refusals a caller tells apart (`closed`).
+ * `code` names the few refusals a caller tells apart (`closed`); `field`,
+ * the form field the mistake is in (`purse`, `increments.1.step`), so a
+ * form says it under that field.
  */
 export class AuctionError extends Error {
   readonly code: string | null;
-  constructor(message: string, code: string | null = null) {
+  readonly field: string | null;
+  constructor(
+    message: string,
+    code: string | null = null,
+    field: string | null = null,
+  ) {
     super(message);
     this.name = "AuctionError";
     this.code = code;
+    this.field = field;
   }
 }
 

@@ -22,7 +22,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
+import {
+  amountHint,
+  formatAmount,
+  typedAmount,
+  unitSuffix,
+} from "~/lib/auction/format";
 import type { AuctionSummary, TeamSummary } from "~/lib/auction/summary";
 import type { AuctionRules } from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -257,6 +262,7 @@ export function TradeDialog({
               {payer !== "none" && (
                 <Field
                   label={`Amount (${unitSuffix(rules)})`}
+                  hint={amountHint(amount, rules)}
                   error={paid === null ? "Enter a whole amount" : undefined}
                 >
                   {(control) => (

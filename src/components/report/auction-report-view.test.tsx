@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { formatAmount } from "~/lib/auction/format";
 import { buildAuctionReport, type AuctionReport } from "~/lib/auction/report";
 import { defaultRules } from "~/lib/auction/rules";
 import type {
@@ -309,19 +308,12 @@ describe("AuctionReportView", () => {
     const { container } = view(
       reportOf({ sales: [sale("p3", "Meera", "a", 125_000)], unit: "money" }),
     );
-    expect(rowsOf(block("Lions"))).toEqual([["1Meera", "₹1,25,000", "Bid"]]);
-    expect(block("Lions")).toHaveTextContent("Spent ₹1,25,000");
+    expect(rowsOf(block("Lions"))).toEqual([["1Meera", "₹1.25\u00a0L", "Bid"]]);
+    expect(block("Lions")).toHaveTextContent("Spent ₹1.25 L");
     expect(block("Teams")).toHaveTextContent("Purse ₹10,000 each");
-    // The tile has the short figure, with the full one under it.
+    // In lakhs, exact: the tile needs no full figure under it.
     const tile = screen.getByText("Total spent").parentElement!.parentElement!;
-    expect(tile).toHaveTextContent(
-      formatAmount(
-        125_000,
-        { unit: "money", currency: "₹" },
-        { compact: true },
-      ),
-    );
-    expect(tile).toHaveTextContent("₹1,25,000");
+    expect(tile.textContent).toBe("Total spent₹1.25\u00a0L");
     expect(container).not.toHaveTextContent("pts");
   });
 

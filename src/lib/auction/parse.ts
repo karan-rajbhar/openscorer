@@ -17,6 +17,7 @@ import {
   type LotDoc,
   type PoolDoc,
   type PoolPlayer,
+  type PoolStats,
   type ResultsDoc,
 } from "./types";
 
@@ -87,6 +88,54 @@ export function auctionOf(raw: unknown): AuctionDoc | null {
   };
 }
 
+/** The counts kept since the first five, read only when present. */
+const LATER_COUNTS = [
+  "innings",
+  "not_outs",
+  "fours",
+  "sixes",
+  "fifties",
+  "hundreds",
+  "bowling_innings",
+  "overs",
+  "five_fors",
+  "catches",
+  "stumpings",
+  "run_outs",
+] as const;
+/** The later figures that may be null: a rate that cannot be worked out. */
+const LATER_RATES = ["highest", "average", "bowling_average"] as const;
+
+function rateOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function statsOf(raw: Raw): PoolStats {
+  const stats: PoolStats = {
+    matches: count(raw.matches),
+    runs: count(raw.runs),
+    wickets: count(raw.wickets),
+    strike_rate: rateOf(raw.strike_rate),
+    economy: rateOf(raw.economy),
+  };
+  // Left out when not kept, so a card does not show a made-up zero.
+  for (const key of LATER_COUNTS) {
+    if (typeof raw[key] === "number") stats[key] = count(raw[key]);
+  }
+  for (const key of LATER_RATES) {
+    if (key in raw && (raw[key] === null || typeof raw[key] === "number")) {
+      stats[key] = rateOf(raw[key]);
+    }
+  }
+  if (typeof raw.highest_not_out === "boolean") {
+    stats.highest_not_out = raw.highest_not_out;
+  }
+  if ("best" in raw && (raw.best === null || typeof raw.best === "string")) {
+    stats.best = text(raw.best);
+  }
+  return stats;
+}
+
 function playerOf(raw: unknown): PoolPlayer | null {
   if (!isRecord(raw) || typeof raw.id !== "string") return null;
   return {
@@ -99,19 +148,8 @@ function playerOf(raw: unknown): PoolPlayer | null {
     bowling_style: text(raw.bowling_style),
     category_id: text(raw.category_id),
     base_price: typeof raw.base_price === "number" ? raw.base_price : null,
-    stats: isRecord(raw.stats)
-      ? {
-          matches: count(raw.stats.matches),
-          runs: count(raw.stats.runs),
-          wickets: count(raw.stats.wickets),
-          strike_rate:
-            typeof raw.stats.strike_rate === "number"
-              ? raw.stats.strike_rate
-              : null,
-          economy:
-            typeof raw.stats.economy === "number" ? raw.stats.economy : null,
-        }
-      : null,
+    stats: isRecord(raw.stats) ? statsOf(raw.stats) : null,
+    ...(raw.added_new === true ? { added_new: true } : {}),
   };
 }
 

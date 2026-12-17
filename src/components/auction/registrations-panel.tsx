@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Check, Copy, Loader2, MessageCircle, UserPlus } from "lucide-react";
+import { Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
   approveAuctionRegistration,
@@ -21,7 +21,7 @@ import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
 import { Chip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
-import { Field, SearchField, Textarea } from "~/components/ds/field";
+import { SearchField } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { LocalDate } from "~/components/ds/local-date";
 import {
@@ -35,6 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { InviteShare } from "~/components/invite-share";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { AuctionRegistration } from "~/lib/auction/types";
@@ -177,66 +178,17 @@ function ShareLink({
   tournamentName: string;
 }) {
   const origin = useOrigin();
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
   if (!origin) return null;
   const link = `${origin}${auctionRegistrationPath(tournamentId)}`;
-  const message = auctionRegistrationMessage(tournamentName, link);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setCopyFailed(false);
-    } catch {
-      setCopyFailed(true);
-    }
-  };
-
   return (
-    <div className="space-y-3 border-t border-border p-4 sm:p-5">
-      <Field
-        label="Message to share"
-        hint="The link opens the form without signing in."
-      >
-        {(control) => (
-          <Textarea
-            {...control}
-            readOnly
-            rows={4}
-            value={message}
-            onFocus={(e) => e.currentTarget.select()}
-            className="resize-none"
-          />
-        )}
-      </Field>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button asChild variant="soft" className="flex-1">
-          <a
-            href={`https://wa.me/?text=${encodeURIComponent(message)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle aria-hidden="true" />
-            Share on WhatsApp
-          </a>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="flex-1"
-          onClick={() => void copy()}
-        >
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copied ? "Link copied" : "Copy link"}
-        </Button>
-      </div>
-      {copyFailed && (
-        <p role="status" className="text-sm text-destructive">
-          Copy failed. Select the link in the message instead.
-        </p>
-      )}
-    </div>
+    <InviteShare
+      id={`auction-registration-${tournamentId}`}
+      label="Message to share"
+      hint="The link opens the form without signing in."
+      text={auctionRegistrationMessage(tournamentName, link)}
+      link={link}
+      className="px-4 pb-4 sm:px-5 sm:pb-5"
+    />
   );
 }
 

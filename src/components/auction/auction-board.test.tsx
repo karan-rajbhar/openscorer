@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
@@ -49,11 +55,41 @@ describe("for everyone", () => {
     expect(screen.getByText("Asha Rao")).toBeTruthy();
     expect(screen.getByText("300 pts")).toBeTruthy();
     expect(screen.getByText("Held by")).toBeTruthy();
+    // What Tigers would have if the hammer fell at 300.
+    expect(screen.getByText(/left if sold now/).textContent).toBe(
+      "9,700 pts left if sold now",
+    );
     const teams = screen.getByRole("list", { name: "Teams and purses" });
     expect(teams.textContent).toMatch(/Lions.*1 of 4 players.*8,800 pts/);
     expect(teams.textContent).toMatch(/Tigers.*Holds the bid.*10,000 pts/);
     // Nothing to tap for someone only watching.
     expect(screen.queryByRole("button", { name: /^Bid/ })).toBeNull();
+  });
+
+  it("shows who the player is, their photo and their figures", () => {
+    show({ lot: lot() });
+    const card = screen.getByRole("region", { name: "On the block" });
+    expect(within(card).getByText("All-rounder")).toBeTruthy();
+    const figures = within(card).getByRole("group", {
+      name: "Career figures",
+    });
+    expect(figures.textContent).toBe("Matches12Runs340Wickets9Strike rate131");
+    // The rest in a fold, each figure once.
+    const fold = screen
+      .getByText("Career figures", { selector: "h3" })
+      .closest("details")!;
+    expect(fold.textContent).toMatch(/Bowling.*Economy7/);
+    expect(fold.textContent).not.toMatch(/Runs340/);
+    expect(
+      within(fold).getByRole("link", { name: /Full profile/ }),
+    ).toHaveAttribute("target", "_blank");
+  });
+
+  it("says so for a player with no matches yet", () => {
+    show({ lot: lot({ player_id: "p2", name: "Bala Iyer" }) });
+    const card = screen.getByRole("region", { name: "On the block" });
+    expect(within(card).getByText("No matches on CricScore yet")).toBeTruthy();
+    expect(screen.queryByText("Career figures", { selector: "h3" })).toBeNull();
   });
 
   it("says so before the auction starts", () => {
@@ -92,12 +128,76 @@ describe("for everyone", () => {
 describe("for a team's owner", () => {
   const owners = { rules: { owner_bidding: true } };
 
+  /** The row of the owner's table: its label, now, and if they win. */
+  const row = (name: string) =>
+    within(screen.getByRole("region", { name: "Your bid" }))
+      .getByRole("row", { name: new RegExp(`^${name}`) })
+      .querySelectorAll("td");
+  const cells = (name: string) => [...row(name)].map((td) => td.textContent);
+
+  it("sees where the team stands and what a win would leave", () => {
+    viewer.user = { id: "owner-a" };
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    // The next bid is 400: 2 players are needed, 1 kept back at 200.
+    expect(screen.getByText(/If you win this player at/)).toHaveTextContent(
+      "400 pts",
+    );
+    expect(cells("Left to spend")).toEqual(["10,000 pts", "9,600 pts"]);
+    expect(cells("Squad")).toEqual(["0 of 4", "1 of 4"]);
+    expect(cells("Still needed")).toEqual(["2", "1"]);
+    expect(cells("Most you can bid")).toEqual(["9,800 pts", "9,600 pts"]);
+    expect(
+      screen.getByText(
+        "1 other team could still bid more. The most any of them may bid is 9,800 pts (Tigers).",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Nobody in your squad yet.")).toBeTruthy();
+  });
+
+  it("while holding the bid, sees what winning at it would leave", () => {
+    viewer.user = { id: "owner-a" };
+    show({
+      ...owners,
+      lot: lot({ amount: 300, bids: 2, team_id: "ta" }),
+      sales: [sale("p4", "Dev Patel", "ta", 1_200)],
+    });
+    expect(cells("Left to spend")).toEqual(["8,800 pts", "8,500 pts"]);
+    expect(cells("Still needed")).toEqual(["1", "None"]);
+    expect(screen.getByText(/Your squad so far: 1 other\./)).toBeTruthy();
+  });
+
+  it("is told when nobody else could go past the price", () => {
+    viewer.user = { id: "owner-a" };
+    show({
+      ...owners,
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+      // Tigers have a full squad.
+      sales: ["p1", "p2", "p3", "p4"].map((p) => sale(p, p, "tb", 100)),
+    });
+    expect(
+      screen.getByText(
+        "No other team could bid more: at this price they are yours.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("sees what another amount would leave as it is typed", () => {
+    viewer.user = { id: "owner-a" };
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Another amount" }));
+    fireEvent.change(screen.getByLabelText(/^Bid \(/), {
+      target: { value: "1,000" },
+    });
+    expect(
+      screen.getByText(
+        "If Lions wins at this price: 9,000 pts left, and up to 9,000 pts for the next player.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("bids for their own team at the next step", async () => {
     viewer.user = { id: "owner-a" };
     show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
-    expect(
-      screen.getByText(/Lions: 10,000 pts left, may bid up to 9,800 pts/),
-    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bid 400 pts" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sendAuctionCommand).toHaveBeenCalledWith(

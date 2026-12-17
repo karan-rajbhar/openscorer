@@ -29,6 +29,7 @@ import {
   squadsLayout,
   STAGE,
   stageViewOf,
+  statSheetOf,
   stripColumns,
   teamStripRows,
 } from "./view-model";
@@ -151,16 +152,18 @@ describe("teamStripRows", () => {
     expect(row("RR")).toMatchObject({
       count: 7,
       max: 15,
-      left: "₹32K",
+      left: "₹32,000",
       state: "open",
       note: null,
     });
   });
 
-  it("marks the team holding the bid", () => {
+  it("marks the team holding the bid, with what a sale now would leave it", () => {
+    // 21,000 left, holding at 19,000.
     expect(row("QLK")).toMatchObject({
       state: "leading",
-      note: "Holds the bid",
+      left: "₹21,000",
+      note: "₹2,000 left if sold",
     });
     expect(rows.filter((r) => r.state === "leading")).toHaveLength(1);
   });
@@ -188,7 +191,9 @@ describe("teamStripRows", () => {
     const counted = teamStripRows(auction, { teams: [], lot: null }, results);
     expect(counted.map((r) => r.count)).toEqual(rows.map((r) => r.count));
     const empty = teamStripRows(auction, null, null);
-    expect(empty.every((r) => r.count === 0 && r.left === "₹1L")).toBe(true);
+    expect(empty.every((r) => r.count === 0 && r.left === "₹1\u00a0L")).toBe(
+      true,
+    );
   });
 
   it("shows the purse in points when the auction counts in points", () => {
@@ -198,7 +203,102 @@ describe("teamStripRows", () => {
       points.live,
       points.results,
     )[0]!;
-    expect(first.left).toBe("32K pts");
+    expect(first.left).toBe("32,000 pts");
+  });
+});
+
+describe("statSheetOf", () => {
+  const full = {
+    matches: 16,
+    runs: 224,
+    wickets: 11,
+    strike_rate: 131.25,
+    economy: 7.4,
+    innings: 14,
+    not_outs: 2,
+    highest: 72,
+    highest_not_out: true,
+    average: 18.67,
+    fours: 30,
+    sixes: 12,
+    fifties: 2,
+    hundreds: 0,
+    bowling_innings: 12,
+    overs: 38.2,
+    best: "3/18",
+    bowling_average: 21.5,
+    five_fors: 0,
+    catches: 5,
+    stumpings: 0,
+    run_outs: 1,
+  };
+
+  it("lays out batting, bowling and fielding, each figure under its own", () => {
+    const sheet = statSheetOf({ stats: full }, 7);
+    expect(sheet.map((g) => g.title)).toEqual([
+      "Batting",
+      "Bowling",
+      "Fielding",
+    ]);
+    expect(sheet[0]!.rows).toEqual([
+      ["Innings", "14"],
+      ["Runs", "224"],
+      ["Highest", "72*"],
+      ["Average", "18.67"],
+      ["Strike rate", "131.25"],
+      ["4s / 6s", "30 / 12"],
+      ["50s / 100s", "2 / 0"],
+    ]);
+    expect(sheet[1]!.rows).toEqual([
+      ["Innings", "12"],
+      ["Overs", "38.2"],
+      ["Wickets", "11"],
+      ["Best", "3/18"],
+      ["Economy", "7.4"],
+      ["Average", "21.5"],
+    ]);
+    expect(sheet[2]!.rows).toEqual([
+      ["Catches", "5"],
+      ["Stumpings", "0"],
+      ["Run outs", "1"],
+    ]);
+  });
+
+  it("keeps to the rows there is room for", () => {
+    const sheet = statSheetOf({ stats: full }, 4);
+    expect(sheet.every((g) => g.rows.length <= 4)).toBe(true);
+    expect(sheet[0]!.rows.map(([l]) => l)).toEqual([
+      "Innings",
+      "Runs",
+      "Highest",
+      "Average",
+    ]);
+  });
+
+  it("says a discipline the player has not taken part in", () => {
+    const batter = statSheetOf(
+      {
+        stats: {
+          ...full,
+          wickets: 0,
+          economy: null,
+          bowling_innings: 0,
+          overs: 0,
+          best: null,
+          bowling_average: null,
+        },
+      },
+      6,
+    );
+    expect(batter[1]).toEqual({
+      title: "Bowling",
+      rows: [],
+      empty: "Has not bowled",
+    });
+  });
+
+  it("is nothing before a first match", () => {
+    expect(statSheetOf({ stats: null }, 6)).toEqual([]);
   });
 });
 
@@ -218,6 +318,16 @@ describe("lotViewOf", () => {
     expect(lot.role).toBe("All-rounder");
     expect(lot.detail).toMatch(/-hand bat · /);
     expect(lot.stats).toMatch(/^\d+ matches · /);
+    // Their whole card, by discipline.
+    expect(lot.sheet.map((g) => g.title)).toEqual([
+      "Batting",
+      "Bowling",
+      "Fielding",
+    ]);
+    expect(lot.matches).toBeGreaterThan(0);
+    // The team holding the bid, if the player were sold to it now.
+    expect(lot.ifSold).toBe("₹2,000 left · 10 of 15 players");
+    expect(lot.timer).toBe(30);
     // Newest first, no more than the panel has room for.
     expect(lot.recent.map((b) => `${b.code} ${b.amount}`)).toEqual([
       "QLK ₹19,000",
@@ -233,6 +343,7 @@ describe("lotViewOf", () => {
     expect(lotViewOf(auction, pool, live)).toMatchObject({
       bid: null,
       leader: null,
+      ifSold: null,
       next: "₹10,000",
       recent: [],
       deadline: null,
@@ -246,6 +357,8 @@ describe("lotViewOf", () => {
     expect(lot.player).toBeNull();
     expect(lot.role).toBeNull();
     expect(lot.stats).toBe("No matches on CricScore yet");
+    expect(lot.sheet).toEqual([]);
+    expect(lot.matches).toBeNull();
   });
 
   it("is nothing with nobody on the block", () => {

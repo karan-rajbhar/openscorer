@@ -36,6 +36,7 @@ import { SquadsBoard } from "./squads-board";
 import { TeamStrip } from "./team-strip";
 import {
   lotViewOf,
+  progressLine,
   packageKindOf,
   STAGE,
   stageViewOf,
@@ -139,6 +140,10 @@ function LotScreen({
     () => teamStripRows(auction, live, results),
     [auction, live, results],
   );
+  const progress = useMemo(
+    () => progressLine(summarise(auction, pool, results, live)),
+    [auction, pool, results, live],
+  );
   return (
     <div className="fixed flex flex-col gap-5" style={FRAME}>
       {lot ? (
@@ -150,6 +155,7 @@ function LotScreen({
           <LotCard
             lot={lot}
             title={`${auction.name} · Player auction`}
+            progress={progress}
             clockOffsetMs={clockOffsetMs ?? 0}
             dense={rows.length > stripColumns(rows.length)}
           />
@@ -317,6 +323,7 @@ function StageLayers({
           cue={view === "sold" ? cue : null}
           auction={auction}
           pool={pool}
+          teams={data.live?.teams ?? []}
         />
       )}
     </>

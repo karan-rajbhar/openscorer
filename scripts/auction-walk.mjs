@@ -121,7 +121,10 @@ async function main() {
   await organiser.fill("Base price", "200");
   await organiser.fill("Smallest squad", "3");
   await organiser.fill("Largest squad", "6");
-  await organiser.fill("Rise by", "100");
+  await organiser.click("Same step every time", { role: "label" });
+  await organiser.fill("Each bid adds", "100");
+  // Categories are under More options, folded on a phone.
+  await organiser.click("More options");
   await organiser.click("Add a category");
   await organiser.fill("Name", "Marquee");
   await organiser.fill("Most per team", "1");
@@ -239,6 +242,28 @@ async function main() {
 
   step(
     "Organiser",
+    "finds the registered player is on CricScore already, and merges the two",
+  );
+  await organiser.click("Aman Verma: category, price and more");
+  await organiser.click("Already on CricScore?");
+  await organiser.fill("Search players", "Amit");
+  await organiser.click("Amit Patel: merge Aman Verma into them");
+  await organiser.waitForText("This cannot be undone");
+  await shot(organiser, "05-merge-confirm");
+  await organiser.click("Merge into Amit Patel");
+  await organiser.waitForText("Aman Verma is Amit Patel from now on", 60_000);
+  await organiser.waitFor(
+    `/Players\\s*33/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    45_000,
+    "one player where there were two",
+  );
+
+  step("Organiser", "updates every player's figures before the auction");
+  await organiser.click("Update figures");
+  await organiser.waitForText("players' figures updated", 60_000);
+
+  step(
+    "Organiser",
     "names an owner who is on CricScore, and invites one who is not",
   );
   await organiser.click("Add owner", { nth: 3 });
@@ -251,7 +276,7 @@ async function main() {
   await organiser.fill("Email", NEW_OWNER.email);
   await organiser.click("Add owner", { within: "[role=dialog]" });
   await organiser.waitForText("They are not on CricScore yet", 30_000);
-  await shot(organiser, "05-owner-invite");
+  await shot(organiser, "05b-owner-invite");
   await organiser.click("Done", { exact: true });
   await organiser.waitForText(NEW_OWNER.email, 30_000);
   await organiser.waitForText("Not signed in yet", 30_000);
@@ -294,9 +319,15 @@ async function main() {
   await organiser.click("Bring up Aaron Green");
   await organiser.waitForText("Tap the team that bids", 60_000);
 
-  step("Team owner", "bids from her phone for her own team");
+  step(
+    "Team owner",
+    "sees the player's figures and what a win would leave, then bids",
+  );
   await owner.waitForText("Bid 200 pts", 60_000);
-  await shot(owner, "06-owner-bid");
+  await owner.waitForText("If you win this player at", 30_000);
+  await owner.waitForText("Most you can bid", 30_000);
+  await owner.waitForText("Strike rate", 30_000);
+  await shot(owner, "06-owner-bid", true);
   await owner.click("Bid 200 pts");
   await owner.waitForText("You hold the bid", 30_000);
 

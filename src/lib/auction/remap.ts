@@ -19,6 +19,7 @@ import {
   AUCTION_LIVE,
   AUCTION_LOTS,
   AUCTION_POOL,
+  AUCTION_REGISTRATIONS,
   AUCTION_RESULTS,
   AUCTIONS,
   type ResultsDoc,
@@ -170,4 +171,11 @@ export async function remapAuctionUser(
     { field: "owner_ids", op: "array-contains", value: oldId },
   ]);
   for (const auction of owned) await remapOwner(ds, auction.id, oldId, newId);
+  // A registration approved as this player names them too.
+  const registrations = await ds.query(AUCTION_REGISTRATIONS, [
+    { field: "player_id", op: "==", value: oldId },
+  ]);
+  for (const row of registrations) {
+    await ds.update(AUCTION_REGISTRATIONS, row.id, { player_id: newId });
+  }
 }

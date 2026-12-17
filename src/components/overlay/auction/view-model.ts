@@ -11,12 +11,14 @@ import { formatAmount } from "~/lib/auction/format";
 import {
   bidRefusal,
   nextBidOf,
+  standingAfter,
   standingOf,
   teamTotals,
 } from "~/lib/auction/rules";
 import {
   categoryOf,
   statsLine,
+  type Figure,
   type AuctionSummary,
 } from "~/lib/auction/summary";
 import type {
@@ -240,6 +242,8 @@ export function teamStripRows(
         ? "squad_full"
         : null;
     const state = stripStateOf(refusal);
+    const after =
+      lot && state === "leading" ? afterSaleOf(rules, lot, [total]) : null;
     return {
       team,
       code: teamCodeOf(team),
@@ -247,7 +251,12 @@ export function teamStripRows(
       max: rules.max_squad,
       left: formatAmount(standing.left, rules, { compact: true }),
       state,
-      note: refusal && state !== "open" ? shortRefusal(refusal) : null,
+      // The team holding the bid: what a sale now would leave it.
+      note: after
+        ? `${formatAmount(after.left, rules, { compact: true })} left if sold`
+        : refusal && state !== "open"
+          ? shortRefusal(refusal)
+          : null,
     };
   });
 }
@@ -269,6 +278,10 @@ export interface LotView {
   detail: string;
   /** "12 matches · 340 runs · 9 wickets". */
   stats: string;
+  /** Batting, bowling and fielding (`statSheetOf`); none before a match. */
+  sheet: StatGroup[];
+  /** Matches played on CricScore; null when the card has no figures. */
+  matches: number | null;
   base: string;
   /** An unsold player brought back. */
   reoffer: boolean;
@@ -281,6 +294,13 @@ export interface LotView {
   recent: Array<{ key: string; code: string; amount: string }>;
   /** When the clock runs out (server time); null: no clock. */
   deadline: string | null;
+  /** Seconds each bid gives the others (the clock's whole); null: none. */
+  timer: number | null;
+  /**
+   * The team holding the bid if the player were sold to it now: "₹2,000
+   * left · 10 of 15 players". Null before the first bid.
+   */
+  ifSold: string | null;
 }
 
 /** The item of `list` with this id; null when there is none. */
@@ -291,12 +311,110 @@ function byId<T extends { id: string }>(
   return list?.find((item) => item.id === id) ?? null;
 }
 
+/** One discipline on the big screen's sheet of figures. */
+export interface StatGroup {
+  title: "Batting" | "Bowling" | "Fielding";
+  rows: Figure[];
+  /** Said in place of the rows when the player has none. */
+  empty?: string;
+}
+
+/** The most rows a discipline shows (the sheet's height allows this many). */
+export const SHEET_ROWS = 7;
+
+/**
+ * The player's career figures by discipline, for the big screen: what the
+ * room wants before it bids, each figure with its label. Figures a card
+ * added before they were kept are left out; a discipline the player has
+ * not taken part in says so. Nothing before a first match.
+ */
+export function statSheetOf(
+  player: Pick<PoolPlayer, "stats">,
+  rows: number = SHEET_ROWS,
+): StatGroup[] {
+  const s = player.stats;
+  if (!s || s.matches === 0) return [];
+  const num = (n: number | undefined) => (n === undefined ? null : String(n));
+  const rate = (n: number | null | undefined) =>
+    n === undefined ? null : n === null ? "–" : String(n);
+  const pair = (a: number | undefined, b: number | undefined) =>
+    a === undefined || b === undefined ? null : `${a} / ${b}`;
+  const group = (
+    title: StatGroup["title"],
+    played: boolean,
+    empty: string,
+    figures: Array<[string, string | null]>,
+  ): StatGroup => {
+    const shown = figures
+      .filter((f): f is Figure => f[1] !== null)
+      .slice(0, rows);
+    return played && shown.length > 0
+      ? { title, rows: shown }
+      : { title, rows: [], empty };
+  };
+  const batted =
+    s.innings === undefined
+      ? s.runs > 0 || s.strike_rate !== null
+      : s.innings > 0;
+  const bowled =
+    s.bowling_innings === undefined
+      ? s.wickets > 0 || s.economy !== null
+      : s.bowling_innings > 0;
+  const fielded = !!(s.catches || s.stumpings || s.run_outs);
+  return [
+    group("Batting", batted, "Has not batted", [
+      ["Innings", num(s.innings)],
+      ["Runs", String(s.runs)],
+      [
+        "Highest",
+        s.highest === undefined
+          ? null
+          : s.highest === null
+            ? "–"
+            : `${s.highest}${s.highest_not_out ? "*" : ""}`,
+      ],
+      ["Average", rate(s.average)],
+      ["Strike rate", rate(s.strike_rate)],
+      ["4s / 6s", pair(s.fours, s.sixes)],
+      [
+        "50s / 100s",
+        s.fifties || s.hundreds ? pair(s.fifties, s.hundreds) : null,
+      ],
+    ]),
+    group("Bowling", bowled, "Has not bowled", [
+      ["Innings", num(s.bowling_innings)],
+      ["Overs", num(s.overs)],
+      ["Wickets", String(s.wickets)],
+      ["Best", s.best === undefined ? null : (s.best ?? "–")],
+      ["Economy", rate(s.economy)],
+      ["Average", rate(s.bowling_average)],
+      ["5 wickets", s.five_fors ? String(s.five_fors) : null],
+    ]),
+    group(
+      "Fielding",
+      fielded,
+      s.catches === undefined ? "No figures yet" : "No catches or run outs yet",
+      [
+        ["Catches", num(s.catches)],
+        ["Stumpings", num(s.stumpings)],
+        ["Run outs", num(s.run_outs)],
+      ],
+    ),
+  ];
+}
+
 /** What the pool's card says of a player (little, once they have left it). */
 function playerLines(
   player: PoolPlayer | null,
-): Pick<LotView, "role" | "detail" | "stats"> {
+): Pick<LotView, "role" | "detail" | "stats" | "sheet" | "matches"> {
   if (!player) {
-    return { role: null, detail: "", stats: statsLine({ stats: null }) };
+    return {
+      role: null,
+      detail: "",
+      stats: statsLine({ stats: null }),
+      sheet: [],
+      matches: null,
+    };
   }
   return {
     role: playingRoleLabel(player.role),
@@ -305,6 +423,8 @@ function playerLines(
       bowling_style: player.bowling_style as PlayerDetails["bowling_style"],
     }),
     stats: statsLine(player),
+    sheet: statSheetOf(player),
+    matches: player.stats?.matches ?? null,
   };
 }
 
@@ -328,16 +448,31 @@ function recentBids(
 }
 
 /** The player on the block as the screen words it; null with nobody up. */
+/**
+ * Where the team holding the bid would stand if the player were sold to it
+ * at the standing bid; null before the first bid.
+ */
+function afterSaleOf(
+  rules: AuctionDoc["rules"],
+  lot: LiveLot,
+  teams: readonly LiveTeam[] | undefined,
+) {
+  const total = teams?.find((team) => team.id === lot.team_id);
+  if (!total || lot.amount === null) return null;
+  return standingAfter(rules, total, lot.amount);
+}
+
 export function lotViewOf(
   auction: Pick<AuctionDoc, "teams" | "rules">,
   pool: Pick<PoolDoc, "players"> | null,
-  live: Pick<LiveDoc, "lot"> | null,
+  live: (Pick<LiveDoc, "lot"> & Partial<Pick<LiveDoc, "teams">>) | null,
 ): LotView | null {
   const lot = live?.lot;
   if (!lot) return null;
   const { rules } = auction;
   const player = byId(pool?.players, lot.player_id);
   const category = categoryOf(rules, lot.category_id);
+  const after = afterSaleOf(rules, lot, live?.teams);
   return {
     seq: lot.seq,
     name: lot.name,
@@ -351,6 +486,10 @@ export function lotViewOf(
     next: formatAmount(nextBidOf(rules, lot), rules),
     recent: recentBids(auction, lot),
     deadline: lot.deadline,
+    timer: rules.timer_seconds,
+    ifSold: after
+      ? `${formatAmount(after.left, rules)} left · ${after.count} of ${rules.max_squad} players`
+      : null,
   };
 }
 

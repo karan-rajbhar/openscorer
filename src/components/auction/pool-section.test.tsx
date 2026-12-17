@@ -6,7 +6,9 @@ const actions = vi.hoisted(() => ({
   addNewAuctionPlayer: vi.fn(),
   addNewAuctionPlayers: vi.fn(),
   getAuctionPoolCandidates: vi.fn(),
+  mergeAuctionPlayer: vi.fn(),
   placeAuctionPlayer: vi.fn(),
+  refreshAuctionFigures: vi.fn(),
   removeAuctionPlayer: vi.fn(),
   unplaceAuctionPlayer: vi.fn(),
   updateAuctionPlayer: vi.fn(),
@@ -24,6 +26,7 @@ import { toast } from "sonner";
 import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
+  player,
   sale,
   T,
   type FixtureOptions,
@@ -330,5 +333,75 @@ describe("a pasted list of new names", () => {
     expect(
       screen.getByRole("button", { name: "Add 201 new players" }),
     ).toHaveProperty("disabled", true);
+  });
+});
+
+describe("a player added as new who is on CricScore already", () => {
+  const fresh = player("n1", "Rahul S", { added_new: true });
+
+  it("is merged into the player found, after saying what happens", async () => {
+    lookUpPlayers.mockResolvedValue({
+      players: [
+        { id: "n1", name: "Rahul S" },
+        { id: "u7", name: "Rahul Sharma", matches: 31 },
+      ],
+      more: false,
+    });
+    actions.mergeAuctionPlayer.mockResolvedValue(ok({ name: "Rahul Sharma" }));
+    show({ more: [fresh] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Rahul S: category, price and more" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Already on CricScore?" }),
+    );
+    // Searched under their own name; the new profile is not offered.
+    expect(screen.getByLabelText("Search players")).toHaveValue("Rahul S");
+    const found = await screen.findByRole("button", {
+      name: "Rahul Sharma: merge Rahul S into them",
+    });
+    expect(
+      screen.queryByRole("button", { name: /^Rahul S: merge/ }),
+    ).toBeNull();
+    fireEvent.click(found);
+    expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
+    expect(actions.mergeAuctionPlayer).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge into Rahul Sharma" }),
+    );
+    await waitFor(() =>
+      expect(actions.mergeAuctionPlayer).toHaveBeenCalledWith(T, "n1", "u7"),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Rahul S is Rahul Sharma from now on",
+      ),
+    );
+  });
+
+  it("is not offered for a player who was on CricScore when added", () => {
+    show({ more: [fresh] });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Asha Rao: category, price and more",
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Already on CricScore?" }),
+    ).toBeNull();
+  });
+});
+
+describe("the players' figures", () => {
+  it("are updated from their profiles on a tap", async () => {
+    actions.refreshAuctionFigures.mockResolvedValue(ok({ updated: 4 }));
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Update figures" }));
+    await waitFor(() =>
+      expect(actions.refreshAuctionFigures).toHaveBeenCalledWith(T),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("4 players' figures updated"),
+    );
   });
 });

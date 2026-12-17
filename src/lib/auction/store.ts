@@ -19,10 +19,16 @@ import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { DbQueryError, newId } from "~/lib/firebase/query-builder";
 import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
 import {
+  playerLeftover,
+  stillReferenced,
+} from "~/lib/firebase/rpc/merge-player";
+import {
   assertMayActForPlaceholder,
   assertMayAddPlayers,
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
+import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
   type ScoringTx,
@@ -34,7 +40,11 @@ import type {
   TournamentsRow,
   UsersRow,
 } from "~/lib/firebase/types";
-import { normaliseEmail, userIdsByEmail } from "~/lib/firebase/user-private";
+import {
+  normaliseEmail,
+  USERS_PRIVATE,
+  userIdsByEmail,
+} from "~/lib/firebase/user-private";
 import { similarNamePlayer } from "~/lib/player-search";
 import {
   BATTING_HANDS,
@@ -82,8 +92,10 @@ import {
   type LiveDoc,
   type PoolDoc,
   type PoolPlayer,
+  type PoolStats,
   type ResultsDoc,
   type Sale,
+  type TradeSide,
 } from "./types";
 
 export const MAX_POOL = 400;
@@ -639,6 +651,43 @@ function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+function rateOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** A player's career document as the figures their card shows. */
+function careerFiguresOf(stats: Doc): PoolStats {
+  const acc = (stats.acc ?? {}) as { hs?: { no?: unknown } | null };
+  return {
+    matches: num(stats.total_matches),
+    runs: num(stats.total_runs),
+    wickets: num(stats.total_wickets),
+    strike_rate: rateOf(stats.strike_rate),
+    economy: rateOf(stats.economy_rate),
+    innings: num(stats.total_innings_batted),
+    not_outs: num(stats.not_outs),
+    highest: rateOf(stats.highest_score),
+    highest_not_out: acc.hs?.no === true,
+    average: rateOf(stats.batting_average),
+    fours: num(stats.total_fours),
+    sixes: num(stats.total_sixes),
+    fifties: num(stats.half_centuries),
+    hundreds: num(stats.centuries),
+    bowling_innings: num(stats.total_innings_bowled),
+    overs: num(stats.total_overs_bowled),
+    best:
+      typeof stats.best_bowling_figures === "string" &&
+      stats.best_bowling_figures
+        ? stats.best_bowling_figures
+        : null,
+    bowling_average: rateOf(stats.bowling_average),
+    five_fors: num(stats.five_wicket_hauls),
+    catches: num(stats.total_catches),
+    stumpings: num(stats.total_stumpings),
+    run_outs: num(stats.total_run_outs),
+  };
+}
+
 function poolPlayerOf(user: UsersRow, stats: Doc | undefined): PoolPlayer {
   return {
     id: user.id,
@@ -650,17 +699,7 @@ function poolPlayerOf(user: UsersRow, stats: Doc | undefined): PoolPlayer {
     bowling_style: user.bowling_style ?? null,
     category_id: null,
     base_price: null,
-    stats: stats
-      ? {
-          matches: num(stats.total_matches),
-          runs: num(stats.total_runs),
-          wickets: num(stats.total_wickets),
-          strike_rate:
-            typeof stats.strike_rate === "number" ? stats.strike_rate : null,
-          economy:
-            typeof stats.economy_rate === "number" ? stats.economy_rate : null,
-        }
-      : null,
+    stats: stats ? careerFiguresOf(stats) : null,
   };
 }
 
@@ -710,8 +749,12 @@ export async function addPoolPlayers(
   for (const user of users) {
     const allowed =
       trusted || user.is_placeholder !== true || poolable.has(user.id);
-    if (allowed) ready.push(poolPlayerOf(user, statsOf.get(user.id)));
-    else {
+    if (allowed) {
+      const card = poolPlayerOf(user, statsOf.get(user.id));
+      // A profile the auction has just made may later be merged into the
+      // player it turns out to be (`mergePoolPlayer`).
+      ready.push(trusted ? { ...card, added_new: true } : card);
+    } else {
       skipped.push({
         id: user.id,
         name: user.full_name || "Player",
@@ -804,6 +847,255 @@ export async function createPoolPlayer(
     newPlayerIdOf(id, requestId),
   );
   return addPoolPlayers(ds, by, id, [created.userId], { trusted: true });
+}
+
+/**
+ * Takes every pool player's figures, photo and role again from their
+ * profile, as they stand now: a pool is often made weeks before the
+ * auction. The name the auction knows them by, their category and their
+ * price stay; a profile that has gone keeps the card it had.
+ */
+export async function refreshPoolFigures(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+): Promise<{ updated: number }> {
+  await assertOrganiser(ds, id, uid);
+  const auction = await loadAuction(ds, id);
+  if (!auction) throw new AuctionError(NO_AUCTION);
+  if (auction.status === "finished") {
+    throw new AuctionError("The auction has finished");
+  }
+  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+  const ids = pool?.players.map((p) => p.id) ?? [];
+  if (ids.length === 0) return { updated: 0 };
+  const [users, stats] = await Promise.all([
+    ds.getByIds("users", ids) as unknown as Promise<UsersRow[]>,
+    ds.getByIds("player_career_stats", ids),
+  ]);
+  const statsOf = new Map(stats.map((row) => [row.id, row]));
+  const fresh = new Map(
+    users.map((user) => [user.id, poolPlayerOf(user, statsOf.get(user.id))]),
+  );
+  const now = iso();
+  return tx(ds, async (t) => {
+    const current = await poolIn(t, id);
+    let updated = 0;
+    const players = current.players.map((player) => {
+      const card = fresh.get(player.id);
+      if (!card) return player;
+      updated += 1;
+      return {
+        ...player,
+        username: card.username,
+        avatar_url: card.avatar_url,
+        role: card.role,
+        batting_hand: card.batting_hand,
+        bowling_style: card.bowling_style,
+        // A profile with no career figures to give keeps the ones held.
+        stats: card.stats ?? player.stats,
+      };
+    });
+    putPool(t, { ...current, players }, now);
+    return { updated };
+  });
+}
+
+/**
+ * Merges a player the auction added as new into the player on CricScore
+ * they turn out to be: the auction's place, price and outcome go to that
+ * player, an approved registration names them, and the profile the
+ * auction made is removed, all in one transaction. Only such a profile
+ * with nothing else to it: one in a squad, with matches or in another
+ * auction is merged from its team's page, where its matches move too.
+ * Refused while either is on the block, when both came up in the auction
+ * (one outcome would be lost), and into another team's player without an
+ * account (`poolablePlaceholders`, as when they are added).
+ */
+export async function mergePoolPlayer(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+  from: string,
+  to: string,
+): Promise<{ name: string }> {
+  const by = await assertOrganiser(ds, id, uid);
+  if (!from || !to || from === to) {
+    throw new AuctionError("Choose the player they are");
+  }
+  const auction = await loadAuction(ds, id);
+  if (!auction) throw new AuctionError(NO_AUCTION);
+  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+  const entry = pool?.players.find((p) => p.id === from);
+  if (!entry) throw new AuctionError("That player is not in the pool");
+  const name = entry.name;
+  if (entry.added_new !== true) {
+    throw new AuctionError(
+      `${name} was not added as a new player: only a player the auction made can be merged here`,
+    );
+  }
+  const keeper = (await ds.getById("users", to)) as unknown as UsersRow | null;
+  if (!keeper) throw new AuctionError("That player is no longer on CricScore");
+  const keeperIn = pool!.players.some((p) => p.id === to);
+  if (!keeperIn && keeper.is_placeholder === true) {
+    const teamIds = auction.teams.map((team) => team.id);
+    const may = await poolablePlaceholders(ds, by, [to], teamIds);
+    if (!may.has(to)) throw new AuctionError(OTHER_TEAMS_PLAYER);
+  }
+  const [leftover, squads, pools, registrations, career] = await Promise.all([
+    playerLeftover(ds, from),
+    ds.query("team_players", [{ field: "user_id", op: "==", value: from }], {
+      limit: 1,
+    }),
+    ds.query(AUCTION_POOL, [
+      { field: "player_ids", op: "array-contains", value: from },
+    ]),
+    ds.query(AUCTION_REGISTRATIONS, [
+      { field: "player_id", op: "==", value: from },
+    ]),
+    ds.getByIds(CAREER_COLLECTION, [to]),
+  ]);
+  if (!leftover.placeholder) {
+    throw new AuctionError(
+      `${name} has their own account now, so they cannot be merged away`,
+    );
+  }
+  if (leftover.otherMatches > 0) {
+    throw new AuctionError(
+      `${name} has played matches since. Merge them from their team's page, where the matches move too`,
+    );
+  }
+  if (squads.length > 0) {
+    throw new AuctionError(
+      `${name} is in a team's squad now. Merge them from the team's page`,
+    );
+  }
+  if (pools.some((other) => other.id !== id)) {
+    throw new AuctionError(`${name} is in another auction too`);
+  }
+  if (await stillReferenced(ds, from)) {
+    throw new AuctionError(
+      `${name} is named elsewhere on CricScore, so they cannot be merged here`,
+    );
+  }
+  const card = poolPlayerOf(keeper, career[0]);
+  const now = iso();
+
+  await tx(ds, async (t) => {
+    const current = await poolIn(t, id);
+    const results = await resultsIn(t, id);
+    const live = liveOf(await t.getById(AUCTION_LIVE, id));
+    const lots = await t.query(AUCTION_LOTS, [
+      { field: "auction_id", op: "==", value: id },
+      { field: "player_id", op: "==", value: from },
+    ]);
+    // Checked again here: a lot may have opened since.
+    const block = live?.lot?.player_id;
+    if (block === from || block === to) {
+      throw new AuctionError("Finish with the player on the block first");
+    }
+    const outcome = (player: string) =>
+      results.sales.some((sale) => sale.player_id === player) ||
+      results.unsold.some((row) => row.player_id === player);
+    if (outcome(from) && outcome(to)) {
+      throw new AuctionError(
+        `${name} and ${card.name} both came up in the auction. Put one of them back first`,
+      );
+    }
+
+    // One place in the pool: the player's own when they had one, with
+    // the category and price set for the new name where theirs are unset.
+    const made = current.players.find((p) => p.id === from);
+    const own = current.players.find((p) => p.id === to);
+    const kept: PoolPlayer = {
+      ...card,
+      category_id: own?.category_id ?? made?.category_id ?? null,
+      base_price: own?.base_price ?? made?.base_price ?? null,
+    };
+    putPool(
+      t,
+      {
+        ...current,
+        players: own
+          ? current.players
+              .filter((p) => p.id !== from)
+              .map((p) => (p.id === to ? kept : p))
+          : current.players.map((p) => (p.id === from ? kept : p)),
+      },
+      now,
+    );
+
+    // Their outcome and trades under the player's id and name.
+    const swap = (player: string) => (player === from ? to : player);
+    const touched =
+      outcome(from) ||
+      results.trades.some((trade) =>
+        [...trade.a.player_ids, ...trade.b.player_ids].includes(from),
+      );
+    let resultsVersion = results.version;
+    if (touched) {
+      const named = <T extends { player_id: string; name: string }>(row: T) =>
+        row.player_id === from
+          ? { ...row, player_id: to, name: card.name }
+          : row;
+      const side = (s: TradeSide): TradeSide => ({
+        ...s,
+        player_ids: s.player_ids.map(swap),
+      });
+      resultsVersion = putResults(
+        t,
+        {
+          ...results,
+          sales: results.sales.map(named),
+          unsold: results.unsold.map(named),
+          trades: results.trades.map((trade) => ({
+            ...trade,
+            a: side(trade.a),
+            b: side(trade.b),
+          })),
+        },
+        now,
+      ).version;
+    }
+    if (live && (touched || live.last?.player_id === from)) {
+      // Paired with the results it was written with (`results_version`).
+      t.put(AUCTION_LIVE, id, {
+        ...live,
+        last:
+          live.last?.player_id === from
+            ? { ...live.last, player_id: to, name: card.name }
+            : live.last,
+        results_version: resultsVersion,
+        version: live.version + 1,
+        updated_at: now,
+      });
+    }
+    for (const lot of lots) {
+      const was = lot.was_unsold as Doc | null | undefined;
+      t.patch(AUCTION_LOTS, lot.id, {
+        player_id: to,
+        name: card.name,
+        ...(was ? { was_unsold: { ...was, player_id: to } } : {}),
+      });
+    }
+    for (const row of registrations) {
+      t.patch(AUCTION_REGISTRATIONS, row.id, {
+        player_id: to,
+        updated_at: now,
+      });
+    }
+    // The profile the auction made, with nothing left naming it.
+    t.delete(USERS_PRIVATE, from);
+    t.delete(CAREER_COLLECTION, from);
+    t.delete("users", from);
+  });
+  // Anyone who followed the new name follows the player.
+  await renameFollowTarget(
+    ds,
+    followKey("player", from),
+    followKey("player", to),
+  );
+  return { name: card.name };
 }
 
 /** New players added from one pasted list. */

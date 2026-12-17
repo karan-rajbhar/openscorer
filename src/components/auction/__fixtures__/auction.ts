@@ -92,6 +92,8 @@ export interface FixtureOptions {
   last?: LiveDoc["last"];
   undo?: number | null;
   teams?: AuctionTeam[];
+  /** Players added to the pool after the usual four. */
+  more?: PoolPlayer[];
 }
 
 /** The four documents of an auction in the given state. */
@@ -124,6 +126,7 @@ export function auctionData(options: FixtureOptions = {}): AuctionData {
     player("p2", "Bala Iyer"),
     player("p3", "Chetan Shah"),
     player("p4", "Dev Patel"),
+    ...(options.more ?? []),
   ];
   const results = {
     ...emptyResults(T),

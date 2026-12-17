@@ -8,6 +8,7 @@ import {
   addNewAuctionPlayer,
   getAuctionPoolCandidates,
   placeAuctionPlayer,
+  refreshAuctionFigures,
   removeAuctionPlayer,
   unplaceAuctionPlayer,
   updateAuctionPlayer,
@@ -40,7 +41,12 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
+import {
+  amountHint,
+  formatAmount,
+  typedAmount,
+  unitSuffix,
+} from "~/lib/auction/format";
 import type { PoolSource } from "~/lib/auction/store";
 import {
   categoryOf,
@@ -56,6 +62,7 @@ import { foundPlayerHint, typedHandle } from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
 import { teamCode } from "./parts";
+import { MergeDialog } from "./merge-dialog";
 import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
 import { newRequestId } from "./send-command";
@@ -389,7 +396,10 @@ function EditPlayerDialog({
           <Field
             label={`Base price of their own (${unitSuffix(rules)})`}
             optional
-            hint={`Empty: ${formatAmount(usual, rules)}, the usual base price`}
+            hint={
+              amountHint(base, rules) ??
+              `Empty: ${formatAmount(usual, rules)}, the usual base price`
+            }
             error={invalid ? auctionMessage("bad_amount") : undefined}
           >
             {(control) => (
@@ -473,6 +483,7 @@ export function PoolSection({
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<PoolPlayer | null>(null);
   const [placing, setPlacing] = useState<PoolPlayer | null>(null);
+  const [merging, setMerging] = useState<PoolPlayer | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -506,13 +517,41 @@ export function PoolSection({
     setBusy(null);
   };
 
+  const refresh = async () => {
+    setBusy("figures");
+    const done = await attempt(() => refreshAuctionFigures(tournamentId));
+    if (done) {
+      toast.success(
+        done.updated === 1
+          ? "1 player's figures updated"
+          : `${done.updated} players' figures updated`,
+      );
+    }
+    setBusy(null);
+  };
+
   /** What else can be done with a player now, in their dialog. */
   const moreFor = (player: PoolPlayer): React.ReactNode => {
     const isPlaced = placed.has(player.id);
     const waiting = summary.waiting.some((p) => p.id === player.id);
-    if (!(setup || waiting)) return null;
+    // A player the auction made may turn out to be on CricScore already.
+    const mergeable = player.added_new && summary.on_block?.id !== player.id;
+    if (!(setup || waiting || mergeable)) return null;
     return (
       <>
+        {mergeable && (
+          <Button
+            variant="outline"
+            size="sm"
+            className={wrapLabel.sm}
+            onClick={() => {
+              setEditing(null);
+              setMerging(player);
+            }}
+          >
+            Already on CricScore?
+          </Button>
+        )}
         {setup && !isPlaced && (
           <Button
             variant="outline"
@@ -655,6 +694,22 @@ export function PoolSection({
               Nobody in the pool matches “{query.trim()}”.
             </p>
           )}
+          {open && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                Figures and photos are as they were when each player was added.
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={busy === "figures"}
+                disabled={busy !== null}
+                onClick={() => void refresh()}
+              >
+                Update figures
+              </Button>
+            </div>
+          )}
         </>
       )}
 
@@ -675,6 +730,14 @@ export function PoolSection({
           player={editing}
           more={moreFor(editing)}
           onOpenChange={(next) => !next && setEditing(null)}
+        />
+      )}
+      {merging && (
+        <MergeDialog
+          tournamentId={tournamentId}
+          clubId={clubId}
+          player={merging}
+          onOpenChange={(next) => !next && setMerging(null)}
         />
       )}
       {placing && (

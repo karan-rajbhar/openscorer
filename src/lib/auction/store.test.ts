@@ -18,10 +18,12 @@ import {
   deleteAuction,
   inviteOwner,
   listRegistrations,
+  mergePoolPlayer,
   pendingOwners,
   placePlayer,
   poolCandidates,
   recordTrade,
+  refreshPoolFigures,
   rejectRegistration,
   removeOwner,
   removePoolPlayer,
@@ -135,6 +137,31 @@ function seed(): MemoryDataSource {
         total_wickets: 9,
         strike_rate: 131.2,
         economy_rate: 7.4,
+      },
+      {
+        id: "p2",
+        total_matches: 20,
+        total_innings_batted: 18,
+        total_runs: 612,
+        not_outs: 3,
+        highest_score: 88,
+        total_fours: 61,
+        total_sixes: 22,
+        half_centuries: 4,
+        centuries: 0,
+        total_innings_bowled: 15,
+        total_overs_bowled: 41.2,
+        total_wickets: 17,
+        best_bowling_figures: "4/21",
+        five_wicket_hauls: 0,
+        total_catches: 9,
+        total_stumpings: 1,
+        total_run_outs: 2,
+        batting_average: 40.8,
+        strike_rate: 128.57,
+        bowling_average: 18.24,
+        economy_rate: 7.5,
+        acc: { hs: { r: 88, no: true } },
       },
     ],
   });
@@ -1213,5 +1240,280 @@ describe("an organiser who runs none of the teams", () => {
     expect(
       auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at,
     ).toBeNull();
+  });
+});
+
+describe("a player's figures", () => {
+  it("are all taken when the player joins the pool", async () => {
+    await createAuction(ds, ORG, T);
+    await addPoolPlayers(ds, ORG, T, ["p2"]);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players[0]!.stats).toEqual({
+      matches: 20,
+      runs: 612,
+      wickets: 17,
+      strike_rate: 128.57,
+      economy: 7.5,
+      innings: 18,
+      not_outs: 3,
+      highest: 88,
+      highest_not_out: true,
+      average: 40.8,
+      fours: 61,
+      sixes: 22,
+      fifties: 4,
+      hundreds: 0,
+      bowling_innings: 15,
+      overs: 41.2,
+      best: "4/21",
+      bowling_average: 18.24,
+      five_fors: 0,
+      catches: 9,
+      stumpings: 1,
+      run_outs: 2,
+    });
+  });
+
+  it("are updated by the organiser, with the photo and the role", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 },
+      ],
+    });
+    await updatePoolPlayer(ds, ORG, T, "p3", {
+      category_id: "m",
+      base_price: 1_500,
+    });
+    // Since they were added: a match played, a photo, a role.
+    await ds.insert("player_career_stats", [
+      { id: "p3", total_matches: 1, total_runs: 45, total_wickets: 0 },
+    ]);
+    await ds.update("users", "p3", {
+      full_name: "Renamed",
+      avatar_url: "https://example.org/p3.jpg",
+      playing_role: "batter",
+    });
+    await ds.delete("users", "p5");
+    expect(await refreshPoolFigures(ds, ORG, T)).toEqual({ updated: 5 });
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    const p3 = pool.players.find((p) => p.id === "p3")!;
+    expect(p3).toMatchObject({
+      // The name the auction knows them by, and what the organiser set.
+      name: "Player p3",
+      category_id: "m",
+      base_price: 1_500,
+      avatar_url: "https://example.org/p3.jpg",
+      role: "batter",
+      stats: expect.objectContaining({ matches: 1, runs: 45 }),
+    });
+    // A profile that has gone keeps the card it had.
+    expect(pool.players.find((p) => p.id === "p5")).toMatchObject({
+      name: "Player p5",
+    });
+  });
+
+  it("are kept when the profile has none to give", async () => {
+    await createAuction(ds, ORG, T);
+    await addPoolPlayers(ds, ORG, T, ["p1"]);
+    await ds.delete("player_career_stats", "p1");
+    await refreshPoolFigures(ds, ORG, T);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players[0]!.stats).toMatchObject({ matches: 12, runs: 340 });
+  });
+
+  it("are the organisers' to update", async () => {
+    await ready();
+    await expect(refreshPoolFigures(ds, "stranger", T)).rejects.toThrow(
+      /organisers/,
+    );
+  });
+});
+
+describe("a new player who was somebody already", () => {
+  const REQUEST = "11111111-aaaa-4bbb-8ccc-222222222222";
+
+  async function newOne(name = "Rahul S"): Promise<string> {
+    await createPoolPlayer(ds, ORG, T, name, REQUEST);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    return pool.players.find((p) => p.name === name)!.id;
+  }
+
+  it("is merged into them: their place, price and sale go to the player", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+      ],
+    });
+    await removePoolPlayer(ds, ORG, T, "p2");
+    const made = await newOne();
+    expect(
+      poolOf(await ds.getById(AUCTION_POOL, T))!.players.find(
+        (p) => p.id === made,
+      )!.added_new,
+    ).toBe(true);
+    await updatePoolPlayer(ds, ORG, T, made, {
+      category_id: "m",
+      base_price: 1_000,
+    });
+    await send({ type: "start" });
+    await send({ type: "next", player_id: made });
+    await send({ type: "bid", team_id: "ta", amount: 1_000 });
+    await send({ type: "sell" });
+
+    expect(await mergePoolPlayer(ds, ORG, T, made, "p2")).toEqual({
+      name: "Player p2",
+    });
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.id)).not.toContain(made);
+    expect(pool.players.find((p) => p.id === "p2")).toMatchObject({
+      name: "Player p2",
+      category_id: "m",
+      base_price: 1_000,
+      stats: expect.objectContaining({ matches: 20 }),
+    });
+    expect((await results()).sales).toEqual([
+      expect.objectContaining({
+        player_id: "p2",
+        name: "Player p2",
+        team_id: "ta",
+        price: 1_000,
+      }),
+    ]);
+    expect((await live()).last).toMatchObject({
+      player_id: "p2",
+      name: "Player p2",
+    });
+    // The profile the auction made is gone.
+    expect(await ds.getById("users", made)).toBeNull();
+    expect(await ds.getById("users_private", made)).toBeNull();
+  });
+
+  it("points an approved registration at the player", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Ravi K" });
+    await approveRegistration(ds, ORG, T, sent.id, { create: true });
+    const made = (await ds.getById(AUCTION_REGISTRATIONS, sent.id))!
+      .player_id as string;
+    await mergePoolPlayer(ds, ORG, T, made, "p1");
+    expect((await ds.getById(AUCTION_REGISTRATIONS, sent.id))!.player_id).toBe(
+      "p1",
+    );
+    expect((await ds.getById(AUCTION_POOL, T))!.player_ids).toEqual(["p1"]);
+  });
+
+  it("keeps the player's own place when they are in the pool already", async () => {
+    await ready();
+    await updatePoolPlayer(ds, ORG, T, "p2", { base_price: 700 });
+    const made = await newOne();
+    await mergePoolPlayer(ds, ORG, T, made, "p2");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.filter((p) => p.id === "p2")).toEqual([
+      expect.objectContaining({ base_price: 700 }),
+    ]);
+    expect(pool.players).toHaveLength(6);
+  });
+
+  it("keeps every screen's results in step with the live document", async () => {
+    await ready();
+    await removePoolPlayer(ds, ORG, T, "p2");
+    const made = await newOne();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: made });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "sell" });
+    await mergePoolPlayer(ds, ORG, T, made, "p2");
+    expect((await live()).results_version).toBe((await results()).version);
+  });
+
+  it("gives the player the category and price set for the new one, where they had none", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+      ],
+    });
+    const made = await newOne();
+    await updatePoolPlayer(ds, ORG, T, made, {
+      category_id: "m",
+      base_price: 1_000,
+    });
+    await mergePoolPlayer(ds, ORG, T, made, "p2");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.find((p) => p.id === "p2")).toMatchObject({
+      category_id: "m",
+      base_price: 1_000,
+    });
+  });
+
+  it("cannot bring in another team's player without an account", async () => {
+    await ready();
+    const made = await newOne();
+    await expect(mergePoolPlayer(ds, ORG, T, made, "outsider")).rejects.toThrow(
+      AuctionError,
+    );
+    expect((await ds.getById(AUCTION_POOL, T))!.player_ids).not.toContain(
+      "outsider",
+    );
+    expect(await ds.getById("users", made)).not.toBeNull();
+  });
+
+  it("is refused when both came up in the auction", async () => {
+    await ready();
+    const made = await newOne();
+    await send({ type: "start" });
+    for (const player of [made, "p2"]) {
+      await send({ type: "next", player_id: player });
+      await send({ type: "unsold" });
+    }
+    await expect(mergePoolPlayer(ds, ORG, T, made, "p2")).rejects.toThrow(
+      /both came up/,
+    );
+    expect(await ds.getById("users", made)).not.toBeNull();
+  });
+
+  it("is refused while either is on the block", async () => {
+    await ready();
+    const made = await newOne();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p2" });
+    await expect(mergePoolPlayer(ds, ORG, T, made, "p2")).rejects.toThrow(
+      /on the block/,
+    );
+  });
+
+  it("is only for a profile this auction made, with nothing else to it", async () => {
+    await ready();
+    // A player who came from a team's squad.
+    await expect(mergePoolPlayer(ds, ORG, T, "p1", "p2")).rejects.toThrow(
+      /added as a new player/,
+    );
+    const made = await newOne();
+    // Once in a squad, the team's page is where they are merged.
+    await ds.insert("team_players", [squadRow("ta", made)]);
+    await expect(mergePoolPlayer(ds, ORG, T, made, "p2")).rejects.toThrow(
+      /team's page/,
+    );
+    await ds.delete("team_players", `ta_${made}`);
+    // Nor someone who has played since.
+    await ds.insert("player_matches", [
+      { id: `m1_${made}`, match_id: "m1", user_id: made },
+    ]);
+    await expect(mergePoolPlayer(ds, ORG, T, made, "p2")).rejects.toThrow(
+      /played/,
+    );
+  });
+
+  it("is the organisers' to do, into a player who exists", async () => {
+    await ready();
+    const made = await newOne();
+    await expect(
+      mergePoolPlayer(ds, "stranger", T, made, "p2"),
+    ).rejects.toThrow(/organisers/);
+    await expect(mergePoolPlayer(ds, ORG, T, made, "nobody")).rejects.toThrow(
+      /no longer/,
+    );
+    await expect(mergePoolPlayer(ds, ORG, T, made, made)).rejects.toThrow(
+      AuctionError,
+    );
   });
 });

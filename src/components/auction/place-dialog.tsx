@@ -20,7 +20,12 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
+import {
+  amountHint,
+  formatAmount,
+  typedAmount,
+  unitSuffix,
+} from "~/lib/auction/format";
 import { holdRefusal } from "~/lib/auction/rules";
 import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionRules, PoolPlayer } from "~/lib/auction/types";
@@ -142,6 +147,7 @@ export function PlaceDialog({
           </Field>
           <Field
             label={`Price (${unitSuffix(rules)})`}
+            hint={amountHint(price, rules)}
             error={
               amount === null
                 ? auctionMessage("bad_amount")

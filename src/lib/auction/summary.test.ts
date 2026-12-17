@@ -1,12 +1,19 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { defaultRules } from "./rules";
-import { ruleLines, statsLine, summarise } from "./summary";
+import {
+  playerFigures,
+  ruleLines,
+  squadMix,
+  statsLine,
+  summarise,
+} from "./summary";
 import type {
   AuctionRules,
   AuctionTeam,
   LiveDoc,
   PoolPlayer,
+  PoolStats,
   Sale,
 } from "./types";
 
@@ -195,6 +202,181 @@ describe("statsLine", () => {
   });
 });
 
+describe("a player's figures", () => {
+  const full: PoolStats = {
+    matches: 12,
+    runs: 340,
+    wickets: 9,
+    strike_rate: 131.25,
+    economy: 7.4,
+    innings: 11,
+    not_outs: 2,
+    highest: 72,
+    highest_not_out: true,
+    average: 37.78,
+    fours: 30,
+    sixes: 12,
+    fifties: 2,
+    hundreds: 0,
+    bowling_innings: 8,
+    overs: 24.3,
+    best: "3/18",
+    bowling_average: 19.1,
+    five_fors: 0,
+    catches: 5,
+    stumpings: 0,
+    run_outs: 1,
+  };
+  const labels = (figures: Array<[string, string]>) => figures.map(([l]) => l);
+
+  it("leads with what a batter is picked for", () => {
+    expect(playerFigures({ role: "batter", stats: full })!.key).toEqual([
+      ["Matches", "12"],
+      ["Runs", "340"],
+      ["Average", "37.78"],
+      ["Strike rate", "131.25"],
+    ]);
+  });
+
+  it("leads with what a bowler is picked for", () => {
+    expect(playerFigures({ role: "bowler", stats: full })!.key).toEqual([
+      ["Matches", "12"],
+      ["Wickets", "9"],
+      ["Economy", "7.4"],
+      ["Best", "3/18"],
+    ]);
+  });
+
+  it("leads with runs and wickets for an all-rounder or a player of no role", () => {
+    for (const role of ["all_rounder", null]) {
+      expect(labels(playerFigures({ role, stats: full })!.key)).toEqual([
+        "Matches",
+        "Runs",
+        "Wickets",
+        "Strike rate",
+      ]);
+    }
+  });
+
+  it("gives the rest by discipline, each figure once", () => {
+    const figures = playerFigures({ role: "batter", stats: full })!;
+    expect(figures.groups.map((g) => g.title)).toEqual([
+      "Batting",
+      "Bowling",
+      "Fielding",
+    ]);
+    const [batting, bowling, fielding] = figures.groups;
+    // Runs, the average and the strike rate are already on top.
+    expect(batting!.figures).toEqual([
+      ["Innings", "11"],
+      ["Not outs", "2"],
+      ["Highest", "72*"],
+      ["4s", "30"],
+      ["6s", "12"],
+      ["50s", "2"],
+    ]);
+    expect(labels(bowling!.figures)).toEqual([
+      "Wickets",
+      "Overs",
+      "Best",
+      "Average",
+      "Economy",
+    ]);
+    expect(fielding!.figures).toEqual([
+      ["Catches", "5"],
+      ["Stumpings", "0"],
+      ["Run outs", "1"],
+    ]);
+  });
+
+  it("leaves out a discipline the player has not taken part in", () => {
+    const batter = playerFigures({
+      role: "batter",
+      stats: {
+        ...full,
+        wickets: 0,
+        economy: null,
+        bowling_innings: 0,
+        overs: 0,
+        best: null,
+        bowling_average: null,
+        catches: 0,
+        run_outs: 0,
+      },
+    })!;
+    expect(batter.groups.map((g) => g.title)).toEqual(["Batting"]);
+  });
+
+  it("writes a figure that cannot be worked out as a dash", () => {
+    const outEveryTime = playerFigures({
+      role: "batter",
+      stats: { ...full, average: null, strike_rate: null },
+    })!;
+    expect(outEveryTime.key).toContainEqual(["Average", "–"]);
+    expect(outEveryTime.key).toContainEqual(["Strike rate", "–"]);
+  });
+
+  it("shows what a player put in the pool before has", () => {
+    // Only the first five figures were kept then.
+    const old = playerFigures({
+      role: "batter",
+      stats: {
+        matches: 4,
+        runs: 98,
+        wickets: 1,
+        strike_rate: 144.12,
+        economy: 8,
+      },
+    })!;
+    expect(old.key).toEqual([
+      ["Matches", "4"],
+      ["Runs", "98"],
+      ["Strike rate", "144.12"],
+      ["Wickets", "1"],
+    ]);
+    expect(old.groups.map((g) => g.title)).toEqual(["Bowling"]);
+    expect(old.groups[0]!.figures).toEqual([["Economy", "8"]]);
+  });
+
+  it("has none for a player who has not played", () => {
+    expect(playerFigures({ role: "batter", stats: null })).toBeNull();
+    expect(
+      playerFigures({
+        role: "batter",
+        stats: {
+          matches: 0,
+          runs: 0,
+          wickets: 0,
+          strike_rate: null,
+          economy: null,
+        },
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("a squad's make-up", () => {
+  it("counts the roles, the most common first", () => {
+    const of = (role: string | null) => ({
+      player: { ...player("x", "X"), role },
+    });
+    expect(
+      squadMix([
+        of("bowler"),
+        of("batter"),
+        of("batter"),
+        of("wicket_keeper"),
+        of(null),
+        { player: null },
+      ]),
+    ).toBe("2 batters · 1 bowler · 1 wicket-keeper · 2 others");
+    expect(squadMix([of("all_rounder"), of("all_rounder")])).toBe(
+      "2 all-rounders",
+    );
+    expect(squadMix([])).toBe("");
+  });
+});
+
 describe("ruleLines", () => {
   it("says the rules in the organiser's own figures", () => {
     expect(
@@ -212,7 +394,8 @@ describe("ruleLines", () => {
       }),
     ).toEqual([
       "Each team has 10,000 pts for a squad of 3 to 5",
-      "Bidding starts at 200 pts and rises by 100 pts, 250 pts from 1,000 pts",
+      "Bidding starts at 200 pts. Each bid adds 100 pts below 1,000 pts, and 250 pts from 1,000 pts",
+      "A team may bid up to 9,600 pts for its first player: it keeps the lowest base price for each of the 2 others it still needs",
       "Marquee: from 1,000 pts, at most 2 a team",
       "Standard: from 300 pts",
       "Unsold players can come back at 50 percent of their base price",
@@ -226,11 +409,13 @@ describe("ruleLines", () => {
       unit: "money",
       currency: "₹",
       purse: 100_000,
+      increments: [{ from: 0, step: 100 }],
       reoffer_unsold: false,
       owner_bidding: true,
       timer_seconds: 20,
     });
-    expect(lines[0]).toBe("Each team has ₹1,00,000 for a squad of 3 to 5");
+    expect(lines[0]).toBe("Each team has ₹1\u00a0L for a squad of 3 to 5");
+    expect(lines[1]).toBe("Bidding starts at ₹200. Each bid adds ₹100");
     expect(lines).toContain("Unsold players do not come back");
     expect(lines).toContain(
       "Owners bid from their own phones, 20 seconds a bid",

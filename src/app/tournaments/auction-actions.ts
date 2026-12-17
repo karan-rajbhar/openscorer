@@ -11,10 +11,12 @@ import {
   createPoolPlayers,
   inviteOwner,
   listRegistrations,
+  mergePoolPlayer,
   pendingOwners,
   placePlayer,
   poolCandidates,
   recordTrade,
+  refreshPoolFigures,
   rejectRegistration,
   removeOwner,
   removePoolPlayer,
@@ -247,6 +249,26 @@ export async function updateAuctionPlayer(
 }
 
 /** People to put forward in one go: the club's members or a team's squad. */
+/** Takes every pool player's figures, photo and role from their profile again. */
+export async function refreshAuctionFigures(
+  id: string,
+): Promise<Result<{ updated: number }>> {
+  return run(null, (userId) =>
+    refreshPoolFigures(serverDataSource(), userId, id),
+  );
+}
+
+/** A player added as new turns out to be `playerId`: one player from now on. */
+export async function mergeAuctionPlayer(
+  id: string,
+  newPlayerId: string,
+  playerId: string,
+): Promise<Result<{ name: string }>> {
+  return run(null, (userId) =>
+    mergePoolPlayer(serverDataSource(), userId, id, newPlayerId, playerId),
+  );
+}
+
 export async function getAuctionPoolCandidates(
   id: string,
   source: PoolSource,

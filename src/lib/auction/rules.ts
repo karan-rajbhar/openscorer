@@ -16,6 +16,7 @@ import {
   type PoolPlayer,
   type ResultsDoc,
 } from "./types";
+import { formatAmount } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
@@ -55,36 +56,60 @@ function wholeIn(value: unknown, min: number, max: number): number | null {
   return n >= min && n <= max ? n : null;
 }
 
+/** A mistake in one field of the rules form. */
+function wrong(message: string, field: string): AuctionError {
+  return new AuctionError(message, null, field);
+}
+
 function need(
   value: unknown,
   min: number,
   max: number,
   message: string,
+  field: string,
 ): number {
   const n = wholeIn(value, min, max);
-  if (n === null) throw new AuctionError(message);
+  if (n === null) throw wrong(message, field);
   return n;
 }
 
 function cleanSlabs(raw: unknown): IncrementSlab[] {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SLABS) {
-    throw new AuctionError(`Set between 1 and ${MAX_SLABS} bid steps`);
+    throw wrong(`Set between 1 and ${MAX_SLABS} bid steps`, "increments");
   }
-  const slabs = raw.map((slab) => {
+  const seen = new Set<number>();
+  const slabs = raw.map((slab, i) => {
     const s = (slab ?? {}) as Record<string, unknown>;
+    const from = need(
+      s.from,
+      0,
+      MAX_AMOUNT,
+      "A bid step starts at a whole amount",
+      `increments.${i}.from`,
+    );
+    // The later of two steps from one amount is the one to change.
+    if (seen.has(from)) {
+      throw wrong(
+        "Two bid steps start at the same amount",
+        `increments.${i}.from`,
+      );
+    }
+    seen.add(from);
     return {
-      from: need(s.from, 0, MAX_AMOUNT, "A bid step starts at a whole amount"),
-      step: need(s.step, 1, MAX_AMOUNT, "A bid step is a whole amount above 0"),
+      from,
+      step: need(
+        s.step,
+        1,
+        MAX_AMOUNT,
+        "A bid step is a whole amount above 0",
+        `increments.${i}.step`,
+      ),
     };
   });
-  slabs.sort((a, b) => a.from - b.from);
-  if (slabs[0]!.from !== 0) {
-    throw new AuctionError("The first bid step starts at 0");
+  if (!seen.has(0)) {
+    throw wrong("The first bid step starts at 0", "increments.0.from");
   }
-  if (new Set(slabs.map((s) => s.from)).size !== slabs.length) {
-    throw new AuctionError("Two bid steps start at the same amount");
-  }
-  return slabs;
+  return slabs.sort((a, b) => a.from - b.from);
 }
 
 /**
@@ -102,7 +127,10 @@ function newCategoryId(taken: Set<string>): string {
 function cleanCategories(raw: unknown): AuctionCategory[] {
   if (raw == null) return [];
   if (!Array.isArray(raw) || raw.length > MAX_CATEGORIES) {
-    throw new AuctionError(`There can be up to ${MAX_CATEGORIES} categories`);
+    throw wrong(
+      `There can be up to ${MAX_CATEGORIES} categories`,
+      "categories",
+    );
   }
   const ids = new Set<string>();
   const names = new Set<string>();
@@ -113,18 +141,20 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
     if (typeof id === "string" && /^[\w-]{1,24}$/.test(id)) ids.add(id);
   }
   const kept = new Set<string>();
-  return raw.map((category) => {
+  return raw.map((category, i) => {
     const c = (category ?? {}) as Record<string, unknown>;
+    const at = (key: string) => `categories.${i}.${key}`;
     const name =
       typeof c.name === "string" ? c.name.replace(/\s+/g, " ").trim() : "";
-    if (!name) throw new AuctionError("Give each category a name");
+    if (!name) throw wrong("Give each category a name", at("name"));
     if (name.length > MAX_CATEGORY_NAME) {
-      throw new AuctionError(
+      throw wrong(
         `Keep category names under ${MAX_CATEGORY_NAME} characters`,
+        at("name"),
       );
     }
     if (names.has(name.toLowerCase())) {
-      throw new AuctionError("Use each category name once");
+      throw wrong("Use each category name once", at("name"));
     }
     names.add(name.toLowerCase());
     const own =
@@ -143,6 +173,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
         1,
         MAX_AMOUNT,
         "A category's base price is a whole amount above 0",
+        at("base_price"),
       ),
       max_per_team:
         limit == null || limit === ""
@@ -152,6 +183,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
               1,
               MAX_SQUAD,
               "A category's limit is a whole number of players",
+              at("max_per_team"),
             ),
     };
   });
@@ -169,12 +201,14 @@ export function cleanRules(raw: unknown): AuctionRules {
     1,
     MAX_SQUAD,
     `The smallest squad is between 1 and ${MAX_SQUAD} players`,
+    "min_squad",
   );
   const max_squad = need(
     r.max_squad,
     min_squad,
     MAX_SQUAD,
     `The largest squad is between the smallest and ${MAX_SQUAD} players`,
+    "max_squad",
   );
   const owner_bidding = r.owner_bidding === true;
   const timer =
@@ -184,17 +218,25 @@ export function cleanRules(raw: unknown): AuctionRules {
           MIN_TIMER_SECONDS,
           MAX_TIMER_SECONDS,
           `The clock runs between ${MIN_TIMER_SECONDS} and ${MAX_TIMER_SECONDS} seconds`,
+          "timer_seconds",
         )
       : null;
   const rules: AuctionRules = {
     unit: r.unit === "money" ? "money" : "points",
     currency: currency ? currency.slice(0, 4) : "₹",
-    purse: need(r.purse, 1, MAX_AMOUNT, "The purse is a whole amount above 0"),
+    purse: need(
+      r.purse,
+      1,
+      MAX_AMOUNT,
+      "The purse is a whole amount above 0",
+      "purse",
+    ),
     base_price: need(
       r.base_price,
       1,
       MAX_AMOUNT,
       "The base price is a whole amount above 0",
+      "base_price",
     ),
     increments: cleanSlabs(r.increments),
     min_squad,
@@ -212,15 +254,18 @@ export function cleanRules(raw: unknown): AuctionRules {
             10,
             100,
             "An unsold player comes back at 10 to 100 percent of the base price",
+            "reoffer_percent",
           ),
     owner_bidding,
     timer_seconds: timer,
     auto_close: timer !== null && r.auto_close === true,
   };
-  const least = rules.min_squad * floorPrice(rules);
+  const floor = floorPrice(rules);
+  const least = rules.min_squad * floor;
   if (rules.purse < least) {
-    throw new AuctionError(
-      `The purse cannot fill a squad of ${rules.min_squad} at the lowest base price (${least} needed)`,
+    throw wrong(
+      `Teams cannot fill their squads: ${rules.min_squad} players at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
+      "purse",
     );
   }
   return rules;
@@ -236,6 +281,38 @@ export function stepAt(
     if (slab.from <= amount) step = slab.step;
   }
   return step;
+}
+
+/** Bids worked out for a preview, at most: a tiny step cannot run away. */
+const LADDER_BIDS = 2_000;
+
+/**
+ * How bidding goes up from `start`, for the rules form's preview: the
+ * first three bids of each level of steps and the last before the next
+ * level, a null where bids are left out, and a null at the end (it goes
+ * on). Into the last level by two steps, so its step shows.
+ */
+export function bidLadder(
+  rules: Pick<AuctionRules, "increments">,
+  start: number,
+): Array<number | null> {
+  const last = rules.increments.at(-1) ?? { from: 0, step: 1 };
+  const until = Math.max(last.from, start) + 2 * last.step;
+  const levelOf = (amount: number) =>
+    rules.increments.filter((slab) => slab.from <= amount).length;
+  const levels: number[][] = [];
+  let amount = start;
+  for (let i = 0; i < LADDER_BIDS && amount <= until; i++) {
+    const level = levelOf(amount);
+    const current = levels.at(-1);
+    if (current && levelOf(current[0]!) === level) current.push(amount);
+    else levels.push([amount]);
+    amount += Math.max(1, stepAt(rules, amount));
+  }
+  return levels.flatMap((bids, i) => {
+    if (i === levels.length - 1) return [...bids.slice(0, 3), null];
+    return bids.length <= 4 ? bids : [...bids.slice(0, 3), null, bids.at(-1)!];
+  });
 }
 
 /** The cheapest a player can start at: what a team keeps per empty place. */
@@ -338,6 +415,44 @@ export function standingOf(
     reserve,
     max_bid: slots > 0 ? Math.max(0, left - reserve) : 0,
   };
+}
+
+/** Where a team would stand after winning one more player at `price`. */
+export function standingAfter(
+  rules: Pick<
+    AuctionRules,
+    "purse" | "min_squad" | "max_squad" | "base_price" | "categories"
+  >,
+  team: Pick<LiveTeam, "spent" | "count">,
+  price: number,
+): Standing {
+  return standingOf(rules, {
+    spent: team.spent + price,
+    count: team.count + 1,
+  });
+}
+
+/**
+ * The teams outside `mine` that could still answer a bid of `amount` on
+ * the lot (at the next step above it), with the most each may bid, the
+ * deepest pocket first. The team holding the bid counts: it may answer.
+ */
+export function rivalsAfter(
+  rules: AuctionRules,
+  lot: Pick<LiveLot, "category_id">,
+  totals: readonly LiveTeam[],
+  mine: readonly string[],
+  amount: number,
+): Array<{ id: string; max_bid: number }> {
+  const answer = amount + stepAt(rules, amount);
+  return totals
+    .filter(
+      (team) =>
+        !mine.includes(team.id) &&
+        holdRefusal(rules, team, lot.category_id, answer) === null,
+    )
+    .map((team) => ({ id: team.id, max_bid: standingOf(rules, team).max_bid }))
+    .sort((a, b) => b.max_bid - a.max_bid);
 }
 
 /**

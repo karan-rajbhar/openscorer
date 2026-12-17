@@ -19,6 +19,7 @@ import type {
   LiveLast,
   LiveLot,
   PoolPlayer,
+  PoolStats,
   ResultsDoc,
   Sale,
   UnsoldEntry,
@@ -130,6 +131,44 @@ function wicketsOf(role: string, matches: number): number {
   return role === "all_rounder" ? Math.round(matches * 0.7) : 0;
 }
 
+/** A full card of figures, varied by player, the way a season leaves them. */
+function statsOf(i: number, role: string, matches: number): PoolStats {
+  const runs = runsOf(role, matches);
+  const wickets = wicketsOf(role, matches);
+  const bats = role !== "bowler";
+  const bowls = role === "bowler" || role === "all_rounder";
+  const innings = bats ? matches - (i % 3) : Math.max(0, matches - 8);
+  const notOuts = i % 4;
+  const outs = Math.max(1, innings - notOuts);
+  const balls = bowls ? matches * 18 + (i % 6) : 0;
+  const conceded = Math.round((balls / 6) * (6 + ((i * 3) % 10) / 5));
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    matches,
+    runs,
+    wickets,
+    strike_rate: bats ? 105 + ((i * 7) % 55) : null,
+    economy: bowls ? round2(conceded / (balls / 6)) : null,
+    innings,
+    not_outs: notOuts,
+    highest: bats ? Math.min(runs, 38 + ((i * 11) % 70)) : 9,
+    highest_not_out: i % 3 === 0,
+    average: innings > 0 ? round2(runs / outs) : null,
+    fours: Math.round(runs / 11),
+    sixes: Math.round(runs / 34),
+    fifties: bats ? Math.floor(runs / 260) : 0,
+    hundreds: runs > 900 ? 1 : 0,
+    bowling_innings: bowls ? matches - (i % 4) : 0,
+    overs: bowls ? Math.floor(balls / 6) + (balls % 6) / 10 : 0,
+    best: bowls ? `${2 + (i % 4)}/${12 + ((i * 5) % 20)}` : null,
+    bowling_average: bowls && wickets > 0 ? round2(conceded / wickets) : null,
+    five_fors: bowls && i % 9 === 0 ? 1 : 0,
+    catches: 2 + ((i * 3) % 11),
+    stumpings: role === "wicket_keeper" ? 1 + (i % 6) : 0,
+    run_outs: i % 4,
+  };
+}
+
 /** 160 players, each name once (7 and 160 share no factor). */
 function buildPool(): PoolPlayer[] {
   return Array.from({ length: 160 }, (_, i) => {
@@ -149,13 +188,7 @@ function buildPool(): PoolPlayer[] {
           : BOWLING[i % BOWLING.length]!,
       category_id: i % 10 === 0 ? MARQUEE : null,
       base_price: null,
-      stats: {
-        matches,
-        runs: runsOf(role, matches),
-        wickets: wicketsOf(role, matches),
-        strike_rate: null,
-        economy: null,
-      },
+      stats: statsOf(i, role, matches),
     };
   });
 }

@@ -10,22 +10,52 @@ import type { AuctionRules } from "./types";
 export type AmountStyle = Pick<AuctionRules, "unit" | "currency">;
 
 const FULL = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
-/** "1.5L", "12K": for the big screen and tight rows. */
-const COMPACT = new Intl.NumberFormat("en-IN", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+const LAKH = 100_000;
+const CRORE = 10_000_000;
 
+/** Up to two decimals, none trailing: 20, 20.5, 9.75. */
+const words = (n: number) =>
+  new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(n);
+
+/** Between a figure and its unit, so "20 L" never breaks across lines. */
+const NBSP = "\u00a0";
+
+/**
+ * A positive amount of money in Indian words: "20 L", "9.75 Cr", as the
+ * IPL writes them. `exact`: only when two decimals say it whole, else null
+ * (the digits are shown); otherwise rounded down, so a purse or a bid
+ * never reads as more than it is.
+ */
+function inWords(value: number, exact: boolean): string | null {
+  for (const [size, unit] of [
+    [CRORE, "Cr"],
+    [LAKH, "L"],
+  ] as const) {
+    if (value < size) continue;
+    // Two decimals of a lakh or a crore are whole thousands or lakhs.
+    if (exact && value % (size / 100) !== 0) return null;
+    return `${words(Math.floor((value / size) * 100) / 100)}${NBSP}${unit}`;
+  }
+  return null;
+}
+
+/**
+ * An amount as the auction shows it. Money from a lakh up in lakhs and
+ * crores ("₹20 L", "₹9.75 Cr"), which a room reads at a glance where
+ * "₹9,75,00,000" is a row of zeros, and in digits where the words would
+ * round. `compact` (the big screen's tight places, chips) always uses the
+ * words, rounded down. Below a lakh, and for points, the digits ("₹25,000",
+ * "12,500 pts"): lakhs of points would read as money.
+ */
 export function formatAmount(
   value: number,
   style: AmountStyle,
   { compact = false }: { compact?: boolean } = {},
 ): string {
-  const figure = (compact ? COMPACT : FULL).format(Math.abs(value));
+  const n = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  return style.unit === "money"
-    ? `${sign}${style.currency}${figure}`
-    : `${sign}${figure} pts`;
+  if (style.unit !== "money") return `${sign}${FULL.format(n)} pts`;
+  return `${sign}${style.currency}${inWords(n, !compact) ?? FULL.format(n)}`;
 }
 
 /** The label of an amount field: "Purse (points)" or "Purse (₹)". */
@@ -33,11 +63,58 @@ export function unitSuffix(style: AmountStyle): string {
   return style.unit === "money" ? style.currency : "points";
 }
 
-/** A whole amount typed into a field; null while it is not one. */
+/** What a word after a figure multiplies it by: "20 L", "1.5 cr", "25k". */
+const MULTIPLIERS: Record<string, number> = {
+  k: 1_000,
+  thousand: 1_000,
+  l: LAKH,
+  lac: LAKH,
+  lakh: LAKH,
+  lakhs: LAKH,
+  cr: CRORE,
+  crore: CRORE,
+  crores: CRORE,
+};
+
+/**
+ * A whole amount typed into a field, in digits ("1,00,000") or in words
+ * after a figure ("20 L", "1.5 cr", "25k"); null while it is not one.
+ */
 export function typedAmount(text: string): number | null {
-  const clean = text.replace(/[,\s]/g, "");
-  if (!/^\d{1,10}$/.test(clean)) return null;
-  return Number(clean);
+  const clean = text.replace(/,/g, "").trim().toLowerCase();
+  const match = /^(\d{1,10})(?:\.(\d{1,8}))?\s*([a-z]*)$/.exec(
+    clean.replace(/\s+(?=\d)/g, ""),
+  );
+  if (!match) return null;
+  const [, whole, fraction = "", word] = match;
+  const times = word ? MULTIPLIERS[word] : 1;
+  if (!times) return null;
+  // In whole numbers, so 1.15 crore is 1,15,00,000 and not a hair under.
+  const scale = 10 ** fraction.length;
+  const units = Number(whole) * scale + Number(fraction || 0);
+  if ((units * times) % scale !== 0) return null;
+  const amount = (units * times) / scale;
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+/**
+ * What a typed amount is, said back under its field so a zero too many
+ * shows at once: "₹10 Cr (₹10,00,00,000)", "About ₹1.23 Cr (…)" where the
+ * words round. Money from a lakh up; points only when typed in words.
+ */
+export function amountHint(
+  text: string,
+  style: AmountStyle,
+): string | undefined {
+  const n = typedAmount(text);
+  if (n === null) return undefined;
+  if (style.unit !== "money") {
+    return /[a-z]/i.test(text) ? formatAmount(n, style) : undefined;
+  }
+  if (n < LAKH) return undefined;
+  const exact = inWords(n, true) !== null;
+  const words = `${style.currency}${inWords(n, false)}`;
+  return `${exact ? "" : "About "}${words} (${style.currency}${FULL.format(n)})`;
 }
 
 /** "1 player", "12 players". */

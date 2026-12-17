@@ -11,6 +11,7 @@ import {
 } from "../tournament-view";
 import { attachMatchTeams } from "~/lib/firebase/team-snapshot";
 import { Button } from "~/components/ui/button";
+import { DialogClose } from "~/components/ui/dialog";
 import { PageTrail } from "~/components/ds/page-trail";
 import { backLabelOf, parentOf, tournamentTrail } from "~/lib/navigation";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
@@ -22,6 +23,7 @@ import {
   Calendar,
   MapPin,
   Trophy,
+  Gavel,
   Users,
   Plus,
   Shield,
@@ -438,6 +440,22 @@ export default async function TournamentLayout({
     ? !over || !!auctionStatus
     : !!auctionStatus && auctionStatus !== "setup";
 
+  // The way to the auction from the tournament's own actions, so an
+  // organiser finds it without looking along the tabs.
+  const auctionAction = (inSheet: boolean) => {
+    if (!isTournamentAdmin || over) return null;
+    const link = (
+      <Button asChild size="sm" variant="outline" className="gap-1.5">
+        <Link href={`/tournaments/${tournament.id}?tab=auction`}>
+          <Gavel className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {auctionStatus ? "Player auction" : "Run a player auction"}
+        </Link>
+      </Button>
+    );
+    // The tab is on this page: the sheet closes as it opens.
+    return inSheet ? <DialogClose asChild>{link}</DialogClose> : link;
+  };
+
   // Stats have nothing to show until a match has finished.
   const tournamentTabs = [
     { value: "standings", label: "Points table" },
@@ -467,6 +485,7 @@ export default async function TournamentLayout({
             <ActionsSheet title={tournament.name} label="Tournament actions">
               {scheduleMatch}
               {registerTeam}
+              {auctionAction(true)}
               <EntityActions
                 kind="tournament"
                 id={tournament.id}
@@ -547,6 +566,7 @@ export default async function TournamentLayout({
             {/* One primary action: Schedule match for an organiser, else
                 Register team. */}
             {registerTeamWith(scheduleMatch ? "outline" : "default")}
+            {auctionAction(false)}
             {sponsors}
             {scheduleMatch}
             {manage}
