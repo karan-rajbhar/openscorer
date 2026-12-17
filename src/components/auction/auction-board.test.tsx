@@ -52,6 +52,7 @@ import {
   team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { useTaskScreenStore } from "~/lib/stores/useTaskScreenStore";
 import { AuctionBoard } from "./auction-board";
 
 function show(options: FixtureOptions = {}, serverNow = Date.now()) {
@@ -229,7 +230,7 @@ describe("for a team's owner", () => {
   it("sees what another amount would leave as it is typed", () => {
     viewer.user = { id: "owner-a" };
     show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
-    fireEvent.click(screen.getByRole("button", { name: "Another amount" }));
+    fireEvent.click(screen.getByRole("button", { name: "Other amount" }));
     fireEvent.change(screen.getByLabelText(/^Bid \(/), {
       target: { value: "1,000" },
     });
@@ -247,7 +248,60 @@ describe("for a team's owner", () => {
     expect(bar.getByText("Lions")).toBeTruthy();
     expect(bar.getByRole("button", { name: "Bid 400 pts" })).toBeTruthy();
     expect(bar.getByText("If you win: 9,600 pts left · 1 of 4")).toBeTruthy();
-    expect(bar.getByRole("button", { name: "Another amount" })).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Other amount" })).toBeTruthy();
+  });
+
+  it("takes the phone's tab bar away while they may bid, between players too", () => {
+    viewer.user = { id: "owner-a" };
+    const view = show({
+      ...owners,
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    expect(useTaskScreenStore.getState().held).toBe(1);
+    view.unmount();
+    expect(useTaskScreenStore.getState().held).toBe(0);
+    show({ ...owners, sales: [sale("p4", "Dev Patel", "ta", 1_200)] });
+    expect(useTaskScreenStore.getState().held).toBe(1);
+  });
+
+  it("leaves the tab bar to anyone who does not bid", () => {
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    expect(useTaskScreenStore.getState().held).toBe(0);
+  });
+
+  it("says in the bar why a bid did not go in, not in a toast", async () => {
+    viewer.user = { id: "owner-a" };
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Bid 400 pts" }));
+    const bar = within(screen.getByRole("region", { name: "Your bid" }));
+    expect(await bar.findByRole("alert")).toHaveTextContent(
+      "The auction moved on before this arrived",
+    );
+    const { toast } = await import("sonner");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("opens another amount for that team, with quick amounts", () => {
+    viewer.user = { id: "owner-a" };
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Other amount" }));
+    const dialog = within(screen.getByRole("dialog"));
+    // A jump in one tap: the next bid, then one, two and four steps on.
+    const quick = within(dialog.getByRole("group", { name: "Quick amounts" }));
+    expect(quick.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "400 pts",
+      "500 pts",
+      "600 pts",
+      "800 pts",
+    ]);
+    fireEvent.click(quick.getByRole("button", { name: "600 pts" }));
+    expect(dialog.getByRole("textbox")).toHaveValue("600");
+    expect(dialog.getByRole("button", { name: "Bid 600 pts" })).toBeTruthy();
   });
 
   it("says in the bar what a sale now would leave while holding the bid", () => {

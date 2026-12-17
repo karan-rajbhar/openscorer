@@ -40,7 +40,9 @@ export default async function AuctionBoardPage({
   if (!tournament || !initial.auction) notFound();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    // From a laptop up an owner's Bid sits beside the player: the board
+    // keeps its column, and only that part takes the width.
+    <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl lg:[&>*]:mx-auto lg:[&>*]:max-w-2xl lg:[&>[data-board]]:max-w-none">
       <ScreenBar
         title="Auction"
         backHref={`/tournaments/${id}?tab=auction`}
@@ -49,7 +51,13 @@ export default async function AuctionBoardPage({
       <p className="text-balance text-center text-sm font-medium text-foreground">
         {tournament.name}
       </p>
-      <AuctionBoard tournamentId={id} initial={initial} serverNow={serverNow} />
+      <div data-board>
+        <AuctionBoard
+          tournamentId={id}
+          initial={initial}
+          serverNow={serverNow}
+        />
+      </div>
     </div>
   );
 }

@@ -1,0 +1,165 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
+/** Each document the tab follows, by table: a test pushes a change. */
+const watching = new Map<
+  string,
+  (data: Record<string, unknown> | null) => void
+>();
+vi.mock("~/lib/firebase/realtime", () => ({
+  watchDoc: (
+    _db: unknown,
+    table: string,
+    _id: string,
+    handlers: { next: (data: Record<string, unknown> | null) => void },
+  ) => {
+    watching.set(table, handlers.next);
+    return () => undefined;
+  },
+}));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("~/app/tournaments/auction-actions", () => ({
+  copyAuctionSquads: vi.fn(),
+  resetAuctionBidding: vi.fn(),
+  setUpAuction: vi.fn(),
+  saveAuctionRules: vi.fn(),
+}));
+// Each part's own section is tested on its own: here, which one shows.
+vi.mock("./categories-section", () => ({
+  CategoriesSection: () => <p>The categories</p>,
+}));
+vi.mock("./teams-section", () => ({ TeamsSection: () => <p>The teams</p> }));
+vi.mock("./pool-section", () => ({ PoolSection: () => <p>The pool</p> }));
+vi.mock("./registrations-panel", () => ({
+  RegistrationsPanel: () => <p>The registrations</p>,
+}));
+vi.mock("./auction-share-menu", () => ({ AuctionShareMenu: () => null }));
+
+import {
+  auctionData,
+  player,
+  T,
+  type FixtureOptions,
+} from "./__fixtures__/auction";
+import { AuctionHub } from "./auction-hub";
+
+function show(options: FixtureOptions, isOrganiser = true) {
+  return render(
+    <AuctionHub
+      tournamentId={T}
+      tournamentName="Winter Cup"
+      clubId={null}
+      isOrganiser={isOrganiser}
+      over={false}
+      initial={auctionData(options)}
+    />,
+  );
+}
+
+const selected = () =>
+  screen.getByRole("tab", { selected: true }).textContent?.trim();
+const tab = (name: RegExp) => {
+  const el = screen.getByRole("tab", { name });
+  // Radix tabs choose on the pointer going down.
+  fireEvent.mouseDown(el, { button: 0, ctrlKey: false });
+  return el;
+};
+
+beforeEach(() => {
+  window.history.replaceState(null, "", `/tournaments/${T}?tab=auction`);
+});
+
+describe("the organiser's Auction tab, in parts", () => {
+  it("opens on the first step still to do, and the checklist leads to each", () => {
+    show({ status: "setup", teams: [] });
+    expect(selected()).toMatch(/^Teams/);
+    expect(screen.getByText("The teams")).toBeTruthy();
+    // The other parts wait behind their tabs.
+    expect(screen.queryByText("The pool")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Players: / }));
+    expect(selected()).toMatch(/^Players/);
+    expect(screen.getByText("The pool")).toBeTruthy();
+    // Kept in the address, so a reload opens the same part.
+    expect(new URL(window.location.href).searchParams.get("part")).toBe(
+      "players",
+    );
+  });
+
+  it("stays on its part while the steps get done under it", () => {
+    // No players yet: Players opens.
+    const data = auctionData({ status: "setup" });
+    render(
+      <AuctionHub
+        tournamentId={T}
+        tournamentName="Winter Cup"
+        clubId={null}
+        isOrganiser
+        over={false}
+        initial={{ ...data, pool: { ...data.pool!, players: [] } }}
+      />,
+    );
+    expect(selected()).toMatch(/^Players/);
+    tab(/^Players/);
+    // Players added (a dialog open on this part): the first step still to
+    // do moves on, the part on screen does not.
+    const { pool } = auctionData({
+      status: "setup",
+      more: [player("p5", "Esha Nair"), player("p6", "Farid Khan")],
+    });
+    act(() =>
+      watching.get("auction_pool")!({
+        ...pool!,
+        version: pool!.version + 1,
+      } as unknown as Record<string, unknown>),
+    );
+    expect(screen.getByRole("tab", { name: /^Players/ }).textContent).toMatch(
+      /6/,
+    );
+    expect(selected()).toMatch(/^Players/);
+  });
+
+  it("opens on the part the address names", () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/tournaments/${T}?tab=auction&part=registration`,
+    );
+    show({ status: "setup" });
+    expect(selected()).toBe("Registration");
+    expect(screen.getByText("The registrations")).toBeTruthy();
+  });
+
+  it("switches part from its tab, the rules among them", () => {
+    show({ status: "live" });
+    expect(selected()).toMatch(/^Teams/);
+    tab(/^Rules/);
+    expect(selected()).toBe("Rules");
+    expect(screen.getByRole("button", { name: "Edit rules" })).toBeTruthy();
+    tab(/^Categories/);
+    expect(screen.getByText("The categories")).toBeTruthy();
+  });
+
+  it("has Results once the bidding has started, and opens on them at the end", () => {
+    show({ status: "setup" });
+    expect(screen.queryByRole("tab", { name: "Results" })).toBeNull();
+  });
+
+  it("opens on the results once it is over", () => {
+    show({ status: "finished" });
+    expect(selected()).toBe("Results");
+  });
+
+  it("keeps the short page for everyone else: rules, teams and squads", () => {
+    show({ status: "live" }, false);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Rules" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Teams" })).toBeTruthy();
+  });
+});

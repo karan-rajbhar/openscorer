@@ -74,7 +74,8 @@ const UNITS: ReadonlyArray<{ value: AmountUnit; label: string }> = [
   { value: "money", label: "Money" },
 ];
 
-const ORDERS: ReadonlyArray<{
+/** How the next player is chosen: also offered on the Ready card. */
+export const ORDERS: ReadonlyArray<{
   value: AuctionOrder;
   label: string;
   description: string;

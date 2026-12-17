@@ -26,7 +26,12 @@ import {
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
-import { bidRefusal, nextBidOf, standingAfter } from "~/lib/auction/rules";
+import {
+  bidRefusal,
+  nextBidOf,
+  quickBids,
+  standingAfter,
+} from "~/lib/auction/rules";
 import type {
   AuctionRules,
   AuctionTeam,
@@ -76,6 +81,10 @@ export function CustomBidDialog({
       ? standingAfter(rules, team, amount)
       : null;
   const teamName = teams.find((t) => t.id === teamId)?.name ?? "The team";
+  // A jump in one tap, each within what the team may bid.
+  const quick = quickBids(rules, lot).filter(
+    (value) => !team || bidRefusal(rules, lot, team, value) === null,
+  );
 
   const submit = async () => {
     if (!team || amount === null) return;
@@ -113,6 +122,27 @@ export function CustomBidDialog({
                 </Select>
               )}
             </Field>
+          )}
+          {quick.length > 1 && (
+            <div
+              role="group"
+              aria-label="Quick amounts"
+              className="flex flex-wrap gap-2"
+            >
+              {quick.map((value) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={amount === value ? "primary" : "soft"}
+                  size="sm"
+                  aria-pressed={amount === value}
+                  className="font-score tabular-nums"
+                  onClick={() => setText(String(value))}
+                >
+                  {formatAmount(value, rules, { compact: true })}
+                </Button>
+              ))}
+            </div>
           )}
           <Field
             label={`Bid (${unitSuffix(rules)})`}

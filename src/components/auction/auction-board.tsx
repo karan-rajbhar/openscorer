@@ -40,13 +40,17 @@ import type {
 } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { triggerHaptic } from "~/lib/haptics";
+import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
+import { useTaskScreen } from "~/lib/stores/useTaskScreenStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useSignInHref } from "~/lib/sign-in";
 import { cn } from "~/lib/utils";
-import { asideFigure, wrapLabel } from "./classes";
+import { asideFigure, dockBleed, wrapLabel } from "./classes";
 import { CustomBidDialog } from "./custom-bid-dialog";
+import { ShareSale } from "./share-sale";
 import {
   AuctionStatusLine,
+  CommandNote,
   LotCard,
   PlayerRow,
   Squads,
@@ -58,6 +62,7 @@ import {
   useAuctionCommands,
   useAutoClose,
   useCountdown,
+  type CommandNotice,
   type Send,
 } from "./use-auction";
 
@@ -362,10 +367,17 @@ function useOutbid(lot: LiveLot | null, mine: string[]): string | null {
 }
 
 /**
- * The owner's bid, always in reach: docked at the bottom of the screen
- * (above a phone's tab bar) while a player is on the block. The team and
- * what it has left, the clock, one large Bid at the next step, what a win
- * would leave, and another amount.
+ * The owner's bid, always in reach while a player is on the block: the
+ * team and what it has left, the clock, one large Bid at the next step
+ * with another amount beside it, and what a win would leave.
+ *
+ * Where it sits follows how bidding and checkout screens place their one
+ * action. On a phone or tablet it is a bar flush with the bottom edge of
+ * the screen, in the thumb's reach, the full width, over the safe area,
+ * the tab bar stepping aside (`useTaskScreen`) so nothing sits between the
+ * two; it comes last in the page, so it stays docked all the way down and
+ * covers nothing at the end. From a laptop up it is a panel beside the
+ * player, held in view as the page scrolls.
  */
 function BidBar({
   lot,
@@ -375,6 +387,8 @@ function BidBar({
   seconds,
   send,
   busy,
+  notice,
+  placement,
 }: {
   lot: LiveLot;
   auction: AuctionDoc;
@@ -383,10 +397,14 @@ function BidBar({
   seconds: number | null;
   send: Send;
   busy: boolean;
+  notice: CommandNotice | null;
+  /** "dock": the bottom of a phone's or tablet's screen; "side": beside the player. */
+  placement: "dock" | "side";
 }) {
   const outbid = useOutbid(lot, mine);
   const rival = auction.teams.find((team) => team.id === outbid);
-  const [custom, setCustom] = useState(false);
+  // The team "Another amount" was opened for.
+  const [custom, setCustom] = useState<string | null>(null);
   const { rules } = auction;
   const teams = auction.teams.filter((team) => mine.includes(team.id));
   const paused = live.status !== "live";
@@ -396,12 +414,26 @@ function BidBar({
     send({ type: "bid", team_id, amount: value });
 
   return (
-    // Phones: just above the floating tab bar (MobileTabBar: a 4.25rem bar
-    // over max(0.75rem, the safe area)); larger screens: near the bottom.
-    <div className="sticky z-20 max-md:bottom-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] md:bottom-4">
+    <div
+      className={
+        placement === "dock"
+          ? // Full-bleed: the page's own padding is undone (as the
+            // auctioneer's docked Sold bar does).
+            cn(
+              "sticky bottom-0 z-20 border-t border-border bg-card/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur",
+              dockBleed,
+            )
+          : "sticky top-20"
+      }
+    >
       <section
         aria-label="Your bid"
-        className={cn(cardSurface, "space-y-3 p-3 shadow-float sm:p-4")}
+        className={cn(
+          "space-y-3",
+          placement === "dock"
+            ? "mx-auto max-w-2xl"
+            : cn(cardSurface, "p-4 shadow-float sm:p-5"),
+        )}
       >
         {rival && lot.amount !== null && (
           <p
@@ -414,6 +446,7 @@ function BidBar({
             </span>
           </p>
         )}
+        <CommandNote notice={notice} />
         {teams.map((team) => {
           const total = live.teams.find((t) => t.id === team.id);
           if (!total) return null;
@@ -432,12 +465,11 @@ function BidBar({
                 {/* The name may be cut short; what is left and the most
                     they may bid never are: on a phone they take a line of
                     their own. */}
-                <p className="min-w-0 flex-1 text-sm text-foreground sm:truncate">
-                  <span className="block truncate font-medium sm:inline">
+                <p className="min-w-0 flex-1 text-sm text-foreground">
+                  <span className="block truncate font-medium">
                     {team.name}
                   </span>
-                  <span className="block text-xs text-muted-foreground sm:inline sm:text-sm">
-                    <span className="hidden sm:inline"> · </span>
+                  <span className="block text-xs text-muted-foreground">
                     <span className="font-score tabular-nums">
                       {formatAmount(standingOf(rules, total).left, rules)}
                     </span>{" "}
@@ -461,48 +493,56 @@ function BidBar({
                   </span>
                 )}
               </div>
-              <Button
-                size="lg"
-                className={cn("w-full", wrapLabel.lg)}
-                disabled={refusal !== null || closed || paused || busy}
-                loading={busy}
-                onClick={() => void bid(team.id, amount)}
-              >
-                {holds
-                  ? "You hold the bid"
-                  : refusal
-                    ? shortRefusal(refusal)
-                    : `Bid ${formatAmount(amount, rules)}`}
-              </Button>
+              {/* The one action, and the other way to bid beside it. */}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <Button
+                  size="lg"
+                  className={wrapLabel.lg}
+                  disabled={refusal !== null || closed || paused || busy}
+                  loading={busy}
+                  onClick={() => void bid(team.id, amount)}
+                >
+                  {holds
+                    ? "You hold the bid"
+                    : refusal
+                      ? shortRefusal(refusal)
+                      : `Bid ${formatAmount(amount, rules)}`}
+                </Button>
+                {/* Short, so the Bid stays the larger of the two. */}
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="px-5"
+                  disabled={closed || paused || busy}
+                  onClick={() => setCustom(team.id)}
+                >
+                  Other{" "}
+                  <span className="sr-only">
+                    amount{teams.length > 1 ? ` for ${team.name}` : ""}
+                  </span>
+                </Button>
+              </div>
               {line && <p className="text-xs text-muted-foreground">{line}</p>}
             </div>
           );
         })}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            {paused
-              ? "The auction is paused."
-              : closed
-                ? "The clock ran out for this player."
-                : "A bid cannot be taken back once it is in."}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={closed || paused || busy}
-            onClick={() => setCustom(true)}
-          >
-            Another amount
-          </Button>
-        </div>
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {paused
+            ? "The auction is paused."
+            : closed
+              ? "The clock ran out for this player."
+              : "A bid cannot be taken back once it is in."}
+        </p>
       </section>
       {custom && (
         <CustomBidDialog
           open
-          onOpenChange={setCustom}
+          onOpenChange={(open) => {
+            if (!open) setCustom(null);
+          }}
           lot={lot}
           rules={rules}
-          teams={teams}
+          teams={teams.filter((team) => team.id === custom)}
           totals={live.teams}
           onBid={bid}
         />
@@ -587,7 +627,14 @@ export function AuctionBoard({
   const { auction, pool, results, live } = snap;
   const { user, loading, signOut } = useAuth();
   const signIn = useSignInHref();
-  const { send, busy } = useAuctionCommands(tournamentId, live, snap.refresh);
+  // Only an owner's Bid sends from here: what it needs to say is said in
+  // the bar, where their eye and thumb are.
+  const { send, busy, notice } = useAuctionCommands(
+    tournamentId,
+    live,
+    snap.refresh,
+    { inline: true },
+  );
   const seconds = useCountdown(live?.lot?.deadline, snap.offset);
   // An owner's phone closes the lot only when the auctioneer's has not:
   // a few seconds later, each at a slightly different moment.
@@ -603,6 +650,17 @@ export function AuctionBoard({
   // An owner's phone stays awake while the bidding runs: a screen that
   // locks mid-player is a bid missed.
   useWakeLock(mayBid && live?.status === "live");
+  // While an owner may bid, the board is their task: the phone tab bar
+  // steps aside for the Bid docked at the bottom, between players too, so
+  // the screen does not jump with every player.
+  useTaskScreen(
+    mayBid &&
+      !!live &&
+      auction?.status !== "setup" &&
+      live.status !== "finished",
+  );
+  // From a laptop up the Bid sits beside the player; below, docked.
+  const wide = useMediaQuery("(min-width: 1024px)");
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
     [auction, pool, results, live],
@@ -620,9 +678,26 @@ export function AuctionBoard({
   const { rules } = auction;
   const lot = live?.lot ?? null;
   const started = !!live && auction.status !== "setup";
+  const bidding = !!live && !!lot && mayBid && live.status !== "finished";
+  const bar = (placement: "dock" | "side") =>
+    live &&
+    lot && (
+      <BidBar
+        lot={lot}
+        auction={auction}
+        live={live}
+        mine={mine}
+        seconds={seconds}
+        send={send}
+        busy={busy !== null}
+        notice={notice}
+        placement={placement}
+      />
+    );
 
   return (
-    <div className="space-y-4">
+    // From a laptop up only the owner's bidding takes the page's width.
+    <div className="space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
       <AuctionStatusLine
         status={live?.status ?? auction.status}
         summary={summary}
@@ -650,46 +725,63 @@ export function AuctionBoard({
       )}
 
       {live && lot && (
-        <>
-          <LotCard
-            lot={lot}
-            player={summary.on_block}
-            rules={rules}
-            teams={auction.teams}
-            totals={live.teams}
-            seconds={seconds}
-            paused={live.status === "paused"}
-          />
-          {mayBid && (
-            <OwnerStanding
-              lot={lot}
-              auction={auction}
-              live={live}
-              summary={summary}
-              mine={mine}
-            />
+        <div
+          data-wide={bidding ? "" : undefined}
+          className={cn(
+            "space-y-4",
+            bidding &&
+              "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:items-start lg:gap-6 lg:space-y-0",
           )}
-        </>
+        >
+          <div className="space-y-4">
+            <LotCard
+              lot={lot}
+              player={summary.on_block}
+              rules={rules}
+              teams={auction.teams}
+              totals={live.teams}
+              seconds={seconds}
+              paused={live.status === "paused"}
+            />
+            {mayBid && (
+              <OwnerStanding
+                lot={lot}
+                auction={auction}
+                live={live}
+                summary={summary}
+                mine={mine}
+              />
+            )}
+          </div>
+          {bidding && wide && bar("side")}
+        </div>
       )}
       {live && !lot && mayBid && live.status !== "finished" && (
         <YourTeamBetween auction={auction} live={live} mine={mine} />
       )}
 
       {live && !lot && live.last && (
-        <p
-          className={cn(
-            cardSurface,
-            "break-words p-4 text-sm font-medium text-foreground",
-          )}
-          aria-live="polite"
-        >
-          {live.last.outcome === "sold" &&
-          live.last.team_id &&
-          mine.includes(live.last.team_id) &&
-          live.last.price !== null
-            ? `You won ${live.last.name} for ${formatAmount(live.last.price, rules)}`
-            : outcomeText(live.last, auction.teams, rules)}
-        </p>
+        <div className={cn(cardSurface, "flex items-center gap-3 p-4")}>
+          <p
+            className="min-w-0 flex-1 break-words text-sm font-medium text-foreground"
+            aria-live="polite"
+          >
+            {live.last.outcome === "sold" &&
+            live.last.team_id &&
+            mine.includes(live.last.team_id) &&
+            live.last.price !== null
+              ? `You won ${live.last.name} for ${formatAmount(live.last.price, rules)}`
+              : outcomeText(live.last, auction.teams, rules)}
+          </p>
+          <ShareSale
+            tournamentId={tournamentId}
+            auction={auction}
+            last={live.last}
+            player={
+              pool?.players.find((p) => p.id === live.last?.player_id) ?? null
+            }
+          />
+        </div>
       )}
 
       {started &&
@@ -820,17 +912,7 @@ export function AuctionBoard({
 
       {/* Last in the page, so it stays docked at the bottom all the way
           down: the owner's Bid is always in reach. */}
-      {live && lot && mayBid && live.status !== "finished" && (
-        <BidBar
-          lot={lot}
-          auction={auction}
-          live={live}
-          mine={mine}
-          seconds={seconds}
-          send={send}
-          busy={busy !== null}
-        />
-      )}
+      {bidding && !wide && bar("dock")}
     </div>
   );
 }

@@ -15,8 +15,10 @@ season, on his phone, the evening before.
 
 - Finds the auction on the tournament he already made: its Auction tab,
   or "Run a player auction" among the tournament's own actions (the
-  phone's actions sheet). Before the start the tab lists what is ready
-  (rules, teams, players, owners where they bid), and its first button
+  phone's actions sheet). The tab is in parts (Rules, Categories, Teams,
+  Players, Registration, Results), one at a time instead of one long
+  page. Before the start it lists what is ready (rules, teams, players,
+  owners where they bid), each row opening its part, and its first button
   takes him to the first thing still to do.
 - Sets the auction up from the tournament's Auction tab in a few minutes:
   purse, base price, squad sizes, how bids go up (the same step every
@@ -59,7 +61,13 @@ laptop beside the projector.
   he never scrolls between them. Each team's purse if the hammer fell now
   is under the team holding the bid, and each team's tile carries its
   colour. On a phone the screen is his alone (no tab bar), and Sold,
-  Unsold and Undo stay docked at the bottom.
+  Unsold and Undo stay docked at the bottom; Undo says what it takes back
+  ("Undo LIO 300 pts"). A tap slow to get through on a weak signal, or
+  refused, is said right above those buttons.
+- Chooses on the Ready card how players come up: he picks each, at
+  random, or category by category.
+- Shares each sale to the league's group as a picture: SOLD in the team's
+  colour, the player, the team, the price and the board's QR code.
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
   (step 19). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
@@ -84,9 +92,11 @@ Captain of one team and admin of her own club. Signed in already.
   rest a tap away inside the same card; the name or photo opens their
   whole profile in a tab of its own, so the board stays open.
 - On the Auction tab her button reads "Bid for" her team. With owners
-  bidding on, the board docks one large Bid button for her own team at
-  the bottom of the screen, with what is left, the most she may bid, the
-  clock and what a win would leave; when another team goes past her the
+  bidding on, the board docks one large Bid button for her own team flush
+  with the bottom of her phone's screen (the tab bar steps aside while she
+  may bid; on a laptop it sits beside the player), with what is left, the
+  most she may bid, the clock and what a win would leave, and Other beside
+  it for another amount, with quick jumps; when another team goes past her the
   bar says who and at what, and an Android phone buzzes. The screen stays
   awake while the bidding runs. Between players she sees her team at a
   glance. Above the bar, a table of where the team stands now and where a win at

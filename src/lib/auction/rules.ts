@@ -352,6 +352,23 @@ export function nextBidOf(
 }
 
 /**
+ * Bids above the next one, for a quick jump: the next bid, then one, two
+ * and four steps on from it, each step the one the rules give at that
+ * amount. A team that means business says so in one tap.
+ */
+export function quickBids(
+  rules: Pick<AuctionRules, "increments">,
+  lot: Pick<LiveLot, "amount" | "base">,
+): number[] {
+  const ladder = [nextBidOf(rules, lot)];
+  while (ladder.length < 5) {
+    const last = ladder[ladder.length - 1]!;
+    ladder.push(last + Math.max(1, stepAt(rules, last)));
+  }
+  return [ladder[0]!, ladder[1]!, ladder[2]!, ladder[4]!];
+}
+
+/**
  * Every team's spending, players and players per category, counted from
  * the results. The one way a purse is worked out.
  */

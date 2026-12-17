@@ -7,6 +7,7 @@ import { AppSidebar } from "~/components/layout/app-sidebar";
 import { MobileTabBar } from "~/components/layout/mobile-tab-bar";
 import { UpdateStrip } from "~/components/pwa/update-strip";
 import { isTaskPath } from "~/lib/navigation";
+import { useTaskScreenStore } from "~/lib/stores/useTaskScreenStore";
 import { NavigationBar } from "~/components/navigation-bar";
 import { useTrackVisits } from "~/lib/in-app-history";
 import { isReportPath } from "~/lib/report-route";
@@ -19,6 +20,9 @@ import {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const pad = sidebarClasses(sidebarModeOf(useSidebarStore())).pad;
+  // A screen can be a task some of the time (an owner's board while the
+  // bidding runs): no tab bar then either.
+  const heldTask = useTaskScreenStore((s) => s.held > 0);
   useTrackVisits(pathname);
 
   // If this is an OBS live overlay, render purely without navigation shell
@@ -46,7 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const task = isTaskPath(pathname);
+  const task = isTaskPath(pathname) || heldTask;
 
   // The printable reports (match, club statistics) bring their own toolbar
   // and layout.

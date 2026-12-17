@@ -27,6 +27,7 @@ import {
   T,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { AuctionConsole, consoleKeyOf } from "./auction-console";
 
 function show(options: FixtureOptions = {}) {
@@ -59,6 +60,21 @@ describe("before the start", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start the auction" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent()).toMatchObject({ id: T, action: { type: "start" }, rev: 0 });
+  });
+
+  it("chooses how players come up, before the start, in one tap", async () => {
+    vi.mocked(saveAuctionRules).mockResolvedValue({ data: true, error: null });
+    show({ status: "setup" });
+    const order = screen.getByRole("group", { name: "Who comes up next" });
+    // No categories yet: category by category is not offered.
+    expect(within(order).queryByRole("radio", { name: /Category/ })).toBeNull();
+    fireEvent.click(
+      within(order).getByRole("radio", { name: /Drawn at random/ }),
+    );
+    await waitFor(() => expect(saveAuctionRules).toHaveBeenCalled());
+    expect(vi.mocked(saveAuctionRules).mock.calls[0]![1]).toMatchObject({
+      order: "random",
+    });
   });
 
   it("does not start without two teams", () => {
@@ -107,7 +123,9 @@ describe("between players", () => {
       undo: 1,
     });
     expect(screen.getByText("Asha Rao sold to Lions for 300 pts")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Undo the sale of Asha Rao" }),
+    );
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "undo" });
   });
@@ -125,6 +143,24 @@ describe("between players", () => {
 });
 
 describe("a player on the block", () => {
+  it("says what Undo takes back: the last bid, by whom and how much", async () => {
+    show({
+      lot: lot({
+        amount: 200,
+        bids: 1,
+        team_id: "ta",
+        recent: [{ team_id: "ta", amount: 200 }],
+      }),
+    });
+    const undo = screen.getByRole("button", {
+      name: "Undo the 200 pts bid by Lions",
+    });
+    expect(undo.textContent).toBe("Undo LIO 200 pts");
+    fireEvent.click(undo);
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
+    expect(sent().action).toEqual({ type: "undo" });
+  });
+
   it("records a team's bid at the next step with one tap", async () => {
     show({ lot: lot({ amount: 200, bids: 1, team_id: "ta" }) });
     expect(screen.getByText("Asha Rao")).toBeTruthy();

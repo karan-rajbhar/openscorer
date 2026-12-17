@@ -28,6 +28,7 @@ import type {
   PoolPlayer,
 } from "~/lib/auction/types";
 import { cn, deriveShortName } from "~/lib/utils";
+import type { CommandNotice } from "./use-auction";
 
 /**
  * The pieces the auctioneer's screen and the public board share, so both
@@ -367,6 +368,27 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
         </p>
       </div>
     </details>
+  );
+}
+
+/**
+ * A tap slow to get through, or why it was refused, said beside the docked
+ * buttons that sent it (`useAuctionCommands`' notice).
+ */
+export function CommandNote({ notice }: { notice: CommandNotice | null }) {
+  if (!notice) return null;
+  return (
+    <p
+      role={notice.tone === "error" ? "alert" : "status"}
+      className={cn(
+        "rounded-lg px-3 py-2 text-sm font-medium",
+        notice.tone === "error"
+          ? "bg-destructive/10 text-destructive"
+          : "bg-warning/10 text-warning",
+      )}
+    >
+      {notice.text}
+    </p>
   );
 }
 

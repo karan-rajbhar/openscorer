@@ -48,6 +48,7 @@ vi.mock("./send-command", () => ({
 import type { AuctionData, LiveDoc } from "~/lib/auction/types";
 import {
   useAuction,
+  SLOW_SEND_MS,
   useAuctionCommands,
   useAutoClose,
   useCountdown,
@@ -213,6 +214,125 @@ describe("useAuctionCommands", () => {
       "The auction moved on before this arrived",
     );
     expect(result.current.busy).toBeNull();
+  });
+});
+
+describe("useAuctionCommands, said in place", () => {
+  it("says on the screen when a tap is slow to get through, then clears it", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish: (v: unknown) => void = () => undefined;
+      sendAuctionCommand.mockImplementation(
+        () => new Promise((resolve) => (finish = resolve)),
+      );
+      const { result } = renderHook(() =>
+        useAuctionCommands("t1", live(5), undefined, { inline: true }),
+      );
+      act(() => {
+        void result.current.send({ type: "screen", screen: "lot" });
+      });
+      expect(result.current.notice).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(SLOW_SEND_MS);
+      });
+      expect(result.current.notice).toEqual({
+        tone: "slow",
+        text: "Still sending: the signal is weak. Your tap counts once, however long it takes.",
+      });
+      await act(async () => {
+        finish({ ok: true, status: "applied" });
+        await vi.runOnlyPendingTimersAsync();
+      });
+      expect(result.current.notice).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says a refusal in place, not in a toast, and clears it with the next tap", async () => {
+    sendAuctionCommand.mockResolvedValueOnce({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    const { result } = renderHook(() =>
+      useAuctionCommands("t1", live(5), undefined, { inline: true }),
+    );
+    await act(async () => {
+      await result.current.send({ type: "undo" });
+    });
+    expect(toastError).not.toHaveBeenCalled();
+    expect(result.current.notice).toEqual({
+      tone: "error",
+      text: "The auction moved on before this arrived",
+    });
+    sendAuctionCommand.mockResolvedValueOnce({ ok: true, status: "applied" });
+    await act(async () => {
+      await result.current.send({ type: "screen", screen: "lot" });
+    });
+    expect(result.current.notice).toBeNull();
+  });
+});
+
+describe("useAuctionCommands, said in place, for this player only", () => {
+  const onBlock = (rev: number, seq: number): LiveDoc => ({
+    ...live(rev),
+    lot: {
+      seq,
+      player_id: `p${seq}`,
+      name: `Player ${seq}`,
+      category_id: null,
+      base: 200,
+      reoffer: false,
+      bids: 0,
+      amount: null,
+      team_id: null,
+      deadline: null,
+      opened_at: "2026-12-17T10:00:00.000Z",
+      recent: [],
+    },
+  });
+
+  it("drops a refusal once the next player is up", async () => {
+    sendAuctionCommand.mockResolvedValueOnce({
+      ok: false,
+      code: "too_low",
+      message: "Someone bid more first",
+    });
+    const { result, rerender } = renderHook(
+      ({ doc }) => useAuctionCommands("t1", doc, undefined, { inline: true }),
+      { initialProps: { doc: onBlock(5, 1) } },
+    );
+    await act(async () => {
+      await result.current.send({ type: "bid", team_id: "ta", amount: 300 });
+    });
+    expect(result.current.notice?.text).toBe("Someone bid more first");
+    rerender({ doc: onBlock(6, 1) });
+    expect(result.current.notice?.text).toBe("Someone bid more first");
+    rerender({ doc: onBlock(7, 2) });
+    expect(result.current.notice).toBeNull();
+  });
+
+  it("does not blame the signal for a tap dropped behind the clock's own close", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    sendAuctionCommand.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const { result } = renderHook(() =>
+      useAuctionCommands("t1", onBlock(5, 1), undefined, { inline: true }),
+    );
+    act(() => {
+      void result.current.send({ type: "close" }, { quiet: true });
+    });
+    await act(async () => {
+      await result.current.send({ type: "bid", team_id: "ta", amount: 300 });
+    });
+    expect(result.current.notice?.text).toBe(
+      "One moment: the last change is still on its way. Tap again.",
+    );
+    await act(async () => {
+      finish({ ok: false, code: "stale", message: "x" });
+    });
   });
 });
 

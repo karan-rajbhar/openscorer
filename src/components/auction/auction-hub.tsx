@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Circle, Gavel } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -14,9 +15,9 @@ import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
 import { ListRow } from "~/components/ds/list";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ds/tabs";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { ownedTeamIds } from "~/lib/auction/engine";
-import { formatAmount } from "~/lib/auction/format";
 import {
   ruleLines,
   setupSteps,
@@ -27,6 +28,7 @@ import {
 import type { SquadSync } from "~/lib/auction/store";
 import type { AuctionData, AuctionDoc, LiveDoc } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { setUrlParam } from "~/lib/url-state";
 import { cn } from "~/lib/utils";
 import { squadCopyMessages } from "./squad-copy-report";
 import { attempt } from "./attempt";
@@ -239,20 +241,72 @@ function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
   );
 }
 
-/** Where each step of getting ready is done, on this tab. */
-const STEP_ANCHOR: Record<SetupStep["key"], string> = {
-  rules: "auction-rules",
-  teams: "auction-teams",
-  players: "auction-pool",
-  owners: "auction-teams",
+/**
+ * The organiser's parts of the tab, each a tab of its own: one job at a
+ * time instead of one long page. Results once the bidding has started.
+ */
+export type HubPart =
+  | "rules"
+  | "categories"
+  | "teams"
+  | "players"
+  | "registration"
+  | "results";
+
+const PARTS: readonly HubPart[] = [
+  "rules",
+  "categories",
+  "teams",
+  "players",
+  "registration",
+  "results",
+];
+
+/** A count beside a part's name: "Players 33". */
+function PartCount({ n }: { n: number }) {
+  return <span className="font-score tabular-nums opacity-70">{n}</span>;
+}
+
+/** Where each step of getting ready is done. */
+const STEP_PART: Record<SetupStep["key"], HubPart> = {
+  rules: "rules",
+  teams: "teams",
+  players: "players",
+  owners: "teams",
 };
+
+/** `?part=` as asked, if it is one this auction has. */
+function partOf(raw: string | null, started: boolean): HubPart | null {
+  const part = PARTS.find((p) => p === raw);
+  if (!part || (part === "results" && !started)) return null;
+  return part;
+}
+
+/**
+ * The part a visit opens on: before the start, the first step still to
+ * do; once it is over, the results; otherwise the teams and their owners.
+ */
+export function defaultHubPart(
+  status: AuctionDoc["status"],
+  next: SetupStep["key"] | null,
+): HubPart {
+  if (status === "finished") return "results";
+  if (status === "setup" && next) return STEP_PART[next];
+  return "teams";
+}
 
 /**
  * Before the start, what is ready and what is not, each step a row that
  * leads to its section: an organiser running a first auction sees the
  * way through setup at a glance.
  */
-function ReadyList({ steps }: { steps: SetupStep[] }) {
+function ReadyList({
+  steps,
+  onPick,
+}: {
+  steps: SetupStep[];
+  onPick: (step: SetupStep["key"]) => void;
+}) {
   return (
     <ul
       aria-label="Getting the auction ready"
@@ -261,7 +315,7 @@ function ReadyList({ steps }: { steps: SetupStep[] }) {
       {steps.map((step) => (
         <li key={step.key}>
           <ListRow
-            href={`#${STEP_ANCHOR[step.key]}`}
+            onClick={() => onPick(step.key)}
             label={`${step.label}: ${step.done ? "ready" : "to do"}`}
             leading={
               step.done ? (
@@ -305,6 +359,9 @@ export function AuctionHub({
   const { auction, pool, results, live } = data;
   const [editingRules, setEditingRules] = useState(false);
   const { user } = useAuth();
+  // The organiser's part of the tab, kept in the address (`?part=`).
+  const params = useSearchParams();
+  const [chosen, setChosen] = useState<string | null>(() => params.get("part"));
   // The teams this person bids for: their way in is their own button.
   const mine = useMemo(
     () => (auction ? ownedTeamIds(auction, user?.id) : []),
@@ -333,6 +390,23 @@ export function AuctionHub({
   const rulesOpen = auction.status !== "finished" && !live?.lot;
   const myTeams = auction.teams.filter((team) => mine.includes(team.id));
   const steps = setupSteps(auction, pool);
+  const fallback = defaultHubPart(auction.status, steps.next?.key ?? null);
+  // The part a visit opens on is settled once, when the auction is there:
+  // it never moves under the organiser as steps get done (a dialog open
+  // in it would close). A part they choose is kept in the address.
+  if (partOf(chosen, started) === null) setChosen(fallback);
+  const part = partOf(chosen, started) ?? fallback;
+  const show = (next: HubPart) => {
+    setChosen(next);
+    setUrlParam("part", next);
+  };
+  // A step of the checklist opens its part, brought into view.
+  const pick = (step: SetupStep["key"]) => {
+    show(STEP_PART[step]);
+    document
+      .getElementById("auction-parts")
+      ?.scrollIntoView?.({ block: "start" });
+  };
   const bids = myTeams.length > 0 && rules.owner_bidding;
   const finished = auction.status === "finished";
   const teamWords = myTeams.length === 1 ? myTeams[0]!.name : "your teams";
@@ -342,6 +416,43 @@ export function AuctionHub({
       : auction.status === "live"
         ? "Watch the auction"
         : "See the board";
+
+  const rulesSection = (
+    <section aria-labelledby="auction-rules" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3
+          id="auction-rules"
+          className="text-base font-semibold text-foreground"
+        >
+          Rules
+        </h3>
+        {isOrganiser && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!rulesOpen}
+            onClick={() => setEditingRules(true)}
+          >
+            Edit rules
+          </Button>
+        )}
+      </div>
+      <ul
+        className={cn(cardSurface, "space-y-1.5 p-4 text-sm text-foreground")}
+      >
+        {ruleLines(rules).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      {isOrganiser && !rulesOpen && (
+        <p className="text-xs text-muted-foreground">
+          {auction.status === "finished"
+            ? "Reopen the auction to change its rules."
+            : "Sell or pass the player on the block, then change the rules."}
+        </p>
+      )}
+    </section>
+  );
 
   return (
     <div className="space-y-6">
@@ -360,12 +471,14 @@ export function AuctionHub({
               : `You run ${teamWords}. The auctioneer takes the bids in this auction: call yours out in the room.`}
           </p>
         )}
-        {isOrganiser && !started && <ReadyList steps={steps.items} />}
+        {isOrganiser && !started && (
+          <ReadyList steps={steps.items} onPick={pick} />
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {isOrganiser && !started && steps.next && (
             // The first step still missing leads; the screen waits for it.
-            <Button asChild>
-              <a href={`#${STEP_ANCHOR[steps.next.key]}`}>{steps.next.label}</a>
+            <Button onClick={() => pick(steps.next!.key)}>
+              {steps.next.label}
             </Button>
           )}
           {isOrganiser && auction.status !== "finished" && (
@@ -393,79 +506,73 @@ export function AuctionHub({
         </div>
       </section>
 
-      <section aria-labelledby="auction-rules" className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3
-            id="auction-rules"
-            className="text-base font-semibold text-foreground"
-          >
-            Rules
-          </h3>
-          {isOrganiser && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!rulesOpen}
-              onClick={() => setEditingRules(true)}
-            >
-              Edit rules
-            </Button>
-          )}
-        </div>
-        <ul
-          className={cn(cardSurface, "space-y-1.5 p-4 text-sm text-foreground")}
-        >
-          {ruleLines(rules).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        {isOrganiser && !rulesOpen && (
-          <p className="text-xs text-muted-foreground">
-            {auction.status === "finished"
-              ? "Reopen the auction to change its rules."
-              : "Sell or pass the player on the block, then change the rules."}
-          </p>
-        )}
-      </section>
-
       {isOrganiser ? (
-        <>
-          <CategoriesSection
-            tournamentId={tournamentId}
-            auction={auction}
-            pool={pool}
-            summary={summary}
-          />
-          <TeamsSection
-            tournament={{ id: tournamentId, name: tournamentName }}
-            auction={auction}
-            summary={summary}
-            onEditRules={() => setEditingRules(true)}
-          />
-          <PoolSection
-            tournamentId={tournamentId}
-            clubId={clubId}
-            auction={auction}
-            pool={pool}
-            summary={summary}
-          />
-          <RegistrationsPanel
-            tournamentId={tournamentId}
-            tournamentName={tournamentName}
-            open={auction.registration_open}
-            canChange={auction.status !== "finished"}
-          />
-          {started && (
-            <AfterBidding
+        <Tabs
+          id="auction-parts"
+          value={part}
+          onValueChange={(value) => show(value as HubPart)}
+          className="scroll-mt-24"
+        >
+          <TabsList aria-label="The auction's parts">
+            <TabsTrigger value="rules">Rules</TabsTrigger>
+            <TabsTrigger value="categories">Categories</TabsTrigger>
+            <TabsTrigger value="teams">
+              Teams <PartCount n={auction.teams.length} />
+            </TabsTrigger>
+            <TabsTrigger value="players">
+              Players <PartCount n={pool?.players.length ?? 0} />
+            </TabsTrigger>
+            <TabsTrigger value="registration">Registration</TabsTrigger>
+            {started && <TabsTrigger value="results">Results</TabsTrigger>}
+          </TabsList>
+          <TabsContent value="rules">{rulesSection}</TabsContent>
+          <TabsContent value="categories">
+            <CategoriesSection
               tournamentId={tournamentId}
               auction={auction}
-              live={live}
+              pool={pool}
               summary={summary}
             />
+          </TabsContent>
+          <TabsContent value="teams">
+            <TeamsSection
+              tournament={{ id: tournamentId, name: tournamentName }}
+              auction={auction}
+              summary={summary}
+              onEditRules={() => setEditingRules(true)}
+            />
+          </TabsContent>
+          <TabsContent value="players">
+            <PoolSection
+              tournamentId={tournamentId}
+              clubId={clubId}
+              auction={auction}
+              pool={pool}
+              summary={summary}
+            />
+          </TabsContent>
+          <TabsContent value="registration">
+            <RegistrationsPanel
+              tournamentId={tournamentId}
+              tournamentName={tournamentName}
+              open={auction.registration_open}
+              canChange={auction.status !== "finished"}
+            />
+          </TabsContent>
+          {started && (
+            <TabsContent value="results">
+              <AfterBidding
+                tournamentId={tournamentId}
+                auction={auction}
+                live={live}
+                summary={summary}
+              />
+            </TabsContent>
           )}
-        </>
+        </Tabs>
       ) : (
         <>
+          {rulesSection}
           <section aria-labelledby="auction-teams" className="space-y-2">
             <h3
               id="auction-teams"
