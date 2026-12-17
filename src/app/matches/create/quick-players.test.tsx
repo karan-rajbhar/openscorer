@@ -129,6 +129,41 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     ).toBeInTheDocument();
   });
 
+  it("counts only those who can still join: one put on the other side meanwhile is not added here too", async () => {
+    addExistingPlayersQuick.mockResolvedValue({
+      data: {
+        added: [{ user_id: "r", full_name: "Rahul Patil" }],
+        refused: [],
+      },
+      error: null,
+    });
+    const props = {
+      teamId: "t1",
+      teamName: "Vinayak 11",
+      playerCount: 1,
+      existingIds: ["h"],
+      regulars: REGULARS,
+      onAdded: vi.fn(),
+    };
+    const view = render(<QuickPlayers {...props} elsewhereIds={["o"]} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add players to Vinayak 11" }),
+    );
+    fireEvent.click(row(/Rahul Patil/));
+    fireEvent.click(row(/Sagar More/));
+    expect(
+      screen.getByRole("button", { name: "Add 2 players to Vinayak 11" }),
+    ).toBeInTheDocument();
+    // Sagar is added to the other side from its own box.
+    view.rerender(<QuickPlayers {...props} elsewhereIds={["o", "s"]} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add 1 player to Vinayak 11" }),
+    );
+    await waitFor(() =>
+      expect(addExistingPlayersQuick).toHaveBeenCalledWith("t1", ["r"]),
+    );
+  });
+
   it("does not make a new player on Enter while a regular has that name", async () => {
     open();
     type("Sagar More");

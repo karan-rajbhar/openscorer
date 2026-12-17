@@ -103,8 +103,12 @@ export function matchMyPlayers(
 }
 
 const KEY = "cric-my-players";
-/** Read again from the server after this long (a morning's matches). */
-export const MY_PLAYERS_FRESH_MS = 6 * 60 * 60 * 1000;
+/**
+ * Read again from the server after this long. What this device adds joins
+ * the list at once (`noteMyPlayers`); this is for what the other scorer's
+ * phone added.
+ */
+export const MY_PLAYERS_FRESH_MS = 60 * 60 * 1000;
 
 interface Kept {
   uid: string;
@@ -158,6 +162,62 @@ export function keepMyPlayers(
   } catch {
     // Not kept: read again next time.
   }
+}
+
+const noted = new Set<() => void>();
+
+/**
+ * Players just added to a squad on this device (`teamName`'s): whoever is
+ * not in the kept list yet joins it at once, so someone made this morning
+ * is offered for this afternoon's side without waiting for the list to be
+ * read from the server again. Nothing on a device that keeps no list (its
+ * first read will have them). The least regular give way when it is full.
+ */
+export function noteMyPlayers(
+  players: readonly { id: string; name: string; username?: string | null }[],
+  teamName: string,
+): void {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as Kept | null;
+    if (!kept || !Array.isArray(kept.players)) return;
+    const known = new Set(kept.players.map((p) => p.id));
+    const fresh: MyPlayer[] = [];
+    for (const p of players) {
+      if (!p.id || !p.name || known.has(p.id)) continue;
+      known.add(p.id);
+      fresh.push({
+        id: p.id,
+        name: p.name,
+        username: p.username ?? null,
+        teams: 1,
+        latest: [teamName],
+      });
+    }
+    if (fresh.length === 0) return;
+    const room = Math.max(0, MY_PLAYERS_KEPT - fresh.length);
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...kept,
+        players: [...kept.players.slice(0, room), ...fresh].slice(
+          0,
+          MY_PLAYERS_KEPT,
+        ),
+      } satisfies Kept),
+    );
+  } catch {
+    // Not kept: the next read from the server has them.
+    return;
+  }
+  for (const listener of noted) listener();
+}
+
+/** Hears every {@link noteMyPlayers} that changed the list; returns how to stop. */
+export function onMyPlayersNoted(listener: () => void): () => void {
+  noted.add(listener);
+  return () => {
+    noted.delete(listener);
+  };
 }
 
 export function clearMyPlayers(): void {

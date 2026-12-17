@@ -21,7 +21,11 @@ import { useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { rememberPlayer } from "~/lib/recent-players";
-import { matchMyPlayers, type MyPlayer } from "~/lib/my-players";
+import {
+  matchMyPlayers,
+  noteMyPlayers,
+  type MyPlayer,
+} from "~/lib/my-players";
 import {
   foundPlayerHint,
   playerMatches,
@@ -142,6 +146,11 @@ export function QuickPlayers({
     q,
   );
   const tickableIds = new Set(tickable.map((p) => p.id));
+  // Those ticked who can still join: one added by name meanwhile, or
+  // put on the other side, no longer counts.
+  const ticked = new Set(
+    [...picked].filter((id) => !taken.has(id) && !otherSide.has(id)),
+  );
   // People from the user's teams first (known without a read), then
   // anyone else on CricScore of that name.
   const fromTeams = lookup
@@ -214,6 +223,7 @@ export function QuickPlayers({
     }
     const player = { id: res.data.user_id, name: res.data.full_name };
     rememberPlayer(player);
+    noteMyPlayers([player], teamName);
     setAdded((prev) => [...prev, player]);
     setName("");
     setFound({ q: "", players: [] });
@@ -240,7 +250,7 @@ export function QuickPlayers({
   };
   // Everyone ticked, in one request.
   const addPicked = async () => {
-    const ids = [...picked].filter((id) => !taken.has(id));
+    const ids = [...ticked];
     if (ids.length === 0 || saving) return;
     setSaving("picked");
     setError(null);
@@ -361,11 +371,11 @@ export function QuickPlayers({
           <span className="ml-1">Add</span>
         </Button>
       </div>
-      {(tickable.length > 0 || picked.size > 0) && (
+      {(tickable.length > 0 || ticked.size > 0) && (
         <div className="mt-2">
           <TickPlayers
             players={tickable}
-            picked={picked}
+            picked={ticked}
             teamName={teamName}
             saving={saving === "picked"}
             disabled={Boolean(saving)}

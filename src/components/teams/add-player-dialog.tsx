@@ -20,7 +20,7 @@ import {
 import { TickPlayers } from "~/components/players/tick-players";
 import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
-import { matchMyPlayers } from "~/lib/my-players";
+import { matchMyPlayers, noteMyPlayers } from "~/lib/my-players";
 import {
   PlayerSearchNote,
   SameNameNote,
@@ -92,6 +92,9 @@ export function AddPlayerDialog({
     trimmed,
   );
   const tickableIds = new Set(tickable.map((p) => p.id));
+  // Those ticked who can still join (one added by name meanwhile no
+  // longer counts).
+  const ticked = new Set([...picked].filter((id) => !inSquad.has(id)));
   const results = search.players
     .filter((p) => !tickableIds.has(p.id))
     .map((p) =>
@@ -117,6 +120,7 @@ export function AddPlayerDialog({
   // Stays open for the next player: the name box is ready again.
   const finish = (message: string, players: { id: string; name: string }[]) => {
     toast.success(message);
+    noteMyPlayers(players, teamName);
     setAdded((prev) => [...prev, ...players]);
     setQuery("");
     inputRef.current?.focus();
@@ -136,7 +140,7 @@ export function AddPlayerDialog({
   };
   // Everyone ticked, in one request.
   const addPicked = async () => {
-    const ids = [...picked].filter((id) => !inSquad.has(id));
+    const ids = [...ticked];
     if (ids.length === 0 || busy) return;
     setBusy("picked");
     try {
@@ -249,7 +253,7 @@ export function AddPlayerDialog({
 
           <TickPlayers
             players={tickable}
-            picked={picked}
+            picked={ticked}
             teamName={teamName}
             saving={busy === "picked"}
             disabled={busy !== null}

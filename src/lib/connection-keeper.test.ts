@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  FORGET_MS,
   IDLE_LIMITS_MS,
   initialKeeper,
   isSlowWake,
@@ -33,13 +34,46 @@ describe("how long a connection may sit idle, found for the network in use", () 
     expect(k).toEqual(initialKeeper());
   });
 
-  it("shortens to below a gap that woke slowly, and never tries that long again", () => {
+  it("shortens to below a gap that woke slowly, and does not try that long again for a while", () => {
     let k = passed(passed(initialKeeper(), NINE), NINE);
     expect(k.limit).toBe(TWENTY_FIVE);
     k = wokeSlowly(k, 25_200);
     expect(k.limit).toBe(NINE);
     for (let i = 0; i < 6; i++) k = passed(k, NINE);
     expect(k.limit).toBe(NINE);
+  });
+
+  it("tries the longer gap again once the slow wake is half an hour old: one slow answer is not the network for the day", () => {
+    const T = 1_800_000_000_000;
+    const MINUTE = 60_000;
+    // A single slow answer after six seconds of quiet (a weak moment, not
+    // a dropped connection) cuts the gap to the shortest...
+    let k = wokeSlowly(initialKeeper(), 6_000, T);
+    expect(k.limit).toBe(SHORTEST);
+    // ...where it stays while that is believed...
+    for (let i = 0; i < 4; i++) k = passed(k, SHORTEST, T + 10 * MINUTE);
+    expect(k.limit).toBe(SHORTEST);
+    // ...and no longer than that: it was sending a request every four
+    // seconds for the rest of the day.
+    k = passed(passed(k, SHORTEST, T + 31 * MINUTE), SHORTEST, T + 31 * MINUTE);
+    expect(k.limit).toBe(NINE);
+    expect(FORGET_MS).toBe(30 * MINUTE);
+  });
+
+  it("believes a gap that fails again for twice as long each time", () => {
+    const T = 1_800_000_000_000;
+    const MINUTE = 60_000;
+    // A network that really drops a connection idle for nine seconds.
+    let k = wokeSlowly(initialKeeper(), 9_100, T);
+    const climb = (state: typeof k, at: number) =>
+      passed(passed(state, SHORTEST, at), SHORTEST, at);
+    k = climb(k, T + 31 * MINUTE);
+    expect(k.limit).toBe(NINE);
+    // It fails again: believed for an hour now, not half.
+    k = wokeSlowly(k, 9_100, T + 32 * MINUTE);
+    expect(k.limit).toBe(SHORTEST);
+    expect(climb(k, T + 32 * MINUTE + 59 * MINUTE).limit).toBe(SHORTEST);
+    expect(climb(k, T + 32 * MINUTE + 61 * MINUTE).limit).toBe(NINE);
   });
 
   it("goes to the shortest gap when even a short one wakes slowly", () => {
@@ -71,7 +105,14 @@ describe("telling a path that had to wake from one that is slow anyway", () => {
   });
 
   it("is not when the next one is slow too (a weak signal all along)", () => {
-    expect(isSlowWake({ idleMs: 20_000, tookMs: 2_400 }, 2_100)).toBe(false);
+    expect(isSlowWake({ idleMs: 20_000, tookMs: 4_400 }, 4_100)).toBe(false);
+  });
+
+  it("is not for an answer that was only a little late: a radio waking, a busy moment", () => {
+    // Dropped connections cost four seconds and more; a second or two is
+    // an ordinary phone network, and no reason to touch it every 4 s.
+    expect(isSlowWake({ idleMs: 20_000, tookMs: 1_800 }, 150)).toBe(false);
+    expect(isSlowWake({ idleMs: 20_000, tookMs: 2_600 }, 150)).toBe(true);
   });
 
   it("is not for a quick answer, or one that followed no gap", () => {

@@ -140,6 +140,12 @@ const SYNC_TIMEOUT_MS = 15_000;
  */
 const DEVICE_WAIT_MS = 1_000;
 
+/**
+ * How long the server's answer to "may this user score?" stands before a
+ * read of the state asks again (the browser's own check stood for as long).
+ */
+const ACCESS_FRESH_MS = 5 * 60_000;
+
 /** `work`, or nothing once `ms` have passed; never throws. */
 function atMost(work: Promise<unknown>, ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -809,7 +815,11 @@ export function useScoring(
    * state (`getScoringState`'s `access`); null until it has.
    */
   const [access, setAccess] = useState<ScoringAccess | null>(null);
-  const accessAskedRef = useRef(false);
+  /**
+   * When the server last answered who may score; null: not yet, or it is
+   * to be asked again with the next read (it refused what was sent).
+   */
+  const accessAnsweredAtRef = useRef<number | null>(null);
   /**
    * The confirmed state this device kept (`getConfirmedState`), read when
    * the screen opened from it without signal: what an undo on the device
@@ -1140,11 +1150,16 @@ export function useScoring(
       device?: Promise<unknown>,
     ): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // The screen's first read also asks who may score (`ScoringAccess`).
-    const first = !accessAskedRef.current;
-    accessAskedRef.current = true;
+    // The screen's first read also asks who may score (`ScoringAccess`),
+    // and so does a read once that answer is some minutes old: someone
+    // taken off the match meanwhile must not keep a keypad whose every
+    // ball is refused. Asked again too until it is answered (a read that
+    // got no answer, a server that could not say who was asking).
+    const answeredAt = accessAnsweredAtRef.current;
+    const ask =
+      answeredAt === null || Date.now() - answeredAt > ACCESS_FRESH_MS;
     const result = await Promise.race([
-      getScoringState(matchId, first ? { access: true } : undefined),
+      getScoringState(matchId, ask ? { access: true } : undefined),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("No answer from the server")),
@@ -1156,9 +1171,10 @@ export function useScoring(
     // most (a phone's storage that does not answer never holds the screen).
     if (device) await atMost(device, DEVICE_WAIT_MS);
     const access = (result as { access?: ScoringAccess }).access;
-    if (access) setAccess(access);
-    // Not answered (signed out there, or the read failed): asked again.
-    else if (first) accessAskedRef.current = false;
+    if (access) {
+      accessAnsweredAtRef.current = Date.now();
+      setAccess(access);
+    }
     if (result.error || !result.data) return false;
     await applySnapshot(
       result.data as unknown as Snapshot,
@@ -1556,6 +1572,8 @@ export function useScoring(
               ? `Not saved: ${error} The ${dependents} later action(s) were not sent either. The score shows what was saved.`
               : `Not saved: ${error} The score shows what was saved.`,
           );
+          // Refused: perhaps this scorer no longer may. Asked with the read.
+          accessAnsweredAtRef.current = null;
           await syncFromDb();
           // A player this screen showed in a squad may not be in it: the
           // squads as the server has them.

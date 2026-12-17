@@ -31,6 +31,7 @@ import {
   type FoundPlayer,
   type PlayerSearchResult,
 } from "~/lib/player-search";
+import { noteMyPlayers } from "~/lib/my-players";
 import { rememberPlayer } from "~/lib/recent-players";
 import { cn } from "~/lib/utils";
 import type { PickerRow } from "./player-rows";
@@ -247,6 +248,10 @@ export function PlayerPicker({
         : await addPlayer.onAdd(name);
       if (id) {
         rememberPlayer({ id, name, username: existing?.username });
+        noteMyPlayers(
+          [{ id, name, username: existing?.username }],
+          addPlayer.teamName,
+        );
         onSelect(id);
         setQuery("");
       }
@@ -570,6 +575,28 @@ export function PlayerPicker({
           </p>
         )}
       </div>
+
+      {/* The way to someone who is not in the squad, said where the
+          scorer ends up after reading the list without finding them
+          (the box at the top only says "Search"). */}
+      {addPlayer &&
+        !addPlayer.disabledReason &&
+        rows.length > 0 &&
+        !q &&
+        !boxUsed && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full justify-start gap-2 text-muted-foreground"
+            onClick={() => {
+              setBoxUsed(true);
+              document.getElementById(inputId)?.focus();
+            }}
+          >
+            <UserPlus className="h-4 w-4" aria-hidden />
+            Not in the list? Add a player
+          </Button>
+        )}
     </div>
   );
 }

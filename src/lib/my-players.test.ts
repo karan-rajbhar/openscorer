@@ -4,8 +4,11 @@ import {
   keepMyPlayers,
   keptMyPlayers,
   matchMyPlayers,
+  MY_PLAYERS_KEPT,
   myPlayerHint,
   myPlayersOf,
+  noteMyPlayers,
+  onMyPlayersNoted,
 } from "./my-players";
 
 const entry = (id: string, name: string, username: string | null = null) => ({
@@ -111,6 +114,56 @@ describe("kept on the device", () => {
     keepMyPlayers("karan", myPlayersOf(TEAMS), NOW);
     expect(keptMyPlayers("someone-else")).toBeNull();
     clearMyPlayers();
+    expect(keptMyPlayers("karan")).toBeNull();
+  });
+
+  it("takes in a player added on this device at once, so they are offered for the next side the same day", () => {
+    const players = myPlayersOf(TEAMS);
+    keepMyPlayers("karan", players, NOW);
+    const heard: number[] = [];
+    const stop = onMyPlayersNoted(() => heard.push(1));
+    noteMyPlayers(
+      [
+        { id: "new1", name: "Vikram Shinde" },
+        { id: "u1", name: "Rahul Patil" }, // known already
+      ],
+      "Morning A",
+    );
+    stop();
+    const kept = keptMyPlayers("karan")!;
+    // When it was read from the server is as it was.
+    expect(kept.at).toBe(NOW);
+    expect(kept.players).toHaveLength(6);
+    expect(kept.players.at(-1)).toEqual({
+      id: "new1",
+      name: "Vikram Shinde",
+      username: null,
+      teams: 1,
+      latest: ["Morning A"],
+    });
+    expect(heard).toEqual([1]);
+    // Nothing new, nothing said.
+    noteMyPlayers([{ id: "new1", name: "Vikram Shinde" }], "Morning A");
+    expect(keptMyPlayers("karan")!.players).toHaveLength(6);
+  });
+
+  it("keeps a new player even when the list is full, and notes nothing on a device with no copy", () => {
+    const full = Array.from({ length: MY_PLAYERS_KEPT }, (_, i) => ({
+      id: `p${i}`,
+      name: `Player ${i}`,
+      username: null,
+      teams: 2,
+      latest: ["A"],
+    }));
+    keepMyPlayers("karan", full, NOW);
+    noteMyPlayers([{ id: "new1", name: "Vikram Shinde" }], "Morning A");
+    const kept = keptMyPlayers("karan")!.players;
+    expect(kept).toHaveLength(MY_PLAYERS_KEPT);
+    expect(kept.at(-1)?.id).toBe("new1");
+    expect(kept[0]?.id).toBe("p0");
+
+    localStorage.clear();
+    noteMyPlayers([{ id: "new1", name: "Vikram Shinde" }], "Morning A");
     expect(keptMyPlayers("karan")).toBeNull();
   });
 

@@ -662,6 +662,20 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       expect(search).not.toHaveBeenCalled();
     });
 
+    it("are a tap away from the end of the list too: \"Not in the list?\" opens the box with them", () => {
+      renderWithRegulars();
+      expect(screen.queryByRole("group", { name: "Your players" })).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Not in the list? Add a player" }),
+      );
+      expect(screen.getByRole("searchbox")).toHaveFocus();
+      expect(screen.getByRole("group", { name: "Your players" })).toBeInTheDocument();
+      // Said once: with the box in use it has done its work.
+      expect(
+        screen.queryByRole("button", { name: "Not in the list? Add a player" }),
+      ).toBeNull();
+    });
+
     it("are found from the first letter, with no search to wait for", () => {
       const { search } = renderWithRegulars();
       type("s");

@@ -486,6 +486,69 @@ describe("useScoring: instant scoring", () => {
     expect(result.current.access).toEqual({ uid: "u1", canScore: true });
   });
 
+  it("asks again once the answer is five minutes old, so someone taken off the match does not keep the keypad", async () => {
+    let canScore = true;
+    vi.mocked(getScoringState).mockImplementation(
+      async (_id, options) =>
+        ({
+          ...server.state(),
+          ...(options?.access ? { access: { uid: "u1", canScore } } : {}),
+        }) as never,
+    );
+    const { result } = await open();
+    expect(result.current.access).toEqual({ uid: "u1", canScore: true });
+    // The match's owner takes this scorer off it meanwhile.
+    canScore = false;
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const opened = Date.now();
+      clock.mockReturnValue(opened + 4 * 60_000);
+      await act(async () => {
+        await result.current.syncFromDb();
+      });
+      expect(result.current.access).toEqual({ uid: "u1", canScore: true });
+      clock.mockReturnValue(opened + 6 * 60_000);
+      await act(async () => {
+        await result.current.syncFromDb();
+      });
+      expect(result.current.access).toEqual({ uid: "u1", canScore: false });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("asks again at once when the server refuses what this screen sent", async () => {
+    let canScore = true;
+    vi.mocked(getScoringState).mockImplementation(
+      async (_id, options) =>
+        ({
+          ...server.state(),
+          ...(options?.access ? { access: { uid: "u1", canScore } } : {}),
+        }) as never,
+    );
+    const { result } = await open();
+    canScore = false;
+    server.refuses = true;
+    server.fail = () => "Only this match's scorers can score it";
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+    });
+    await waitFor(() =>
+      expect(result.current.access).toEqual({ uid: "u1", canScore: false }),
+    );
+  });
+
+  it("asks again when the read that asked got no answer at all", async () => {
+    vi.mocked(getScoringState).mockRejectedValueOnce(new Error("Failed to fetch"));
+    const hook = renderHook(() => useScoring(M));
+    await waitFor(() => expect(getScoringState).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    await act(async () => {
+      await hook.result.current.syncFromDb();
+    });
+    expect(vi.mocked(getScoringState).mock.calls.at(-1)).toEqual([M, { access: true }]);
+  });
+
   it("asks again when the server could not say who was asking", async () => {
     const { result } = await open();
     expect(result.current.access).toBeNull();

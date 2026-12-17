@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   keepMyPlayers,
   keptMyPlayers,
   MY_PLAYERS_FRESH_MS,
+  noteMyPlayers,
   type MyPlayer,
 } from "~/lib/my-players";
 import { useMyPlayers } from "./useMyPlayers";
@@ -65,6 +66,21 @@ describe("useMyPlayers", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(result.current).toEqual(KEPT);
     expect(keptMyPlayers("me")?.players).toEqual(KEPT);
+  });
+
+  it("offers a player added on this device at once, without asking the server", async () => {
+    keepMyPlayers("me", KEPT, Date.now() - 60_000);
+    const { result } = renderHook(() => useMyPlayers("me"), { wrapper });
+    act(() =>
+      noteMyPlayers([{ id: "n1", name: "Vikram Shinde" }], "Morning A"),
+    );
+    await waitFor(() =>
+      expect(result.current.map((p) => p.name)).toEqual([
+        "Rahul Patil",
+        "Vikram Shinde",
+      ]),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("asks nothing for a visitor who is not signed in", async () => {

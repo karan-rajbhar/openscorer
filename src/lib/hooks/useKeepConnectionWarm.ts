@@ -21,10 +21,21 @@ import { reportClientError } from "~/lib/report-error";
  * being asked to use it).
  */
 const TOUCH_TIMEOUT_MS = 5_000;
-/** Between tries while the path does not answer. */
+/**
+ * Between tries while the path does not answer: this, then twice as long
+ * each time. A second apart for as long as it lasted was a request a
+ * second on a phone that shows signal and has no data.
+ */
 const RETRY_MS = 1_000;
-/** A path that has not answered for this long is let be until the next gap. */
+const RETRY_MAX_MS = 8_000;
+/** A path that has not answered for this long is let be. */
 const WAKE_GIVE_UP_MS = 45_000;
+/**
+ * A path let be is looked at again after this long, once, and twice as
+ * long each time it still does not answer.
+ */
+const REST_MS = 60_000;
+const REST_MAX_MS = 5 * 60_000;
 /** Slow answers behind a slow one after which it is the signal, not the wake. */
 const SLOW_BEHIND = 2;
 
@@ -127,15 +138,30 @@ export function useKeepConnectionWarm(enabled: boolean): void {
       /** When the path first answered again; null: not yet. */
       answeredAt: number | null;
       slowBehind: number;
+      /** The wait before the next try, while it does not answer. */
+      retryMs: number;
+      /**
+       * Whether the gap before it says anything about the network: not
+       * when the screen was off or the phone offline for part of it
+       * (nothing is sent then, and a phone lets a locked page's
+       * connections go).
+       */
+      learn: boolean;
     } | null = null;
     let reported = false;
+    /** Times in a row the path was let be without having answered. */
+    let rests = 0;
+    /** When the screen last came back, or the phone back online. */
+    let resumedAt = 0;
 
     const usable = () =>
       document.visibilityState === "visible" && navigator.onLine !== false;
 
     const learn = (next: KeeperState) => {
       const changed =
-        next.limit !== state.limit || next.failedAt !== state.failedAt;
+        next.limit !== state.limit ||
+        next.failedAt !== state.failedAt ||
+        next.failedOn !== state.failedOn;
       state = next;
       if (changed) saveKeeper(state, net);
     };
@@ -152,6 +178,7 @@ export function useKeepConnectionWarm(enabled: boolean): void {
 
     /** A request got its answer. */
     const heard = (trip: Heard) => {
+      rests = 0;
       if (!waking) {
         if (trip.idleMs >= MIN_IDLE_MS && trip.tookMs >= SLOW_WAKE_MS) {
           waking = {
@@ -161,12 +188,20 @@ export function useKeepConnectionWarm(enabled: boolean): void {
             tookMs: trip.tookMs,
             answeredAt: trip.endedAt,
             slowBehind: 0,
+            retryMs: RETRY_MS,
+            learn: true,
           };
           // Straight behind it: this one says what it was.
           after(0);
           return;
         }
         if (trip.what === "touch") learn(passed(state, trip.idleMs));
+        schedule();
+        return;
+      }
+      if (!waking.learn) {
+        // Warm again after the screen was off: nothing to find out.
+        waking = null;
         schedule();
         return;
       }
@@ -207,12 +242,33 @@ export function useKeepConnectionWarm(enabled: boolean): void {
       after(0);
     };
 
-    /** A touch sent after `idleMs` of quiet got no answer. */
-    const unanswered = (startedAt: number, idleMs: number) => {
+    /** The path is let be: one look after a rest that doubles. */
+    const rest = () => {
+      waking = null;
+      rests += 1;
+      after(
+        Math.max(
+          state.limit,
+          Math.min(REST_MAX_MS, REST_MS * 2 ** (rests - 1)),
+        ),
+      );
+    };
+
+    /**
+     * A touch sent after `idleMs` of quiet got no answer. `evidence`: the
+     * gap before it was spent on screen and online.
+     */
+    const unanswered = (
+      startedAt: number,
+      idleMs: number,
+      evidence: boolean,
+    ) => {
       const now = Date.now();
       if (!waking) {
+        // Still no way through since it was let be: let be again.
+        if (rests > 0) return rest();
         // No gap before it: it says nothing about idling.
-        if (idleMs < MIN_IDLE_MS) return schedule();
+        if (evidence && idleMs < MIN_IDLE_MS) return schedule();
         waking = {
           idleMs,
           what: "touch",
@@ -220,21 +276,24 @@ export function useKeepConnectionWarm(enabled: boolean): void {
           tookMs: now - startedAt,
           answeredAt: null,
           slowBehind: 0,
+          retryMs: RETRY_MS,
+          learn: evidence,
         };
       }
-      if (now - waking.since > WAKE_GIVE_UP_MS) {
-        // No way through for now: looked at again after the next gap.
-        waking = null;
-        return schedule();
-      }
-      after(RETRY_MS);
+      // No way through for now.
+      if (now - waking.since > WAKE_GIVE_UP_MS) return rest();
+      const wait = waking.retryMs;
+      waking.retryMs = Math.min(RETRY_MAX_MS, wait * 2);
+      after(wait);
     };
 
     const touch = async () => {
       if (stopped || inFlight || !usable()) return;
       inFlight = true;
       const startedAt = Date.now();
-      const idleMs = startedAt - lastAnswer;
+      // A gap with the screen off or the phone offline in it is no gap.
+      const evidence = resumedAt <= lastAnswer;
+      const idleMs = evidence ? startedAt - lastAnswer : 0;
       const controller = new AbortController();
       const giveUp = setTimeout(() => controller.abort(), TOUCH_TIMEOUT_MS);
       let answered = false;
@@ -265,12 +324,13 @@ export function useKeepConnectionWarm(enabled: boolean): void {
           what: "touch",
         });
       } else {
-        unanswered(startedAt, idleMs);
+        unanswered(startedAt, idleMs, evidence);
       }
     };
 
     const stopHearing = onRoundTrip(({ startedAt, endedAt }) => {
-      const idleMs = Math.max(0, startedAt - lastAnswer);
+      const idleMs =
+        resumedAt <= lastAnswer ? Math.max(0, startedAt - lastAnswer) : 0;
       lastAnswer = Math.max(lastAnswer, endedAt);
       // With a touch on its way the two say the same thing: the touch tells.
       if (inFlight) return;
@@ -283,9 +343,16 @@ export function useKeepConnectionWarm(enabled: boolean): void {
       });
     });
 
-    /** Back on screen, or online again: whatever was being found is dropped. */
+    /**
+     * Back on screen, or online again: whatever was being found is
+     * dropped, and the time away is not a gap the network was tried on.
+     * The connection is touched at once if it sat past the limit, to have
+     * it warm before the next ball.
+     */
     const resume = () => {
       waking = null;
+      rests = 0;
+      resumedAt = Date.now();
       schedule();
     };
     // Another kind of network (wifi at home, the ground's cellular): what

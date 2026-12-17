@@ -8,9 +8,12 @@ vi.mock("~/lib/report-error", () => ({ reportClientError: vi.fn() }));
 
 /** How long each touch of the server takes to answer, in turn (then 50 ms). */
 let latencies: number[] = [];
+/** Every request fails the moment it is made (no route to the server). */
+let refuses = false;
 const fetchMock = vi.fn(
   (_url: string, init?: { signal?: AbortSignal }) =>
     new Promise<Response>((resolve, reject) => {
+      if (refuses) return reject(new TypeError("Failed to fetch"));
       const timer = setTimeout(
         () =>
           resolve({
@@ -50,6 +53,7 @@ describe("useKeepConnectionWarm", () => {
     vi.clearAllMocks();
     localStorage.clear();
     latencies = [];
+    refuses = false;
     vi.stubGlobal("fetch", fetchMock);
     setOnline(true);
     setVisible(true);
@@ -125,12 +129,15 @@ describe("useKeepConnectionWarm", () => {
     renderHook(() => useKeepConnectionWarm(true));
     await pass(9_000);
     expect(touches()).toBe(1);
-    // Given up after five seconds, sent again a second later; never two at once.
+    // Given up after five seconds, sent again a second later, then two
+    // seconds after that one is given up; never two at once.
     await pass(4_900);
     expect(touches()).toBe(1);
     await pass(100 + 1_000);
     expect(touches()).toBe(2);
     await pass(5_000 + 1_000);
+    expect(touches()).toBe(2);
+    await pass(1_000);
     expect(touches()).toBe(3);
     await pass(3_000 + 5);
     // It answered: the one right behind it says the path is awake again.
@@ -142,27 +149,40 @@ describe("useKeepConnectionWarm", () => {
     await pass(200);
     expect(touches()).toBe(5);
     expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toMatch(
-      /^Slow after idle: a touch took 15000 ms after 9 s of quiet, the next 40 ms/,
+      /^Slow after idle: a touch took 16000 ms after 9 s of quiet, the next 40 ms/,
     );
   });
 
-  it("lets a path be that does not answer at all, and looks again after the gap", async () => {
+  it("asks a path that does not answer less and less often, then lets it be for a minute", async () => {
     latencies = Array.from({ length: 20 }, () => 60_000);
     renderHook(() => useKeepConnectionWarm(true));
-    // Touches at 9 s and then every six (five to give up, one to wait).
-    await pass(9_000 + 47_000);
-    expect(touches()).toBe(8);
-    // Let be: the next one only after a full gap.
-    await pass(8_900);
-    expect(touches()).toBe(8);
-    await pass(200);
-    expect(touches()).toBe(9);
+    // Touches at 9 s, then five seconds to give each up and a wait that
+    // doubles (1, 2, 4, 8, 8 s): at 15, 22, 31, 44 and 57 s.
+    await pass(9_000 + 49_000);
+    expect(touches()).toBe(6);
+    // The last is given up at 62 s, 53 s after the first: let be.
+    await pass(4_000 + 59_000);
+    expect(touches()).toBe(6);
+    await pass(1_200);
+    expect(touches()).toBe(7);
+  });
+
+  it("does not hammer a network that refuses at once (signal bars, no data)", async () => {
+    // Every request fails the moment it is made, as with no route to the
+    // server while the phone still says it is online.
+    refuses = true;
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(5 * 60_000);
+    // Once a second for as long as it lasted, this was 250 requests.
+    expect(touches()).toBeLessThanOrEqual(25);
+    expect(touches()).toBeGreaterThanOrEqual(10);
+    expect(reportClientError).not.toHaveBeenCalled();
   });
 
   it("leaves the gap alone on a signal that is slow all along", async () => {
-    latencies = [2_400, 2_200, 2_100];
+    latencies = [4_400, 4_200, 4_100];
     renderHook(() => useKeepConnectionWarm(true));
-    await pass(9_000 + 2_400 + 2_200 + 2_100);
+    await pass(9_000 + 4_400 + 4_200 + 4_100);
     expect(touches()).toBe(3);
     // Still nine seconds, not four.
     await pass(8_900);
@@ -204,16 +224,40 @@ describe("useKeepConnectionWarm", () => {
     expect(touches()).toBe(3);
   });
 
-  it("does not report a slow wake after the phone was put down for minutes", async () => {
+  it("does not hold a gap spent with the screen off against the network", async () => {
     renderHook(() => useKeepConnectionWarm(true));
+    // The phone locked for twenty seconds between overs: nothing is sent
+    // meanwhile, so the connection going cold says nothing about how long
+    // this network lets one idle while the screen is on.
     setVisible(false);
-    await pass(5 * 60_000);
+    await pass(20_000);
     latencies = [3_000, 40];
     setVisible(true);
+    // Touched at once, to have it warm again before the next ball...
+    await pass(0);
+    expect(touches()).toBe(1);
     await pass(3_000 + 40);
+    // ...but a slow answer teaches nothing: no second touch behind it, no
+    // report, and nine seconds is still the limit.
+    expect(touches()).toBe(1);
+    expect(reportClientError).not.toHaveBeenCalled();
+    await pass(8_900);
+    expect(touches()).toBe(1);
+    await pass(200);
+    expect(touches()).toBe(2);
+  });
+
+  it("warms a connection that went dead while the screen was off, without learning from it", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    setVisible(false);
+    await pass(60_000);
+    // The first touch back goes nowhere; the next gets through.
+    latencies = [60_000, 40];
+    setVisible(true);
+    await pass(5_000 + 1_000 + 40);
     expect(touches()).toBe(2);
     expect(reportClientError).not.toHaveBeenCalled();
-    // Nine seconds has not failed: still the limit.
+    // Still nine seconds.
     await pass(8_900);
     expect(touches()).toBe(2);
     await pass(200);

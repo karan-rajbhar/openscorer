@@ -1,10 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   keepMyPlayers,
   keptMyPlayers,
   MY_PLAYERS_FRESH_MS,
+  onMyPlayersNoted,
   type MyPlayer,
 } from "~/lib/my-players";
 import { lookUpMyPlayers } from "~/lib/player-lookup";
@@ -20,6 +22,20 @@ const NOBODY: MyPlayer[] = [];
  * box): the copy is read from the device's storage.
  */
 export function useMyPlayers(uid: string | null | undefined): MyPlayer[] {
+  const queryClient = useQueryClient();
+  // A player this device just added (`noteMyPlayers`) shows at once.
+  useEffect(() => {
+    if (!uid) return;
+    return onMyPlayersNoted(() => {
+      const kept = keptMyPlayers(uid);
+      if (!kept) return;
+      // (As old as the read it came from: the server is still asked when
+      // that is due.)
+      queryClient.setQueryData(["myPlayers", uid], kept.players, {
+        updatedAt: kept.at,
+      });
+    });
+  }, [uid, queryClient]);
   const { data } = useQuery({
     queryKey: ["myPlayers", uid ?? ""],
     enabled: Boolean(uid),

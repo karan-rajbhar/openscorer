@@ -33,6 +33,7 @@ import {
   whyNotAddable,
   type FoundPlayer,
 } from "~/lib/player-search";
+import { noteMyPlayers } from "~/lib/my-players";
 import { rememberPlayer } from "~/lib/recent-players";
 import { roleLabel } from "./player-rows";
 import { ConfirmDialog } from "~/components/ui/confirm-dialog";
@@ -173,6 +174,7 @@ function SquadPanel({
     try {
       await onCreatePlayer(side, u.name, u.id);
       rememberPlayer(u);
+      noteMyPlayers([u], team.name);
       setQuery("");
     } finally {
       setBusyId(null);
@@ -205,7 +207,10 @@ function SquadPanel({
       const res = (await onCreatePlayer(side, name)) as
         | { data?: { user_id?: string } | null }
         | undefined;
-      if (res?.data?.user_id) rememberPlayer({ id: res.data.user_id, name });
+      if (res?.data?.user_id) {
+        rememberPlayer({ id: res.data.user_id, name });
+        noteMyPlayers([{ id: res.data.user_id, name }], team.name);
+      }
       setQuery("");
     } finally {
       setBusyId(null);
