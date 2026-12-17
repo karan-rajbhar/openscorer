@@ -34,7 +34,11 @@ function inWords(value: number, exact: boolean): string | null {
     if (value < size) continue;
     // Two decimals of a lakh or a crore are whole thousands or lakhs.
     if (exact && value % (size / 100) !== 0) return null;
-    return `${words(Math.floor((value / size) * 100) / 100)}${NBSP}${unit}`;
+    // Counted in whole hundredths: (value / size) * 100 is a float that
+    // can fall a hair short (1.15 Cr as 114.999…), and the floor then
+    // takes a hundredth off.
+    const hundredths = Math.floor(value / (size / 100));
+    return `${words(hundredths / 100)}${NBSP}${unit}`;
   }
   return null;
 }

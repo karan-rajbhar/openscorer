@@ -237,8 +237,9 @@ export function levelMistake(
 ): { field: string; message: string } | null {
   for (let i = 1; i < increments.length; i++) {
     const from = whole(increments[i]!.from);
-    const before = whole(increments[i - 1]!.from) ?? 0;
-    if (from !== null && from <= before) {
+    // A level before with no start yet is its own mistake (cleanRules').
+    const before = i === 1 ? 0 : whole(increments[i - 1]!.from);
+    if (from !== null && before !== null && from <= before) {
       return {
         field: `increments.${i}.from`,
         message:

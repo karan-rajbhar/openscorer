@@ -562,6 +562,14 @@ describe("amounts", () => {
     expect(formatAmount(10_000_000, money)).toBe(nb("₹1 Cr"));
     expect(formatAmount(97_500_000, money)).toBe(nb("₹9.75 Cr"));
     expect(formatAmount(1_000_000_000, money)).toBe(nb("₹100 Cr"));
+    // Amounts whose hundredths a float would get wrong.
+    expect(formatAmount(11_500_000, money)).toBe(nb("₹1.15 Cr"));
+    expect(formatAmount(43_500_000, money)).toBe(nb("₹4.35 Cr"));
+    expect(formatAmount(115_000, money)).toBe(nb("₹1.15 L"));
+    expect(formatAmount(9_999_000, money)).toBe(nb("₹99.99 L"));
+    expect(formatAmount(11_500_000, money, { compact: true })).toBe(
+      nb("₹1.15 Cr"),
+    );
     // Words would round these: the digits stay.
     expect(formatAmount(2_001_500, money)).toBe("₹20,01,500");
     expect(formatAmount(12_345_678, money)).toBe("₹1,23,45,678");
