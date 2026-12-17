@@ -288,16 +288,21 @@ export function TeamsSection({
   tournament,
   auction,
   summary,
+  onEditRules,
 }: {
   tournament: { id: string; name: string };
   auction: AuctionDoc;
   summary: AuctionSummary;
+  /** Opens the rules, where owners are let bid from their phones. */
+  onEditRules?: () => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState<AuctionTeam | null>(null);
   const [pending, setPending] = useState<PendingOwner[]>([]);
   const ownersOn = auction.rules.owner_bidding;
   const editable = auction.status === "setup";
+  // Rules change any time but with a player on the block (`saveRules`).
+  const rulesOpen = auction.status !== "finished" && !summary.on_block;
 
   // Owners invited by email who have not signed in yet. A nicety: a
   // failed read shows none, and the owners already in still show.
@@ -386,11 +391,30 @@ export function TeamsSection({
           ))}
         </ListCard>
       )}
-      {ownersOn && (
+      {ownersOn ? (
         <p className="text-xs text-muted-foreground">
           Owners bid for their team from the auction&apos;s page, signed in with
           Google.
         </p>
+      ) : (
+        // Owners are named only where they bid: say how to get there, so
+        // an organiser looking for "Add owner" is not left without it.
+        auction.status !== "finished" && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+              Owners can bid for their team from their own phones once the rules
+              let them; then each team gets Add owner here.
+              {rulesOpen
+                ? ""
+                : " Sell or pass the player on the block, then let owners bid in its rules."}
+            </p>
+            {rulesOpen && onEditRules && (
+              <Button variant="outline" size="sm" onClick={onEditRules}>
+                Let owners bid
+              </Button>
+            )}
+          </div>
+        )
       )}
       {choosing && (
         <ChooseTeamsDialog

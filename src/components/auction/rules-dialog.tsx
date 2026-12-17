@@ -27,7 +27,6 @@ import {
   cleanRules,
   floorPrice,
   standingOf,
-  MAX_CATEGORIES,
   MAX_SLABS,
   MAX_TIMER_SECONDS,
   MIN_TIMER_SECONDS,
@@ -463,128 +462,6 @@ function Slabs({
   );
 }
 
-function Categories({
-  draft,
-  change,
-  errors,
-  suffix,
-}: {
-  draft: Draft;
-  change: Change;
-  errors: Errors;
-  suffix: string;
-}) {
-  const set = (
-    i: number,
-    key: "name" | "base_price" | "max_per_team",
-    value: string,
-  ) =>
-    change(
-      {
-        categories: draft.categories.map((c, at) =>
-          at === i ? { ...c, [key]: value } : c,
-        ),
-      },
-      `categories.${i}.${key}`,
-    );
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium text-foreground">
-        Categories
-      </legend>
-      <p className="text-xs text-muted-foreground">
-        Optional groups of players, such as Marquee or Under 19, each with its
-        own base price and, if you like, a limit per team.
-      </p>
-      {draft.categories.map((category, i) => (
-        <div
-          key={i}
-          className="grid grid-cols-[1fr_auto] items-start gap-2 rounded-lg border border-border p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
-        >
-          <Field label="Name" error={errors[`categories.${i}.name`]}>
-            {(control) => (
-              <Input
-                {...control}
-                data-field={`categories.${i}.name`}
-                value={category.name}
-                maxLength={30}
-                onChange={(e) => set(i, "name", e.target.value)}
-              />
-            )}
-          </Field>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="sm:order-last"
-            aria-label={`Remove ${category.name || "this category"}`}
-            onClick={() =>
-              change({
-                categories: draft.categories.filter((_, at) => at !== i),
-              })
-            }
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
-          <Field
-            label={`Base price (${suffix})`}
-            error={errors[`categories.${i}.base_price`]}
-            hint={amountHint(category.base_price, styleOf(draft))}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...NUMERIC}
-                data-field={`categories.${i}.base_price`}
-                value={category.base_price}
-                onChange={(e) => set(i, "base_price", e.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label="Most per team"
-            optional
-            error={errors[`categories.${i}.max_per_team`]}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...NUMERIC}
-                data-field={`categories.${i}.max_per_team`}
-                value={category.max_per_team}
-                onChange={(e) => set(i, "max_per_team", e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-      ))}
-      {draft.categories.length < MAX_CATEGORIES && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            change({
-              categories: [
-                ...draft.categories,
-                {
-                  id: "",
-                  name: "",
-                  base_price: draft.base_price,
-                  max_per_team: "",
-                },
-              ],
-            })
-          }
-        >
-          <Plus aria-hidden="true" />
-          Add a category
-        </Button>
-      )}
-    </fieldset>
-  );
-}
-
 function OwnerBidding({
   draft,
   change,
@@ -862,17 +739,15 @@ export function RulesDialog({
             title="More options"
             below={
               <span className="text-xs text-muted-foreground">
-                Categories, the order of players, unsold players
+                The order of players, unsold players
               </span>
             }
           >
             <div className="space-y-6 px-4 pb-4">
-              <Categories
-                draft={draft}
-                change={change}
-                errors={errors}
-                suffix={suffix}
-              />
+              <p className="text-sm text-muted-foreground">
+                Categories, with the players in each, have their own section on
+                the Auction tab.
+              </p>
               <ChoiceGroup
                 legend="Order of players"
                 name="auction-order"

@@ -22,6 +22,7 @@ import {
   removePoolPlayer,
   resetAuction,
   saveRules,
+  setPlayersCategory,
   setRegistrationOpen,
   setTeams,
   syncSquads,
@@ -249,6 +250,22 @@ export async function updateAuctionPlayer(
 }
 
 /** People to put forward in one go: the club's members or a team's squad. */
+/** Puts pool players in a category together, or in none (`null`). */
+export async function setAuctionPlayersCategory(
+  id: string,
+  playerIds: string[],
+  categoryId: string | null,
+): Promise<
+  Result<{
+    updated: number;
+    skipped: Array<{ id: string; name: string; reason: string }>;
+  }>
+> {
+  return run(null, (userId) =>
+    setPlayersCategory(serverDataSource(), userId, id, playerIds, categoryId),
+  );
+}
+
 /** Takes every pool player's figures, photo and role from their profile again. */
 export async function refreshAuctionFigures(
   id: string,

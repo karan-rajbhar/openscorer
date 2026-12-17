@@ -167,21 +167,12 @@ describe("the rules form", () => {
     expect(screen.getByLabelText("Base price ($)")).toBeTruthy();
   });
 
-  it("adds a category with its own base price and limit", async () => {
+  it("sends categories to their own section", () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Add a category" }));
-    type("Name", "Marquee");
-    type(/^Most per team/, "2");
-    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
-    await waitFor(() => expect(saveAuctionRules).toHaveBeenCalled());
-    const clean = cleanRules(saveAuctionRules.mock.calls[0]![1]);
-    expect(clean.categories).toEqual([
-      expect.objectContaining({
-        name: "Marquee",
-        base_price: 200,
-        max_per_team: 2,
-      }),
-    ]);
+    expect(screen.queryByRole("button", { name: "Add a category" })).toBeNull();
+    expect(
+      screen.getByText(/Categories, with the players in each, have their own/),
+    ).toBeTruthy();
   });
 
   it("offers the clock only where owners bid from their phones", async () => {

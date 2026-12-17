@@ -27,6 +27,7 @@ import { cn } from "~/lib/utils";
 import { squadCopyMessages } from "./squad-copy-report";
 import { attempt } from "./attempt";
 import { AuctionShareMenu } from "./auction-share-menu";
+import { CategoriesSection } from "./categories-section";
 import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
 import { PoolSection } from "./pool-section";
 import { RegistrationsPanel } from "./registrations-panel";
@@ -270,7 +271,9 @@ export function AuctionHub({
   const { rules } = auction;
   const started = auction.status !== "setup";
   const board = `/tournaments/${tournamentId}/auction`;
-  const rulesOpen = auction.status === "setup" || auction.status === "paused";
+  // Any time but with a player on the block (their bids were taken under
+  // the rules as they stand) or once it is over.
+  const rulesOpen = auction.status !== "finished" && !live?.lot;
 
   return (
     <div className="space-y-6">
@@ -330,19 +333,26 @@ export function AuctionHub({
         </ul>
         {isOrganiser && !rulesOpen && (
           <p className="text-xs text-muted-foreground">
-            {auction.status === "live"
-              ? "Pause the auction to change its rules."
-              : "Reopen the auction to change its rules."}
+            {auction.status === "finished"
+              ? "Reopen the auction to change its rules."
+              : "Sell or pass the player on the block, then change the rules."}
           </p>
         )}
       </section>
 
       {isOrganiser ? (
         <>
+          <CategoriesSection
+            tournamentId={tournamentId}
+            auction={auction}
+            pool={pool}
+            summary={summary}
+          />
           <TeamsSection
             tournament={{ id: tournamentId, name: tournamentName }}
             auction={auction}
             summary={summary}
+            onEditRules={() => setEditingRules(true)}
           />
           <PoolSection
             tournamentId={tournamentId}

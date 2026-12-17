@@ -8,6 +8,9 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
+vi.mock("~/app/tournaments/auction-actions", () => ({
+  saveAuctionRules: vi.fn(),
+}));
 vi.mock("~/lib/firebase/realtime", () => ({ watchDoc: () => () => undefined }));
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() },
@@ -223,6 +226,23 @@ describe("the end", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen the auction" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "reopen" });
+  });
+});
+
+describe("the rules, mid-auction", () => {
+  it("change from the tools between players", () => {
+    show();
+    const change = screen.getByRole("button", { name: "Change the rules" });
+    expect(change).toHaveProperty("disabled", false);
+    fireEvent.click(change);
+    expect(screen.getByRole("dialog", { name: "Auction rules" })).toBeTruthy();
+  });
+
+  it("wait for the player on the block", () => {
+    show({ lot: lot() });
+    expect(
+      screen.getByRole("button", { name: "Change the rules" }),
+    ).toHaveProperty("disabled", true);
   });
 });
 

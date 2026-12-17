@@ -43,6 +43,7 @@ import {
   outcomeText,
 } from "./parts";
 import { PlaceDialog } from "./place-dialog";
+import { RulesDialog } from "./rules-dialog";
 import {
   useAuction,
   useAuctionCommands,
@@ -658,6 +659,7 @@ function Tools({
 }) {
   const open = live.lot !== null;
   const running = live.status === "live" || live.status === "paused";
+  const [editingRules, setEditingRules] = useState(false);
   const copyScreenLink = async () => {
     const link = `${window.location.origin}/overlay/auction/${tournamentId}`;
     try {
@@ -751,6 +753,15 @@ function Tools({
               Pause
             </Button>
           )}
+          {/* Rules can change on the day, between players: the bids on a
+              player on the block were taken under the ones that stand. */}
+          <Button
+            variant="outline"
+            disabled={open || busy !== null}
+            onClick={() => setEditingRules(true)}
+          >
+            Change the rules
+          </Button>
           <Button
             variant="outline"
             disabled={open || busy !== null}
@@ -759,6 +770,19 @@ function Tools({
             Finish the auction
           </Button>
         </div>
+      )}
+      {running && open && (
+        <p className="text-xs text-muted-foreground">
+          Sell or pass the player on the block to change the rules or finish.
+        </p>
+      )}
+      {editingRules && (
+        <RulesDialog
+          tournamentId={tournamentId}
+          rules={auction.rules}
+          open
+          onOpenChange={setEditingRules}
+        />
       )}
     </section>
   );
