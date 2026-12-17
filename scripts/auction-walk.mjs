@@ -398,19 +398,20 @@ async function main() {
     await lot(organiser, bidders);
   }
 
-  step("Organiser", "pauses, shows amounts as money, and resumes");
-  await organiser.click("Pause", { exact: true });
-  await organiser.waitForText("The auction is paused", 60_000);
-  await organiser.goto(TAB);
-  await organiser.waitForText("Edit rules", 120_000);
-  await organiser.click("Edit rules");
+  step(
+    "Organiser",
+    "changes the rules from his screen between players, without a pause (amounts as money), then pauses and resumes",
+  );
+  await organiser.click("Change the rules");
+  await organiser.waitForText("Auction rules");
   await organiser.click("Money", { role: "label" });
   await organiser.click("Save rules");
-  await organiser.waitForText("Each team has ₹10,000", 60_000);
+  await organiser.waitForText("Rules saved", 30_000);
   await owner.waitForText("₹", 30_000);
   await shot(owner, "09-board-in-money", true);
-  await organiser.goto(RUN);
-  await organiser.waitForText("The auction is paused", 120_000);
+  await organiser.waitForText("Next player", 60_000);
+  await organiser.click("Pause", { exact: true });
+  await organiser.waitForText("The auction is paused", 60_000);
   await organiser.click("Resume", { exact: true });
   await organiser.waitForText("Next player", 60_000);
 

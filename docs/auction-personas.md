@@ -63,7 +63,8 @@ laptop beside the projector.
   the server would give.
 - Undo takes back the last thing: a bid, a player brought up by mistake,
   a sale (step 21).
-- Pause, change the rules (points to money, say), resume (step 23).
+- Changes the rules on the day from his own screen, between players and
+  without a pause (points to money, say); pauses and resumes (step 23).
 - A weak signal must not double anything: a tap sent twice is applied
   once, and a tap that arrives after the auction moved on is refused, not
   applied to the wrong state. The screen says when it is reconnecting.

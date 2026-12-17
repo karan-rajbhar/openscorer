@@ -301,8 +301,8 @@ export function TeamsSection({
   const [pending, setPending] = useState<PendingOwner[]>([]);
   const ownersOn = auction.rules.owner_bidding;
   const editable = auction.status === "setup";
-  // Rules change before the start or while paused (`saveRules`).
-  const rulesOpen = auction.status === "setup" || auction.status === "paused";
+  // Rules change any time but with a player on the block (`saveRules`).
+  const rulesOpen = auction.status !== "finished" && !summary.on_block;
 
   // Owners invited by email who have not signed in yet. A nicety: a
   // failed read shows none, and the owners already in still show.
@@ -406,7 +406,7 @@ export function TeamsSection({
               let them; then each team gets Add owner here.
               {rulesOpen
                 ? ""
-                : " Pause the auction, then let owners bid in its rules."}
+                : " Sell or pass the player on the block, then let owners bid in its rules."}
             </p>
             {rulesOpen && onEditRules && (
               <Button variant="outline" size="sm" onClick={onEditRules}>

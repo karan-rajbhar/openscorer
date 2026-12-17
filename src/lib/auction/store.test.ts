@@ -777,6 +777,33 @@ describe("a profile that changes id", () => {
   });
 });
 
+describe("rules changed mid-auction", () => {
+  it("change between players while the auction runs, without a pause", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 300 });
+    await send({ type: "sell" });
+    const auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    await saveRules(ds, ORG, T, {
+      ...auction.rules,
+      unit: "money",
+      increments: [{ from: 0, step: 200 }],
+    });
+    const after = auctionOf(await ds.getById(AUCTIONS, T))!;
+    expect(after.status).toBe("live");
+    expect(after.rules.unit).toBe("money");
+    // The next player's bidding goes by the new step.
+    await send({ type: "next", player_id: "p2" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await expect(
+      send({ type: "bid", team_id: "tb", amount: 300 }),
+    ).rejects.toThrow();
+    await send({ type: "bid", team_id: "tb", amount: 400 });
+    expect((await live()).lot!.amount).toBe(400);
+  });
+});
+
 describe("what the review found", () => {
   it("does not change the rules with a player on the block", async () => {
     await ready();
@@ -1545,7 +1572,13 @@ describe("players put in a category together", () => {
     await placePlayer(ds, ORG, T, "p1", "ta", 500);
     await send({ type: "start" });
     await send({ type: "next", player_id: "p2" });
-    const result = await setPlayersCategory(ds, ORG, T, ["p1", "p2", "p3"], "m");
+    const result = await setPlayersCategory(
+      ds,
+      ORG,
+      T,
+      ["p1", "p2", "p3"],
+      "m",
+    );
     expect(result.updated).toBe(1);
     expect(result.skipped).toEqual([
       { id: "p1", name: "Player p1", reason: "Already in a team" },
@@ -1560,9 +1593,9 @@ describe("players put in a category together", () => {
     await expect(
       setPlayersCategory(ds, "stranger", T, ["p1"], "m"),
     ).rejects.toThrow(/organisers/);
-    await expect(setPlayersCategory(ds, ORG, T, ["p1"], "nope")).rejects.toThrow(
-      /category/,
-    );
+    await expect(
+      setPlayersCategory(ds, ORG, T, ["p1"], "nope"),
+    ).rejects.toThrow(/category/);
     expect(
       (await setPlayersCategory(ds, ORG, T, ["nobody"], "m")).updated,
     ).toBe(0);

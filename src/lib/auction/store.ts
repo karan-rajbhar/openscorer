@@ -292,9 +292,7 @@ export async function saveRules(
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
-    if (auction.status === "live") {
-      throw new AuctionError("Pause the auction to change its rules");
-    }
+    // Mid-auction too, between players: a need can come up on the day.
     if (auction.status === "finished") {
       throw new AuctionError("Reopen the auction to change its rules");
     }
@@ -1322,7 +1320,11 @@ export async function setPlayersCategory(
         return player;
       }
       if (live?.lot?.player_id === player.id) {
-        skipped.push({ id: player.id, name: player.name, reason: "On the block" });
+        skipped.push({
+          id: player.id,
+          name: player.name,
+          reason: "On the block",
+        });
         return player;
       }
       if (player.category_id === categoryId) return player;

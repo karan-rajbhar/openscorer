@@ -15,7 +15,12 @@ vi.mock("~/lib/auth", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { summarise } from "~/lib/auction/summary";
-import { auctionData, T, type FixtureOptions } from "./__fixtures__/auction";
+import {
+  auctionData,
+  lot,
+  T,
+  type FixtureOptions,
+} from "./__fixtures__/auction";
 import { TeamsSection } from "./teams-section";
 
 const onEditRules = vi.fn();
@@ -52,11 +57,16 @@ describe("owners of the teams", () => {
     expect(onEditRules).toHaveBeenCalled();
   });
 
-  it("say to pause first while the auction runs", () => {
+  it("let owners bid between players while the auction runs", () => {
     show({ status: "live", rules: { owner_bidding: false } });
+    expect(screen.getByRole("button", { name: "Let owners bid" })).toBeTruthy();
+  });
+
+  it("wait for the player on the block first", () => {
+    show({ status: "live", rules: { owner_bidding: false }, lot: lot() });
     expect(screen.queryByRole("button", { name: "Let owners bid" })).toBeNull();
     expect(
-      screen.getByText(/Pause the auction, then let owners bid in its rules/),
+      screen.getByText(/Sell or pass the player on the block, then let owners/),
     ).toBeTruthy();
   });
 

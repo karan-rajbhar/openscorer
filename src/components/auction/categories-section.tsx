@@ -43,8 +43,8 @@ import { asideFigure, wrapLabel } from "./classes";
  * The auction's categories on the Auction tab, with room to work: each
  * category's base price and limit, the players in it, and players added
  * or taken out with one tap. A category itself is part of the rules, so it
- * is added, changed or removed before the start or while paused; players
- * move between categories at any time until they are bought.
+ * is added, changed or removed any time but with a player on the block;
+ * players move between categories at any time until they are bought.
  */
 
 /** What the form holds while a category is typed. */
@@ -485,9 +485,10 @@ export function CategoriesSection({
   const { rules } = auction;
   const [adding, setAdding] = useState(false);
   const [ask, confirmDialog] = useConfirm();
-  // A category is part of the rules: changed before the start or paused.
-  const rulesOpen = auction.status === "setup" || auction.status === "paused";
+  // A category is part of the rules: changed any time but with a player
+  // on the block (their lot was opened under it) or once it is over.
   const finished = auction.status === "finished";
+  const rulesOpen = !finished && !summary.on_block;
   const players = useMemo(
     () =>
       [...(pool?.players ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
@@ -594,8 +595,9 @@ export function CategoriesSection({
 
       {!rulesOpen && !finished && rules.categories.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          Pause the auction to add, change or remove a category. Players can
-          move between categories at any time until they are bought.
+          Sell or pass the player on the block to add, change or remove a
+          category. Players can move between categories at any time until they
+          are bought.
         </p>
       )}
       {confirmDialog}

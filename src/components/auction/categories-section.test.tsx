@@ -21,6 +21,7 @@ import { cleanRules } from "~/lib/auction/rules";
 import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
+  lot,
   sale,
   T,
   type FixtureOptions,
@@ -145,10 +146,19 @@ describe("categories on the Auction tab", () => {
     expect(
       screen.queryByRole("button", { name: "Take Asha Rao out of Marquee" }),
     ).toBeNull();
-    // A category is part of the rules: not changed while bidding runs.
+    // Between players a category changes while the auction runs.
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("waits for the player on the block before a category changes", () => {
+    show({
+      status: "live",
+      rules: { categories: [MARQUEE] },
+      lot: lot({ player_id: "p2", name: "Bala Iyer" }),
+    });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(
-      screen.getByText(/Pause the auction to add, change or remove/),
+      screen.getByText(/Sell or pass the player on the block to add, change/),
     ).toBeTruthy();
   });
 

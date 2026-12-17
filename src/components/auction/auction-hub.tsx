@@ -271,7 +271,9 @@ export function AuctionHub({
   const { rules } = auction;
   const started = auction.status !== "setup";
   const board = `/tournaments/${tournamentId}/auction`;
-  const rulesOpen = auction.status === "setup" || auction.status === "paused";
+  // Any time but with a player on the block (their bids were taken under
+  // the rules as they stand) or once it is over.
+  const rulesOpen = auction.status !== "finished" && !live?.lot;
 
   return (
     <div className="space-y-6">
@@ -331,9 +333,9 @@ export function AuctionHub({
         </ul>
         {isOrganiser && !rulesOpen && (
           <p className="text-xs text-muted-foreground">
-            {auction.status === "live"
-              ? "Pause the auction to change its rules."
-              : "Reopen the auction to change its rules."}
+            {auction.status === "finished"
+              ? "Reopen the auction to change its rules."
+              : "Sell or pass the player on the block, then change the rules."}
           </p>
         )}
       </section>
