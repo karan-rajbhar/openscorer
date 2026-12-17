@@ -19,6 +19,7 @@ import { BALL_PLAYER_FIELDS } from "~/lib/ball-log";
 import { withMatchPosition } from "~/lib/match-position";
 import { fetchMatchList } from "./match-list";
 import { MATCH_DETAIL_SELECT } from "./match-select";
+import type { ScoringAccess } from "./types";
 
 export async function getMatches(filters?: {
   status?: string;
@@ -227,13 +228,20 @@ export async function ensureLiveScorecard(matchId: string) {
   }
 }
 
-export async function getScoringState(matchId: string) {
+export async function getScoringState(
+  matchId: string,
+  options?: {
+    /** Also answer {@link ScoringAccess} (the screen asks when it opens). */
+    access?: boolean;
+  },
+) {
   if (!UUID_REGEX.test(matchId)) {
     return { data: null, error: "Invalid match ID" };
   }
 
   try {
     const db = await createServerClient();
+    const access = options?.access ? await scoringAccess(db, matchId) : null;
     // The two team documents come first: their rosters carry every
     // player's name, so the scorecard's user lookups need no reads.
     const { data: stored, error } = await db
@@ -395,6 +403,8 @@ export async function getScoringState(matchId: string) {
       base: (baseInnings && current && baseInnings.id === current.id
         ? { innings: baseInnings, overs: displayOverDoc ? [displayOverDoc] : [] }
         : null) satisfies PredictionBase | null,
+      // Only when asked for and known.
+      ...(access ? { access } : {}),
       error: null,
     };
   } catch (err) {
@@ -403,6 +413,27 @@ export async function getScoringState(matchId: string) {
       data: null,
       error: err instanceof Error ? err.message : "Failed to load scoring state",
     };
+  }
+}
+
+/** {@link ScoringAccess} for the session's user; null when signed out or unknown. */
+async function scoringAccess(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  matchId: string,
+): Promise<ScoringAccess | null> {
+  try {
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) return null;
+    const { data, error } = await db.rpc<boolean>("is_match_admin", {
+      p_match_id: matchId,
+    });
+    // Not answered is "unknown", never "no".
+    if (error) return null;
+    return { uid: user.id, canScore: Boolean(data) };
+  } catch {
+    return null;
   }
 }
 

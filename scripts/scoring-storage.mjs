@@ -12,9 +12,12 @@
  *   idb-hang     the app's IndexedDB never answers (an iPhone back from
  *                the background)
  *   idb-refused  the app's IndexedDB cannot be opened (site data blocked)
- *
- * Only the app's own database is broken: sign-in keeps its own there, and
- * a phone on which that one fails is signed out, which is another matter.
+ *   idb-all      no IndexedDB on the phone answers, Firebase's own neither:
+ *                its client cannot start, so nothing that goes through it
+ *                (the browser's own check of who may score) gets an answer.
+ *                A scorer who is signed in must still score: who they are
+ *                comes from the session cookie, and whether they may score
+ *                from the server, with the scoring state.
  *
  * Run against a production build on the emulators (`npm run build`,
  * `next start`, `./scripts/emulators.sh`, `npm run seed`):
@@ -83,6 +86,21 @@ const VARIANTS = [
         if (name !== "cricscore-device") return open.call(this, name, ...rest);
         const request = open.call(this, "never-" + Math.random());
         request.addEventListener = () => undefined;
+        return request;
+      };
+    })()`,
+  },
+  {
+    name: "idb-all",
+    what: "no IndexedDB on the phone answers (Firebase's neither)",
+    onLoad: `(() => {
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function () {
+        const request = open.call(this, "never-" + Math.random());
+        request.addEventListener = () => undefined;
+        Object.defineProperty(request, "onsuccess", { set() {}, get() { return null; } });
+        Object.defineProperty(request, "onerror", { set() {}, get() { return null; } });
+        Object.defineProperty(request, "onupgradeneeded", { set() {}, get() { return null; } });
         return request;
       };
     })()`,

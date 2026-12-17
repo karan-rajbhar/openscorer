@@ -264,7 +264,7 @@ class ScorerModel {
     const snap = res.data as unknown as Snapshot;
     await this.loadSquads(snap);
     this.snap = snap;
-    this.base = res.base ?? null;
+    this.base = ("base" in res ? res.base : null) ?? null;
   }
 
   /**

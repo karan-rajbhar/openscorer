@@ -591,8 +591,20 @@ export async function launch({ shots, args = [] }) {
       const gone = new Promise((resolve) => chrome.once("exit", resolve));
       chrome.kill();
       await Promise.race([gone, sleep(3000)]);
-      // Only the folder this run made for itself.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+      // Only the folder this run made for itself. Chrome's helpers may
+      // still be writing to it for a moment: tried a few times, and left
+      // for the system's own clean-up of its temporary folder otherwise
+      // (a run's result never depends on it).
+      try {
+        rmSync(profile, {
+          recursive: true,
+          force: true,
+          maxRetries: 8,
+          retryDelay: 250,
+        });
+      } catch {
+        // Left behind.
+      }
     },
   };
   return page;

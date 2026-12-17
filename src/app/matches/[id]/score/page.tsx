@@ -191,7 +191,11 @@ import {
   limitsOfInnings,
 } from "./innings-notice";
 import { getMatchBallLog } from "../../queries";
-import { isKnownSpectator, resolveScorerAccess } from "./scorer-access";
+import {
+  isKnownSpectator,
+  resolveScorerAccess,
+  serverScorerAnswer,
+} from "./scorer-access";
 import {
   forgetScorer,
   rememberScorer,
@@ -319,15 +323,12 @@ function useScoringScreen() {
   const params = useParams();
   const matchId = params.id as string;
   const { user, loading: authLoading } = useAuth();
-  const { data: isAdminData, isLoading: authCheckLoading } = useMatchAdminQuery(
+  // The browser's own check (the match's public documents, through the
+  // Firebase client); the server's answer, which comes with the scoring
+  // state, stands over it once it is there (`isAdminData` below).
+  const { data: adminQuery, isLoading: adminQueryLoading } = useMatchAdminQuery(
     matchId,
     user?.id,
-  );
-  // Deleting is stricter than scoring (no co-scorers); asked only of admins.
-  const { data: canDeleteMatch } = useCanDeleteMatchQuery(
-    matchId,
-    user?.id,
-    isAdminData === true,
   );
 
   const sunlightMode = usePreferencesStore((s) => s.sunlightMode);
@@ -454,7 +455,28 @@ function useScoringScreen() {
     loadPlayers,
     syncFromDb,
     syncFromLive,
+    access,
   } = useScoring(matchId, scoringOptions);
+
+  // May this user score? The server says so with the scoring state, by the
+  // session cookie, and its answer is the one that is enforced; until it is
+  // there the browser's own check stands. So a phone on which the Firebase
+  // client cannot start (it waits on the phone's storage) still scores.
+  const serverAnswer = serverScorerAnswer(access, user?.id);
+  const isAdminData = serverAnswer ?? adminQuery;
+  const authCheckLoading = serverAnswer === undefined && adminQueryLoading;
+  // Kept where every other reader of this check finds it.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (serverAnswer === undefined || !user?.id) return;
+    queryClient.setQueryData(["isMatchAdmin", matchId, user.id], serverAnswer);
+  }, [serverAnswer, queryClient, matchId, user?.id]);
+  // Deleting is stricter than scoring (no co-scorers); asked only of admins.
+  const { data: canDeleteMatch } = useCanDeleteMatchQuery(
+    matchId,
+    user?.id,
+    isAdminData === true,
+  );
 
   // Spectators who opened this link and co-scorers follow live changes.
   const remoteSync = useCallback(async () => {
@@ -1296,7 +1318,6 @@ function useScoringScreen() {
 
   // The match's ball log: one read per change of it (`ballLogStampOf`),
   // shared by the Balls view, Fix a mistake and Edit ball's preview.
-  const queryClient = useQueryClient();
   // The same live_state entry useLiveResync follows: no extra listener.
   const liveVersion = useLiveState(matchId).version;
   const ballLogStamp = match ? ballLogStampOf(match, liveVersion) : "";

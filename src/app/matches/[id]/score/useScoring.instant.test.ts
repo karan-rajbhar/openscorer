@@ -438,6 +438,36 @@ describe("useScoring: instant scoring", () => {
     });
   });
 
+  it("asks the server who may score with its first read of the state, and only then", async () => {
+    vi.mocked(getScoringState).mockImplementation(
+      async (_id, options) =>
+        ({
+          ...server.state(),
+          ...(options?.access ? { access: { uid: "u1", canScore: true } } : {}),
+        }) as never,
+    );
+    const { result } = await open();
+    expect(getScoringState).toHaveBeenCalledTimes(1);
+    expect(getScoringState).toHaveBeenCalledWith(M, { access: true });
+    expect(result.current.access).toEqual({ uid: "u1", canScore: true });
+
+    // A later read of the state does not ask again.
+    await act(async () => {
+      await result.current.syncFromDb();
+    });
+    expect(vi.mocked(getScoringState).mock.calls[1]).toEqual([M, undefined]);
+    expect(result.current.access).toEqual({ uid: "u1", canScore: true });
+  });
+
+  it("asks again when the server could not say who was asking", async () => {
+    const { result } = await open();
+    expect(result.current.access).toBeNull();
+    await act(async () => {
+      await result.current.syncFromDb();
+    });
+    expect(vi.mocked(getScoringState).mock.calls[1]).toEqual([M, { access: true }]);
+  });
+
   it("never stays on Saving when a reply cannot be put on screen", async () => {
     const { result } = await open();
     const unhandled = vi.fn();

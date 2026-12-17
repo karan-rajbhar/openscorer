@@ -3,6 +3,7 @@
 import { sideRuleOf } from "~/lib/match-players";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
+import type { ScoringAccess } from "../../types";
 import { startMatch } from "../../mutations";
 import {
   enqueuePendingBall,
@@ -740,6 +741,12 @@ export function useScoring(
    */
   const snapshotRef = useRef<Snapshot | null>(null);
   /**
+   * Whether the session's user may score, as the server answered with the
+   * state (`getScoringState`'s `access`); null until it has.
+   */
+  const [access, setAccess] = useState<ScoringAccess | null>(null);
+  const accessAskedRef = useRef(false);
+  /**
    * The confirmed state this device kept (`getConfirmedState`), read when
    * the screen opened from it without signal: what an undo on the device
    * rebuilds from when the screen has no confirmed state of its own.
@@ -1048,8 +1055,11 @@ export function useScoring(
       device?: Promise<unknown>,
     ): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The screen's first read also asks who may score (`ScoringAccess`).
+    const first = !accessAskedRef.current;
+    accessAskedRef.current = true;
     const result = await Promise.race([
-      getScoringState(matchId),
+      getScoringState(matchId, first ? { access: true } : undefined),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("No answer from the server")),
@@ -1060,6 +1070,10 @@ export function useScoring(
     // Read while the server was asked, not before: waited for a moment at
     // most (a phone's storage that does not answer never holds the screen).
     if (device) await atMost(device, DEVICE_WAIT_MS);
+    const access = (result as { access?: ScoringAccess }).access;
+    if (access) setAccess(access);
+    // Not answered (signed out there, or the read failed): asked again.
+    else if (first) accessAskedRef.current = false;
     if (result.error || !result.data) return false;
     await applySnapshot(
       result.data as unknown as Snapshot,
@@ -3546,6 +3560,7 @@ export function useScoring(
     match,
     loading,
     error,
+    access,
     battingTeamPlayers,
     bowlingTeamPlayers,
     strikerId,

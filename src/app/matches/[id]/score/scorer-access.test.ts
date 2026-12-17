@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isKnownSpectator, resolveScorerAccess } from "./scorer-access";
+import {
+  isKnownSpectator,
+  resolveScorerAccess,
+  serverScorerAnswer,
+} from "./scorer-access";
 import { forgetScorer, rememberScorer, wasScorer } from "~/lib/offline-match-cache";
 
 const base = {
@@ -73,5 +77,18 @@ describe("isKnownSpectator", () => {
     expect(isKnownSpectator({ ...visitor, isAdmin: false, offline: true })).toBe(
       false,
     );
+  });
+});
+
+describe("serverScorerAnswer", () => {
+  it("takes the server's answer when it is about this user", () => {
+    expect(serverScorerAnswer({ uid: "u1", canScore: true }, "u1")).toBe(true);
+    expect(serverScorerAnswer({ uid: "u1", canScore: false }, "u1")).toBe(false);
+  });
+
+  it("has no answer before the server has one, or when it answered for someone else", () => {
+    expect(serverScorerAnswer(null, "u1")).toBeUndefined();
+    expect(serverScorerAnswer({ uid: "u2", canScore: false }, "u1")).toBeUndefined();
+    expect(serverScorerAnswer({ uid: "u1", canScore: true }, null)).toBeUndefined();
   });
 });
