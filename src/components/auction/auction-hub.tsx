@@ -343,6 +343,7 @@ export function AuctionHub({
             tournament={{ id: tournamentId, name: tournamentName }}
             auction={auction}
             summary={summary}
+            onEditRules={() => setEditingRules(true)}
           />
           <PoolSection
             tournamentId={tournamentId}
