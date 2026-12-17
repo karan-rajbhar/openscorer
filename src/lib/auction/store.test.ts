@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
-import { acceptInvitations } from "~/lib/firebase/rpc/access";
+import { acceptInvitations, revokeInvitation } from "~/lib/firebase/rpc/access";
 import { lotId } from "./engine";
 import { auctionOf, liveOf, poolOf, resultsOf } from "./parse";
 import { remapAuctionUser } from "./remap";
@@ -13,6 +13,7 @@ import {
   approveRegistration,
   cancelOwnerInvite,
   createAuction,
+  createPoolPlayer,
   deleteAuction,
   inviteOwner,
   listRegistrations,
@@ -931,5 +932,121 @@ describe("what the review found", () => {
       spent: 400,
       count: 1,
     });
+  });
+});
+
+describe("a new player added by name", () => {
+  it("joins the pool as a player without an account, once", async () => {
+    await createAuction(ds, ORG, T);
+    const users = ds.all("users").length;
+    const request = "11111111-aaaa-4bbb-8ccc-222222222222";
+    const first = await createPoolPlayer(
+      ds,
+      ORG,
+      T,
+      "  Rahul   Sharma ",
+      request,
+    );
+    // The same tap sent again (a slow answer, a second press).
+    const again = await createPoolPlayer(ds, ORG, T, "Rahul Sharma", request);
+    expect(first).toEqual({ added: 1, skipped: [] });
+    expect(again.added).toBe(0);
+    expect(ds.all("users")).toHaveLength(users + 1);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players).toEqual([
+      expect.objectContaining({ id: request, name: "Rahul Sharma" }),
+    ]);
+    expect(await ds.getById("users", request)).toMatchObject({
+      full_name: "Rahul Sharma",
+      is_placeholder: true,
+    });
+  });
+
+  it("is the organisers' to add, with a real name", async () => {
+    await createAuction(ds, ORG, T);
+    await expect(
+      createPoolPlayer(ds, "stranger", T, "Rahul Sharma", "req-12345678"),
+    ).rejects.toThrow(/organisers/);
+    await expect(
+      createPoolPlayer(ds, ORG, T, " ", "req-12345678"),
+    ).rejects.toThrow(/name/);
+    await expect(
+      createPoolPlayer(ds, ORG, T, "Rahul Sharma", "a/b"),
+    ).rejects.toThrow(AuctionError);
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
+  });
+});
+
+describe("what a command costs", () => {
+  /** Reads and writes billed for one command, by collection. */
+  async function costOf(action: AuctionAction) {
+    // The screen already holds the state it sends against.
+    const rev = (await live()).rev;
+    const reads = { ...ds.readsByTable };
+    const writes = { ...ds.writesByTable };
+    n += 1;
+    await runCommand(ds, ORGANISER, T, { ...action, id: `cost-${n}`, rev });
+    const delta = (now: Record<string, number>, was: Record<string, number>) =>
+      Object.fromEntries(
+        Object.entries(now)
+          .map(([table, n]) => [table, n - (was[table] ?? 0)] as const)
+          .filter(([, n]) => n > 0),
+      );
+    return {
+      reads: delta(ds.readsByTable, reads),
+      writes: delta(ds.writesByTable, writes),
+    };
+  }
+
+  it("is a few documents, however many players there are", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    // A bid: the auction, the live document and the lot. Never the pool.
+    expect(await costOf({ type: "bid", team_id: "ta", amount: 200 })).toEqual({
+      reads: { auctions: 1, auction_live: 1, auction_lots: 1 },
+      writes: { auction_live: 1, auction_lots: 1 },
+    });
+    // A sale adds the results.
+    expect(await costOf({ type: "sell" })).toEqual({
+      reads: {
+        auctions: 1,
+        auction_live: 1,
+        auction_lots: 1,
+        auction_results: 1,
+      },
+      writes: { auction_live: 1, auction_lots: 1, auction_results: 1 },
+    });
+    // The next player: the pool is read once, to find them.
+    expect(await costOf({ type: "next", player_id: "p2" })).toEqual({
+      reads: {
+        auctions: 1,
+        auction_live: 1,
+        auction_pool: 1,
+        auction_results: 1,
+      },
+      writes: { auction_live: 1, auction_lots: 1 },
+    });
+    // The big screen's view: the live document alone is written.
+    expect((await costOf({ type: "screen", screen: "purses" })).writes).toEqual(
+      {
+        auction_live: 1,
+      },
+    );
+  });
+});
+
+describe("an invite that names an auction's owner", () => {
+  it("is revoked by its sender or the auction's organiser, nobody else", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    const [invite] = await pendingOwners(ds, ORG, T);
+    await expect(
+      revokeInvitation(ds, "stranger", invite!.invite_id),
+    ).rejects.toThrow(/Only the person who sent/);
+    expect((await revokeInvitation(ds, ORG, invite!.invite_id)).status).toBe(
+      "revoked",
+    );
+    expect(await pendingOwners(ds, ORG, T)).toEqual([]);
   });
 });

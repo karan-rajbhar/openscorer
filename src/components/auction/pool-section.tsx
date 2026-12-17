@@ -1,10 +1,11 @@
 "use client";
 
 import { Check, Loader2, UserPlus } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addAuctionPlayers,
+  addNewAuctionPlayer,
   getAuctionPoolCandidates,
   placeAuctionPlayer,
   removeAuctionPlayer,
@@ -25,7 +26,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ds/field";
-import { PlayerSearchNote } from "~/components/players/player-search-note";
+import {
+  PlayerSearchNote,
+  SameNameNote,
+} from "~/components/players/player-search-note";
 import {
   Dialog,
   DialogContent,
@@ -45,12 +49,13 @@ import {
   type AuctionSummary,
 } from "~/lib/auction/summary";
 import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
-import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
+import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle } from "~/lib/player-search";
 import { cn } from "~/lib/utils";
 import { attempt, type Result } from "./attempt";
 import { PlaceDialog } from "./place-dialog";
+import { newRequestId } from "./send-command";
 
 /**
  * The pool: the existing players put up for the auction. They are found
@@ -103,6 +108,27 @@ function AddPlayersDialog({
     [clubId],
   );
   const search = usePlayerSearch(searchable ? trimmed : "", find);
+  // A name that is already someone's takes a second, deliberate tap: a
+  // regular made twice would have their records split.
+  const sameName = useSameNameCheck(trimmed, search.players);
+  // One id per name typed: the same addition sent twice is one player.
+  const request = useRef({ name: "", id: "" });
+
+  const addNew = async () => {
+    if (!sameName.allow()) return;
+    if (request.current.name !== trimmed) {
+      request.current = { name: trimmed, id: newRequestId() };
+    }
+    setBusy("new");
+    const result = await attempt(() =>
+      addNewAuctionPlayer(tournamentId, trimmed, request.current.id),
+    );
+    if (result) {
+      toast.success(`${trimmed} added to the pool as a new player`);
+      setQuery("");
+    }
+    setBusy(null);
+  };
 
   const add = async (id: string) => {
     setBusy(id);
@@ -144,8 +170,8 @@ function AddPlayersDialog({
         <DialogHeader>
           <DialogTitle>Add players to the pool</DialogTitle>
           <DialogDescription>
-            Players already on CricScore: type a name or @username. Someone new
-            can put themselves forward through the registration link.
+            Type a name or @username to find a player on CricScore. Someone who
+            is not can be added as a new player.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
@@ -208,6 +234,24 @@ function AddPlayersDialog({
                 listed={search.players.length}
               />
             </div>
+          )}
+          {sameName.asking && sameName.twin && (
+            <SameNameNote twin={sameName.twin} similar={!sameName.exact} />
+          )}
+          {searchable && typedHandle(trimmed) === null && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+              disabled={busy !== null || search.status === "searching"}
+              loading={busy === "new"}
+              onClick={() => void addNew()}
+            >
+              <UserPlus aria-hidden="true" />
+              {sameName.asking
+                ? `Yes, add a second “${trimmed}”`
+                : `Add “${trimmed}” as a new player`}
+            </Button>
           )}
           {!searchable && (clubId || auction.teams.length > 0) && (
             <div className="space-y-2">

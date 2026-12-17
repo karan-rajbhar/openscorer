@@ -239,9 +239,12 @@ export async function launch({ shots }) {
       );
     },
     /**
-     * Clicks the first visible, enabled control with this name.
+     * Clicks a visible, enabled control with this name: the first, or the
+     * `nth` (from 0) where several share it; `within` narrows it to a part
+     * of the page (a CSS selector, such as `[role=dialog]`).
      * @param {string} name
-     * @param {{ role?: string, exact?: boolean, timeout?: number }} [options]
+     * @param {{ role?: string, exact?: boolean, timeout?: number,
+     *   nth?: number, within?: string }} [options]
      */
     async click(
       name,
@@ -249,16 +252,19 @@ export async function launch({ shots }) {
         role = "button,a,[role=radio],[role=tab],summary",
         exact = false,
         timeout = 20_000,
+        nth = 0,
+        within = "",
       } = {},
     ) {
       const find = `(() => {
         const want = ${JSON.stringify(name)};
+        const scopes = ${JSON.stringify(within)} ? [...document.querySelectorAll(${JSON.stringify(within)})] : [document];
         const nameOf = (el) => (el.getAttribute("aria-label") || el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim();
-        const els = [...document.querySelectorAll(${JSON.stringify(role)})].filter((el) => {
+        const els = scopes.flatMap((scope) => [...scope.querySelectorAll(${JSON.stringify(role)})]).filter((el) => {
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && !el.disabled;
         });
-        return els.find((el) => ${exact ? "nameOf(el) === want" : "nameOf(el).includes(want)"}) || null;
+        return els.filter((el) => ${exact ? "nameOf(el) === want" : "nameOf(el).includes(want)"})[${nth}] || null;
       })()`;
       await page.waitFor(find, timeout, `clickable "${name}"`);
       await page.eval(

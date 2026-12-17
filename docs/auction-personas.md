@@ -1,0 +1,106 @@
+# Auction: who uses it, and what each must be able to do
+
+The auction is used by a handful of different people at once, most of them
+on phones, some for the first time that day. Each persona below has a
+goal, the path they take, and what must hold for them. The paths are
+walked in a real browser by `node scripts/auction-walk.mjs` (after
+`npm run seed`, against the emulators), each persona in a browser of their
+own; the step numbers are that script's.
+
+## Ravi, the organiser
+
+Runs a colony league of four to ten teams. He set the tournament up and
+is the one person who knows everyone. Not technical; does this once a
+season, on his phone, the evening before.
+
+- Sets the auction up from the tournament's Auction tab in a few minutes:
+  purse, base price, squad sizes, bid steps, a category or two, whether
+  owners bid from their phones (steps 1, 2).
+- Fills the pool fast: a whole team's squad or the club's members in one
+  go, others by search, and someone who is not on CricScore by name
+  (step 3). A name that is already someone's takes a second tap, so a
+  regular is not made twice.
+- Places captains or retained players in their teams before the start,
+  and sets a player's category or own base price (step 4).
+- Opens registration and shares the link; decides on each name that comes
+  in (steps 5, 7).
+- Names each team's owner by email; for someone not on CricScore he gets
+  a message to pass on (step 8).
+- Afterwards: records a trade and has it read back first, copies the
+  squads to the teams he runs and is told which teams he does not run,
+  shares the result (steps 22, 23).
+- Must never be able to leave the auction in a state the rules forbid: a
+  purse or squad size below what a team already holds, or a change of
+  rules while a bid stands on the block, is refused in words.
+
+## Ravi again, as the auctioneer
+
+On the day he runs the bidding in a hall, phone in one hand, or from a
+laptop beside the projector.
+
+- One tap on a team is its bid at the next step; the button says what
+  Sold will do ("Sold to Thunder for 400 pts") before he taps it
+  (step 16). From a keyboard: 1 to 9, S, X, U.
+- A team that cannot bid is greyed out with the reason, the same reason
+  the server would give.
+- Undo takes back the last thing: a bid, a player brought up by mistake,
+  a sale (step 18).
+- Pause, change the rules (points to money, say), resume (step 20).
+- A weak signal must not double anything: a tap sent twice is applied
+  once, and a tap that arrives after the auction moved on is refused, not
+  applied to the wrong state. The screen says when it is reconnecting.
+
+## Sarah, a team owner on CricScore
+
+Captain of one team and admin of her own club. Signed in already.
+
+- Cannot run the auction; is pointed to the board (step 9).
+- With owners bidding on, gets one large Bid button for her own team
+  only, with what the team has left and the most it may bid (step 13).
+  A bid cannot be taken back, and the screen says so.
+- Sees the clock by the server's time, and is told when it ran out.
+- Runs teams the organiser does not: copies their auction squads herself
+  (step 24).
+
+## Farhan, an owner who is not on CricScore yet
+
+Gets a WhatsApp message from Ravi on auction morning.
+
+- Opens the link, signs in with Google using the invited email, lands on
+  the board and is an owner from that moment (step 10).
+- Bids like Sarah (step 14).
+
+## Aman, a player without an account
+
+Wants to be picked. Has a cheap Android and the link from a group chat.
+
+- Registers without signing in: name, role, how he bats and bowls, a note.
+  Nothing else is asked or kept (step 6).
+- Is told his name went to the organisers. Nothing of his exists as a
+  player until one of them approves it.
+
+## Priya, a spectator
+
+Follows from home or from the back of the hall, signed out.
+
+- Opens the board link and sees the player on the block, the bid and
+  every purse change without reloading (steps 11, 15).
+- Afterwards reads the squads, the report and, in the hall, the big
+  screen (step 25).
+
+## Dev, who runs the projector or the stream
+
+- Opens the big screen link (the auctioneer's Tools give it) on a
+  projector or as an OBS browser source. It follows the auction by
+  itself: the player, the bids, "Sold to", the purses between players,
+  the squads at the end. The auctioneer can hold it on one view.
+- A reload does not replay an old sale, and a hall whose network is slow
+  gets a holding card, never a black screen.
+
+## What the walk does not cover
+
+- Real phones: Web Share of the squads image, printing the report, the
+  installed app, a real weak signal.
+- Two organisers running the auctioneer's screen at once (covered by the
+  engine's tests: one of two taps entered at the same moment wins).
+- A hall with dozens of owners bidding at once.

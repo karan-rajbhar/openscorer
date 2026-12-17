@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
@@ -134,6 +134,44 @@ function StartCard({
   );
 }
 
+/** What a key does while a player is on the block. */
+export type ConsoleKey =
+  | { kind: "bid"; team: number }
+  | { kind: "sell" }
+  | { kind: "unsold" }
+  | { kind: "undo" };
+
+/**
+ * The auctioneer's keys, for running the auction from a laptop beside a
+ * projector: 1 to 9 take that team's bid, S sells, X passes, U takes the
+ * last thing back. Never while typing or with a dialog open, and never
+ * with Ctrl, Alt or Cmd held (the browser's own shortcuts).
+ */
+export function consoleKeyOf(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  target: EventTarget | null;
+}): ConsoleKey | null {
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  const target = event.target as HTMLElement | null;
+  if (
+    target?.closest?.(
+      "input, textarea, select, [contenteditable], [role=dialog], [role=listbox]",
+    )
+  ) {
+    return null;
+  }
+  if (/^[1-9]$/.test(event.key))
+    return { kind: "bid", team: Number(event.key) - 1 };
+  const key = event.key.toLowerCase();
+  if (key === "s") return { kind: "sell" };
+  if (key === "x") return { kind: "unsold" };
+  if (key === "u") return { kind: "undo" };
+  return null;
+}
+
 /** One button per team: a tap is that team's bid at the next step. */
 function TeamBidButtons({
   lot,
@@ -159,7 +197,7 @@ function TeamBidButtons({
         </span>
       </h3>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {auction.teams.map((team) => {
+        {auction.teams.map((team, index) => {
           const total = live.teams.find((t) => t.id === team.id);
           const refusal = total
             ? bidRefusal(rules, lot, total, amount)
@@ -181,8 +219,16 @@ function TeamBidButtons({
                 disabled && !refusal && "opacity-60",
               )}
             >
-              <span className="w-full truncate text-sm font-semibold">
-                {team.name}
+              <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
+                {index < 9 && (
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden rounded border border-border px-1 font-score text-xs font-normal text-muted-foreground [@media(pointer:fine)]:inline"
+                  >
+                    {index + 1}
+                  </kbd>
+                )}
+                <span className="min-w-0 truncate">{team.name}</span>
               </span>
               <span className="w-full truncate text-xs">
                 {refusal
@@ -222,6 +268,29 @@ function Block({
   const idle = busy === null;
   const bid = (team_id: string, amount: number) =>
     send({ type: "bid", team_id, amount });
+
+  // Keys do what the buttons do, under the same conditions: a key for a
+  // greyed-out button does nothing.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const key = consoleKeyOf(event);
+      if (!key || !idle) return;
+      if (key.kind === "undo") void send({ type: "undo" });
+      else if (key.kind === "sell" && leader) void send({ type: "sell" });
+      else if (key.kind === "unsold" && lot.bids === 0) {
+        void send({ type: "unsold" });
+      } else if (key.kind === "bid" && !paused) {
+        const team = auction.teams[key.team];
+        const total = live.teams.find((t) => t.id === team?.id);
+        const amount = nextBidOf(rules, lot);
+        if (team && total && bidRefusal(rules, lot, total, amount) === null) {
+          void send({ type: "bid", team_id: team.id, amount });
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [auction.teams, idle, leader, live.teams, lot, paused, rules, send]);
 
   return (
     <>
@@ -283,6 +352,10 @@ function Block({
           {paused ? "Resume" : "Pause"}
         </Button>
       </div>
+      <p className="hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
+        Keys: 1 to 9 take a team&apos;s bid, S sells, X passes, U takes the last
+        thing back.
+      </p>
       {custom && (
         <CustomBidDialog
           open

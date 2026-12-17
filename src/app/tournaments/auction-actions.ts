@@ -7,6 +7,7 @@ import {
   cancelOwnerInvite,
   confirmedTeams,
   createAuction,
+  createPoolPlayer,
   inviteOwner,
   listRegistrations,
   pendingOwners,
@@ -168,6 +169,20 @@ export async function addAuctionPlayers(
 ): Promise<Result<PoolAddResult>> {
   return run(null, (userId) =>
     addPoolPlayers(serverDataSource(), userId, id, playerIds),
+  );
+}
+
+/**
+ * Adds someone not on CricScore to the pool as a new player. `requestId`
+ * is the dialog's id for this addition: sent twice, it is one player.
+ */
+export async function addNewAuctionPlayer(
+  id: string,
+  name: string,
+  requestId: string,
+): Promise<Result<PoolAddResult>> {
+  return run(null, (userId) =>
+    createPoolPlayer(serverDataSource(), userId, id, name, requestId),
   );
 }
 

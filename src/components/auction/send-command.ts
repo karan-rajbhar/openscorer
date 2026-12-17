@@ -28,7 +28,11 @@ const UNREADABLE: SendResult = {
   message: "The server did not understand that. Reload the page and try again",
 };
 
-function newCommandId(): string {
+/**
+ * An id for one request (a command, a new player): random, and the same
+ * for every try of it. `randomUUID` is missing outside secure contexts.
+ */
+export function newRequestId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `c-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
@@ -81,7 +85,7 @@ export async function sendAuctionCommand(
   const body = JSON.stringify({
     v: AUCTION_PROTOCOL_VERSION,
     auctionId,
-    command: { ...action, id: newCommandId(), rev },
+    command: { ...action, id: newRequestId(), rev },
   });
   for (let attempt = 0; attempt < COMMAND_TRIES; attempt += 1) {
     if (attempt > 0) await wait(400 * attempt);

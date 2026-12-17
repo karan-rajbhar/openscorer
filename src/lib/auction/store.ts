@@ -733,6 +733,44 @@ export async function addPoolPlayers(
   return { added, skipped };
 }
 
+/** A new player's name, as the organiser types it. */
+export const MAX_PLAYER_NAME = 60;
+
+/**
+ * Adds someone who is not on CricScore to the pool by name: a profile
+ * without an account, as a squad's "add as a new player" makes. The
+ * screen searches first and asks twice for a name that is already taken;
+ * this only makes the player. `requestId` is the screen's id for this one
+ * addition and becomes the profile's: the same request sent twice (a slow
+ * answer, a second press) is one player.
+ */
+export async function createPoolPlayer(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+  rawName: string,
+  requestId: string,
+): Promise<PoolAddResult> {
+  const by = await assertOrganiser(ds, id, uid);
+  const name = clip(rawName, MAX_PLAYER_NAME);
+  if (name.length < 2) throw new AuctionError("Enter the player's name");
+  if (!/^[\w-]{8,64}$/.test(requestId)) {
+    throw new AuctionError("Could not add the player. Try again");
+  }
+  const auction = await loadAuction(ds, id);
+  if (!auction) throw new AuctionError(NO_AUCTION);
+  if (auction.status === "finished") {
+    throw new AuctionError("The auction has finished");
+  }
+  const created = await createPlaceholderProfile(
+    derivedFieldsDataSource(ds),
+    name,
+    {},
+    requestId,
+  );
+  return addPoolPlayers(ds, by, id, [created.userId], { trusted: true });
+}
+
 /** Takes a player out of the pool, unless the auction has placed them. */
 export async function removePoolPlayer(
   ds: DataSource,

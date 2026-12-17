@@ -24,7 +24,7 @@ import {
   T,
   type FixtureOptions,
 } from "./__fixtures__/auction";
-import { AuctionConsole } from "./auction-console";
+import { AuctionConsole, consoleKeyOf } from "./auction-console";
 
 function show(options: FixtureOptions = {}) {
   return render(
@@ -233,5 +233,61 @@ describe("the big screen", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Purses" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "screen", screen: "purses" });
+  });
+});
+
+describe("the auctioneer's keys", () => {
+  const key = (k: string, target: EventTarget = document.body, mod = {}) =>
+    consoleKeyOf({
+      key: k,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      target,
+      ...mod,
+    });
+
+  it("map to what the buttons do", () => {
+    expect(key("1")).toEqual({ kind: "bid", team: 0 });
+    expect(key("9")).toEqual({ kind: "bid", team: 8 });
+    expect(key("s")).toEqual({ kind: "sell" });
+    expect(key("S")).toEqual({ kind: "sell" });
+    expect(key("x")).toEqual({ kind: "unsold" });
+    expect(key("u")).toEqual({ kind: "undo" });
+    expect(key("0")).toBeNull();
+    expect(key("Enter")).toBeNull();
+  });
+
+  it("are left alone while typing, in a dialog, or with a modifier", () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    document.body.append(dialog);
+    expect(key("1", input)).toBeNull();
+    expect(key("s", inside)).toBeNull();
+    expect(key("s", document.body, { metaKey: true })).toBeNull();
+    expect(key("u", document.body, { ctrlKey: true })).toBeNull();
+  });
+
+  it("take a team's bid, sell and undo from the keyboard", async () => {
+    show({ lot: lot({ amount: 200, bids: 1, team_id: "ta" }) });
+    // Team 1 holds the bid: its key does nothing, as its button would.
+    fireEvent.keyDown(window, { key: "1" });
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "2" });
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
+    expect(sent().action).toEqual({ type: "bid", team_id: "tb", amount: 300 });
+  });
+
+  it("sell only when a bid stands, and pass only when none does", async () => {
+    show({ lot: lot() });
+    fireEvent.keyDown(window, { key: "s" });
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "x" });
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
+    expect(sent().action).toEqual({ type: "unsold" });
   });
 });

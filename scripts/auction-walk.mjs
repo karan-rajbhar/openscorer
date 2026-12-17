@@ -1,0 +1,490 @@
+#!/usr/bin/env node
+/**
+ * Walks a tournament's player auction through the app's real screens, as
+ * the people who use it (docs/auction-personas.md), against the local
+ * emulators: every step is a tap or a field someone would use, in a real
+ * headless browser, each person in a browser of their own.
+ *
+ *   npm run emulators            (terminal 1)
+ *   npm run seed                 (fresh demo data: the walk starts from it)
+ *   npm run dev:no-tunnel        (terminal 2; or `next start` on a build)
+ *   node scripts/auction-walk.mjs [--port 3005] [--out <dir>]
+ *
+ * It stops at the first step that does not turn out as expected, saying
+ * which, with a screenshot of the screen it was on. Screenshots of the
+ * main screens land in <out> (default: <tmp>/auction-walk).
+ */
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launch } from "./lib/browser-driver.mjs";
+
+/** @typedef {import("./lib/browser-driver.mjs").Page} Page */
+
+const argv = process.argv.slice(2);
+/** @param {string} name @param {string} fallback */
+const arg = (name, fallback) => {
+  const at = argv.indexOf(name);
+  return at >= 0 ? (argv[at + 1] ?? fallback) : fallback;
+};
+const BASE = `http://localhost:${arg("--port", "3005")}`;
+const OUT = arg("--out", join(tmpdir(), "auction-walk"));
+
+// The seeded tournament and people (firebase/seed/data.json).
+const T = "850e8400-e29b-41d4-a716-446655440003";
+const ORGANISER = { email: "john.smith@email.com", name: "John Smith" };
+const OWNER = { email: "sarah.johnson@email.com", name: "Sarah Johnson" };
+const NEW_OWNER = { email: "farhan.owner@example.com", name: "Farhan Shaikh" };
+const STRIKERS = "Metropolitan Strikers";
+const THUNDER = "Metropolitan Thunder";
+const TITANS = "Riverside Titans";
+const WARRIORS = "Riverside Warriors";
+
+const TAB = `${BASE}/tournaments/${T}?tab=auction`;
+const BOARD = `${BASE}/tournaments/${T}/auction`;
+const RUN = `${BOARD}/run`;
+const PHONE = /** @type {const} */ ([412, 880, true]);
+
+/** @type {Page[]} */
+const browsers = [];
+/** @param {string} who */
+async function open(who) {
+  const page = await launch({ shots: OUT });
+  browsers.push(page);
+  await page.size(...PHONE);
+  return Object.assign(page, { who });
+}
+
+let stepNo = 0;
+/** @param {string} who @param {string} what */
+function step(who, what) {
+  stepNo += 1;
+  console.log(`${String(stepNo).padStart(2)}. ${who}: ${what}`);
+}
+/** @param {Page} page @param {string} name */
+async function shot(page, name, full = false) {
+  console.log(`      ${await page.shot(name, { full })}`);
+}
+
+/**
+ * Signs in through the emulator's Google pop-up, as the README says.
+ * @param {Page} page
+ * @param {{ email: string, name: string }} person
+ * @param {string} next where to land afterwards
+ */
+async function signIn(page, person, next) {
+  await page.size(1280, 900, false);
+  await page.goto(`${BASE}/auth/login?redirect=${encodeURIComponent(next)}`);
+  await page.waitForText("Continue with Google", 120_000);
+  await page.click("Continue with Google");
+  await page.inPopup(
+    "emulator/auth/handler",
+    `new Promise((resolve) => {
+      const go = () => {
+        const add = [...document.querySelectorAll("button")].find((b) => b.innerText.includes("Add new account"));
+        if (!add) return setTimeout(go, 200);
+        add.click();
+        setTimeout(() => {
+          const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+          set("email-input", ${JSON.stringify(person.email)});
+          set("display-name-input", ${JSON.stringify(person.name)});
+          setTimeout(() => { document.getElementById("sign-in").click(); resolve(true); }, 300);
+        }, 400);
+      };
+      go();
+    })`,
+  );
+  await page.waitFor(
+    `location.origin === ${JSON.stringify(BASE)} && !location.pathname.startsWith("/auth")`,
+    120_000,
+    `${person.name} signed in`,
+  );
+  await page.size(...PHONE);
+}
+
+/**
+ * One player from the block to an outcome on the auctioneer's screen: the
+ * teams bid in turn, the last one gets the player; nobody: unsold.
+ * @param {Page} page
+ * @param {string[]} bidders
+ */
+async function lot(page, bidders) {
+  await page.click("Bring up ");
+  await page.waitForText("Tap the team that bids", 60_000);
+  for (const team of bidders) {
+    await page.click(team, { role: "button" });
+    await page.waitFor(
+      `[...document.querySelectorAll("button")].some((b) => b.innerText.includes(${JSON.stringify(team)}) && b.innerText.includes("Holds the bid"))`,
+      30_000,
+      `${team} holds the bid`,
+    );
+  }
+  if (bidders.length === 0) await page.click("Unsold", { exact: true });
+  else await page.click("Sold to ");
+  await page.waitForText("Next player", 60_000);
+}
+
+async function main() {
+  // ------------------------------------------------------------ organiser
+  const organiser = await open("organiser");
+  step(
+    "Organiser",
+    "signs in and sets the auction up from the tournament's tab",
+  );
+  await signIn(organiser, ORGANISER, `/tournaments/${T}?tab=auction`);
+  await organiser.goto(TAB);
+  await organiser.waitForText("Run a player auction", 120_000);
+  await organiser.click("Set up the auction");
+  await organiser.waitForText("Not started", 60_000);
+
+  step(
+    "Organiser",
+    "sets the rules: purse, squads, a category, owners bidding with a clock",
+  );
+  await organiser.click("Edit rules");
+  await organiser.waitForText("Auction rules");
+  await organiser.fill("Purse per team", "10000");
+  await organiser.fill("Base price", "200");
+  await organiser.fill("Smallest squad", "3");
+  await organiser.fill("Largest squad", "6");
+  await organiser.fill("Rise by", "100");
+  await organiser.click("Add a category");
+  await organiser.fill("Name", "Marquee");
+  await organiser.fill("Most per team", "1");
+  await organiser.click("Team owners may bid from their own phones", {
+    role: "label",
+  });
+  await organiser.fill("Clock for each bid", "20");
+  await organiser.click("Sell by itself when the clock runs out", {
+    role: "label",
+  });
+  await shot(organiser, "01-rules", true);
+  await organiser.click("Save rules");
+  await organiser.waitForText(
+    "Marquee: from 200 pts, at most 1 a team",
+    30_000,
+  );
+  await organiser.waitForText(
+    "Owners bid from their own phones, 20 seconds a bid",
+  );
+
+  step(
+    "Organiser",
+    "fills the pool: four teams' squads, and someone new by name",
+  );
+  for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
+    await organiser.click("Add players", { exact: true });
+    await organiser.waitForText("Add players to the pool");
+    await organiser.click(`${team}'s squad`);
+    await organiser.waitFor(
+      `!document.querySelector('[aria-busy="true"]')`,
+      60_000,
+      "squad added",
+    );
+    await organiser.sleep(500);
+    await organiser.click("Done", { exact: true });
+  }
+  await organiser.waitFor(
+    `/Players\\s*30/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    30_000,
+    "30 players in the pool",
+  );
+
+  await organiser.click("Add players", { exact: true });
+  await organiser.fill("Search players", "Imran Qureshi");
+  await organiser.click("Add “Imran Qureshi” as a new player");
+  await organiser.waitForText(
+    "Imran Qureshi added to the pool as a new player",
+    45_000,
+  );
+  await organiser.click("Done", { exact: true });
+  await organiser.waitFor(
+    `/Players\\s*31/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    30_000,
+    "the new player in the pool",
+  );
+
+  step(
+    "Organiser",
+    "puts a player in the Marquee category and places a captain before the start",
+  );
+  await organiser.click("Aaron Green: category, price and more");
+  await organiser.choose("Category", "Marquee");
+  await organiser.click("Save", { exact: true, within: "[role=dialog]" });
+  await organiser.waitForText("Marquee", 20_000);
+  await organiser.click("Alex Davis: category, price and more");
+  await organiser.click("Place in a team");
+  await organiser.choose("Team", STRIKERS);
+  await organiser.click("Place player");
+  await organiser.waitForText("Strikers · 0 pts", 30_000);
+
+  step("Organiser", "opens registration for players without an account");
+  await organiser.click("Open registration");
+  await organiser.waitForText("Close registration", 30_000);
+  await shot(organiser, "02-tab-setup", true);
+
+  // --------------------------------------------------------------- player
+  const visitor = await open("visitor");
+  step("Player without an account", "registers through the link, signed out");
+  await visitor.goto(`${BOARD}/register`);
+  await visitor.waitForText("Your name", 120_000);
+  await visitor.fill("Your name", "Aman Verma");
+  await visitor.click("Bowler", { role: "label" });
+  await visitor.fill("Note", "Free on Sundays");
+  await shot(visitor, "03-register-form", true);
+  await visitor.click("Register", { within: "form" });
+  await visitor.waitFor(
+    `/Sent\\.|will add you/.test(document.body.innerText)`,
+    30_000,
+    "the registration's confirmation",
+  );
+  await shot(visitor, "04-register-sent");
+
+  step("Organiser", "approves the registration as a new player");
+  await organiser.click("Refresh");
+  await organiser.click("Review Aman Verma");
+  await organiser.click("Add as a new player");
+  await organiser.waitFor(
+    `/Players\\s*32/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
+    45_000,
+    "the registered player in the pool",
+  );
+
+  step(
+    "Organiser",
+    "names an owner who is on CricScore, and invites one who is not",
+  );
+  await organiser.click("Add owner", { nth: 3 });
+  await organiser.waitForText(`Add an owner for ${WARRIORS}`);
+  await organiser.fill("Email", OWNER.email);
+  await organiser.click("Add owner", { within: "[role=dialog]" });
+  await organiser.waitForText(OWNER.name, 30_000);
+  await organiser.click("Add owner", { nth: 2 });
+  await organiser.waitForText(`Add an owner for ${TITANS}`);
+  await organiser.fill("Email", NEW_OWNER.email);
+  await organiser.click("Add owner", { within: "[role=dialog]" });
+  await organiser.waitForText("They are not on CricScore yet", 30_000);
+  await shot(organiser, "05-owner-invite");
+  await organiser.click("Done", { exact: true });
+  await organiser.waitForText(`${NEW_OWNER.email} (not signed in yet)`, 30_000);
+
+  // --------------------------------------------------------------- owners
+  const owner = await open("owner");
+  step(
+    "Team owner",
+    "signs in; the auctioneer's screen is not hers, the board is",
+  );
+  await signIn(owner, OWNER, `/tournaments/${T}/auction/run`);
+  await owner.goto(RUN);
+  await owner.waitForText(
+    "Only the tournament's organisers can run its auction",
+    120_000,
+  );
+  await owner.goto(BOARD);
+  await owner.waitForText("The auction has not started", 120_000);
+
+  const newOwner = await open("new owner");
+  step(
+    "Invited owner",
+    "signs in for the first time with the invited email and becomes an owner",
+  );
+  await signIn(newOwner, NEW_OWNER, `/tournaments/${T}/auction`);
+  await newOwner.goto(BOARD);
+  await newOwner.waitForText("The auction has not started", 120_000);
+  await organiser.waitForText(NEW_OWNER.name, 60_000);
+
+  step("Spectator", "opens the board without signing in");
+  await visitor.goto(BOARD);
+  await visitor.waitForText("The auction has not started", 120_000);
+
+  // ---------------------------------------------------------- the bidding
+  step("Organiser", "starts the auction and brings up the first player");
+  await organiser.goto(RUN);
+  await organiser.waitForText("Ready to start", 120_000);
+  await organiser.click("Start the auction");
+  await organiser.waitForText("Next player", 60_000);
+  await organiser.click("Bring up Aaron Green");
+  await organiser.waitForText("Tap the team that bids", 60_000);
+
+  step("Team owner", "bids from her phone for her own team");
+  await owner.waitForText("Bid 200 pts", 60_000);
+  await shot(owner, "06-owner-bid");
+  await owner.click("Bid 200 pts");
+  await owner.waitForText("You hold the bid", 30_000);
+
+  step("Invited owner", "outbids her from his phone");
+  await newOwner.waitForText("Bid 300 pts", 30_000);
+  await newOwner.click("Bid 300 pts");
+  await newOwner.waitForText("You hold the bid", 30_000);
+
+  step("Spectator", "sees the bid arrive without reloading");
+  await visitor.waitFor(
+    `document.body.innerText.includes("300 pts") && document.body.innerText.includes("Held by")`,
+    30_000,
+    "the standing bid on the spectator's board",
+  );
+  await shot(visitor, "07-spectator-board", true);
+
+  step("Organiser", "takes a bid called in the room, then sells");
+  await organiser.waitForText(`Sold to ${TITANS} for 300 pts`, 30_000);
+  await organiser.click(THUNDER, { role: "button" });
+  await organiser.waitForText(`Sold to ${THUNDER} for 400 pts`, 30_000);
+  await shot(organiser, "08-auctioneer", true);
+  await organiser.click(`Sold to ${THUNDER} for 400 pts`);
+  await organiser.waitForText(`sold to ${THUNDER} for 400 pts`, 60_000);
+  await owner.waitForText(`sold to ${THUNDER} for 400 pts`, 30_000);
+
+  step(
+    "Organiser",
+    "brings up a player nobody bids for: the clock passes them by itself",
+  );
+  await organiser.click("Bring up ");
+  await organiser.waitForText("Tap the team that bids", 60_000);
+  await organiser.waitForText("went unsold", 60_000);
+
+  step(
+    "Organiser",
+    "sells one, takes the sale back, and sells to the other bidder",
+  );
+  await organiser.click("Bring up ");
+  await organiser.waitForText("Tap the team that bids", 60_000);
+  await organiser.click(STRIKERS, { role: "button" });
+  await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 30_000);
+  await organiser.click("Sold to ");
+  await organiser.waitForText(`sold to ${STRIKERS} for 200 pts`, 60_000);
+  await organiser.click("Undo", { exact: true });
+  await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 60_000);
+  await organiser.click(WARRIORS, { role: "button" });
+  await organiser.waitForText(`Sold to ${WARRIORS} for 300 pts`, 30_000);
+  await organiser.click("Sold to ");
+  await organiser.waitForText(`sold to ${WARRIORS} for 300 pts`, 60_000);
+
+  step("Organiser", "runs more players through, every team buying");
+  for (const bidders of [
+    [TITANS],
+    [STRIKERS, WARRIORS],
+    [THUNDER],
+    [TITANS, STRIKERS],
+    [WARRIORS],
+  ]) {
+    await lot(organiser, bidders);
+  }
+
+  step("Organiser", "pauses, shows amounts as money, and resumes");
+  await organiser.click("Pause", { exact: true });
+  await organiser.waitForText("The auction is paused", 60_000);
+  await organiser.goto(TAB);
+  await organiser.waitForText("Edit rules", 120_000);
+  await organiser.click("Edit rules");
+  await organiser.click("Money", { role: "label" });
+  await organiser.click("Save rules");
+  await organiser.waitForText("Each team has ₹10,000", 60_000);
+  await owner.waitForText("₹", 30_000);
+  await shot(owner, "09-board-in-money", true);
+  await organiser.goto(RUN);
+  await organiser.waitForText("The auction is paused", 120_000);
+  await organiser.click("Resume", { exact: true });
+  await organiser.waitForText("Next player", 60_000);
+
+  step("Organiser", "finishes the auction");
+  await organiser.click("Finish the auction");
+  await organiser.click("Finish", { exact: true });
+  await organiser.waitForText("The auction has finished", 60_000);
+
+  // ------------------------------------------------------------ afterwards
+  step("Organiser", "records a trade, reading it back first");
+  await organiser.goto(TAB);
+  await organiser.waitForText("After the bidding", 120_000);
+  await organiser.click("Record a trade");
+  await organiser.choose("Team", STRIKERS);
+  await organiser.click("Alex Davis", { role: "label" });
+  await organiser.eval(
+    `(() => { const labels = [...document.querySelectorAll("label")].filter((l) => l.innerText.trim() === "Team"); document.getElementById(labels[1].htmlFor).focus(); })()`,
+  );
+  await organiser.press("Enter");
+  await organiser.waitFor(
+    `document.querySelector('[role="option"]')`,
+    10_000,
+    "the second team's options",
+  );
+  await organiser.press("Enter");
+  await organiser.click("Record the trade");
+  await organiser.waitForText("Record this trade?", 20_000);
+  await shot(organiser, "10-trade-confirm", true);
+  await organiser.click("Yes, record it");
+  await organiser.waitForText("Trade recorded", 60_000);
+
+  step(
+    "Organiser",
+    "copies the squads to the teams he runs, and is told which he does not",
+  );
+  await organiser.click("Copy squads to the teams");
+  await organiser.click("Copy squads", { exact: true });
+  await organiser.waitFor(
+    `/added to squads|already match/.test(document.body.innerText)`,
+    90_000,
+    "squads copied",
+  );
+  await organiser.waitForText("Not copied: Riverside", 30_000);
+  await shot(organiser, "11-tab-after", true);
+
+  step(
+    "Team owner",
+    "runs the other club's teams and copies their squads herself",
+  );
+  await owner.goto(TAB);
+  await owner.waitForText("Copy my team's squad", 120_000);
+  await owner.click("Copy my team's squad");
+  await owner.waitFor(
+    `/added to squads|already match/.test(document.body.innerText)`,
+    90_000,
+    "her squads copied",
+  );
+
+  step(
+    "Spectator",
+    "reads the result: the board, the report and the big screen",
+  );
+  await visitor.goto(BOARD);
+  await visitor.waitForText("Finished", 120_000);
+  await visitor.size(1100, 1400, false);
+  await visitor.goto(`${BOARD}/report`);
+  await visitor.waitForText("Auction results", 120_000);
+  await shot(visitor, "12-report", true);
+  await visitor.size(1920, 1080, false);
+  await visitor.goto(`${BASE}/overlay/auction/${T}?bg=night`);
+  await visitor.waitForText("Final squads", 60_000);
+  await shot(visitor, "13-big-screen-squads");
+}
+
+let failed = false;
+try {
+  await main();
+  console.log(`\nAll ${stepNo} steps went as expected. Screenshots: ${OUT}`);
+} catch (err) {
+  failed = true;
+  console.error(
+    `\nStep ${stepNo} did not go as expected:\n${err instanceof Error ? err.message.slice(0, 2000) : err}`,
+  );
+  for (const [i, page] of browsers.entries()) {
+    const file = await page
+      .shot(`failed-${i}`, { full: true })
+      .catch(() => null);
+    const at = await page.url().catch(() => "?");
+    console.error(`  browser ${i}: ${at}${file ? `\n    ${file}` : ""}`);
+  }
+} finally {
+  for (const page of browsers) {
+    const errors = [...new Set(page.logs)].filter(
+      (l) => !/React DevTools|favicon|Failed to load resource/.test(l),
+    );
+    if (errors.length)
+      console.log(
+        `\nbrowser errors:\n${errors
+          .slice(-5)
+          .map((l) => l.slice(0, 300))
+          .join("\n")}`,
+      );
+    await page.close();
+  }
+}
+process.exit(failed ? 1 : 0);
