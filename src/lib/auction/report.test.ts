@@ -60,6 +60,7 @@ function auctionDoc(over: Partial<AuctionDoc> = {}): AuctionDoc {
     ],
     registration_open: false,
     squads_synced_at: null,
+    run: 1,
     created_by: "u1",
     created_at: at,
     updated_at: at,

@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, unitSuffix } from "~/lib/auction/format";
+import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
 import type {
   AuctionRules,
@@ -28,7 +28,6 @@ import type {
   LiveLot,
   LiveTeam,
 } from "~/lib/auction/types";
-import { typedAmount } from "./place-dialog";
 
 /**
  * A bid above the next step (a jump), for one of `teams`: the auctioneer

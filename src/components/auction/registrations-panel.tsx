@@ -93,7 +93,7 @@ function useOrigin(): string {
 }
 
 /** Reads the registrations when the panel mounts, and again when asked. */
-function useRegistrations(tournamentId: string) {
+function useRegistrations(tournamentId: string, wanted: boolean) {
   const [listing, setListing] = useState<Listing>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
@@ -115,9 +115,12 @@ function useRegistrations(tournamentId: string) {
     if (call === latest.current) setListing(next);
   }, [tournamentId]);
 
+  // Not for every visit to the tab: only where there can be something to
+  // decide (the link is open) or the organiser asks to see them.
   useEffect(() => {
+    if (!wanted) return;
     void load();
-  }, [load]);
+  }, [load, wanted]);
 
   const retry = () => {
     setListing({ status: "loading" });
@@ -793,8 +796,12 @@ export function RegistrationsPanel({
   /** False once the auction has finished: the link stays closed. */
   canChange: boolean;
 }) {
-  const { listing, reload, retry, refresh, refreshing } =
-    useRegistrations(tournamentId);
+  const [asked, setAsked] = useState(false);
+  const wanted = open || asked;
+  const { listing, reload, retry, refresh, refreshing } = useRegistrations(
+    tournamentId,
+    wanted,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const decide: Decide = async (registration, decision) => {
@@ -824,7 +831,17 @@ export function RegistrationsPanel({
         open={open}
         canChange={canChange}
       />
-      {listing.status === "loading" && (
+      {!wanted && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setAsked(true)}
+        >
+          Show registrations
+        </Button>
+      )}
+      {wanted && listing.status === "loading" && (
         <Card
           role="status"
           aria-label="Loading registrations"

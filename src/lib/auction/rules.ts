@@ -87,13 +87,16 @@ function cleanSlabs(raw: unknown): IncrementSlab[] {
   return slabs;
 }
 
-function categoryId(raw: unknown, taken: Set<string>): string {
-  if (typeof raw === "string" && /^[\w-]{1,24}$/.test(raw) && !taken.has(raw)) {
-    return raw;
+/**
+ * An id for a new category. Random, never counted up: a number would hand
+ * a new category the id of one just removed, and the players and sales
+ * still carrying that id would silently join it.
+ */
+function newCategoryId(taken: Set<string>): string {
+  for (;;) {
+    const id = `c${Math.random().toString(36).slice(2, 8)}`;
+    if (id.length > 1 && !taken.has(id)) return id;
   }
-  let n = taken.size + 1;
-  while (taken.has(`c${n}`)) n += 1;
-  return `c${n}`;
 }
 
 function cleanCategories(raw: unknown): AuctionCategory[] {
@@ -128,7 +131,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
       typeof c.id === "string" && ids.has(c.id) && !kept.has(c.id)
         ? c.id
         : null;
-    const id = own ?? categoryId(null, ids);
+    const id = own ?? newCategoryId(ids);
     ids.add(id);
     kept.add(id);
     const limit = c.max_per_team;

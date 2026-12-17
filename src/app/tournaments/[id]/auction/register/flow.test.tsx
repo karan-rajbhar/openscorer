@@ -1,3 +1,7 @@
+import {
+  MAX_REGISTRATION_NAME,
+  MAX_REGISTRATION_NOTE,
+} from "~/lib/auction/types";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { NextRequest } from "next/server";
@@ -24,8 +28,6 @@ import { POST } from "~/app/api/auction/register/route";
 import {
   createAuction,
   listRegistrations,
-  MAX_REGISTRATION_NAME,
-  MAX_REGISTRATION_NOTE,
   setRegistrationOpen,
 } from "~/lib/auction/store";
 import { RegisterForm } from "./register-form";

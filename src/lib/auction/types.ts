@@ -13,7 +13,7 @@
  *   players, trades). Purses are always counted from it, never patched.
  * - `auction_live/{id}`: the one small document every screen follows,
  *   written with each bid.
- * - `auction_registrations/{id}_{n}`: players who put themselves forward,
+ * - `auction_registrations/{registrationId}`: players who put themselves forward,
  *   until an organiser approves them. Server only.
  */
 
@@ -107,6 +107,12 @@ export interface AuctionDoc {
   registration_open: boolean;
   /** When the squads were last copied to the teams. */
   squads_synced_at: string | null;
+  /**
+   * Which run of the bidding this is: 1, then one more each time the
+   * organiser starts over. Lots carry it in their id, so a new run never
+   * meets an old run's log.
+   */
+  run: number;
   created_by: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -215,6 +221,8 @@ export interface LotOutcome {
 export interface LotDoc {
   id: string;
   auction_id: string;
+  /** The run of the bidding it belongs to ({@link AuctionDoc.run}). */
+  run: number;
   seq: number;
   player_id: string;
   name: string;
@@ -289,6 +297,12 @@ export interface LiveDoc {
    * to the auction (never with the big screen's view).
    */
   rev: number;
+  /**
+   * The version of `auction_results` this document was written with. A
+   * screen follows the two through separate listeners: until the results
+   * it holds are at least this new, it keeps showing the pair it had.
+   */
+  results_version: number;
   version: number;
   recent_command_ids: string[];
   updated_at: string | null;

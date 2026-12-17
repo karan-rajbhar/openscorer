@@ -36,7 +36,6 @@ import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
 import { createServerClient } from "~/lib/firebase/server";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
-import { isTournamentOver } from "./rules";
 
 /**
  * The organiser's side of a tournament's auction (`~/lib/auction/store`):
@@ -51,8 +50,11 @@ type Result<T> = { data: T; error: null } | { data: null; error: string };
 type Db = Awaited<ReturnType<typeof createServerClient>>;
 
 /**
- * Runs `work` for the signed-in user. A change (`tournamentId` given) also
- * refreshes the tournament's page; a read (`null`) leaves it alone.
+ * Runs `work` for the signed-in user. Setting the auction up and starting
+ * it over (`tournamentId` given) also refresh the tournament's page, which
+ * decides from the auction's status whether to offer its tab. Nothing else
+ * does: the tab follows the auction's documents itself, and re-rendering
+ * the page for every player added would cost its reads each time.
  */
 async function run<T>(
   tournamentId: string | null,
@@ -77,14 +79,6 @@ async function run<T>(
 /** Sets the auction up with default rules, or opens the one there is. */
 export async function setUpAuction(id: string): Promise<Result<true>> {
   return run(id, async (userId, db) => {
-    const { data: tournament } = await db
-      .from("tournaments")
-      .select("status")
-      .eq("id", id)
-      .maybeSingle();
-    if (tournament && isTournamentOver(tournament.status)) {
-      throw new AuctionError("This tournament is over");
-    }
     const {
       data: { user },
     } = await db.auth.getUser();
@@ -98,7 +92,7 @@ export async function saveAuctionRules(
   id: string,
   rules: unknown,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await saveRules(serverDataSource(), userId, id, rules);
     return true as const;
   });
@@ -124,7 +118,7 @@ export async function setAuctionTeams(
   id: string,
   teamIds: string[],
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await setTeams(serverDataSource(), userId, id, teamIds);
     return true as const;
   });
@@ -135,7 +129,7 @@ export async function inviteAuctionOwner(
   teamId: string,
   email: string,
 ): Promise<Result<{ status: OwnerInviteStatus; name?: string | null }>> {
-  return run(id, (userId) =>
+  return run(null, (userId) =>
     inviteOwner(serverDataSource(), userId, id, teamId, email),
   );
 }
@@ -145,7 +139,7 @@ export async function removeAuctionOwner(
   teamId: string,
   ownerId: string,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await removeOwner(serverDataSource(), userId, id, teamId, ownerId);
     return true as const;
   });
@@ -162,7 +156,7 @@ export async function cancelAuctionOwnerInvite(
   inviteId: string,
   teamId: string,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await cancelOwnerInvite(serverDataSource(), userId, id, inviteId, teamId);
     return true as const;
   });
@@ -172,7 +166,7 @@ export async function addAuctionPlayers(
   id: string,
   playerIds: string[],
 ): Promise<Result<PoolAddResult>> {
-  return run(id, (userId) =>
+  return run(null, (userId) =>
     addPoolPlayers(serverDataSource(), userId, id, playerIds),
   );
 }
@@ -181,7 +175,7 @@ export async function removeAuctionPlayer(
   id: string,
   playerId: string,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await removePoolPlayer(serverDataSource(), userId, id, playerId);
     return true as const;
   });
@@ -192,7 +186,7 @@ export async function updateAuctionPlayer(
   playerId: string,
   change: { category_id?: string | null; base_price?: number | null },
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await updatePoolPlayer(serverDataSource(), userId, id, playerId, change);
     return true as const;
   });
@@ -215,7 +209,7 @@ export async function placeAuctionPlayer(
   teamId: string,
   price: number,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await placePlayer(serverDataSource(), userId, id, playerId, teamId, price);
     return true as const;
   });
@@ -225,7 +219,7 @@ export async function unplaceAuctionPlayer(
   id: string,
   playerId: string,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await unplacePlayer(serverDataSource(), userId, id, playerId);
     return true as const;
   });
@@ -235,7 +229,7 @@ export async function recordAuctionTrade(
   id: string,
   trade: TradeInput,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await recordTrade(serverDataSource(), userId, id, trade);
     return true as const;
   });
@@ -245,7 +239,7 @@ export async function recordAuctionTrade(
 export async function copyAuctionSquads(
   id: string,
 ): Promise<Result<SquadSync>> {
-  return run(id, async (userId, db) => {
+  return run(null, async (userId, db) => {
     const sync = await syncSquads(serverDataSource(), userId, id);
     for (const teamId of sync.team_ids) {
       revalidatePath(`/teams/${teamId}`);
@@ -267,7 +261,7 @@ export async function setAuctionRegistrationOpen(
   id: string,
   open: boolean,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await setRegistrationOpen(serverDataSource(), userId, id, open);
     return true as const;
   });
@@ -286,7 +280,7 @@ export async function approveAuctionRegistration(
   registrationId: string,
   choice: { player_id: string } | { create: true },
 ): Promise<Result<PoolAddResult>> {
-  return run(id, (userId) =>
+  return run(null, (userId) =>
     approveRegistration(serverDataSource(), userId, id, registrationId, choice),
   );
 }
@@ -295,7 +289,7 @@ export async function rejectAuctionRegistration(
   id: string,
   registrationId: string,
 ): Promise<Result<true>> {
-  return run(id, async (userId) => {
+  return run(null, async (userId) => {
     await rejectRegistration(serverDataSource(), userId, id, registrationId);
     return true as const;
   });

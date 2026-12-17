@@ -433,8 +433,7 @@ export default async function TournamentLayout({
   // The auction's tab is there for whoever can fill it (its organisers,
   // while the tournament runs) and, once it has started, for everyone.
   // `auction_status` is kept on the tournament by the auction's own writes.
-  const auctionStatus = (tournament as { auction_status?: string | null })
-    .auction_status;
+  const auctionStatus = tournament.auction_status;
   const showAuction = isTournamentAdmin
     ? !over || !!auctionStatus
     : !!auctionStatus && auctionStatus !== "setup";

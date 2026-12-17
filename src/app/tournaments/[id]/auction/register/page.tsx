@@ -7,7 +7,7 @@ import { ScreenBar } from "~/components/ds/screen";
 import {
   MAX_REGISTRATION_NAME,
   MAX_REGISTRATION_NOTE,
-} from "~/lib/auction/store";
+} from "~/lib/auction/types";
 import { cn } from "~/lib/utils";
 import { loadAuctionDoc } from "../../auction-view";
 import { isTournamentId, loadTournament } from "../../tournament-view";

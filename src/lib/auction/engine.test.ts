@@ -97,6 +97,7 @@ function sim(options: SimOptions = {}) {
       teams: options.teams ?? [team("a", "owner-a"), team("b", "owner-b")],
       registration_open: false,
       squads_synced_at: null,
+      run: 1,
       created_by: "org",
       created_at: null,
       updated_at: null,

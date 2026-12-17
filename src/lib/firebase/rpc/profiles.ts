@@ -663,7 +663,9 @@ export async function assertMayActForPlaceholder(
  * A profile for a player with no account yet (`is_placeholder`), as the
  * scoring screen makes them for a squad and the auction for an approved
  * registration. `ds` must keep derived fields (search keys). Callers check
- * who may.
+ * who may. With `id`, the profile is made under that id, once: asking
+ * again answers the one there is, so a step repeated after a failure (or
+ * tapped twice) cannot make a second player.
  */
 export async function createPlaceholderProfile(
   ds: DataSource,
@@ -671,10 +673,15 @@ export async function createPlaceholderProfile(
   details: Partial<
     Pick<UsersRow, "playing_role" | "batting_hand" | "bowling_style">
   > = {},
+  id?: string,
 ): Promise<{ userId: string; username: string }> {
+  if (id) {
+    const existing = (await ds.getById("users", id)) as unknown as UsersRow | null;
+    if (existing) return { userId: id, username: existing.username ?? "" };
+  }
   const slug = fullName.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
   const username = await generateUniqueUsername(ds, fullName, null, null);
-  const userId = newId();
+  const userId = id ?? newId();
   await ds.insert("users", [
     buildUserDoc({
       id: userId,

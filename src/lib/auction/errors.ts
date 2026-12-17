@@ -52,11 +52,6 @@ export function auctionMessage(code: string): string {
   return MESSAGES[code] ?? "The auction could not do that";
 }
 
-/** Whether `code` is one of the auction's own refusals. */
-export function isAuctionCode(code: string): boolean {
-  return code in MESSAGES;
-}
-
 const SHORT: Record<string, string> = {
   already_leading: "Holds the bid",
   squad_full: "Squad full",

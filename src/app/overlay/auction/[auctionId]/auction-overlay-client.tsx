@@ -11,6 +11,8 @@ import type { AuctionData, LiveLast } from "~/lib/auction/types";
 
 /** Longest wait for every document before drawing from those that are in. */
 const STATE_WAIT_MS = 3000;
+/** With no answer at all after this long, the holding card is drawn. */
+const LONG_WAIT_MS = 10_000;
 
 /** Nothing rendered on the server: the listeners bring the documents. */
 const NOTHING: AuctionData = {
@@ -97,8 +99,14 @@ function LiveScreen({
   settings: ScreenSettings;
 }) {
   // Never paused: OBS may report a source on air as hidden.
-  const snap = useAuction(auctionId, NOTHING, { keepAwake: true });
+  const snap = useAuction(auctionId, NOTHING, {
+    keepAwake: true,
+    serverNow: settings.serverNow,
+  });
   const delayMs = settings.delayMs ?? 0;
+  // The clock as each live change corrects it, where the page was told
+  // the server's time.
+  const clock = settings.serverNow === undefined ? offsetMs : snap.offset;
 
   // Draw once every document has answered (no flash of a half-read
   // auction), or after a short wait from the two a view cannot do without.
@@ -107,14 +115,23 @@ function LiveScreen({
     const id = setTimeout(() => setWaited(true), STATE_WAIT_MS);
     return () => clearTimeout(id);
   }, []);
-  const ready = snap.loaded || (waited && !!snap.auction && !!snap.live);
+  // A hall whose network never answers must not leave the projector
+  // black: after a longer wait the holding card is drawn with what there
+  // is, and the auction takes over when it arrives.
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setGaveUp(true), LONG_WAIT_MS);
+    return () => clearTimeout(id);
+  }, []);
+  const ready =
+    snap.loaded || (waited && !!snap.auction && !!snap.live) || gaveUp;
   // Each change is held for `?delay=`; the first shows at once.
   const shown = useDelayed(ready ? snap : null, delayMs);
 
   const data = shown ?? NOTHING;
   const cue = useSoldCue(data.live?.last ?? null, {
     loaded: shown !== null,
-    offsetMs,
+    offsetMs: clock,
   });
 
   return (
@@ -123,7 +140,7 @@ function LiveScreen({
       ready={shown !== null}
       cue={cue}
       // What is drawn is `delayMs` old: so is its clock.
-      clockOffsetMs={offsetMs - delayMs}
+      clockOffsetMs={clock - delayMs}
       settings={settings}
     />
   );

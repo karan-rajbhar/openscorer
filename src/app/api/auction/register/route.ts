@@ -1,11 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
-import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
 import {
   MAX_REGISTRATION_NAME,
   MAX_REGISTRATION_NOTE,
-  submitRegistration,
-} from "~/lib/auction/store";
+} from "~/lib/auction/types";
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { submitRegistration } from "~/lib/auction/store";
 import { AuctionError } from "~/lib/auction/types";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { RateLimiter } from "~/lib/overlay/rate-limit";

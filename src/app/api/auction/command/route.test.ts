@@ -24,6 +24,7 @@ vi.mock("~/lib/firebase/server-ds", () => ({
   serverDataSource: () => state.ds,
 }));
 
+import { commandRate } from "~/lib/auction/command-rate";
 import { liveOf, resultsOf } from "~/lib/auction/parse";
 import {
   addPoolPlayers,
@@ -77,6 +78,7 @@ async function post(command: Record<string, unknown>, id?: string) {
 
 beforeEach(async () => {
   n = 0;
+  commandRate.reset();
   state.ds = new MemoryDataSource({
     users: [
       { id: "org", full_name: "Organiser" },
@@ -173,6 +175,21 @@ describe("POST /api/auction/command", () => {
     const anonymous = await post({ type: "next", player_id: "p1" });
     expect(anonymous.status).toBe(401);
     expect(anonymous.body.error.code).toBe("not_authenticated");
+  });
+
+  it("stops a flood from one person before reading anything", async () => {
+    await post({ type: "start" });
+    const sent = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        post({ type: "screen", screen: "purses" }, `flood-${i}`),
+      ),
+    );
+    const refused = sent.filter((res) => res.status === 429);
+    expect(refused.length).toBeGreaterThanOrEqual(10);
+    expect(refused[0]!.body.error.code).toBe("too_many");
+    // Someone else is not held up by it.
+    state.uid = "owner";
+    expect((await post({ type: "close" })).status).not.toBe(429);
   });
 
   it("refuses other origins, other content types and large bodies", async () => {

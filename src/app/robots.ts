@@ -6,9 +6,10 @@ import type { MetadataRoute } from "next";
  * printable report (already noindex), the scorers' Players page, signed-in areas, search, the design
  * reference, the API and Firebase Auth's helper pages. Match, player,
  * team, club and tournament pages stay crawlable, and so does each match's
- * link preview image (`/matches/<id>/og`). Of a tournament's auction only
- * its board stays: the auctioneer's screen, the registration form and the
- * printable report are not content.
+ * link preview image (`/matches/<id>/og`). A tournament's auction is kept
+ * out whole: its board is a live screen (a render and reads per fetch),
+ * and the auctioneer's screen, the registration form and the printable
+ * report are not content.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -24,9 +25,7 @@ export default function robots(): MetadataRoute.Robots {
         "/matches/*/players",
         "/clubs/*/stats-report",
         "/clubs/*/stats.csv",
-        "/tournaments/*/auction/run",
-        "/tournaments/*/auction/register",
-        "/tournaments/*/auction/report",
+        "/tournaments/*/auction",
         "/dashboard",
         "/invitations",
         "/more",

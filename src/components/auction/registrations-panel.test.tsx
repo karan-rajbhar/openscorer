@@ -84,7 +84,7 @@ function renderPanel(
     <RegistrationsPanel
       tournamentId={T}
       tournamentName="Sunday League"
-      open={false}
+      open
       canChange
       {...props}
     />,
@@ -585,8 +585,24 @@ describe("the registration link", () => {
     expect(await screen.findByText(/Copy failed/)).toBeInTheDocument();
   });
 
+  it("reads nothing while the link is closed, until asked", async () => {
+    renderPanel({ open: false });
+    expect(
+      await screen.findByRole("button", { name: "Open registration" }),
+    ).toBeInTheDocument();
+    // Not every visit to the tab pays for the list.
+    expect(getAuctionRegistrations).not.toHaveBeenCalled();
+    expect(screen.queryByText("Ravi Kumar")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show registrations" }));
+    expect(await screen.findByText("Ravi Kumar")).toBeInTheDocument();
+    expect(getAuctionRegistrations).toHaveBeenCalledTimes(1);
+  });
+
   it("opens and closes registration", async () => {
     renderPanel({ open: false });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show registrations" }),
+    );
     await screen.findByText("Ravi Kumar");
     expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(screen.queryByLabelText("Message to share")).toBeNull();
@@ -613,7 +629,7 @@ describe("the registration link", () => {
 
   it("follows the auction when it is opened or closed elsewhere", async () => {
     const view = renderPanel({ open: false });
-    await screen.findByText("Ravi Kumar");
+    await screen.findByRole("button", { name: "Open registration" });
     view.rerender(
       <RegistrationsPanel
         tournamentId={T}

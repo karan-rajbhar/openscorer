@@ -1,8 +1,8 @@
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
-import { Chip } from "~/components/ds/chip";
+import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
-import { formatAmount } from "~/lib/auction/format";
+import { formatAmount, playersText } from "~/lib/auction/format";
 import {
   describePlayer,
   statsLine,
@@ -10,6 +10,7 @@ import {
 } from "~/lib/auction/summary";
 import type {
   AuctionRules,
+  AuctionStatus,
   AuctionTeam,
   LiveLast,
   LiveLot,
@@ -22,6 +23,28 @@ import { cn } from "~/lib/utils";
  * show the player on the block, the purses and the squads the same way.
  * Presentational: plain props, no data of their own.
  */
+
+/** Where the auction stands and its counts, the same on every screen. */
+export function AuctionStatusLine({
+  status,
+  summary,
+}: {
+  status: AuctionStatus;
+  summary: Pick<AuctionSummary, "sold" | "unsold" | "waiting">;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {status === "live" && <LiveChip label="Auction live" />}
+      {status === "paused" && <Chip tone="warning">Paused</Chip>}
+      {status === "finished" && <Chip>Finished</Chip>}
+      {status === "setup" && <Chip tone="primary">Not started</Chip>}
+      <span className="text-sm text-muted-foreground">
+        {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
+        {summary.waiting.length} to come
+      </span>
+    </div>
+  );
+}
 
 /** The seconds left on the lot's clock: a plain figure, never a pulse. */
 function Clock({ seconds }: { seconds: number }) {
@@ -223,7 +246,7 @@ export function Squads({
         <Disclosure
           key={team.id}
           title={team.name}
-          aside={`${players.length} ${players.length === 1 ? "player" : "players"} · ${formatAmount(standing.spent, rules)} spent`}
+          aside={`${playersText(players.length)} · ${formatAmount(standing.spent, rules)} spent`}
         >
           {players.length === 0 ? (
             <p className="text-sm text-muted-foreground">No players yet</p>

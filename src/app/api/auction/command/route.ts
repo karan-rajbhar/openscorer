@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { commandRate } from "~/lib/auction/command-rate";
 import { auctionMessage } from "~/lib/auction/errors";
 import {
   MAX_COMMAND_BYTES,
@@ -93,6 +94,9 @@ export async function POST(request: NextRequest) {
       data: { user },
     } = await db.auth.getUser();
     if (!user) return fail(401, "not_authenticated", "Sign in again");
+    if (!commandRate.allow(user.id)) {
+      return fail(429, "too_many", "Too many taps at once. Wait a moment");
+    }
     const organiser = await organises(auctionId, user.id);
     const result = await runCommand(
       serverDataSource(),

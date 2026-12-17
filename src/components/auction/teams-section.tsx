@@ -25,13 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { formatAmount } from "~/lib/auction/format";
+import { formatAmount, playersText } from "~/lib/auction/format";
 import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { cn } from "~/lib/utils";
+import { attempt } from "./attempt";
 
 /**
  * The teams taking part and, where owners bid from their own phones, who
@@ -281,23 +282,6 @@ function AddOwnerDialog({
   );
 }
 
-/** Runs a server action that answers `{ error }`, with a toast on failure. */
-async function attempt(
-  work: () => Promise<{ error: string | null }>,
-): Promise<boolean> {
-  try {
-    const result = await work();
-    if (result.error) {
-      toast.error(result.error);
-      return false;
-    }
-    return true;
-  } catch {
-    toast.error(NETWORK_ERROR_MESSAGE);
-    return false;
-  }
-}
-
 export function TeamsSection({
   tournament,
   auction,
@@ -366,8 +350,7 @@ export function TeamsSection({
                     {team.name}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {standing.count}{" "}
-                    {standing.count === 1 ? "player" : "players"} ·{" "}
+                    {playersText(standing.count)} ·{" "}
                     {formatAmount(standing.left, auction.rules)} left
                   </p>
                 </div>
@@ -473,7 +456,7 @@ function Owners({
                     team.id,
                   ),
                 ).then((done) => {
-                  if (done) onChanged();
+                  if (done !== null) onChanged();
                 })
               }
             >

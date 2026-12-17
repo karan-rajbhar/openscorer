@@ -21,6 +21,13 @@ const NO_CONNECTION: SendResult = {
   message: "No answer from the server. Check the signal, then try again",
 };
 
+/** An answer that is not the route's: trying again will not help. */
+const UNREADABLE: SendResult = {
+  ok: false,
+  code: "unreadable",
+  message: "The server did not understand that. Reload the page and try again",
+};
+
 function newCommandId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -43,9 +50,15 @@ async function tryOnce(body: string): Promise<SendResult | null> {
       signal: controller.signal,
     });
     if (res.status >= 500) return null;
-    const reply = (await res.json()) as CommandReply;
-    if ("ok" in reply) return { ok: true, status: reply.status };
-    return { ok: false, ...reply.error };
+    let reply: CommandReply | null = null;
+    try {
+      reply = (await res.json()) as CommandReply;
+    } catch {
+      // Not the route's answer (a proxy's page, a deploy in between).
+    }
+    if (reply && "ok" in reply) return { ok: true, status: reply.status };
+    if (reply && "error" in reply) return { ok: false, ...reply.error };
+    return UNREADABLE;
   } catch {
     return null;
   } finally {

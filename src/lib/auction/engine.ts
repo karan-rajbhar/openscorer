@@ -82,8 +82,13 @@ export interface StepContext {
   random: () => number;
 }
 
-export function lotId(auctionId: string, seq: number): string {
-  return `${auctionId}_${seq}`;
+/**
+ * A lot's document id. The first run keeps the plain form; a later run
+ * (after the organiser started over) names itself, so its lots never share
+ * an id with the run before.
+ */
+export function lotId(auctionId: string, seq: number, run = 1): string {
+  return run > 1 ? `${auctionId}_r${run}_${seq}` : `${auctionId}_${seq}`;
 }
 
 export function emptyResults(id: string): ResultsDoc {
@@ -227,6 +232,7 @@ function start(loaded: Loaded): Writes {
       lots: 0,
       screen: "auto",
       rev: 0,
+      results_version: results.version,
       version: 0,
       recent_command_ids: [],
       updated_at: null,
@@ -297,8 +303,9 @@ function next(
   const was = unsold.get(player.id) ?? null;
   const seq = live.lots + 1;
   const lot: LotDoc = {
-    id: lotId(loaded.auction.id, seq),
+    id: lotId(loaded.auction.id, seq, loaded.auction.run),
     auction_id: loaded.auction.id,
+    run: loaded.auction.run,
     seq,
     player_id: player.id,
     name: player.name,
@@ -746,6 +753,8 @@ export function step(
       version: writes.results.version + 1,
       updated_at: ctx.now,
     };
+    // The screens hold the two documents together by this.
+    stamped.live.results_version = stamped.results.version;
   }
   if (writes.auction) {
     stamped.auction = {

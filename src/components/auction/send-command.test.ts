@@ -95,6 +95,20 @@ describe("sendAuctionCommand", () => {
     expect((await pending).ok).toBe(true);
   });
 
+  it("does not keep trying an answer that is not the route's", async () => {
+    // A proxy's page in place of the route's reply.
+    fetchMock.mockResolvedValueOnce({
+      status: 404,
+      ok: false,
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    });
+    const result = await sendAuctionCommand("t1", { type: "sell" }, 3);
+    expect(result).toMatchObject({ ok: false, code: "unreadable" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("gives up after a few tries and says to check the signal", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const pending = sendAuctionCommand("t1", { type: "sell" }, 3);

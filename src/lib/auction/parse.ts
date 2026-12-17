@@ -79,6 +79,7 @@ export function auctionOf(raw: unknown): AuctionDoc | null {
       .filter((t): t is AuctionTeam => t !== null),
     registration_open: raw.registration_open === true,
     squads_synced_at: text(raw.squads_synced_at),
+    run: count(raw.run) || 1,
     created_by: text(raw.created_by),
     created_at: text(raw.created_at),
     updated_at: text(raw.updated_at),
@@ -190,6 +191,7 @@ export function liveOf(raw: unknown): LiveDoc | null {
       ? (raw.screen as AuctionScreen)
       : "auto",
     rev: count(raw.rev),
+    results_version: count(raw.results_version),
     version: count(raw.version),
     recent_command_ids: list<string>(raw.recent_command_ids),
     updated_at: text(raw.updated_at),
@@ -201,6 +203,7 @@ export function lotOf(raw: unknown): LotDoc | null {
   return {
     id: raw.id,
     auction_id: String(raw.auction_id ?? ""),
+    run: count(raw.run) || 1,
     seq: count(raw.seq),
     player_id: String(raw.player_id ?? ""),
     name: text(raw.name) ?? "Player",

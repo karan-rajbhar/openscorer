@@ -21,19 +21,30 @@ import {
 } from "~/lib/auction/types";
 import { getFirebaseDb } from "~/lib/firebase/client";
 import { watchDoc, type DocWatchStatus } from "~/lib/firebase/realtime";
-import { sendAuctionCommand, type SendResult } from "./send-command";
+import { sendAuctionCommand } from "./send-command";
 
 export interface AuctionSnapshot extends AuctionData {
   /** Every document has answered once (some may not exist yet). */
   loaded: boolean;
   /** The live document's connection: what a "reconnecting" note follows. */
   status: DocWatchStatus | "idle";
+  /**
+   * The server's clock minus this device's, in milliseconds: what the
+   * lot's countdown is told by. Corrected with every live change.
+   */
+  offset: number;
+  /** Reads everything again (a screen that suspects it is behind). */
+  refresh: () => void;
 }
 
 /** A viewer's tab stops listening after a minute out of sight. */
 const HIDDEN_PAUSE_MS = 60_000;
 /** A silent listener is checked against the server after this long. */
 const STALE_CHECK_MS = 3 * 60_000;
+/** The longest the lot and the results are held for each other. */
+const PAIR_WAIT_MS = 4_000;
+/** A screen that never sleeps reads again at most this often on waking. */
+const WAKE_REFRESH_MS = 10_000;
 
 type Raw = Record<string, unknown>;
 type Key = keyof AuctionData;
@@ -46,28 +57,77 @@ const TABLES: Array<[Key, string, (raw: unknown) => unknown]> = [
 ];
 
 /**
+ * Whether the lot and the results belong together. They arrive through
+ * separate listeners: right after a sale one of them is a moment ahead,
+ * and shown together they would put the sold player back in "to come".
+ * `results_version` 0 is a live document from before it was kept.
+ */
+function paired(data: AuctionData): boolean {
+  const { live, results } = data;
+  if (!live || !results || live.results_version === 0) return true;
+  return results.version === live.results_version;
+}
+
+interface State {
+  /** As last heard, document by document. */
+  latest: AuctionData;
+  /** As shown: the last lot and results that belonged together. */
+  shown: AuctionData;
+  loaded: boolean;
+  status: DocWatchStatus | "idle";
+  offset: number;
+}
+
+function heard(state: State, key: Key, value: unknown, all: boolean): State {
+  const latest = { ...state.latest, [key]: value } as AuctionData;
+  const shown = paired(latest)
+    ? latest
+    : { ...state.shown, auction: latest.auction, pool: latest.pool };
+  // The server stamped this change: its clock cannot be behind that. A
+  // slow arrival only makes the difference smaller, so the largest seen
+  // is the best estimate (and a wrong phone clock is corrected too).
+  const stamp =
+    key === "live" ? Date.parse(latest.live?.updated_at ?? "") : Number.NaN;
+  const offset = Number.isFinite(stamp)
+    ? Math.max(state.offset, stamp - Date.now())
+    : state.offset;
+  return { ...state, latest, shown, offset, loaded: state.loaded || all };
+}
+
+/**
  * Follows a tournament's auction: one listener per document (a read when
  * it attaches and one per change, never a collection). `initial` is what
- * the server rendered, shown until the listeners answer.
+ * the server rendered, shown until the listeners answer; `serverNow` its
+ * clock at that moment.
  *
  * `keepAwake`: never pause while hidden (the auctioneer's screen, the big
- * screen: OBS reports a visible source as hidden). Viewers pause after a
- * minute out of sight and catch up when they come back.
+ * screen: OBS reports a visible source as hidden). Such a screen reads
+ * again when it comes back to the front, as a phone that slept may have
+ * lost its listeners without a word. Viewers pause after a minute out of
+ * sight and catch up when they come back.
  */
 export function useAuction(
   id: string,
   initial: AuctionData,
-  { keepAwake = false }: { keepAwake?: boolean } = {},
+  {
+    keepAwake = false,
+    serverNow,
+  }: { keepAwake?: boolean; serverNow?: number } = {},
 ): AuctionSnapshot {
-  const [snap, setSnap] = useState<AuctionSnapshot>({
-    ...initial,
+  const [state, setState] = useState<State>(() => ({
+    latest: initial,
+    shown: initial,
     loaded: false,
     status: "idle",
-  });
+    offset: serverNow === undefined ? 0 : serverNow - Date.now(),
+  }));
+  /** Bumped to attach the listeners afresh. */
+  const [round, setRound] = useState(0);
+  const refresh = useCallback(() => setRound((n) => n + 1), []);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const heard = new Set<Key>();
+    const answered = new Set<Key>();
     const stops = TABLES.map(([key, table, parse]) =>
       watchDoc<Raw>(
         db,
@@ -76,16 +136,15 @@ export function useAuction(
         {
           // Stored documents carry no id of their own.
           next: (data) => {
-            heard.add(key);
-            setSnap((s) => ({
-              ...s,
-              [key]: data ? parse({ ...data, id }) : null,
-              loaded: heard.size === TABLES.length,
-            }));
+            answered.add(key);
+            const value = data ? parse({ ...data, id }) : null;
+            setState((s) =>
+              heard(s, key, value, answered.size === TABLES.length),
+            );
           },
           status:
             key === "live"
-              ? (status) => setSnap((s) => ({ ...s, status }))
+              ? (status) => setState((s) => ({ ...s, status }))
               : undefined,
         },
         {
@@ -95,32 +154,82 @@ export function useAuction(
       ),
     );
     return () => stops.forEach((stop) => stop());
-  }, [id, keepAwake]);
+  }, [id, keepAwake, round]);
 
-  return snap;
+  // A pair that never completes (a write this screen missed) is not held
+  // for ever: after a few seconds what was last heard is shown.
+  const waiting = state.latest !== state.shown && !paired(state.latest);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(
+      () => setState((s) => ({ ...s, shown: s.latest })),
+      PAIR_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [waiting, state.latest]);
+
+  useEffect(() => {
+    if (!keepAwake) return;
+    let last = 0;
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - last < WAKE_REFRESH_MS) return;
+      last = Date.now();
+      refresh();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, [keepAwake, refresh]);
+
+  return {
+    ...state.shown,
+    loaded: state.loaded,
+    status: state.status,
+    offset: state.offset,
+    refresh,
+  };
 }
 
 /** How long a screen waits for the change it made to come back. */
 const ECHO_WAIT_MS = 4_000;
 
+export interface SendOptions {
+  /**
+   * Say nothing when it is refused or dropped: for what the screen sends
+   * by itself (the clock running out), where a refusal only means another
+   * screen got there first.
+   */
+  quiet?: boolean;
+}
+
+export type Send = (
+  action: AuctionAction,
+  options?: SendOptions,
+) => Promise<boolean>;
+
 export interface AuctionCommands {
   /** Sends an action; false when it was refused or did not get through. */
-  send: (action: AuctionAction) => Promise<boolean>;
+  send: Send;
   /** The action on its way, if any: one at a time. */
   busy: AuctionAction["type"] | null;
 }
 
 /**
  * Sends commands against the state on screen (`live.rev`), one at a time.
- * A tap while one is on its way is dropped, and the next is held until the
- * change has come back through the listener: sent sooner it would carry
- * the old state and be refused as out of date. A refusal is shown as a
- * toast in the engine's own words.
+ * A tap while one is on its way is dropped, with a word saying so, and the
+ * next is held until the change has come back through the listener: sent
+ * sooner it would carry the old state and be refused as out of date. A
+ * refusal is shown as a toast in the engine's own words; one that says the
+ * screen is behind (`stale`) also makes it read everything again.
  */
 export function useAuctionCommands(
   id: string,
   live: LiveDoc | null,
-  onRefused?: (result: Extract<SendResult, { ok: false }>) => void,
+  refresh?: () => void,
 ): AuctionCommands {
   const [busy, setBusy] = useState<AuctionAction["type"] | null>(null);
   const rev = useRef(live?.rev ?? 0);
@@ -129,17 +238,20 @@ export function useAuctionCommands(
     rev.current = live?.rev ?? 0;
   }, [live?.rev]);
 
-  const send = useCallback(
-    async (action: AuctionAction): Promise<boolean> => {
-      if (inFlight.current) return false;
+  const send = useCallback<Send>(
+    async (action, { quiet = false } = {}) => {
+      if (inFlight.current) {
+        if (!quiet) toast.message("Still sending the last change");
+        return false;
+      }
       inFlight.current = true;
       setBusy(action.type);
       const sentAt = rev.current;
       try {
         const result = await sendAuctionCommand(id, action, sentAt);
         if (!result.ok) {
-          if (onRefused) onRefused(result);
-          else toast.error(result.message);
+          if (result.code === "stale") refresh?.();
+          if (!quiet) toast.error(result.message);
           return false;
         }
         // The big screen's view does not move the state.
@@ -148,6 +260,8 @@ export function useAuctionCommands(
           while (rev.current === sentAt && Date.now() < until) {
             await new Promise((resolve) => setTimeout(resolve, 40));
           }
+          // Nothing came back: the listeners may have gone quiet.
+          if (rev.current === sentAt) refresh?.();
         }
         return true;
       } finally {
@@ -155,7 +269,7 @@ export function useAuctionCommands(
         setBusy(null);
       }
     },
-    [id, onRefused],
+    [id, refresh],
   );
 
   return { send, busy };
@@ -163,8 +277,8 @@ export function useAuctionCommands(
 
 /**
  * Seconds left on the lot's clock, by the server's time (`offsetMs` is the
- * server's clock minus this device's, from the page's first render). Null
- * when no clock is running.
+ * server's clock minus this device's, `AuctionSnapshot.offset`). Null when
+ * no clock is running.
  */
 export function useCountdown(
   deadline: string | null | undefined,
@@ -189,26 +303,49 @@ export function useCountdown(
   return useSyncExternalStore(subscribe, secondsLeft, () => null);
 }
 
+/** How long a failed try to close a lot waits before the next. */
+const CLOSE_RETRY_MS = 2_000;
+
 /**
  * Sells (or passes) by itself when the lot's clock runs out, where the
- * rules say so. Any screen that may (`enabled`: the auctioneer's, an
- * owner's) sends it; the server checks the clock itself and takes one.
+ * rules say so. The auctioneer's screen sends it at once (`delayMs` 0); an
+ * owner's phone waits a little first, so it only steps in when the
+ * auctioneer's has not. The server checks the clock itself and takes one:
+ * the rest are refused, which is said to nobody. While the lot stays open
+ * at zero it is tried again.
  */
 export function useAutoClose(
   auction: AuctionDoc | null,
   live: LiveDoc | null,
   seconds: number | null,
-  send: (action: AuctionAction) => Promise<boolean>,
+  send: Send,
   enabled: boolean,
+  delayMs = 0,
 ): void {
-  const sent = useRef<string | null>(null);
+  const lot = live?.lot ?? null;
+  const due =
+    enabled &&
+    auction?.rules.auto_close === true &&
+    live?.status === "live" &&
+    lot !== null &&
+    seconds === 0;
+  // The lot as it stands: a bid or an undo is another clock.
+  const key = lot ? `${lot.seq}:${lot.bids}:${lot.deadline}` : null;
   useEffect(() => {
-    const lot = live?.lot;
-    if (!enabled || !auction?.rules.auto_close) return;
-    if (!lot || live.status !== "live" || seconds !== 0) return;
-    const key = `${lot.seq}:${lot.bids}:${lot.deadline}`;
-    if (sent.current === key) return;
-    sent.current = key;
-    void send({ type: "close" });
-  }, [auction, live, seconds, send, enabled]);
+    if (!due || key === null) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const attempt = (wait: number) => {
+      timer = setTimeout(() => {
+        void send({ type: "close" }, { quiet: true }).then((closed) => {
+          if (!closed && !cancelled) attempt(CLOSE_RETRY_MS);
+        });
+      }, wait);
+    };
+    attempt(delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [due, key, send, delayMs]);
 }

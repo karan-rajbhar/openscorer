@@ -649,10 +649,21 @@ describe("registrations", () => {
       batting_hand: null,
       status: "pending",
     });
-    // A double tap is one registration.
-    const again = await submitRegistration(ds, T, { name: "ravi kumar" });
+    // The same request sent twice (a double tap) is one registration.
+    const again = await submitRegistration(ds, T, {
+      name: "ravi kumar",
+      role: "bowler",
+      note: "Available on Sundays",
+    });
     expect(again.id).toBe(first.id);
     expect(ds.all(AUCTION_REGISTRATIONS)).toHaveLength(1);
+    // Someone else of the same name is a second one.
+    const namesake = await submitRegistration(ds, T, {
+      name: "Ravi Kumar",
+      role: "batter",
+    });
+    expect(namesake.id).not.toBe(first.id);
+    expect(ds.all(AUCTION_REGISTRATIONS)).toHaveLength(2);
     // Nobody becomes a player by registering.
     expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
   });
@@ -733,5 +744,192 @@ describe("a profile that changes id", () => {
     await send({ type: "bid", team_id: "tb", amount: 200 });
     await send({ type: "sell" });
     expect((await results()).sales[1]!.player_id).toBe("account-2");
+  });
+});
+
+describe("what the review found", () => {
+  it("does not change the rules with a player on the block", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 9_000 });
+    await send({ type: "pause" });
+    const auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    // A purse below the standing bid would otherwise be sold into.
+    await expect(
+      saveRules(ds, ORG, T, { ...auction.rules, purse: 5_000 }),
+    ).rejects.toThrow(/on the block/);
+    await send({ type: "undo" });
+    await send({ type: "undo" });
+    await saveRules(ds, ORG, T, { ...auction.rules, purse: 5_000 });
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.rules.purse).toBe(5_000);
+  });
+
+  it("does not lower a category's limit below what a team holds", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 300, max_per_team: 2 },
+      ],
+    });
+    for (const p of ["p1", "p2"]) {
+      await updatePoolPlayer(ds, ORG, T, p, { category_id: "m" });
+      await placePlayer(ds, ORG, T, p, "ta", 300);
+    }
+    const auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    await expect(
+      saveRules(ds, ORG, T, {
+        ...auction.rules,
+        categories: [
+          { id: "m", name: "Marquee", base_price: 300, max_per_team: 1 },
+        ],
+      }),
+    ).rejects.toThrow(/Lions already has 2 Marquee/);
+  });
+
+  it("never gives a new category the id of one just removed", async () => {
+    await ready({
+      categories: [
+        { id: "", name: "Marquee", base_price: 900, max_per_team: null },
+        { id: "", name: "Standard", base_price: 300, max_per_team: null },
+      ],
+    });
+    let auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    const [marquee, standard] = auction.rules.categories;
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: standard!.id });
+    // Standard goes and Under 19 comes in the same save.
+    await saveRules(ds, ORG, T, {
+      ...auction.rules,
+      categories: [
+        marquee,
+        { id: "", name: "Under 19", base_price: 200, max_per_team: null },
+      ],
+    });
+    auction = auctionOf(await ds.getById(AUCTIONS, T))!;
+    expect(auction.rules.categories[1]!.id).not.toBe(standard!.id);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.find((p) => p.id === "p1")!.category_id).toBeNull();
+  });
+
+  it("copies squads only to teams the caller may add players to", async () => {
+    // The Bears are somebody else's team, confirmed in this tournament.
+    await ds.update("teams", "tc", { created_by: "stranger" });
+    await ds.update("tournament_registrations", "r3", { status: "confirmed" });
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "tc", 0);
+    await placePlayer(ds, ORG, T, "p4", "ta", 0);
+    await send({ type: "start" });
+
+    const byOrganiser = await syncSquads(ds, ORG, T);
+    expect(byOrganiser.skipped).toEqual([{ team_id: "tc", name: "Bears" }]);
+    expect(byOrganiser.added).toBe(1);
+    const bears = () =>
+      ds.query("team_players", [{ field: "team_id", op: "==", value: "tc" }]);
+    expect(await bears()).toEqual([]);
+
+    // Whoever runs the Bears copies their own squad; nobody else's.
+    const byOwner = await syncSquads(ds, "stranger", T);
+    expect(byOwner).toMatchObject({ added: 1, team_ids: ["tc"] });
+    expect((await bears()).map((row) => row.user_id)).toEqual(["p1"]);
+    await expect(syncSquads(ds, "member", T)).rejects.toThrow(AuctionError);
+  });
+
+  it("makes one player of a registration approved twice", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const registration = await submitRegistration(ds, T, {
+      name: "Ravi Kumar",
+    });
+    const users = ds.all("users").length;
+    // A double tap: both see it waiting.
+    await Promise.all([
+      approveRegistration(ds, ORG, T, registration.id, { create: true }),
+      approveRegistration(ds, ORG, T, registration.id, { create: true }).catch(
+        () => undefined,
+      ),
+    ]);
+    expect(ds.all("users")).toHaveLength(users + 1);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.filter((p) => p.name === "Ravi Kumar")).toHaveLength(1);
+  });
+
+  it("counts only waiting registrations towards the limit", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const now = "2026-12-16T10:00:00.000Z";
+    await ds.insert(
+      AUCTION_REGISTRATIONS,
+      Array.from({ length: 500 }, (_, i) => ({
+        id: `old-${i}`,
+        auction_id: T,
+        name: `Old ${i}`,
+        name_key: `old ${i}`,
+        status: "rejected",
+        created_at: now,
+        updated_at: now,
+      })),
+    );
+    await expect(
+      submitRegistration(ds, T, { name: "Ravi Kumar" }),
+    ).resolves.toMatchObject({ status: "pending" });
+  });
+
+  it("keeps an owner's invite apart from someone else's invite", async () => {
+    await ready();
+    await ds.insert("invitations", [
+      {
+        id: "theirs",
+        email: "new@example.org",
+        invited_by: "stranger",
+        status: "pending",
+        accepted_by: null,
+        scorer_match_ids: [],
+        streamer_match_ids: [],
+      },
+    ]);
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    const theirs = await ds.getById("invitations", "theirs");
+    expect(theirs!.auction_ids ?? []).toEqual([]);
+    expect(await pendingOwners(ds, ORG, T)).toHaveLength(1);
+  });
+
+  it("starts lot numbers afresh after starting over, without reusing ids", async () => {
+    await ready();
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "bid", team_id: "ta", amount: 200 });
+    await send({ type: "sell" });
+    const first = ds.all(AUCTION_LOTS).map((lot) => lot.id);
+    await resetAuction(ds, ORG, T);
+    expect(ds.all(AUCTION_LOTS)).toEqual([]);
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p2" });
+    const second = ds.all(AUCTION_LOTS);
+    expect(second).toHaveLength(1);
+    expect(second[0]).toMatchObject({ seq: 1, player_id: "p2" });
+    expect(first).not.toContain(second[0]!.id);
+    // And the new run's lot can be bid on and sold.
+    await send({ type: "bid", team_id: "tb", amount: 200 });
+    await send({ type: "sell" });
+    expect((await results()).sales.map((s) => s.player_id)).toEqual(["p2"]);
+  });
+
+  it("recounts the teams when two profiles become one player", async () => {
+    await ready();
+    await send({ type: "start" });
+    for (const [player, amount] of [
+      ["p1", 400],
+      ["p2", 300],
+    ] as const) {
+      await send({ type: "next", player_id: player });
+      await send({ type: "bid", team_id: "ta", amount });
+      await send({ type: "sell" });
+    }
+    // p2 turns out to be p1 entered twice: one sale stays.
+    await remapAuctionUser(ds, "p2", "p1");
+    expect((await results()).sales.map((s) => s.player_id)).toEqual(["p1"]);
+    expect((await live()).teams.find((t) => t.id === "ta")).toMatchObject({
+      spent: 400,
+      count: 1,
+    });
   });
 });

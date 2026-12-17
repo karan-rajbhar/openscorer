@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
-import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
 import { ownedTeamIds } from "~/lib/auction/engine";
 import { shortRefusal } from "~/lib/auction/errors";
-import { formatAmount } from "~/lib/auction/format";
+import { formatAmount, playersText } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf, standingOf } from "~/lib/auction/rules";
 import { startingPrice, summarise } from "~/lib/auction/summary";
 import type {
@@ -22,12 +21,20 @@ import { useAuth } from "~/lib/auth";
 import { useSignInHref } from "~/lib/sign-in";
 import { cn } from "~/lib/utils";
 import { CustomBidDialog } from "./custom-bid-dialog";
-import { LotCard, outcomeText, PlayerRow, Squads, TeamPurses } from "./parts";
+import {
+  AuctionStatusLine,
+  LotCard,
+  PlayerRow,
+  Squads,
+  TeamPurses,
+  outcomeText,
+} from "./parts";
 import {
   useAuction,
   useAuctionCommands,
   useAutoClose,
   useCountdown,
+  type Send,
 } from "./use-auction";
 
 /**
@@ -36,8 +43,6 @@ import {
  * team's owner, signed in, also gets a Bid button for their team where
  * the rules let owners bid.
  */
-
-type Send = (action: AuctionAction) => Promise<boolean>;
 
 /** An owner's own bid: one button at the next step, or another amount. */
 function OwnerBid({
@@ -106,7 +111,6 @@ function OwnerBid({
         </p>
         <Button
           variant="ghost"
-          size="sm"
           disabled={closed || paused || busy}
           onClick={() => setCustom(true)}
         >
@@ -128,27 +132,6 @@ function OwnerBid({
   );
 }
 
-function StatusLine({
-  auction,
-  live,
-  counts,
-}: {
-  auction: AuctionDoc;
-  live: LiveDoc | null;
-  counts: string;
-}) {
-  const status = live?.status ?? auction.status;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {status === "live" && <LiveChip label="Auction live" />}
-      {status === "paused" && <Chip tone="warning">Paused</Chip>}
-      {status === "finished" && <Chip>Finished</Chip>}
-      {status === "setup" && <Chip tone="primary">Not started</Chip>}
-      <span className="text-sm text-muted-foreground">{counts}</span>
-    </div>
-  );
-}
-
 export function AuctionBoard({
   tournamentId,
   initial,
@@ -159,19 +142,23 @@ export function AuctionBoard({
   /** The server's clock when the page was rendered. */
   serverNow: number;
 }) {
-  const snap = useAuction(tournamentId, initial);
+  const snap = useAuction(tournamentId, initial, { serverNow });
   const { auction, pool, results, live } = snap;
   const { user, loading } = useAuth();
   const signIn = useSignInHref();
-  const { send, busy } = useAuctionCommands(tournamentId, live);
-  const [offset] = useState(() => serverNow - Date.now());
-  const seconds = useCountdown(live?.lot?.deadline, offset);
+  const { send, busy } = useAuctionCommands(tournamentId, live, snap.refresh);
+  const seconds = useCountdown(live?.lot?.deadline, snap.offset);
+  // An owner's phone closes the lot only when the auctioneer's has not:
+  // a few seconds later, each at a slightly different moment.
+  const [closeDelay] = useState(
+    () => 2_500 + Math.round(Math.random() * 1_500),
+  );
   const mine = useMemo(
     () => (auction ? ownedTeamIds(auction, user?.id) : []),
     [auction, user?.id],
   );
   const mayBid = mine.length > 0 && auction?.rules.owner_bidding === true;
-  useAutoClose(auction, live, seconds, send, mayBid);
+  useAutoClose(auction, live, seconds, send, mayBid, closeDelay);
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
     [auction, pool, results, live],
@@ -195,10 +182,9 @@ export function AuctionBoard({
 
   return (
     <div className="space-y-4">
-      <StatusLine
-        auction={auction}
-        live={live}
-        counts={`${summary.sold} placed · ${summary.unsold.length} unsold · ${summary.waiting.length} to come`}
+      <AuctionStatusLine
+        status={live?.status ?? auction.status}
+        summary={summary}
       />
       {snap.status === "error" && (
         <p
@@ -304,7 +290,7 @@ export function AuctionBoard({
       {summary.waiting.length > 0 && (
         <Disclosure
           title="Still to come"
-          aside={`${summary.waiting.length} ${summary.waiting.length === 1 ? "player" : "players"}`}
+          aside={playersText(summary.waiting.length)}
         >
           <ul className="divide-y divide-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]">
             {summary.waiting.map((player) => (
@@ -326,10 +312,7 @@ export function AuctionBoard({
       )}
 
       {summary.unsold.length > 0 && (
-        <Disclosure
-          title="Unsold"
-          aside={`${summary.unsold.length} ${summary.unsold.length === 1 ? "player" : "players"}`}
-        >
+        <Disclosure title="Unsold" aside={playersText(summary.unsold.length)}>
           <ul className="divide-y divide-border">
             {summary.unsold.map(({ player, entry }) => (
               <PlayerRow

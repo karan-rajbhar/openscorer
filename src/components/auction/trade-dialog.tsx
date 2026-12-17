@@ -22,11 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { formatAmount, unitSuffix } from "~/lib/auction/format";
+import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
 import type { AuctionSummary, TeamSummary } from "~/lib/auction/summary";
 import type { AuctionRules } from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { typedAmount } from "./place-dialog";
 
 /**
  * A trade between two teams after the bidding: players change sides and
@@ -143,6 +142,24 @@ export function TradeDialog({
     paid !== null &&
     (fromA.size + fromB.size > 0 || paid > 0);
 
+  const [confirming, setConfirming] = useState(false);
+  const namesOf = (team: string, ids: Set<string>) =>
+    summary.teams
+      .find((t) => t.team.id === team)
+      ?.players.filter((p) => ids.has(p.id))
+      .map((p) => p.name)
+      .join(", ") || "nobody";
+  /** The trade in words, to read back before it is recorded. */
+  const lines = [
+    `${nameOf(a)} gives ${namesOf(a, fromA)}`,
+    `${nameOf(b)} gives ${namesOf(b, fromB)}`,
+    ...(payer !== "none" && paid
+      ? [
+          `${nameOf(payer === "a" ? a : b)} pays ${nameOf(payer === "a" ? b : a)} ${formatAmount(paid, rules)}`,
+        ]
+      : []),
+  ];
+
   const save = async () => {
     if (paid === null) return;
     setBusy(true);
@@ -252,6 +269,20 @@ export function TradeDialog({
               />
             )}
           </Field>
+          {confirming && (
+            <div
+              role="status"
+              className="space-y-1 rounded-lg bg-muted p-3 text-sm text-foreground"
+            >
+              <p className="font-medium">Record this trade?</p>
+              {lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <p className="text-muted-foreground">
+                A trade cannot be undone, only traded back.
+              </p>
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-sm font-medium text-destructive">
               {error}
@@ -262,9 +293,19 @@ export function TradeDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} disabled={!ready} loading={busy}>
-            Record the trade
-          </Button>
+          {confirming ? (
+            <Button
+              onClick={() => void save()}
+              disabled={!ready}
+              loading={busy}
+            >
+              Yes, record it
+            </Button>
+          ) : (
+            <Button onClick={() => setConfirming(true)} disabled={!ready}>
+              Record the trade
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

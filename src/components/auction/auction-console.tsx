@@ -5,12 +5,11 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
-import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
 import { ChoiceGroup, SearchField } from "~/components/ds/field";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { shortRefusal } from "~/lib/auction/errors";
-import { formatAmount } from "~/lib/auction/format";
+import { formatAmount, playersText } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
 import {
   startingPrice,
@@ -29,13 +28,21 @@ import type {
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { cn } from "~/lib/utils";
 import { CustomBidDialog } from "./custom-bid-dialog";
-import { LotCard, outcomeText, PlayerRow, Squads, TeamPurses } from "./parts";
+import {
+  AuctionStatusLine,
+  LotCard,
+  PlayerRow,
+  Squads,
+  TeamPurses,
+  outcomeText,
+} from "./parts";
 import { PlaceDialog } from "./place-dialog";
 import {
   useAuction,
   useAuctionCommands,
   useAutoClose,
   useCountdown,
+  type Send,
 } from "./use-auction";
 
 /**
@@ -46,8 +53,6 @@ import {
  * organiser's phone, or a tap that arrives late, cannot do something to an
  * auction that has moved on.
  */
-
-type Send = (action: AuctionAction) => Promise<boolean>;
 
 const SCREENS: ReadonlyArray<{ value: AuctionScreen; label: string }> = [
   { value: "auto", label: "Follow the auction" },
@@ -336,7 +341,6 @@ function Between({
           {live.undo !== null && (
             <Button
               variant="outline"
-              size="sm"
               disabled={busy !== null}
               loading={busy === "undo"}
               onClick={() => void send({ type: "undo" })}
@@ -418,7 +422,6 @@ function Between({
                   trailing={
                     <Button
                       variant="soft"
-                      size="sm"
                       disabled={!idle}
                       onClick={() => void next(player.id)}
                       aria-label={`Bring up ${player.name}`}
@@ -443,7 +446,7 @@ function Between({
       {summary.unsold.length > 0 && (
         <Disclosure
           title="Unsold"
-          aside={`${summary.unsold.length} ${summary.unsold.length === 1 ? "player" : "players"}`}
+          aside={playersText(summary.unsold.length)}
           defaultOpen={summary.waiting.length === 0}
         >
           <ul className="divide-y divide-border">
@@ -544,7 +547,9 @@ function Tools({
             name="auction-screen"
             options={SCREENS}
             value={live.screen}
-            onChange={(screen) => void send({ type: "screen", screen })}
+            onChange={(screen) => {
+              if (busy === null) void send({ type: "screen", screen });
+            }}
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" asChild>
@@ -628,11 +633,13 @@ export function AuctionConsole({
   /** The server's clock when the page was rendered. */
   serverNow: number;
 }) {
-  const snap = useAuction(tournamentId, initial, { keepAwake: true });
+  const snap = useAuction(tournamentId, initial, {
+    keepAwake: true,
+    serverNow,
+  });
   const { auction, pool, results, live } = snap;
-  const { send, busy } = useAuctionCommands(tournamentId, live);
-  const [offset] = useState(() => serverNow - Date.now());
-  const seconds = useCountdown(live?.lot?.deadline, offset);
+  const { send, busy } = useAuctionCommands(tournamentId, live, snap.refresh);
+  const seconds = useCountdown(live?.lot?.deadline, snap.offset);
   useWakeLock(live?.status === "live");
   useAutoClose(auction, live, seconds, send, true);
   const summary = useMemo(
@@ -678,15 +685,10 @@ export function AuctionConsole({
   const lost = snap.status === "error";
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {live?.status === "live" && <LiveChip label="Auction live" />}
-        {live?.status === "paused" && <Chip tone="warning">Paused</Chip>}
-        {live?.status === "finished" && <Chip>Finished</Chip>}
-        <span className="text-sm text-muted-foreground">
-          {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
-          {summary.waiting.length} to come
-        </span>
-      </div>
+      <AuctionStatusLine
+        status={live?.status ?? auction.status}
+        summary={summary}
+      />
       {lost && (
         <p
           role="status"

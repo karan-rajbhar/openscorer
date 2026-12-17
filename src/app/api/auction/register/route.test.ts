@@ -1,4 +1,8 @@
 // @vitest-environment node
+import {
+  MAX_REGISTRATION_NAME,
+  MAX_REGISTRATION_NOTE,
+} from "~/lib/auction/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
@@ -14,8 +18,6 @@ vi.mock("~/lib/firebase/server-ds", () => ({
 
 import {
   createAuction,
-  MAX_REGISTRATION_NAME,
-  MAX_REGISTRATION_NOTE,
   MAX_REGISTRATIONS,
   setRegistrationOpen,
 } from "~/lib/auction/store";

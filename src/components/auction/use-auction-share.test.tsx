@@ -54,6 +54,7 @@ function dataOf(sales: Sale[]): AuctionData {
       ],
       registration_open: false,
       squads_synced_at: null,
+      run: 1,
       created_by: null,
       created_at: at,
       updated_at: at,

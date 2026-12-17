@@ -10,7 +10,6 @@ import {
 } from "~/app/tournaments/auction-actions";
 import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
-import { Chip, LiveChip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { formatAmount } from "~/lib/auction/format";
@@ -19,11 +18,13 @@ import {
   summarise,
   type AuctionSummary,
 } from "~/lib/auction/summary";
+import type { SquadSync } from "~/lib/auction/store";
 import type { AuctionData, AuctionDoc, LiveDoc } from "~/lib/auction/types";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
+import { attempt } from "./attempt";
 import { AuctionShareMenu } from "./auction-share-menu";
-import { Squads, TeamPurses } from "./parts";
+import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
 import { PoolSection } from "./pool-section";
 import { RegistrationsPanel } from "./registrations-panel";
 import { RulesDialog } from "./rules-dialog";
@@ -57,14 +58,8 @@ function SetUp({
   }
   const start = async () => {
     setBusy(true);
-    try {
-      const result = await setUpAuction(tournamentId);
-      if (result.error !== null) toast.error(result.error);
-    } catch {
-      toast.error(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(false);
-    }
+    await attempt(() => setUpAuction(tournamentId));
+    setBusy(false);
   };
   return (
     <section className={cn(cardSurface, "space-y-3 p-5")}>
@@ -84,18 +79,22 @@ function SetUp({
   );
 }
 
-function StatusChip({
-  auction,
-  live,
-}: {
-  auction: AuctionDoc;
-  live: LiveDoc | null;
-}) {
-  const status = live?.status ?? auction.status;
-  if (status === "live") return <LiveChip label="Auction live" />;
-  if (status === "paused") return <Chip tone="warning">Paused</Chip>;
-  if (status === "finished") return <Chip>Finished</Chip>;
-  return <Chip tone="primary">Being set up</Chip>;
+/** Says what a copy of the squads did, and which teams it left alone. */
+function reportCopy(sync: SquadSync): void {
+  const { added, removed, missing, skipped } = sync;
+  toast.success(
+    added + removed === 0
+      ? "The squads already match"
+      : `${added} added to squads${removed ? `, ${removed} moved out` : ""}`,
+  );
+  if (skipped.length > 0) {
+    toast.message(
+      `Not copied: ${skipped.map((team) => team.name).join(", ")}. Whoever runs ${skipped.length === 1 ? "that team" : "those teams"} can copy its squad from this tab`,
+    );
+  }
+  if (missing.length > 0) {
+    toast.error(`Not copied, their profile is gone: ${missing.join(", ")}`);
+  }
 }
 
 /** What the organiser does once players have teams. */
@@ -124,27 +123,9 @@ function AfterBidding({
     });
     if (!ok) return;
     setBusy("copy");
-    try {
-      const result = await copyAuctionSquads(tournamentId);
-      if (result.error !== null) toast.error(result.error);
-      else {
-        const { added, removed, missing } = result.data;
-        toast.success(
-          added + removed === 0
-            ? "The teams' squads already match"
-            : `${added} added to squads${removed ? `, ${removed} moved out` : ""}`,
-        );
-        if (missing.length > 0) {
-          toast.error(
-            `Not copied, their profile is gone: ${missing.join(", ")}`,
-          );
-        }
-      }
-    } catch {
-      toast.error(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(null);
-    }
+    const sync = await attempt(() => copyAuctionSquads(tournamentId));
+    if (sync) reportCopy(sync);
+    setBusy(null);
   };
 
   const reset = async () => {
@@ -157,15 +138,9 @@ function AfterBidding({
     });
     if (!ok) return;
     setBusy("reset");
-    try {
-      const result = await resetAuctionBidding(tournamentId);
-      if (result.error !== null) toast.error(result.error);
-      else toast.success("The auction is back to its setup");
-    } catch {
-      toast.error(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(null);
-    }
+    const done = await attempt(() => resetAuctionBidding(tournamentId));
+    if (done) toast.success("The auction is back to its setup");
+    setBusy(null);
   };
 
   return (
@@ -235,6 +210,34 @@ function AfterBidding({
   );
 }
 
+/**
+ * For whoever runs one of the teams without organising the tournament:
+ * they copy their own team's auction squad. The server decides who may;
+ * someone who runs none of the teams is told so.
+ */
+function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
+  const { user, loading } = useAuth();
+  const [busy, setBusy] = useState(false);
+  if (loading || !user) return null;
+  const copy = async () => {
+    setBusy(true);
+    const sync = await attempt(() => copyAuctionSquads(tournamentId));
+    if (sync) reportCopy(sync);
+    setBusy(false);
+  };
+  return (
+    <section className={cn(cardSurface, "space-y-3 p-4")}>
+      <p className="text-sm text-muted-foreground">
+        Run one of these teams? Copy its auction squad to the team, ready for
+        the fixtures. Nobody already in the squad is touched.
+      </p>
+      <Button variant="outline" loading={busy} onClick={() => void copy()}>
+        Copy my team&apos;s squad
+      </Button>
+    </section>
+  );
+}
+
 export function AuctionHub({
   tournamentId,
   tournamentName,
@@ -277,13 +280,10 @@ export function AuctionHub({
   return (
     <div className="space-y-6">
       <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusChip auction={auction} live={live} />
-          <span className="text-sm text-muted-foreground">
-            {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
-            {summary.waiting.length} to come
-          </span>
-        </div>
+        <AuctionStatusLine
+          status={live?.status ?? auction.status}
+          summary={summary}
+        />
         <div className="flex flex-wrap items-center gap-2">
           {isOrganiser && auction.status !== "finished" && (
             <Button asChild>
@@ -383,6 +383,9 @@ export function AuctionHub({
             <TeamPurses summary={summary} rules={rules} />
           </section>
           {summary.sold > 0 && <Squads summary={summary} rules={rules} />}
+          {started && summary.sold > 0 && !live?.lot && (
+            <OwnSquadCopy tournamentId={tournamentId} />
+          )}
         </>
       )}
 

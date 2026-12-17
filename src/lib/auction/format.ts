@@ -28,12 +28,19 @@ export function formatAmount(
     : `${sign}${figure} pts`;
 }
 
-/** "points" or "money", for sentences ("Each team has 10,000 points"). */
-export function unitWord(style: AmountStyle): string {
-  return style.unit === "money" ? "money" : "points";
-}
-
 /** The label of an amount field: "Purse (points)" or "Purse (₹)". */
 export function unitSuffix(style: AmountStyle): string {
   return style.unit === "money" ? style.currency : "points";
+}
+
+/** A whole amount typed into a field; null while it is not one. */
+export function typedAmount(text: string): number | null {
+  const clean = text.replace(/[,\s]/g, "");
+  if (!/^\d{1,10}$/.test(clean)) return null;
+  return Number(clean);
+}
+
+/** "1 player", "12 players". */
+export function playersText(count: number): string {
+  return `${count} ${count === 1 ? "player" : "players"}`;
 }

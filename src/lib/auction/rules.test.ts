@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { formatAmount, unitWord } from "./format";
+import { formatAmount, playersText, typedAmount } from "./format";
 import {
   basePriceOf,
   bidRefusal,
@@ -338,8 +338,6 @@ describe("amounts", () => {
     expect(formatAmount(1_200, { unit: "money", currency: "$" })).toBe(
       "$1,200",
     );
-    expect(unitWord(points)).toBe("points");
-    expect(unitWord(money)).toBe("money");
   });
 
   it("shorten for the big screen", () => {
@@ -357,5 +355,23 @@ describe("amounts", () => {
 
   it("show a negative amount with its sign first", () => {
     expect(formatAmount(-150, { unit: "money", currency: "₹" })).toBe("-₹150");
+  });
+});
+
+describe("amounts typed into a field", () => {
+  it("are whole numbers, with or without separators", () => {
+    expect(typedAmount("1,200")).toBe(1_200);
+    expect(typedAmount(" 1 00 000 ")).toBe(100_000);
+    expect(typedAmount("0")).toBe(0);
+    expect(typedAmount("")).toBeNull();
+    expect(typedAmount("12.5")).toBeNull();
+    expect(typedAmount("-5")).toBeNull();
+    expect(typedAmount("abc")).toBeNull();
+  });
+
+  it("count players in words", () => {
+    expect(playersText(1)).toBe("1 player");
+    expect(playersText(0)).toBe("0 players");
+    expect(playersText(12)).toBe("12 players");
   });
 });

@@ -20,17 +20,10 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, unitSuffix } from "~/lib/auction/format";
+import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
 import { holdRefusal } from "~/lib/auction/rules";
 import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionRules, PoolPlayer } from "~/lib/auction/types";
-
-/** A whole amount typed into a field; null while it is not one. */
-export function typedAmount(text: string): number | null {
-  const clean = text.replace(/[,\s]/g, "");
-  if (!/^\d{1,10}$/.test(clean)) return null;
-  return Number(clean);
-}
 
 /**
  * Puts a player in a team at a price without bidding: a captain or a

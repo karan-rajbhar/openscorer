@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, Search, UserPlus } from "lucide-react";
+import { Check, Loader2, UserPlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -35,7 +35,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, unitSuffix } from "~/lib/auction/format";
+import { formatAmount, typedAmount, unitSuffix } from "~/lib/auction/format";
 import type { PoolSource } from "~/lib/auction/store";
 import {
   categoryOf,
@@ -46,34 +46,17 @@ import {
 } from "~/lib/auction/summary";
 import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle } from "~/lib/player-search";
 import { cn } from "~/lib/utils";
-import { PlaceDialog, typedAmount } from "./place-dialog";
+import { attempt, type Result } from "./attempt";
+import { PlaceDialog } from "./place-dialog";
 
 /**
  * The pool: the existing players put up for the auction. They are found
  * the way players are found everywhere in the app (so nobody is made
  * twice), or taken in one go from the club's members or a team's squad.
  */
-
-type Result<T> = { data: T; error: null } | { data: null; error: string };
-
-/** A server action's answer, or null after a toast saying why not. */
-async function attempt<T>(work: () => Promise<Result<T>>): Promise<T | null> {
-  try {
-    const result = await work();
-    if (result.error !== null) {
-      toast.error(result.error);
-      return null;
-    }
-    return result.data;
-  } catch {
-    toast.error(NETWORK_ERROR_MESSAGE);
-    return null;
-  }
-}
 
 /** Says what an add did: how many went in, and who was left out and why. */
 function reportAdded(result: {
@@ -166,19 +149,15 @@ function AddPlayersDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              autoCorrect="off"
-              autoCapitalize="words"
-              spellCheck={false}
-              placeholder="Name or @username"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search players"
-              className="pl-9"
-            />
-          </div>
+          <SearchField
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
+            placeholder="Name or @username"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search players"
+          />
           {searchable && (
             <div
               className="space-y-2 sm:max-h-[280px] sm:overflow-y-auto"
