@@ -68,23 +68,29 @@ function ChooseTeamsDialog({
     id: string;
     name: string;
   }> | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** The try whose answer was a failure; a new try clears it. */
+  const [failedTry, setFailedTry] = useState<number | null>(null);
+  const [attemptNo, setAttemptNo] = useState(0);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(chosen));
   const [busy, setBusy] = useState(false);
+  const failed = failedTry === attemptNo;
 
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      const result = await getAuctionTeamChoices(tournamentId);
-      if (result.error !== null) setFailed(true);
-      else setChoices(result.data);
-    } catch {
-      setFailed(true);
-    }
-  }, [tournamentId]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    let live = true;
+    getAuctionTeamChoices(tournamentId)
+      .then((result) => {
+        if (!live) return;
+        if (result.error !== null) setFailedTry(attemptNo);
+        else setChoices(result.data);
+      })
+      .catch(() => {
+        if (live) setFailedTry(attemptNo);
+      });
+    return () => {
+      live = false;
+    };
+  }, [tournamentId, attemptNo]);
+  const load = () => setAttemptNo((n) => n + 1);
 
   const save = async () => {
     setBusy(true);
@@ -119,7 +125,7 @@ function ChooseTeamsDialog({
               <button
                 type="button"
                 className="font-medium underline"
-                onClick={() => void load()}
+                onClick={load}
               >
                 Try again
               </button>
@@ -307,17 +313,22 @@ export function TeamsSection({
   const ownersOn = auction.rules.owner_bidding;
   const editable = auction.status === "setup";
 
-  const loadPending = useCallback(async () => {
-    try {
-      const result = await getPendingAuctionOwners(tournament.id);
-      if (result.error === null) setPending(result.data);
-    } catch {
-      // The list of invites still out is a nicety: owners already in show.
-    }
-  }, [tournament.id]);
+  // Owners invited by email who have not signed in yet. A nicety: a
+  // failed read shows none, and the owners already in still show.
+  const [pendingRound, setPendingRound] = useState(0);
   useEffect(() => {
-    if (ownersOn) void loadPending();
-  }, [ownersOn, loadPending]);
+    if (!ownersOn) return;
+    let live = true;
+    getPendingAuctionOwners(tournament.id)
+      .then((result) => {
+        if (live && result.error === null) setPending(result.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ownersOn, tournament.id, pendingRound]);
+  const loadPending = useCallback(() => setPendingRound((n) => n + 1), []);
 
   return (
     <section aria-labelledby="auction-teams" className="space-y-3">
@@ -401,7 +412,7 @@ export function TeamsSection({
           tournament={tournament}
           team={adding}
           onOpenChange={(open) => !open && setAdding(null)}
-          onInvited={() => void loadPending()}
+          onInvited={loadPending}
         />
       )}
     </section>
@@ -417,7 +428,7 @@ function Owners({
   tournamentId: string;
   team: AuctionTeam;
   pending: PendingOwner[];
-  onChanged: () => Promise<void>;
+  onChanged: () => void;
 }) {
   if (team.owners.length + pending.length === 0) {
     return <p className="text-xs text-muted-foreground">No owner yet</p>;
@@ -462,7 +473,7 @@ function Owners({
                     team.id,
                   ),
                 ).then((done) => {
-                  if (done) void onChanged();
+                  if (done) onChanged();
                 })
               }
             >

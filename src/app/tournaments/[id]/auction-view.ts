@@ -37,3 +37,14 @@ export const loadAuctionData = cache(
 export const loadAuctionDoc = cache(async (id: string) =>
   auctionOf(await serverDataSource().getById(AUCTIONS, id)),
 );
+
+/**
+ * The auction for a page's first paint, with the server's clock when it
+ * was read: the screens count a lot's clock by it, not by the phone's.
+ */
+export async function loadAuctionPage(
+  id: string,
+): Promise<{ data: AuctionData; serverNow: number }> {
+  const data = await loadAuctionData(id);
+  return { data, serverNow: Date.now() };
+}

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AuctionBoard } from "~/components/auction/auction-board";
 import { ScreenBar } from "~/components/ds/screen";
 import { cachedForMetadata } from "~/lib/metadata-cache";
-import { loadAuctionData } from "../auction-view";
+import { loadAuctionPage } from "../auction-view";
 import { isTournamentId, loadTournament } from "../tournament-view";
 
 export const dynamic = "force-dynamic";
@@ -35,10 +35,8 @@ export default async function AuctionBoardPage({
 }) {
   const { id } = await params;
   if (!isTournamentId(id)) notFound();
-  const [{ data: tournament }, initial] = await Promise.all([
-    loadTournament(id),
-    loadAuctionData(id),
-  ]);
+  const [{ data: tournament }, { data: initial, serverNow }] =
+    await Promise.all([loadTournament(id), loadAuctionPage(id)]);
   if (!tournament || !initial.auction) notFound();
 
   return (
@@ -51,11 +49,7 @@ export default async function AuctionBoardPage({
       <p className="text-balance text-center text-sm font-medium text-foreground">
         {tournament.name}
       </p>
-      <AuctionBoard
-        tournamentId={id}
-        initial={initial}
-        serverNow={Date.now()}
-      />
+      <AuctionBoard tournamentId={id} initial={initial} serverNow={serverNow} />
     </div>
   );
 }

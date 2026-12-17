@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { auctionOf, liveOf, poolOf, resultsOf } from "~/lib/auction/parse";
 import {
@@ -164,19 +170,23 @@ export function useCountdown(
   deadline: string | null | undefined,
   offsetMs: number,
 ): number | null {
-  const left = useCallback(() => {
+  // The clock is outside React: it ticks, and the seconds left are read
+  // from it. Nothing is shown while the server's HTML is taken over, so
+  // the two never disagree about the second.
+  const subscribe = useCallback(
+    (tick: () => void) => {
+      if (!deadline) return () => undefined;
+      const timer = setInterval(tick, 250);
+      return () => clearInterval(timer);
+    },
+    [deadline],
+  );
+  const secondsLeft = useCallback(() => {
     if (!deadline) return null;
     const ms = Date.parse(deadline) - (Date.now() + offsetMs);
     return Math.max(0, Math.ceil(ms / 1_000));
   }, [deadline, offsetMs]);
-  const [seconds, setSeconds] = useState<number | null>(left);
-  useEffect(() => {
-    setSeconds(left());
-    if (!deadline) return;
-    const timer = setInterval(() => setSeconds(left()), 250);
-    return () => clearInterval(timer);
-  }, [deadline, left]);
-  return seconds;
+  return useSyncExternalStore(subscribe, secondsLeft, () => null);
 }
 
 /**

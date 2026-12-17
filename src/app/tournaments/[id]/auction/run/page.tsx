@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuctionConsole } from "~/components/auction/auction-console";
 import { ScreenBar } from "~/components/ds/screen";
-import { loadAuctionData } from "../../auction-view";
+import { loadAuctionPage } from "../../auction-view";
 import { isTournamentId, loadTournamentViewer } from "../../tournament-view";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export default async function RunAuctionPage({
       `/auth/login?redirect=${encodeURIComponent(`/tournaments/${id}/auction/run`)}`,
     );
   }
-  const initial = isOrganiser ? await loadAuctionData(id) : null;
+  const loaded = isOrganiser ? await loadAuctionPage(id) : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -44,11 +44,11 @@ export default async function RunAuctionPage({
       <p className="text-balance text-center text-sm font-medium text-foreground">
         {tournament.name}
       </p>
-      {initial ? (
+      {loaded ? (
         <AuctionConsole
           tournamentId={id}
-          initial={initial}
-          serverNow={Date.now()}
+          initial={loaded.data}
+          serverNow={loaded.serverNow}
         />
       ) : (
         <p className="rounded-xl bg-card p-5 text-center text-sm text-muted-foreground shadow-soft">
