@@ -99,6 +99,7 @@ async function main() {
     shots: join(tmpdir(), "cricscore-scoring-timing"),
     args: flags,
   });
+  let startedAt = Date.now();
   /** @type {number[]} */
   const balls = [];
   /** @type {number[]} */
@@ -107,6 +108,7 @@ async function main() {
     await signInWithEmulator(page, BASE, SCORER, `/matches/${MATCH}/score`);
     await page.size(390, 844, true);
     await page.waitForText("Undo", 120_000);
+    startedAt = Date.now();
     await page.sleep(3000);
     if (LATENCY > 0) {
       await page.cdp("Network.enable");
@@ -158,6 +160,9 @@ async function main() {
     proxy?.close();
   }
   if (proxy) {
+    console.log(
+      `\nThe screen touched the server ${proxy.touches()} time(s) to keep the connection in use (${Math.round((Date.now() - startedAt) / 1000)} s on the scoring screen).`,
+    );
     console.log(
       `\nThe network dropped ${proxy.dropped()} idle connection(s) (quiet for over ${IDLE_DROP} s).`,
     );

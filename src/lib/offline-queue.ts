@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import type { ScoreBasis } from "~/lib/score-basis";
@@ -968,6 +969,7 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
   );
   let res: Response;
   let json: unknown = null;
+  const startedAt = Date.now();
   try {
     res = await fetch(REPLAY_PATH, {
       method: "POST",
@@ -986,6 +988,9 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
       if (controller.signal.aborted) throw err;
       // Not JSON (a proxy error page): handled below by status.
     }
+    // An answer, whatever it says: the connection was in use, and how long
+    // it took tells whoever keeps it from idling (`~/lib/connection-keeper`).
+    noteRoundTrip(startedAt, Date.now());
   } finally {
     clearTimeout(timer);
   }

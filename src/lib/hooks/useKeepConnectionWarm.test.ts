@@ -1,134 +1,266 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { KEEP_WARM_MS, useKeepConnectionWarm } from "./useKeepConnectionWarm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noteRoundTrip } from "~/lib/connection-keeper";
+import { reportClientError } from "~/lib/report-error";
+import { useKeepConnectionWarm } from "./useKeepConnectionWarm";
 
-function setVisibility(state: "visible" | "hidden") {
+vi.mock("~/lib/report-error", () => ({ reportClientError: vi.fn() }));
+
+/** How long each touch of the server takes to answer, in turn (then 50 ms). */
+let latencies: number[] = [];
+const fetchMock = vi.fn(
+  (_url: string, init?: { signal?: AbortSignal }) =>
+    new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(
+        () =>
+          resolve({
+            body: { cancel: async () => undefined },
+          } as unknown as Response),
+        latencies.shift() ?? 50,
+      );
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    }),
+);
+
+const touches = () => fetchMock.mock.calls.length;
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** A save through the queue that took `tookMs`, ending now. */
+const save = (tookMs = 60) => noteRoundTrip(Date.now() - tookMs, Date.now());
+const setVisible = (visible: boolean) => {
   Object.defineProperty(document, "visibilityState", {
-    value: state,
+    value: visible ? "visible" : "hidden",
     configurable: true,
   });
   document.dispatchEvent(new Event("visibilitychange"));
-}
-
-function setOnline(online: boolean) {
+};
+const setOnline = (online: boolean) => {
   Object.defineProperty(navigator, "onLine", {
     value: online,
     configurable: true,
   });
-}
-
-let fetchMock: ReturnType<typeof vi.fn>;
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
-  vi.stubGlobal("fetch", fetchMock);
-  setVisibility("visible");
-  setOnline(true);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  setVisibility("visible");
-  setOnline(true);
-});
-
-const healthCalls = () =>
-  fetchMock.mock.calls.filter(([url]) => url === "/api/health");
+  if (online) window.dispatchEvent(new Event("online"));
+};
 
 describe("useKeepConnectionWarm", () => {
-  it("touches the server every few seconds while on", async () => {
-    renderHook(() => useKeepConnectionWarm(true));
-    expect(healthCalls()).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
-    expect(healthCalls()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 3);
-    expect(healthCalls()).toHaveLength(4);
-  });
-
-  it("goes over the same kind of connection as the scoring requests, never cached", async () => {
-    renderHook(() => useKeepConnectionWarm(true));
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
-    const [, init] = healthCalls()[0]!;
-    expect(init).toMatchObject({
-      cache: "no-store",
-      credentials: "same-origin",
-    });
-  });
-
-  it("keeps the gap short enough that a connection never sits idle for 10 s", () => {
-    // Chrome questions an HTTP/2 connection idle for 10 s; a phone network
-    // can drop one sooner. See the hook's comment.
-    expect(KEEP_WARM_MS).toBeLessThanOrEqual(5_000);
-  });
-
-  it("does nothing when off", async () => {
-    renderHook(() => useKeepConnectionWarm(false));
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 5);
-    expect(healthCalls()).toHaveLength(0);
-  });
-
-  it("stops when turned off, and when the screen goes away", async () => {
-    const { rerender, unmount } = renderHook(
-      ({ on }) => useKeepConnectionWarm(on),
-      { initialProps: { on: true } },
-    );
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
-    expect(healthCalls()).toHaveLength(1);
-    rerender({ on: false });
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 3);
-    expect(healthCalls()).toHaveLength(1);
-    rerender({ on: true });
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
-    expect(healthCalls()).toHaveLength(2);
-    unmount();
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 3);
-    expect(healthCalls()).toHaveLength(2);
-  });
-});
-
-describe("useKeepConnectionWarm: hidden, offline, no answer", () => {
-  it("sends nothing while the screen is hidden, and one at once when it is back", async () => {
-    renderHook(() => useKeepConnectionWarm(true));
-    setVisibility("hidden");
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 3);
-    expect(healthCalls()).toHaveLength(0);
-    setVisibility("visible");
-    expect(healthCalls()).toHaveLength(1);
-  });
-
-  it("sends nothing while offline, and one at once when the connection is back", async () => {
-    renderHook(() => useKeepConnectionWarm(true));
-    setOnline(false);
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 3);
-    expect(healthCalls()).toHaveLength(0);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    localStorage.clear();
+    latencies = [];
+    vi.stubGlobal("fetch", fetchMock);
     setOnline(true);
-    window.dispatchEvent(new Event("online"));
-    expect(healthCalls()).toHaveLength(1);
+    setVisible(true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it("never stacks requests on a connection that does not answer", async () => {
-    fetchMock.mockImplementation(
-      (_url: string, init?: RequestInit) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () =>
-            reject(new DOMException("Aborted", "AbortError")),
-          );
-        }),
+  it("touches the server only once the connection has sat idle, the way the scoring requests go", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(8_900);
+    expect(touches()).toBe(0);
+    await pass(200);
+    expect(touches()).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/health",
+      expect.objectContaining({
+        cache: "no-store",
+        credentials: "same-origin",
+      }),
     );
-    renderHook(() => useKeepConnectionWarm(true));
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 2);
-    expect(healthCalls()).toHaveLength(1);
-    // Given up on after a while, so a later one can go.
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(healthCalls().length).toBeGreaterThan(1);
   });
 
-  it("ignores a failed request", async () => {
-    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+  it("sends nothing while balls keep the connection in use", async () => {
     renderHook(() => useKeepConnectionWarm(true));
-    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 2);
-    expect(healthCalls()).toHaveLength(2);
+    for (let i = 0; i < 20; i++) {
+      await pass(6_000);
+      save();
+    }
+    expect(touches()).toBe(0);
+  });
+
+  it("lets the connection idle longer once a gap has proved fine, down to a touch a minute", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    // Two touches after nine seconds each, both fine: twenty-five next.
+    await pass(9_000 + 50 + 9_000 + 50);
+    expect(touches()).toBe(2);
+    await pass(24_000);
+    expect(touches()).toBe(2);
+    await pass(1_100 + 25_100);
+    expect(touches()).toBe(4);
+    // Then fifty seconds, where it stays.
+    const before = touches();
+    await pass(10 * 60_000);
+    expect(touches() - before).toBeLessThanOrEqual(12);
+    expect(touches() - before).toBeGreaterThanOrEqual(11);
+  });
+
+  it("shortens the gap when a touch has to wake the path, going by the one right behind it", async () => {
+    // The first touch takes three seconds (a radio asleep); the next is quick.
+    latencies = [3_000, 40];
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_000);
+    expect(touches()).toBe(1);
+    await pass(3_000 + 5);
+    // Sent straight behind the slow one, to tell a wake from a weak signal.
+    expect(touches()).toBe(2);
+    await pass(40);
+    // From now on: four seconds.
+    await pass(3_900);
+    expect(touches()).toBe(2);
+    await pass(200);
+    expect(touches()).toBe(3);
+    await pass(4_100);
+    expect(touches()).toBe(4);
+  });
+
+  it("keeps asking a connection that does not answer, one touch at a time, and shortens the gap once it is back", async () => {
+    // A connection dropped while idle: two touches go nowhere, the third
+    // gets through (the browser has found it dead by then), then all is quick.
+    latencies = [60_000, 60_000, 3_000, 40];
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_000);
+    expect(touches()).toBe(1);
+    // Given up after five seconds, sent again a second later; never two at once.
+    await pass(4_900);
+    expect(touches()).toBe(1);
+    await pass(100 + 1_000);
+    expect(touches()).toBe(2);
+    await pass(5_000 + 1_000);
+    expect(touches()).toBe(3);
+    await pass(3_000 + 5);
+    // It answered: the one right behind it says the path is awake again.
+    expect(touches()).toBe(4);
+    await pass(40);
+    // Nine seconds idle was too long here: four from now on.
+    await pass(3_900);
+    expect(touches()).toBe(4);
+    await pass(200);
+    expect(touches()).toBe(5);
+    expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toMatch(
+      /^Slow after idle: a touch took 15000 ms after 9 s of quiet, the next 40 ms/,
+    );
+  });
+
+  it("lets a path be that does not answer at all, and looks again after the gap", async () => {
+    latencies = Array.from({ length: 20 }, () => 60_000);
+    renderHook(() => useKeepConnectionWarm(true));
+    // Touches at 9 s and then every six (five to give up, one to wait).
+    await pass(9_000 + 47_000);
+    expect(touches()).toBe(8);
+    // Let be: the next one only after a full gap.
+    await pass(8_900);
+    expect(touches()).toBe(8);
+    await pass(200);
+    expect(touches()).toBe(9);
+  });
+
+  it("leaves the gap alone on a signal that is slow all along", async () => {
+    latencies = [2_400, 2_200, 2_100];
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_000 + 2_400 + 2_200 + 2_100);
+    expect(touches()).toBe(3);
+    // Still nine seconds, not four.
+    await pass(8_900);
+    expect(touches()).toBe(3);
+    await pass(200);
+    expect(touches()).toBe(4);
+    expect(reportClientError).not.toHaveBeenCalled();
+  });
+
+  it("learns from a save that woke slowly, and tells the server log once", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    // A ball after four seconds of quiet that took three to save.
+    await pass(7_000);
+    noteRoundTrip(Date.now() - 3_000, Date.now());
+    await pass(0);
+    // A touch goes straight behind it, to tell a wake from a weak signal.
+    expect(touches()).toBe(1);
+    await pass(50);
+    // It was the wake: from now on the connection idles four seconds at most.
+    await pass(3_900);
+    expect(touches()).toBe(1);
+    await pass(200);
+    expect(touches()).toBe(2);
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(reportClientError).mock.calls[0]![0].message).toMatch(
+      /^Slow after idle: a save took 3000 ms after 4 s of quiet, the next 50 ms \(.*\); idle limit now 4 s$/,
+    );
+  });
+
+  it("is not misled by a save that was waiting beside the slow touch", async () => {
+    latencies = [3_000, 40];
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_000 + 3_000);
+    // A ball tapped while the touch was out comes back with it, as slow.
+    noteRoundTrip(Date.now() - 2_500, Date.now());
+    await pass(40);
+    // The quick touch behind them still tells: four seconds from now on.
+    await pass(4_100);
+    expect(touches()).toBe(3);
+  });
+
+  it("does not report a slow wake after the phone was put down for minutes", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    setVisible(false);
+    await pass(5 * 60_000);
+    latencies = [3_000, 40];
+    setVisible(true);
+    await pass(3_000 + 40);
+    expect(touches()).toBe(2);
+    expect(reportClientError).not.toHaveBeenCalled();
+    // Nine seconds has not failed: still the limit.
+    await pass(8_900);
+    expect(touches()).toBe(2);
+    await pass(200);
+    expect(touches()).toBe(3);
+  });
+
+  it("remembers what it found for the next match of the day", async () => {
+    latencies = [3_000, 40];
+    const first = renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_000 + 3_000 + 40 + 20);
+    first.unmount();
+    fetchMock.mockClear();
+
+    renderHook(() => useKeepConnectionWarm(true));
+    await pass(4_100);
+    expect(touches()).toBe(1);
+  });
+
+  it("sends nothing while the screen is hidden or the phone offline, and looks again when back", async () => {
+    renderHook(() => useKeepConnectionWarm(true));
+    setVisible(false);
+    await pass(60_000);
+    expect(touches()).toBe(0);
+    setVisible(true);
+    await pass(0);
+    expect(touches()).toBe(1);
+    await pass(50);
+
+    setOnline(false);
+    await pass(60_000);
+    expect(touches()).toBe(1);
+    setOnline(true);
+    await pass(0);
+    expect(touches()).toBe(2);
+  });
+
+  it("does nothing when off, and stops when the screen goes away", async () => {
+    const off = renderHook(() => useKeepConnectionWarm(false));
+    await pass(60_000);
+    expect(touches()).toBe(0);
+    off.unmount();
+
+    const on = renderHook(() => useKeepConnectionWarm(true));
+    await pass(9_100);
+    expect(touches()).toBe(1);
+    on.unmount();
+    await pass(120_000);
+    expect(touches()).toBe(1);
   });
 });

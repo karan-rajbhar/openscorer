@@ -64,13 +64,17 @@ const listening = (server) =>
 /**
  * @param {{ target: number, idleSeconds: number }} options the app's port,
  *   and how long a connection may be quiet before it is dropped
- * @returns {Promise<{ origin: string, dropped: () => number, close: () => void }>}
+ * @returns {Promise<{ origin: string, dropped: () => number, touches: () => number, close: () => void }>}
+ *   `touches`: requests for `/api/health` seen (what keeping the
+ *   connection in use costs)
  */
 export async function startIdleDropProxy({ target, idleSeconds }) {
   // HTTPS + HTTP/2, handing each request to the app.
+  let touches = 0;
   const front = http2.createSecureServer(
     { ...selfSigned(), allowHTTP1: true },
     (req, res) => {
+      if ((req.url ?? "").startsWith("/api/health")) touches += 1;
       const headers = Object.fromEntries(
         Object.entries(req.headers).filter(
           ([name]) => !name.startsWith(":") && !HOP.has(name),
@@ -152,6 +156,7 @@ export async function startIdleDropProxy({ target, idleSeconds }) {
   return {
     origin: `https://localhost:${port}`,
     dropped: () => dropped,
+    touches: () => touches,
     close() {
       for (const socket of sockets) socket.destroy();
       nat.close();
