@@ -28,12 +28,9 @@ export function canDeriveSquadPlayerId(): boolean {
   return typeof globalThis.crypto?.subtle?.digest === "function";
 }
 
-/** The id, shaped like any other profile id. */
-export async function squadPlayerIdOf(
-  teamId: string,
-  requestId: string,
-): Promise<string> {
-  const text = new TextEncoder().encode([SCOPE, teamId, requestId].join(":"));
+/** An id worked out from what it names, shaped like any other. */
+async function stableId(...parts: string[]): Promise<string> {
+  const text = new TextEncoder().encode(parts.join(":"));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", text);
   const hex = Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -45,4 +42,25 @@ export async function squadPlayerIdOf(
     hex.slice(16, 20),
     hex.slice(20, 32),
   ].join("-");
+}
+
+/** The profile id of the player a request adds to a team by name. */
+export function squadPlayerIdOf(
+  teamId: string,
+  requestId: string,
+): Promise<string> {
+  return stableId(SCOPE, teamId, requestId);
+}
+
+/**
+ * The id of that player's squad entry (server only): one per team and
+ * player, so the request sent again while the first is still being served
+ * (a phone gives up waiting and asks again) writes the same entry, never a
+ * second one.
+ */
+export function squadEntryIdOf(
+  teamId: string,
+  userId: string,
+): Promise<string> {
+  return stableId("squad-entry", teamId, userId);
 }

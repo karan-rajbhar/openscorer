@@ -23,6 +23,7 @@ import { redirect } from "next/navigation";
 import { parseTeamColor } from "~/lib/team-colors";
 import { readImageUpload } from "~/lib/image-upload";
 import { maskEmail } from "~/lib/mask-email";
+import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
   PLACEHOLDER_EMAIL_DOMAIN,
@@ -738,6 +739,20 @@ export async function addSquadPlayerQueued(
   payload: { teamId: string; userId: string; name: string; isNew: boolean },
   actionId: string,
 ): Promise<{ error: string | null; refused?: boolean }> {
+  const mismatch = {
+    error:
+      "That player could not be added the way this phone showed them. Add them again",
+    refused: true,
+  };
+  // Asked before anyone is made: a phone that shows a new player under
+  // another id than the server's would leave a player nobody chose.
+  if (
+    payload.isNew &&
+    (!SQUAD_REQUEST_ID.test(actionId) ||
+      payload.userId !== (await squadPlayerIdOf(payload.teamId, actionId)))
+  ) {
+    return mismatch;
+  }
   const result = payload.isNew
     ? await createPlayerQuick(payload.teamId, payload.name, matchId, actionId)
     : await addExistingPlayerQuick(payload.teamId, payload.userId, matchId);
@@ -748,13 +763,7 @@ export async function addSquadPlayerQueued(
       refused: ADD_PLAYER_ERRORS.some(([, text]) => text === error),
     };
   }
-  if (result.data.user_id !== payload.userId) {
-    return {
-      error:
-        "That player could not be added the way this phone showed them. Add them again",
-      refused: true,
-    };
-  }
+  if (result.data.user_id !== payload.userId) return mismatch;
   return { error: null };
 }
 

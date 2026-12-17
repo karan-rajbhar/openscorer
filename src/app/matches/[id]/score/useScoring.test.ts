@@ -570,8 +570,11 @@ describe("useScoring", () => {
   });
 
   it("skips squad refetch on resync while teams are unchanged", async () => {
+    // The squads have the two at the crease (someone batting whom the
+    // squads do not have is read for: see the instant tests).
     const team1Players = [
-      { id: "tp1", team_id: "team-1", user_id: "u1", user: { id: "u1", full_name: "P1" } },
+      { id: "tp1", team_id: "team-1", user_id: "p1", user: { id: "p1", full_name: "P1" } },
+      { id: "tp3", team_id: "team-1", user_id: "p2", user: { id: "p2", full_name: "P3" } },
     ];
     const team2Players = [
       { id: "tp2", team_id: "team-2", user_id: "u2", user: { id: "u2", full_name: "P2" } },

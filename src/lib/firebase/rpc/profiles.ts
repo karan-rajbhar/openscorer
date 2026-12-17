@@ -19,7 +19,11 @@ import {
 } from "../user-private";
 import { remapAuctionUser } from "~/lib/auction/remap";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
-import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
+import {
+  SQUAD_REQUEST_ID,
+  squadEntryIdOf,
+  squadPlayerIdOf,
+} from "~/lib/squad-player-id";
 import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
@@ -752,7 +756,9 @@ export async function createTeamPlayer(
   if (already.length === 0) {
     await ds.insert("team_players", [
       {
-        id: newId(),
+        // Under a request's id the entry has an id of its own too: asked
+        // twice at once, it is written once.
+        id: id ? await squadEntryIdOf(teamId, userId) : newId(),
         team_id: teamId,
         user_id: userId,
         jersey_number: jerseyNumber ?? null,

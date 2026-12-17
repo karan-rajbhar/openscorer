@@ -29,6 +29,7 @@ import {
   newActionId,
   postReplayBatch,
   toReplayBatch,
+  type AddSquadPlayerPayload,
   type AwardPenaltyPayload,
   type DeadLetterItem,
   type FlushResult,
@@ -388,6 +389,23 @@ function matchWithInningsEnded(prev: Match, runs: number): Match {
 const isSquadAddition = (a: QueuedAction): boolean =>
   a.type === "addSquadPlayer";
 
+/**
+ * The players of `teamId` whose addition is still queued for this match:
+ * not on the server yet, so no read of its squads has them.
+ */
+function queuedAdditions(matchId: string, teamId: string): Player[] {
+  return getPendingActions(matchId)
+    .filter(isSquadAddition)
+    .map((a) => a.payload as AddSquadPlayerPayload)
+    .filter((p) => p.teamId === teamId)
+    .map((p) => ({
+      id: p.userId,
+      team_id: p.teamId,
+      user_id: p.userId,
+      user: { id: p.userId, full_name: p.name },
+    }));
+}
+
 /** Queued actions that add an entry to the ball log (what an undo removes). */
 const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
   "recordBall",
@@ -700,24 +718,61 @@ export function useScoring(
     [],
   );
 
+  /**
+   * Players put in a squad on this screen, until the server's squads have
+   * answered for them. `confirmedAt`: when the server said it has them
+   * (null while the addition is queued). A read of the squads that began
+   * before that says nothing about them (it can come back after the
+   * addition was sent, and would take the player off the screen while
+   * they bowl); one that began after is the server's word, with or
+   * without them (someone may have taken them out again).
+   */
+  const addedHereRef = useRef(
+    new Map<string, { player: Player; confirmedAt: number | null }>(),
+  );
+
   const loadPlayers = useCallback(async (matchData: Match) => {
     const { batting: battingTeamId, bowling: bowlingTeamId } =
       resolveSquadTeamIds(matchData);
 
     if (!battingTeamId || !bowlingTeamId) return;
 
+    const startedAt = Date.now();
     try {
       const [battingResult, bowlingResult] = await Promise.all([
         getTeamPlayers(battingTeamId),
         getTeamPlayers(bowlingTeamId),
       ]);
-      const fetchedBatting = (
-        (battingResult.data as Player[]) || []
-      ).filter((p) => p && p.team_id === battingTeamId);
+      // A player put in a squad on this screen whose addition is still
+      // queued is not on the server yet: they stay in the list (chosen,
+      // perhaps bowling), whatever is read meanwhile.
+      // (From the queue itself too: it outlives a reload of the page.)
+      const added = addedHereRef.current;
+      for (const [id, entry] of added) {
+        // This read began after the server had them: it is its word.
+        if (entry.confirmedAt !== null && startedAt > entry.confirmedAt) {
+          added.delete(id);
+        }
+      }
+      const queuedFor = (teamId: string): Player[] => [
+        ...queuedAdditions(matchId, teamId),
+        ...[...added.values()]
+          .map((entry) => entry.player)
+          .filter((p) => p.team_id === teamId),
+      ];
+      const fetchedBatting = [
+        ...((battingResult.data as Player[]) || []).filter(
+          (p) => p && p.team_id === battingTeamId,
+        ),
+        ...queuedFor(battingTeamId),
+      ];
 
-      const fetchedBowling = (
-        (bowlingResult.data as Player[]) || []
-      ).filter((p) => p && p.team_id === bowlingTeamId);
+      const fetchedBowling = [
+        ...((bowlingResult.data as Player[]) || []).filter(
+          (p) => p && p.team_id === bowlingTeamId,
+        ),
+        ...queuedFor(bowlingTeamId),
+      ];
 
       // The squads as the server has them now: a player removed in the
       // Squads dialog leaves the lists (nothing held here is merged back).
@@ -742,7 +797,7 @@ export function useScoring(
     } catch (err) {
       console.error("Error loading squad players:", err);
     }
-  }, [resolveSquadTeamIds]);
+  }, [resolveSquadTeamIds, matchId]);
 
   /**
    * The server's confirmed state (`getScoringState` or built from a reply's
@@ -846,6 +901,9 @@ export function useScoring(
     }
   }, [matchId]);
 
+  /** Players the squads were read again for, having shown up unknown. */
+  const askedAboutRef = useRef(new Set<string>());
+
   /** Put a snapshot (confirmed or predicted) on screen. */
   const renderSnapshot = useCallback(async (data: Snapshot): Promise<void> => {
     const {
@@ -874,6 +932,24 @@ export function useScoring(
       playersRef.current.bowling.length > 0 &&
       loadedSquadTeamsRef.current?.batting === teams.bowling &&
       loadedSquadTeamsRef.current?.bowling === teams.batting;
+    // Someone at the crease or bowling whom this screen's squads do not
+    // have (the other scorer added them from their phone): the squads are
+    // read again, once for each, behind the screen.
+    if (squadsFresh) {
+      const known = new Set(
+        [...playersRef.current.batting, ...playersRef.current.bowling].map(
+          (p) => p.user_id,
+        ),
+      );
+      const strangers = [s, ns, b].filter(
+        (id): id is string =>
+          Boolean(id) && !known.has(id!) && !askedAboutRef.current.has(id!),
+      );
+      if (strangers.length > 0) {
+        for (const id of strangers) askedAboutRef.current.add(id);
+        void loadPlayers(m);
+      }
+    }
     if (swapped) {
       const { batting, bowling } = playersRef.current;
       playersRef.current = { batting: bowling, bowling: batting };
@@ -1201,13 +1277,29 @@ export function useScoring(
       ]).catch(() => [null, null] as const);
       if (!cached || cancelled) return false;
       deviceConfirmedRef.current = confirmed?.snapshot ?? null;
-      playersRef.current = {
-        batting: cached.battingTeamPlayers,
-        bowling: cached.bowlingTeamPlayers,
-      };
+      // With the players whose addition is still queued: the copy was kept
+      // when a state last showed, which can be before they were added.
+      const cachedTeams = resolveSquadTeamIds(cached.match);
+      const withQueued = (list: Player[], teamId: string | null | undefined) =>
+        Array.from(
+          new Map(
+            [...list, ...(teamId ? queuedAdditions(matchId, teamId) : [])].map(
+              (p) => [p.user_id, p],
+            ),
+          ).values(),
+        );
+      const cachedBatting = withQueued(
+        cached.battingTeamPlayers,
+        cachedTeams.batting,
+      );
+      const cachedBowling = withQueued(
+        cached.bowlingTeamPlayers,
+        cachedTeams.bowling,
+      );
+      playersRef.current = { batting: cachedBatting, bowling: cachedBowling };
       setMatch(cached.match);
-      setBattingTeamPlayers(cached.battingTeamPlayers);
-      setBowlingTeamPlayers(cached.bowlingTeamPlayers);
+      setBattingTeamPlayers(cachedBatting);
+      setBowlingTeamPlayers(cachedBowling);
       setStrikerId(cached.strikerId);
       setNonStrikerId(cached.nonStrikerId);
       setCurrentBowlerId(cached.bowlerId);
@@ -1440,6 +1532,22 @@ export function useScoring(
         // Every applied action is one this pass knew of (not one queued while
         // it ran): only then can its prediction be compared.
         const knownAll = applied.length === appliedIds.size;
+        // Players put in a squad: the server has those it applied; those it
+        // gave up on (refused, or failed for good) are not in the squad.
+        const queuedNow = new Set(
+          getPendingActions(matchId).map((a) => a.queueId),
+        );
+        const dropped: AddSquadPlayerPayload[] = [];
+        for (const a of sent) {
+          if (a.type !== "addSquadPlayer") continue;
+          if (appliedIds.has(a.queueId)) {
+            const entry = addedHereRef.current.get(a.payload.userId);
+            if (entry) entry.confirmedAt = Date.now();
+          } else if (!queuedNow.has(a.queueId)) {
+            addedHereRef.current.delete(a.payload.userId);
+            dropped.push(a.payload);
+          }
+        }
         if (res.rejected) {
           const { dependents } = res.rejected;
           const error = res.rejected.error.replace(/\.?\s*$/, ".");
@@ -1492,6 +1600,21 @@ export function useScoring(
           if (before && applied.some((a) => a.instant)) {
             announceChange(before.snapshot, snapshotRef.current);
           }
+        }
+        if (dropped.length > 0 && !res.rejected) {
+          // Given up without the pass being rejected as a whole (work
+          // queued in offline mode): said here, and the squads read again,
+          // so nobody goes on choosing a player the server does not have.
+          const why = getDeadLetterActions(matchId).find(
+            (d) =>
+              d.action.type === "addSquadPlayer" &&
+              d.action.payload.userId === dropped[0]!.userId,
+          )?.error;
+          toast.error(
+            `${dropped.map((p) => p.name).join(", ")} could not be added to the squad${why ? `: ${why.replace(/\.?\s*$/, "")}` : ""}. Choose someone else, or add them again.`,
+          );
+          const shownMatch = snapshotRef.current?.match;
+          if (shownMatch) await loadPlayers(shownMatch);
         }
         if (res.errorCode) {
           toast.error(
@@ -3419,6 +3542,15 @@ export function useScoring(
       );
       if (queued) {
         showInSquad(userId, fullName);
+        addedHereRef.current.set(userId, {
+          player: {
+            id: userId,
+            team_id: targetTeamId,
+            user_id: userId,
+            user: { id: userId, full_name: fullName },
+          },
+          confirmedAt: null,
+        });
         setPendingCount(getPendingCount(matchId));
         if (!isOfflineNow()) void flushQueue();
         return { data: { user_id: userId, full_name: fullName }, error: null };

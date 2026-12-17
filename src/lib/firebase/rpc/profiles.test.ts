@@ -128,6 +128,23 @@ describe("createTeamPlayer", () => {
     ).toHaveLength(1);
   });
 
+  it("writes one squad entry when the same request is served twice at once", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "owner", club_id: null }],
+    });
+    const request = "1766000000000_cc33cc3";
+    // The phone gave up waiting and asked again while the first was running.
+    const [a, b] = await Promise.all([
+      createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, request),
+      createTeamPlayer(ds, "owner", "t1", "Sam Lee", null, null, request),
+    ]);
+    expect(a.user_id).toBe(b.user_id);
+    expect(
+      await ds.query("team_players", [{ field: "team_id", op: "==", value: "t1" }]),
+    ).toHaveLength(1);
+    expect(await ds.query("users", [])).toHaveLength(1);
+  });
+
   it("puts a player whose profile was made but not their squad entry in the squad", async () => {
     const ds = new MemoryDataSource({
       teams: [{ id: "t1", created_by: "owner", club_id: null }],
