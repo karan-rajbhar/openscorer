@@ -12,6 +12,7 @@ import { PlayerLink } from "~/components/ds/player-link";
 import { Chip } from "~/components/ds/chip";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { RankList } from "~/components/ds/standings";
+import type { MatchCreator } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
 import {
   formatBowlerOvers,
@@ -32,6 +33,8 @@ import { teamRef } from "./match-hero";
 
 interface MatchSummaryProps {
   match: Match;
+  /** Who made it, for the match's details. */
+  creator?: MatchCreator | null;
 }
 
 type Moment = {
@@ -420,7 +423,7 @@ function KeyMoments({
  * bowlers. Key moments follow, once there can be any, then the match's
  * details. The result is in the hero above.
  */
-export function MatchSummary({ match }: MatchSummaryProps) {
+export function MatchSummary({ match, creator }: MatchSummaryProps) {
   const moments = useMemo(() => keyMomentsOf(match), [match]);
   // An innings in play (not a break between innings).
   const live =
@@ -463,7 +466,7 @@ export function MatchSummary({ match }: MatchSummaryProps) {
           )}
         />
       )}
-      <MatchDetails match={match} />
+      <MatchDetails match={match} creator={creator} />
     </div>
   );
 }
