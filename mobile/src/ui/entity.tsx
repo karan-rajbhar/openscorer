@@ -11,7 +11,7 @@ export function EntityCard({ title, note, lead, end, onPress }: { title: string;
         {lead}
         <View style={{ flex: 1, gap: 2 }}>
           <T v="strong" numberOfLines={2}>{title}</T>
-          {note ? <T v="small" c="muted" numberOfLines={1}>{note}</T> : null}
+          {note ? <T v="small" c="muted" numberOfLines={2}>{note}</T> : null}
         </View>
         {end}
       </View>

@@ -32,6 +32,17 @@ The app signs in with Firebase and sends its ID token with every request (`Autho
 
 The function marked `"widget"` runs outside the app. It sees its arguments and nothing else: no constants from the file, no hooks.
 
+The Live Activity brings its own dark ground. A lock screen can be black while the phone reports light colours, and dark words were lost on it.
+
+## Where an iPhone differs from Android
+
+Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
+
+- **Room for the clock and the tab bar.** The pages leave it themselves (`useSafeAreaInsets`). An iPhone adds it again on tab pages, so that is off there (`disableAutomaticContentInsets` in `(tabs)/_layout.tsx`).
+- **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
+- **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
+- **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
+
 ## Running it
 
 ```bash

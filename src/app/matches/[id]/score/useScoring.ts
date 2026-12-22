@@ -1194,7 +1194,7 @@ export function useScoring(
           );
         } else if (res.failed > 0 && !res.rejected && loud) {
           toast.error(
-            `Failed to sync ${res.failed} offline item(s). Will retry automatically on next connection.`,
+            "Not saved yet. What you scored is kept on this device and will be sent again by itself.",
           );
         }
 
