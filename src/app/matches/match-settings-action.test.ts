@@ -3,7 +3,7 @@
  * settings dialog does to the chase's target, its DLS revision and the
  * stored scorecards.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -23,6 +23,10 @@ import {
   type BallSpec,
   type Step,
 } from "~/lib/firebase/scoring/__fixtures__/golden";
+import {
+  failReads,
+  failWrites,
+} from "~/lib/firebase/scoring/__fixtures__/failing";
 import { stage2Driver } from "~/lib/firebase/scoring/__fixtures__/stage2";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import {
@@ -356,5 +360,105 @@ describe("updateMatchSettings: what it is sent", () => {
       max_balls_per_over: null,
       free_hit: false,
     });
+  });
+});
+
+describe("a save the database stops answering during", () => {
+  const TRY_AGAIN = expect.stringMatching(/did not answer.*try again/i);
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the old rule and the old figures together, and changes both when tried again", async () => {
+    const { side, replay, match } = await matchAfter([wide(3), ball(1)]);
+    const before = scorecards(side);
+    failReads(side.ds, "overs", 1);
+    expect(await updateMatchSettings("M", { wideRunsToBatsman: true })).toEqual({
+      success: false,
+      error: TRY_AGAIN,
+    });
+    expect(match().wide_runs_to_batsman).toBe(false);
+    expect(scorecards(side)).toEqual(before);
+
+    expect(await updateMatchSettings("M", { wideRunsToBatsman: true })).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(match().wide_runs_to_batsman).toBe(true);
+    expect(scorecards(side)).not.toEqual(before);
+    await expectRecomputed(side, replay);
+  });
+
+  it("does not check a save against innings it could not read", async () => {
+    const { side, match } = await matchAfter([ball(1)]);
+    failReads(side.ds, "innings", 1);
+    expect((await updateMatchSettings("M", { ballsPerOver: 8 })).error).toEqual(
+      TRY_AGAIN,
+    );
+    expect(match().balls_per_over).toBe(6);
+  });
+
+  it("moves a revised target and its overs together", async () => {
+    const { side, match, innings } = await matchAfter(firstInnings(1));
+    const chase = innings(2)!.id;
+    for (const revise of [
+      () => updateDlsTarget("M", chase, 5, 1),
+      () => updateTargetRuns("M", { targetRuns: 5, overs: 1 }),
+    ]) {
+      const outage = failReads(side.ds, "innings", 1);
+      expect(await revise()).toEqual({ success: false, error: TRY_AGAIN });
+      outage.left = 0;
+      expect(innings(2)!.target_runs).toBe(13);
+      expect(match().dls_revision ?? null).toBeNull();
+    }
+    expect((await updateDlsTarget("M", chase, 5, 1)).error).toBeNull();
+    expect(innings(2)!.target_runs).toBe(5);
+    expect(match().dls_revision).toMatchObject({ target_runs: 5, overs: 1 });
+  });
+
+  it("stays saved when only the scoreboard could not be written", async () => {
+    const { side, match } = await matchAfter([ball(1)]);
+    failWrites(side.ds, "live_state", 1000);
+    expect(await updateMatchSettings("M", { goldenBall: true })).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(match().golden_ball).toBe(true);
+  });
+});
+
+describe("a save that changes what is worked out from the match", () => {
+  it("finds the match under its new title", async () => {
+    const { side } = await matchAfter([ball(1)]);
+    await updateMatchSettings("M", { title: "Semi final" });
+    const stored = side.ds.all("matches").find((m) => m.id === "M")!;
+    expect(stored.title).toBe("Semi final");
+    expect(stored.title_lower).toBe("semi final");
+    expect(stored.search_prefixes).toContain("semi");
+  });
+
+  it("moves the club's totals and records with the side, and with a rule in one save", async () => {
+    const { side, match } = await matchAfter(
+      [...firstInnings(1), ball(1)],
+      { club_id: "C1", club_side: null } as Partial<MatchesRow>,
+    );
+    const sides = () =>
+      new Set(side.ds.all("player_matches").map((p) => p.club_id ?? null));
+    const runs = () =>
+      (match() as unknown as { summary_runs: number }).summary_runs;
+    const both = runs();
+    expect(both).toBeGreaterThan(0);
+    expect(sides()).toEqual(new Set(["C1"]));
+    expect(
+      await updateMatchSettings("M", {
+        clubSide: "team2",
+        wideRunsToBatsman: true,
+      }),
+    ).toEqual({ success: true, error: null });
+    expect(match().club_side).toBe("team2");
+    // The first innings was team 1's: no longer the club's.
+    expect(runs()).toBeLessThan(both);
+    expect(sides()).not.toEqual(new Set(["C1"]));
   });
 });

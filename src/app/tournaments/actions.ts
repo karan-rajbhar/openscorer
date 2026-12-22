@@ -126,6 +126,21 @@ async function checkTournamentAdminAuth(
   return isClubAdminOf(db, tournament.club_id, userId);
 }
 
+/**
+ * Works the points table out again after a change that is saved. False when
+ * it could not be: logged, and the tournament's next result does it.
+ */
+async function updateTable(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  tournamentId: string,
+): Promise<boolean> {
+  const { error } = await db.rpc("recalculate_tournament_standings", {
+    p_tournament_id: tournamentId,
+  });
+  if (error) console.error("The points table was not updated:", error);
+  return !error;
+}
+
 /** Refusal for new teams or fixtures once a tournament is over. */
 const OVER = "This tournament is over";
 
@@ -290,12 +305,8 @@ export async function registerTeamForTournament(
   );
   if (regError) return { error: regError };
 
-  if (status === "confirmed") {
-    // Initialise the team's row in the points table.
-    await db.rpc("recalculate_tournament_standings", {
-      p_tournament_id: tournamentId,
-    });
-  }
+  // Initialise the team's row in the points table.
+  if (status === "confirmed") await updateTable(db, tournamentId);
 
   revalidatePath(`/tournaments/${tournamentId}`);
   if (tourn.clubId) revalidatePath(`/clubs/${tourn.clubId}`);
@@ -419,11 +430,14 @@ export async function overridePointsTableEntry(
   }
 
   // Recalculate to apply adjustment to total points
-  await db.rpc("recalculate_tournament_standings", {
-    p_tournament_id: tournamentId,
-  });
-
+  const updated = await updateTable(db, tournamentId);
   revalidatePath(`/tournaments/${tournamentId}`);
+  if (!updated) {
+    return {
+      error:
+        "The adjustment is saved, but the points could not be worked out again. Save it once more in a moment.",
+    };
+  }
   return { success: true };
 }
 
@@ -485,9 +499,7 @@ export async function updateRegistrationStatus(
 
   // The team joins the points table, or leaves it once rejected.
   if (status === "confirmed" || registration?.status === "confirmed") {
-    await db.rpc("recalculate_tournament_standings", {
-      p_tournament_id: tournamentId,
-    });
+    await updateTable(db, tournamentId);
   }
 
   revalidatePath(`/tournaments/${tournamentId}`);

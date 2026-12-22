@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { TRY_AGAIN } from "~/app/matches/errors";
 import { createServerClient } from "~/lib/firebase/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
 import {
@@ -102,11 +103,17 @@ export async function POST(request: NextRequest) {
       );
     }
     const batch = parsed.data;
-    const { results, delta } = await replayActions(
+    const { results, delta, unanswered } = await replayActions(
       db,
       batch.matchId,
       batch.actions,
     );
+    // Nothing done and nothing decided: like no reply, so the phone keeps
+    // its queue as it is and sends it again shortly. What was applied
+    // before it is answered for; the rest then comes again on its own.
+    if (unanswered && results.length === 0) {
+      return fail(503, "server_error", TRY_AGAIN);
+    }
     const response: ReplayResponse = { v: batch.v, results, delta };
     return NextResponse.json(response, { headers: NO_STORE });
   } catch (err) {

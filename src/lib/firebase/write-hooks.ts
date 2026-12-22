@@ -12,7 +12,7 @@ import {
 } from "./scorecard-refresh";
 import { syncMatchParentSnapshots } from "./match-snapshots";
 import type { WriteEvent } from "./query-builder";
-import { maybeRecalculateStandings } from "./rpc/standings";
+import { settleStandings } from "./rpc/standings";
 import { syncPlayerMatchesAfterWrite } from "./scorecard-sync";
 import { syncTeamSnapshots } from "./team-snapshot";
 import type { MatchesRow } from "./types";
@@ -28,7 +28,7 @@ export async function runWriteHooks(
 ): Promise<void> {
   const { ds } = hc;
   if (event.table === "matches") {
-    await maybeRecalculateStandings(
+    await settleStandings(
       ds,
       event.before as Partial<MatchesRow> | null,
       event.after as Partial<MatchesRow> | null,

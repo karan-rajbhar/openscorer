@@ -46,6 +46,12 @@ export interface LocalScoringContext {
   noBallCountsAsFaced?: boolean;
   wideCountsAsFaced?: boolean;
   /**
+   * The match's rules that give a wide's / no-ball's extras to the striker
+   * as well (byes off a no-ball never are); off unless switched on.
+   */
+  wideRunsToBatter?: boolean;
+  noBallExtrasToBatter?: boolean;
+  /**
    * The match's cap on deliveries per over (`max_balls_per_over`: wides
    * and no-balls count; null or absent: none), and the deliveries of the
    * current over so far.
@@ -110,6 +116,8 @@ export interface MatchLike {
   wickets_per_innings?: number | null;
   noball_counts_as_ball_faced?: boolean | null;
   wide_counts_as_ball_faced?: boolean | null;
+  wide_runs_to_batsman?: boolean | null;
+  noball_extras_to_batsman?: boolean | null;
   innings?: Array<{
     innings_number: number;
     total_runs: number;
@@ -213,6 +221,7 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     isLegal = false;
     runsToTotal = extras;
     runsToBowler = extras;
+    runsToBatsman = runsScored + (ctx.wideRunsToBatter ? extras : 0);
     ballsToBatsman = ctx.wideCountsAsFaced ? 1 : 0;
     // The runs they ran on a wide (after the 1-run penalty) cross them
     // when odd, as the server's engine has it.
@@ -227,7 +236,8 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
         : 0;
     runsToTotal = extras + runsScored;
     runsToBowler = extras - byes + runsScored;
-    runsToBatsman = runsScored;
+    runsToBatsman =
+      runsScored + (ctx.noBallExtrasToBatter ? extras - byes : 0);
     // The striker received it (unless the match leaves no-balls out).
     ballsToBatsman = ctx.noBallCountsAsFaced === false ? 0 : 1;
     if ((runsScored + byes) % 2 !== 0) swapStrike = true;
@@ -472,6 +482,8 @@ export function buildContextFromMatch(
     inningsPerSide: inningsPerSideOf(match),
     noBallCountsAsFaced: match.noball_counts_as_ball_faced !== false,
     wideCountsAsFaced: Boolean(match.wide_counts_as_ball_faced),
+    wideRunsToBatter: Boolean(match.wide_runs_to_batsman),
+    noBallExtrasToBatter: Boolean(match.noball_extras_to_batsman),
     targetRuns: innings?.target_runs || null,
     maxBallsPerOver: match.max_balls_per_over ?? null,
     deliveriesInOver,

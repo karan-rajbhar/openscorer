@@ -41,6 +41,7 @@ import type {
   MatchesRow,
 } from "./types";
 import {
+  loadCurrentInnings,
   composeLiveMatchState,
   liveStateUserIds,
   loadLiveStateParts,
@@ -373,6 +374,30 @@ export async function writeLiveState(
     await stageFullLiveScorecard(t, matchId);
     return doc;
   });
+}
+
+/**
+ * Whether `live_state/{matchId}` misses a change the match has (its write
+ * failed after the save): 2 reads. Of no use while the match is being
+ * written, only for an action that may have left it behind.
+ */
+export async function isLiveStateBehind(
+  ds: DataSource,
+  match: MatchesRow,
+): Promise<boolean> {
+  const [stored, innings] = await Promise.all([
+    ds.getById(LIVE_STATE_COLLECTION, match.id),
+    loadCurrentInnings(ds, match),
+  ]);
+  const live = stored as unknown as LiveStateDoc | null;
+  if (!live || live.match_rev !== matchRevOf(match)) return true;
+  if (!innings) return false;
+  return (
+    live.innings_number !== innings.innings_number ||
+    live.total_runs !== (innings.total_runs ?? 0) ||
+    live.total_wickets !== (innings.total_wickets ?? 0) ||
+    live.total_balls !== (innings.total_balls ?? 0)
+  );
 }
 
 /**

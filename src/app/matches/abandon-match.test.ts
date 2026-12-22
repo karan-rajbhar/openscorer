@@ -2,7 +2,7 @@
  * `abandonMatch` (End the match early) over the in-memory store: which
  * matches it takes, and the result it leaves.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -19,6 +19,10 @@ vi.mock("~/lib/firebase/server", () => ({
 
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import {
+  failReads,
+  failWrites,
+} from "~/lib/firebase/scoring/__fixtures__/failing";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { abandonMatch } from "./mutations";
 
@@ -159,5 +163,92 @@ describe("abandonMatch's result", () => {
       });
     }
     expect((await stored())?.status).toBe("live");
+  });
+});
+
+describe("abandonMatch and the innings in play", () => {
+  const innings = {
+    id: "i1",
+    match_id: "m1",
+    team_id: "t1",
+    innings_number: 1,
+    total_runs: 20,
+    total_wickets: 1,
+    total_balls: 12,
+    is_completed: false,
+    batting: [],
+    bowling: [],
+    fall_of_wickets: [],
+    partnerships: [],
+  };
+  const rain = { reason: "Rain", resultType: "no_result" as const };
+  const open = async () => (await ds.getById("innings", "i1"))?.is_completed;
+
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await ds.insert("matches", [
+      matchDoc({ status: "live", current_innings: 1 }),
+    ]);
+    await ds.insert("innings", [innings]);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("closes it with the match", async () => {
+    expect((await abandonMatch("m1", rain)).error).toBeNull();
+    expect(await stored()).toMatchObject({ status: "abandoned" });
+    expect(await open()).toBe(true);
+    expect(
+      (await stored())?.innings_summary as { is_completed: boolean }[],
+    ).toMatchObject([{ is_completed: true, total_runs: 20 }]);
+  });
+
+  it("changes nothing when the innings cannot be read, says so, and works when tried again", async () => {
+    failReads(ds, "innings", 1);
+    expect(await abandonMatch("m1", rain)).toEqual({
+      success: false,
+      error: expect.stringMatching(/did not answer.*try again/i),
+    });
+    expect(await stored()).toMatchObject({ status: "live" });
+    expect(await open()).toBe(false);
+
+    expect((await abandonMatch("m1", rain)).error).toBeNull();
+    expect(await stored()).toMatchObject({ status: "abandoned" });
+    expect(await open()).toBe(true);
+  });
+
+  it("stays saved when only the scoreboard could not be written", async () => {
+    failWrites(ds, "live_state", 1000);
+    expect(await abandonMatch("m1", rain)).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(await open()).toBe(true);
+  });
+
+  it("is done, not refused, when asked again, and finishes what was left", async () => {
+    const outage = failWrites(ds, "live_state", 1000);
+    await abandonMatch("m1", rain);
+    outage.left = 0;
+    const ended = await stored();
+    expect(await abandonMatch("m1", rain)).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(await stored()).toEqual(ended);
+    expect(await ds.getById("live_state", "m1")).toMatchObject({
+      status: "abandoned",
+    });
+    // Another result is still a no.
+    expect(
+      (await abandonMatch("m1", { ...rain, reason: "Bad light" })).error,
+    ).toBe("This match has already ended");
+  });
+
+  it("is refused to someone who is not one of its scorers", async () => {
+    await ds.update("matches", "m1", { created_by: "u9", match_admins: [] });
+    expect((await abandonMatch("m1", rain)).error).toMatch(
+      /Only match administrators/,
+    );
+    expect(await stored()).toMatchObject({ status: "live" });
   });
 });

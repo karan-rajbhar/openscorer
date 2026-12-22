@@ -55,8 +55,13 @@ import {
 } from "~/lib/scoring-correction";
 
 export type { BallPlayersFix };
+import type { MatchChange, PlannedChange } from "~/lib/match-changes";
+import { afterSave } from "../after-save";
 import type { DataSource } from "../datasource";
+import { inningsSummaryOf, searchFieldsOf } from "../derive.mjs";
+import { inningsSummaryPatch } from "../innings-summary";
 import {
+  isLiveStateBehind,
   headerFromCache,
   LIVE_STATE_COLLECTION,
   stageLiveState,
@@ -163,7 +168,7 @@ import {
 } from "../views";
 import { HIDDEN_COLUMNS } from "../schema";
 import { isMatchAdmin } from "./auth-helpers";
-import { maybeRecalculateStandings } from "./standings";
+import { recalculateTournamentStandings, settleStandings } from "./standings";
 import {
   composeScoringState,
   findLastOverBowler,
@@ -1072,26 +1077,22 @@ async function finishWithState(
   /** A delivery recorded through the full path (live_state events). */
   delivery = false,
 ): Promise<ScoringState> {
-  const after = (await ctx.ds.getById(
-    "matches",
+  const after = await finishQuietly(
+    ctx,
     matchId,
-  )) as unknown as MatchesRow | null;
-  await maybeRecalculateStandings(ctx.ds, before, after);
-  await writeLiveState(
-    ctx.ds,
-    matchId,
-    ctx.db,
-    changed.overs,
+    before,
+    changed,
     lastChange,
-    changed.innings,
     delivery,
   );
-  return recordState(ctx.ds, matchId, after);
+  return recordState(ctx.ds, matchId, after ?? undefined);
 }
 
 /**
- * After a mutation that returns nothing: standings + live_state.
- * `lastChange`: a correction's author and note (else the previous one stays).
+ * After a mutation that returns nothing: standings + live_state, neither of
+ * which undoes the save when it fails (`after-save.ts`). `lastChange`: a
+ * correction's author and note (else the previous one stays). Returns the
+ * match as saved, when it could be read.
  */
 async function finishQuietly(
   ctx: ScoringContext,
@@ -1099,20 +1100,159 @@ async function finishQuietly(
   before: MatchesRow | null,
   changed: Changed,
   lastChange?: LiveStateLastChange,
-): Promise<void> {
-  const after = (await ctx.ds.getById(
-    "matches",
-    matchId,
-  )) as unknown as MatchesRow | null;
-  await maybeRecalculateStandings(ctx.ds, before, after);
-  await writeLiveState(
-    ctx.ds,
-    matchId,
-    ctx.db,
-    changed.overs,
-    lastChange,
-    changed.innings,
+  delivery = false,
+): Promise<MatchesRow | null> {
+  let after: MatchesRow | null = null;
+  await afterSave("the match's points table and scoreboard", async () => {
+    after = (await ctx.ds.getById(
+      "matches",
+      matchId,
+    )) as unknown as MatchesRow | null;
+  });
+  if (after) await settleStandings(ctx.ds, before, after);
+  await afterSave("the public scoreboard", () =>
+    writeLiveState(
+      ctx.ds,
+      matchId,
+      ctx.db,
+      changed.overs,
+      lastChange,
+      changed.innings,
+      delivery,
+    ),
   );
+  return after;
+}
+
+/**
+ * Does what an action that is saved may have left undone, when its phone
+ * sends it again: the reply was lost, perhaps with the work after the save.
+ * Reads little and writes nothing when all is in step. `mayReopen`: the
+ * action can take a result back (an undo), so the table is worked out for a
+ * match in play too; for a ball sent twice that would be the tournament's
+ * reads for nothing.
+ */
+export async function settleMatch(
+  ctx: ScoringContext,
+  matchId: string,
+  mayReopen = false,
+): Promise<void> {
+  await afterSave("the match's points table and scoreboard", async () => {
+    const match = (await ctx.ds.getById(
+      "matches",
+      matchId,
+    )) as unknown as MatchesRow | null;
+    if (!match) return;
+    const over = match.status === "completed" || match.status === "abandoned";
+    if ((over || mayReopen) && match.tournament_id) {
+      await recalculateTournamentStandings(ctx.ds, match.tournament_id);
+    }
+    if (await isLiveStateBehind(ctx.ds, match)) {
+      await writeLiveState(ctx.ds, matchId, ctx.db);
+    }
+  });
+}
+
+/** An action already applied: what it left undone, and the state as it is. */
+async function repeated(
+  ctx: ScoringContext,
+  matchId: string,
+  mayReopen = false,
+): Promise<ScoringState> {
+  await settleMatch(ctx, matchId, mayReopen);
+  return recordState(ctx.ds, matchId);
+}
+
+/** {@link settleMatch} for a caller who may score the match. */
+export async function settleMatchAsScorer(
+  ctx: ScoringContext,
+  matchId: string,
+  mayReopen: boolean,
+): Promise<null> {
+  await requireAdmin(ctx, matchId);
+  await settleMatch(ctx, matchId, mayReopen);
+  return null;
+}
+
+/**
+ * A change to the match and its innings other than a delivery, all in one
+ * transaction (see `rpc/match-changes.ts`): `plan` works it out from the
+ * documents the transaction read, or says why not (returned; nothing is
+ * then written). What is derived from them (the scorecards under a new
+ * rule, the players' records, the club's totals, the search keys of a new
+ * title) is written with it.
+ */
+export async function changeMatch(
+  ctx: ScoringContext,
+  matchId: string,
+  plan: (
+    match: WithId<MatchesRow>,
+    innings: WithId<InningsRow>[],
+    now: string,
+  ) => PlannedChange,
+): Promise<string | null> {
+  const now = new Date().toISOString();
+  const [outcome, changed] = await runTracked(ctx, async (t) => {
+    const match = await t.doc<MatchesRow>("matches", matchId);
+    await requireAdminOf(ctx, matchId, match);
+    if (!match) throw new DbQueryError("match_not_found", "22000");
+    const { all } = await currentInningsOf(t, match);
+    const stored = [...all].sort((a, b) => a.innings_number - b.innings_number);
+    const change = plan(match, stored, now);
+    if ("error" in change) {
+      return { refused: change.error, before: null, done: false };
+    }
+    if ("done" in change) return { refused: null, before: null, done: true };
+
+    const patch: Partial<MatchesRow> = { ...change.match, updated_at: now };
+    const next: WithId<MatchesRow> = { ...match, ...patch };
+    const innings: WithId<InningsRow>[] = [];
+    for (const inn of stored) {
+      innings.push(await changeInnings(t, next, inn, change, now));
+    }
+    if ("title" in patch) {
+      Object.assign(patch, searchFieldsOf("matches", next));
+    }
+    t.patch("matches", matchId, patch);
+    const summary = inningsSummaryPatch(
+      { ...next },
+      inningsSummaryOf(innings),
+    );
+    if (summary) t.patch("matches", matchId, summary);
+    const recordsMove =
+      (match.club_side ?? null) !== (next.club_side ?? null) ||
+      innings.some(
+        (after, i) =>
+          after !== stored[i] && (after.is_completed || stored[i]!.is_completed),
+      );
+    if (recordsMove) await syncMatchRecords(t, matchId, next, innings, now);
+    return { refused: null, before: match, done: true };
+  });
+  if (outcome.before) {
+    await finishQuietly(ctx, matchId, outcome.before, changed);
+  } else if (outcome.done) {
+    await settleMatch(ctx, matchId);
+  }
+  return outcome.refused;
+}
+
+/** One innings of {@link changeMatch}; the same object when it stays as it is. */
+async function changeInnings(
+  t: ScoringTx,
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
+  change: MatchChange,
+  now: string,
+): Promise<WithId<InningsRow>> {
+  const fields = change.innings.get(innings.id);
+  if (change.rescore) {
+    const bundle = await loadInningsBundle(t, match, innings);
+    const out = runRecompute(bundle, bundle.balls, now);
+    return writeRecompute(t, bundle, out, bundle.balls, now, fields);
+  }
+  if (!fields) return innings;
+  t.patch("innings", innings.id, { ...fields, updated_at: now });
+  return { ...innings, ...fields };
 }
 
 /**
@@ -1434,13 +1574,13 @@ export async function recordBall(
     async () => null,
   );
   // Already recorded (a replay after a lost response): the current state.
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId);
   const [outcome, overs] = tracked;
 
   const { before } = outcome;
   let state: ScoringState;
   if (outcome.state && outcome.after) {
-    await maybeRecalculateStandings(ctx.ds, before, outcome.after);
+    await settleStandings(ctx.ds, before, outcome.after);
     state = outcome.state;
   } else {
     state = await finishWithState(
@@ -1481,7 +1621,7 @@ export async function undoLastBall(
     () => runTracked(ctx, (t) => undoInTransaction(t, ctx, matchId, now)),
     async () => null,
   );
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId, true);
   const [before, overs] = tracked;
   return finishWithState(ctx, matchId, before, overs, lastChangeBy(ctx, now));
 }
@@ -1736,7 +1876,7 @@ export async function updateBall(
     };
     return match;
   });
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId, true);
   const [before, overs] = tracked;
 
   return finishWithState(
@@ -1837,7 +1977,8 @@ async function correctBalls(
     note = { ...planned.note, innings_number: innings.innings_number };
     return match;
   });
-  if (!tracked || !tracked[0]) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId, true);
+  if (!tracked[0]) return recordState(ctx.ds, matchId);
   const [before, changed] = tracked;
   return finishWithState(
     ctx,
@@ -2118,7 +2259,7 @@ export async function endInnings(
     );
     return match;
   });
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId);
   const [before, overs] = tracked;
 
   return finishWithState(ctx, matchId, before, overs);
@@ -2169,7 +2310,7 @@ export async function drawMatch(
     await syncMatchRecords(t, match.id, match, innings, now);
     return match;
   });
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId);
   const [before, overs] = tracked;
 
   return finishWithState(ctx, matchId, before, overs);
@@ -2265,7 +2406,7 @@ export async function setFollowOn(
     });
     return match;
   });
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId);
   const [before, overs] = tracked;
 
   return finishWithState(ctx, matchId, before, overs);
@@ -2343,7 +2484,7 @@ export async function startSuperOver(
     });
     return match;
   });
-  if (!tracked) return recordState(ctx.ds, matchId);
+  if (!tracked) return repeated(ctx, matchId, true);
   const [before, overs] = tracked;
 
   return finishWithState(ctx, matchId, before, overs);
@@ -2420,6 +2561,7 @@ async function editCurrentInnings(
     return match;
   });
   if (tracked) await finishQuietly(ctx, matchId, tracked[0], tracked[1]);
+  else await settleMatch(ctx, matchId);
   return null;
 }
 
@@ -2539,6 +2681,7 @@ async function awardToFieldingSide(
     return match;
   });
   if (tracked) await finishQuietly(ctx, matchId, tracked[0], tracked[1]);
+  else await settleMatch(ctx, matchId, true);
   return null;
 }
 
@@ -2756,6 +2899,8 @@ export async function replaceBatter(
         to_id: to,
       }),
     );
+  } else {
+    await settleMatch(ctx, matchId);
   }
   return null;
 }

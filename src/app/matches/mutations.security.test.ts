@@ -189,26 +189,27 @@ describe("Scoring Security & Authorization Gate", () => {
   });
 
   it("blocks unauthorized users from updating match settings", async () => {
+    // Checked inside the transaction (match-settings-action.test.ts).
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: "not_authorized", code: "42501" },
+    });
     vi.mocked(createServerClient).mockResolvedValueOnce({
       auth: {
         getUser: vi.fn().mockResolvedValueOnce({
           data: { user: { id: "attacker-id" } },
         }),
       },
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: { created_by: "creator-id", match_admins: [] },
-            }),
-          }),
-        }),
-      }),
+      rpc,
     } as never);
 
     const res = await updateMatchSettings(dummyMatchId, { oversPerInnings: 15 });
     expect(res.success).toBe(false);
     expect(res.error).toContain("Only match administrators or designated scorers");
+    expect(rpc).toHaveBeenCalledWith(
+      "change_match",
+      expect.objectContaining({ p_match_id: dummyMatchId }),
+    );
   });
 
   it("blocks unauthorized users from reassigning the current bowler", async () => {
