@@ -221,7 +221,7 @@ describe("deciding on a registration", () => {
     const row = await review("Ravi Kumar");
     // Still looking is said, and a new player waits for the answer.
     expect(
-      row.getByText("Looking for “Ravi Kumar” on CricScore"),
+      row.getByText("Looking for “Ravi Kumar” on OpenScorer"),
     ).toBeInTheDocument();
     expect(
       row.getByRole("button", { name: "Add as a new player" }),
@@ -231,7 +231,7 @@ describe("deciding on a registration", () => {
 
     answer(found([]));
     expect(
-      await row.findByText("Nobody on CricScore matches “Ravi Kumar”."),
+      await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”."),
     ).toBeInTheDocument();
     expect(
       row.getByRole("button", { name: "Add as a new player" }),
@@ -241,7 +241,7 @@ describe("deciding on a registration", () => {
   it("adds a new player when nobody of that name is found", async () => {
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText("Nobody on CricScore matches “Ravi Kumar”.");
+    await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
     const asNew = row.getByRole("button", { name: "Add as a new player" });
     // The likelier decision is the filled-in one.
     expect(asNew.className).toContain("bg-primary-soft");
@@ -281,7 +281,7 @@ describe("deciding on a registration", () => {
     const row = await review("Ravi Kumar");
     expect(
       await row.findByText(
-        /Ravi Kumar is already on CricScore \(@ravi · 12 matches\)/,
+        /Ravi Kumar is already on OpenScorer \(@ravi · 12 matches\)/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -293,7 +293,7 @@ describe("deciding on a registration", () => {
     // The first tap asks, in the app's same-name words.
     fireEvent.click(asNew);
     expect(await row.findByRole("alert")).toHaveTextContent(
-      "Ravi Kumar is already on CricScore (@ravi · 12 matches). Add a second one only if this is a different person.",
+      "Ravi Kumar is already on OpenScorer (@ravi · 12 matches). Add a second one only if this is a different person.",
     );
     expect(approveAuctionRegistration).not.toHaveBeenCalled();
 
@@ -313,7 +313,7 @@ describe("deciding on a registration", () => {
     );
     renderPanel();
     const row = await review("Asha Rao");
-    await row.findByText(/Aasha Rao is already on CricScore/);
+    await row.findByText(/Aasha Rao is already on OpenScorer/);
     fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
     expect(await row.findByRole("alert")).toHaveTextContent(
       /Is this them\? Pick them instead/,
@@ -327,7 +327,7 @@ describe("deciding on a registration", () => {
     );
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText(/Ravi Kumar is already on CricScore/);
+    await row.findByText(/Ravi Kumar is already on OpenScorer/);
     fireEvent.click(
       row.getByRole("button", { name: "This is an existing player" }),
     );
@@ -342,7 +342,7 @@ describe("deciding on a registration", () => {
       dialog.getByRole("searchbox", { name: "Search players" }),
     ).toHaveValue("Ravi Kumar");
     const people = within(
-      dialog.getByRole("group", { name: "Players on CricScore" }),
+      dialog.getByRole("group", { name: "Players on OpenScorer" }),
     );
     expect(people.getAllByRole("button")).toHaveLength(2);
     const same = people.getByRole("button", { name: /@ravi · 12 matches/ });
@@ -377,7 +377,7 @@ describe("deciding on a registration", () => {
     });
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText(/Ravi Kumar is already on CricScore/);
+    await row.findByText(/Ravi Kumar is already on OpenScorer/);
     fireEvent.click(
       row.getByRole("button", { name: "This is an existing player" }),
     );
@@ -393,13 +393,13 @@ describe("deciding on a registration", () => {
   it("searches for another name in the dialog, and says when it is looking or could not look", async () => {
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText("Nobody on CricScore matches “Ravi Kumar”.");
+    await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
     fireEvent.click(
       row.getByRole("button", { name: "This is an existing player" }),
     );
     const dialog = within(await screen.findByRole("dialog"));
     expect(
-      dialog.getByText("Nobody on CricScore matches “Ravi Kumar”."),
+      dialog.getByText("Nobody on OpenScorer matches “Ravi Kumar”."),
     ).toBeInTheDocument();
 
     let fail: (reason: Error) => void = () => {};
@@ -412,7 +412,7 @@ describe("deciding on a registration", () => {
       target: { value: "Rahul" },
     });
     expect(
-      dialog.getByText("Looking for “Rahul” on CricScore"),
+      dialog.getByText("Looking for “Rahul” on OpenScorer"),
     ).toBeInTheDocument();
     await waitFor(() => expect(lookUpPlayers).toHaveBeenCalledTimes(2));
     expect(vi.mocked(lookUpPlayers).mock.calls[1]![0]).toBe("Rahul");
@@ -420,7 +420,7 @@ describe("deciding on a registration", () => {
     fail(new Error("offline"));
     expect(
       await dialog.findByText(
-        /Could not check whether “Rahul” is already on CricScore/,
+        /Could not check whether “Rahul” is already on OpenScorer/,
       ),
     ).toBeInTheDocument();
 
@@ -449,7 +449,7 @@ describe("deciding on a registration", () => {
     const row = await review("Ravi Kumar");
     expect(
       await row.findByText(
-        /Could not check whether “Ravi Kumar” is already on CricScore/,
+        /Could not check whether “Ravi Kumar” is already on OpenScorer/,
       ),
     ).toBeInTheDocument();
     expect(row.getByRole("button", { name: "Try again" })).toBeInTheDocument();
@@ -494,7 +494,7 @@ describe("deciding on a registration", () => {
     );
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText("Nobody on CricScore matches “Ravi Kumar”.");
+    await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
     fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("The auction has finished"),

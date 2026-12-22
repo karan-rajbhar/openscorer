@@ -32,8 +32,8 @@ export default async function InvitationsPage() {
         description={
           // The limit, only when the list reaches it (N36).
           invites.length >= SENT_INVITES_LIMIT
-            ? `People you invited to CricScore. Showing the latest ${SENT_INVITES_LIMIT}.`
-            : "People you invited to CricScore."
+            ? `People you invited to OpenScorer. Showing the latest ${SENT_INVITES_LIMIT}.`
+            : "People you invited to OpenScorer."
         }
         // The page's one action: primary, 44px (N36).
         actions={

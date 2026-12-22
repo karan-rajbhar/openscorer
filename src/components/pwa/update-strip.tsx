@@ -17,7 +17,7 @@ export function UpdateStrip() {
       className="flex min-h-11 items-center justify-center gap-3 bg-primary-soft py-1 pl-4 pr-1 text-sm text-primary-soft-foreground"
     >
       <span className="min-w-0">
-        {offer.note ?? "A new version of CricScore is ready."}
+        {offer.note ?? "A new version of OpenScorer is ready."}
       </span>
       {!offer.note && (
         <button

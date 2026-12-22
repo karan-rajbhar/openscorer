@@ -380,11 +380,11 @@ async function main() {
     "the registration approved",
   );
 
-  // The registered player may be someone on CricScore: the merge, looked
+  // The registered player may be someone on OpenScorer: the merge, looked
   // at in both its steps, and left.
   await part(organiser, "Players");
   await organiser.click(`${REGISTRANT}: category, price and more`);
-  await organiser.click("Already on CricScore?");
+  await organiser.click("Already on OpenScorer?");
   await sleep(1500);
   await check(organiser, "merge-dialog-search");
   await organiser.fill("Search players", "Ryan");
@@ -394,7 +394,7 @@ async function main() {
   await organiser.click("Back", { exact: true });
   await organiser.click("Cancel", { exact: true });
 
-  // Owners: one on CricScore, one invited by a long email.
+  // Owners: one on OpenScorer, one invited by a long email.
   await part(organiser, "Teams");
   await organiser.click("Add owner", { nth: 3 });
   await organiser.waitForText(`Add an owner for ${WARRIORS}`);
@@ -406,7 +406,7 @@ async function main() {
   await organiser.waitForText(`Add an owner for ${TITANS}`);
   await organiser.fill("Email", LONG_EMAIL);
   await organiser.click("Add owner", { within: "[role=dialog]" });
-  await organiser.waitForText("They are not on CricScore yet", 30_000);
+  await organiser.waitForText("They are not on OpenScorer yet", 30_000);
   await check(organiser, "owner-invited-dialog");
   await organiser.click("Done", { exact: true });
   await organiser.waitForText("Not signed in yet", 30_000);

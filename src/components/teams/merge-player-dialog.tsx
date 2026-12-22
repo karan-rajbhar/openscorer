@@ -128,7 +128,7 @@ export function MergePlayerDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-balance text-lg font-semibold">
-            Is {player.name} someone else on CricScore?
+            Is {player.name} someone else on OpenScorer?
           </DialogTitle>
           <DialogDescription>
             Find the real player. {player.name}&apos;s matches move to them and

@@ -161,7 +161,7 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   const chase = live && latest ? chaseLine(match, latest, bpo, sides) : null;
   const descriptionParts = [
     lines.join(", "),
-    result || chase || (live ? "Live on CricScore" : format),
+    result || chase || (live ? "Live on OpenScorer" : format),
   ].filter(Boolean);
 
   return {

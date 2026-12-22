@@ -490,7 +490,7 @@ export async function setPlayerClaimEmail(
   const currentEmail = (priv?.email as string | null | undefined) ?? null;
   if (!isPlaceholderProfile(profile.is_placeholder, currentEmail)) {
     return {
-      error: `${profile.full_name ?? "This player"} already has a CricScore account`,
+      error: `${profile.full_name ?? "This player"} already has a OpenScorer account`,
     };
   }
 
@@ -521,7 +521,7 @@ export async function setPlayerClaimEmail(
         .eq("id", other.id)
         .maybeSingle();
       return {
-        error: `That email is already on CricScore as ${owner?.full_name ?? "another player"}`,
+        error: `That email is already on OpenScorer as ${owner?.full_name ?? "another player"}`,
       };
     }
     stored = clean;

@@ -83,7 +83,7 @@ describe("report helpers", () => {
 
   it("asks which ball or player, with the scorecard's link", () => {
     expect(mistakeMessage("Lions vs Tigers", "https://x/m")).toMatch(
-      /Lions vs Tigers on CricScore: \(say which ball or player\) https:\/\/x\/m$/,
+      /Lions vs Tigers on OpenScorer: \(say which ball or player\) https:\/\/x\/m$/,
     );
   });
 });

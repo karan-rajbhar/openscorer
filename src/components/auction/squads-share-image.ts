@@ -80,7 +80,7 @@ function drawHeader(
   paintBrandMark(ctx, PAD, 32, 30);
   ctx.fillStyle = C.text;
   ctx.font = `700 20px ${SANS}`;
-  ctx.fillText("CricScore", PAD + 40, 36);
+  ctx.fillText("OpenScorer", PAD + 40, 36);
 
   // What the picture is, on a pill at the right.
   const label = "Auction squads";

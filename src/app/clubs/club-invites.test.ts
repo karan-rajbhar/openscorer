@@ -78,7 +78,7 @@ describe("inviteClubMember", () => {
     expect(membership).toMatchObject({ club_id: "c1", status: "active" });
   });
 
-  it("adds someone already on CricScore straight away", async () => {
+  it("adds someone already on OpenScorer straight away", async () => {
     signIn("owner");
     expect(await inviteClubMember("c1", "ravi@gmail.com")).toEqual({
       success: true,

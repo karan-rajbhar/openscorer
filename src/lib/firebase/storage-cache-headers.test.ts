@@ -54,12 +54,12 @@ describe("storage Cache-Control migration", () => {
   it("tries the configured bucket of this project, then the defaults", () => {
     expect(
       bucketCandidates(
-        "cricscore-prod-7411",
-        "cricscore-prod-7411.firebasestorage.app",
+        "openscorer-prod",
+        "openscorer-prod.firebasestorage.app",
       ),
     ).toEqual([
-      "cricscore-prod-7411.firebasestorage.app",
-      "cricscore-prod-7411.appspot.com",
+      "openscorer-prod.firebasestorage.app",
+      "openscorer-prod.appspot.com",
     ]);
     // A bucket from another project's .env.local is never used.
     expect(bucketCandidates("p1", "dev-project.appspot.com")).toEqual([

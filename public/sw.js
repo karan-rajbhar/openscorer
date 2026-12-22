@@ -1,5 +1,5 @@
 /*
- * CricScore service worker (hand-written, no build plugin).
+ * OpenScorer service worker (hand-written, no build plugin).
  *
  * Goal: a scorer who opened a match's scoring screen online can reload it,
  * or reopen the installed app, while offline and keep scoring. Scoring
@@ -29,7 +29,7 @@ const VERSION =
     self.location &&
     new URL(self.location.href).searchParams.get("v")) ||
   "dev";
-const CACHE_PREFIX = "cricscore-";
+const CACHE_PREFIX = "openscorer-";
 const STATIC_CACHE = CACHE_PREFIX + "static-" + VERSION;
 const PAGES_CACHE = CACHE_PREFIX + "pages-" + VERSION;
 const OFFLINE_URL = "/offline.html";
@@ -116,7 +116,7 @@ function withinTime(promise, ms) {
   ]).finally(() => clearTimeout(timer));
 }
 
-/** Old CricScore caches to delete when this version activates. */
+/** Old OpenScorer caches to delete when this version activates. */
 function staleCaches(names, keep) {
   return names.filter((n) => n.startsWith(CACHE_PREFIX) && !keep.includes(n));
 }

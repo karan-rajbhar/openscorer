@@ -53,7 +53,7 @@ interface PlayerListProps {
   players: Player[];
   /**
    * Squad players without an account, for team admins only (others get
-   * none): "Not on CricScore", or invited to claim the profile.
+   * none): "Not on OpenScorer", or invited to claim the profile.
    */
   claims?: Record<string, PlayerClaim>;
   allowEdit?: boolean;
@@ -150,8 +150,8 @@ export function PlayerList({
       compareNames(a.user?.full_name, b.user?.full_name),
   );
   // Mark the fewer: when most of the squad has no account (a club's usual
-  // squad), say so once and mark the ones who are on CricScore instead of
-  // repeating "Not on CricScore" on nearly every row.
+  // squad), say so once and mark the ones who are on OpenScorer instead of
+  // repeating "Not on OpenScorer" on nearly every row.
   const placeholders = players.filter(
     (p) => claimOf(p.user_id)?.state === "placeholder",
   ).length;
@@ -178,7 +178,7 @@ export function PlayerList({
     )}
     {markAccounts && (
       <p className="mb-2 px-1 text-xs text-muted-foreground">
-        {placeholders} of {players.length} players are not on CricScore yet.
+        {placeholders} of {players.length} players are not on OpenScorer yet.
         Invite one to claim their profile from the ⋯ beside their name.
       </p>
     )}
@@ -214,12 +214,12 @@ export function PlayerList({
               {!markAccounts &&
                 claimOf(player.user_id)?.state === "placeholder" && (
                   <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                    Not on CricScore
+                    Not on OpenScorer
                   </span>
                 )}
               {markAccounts && !claimOf(player.user_id) && (
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  On CricScore
+                  On OpenScorer
                 </span>
               )}
               {claimOf(player.user_id)?.state === "invited" && (

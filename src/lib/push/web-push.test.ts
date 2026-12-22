@@ -190,9 +190,9 @@ describe("vapidKeysFromEnv", () => {
       vapidKeysFromEnv({
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: keys.publicKey,
         VAPID_PRIVATE_KEY: keys.privateKey,
-        VAPID_SUBJECT: "https://cricscore.example",
+        VAPID_SUBJECT: "https://openscorer.example",
       }),
-    ).toEqual({ ...keys, subject: "https://cricscore.example" });
+    ).toEqual({ ...keys, subject: "https://openscorer.example" });
   });
 });
 

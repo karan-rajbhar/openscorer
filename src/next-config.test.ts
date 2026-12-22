@@ -19,26 +19,26 @@ describe("next.config rewrites", () => {
 
   it("proxies Firebase auth helpers to firebaseapp.com in production", async () => {
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_USE_EMULATOR", "false");
-    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "cricscore-prod-7411");
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "openscorer-prod");
 
     const { beforeFiles } = await rewrites();
     expect(beforeFiles).toEqual([
       {
         source: "/__/auth/:path*",
         destination:
-          "https://cricscore-prod-7411.firebaseapp.com/__/auth/:path*",
+          "https://openscorer-prod.firebaseapp.com/__/auth/:path*",
       },
       {
         source: "/__/firebase/:path*",
         destination:
-          "https://cricscore-prod-7411.firebaseapp.com/__/firebase/:path*",
+          "https://openscorer-prod.firebaseapp.com/__/firebase/:path*",
       },
     ]);
   });
 
   it("adds no proxy when using the emulators", async () => {
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_USE_EMULATOR", "true");
-    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "demo-cricscore");
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "demo-openscorer");
 
     expect((await rewrites()).beforeFiles).toEqual([]);
   });

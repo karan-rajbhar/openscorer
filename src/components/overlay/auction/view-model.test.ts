@@ -372,7 +372,7 @@ describe("lotViewOf", () => {
     expect(lot.name).toBe(live.lot!.name);
     expect(lot.player).toBeNull();
     expect(lot.role).toBeNull();
-    expect(lot.stats).toBe("No matches on CricScore yet");
+    expect(lot.stats).toBe("No matches on OpenScorer yet");
     expect(lot.sheet).toEqual([]);
     expect(lot.matches).toBeNull();
   });

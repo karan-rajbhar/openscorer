@@ -77,5 +77,5 @@ export async function loadCalendarFixtures(
       byId.set(m.id, m);
     }
   }
-  return { name: row.name?.trim() || "CricScore", matches: [...byId.values()] };
+  return { name: row.name?.trim() || "OpenScorer", matches: [...byId.values()] };
 }

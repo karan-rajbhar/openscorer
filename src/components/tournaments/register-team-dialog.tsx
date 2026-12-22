@@ -138,7 +138,7 @@ function LoadStatus({ error }: { error: string | null }) {
 
 /**
  * Puts teams in a tournament: one tap each, as many as needed before it is
- * closed, and a team that is not on CricScore yet is made right here.
+ * closed, and a team that is not on OpenScorer yet is made right here.
  */
 export function RegisterTeamDialog({
   tournamentId,

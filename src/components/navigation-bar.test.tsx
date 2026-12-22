@@ -62,7 +62,7 @@ describe("NavigationBar Component", () => {
 
     render(<NavigationBar />);
 
-    expect(screen.getByText("CricScore")).toBeInTheDocument();
+    expect(screen.getByText("OpenScorer")).toBeInTheDocument();
     // Signing in comes back to the page on screen (N31).
     expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
       "href",
@@ -76,7 +76,7 @@ describe("NavigationBar Component", () => {
     mockUseAuth.mockReturnValue({
       user: {
         id: "usr-1",
-        email: "scorer@cricscore.test",
+        email: "scorer@openscorer.test",
         user_metadata: { full_name: "Karan Scorer" },
       },
       loading: false,

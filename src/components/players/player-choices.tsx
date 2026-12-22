@@ -9,11 +9,11 @@ import { cn } from "~/lib/utils";
 
 /*
  * What an "add a player" box offers for a typed name, in the order a scorer
- * should read it: who is in the squad, who is on CricScore already, then a
+ * should read it: who is in the squad, who is on OpenScorer already, then a
  * new player. Someone who exists and someone new never look alike (one has
  * a face or initials and "Add", the other a dashed outline and says "new
  * player"): alike, new scorers tapped whichever came first, and a regular
- * ended up on CricScore twice.
+ * ended up on OpenScorer twice.
  */
 
 const rowClass =
@@ -206,7 +206,7 @@ export function SamePlayerQuestion({
       : `${twin.name} is already in ${teamName}.`
     : blocked
       ? `${twin.name} cannot be added here: ${blocked.toLowerCase()}.`
-      : `${twin.name} is already on CricScore (${foundPlayerHint(twin)}).`;
+      : `${twin.name} is already on OpenScorer (${foundPlayerHint(twin)}).`;
   return (
     <div
       // The question takes over from the button that raised it: focus comes

@@ -74,7 +74,7 @@ export default async function OverlayControlPage({
     return (
       <Notice title="Match not found">
         <p className="text-sm text-muted-foreground">
-          This control room link does not match a CricScore match.
+          This control room link does not match a OpenScorer match.
         </p>
         <Button asChild className="w-full">
           <Link href="/matches">Browse matches</Link>

@@ -61,7 +61,7 @@ import { asideFigure, wrapLabel } from "./classes";
  * The organiser's side of the auction's registration link: opening and
  * closing it, sharing it, and deciding on the players who put themselves
  * forward. Nobody who registers is a player until a decision here: as a
- * new player, as the player they already are on CricScore (searched first,
+ * new player, as the player they already are on OpenScorer (searched first,
  * so a regular is not made twice), or not at all.
  */
 
@@ -369,7 +369,7 @@ function ExistingPlayerDialog({
             Which player is {registration.name}?
           </DialogTitle>
           <DialogDescription>
-            Pick the player they already are on CricScore, so their matches and
+            Pick the player they already are on OpenScorer, so their matches and
             figures stay together. Type a name or @username to look for someone
             else.
           </DialogDescription>
@@ -386,7 +386,7 @@ function ExistingPlayerDialog({
               {search.players.length > 0 && (
                 <ListCard
                   role="group"
-                  aria-label="Players on CricScore"
+                  aria-label="Players on OpenScorer"
                   className="sm:max-h-[300px] sm:overflow-y-auto"
                 >
                   {search.players.map((player) => (
@@ -424,7 +424,7 @@ function FoundNote({
   if (twin) {
     return (
       <p className="px-1 text-xs text-muted-foreground">
-        {twin.name} is already on CricScore ({foundPlayerHint(twin)}). If this
+        {twin.name} is already on OpenScorer ({foundPlayerHint(twin)}). If this
         is the same person, choose “This is an existing player”, so their
         matches stay together.
       </p>
@@ -434,8 +434,8 @@ function FoundNote({
   return (
     <p className="px-1 text-xs text-muted-foreground">
       {found === 1
-        ? "1 player on CricScore has a name like this."
-        : `${found} players on CricScore have a name like this.`}{" "}
+        ? "1 player on OpenScorer has a name like this."
+        : `${found} players on OpenScorer have a name like this.`}{" "}
       If this is one of them, choose “This is an existing player”.
     </p>
   );
@@ -513,7 +513,7 @@ function leadOf(search: PlayerSearchState): "existing" | "new" | null {
 /**
  * The decision on one registration. Opening it looks the name up among
  * existing players (one search, for this row only). With someone of that
- * name already on CricScore, "This is an existing player" leads and a new
+ * name already on OpenScorer, "This is an existing player" leads and a new
  * player takes a second tap, in the words the app uses elsewhere.
  */
 function Review({

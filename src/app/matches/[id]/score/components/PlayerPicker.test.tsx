@@ -271,7 +271,7 @@ describe("PlayerPicker", () => {
 });
 
 describe("PlayerPicker add while typing", () => {
-  it("lists the squad, then people on CricScore, then a new player", async () => {
+  it("lists the squad, then people on OpenScorer, then a new player", async () => {
     render(
       <PlayerSearchContext.Provider
         value={async () => ({ players: [{ id: "x", name: "Anil More" }], more: false })}
@@ -443,7 +443,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     const onAdd = renderPicker(() => new Promise(() => {}));
     type("Virat Kohli");
     expect(
-      screen.getByText("Looking for “Virat Kohli” on CricScore"),
+      screen.getByText("Looking for “Virat Kohli” on OpenScorer"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Add .Virat Kohli. as a new player/ })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
@@ -481,7 +481,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
   it("adds a new player on Enter once the search has found nobody", async () => {
     const onAdd = renderPicker(async () => none);
     type("Virat Kohli");
-    await screen.findByText("Nobody on CricScore matches “Virat Kohli”.");
+    await screen.findByText("Nobody on OpenScorer matches “Virat Kohli”.");
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Virat Kohli"));
   });
@@ -498,7 +498,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     type("Virat");
     await screen.findByText(/Could not check whether “Virat”/);
     expect(screen.queryByText(/No player matches/)).toBeNull();
-    expect(screen.queryByText(/Nobody on CricScore/)).toBeNull();
+    expect(screen.queryByText(/Nobody on OpenScorer/)).toBeNull();
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     expect(onAdd).not.toHaveBeenCalled();
 
@@ -636,7 +636,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     expect(
       screen.getByRole("group", { name: "Is this Rohit Sharma?" }),
     ).toHaveTextContent(
-      "Rohit Sharma is already on CricScore (@rohit · 42 matches)",
+      "Rohit Sharma is already on OpenScorer (@rohit · 42 matches)",
     );
     fireEvent.click(
       screen.getByRole("button", { name: /No, add a second .Rohit Sharma./ }),

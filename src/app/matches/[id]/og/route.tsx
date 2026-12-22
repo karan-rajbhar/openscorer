@@ -110,7 +110,7 @@ export async function GET(
             }}
           >
             <Mark />
-            CricScore
+            OpenScorer
           </div>
           {summary && (
             <div style={{ display: "flex", alignItems: "center" }}>

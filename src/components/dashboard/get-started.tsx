@@ -14,7 +14,7 @@ import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
 export function getStartedKey(userId: string): string {
-  return `cricscore:get-started:${userId}`;
+  return `openscorer:get-started:${userId}`;
 }
 
 function readFlag(key: string): string | null {

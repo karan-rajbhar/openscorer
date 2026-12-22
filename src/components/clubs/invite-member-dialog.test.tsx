@@ -49,7 +49,7 @@ describe("InviteMemberDialog", () => {
     )) as HTMLTextAreaElement;
     expect(inviteClubMember).toHaveBeenCalledWith("club-1", "New@Gmail.com");
     expect(message.value).toContain(
-      "Asha K invited you to join Riverside CC on CricScore",
+      "Asha K invited you to join Riverside CC on OpenScorer",
     );
     expect(message.value).toContain(
       `/auth/login?invite=new@gmail.com&next=${encodeURIComponent("/clubs/club-1")}`,
@@ -60,7 +60,7 @@ describe("InviteMemberDialog", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("needs no message for someone already on CricScore", async () => {
+  it("needs no message for someone already on OpenScorer", async () => {
     vi.mocked(inviteClubMember).mockResolvedValueOnce({
       success: true,
       status: "added",

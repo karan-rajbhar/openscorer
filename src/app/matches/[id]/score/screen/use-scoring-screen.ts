@@ -524,7 +524,7 @@ export function useScoringScreen() {
   // profile that exists instead of a second one. Each says which of this
   // match's squads they are in and who they played for: someone in the other
   // side's squad may well play for this one today, and left out they would
-  // look as if they were not on CricScore.
+  // look as if they were not on OpenScorer.
   const describePlayer = useCallback(
     (p: FoundPlayer): FoundPlayer => ({
       ...p,

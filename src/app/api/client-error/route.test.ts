@@ -25,7 +25,7 @@ describe("POST /api/client-error", () => {
           kind: "boundary",
           message: "boom",
           stack: "Error: boom\n at x",
-          url: "https://cricscore.altorstudio.com/matches/1",
+          url: "https://openscorer.in/matches/1",
           digest: "abc",
         }),
       ),

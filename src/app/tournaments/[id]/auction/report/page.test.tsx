@@ -16,7 +16,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("next/headers", () => ({
   headers: async () =>
     new Headers({
-      "x-forwarded-host": "cricscore.example",
+      "x-forwarded-host": "openscorer.example",
       "x-forwarded-proto": "https",
     }),
 }));
@@ -45,7 +45,7 @@ import AuctionReportPage, { dynamic, metadata } from "./page";
 
 const ID = "0a1b2c3d-1111-2222-3333-444455556666";
 const at = "2026-12-16T10:00:00.000Z";
-const BOARD = `https://cricscore.example/tournaments/${ID}/auction`;
+const BOARD = `https://openscorer.example/tournaments/${ID}/auction`;
 
 const sale = (player_id: string, name: string, price: number): Sale => ({
   player_id,

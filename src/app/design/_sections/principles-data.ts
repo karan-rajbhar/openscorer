@@ -11,7 +11,7 @@ export const EVIDENCE_LABEL: Record<Evidence, string> = {
   study: "User study",
   guideline: "Platform guideline",
   pattern: "Seen in sports apps",
-  learned: "Learned in CricScore",
+  learned: "Learned in OpenScorer",
 };
 
 export interface Principle {

@@ -102,7 +102,7 @@ describe("the organiser's registrations, down to the documents", () => {
   it("adds a registration as a new player with what they said of themselves", async () => {
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText("Nobody on CricScore matches “Ravi Kumar”.");
+    await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
     fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
 
     await waitFor(() =>
@@ -134,7 +134,7 @@ describe("the organiser's registrations, down to the documents", () => {
     });
     renderPanel();
     const row = await review("Ravi Kumar");
-    await row.findByText(/Ravi Kumar is already on CricScore/);
+    await row.findByText(/Ravi Kumar is already on OpenScorer/);
     fireEvent.click(
       row.getByRole("button", { name: "This is an existing player" }),
     );

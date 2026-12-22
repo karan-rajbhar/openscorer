@@ -455,7 +455,7 @@ export type ClubInviteStatus =
 
 /**
  * Invites an email to a club (admins only). No email is sent: the admin
- * shares the sign-in message. Someone already on CricScore joins the club
+ * shares the sign-in message. Someone already on OpenScorer joins the club
  * at once; a new email may sign in and becomes a member on first sign-in
  * (`acceptInvitations`).
  */

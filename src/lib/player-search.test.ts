@@ -35,7 +35,7 @@ describe("existing player suggestions", () => {
     expect(foundPlayerHint({ id: "a", name: "A", username: "rahul" })).toBe(
       "@rahul",
     );
-    expect(foundPlayerHint({ id: "a", name: "A" })).toBe("On CricScore");
+    expect(foundPlayerHint({ id: "a", name: "A" })).toBe("On OpenScorer");
   });
 
   it("matches like the server: word starts in any order, or part of a name", () => {

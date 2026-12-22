@@ -27,7 +27,7 @@ export default function DesignSystemPage() {
       <header className="space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">CricScore</p>
+            <p className="text-sm text-muted-foreground">OpenScorer</p>
             <h1 className="text-balance text-3xl font-semibold tracking-tight text-foreground">
               Design system
             </h1>

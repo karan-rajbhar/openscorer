@@ -102,7 +102,7 @@ function HoldingCard({
   if (missing) {
     return (
       <p className="absolute bottom-6 left-6 rounded-md bg-black/80 px-4 py-2 text-base text-white">
-        This link does not match a CricScore auction. Copy it again from the
+        This link does not match a OpenScorer auction. Copy it again from the
         tournament.
       </p>
     );

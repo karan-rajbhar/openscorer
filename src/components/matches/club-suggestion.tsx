@@ -11,7 +11,7 @@ import {
 } from "./match-club-dialog";
 
 /** Matches whose suggestion was answered "Not a club match" here. */
-const DISMISSED_KEY = "cricscore:club-suggestion-dismissed";
+const DISMISSED_KEY = "openscorer:club-suggestion-dismissed";
 const MAX_DISMISSED = 50;
 
 function dismissedIds(): string[] {

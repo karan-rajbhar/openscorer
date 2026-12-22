@@ -554,7 +554,7 @@ describe("New match form", () => {
             }
           : t,
       );
-      // Someone else of that name elsewhere on CricScore.
+      // Someone else of that name elsewhere on OpenScorer.
       vi.mocked(lookUpPlayers).mockResolvedValue({
         players: [rahul, { ...rahul, id: "u-other", matches: 3 }],
         more: false,
@@ -569,14 +569,14 @@ describe("New match form", () => {
       expect(createPlayerQuick).not.toHaveBeenCalled();
       // The stranger is listed apart, asking if it is them, and not twice.
       const others = await screen.findByRole("group", {
-        name: "Already on CricScore",
+        name: "Already on OpenScorer",
       });
       expect(others).toHaveTextContent(/Same person\? Pick them/);
       expect(within(others).getAllByRole("button")).toHaveLength(1);
       expect(others).toHaveTextContent("3 matches");
     });
 
-    it("looks up other CricScore players only from three letters", async () => {
+    it("looks up other OpenScorer players only from three letters", async () => {
       const input = openHawks();
       fireEvent.change(input, { target: { value: "ra" } });
       await new Promise((r) => setTimeout(r, 400));

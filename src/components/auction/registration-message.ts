@@ -22,7 +22,7 @@ export function auctionRegistrationMessage(
 ): string {
   const name = tournamentName.trim() || "our tournament";
   return (
-    `Player auction for ${name} on CricScore\n` +
+    `Player auction for ${name} on OpenScorer\n` +
     `To be in it, put your name forward here: ${link}\n` +
     `No sign-in needed. The organisers add you to the player list.`
   );

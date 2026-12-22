@@ -107,7 +107,7 @@ async function addBowler(page, name, offline) {
 
 async function main() {
   const page = await launch({
-    shots: join(tmpdir(), "cricscore-squad-add-timing"),
+    shots: join(tmpdir(), "openscorer-squad-add-timing"),
   });
   let bad = 0;
   try {

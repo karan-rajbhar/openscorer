@@ -38,7 +38,7 @@ import { RegisterForm } from "./register-form";
  * `submitRegistration` on an in-memory data source.
  */
 
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 const T = "tournament-1";
 
 beforeAll(() => {

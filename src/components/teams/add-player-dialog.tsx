@@ -285,7 +285,7 @@ export function AddPlayerDialog({
             <>
               {results.length > 0 && (
                 <PeopleGroup
-                  label="Already on CricScore"
+                  label="Already on OpenScorer"
                   note="Same person? Pick them, so all their matches stay together."
                 >
                   <div className="space-y-1 sm:max-h-[300px] sm:overflow-y-auto">

@@ -262,7 +262,7 @@ export function MatchToolsMenu({ s }: { s: LoadedScreen }) {
               },
               {
                 key: "invite",
-                label: "Invite someone to CricScore",
+                label: "Invite someone to OpenScorer",
                 icon: UserPlus,
                 onSelect: () => setShowInviteDialog(true),
               },

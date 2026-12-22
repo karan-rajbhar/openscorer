@@ -11,7 +11,7 @@ import {
 } from "./ics";
 
 const NOW = new Date("2024-08-01T09:30:00.000Z");
-const ORIGIN = "https://cricscore.example";
+const ORIGIN = "https://openscorer.example";
 
 const fixture: CalendarMatch = {
   id: "m1",
@@ -71,7 +71,7 @@ describe("matchEventLines", () => {
     const lines = matchEventLines(fixture, ORIGIN, NOW)!;
     expect(lines).toContain("DTSTART:20240810T140000Z");
     expect(lines).toContain("DTEND:20240810T171000Z");
-    expect(lines).toContain("UID:match-m1@cricscore.example");
+    expect(lines).toContain("UID:match-m1@openscorer.example");
     expect(lines).toContain("DTSTAMP:20240801T093000Z");
     expect(lines).toContain(
       "SUMMARY:Strikers vs Warriors\\, Final\\; day 1",

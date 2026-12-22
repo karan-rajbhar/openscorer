@@ -54,7 +54,7 @@ const RECORD_SIZE = 4096;
 /** Plaintext limit for one record (4096 - 16 tag - 1 delimiter, rounded). */
 export const MAX_PAYLOAD_BYTES = 3000;
 const JWT_LIFETIME_SECONDS = 12 * 60 * 60;
-const DEFAULT_SUBJECT = "mailto:push@cricscore.invalid";
+const DEFAULT_SUBJECT = "mailto:push@openscorer.invalid";
 
 export function b64url(buf: Uint8Array): string {
   return Buffer.from(buf).toString("base64url");

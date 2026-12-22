@@ -88,7 +88,7 @@ export function ReplacePlayerPanel({
   );
 
   // Someone with a part in the match stays listed and says so: left out,
-  // they would look as if not on CricScore.
+  // they would look as if not on OpenScorer.
   const describe = useCallback(
     (p: FoundPlayer): FoundPlayer =>
       inMatch.has(p.id) ? { ...p, unavailable: "Already in this match" } : p,

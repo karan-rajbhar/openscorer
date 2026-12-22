@@ -71,6 +71,7 @@ export const RESERVED_USERNAMES = new Set([
   "moderator",
   "news",
   "notifications",
+  "openscorer",
   "official",
   "overlay",
   "overview",

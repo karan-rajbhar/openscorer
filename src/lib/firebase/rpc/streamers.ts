@@ -4,7 +4,7 @@
  * `matches.match_streamers` and checked by `canProduceOverlay`; they are
  * never match admins.
  *
- * Someone not on CricScore yet is invited like a scorer: a pending app
+ * Someone not on OpenScorer yet is invited like a scorer: a pending app
  * invite whose `streamer_match_ids` make them a streamer on first sign-in
  * (`acceptInvitations`).
  */

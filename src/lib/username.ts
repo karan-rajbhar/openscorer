@@ -63,6 +63,7 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   "moderator",
   "news",
   "notifications",
+  "openscorer",
   "official",
   "overlay",
   "overview",

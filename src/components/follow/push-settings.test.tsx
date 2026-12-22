@@ -54,7 +54,7 @@ describe("NotificationSettings", () => {
   it("tells iPhone and iPad users to add the app first", () => {
     push.availability = "needs-install";
     render(<NotificationSettings />);
-    expect(screen.getByText(/add CricScore to your Home Screen first/)).toBeInTheDocument();
+    expect(screen.getByText(/add OpenScorer to your Home Screen first/)).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 });

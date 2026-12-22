@@ -39,7 +39,7 @@ import {
 
 /** Typed this many characters before the user's teammates are offered. */
 const SEARCH_MIN = 2;
-/** ... and before anyone else on CricScore is looked up (fewer strangers). */
+/** ... and before anyone else on OpenScorer is looked up (fewer strangers). */
 const SEARCH_OTHERS_MIN = 3;
 const normalize = (s: string) => s.trim().replace(/\s+/g, " ");
 
@@ -84,7 +84,7 @@ export function QuickPlayers({
   existingIds?: readonly string[];
   /**
    * The people on the user's teams (`teammatesOf`): offered first, with
-   * their teams, before anyone else of that name on CricScore.
+   * their teams, before anyone else of that name on OpenScorer.
    */
   teammates?: readonly FoundPlayer[];
   /**
@@ -158,7 +158,7 @@ export function QuickPlayers({
     [...picked].filter((id) => !taken.has(id) && !otherSide.has(id)),
   );
   // People from the user's teams first (known without a read), then
-  // anyone else on CricScore of that name.
+  // anyone else on OpenScorer of that name.
   const fromTeams = lookup
     ? teammates
         .filter(
@@ -467,7 +467,7 @@ export function QuickPlayers({
           )}
           {others.length > 0 && (
             <PeopleGroup
-              label="Already on CricScore"
+              label="Already on OpenScorer"
               note="Same person? Pick them, so all their matches stay together."
             >
               {others.map(existingRow)}

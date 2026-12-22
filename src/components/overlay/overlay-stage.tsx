@@ -77,7 +77,7 @@ export function OverlayStage({
       <div className="pointer-events-none fixed inset-0 select-none bg-transparent font-sans">
         {notFound && (
           <p className="absolute bottom-6 left-6 rounded-md bg-black/80 px-4 py-2 text-base text-white">
-            This overlay link does not match a CricScore match. Copy it again
+            This overlay link does not match a OpenScorer match. Copy it again
             from the match page.
           </p>
         )}

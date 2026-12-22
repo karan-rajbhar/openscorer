@@ -339,11 +339,11 @@ async function main() {
 
   step(
     "Organiser",
-    "finds the registered player is on CricScore already, and merges the two",
+    "finds the registered player is on OpenScorer already, and merges the two",
   );
   await part(organiser, "Players");
   await organiser.click("Aman Verma: category, price and more");
-  await organiser.click("Already on CricScore?");
+  await organiser.click("Already on OpenScorer?");
   await organiser.fill("Search players", "Amit");
   await organiser.click("Amit Patel: merge Aman Verma into them");
   await organiser.waitForText("This cannot be undone");
@@ -362,7 +362,7 @@ async function main() {
 
   step(
     "Organiser",
-    "names an owner who is on CricScore, and invites one who is not",
+    "names an owner who is on OpenScorer, and invites one who is not",
   );
   await part(organiser, "Teams");
   await organiser.click("Add owner", { nth: 3 });
@@ -374,7 +374,7 @@ async function main() {
   await organiser.waitForText(`Add an owner for ${TITANS}`);
   await organiser.fill("Email", NEW_OWNER.email);
   await organiser.click("Add owner", { within: "[role=dialog]" });
-  await organiser.waitForText("They are not on CricScore yet", 30_000);
+  await organiser.waitForText("They are not on OpenScorer yet", 30_000);
   await shot(organiser, "05b-owner-invite");
   await organiser.click("Done", { exact: true });
   await organiser.waitForText(NEW_OWNER.email, 30_000);

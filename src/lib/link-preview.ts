@@ -24,7 +24,7 @@ export function linkPreview({
     alternates: { canonical: url },
     openGraph: {
       type: "website",
-      siteName: "CricScore",
+      siteName: "OpenScorer",
       url,
       title,
       description,

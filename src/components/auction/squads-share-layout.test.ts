@@ -233,15 +233,15 @@ describe("fitText", () => {
 
 describe("wrapLink", () => {
   const measure = (text: string) => text.length * 8;
-  const link = "https://cricscore.example/tournaments/t1/auction";
+  const link = "https://openscorer.example/tournaments/t1/auction";
 
   it("keeps a link that fits on one line", () => {
     expect(wrapLink(link, 400, measure)).toEqual([link]);
   });
 
   it("breaks between two parts of the link when the rest then fits", () => {
-    expect(wrapLink(link, 328, measure)).toEqual([
-      "https://cricscore.example/tournaments/t1/",
+    expect(wrapLink(link, 336, measure)).toEqual([
+      "https://openscorer.example/tournaments/t1/",
       "auction",
     ]);
   });
@@ -249,7 +249,7 @@ describe("wrapLink", () => {
   it("else breaks where the line ends, and loses nothing", () => {
     // The last slash that fits is too early for the rest to fit a line.
     const long =
-      "https://cricscore.example/tournaments/3fa85f64-5717-4562-b3fc-2c963f66afa6/auction";
+      "https://openscorer.example/tournaments/3fa85f64-5717-4562-b3fc-2c963f66afa6/auction";
     const lines = wrapLink(long, 360, measure);
     expect(lines).toHaveLength(2);
     expect(lines.join("")).toBe(long);

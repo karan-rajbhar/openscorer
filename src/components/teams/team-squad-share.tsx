@@ -51,7 +51,7 @@ function drawSquadCanvas(
   ctx.fillStyle = COLORS.primary;
   ctx.font = `700 18px ${FONT.sans}`;
   ctx.textAlign = "right";
-  ctx.fillText("CricScore", W - 48, 40);
+  ctx.fillText("OpenScorer", W - 48, 40);
   ctx.textAlign = "left";
 
   ctx.fillStyle = COLORS.text;
@@ -130,7 +130,7 @@ function drawSquadCanvas(
   ctx.fillText(teamUrl, 48, footerY + 18);
   ctx.fillStyle = COLORS.dim;
   ctx.font = `600 12px ${FONT.sans}`;
-  ctx.fillText("View team on CricScore", 48, footerY + 38);
+  ctx.fillText("View team on OpenScorer", 48, footerY + 38);
 
   if (qrImage) {
     ctx.drawImage(qrImage, W - 128, footerY + 12, 80, 80);

@@ -61,7 +61,7 @@ export function CompanionSetupDialog({ token }: { token?: string | null }) {
         <DialogHeader>
           <DialogTitle>Stream Deck with Bitfocus Companion</DialogTitle>
           <DialogDescription>
-            Each Stream Deck button sends one request to CricScore, which puts
+            Each Stream Deck button sends one request to OpenScorer, which puts
             the graphic on air.
           </DialogDescription>
         </DialogHeader>

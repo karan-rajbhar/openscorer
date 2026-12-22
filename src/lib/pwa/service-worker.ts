@@ -5,7 +5,7 @@
  */
 
 /** Prefix of every cache the worker owns (see `public/sw.js`). */
-export const SW_CACHE_PREFIX = "cricscore-";
+export const SW_CACHE_PREFIX = "openscorer-";
 
 export interface RegistrationEnv {
   nodeEnv: string | undefined;
@@ -131,7 +131,7 @@ export async function removeServiceWorkers(): Promise<boolean> {
   return removed;
 }
 
-/** Delete CricScore caches (all, or only the cached pages). */
+/** Delete OpenScorer caches (all, or only the cached pages). */
 export async function clearAppCaches(onlyPages = false): Promise<void> {
   try {
     if (typeof caches === "undefined") return;

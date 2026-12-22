@@ -137,7 +137,7 @@ export function InningsSummaryCard({
 export function ReportFooter({
   matchUrl,
   qrDataUrl,
-  title = "CricScore match record",
+  title = "OpenScorer match record",
   hint = "Scan the code for the ball-by-ball log and the wagon wheel.",
   alt = "QR code linking to this match",
 }: {

@@ -23,7 +23,7 @@ export interface PlayerCard {
   detail: string;
   /** Matches, Runs, Highest, Wickets, Best: those with something in them. */
   figures: ShareFigure[];
-  /** The preview's text: "Sandeep sir on CricScore: 312 runs and 14 wickets in 22 matches." */
+  /** The preview's text: "Sandeep sir on OpenScorer: 312 runs and 14 wickets in 22 matches." */
   description: string;
 }
 
@@ -62,8 +62,8 @@ export function playerCard(user: Row, stats: Row | null): PlayerCard {
   ].filter(Boolean);
   const description =
     matches > 0
-      ? `${name} on CricScore: ${done.length ? `${done.join(" and ")} in ` : ""}${plural(matches, "match", "matches")}.`
-      : `${name} on CricScore: figures from every match they play.`;
+      ? `${name} on OpenScorer: ${done.length ? `${done.join(" and ")} in ` : ""}${plural(matches, "match", "matches")}.`
+      : `${name} on OpenScorer: figures from every match they play.`;
   return {
     name,
     initials: initialsOf(name, 2),
@@ -107,8 +107,8 @@ export function teamCard(team: Row, clubName: string | null): TeamCard {
         Boolean,
       );
       return about.length
-        ? `${name} on CricScore: ${about.join(", ")}.`
-        : `${name} on CricScore.`;
+        ? `${name} on OpenScorer: ${about.join(", ")}.`
+        : `${name} on OpenScorer.`;
     })(),
   };
 }

@@ -14,7 +14,7 @@ describe("auctionRegistrationPath", () => {
 });
 
 describe("auctionRegistrationMessage", () => {
-  const link = "https://cricscore.example/tournaments/t-1/auction/register";
+  const link = "https://openscorer.example/tournaments/t-1/auction/register";
 
   it("names the tournament and carries the link", () => {
     const message = auctionRegistrationMessage("Sunday League", link);

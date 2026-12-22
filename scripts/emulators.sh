@@ -50,7 +50,7 @@ if [ -z "$JAVA_BIN" ]; then
 fi
 export PATH="$(dirname "$JAVA_BIN"):$PATH"
 
-PROJECT="${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-demo-cricscore}"
+PROJECT="${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-demo-openscorer}"
 DATA_DIR="firebase/emulator-data"
 PERSIST=(--export-on-exit="$DATA_DIR")
 [ -d "$DATA_DIR" ] && PERSIST+=(--import="$DATA_DIR")

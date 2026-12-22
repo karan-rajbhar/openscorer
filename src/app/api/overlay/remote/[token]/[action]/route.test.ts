@@ -26,7 +26,7 @@ import {
 } from "~/lib/overlay/remote-token";
 import { GET, HEAD, POST } from "./route";
 
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 
 function call(
   method: "GET" | "POST",

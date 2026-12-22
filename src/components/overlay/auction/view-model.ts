@@ -284,7 +284,7 @@ export interface LotView {
   stats: string;
   /** Batting, bowling and fielding (`statSheetOf`); none before a match. */
   sheet: StatGroup[];
-  /** Matches played on CricScore; null when the card has no figures. */
+  /** Matches played on OpenScorer; null when the card has no figures. */
   matches: number | null;
   base: string;
   /** An unsold player brought back. */

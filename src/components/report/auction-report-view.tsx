@@ -706,7 +706,7 @@ export function AuctionReportView({
     <ReportFooter
       matchUrl={boardUrl}
       qrDataUrl={qrDataUrl}
-      title="CricScore auction results"
+      title="OpenScorer auction results"
       hint="Scan the code for the auction board: every squad and purse."
       alt="QR code linking to this auction"
     />

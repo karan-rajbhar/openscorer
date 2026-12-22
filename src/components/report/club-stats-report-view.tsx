@@ -362,7 +362,7 @@ function Footer({
     <ReportFooter
       matchUrl={clubUrl}
       qrDataUrl={qrDataUrl}
-      title="CricScore club statistics"
+      title="OpenScorer club statistics"
       hint="Scan the code for the club page, its matches and records."
       alt="QR code linking to this club"
     />

@@ -193,7 +193,7 @@ export async function addAuctionPlayers(
 }
 
 /**
- * Adds someone not on CricScore to the pool as a new player. `requestId`
+ * Adds someone not on OpenScorer to the pool as a new player. `requestId`
  * is the dialog's id for this addition: sent twice, it is one player.
  */
 export async function addNewAuctionPlayer(
@@ -208,7 +208,7 @@ export async function addNewAuctionPlayer(
 }
 
 /**
- * Adds several people not on CricScore from a pasted list of names. Each
+ * Adds several people not on OpenScorer from a pasted list of names. Each
  * is looked up the way every "add a player" box looks (the club's members
  * first, spelling variants included): a name that is or sounds like
  * someone found is held back for the organiser to decide singly.

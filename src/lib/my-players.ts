@@ -4,7 +4,7 @@
  *
  * Sides made afresh each weekend come from the same twenty-odd regulars,
  * and the one who is missing from today's squad is nearly always one of
- * them. Typing their name meant a search of everyone on CricScore over a
+ * them. Typing their name meant a search of everyone on OpenScorer over a
  * weak signal, while play waited. Kept here, a regular is one tap away,
  * found as the first letters are typed with no request at all, and can be
  * added without signal (the addition itself is queued: `addSquadPlayer`).

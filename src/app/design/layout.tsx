@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: { default: "Design system", template: "%s | CricScore" },
+  title: { default: "Design system", template: "%s | OpenScorer" },
   robots: { index: false, follow: false },
 };
 

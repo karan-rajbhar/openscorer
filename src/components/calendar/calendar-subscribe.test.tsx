@@ -7,11 +7,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 describe("calendarLinks", () => {
   it("builds the https, webcal and Google Calendar addresses", () => {
-    expect(calendarLinks("https://cricscore.example", "team", "t1")).toEqual({
-      https: "https://cricscore.example/api/calendar/team/t1.ics",
-      webcal: "webcal://cricscore.example/api/calendar/team/t1.ics",
+    expect(calendarLinks("https://openscorer.example", "team", "t1")).toEqual({
+      https: "https://openscorer.example/api/calendar/team/t1.ics",
+      webcal: "webcal://openscorer.example/api/calendar/team/t1.ics",
       google:
-        "https://calendar.google.com/calendar/render?cid=webcal%3A%2F%2Fcricscore.example%2Fapi%2Fcalendar%2Fteam%2Ft1.ics",
+        "https://calendar.google.com/calendar/render?cid=webcal%3A%2F%2Fopenscorer.example%2Fapi%2Fcalendar%2Fteam%2Ft1.ics",
     });
   });
 });

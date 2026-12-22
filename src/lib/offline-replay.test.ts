@@ -70,7 +70,7 @@ import {
 import type { ReplayBatch } from "./scoring-replay/protocol";
 
 const M = "M";
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 
 interface Sent {
   headers: Headers;

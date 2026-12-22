@@ -24,9 +24,9 @@ const seed = JSON.parse(
 const STRIKERS = "750e8400-e29b-41d4-a716-446655440001";
 
 function get(scope: string, file: string, method: "GET" | "HEAD" = "GET") {
-  const req = new Request(`https://cricscore.example/api/calendar/${scope}/${file}`, {
+  const req = new Request(`https://openscorer.example/api/calendar/${scope}/${file}`, {
     method,
-    headers: { Host: "cricscore.example", "X-Forwarded-Proto": "https" },
+    headers: { Host: "openscorer.example", "X-Forwarded-Proto": "https" },
   }) as unknown as NextRequest;
   const ctx = { params: Promise.resolve({ scope, file }) };
   return method === "GET" ? GET(req, ctx) : HEAD(req, ctx);
@@ -53,7 +53,7 @@ describe("GET /api/calendar/<scope>/<id>.ics", () => {
     );
     const body = await res.text();
     expect(body).toMatch(/^BEGIN:VCALENDAR\r\n/);
-    expect(body).toContain("URL:https://cricscore.example/matches/");
+    expect(body).toContain("URL:https://openscorer.example/matches/");
     expect(body).toContain("LOCATION:Central Park Cricket Ground");
   });
 

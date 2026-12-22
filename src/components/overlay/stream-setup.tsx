@@ -41,9 +41,9 @@ export const STREAM_TOOLS: Array<{
     steps: [
       "Open OBS and pick the scene with your camera.",
       "Under Sources, click + and choose Browser.",
-      "Name it CricScore, then paste the link into URL.",
+      "Name it OpenScorer, then paste the link into URL.",
       "Set Width to 1920 and Height to 1080, then click OK.",
-      "In the Sources list, drag CricScore above your camera.",
+      "In the Sources list, drag OpenScorer above your camera.",
     ],
   },
   {

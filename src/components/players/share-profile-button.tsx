@@ -18,7 +18,7 @@ export function ShareProfileButton({
     const url = window.location.origin + window.location.pathname;
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: `${name} on CricScore`, url });
+        await navigator.share({ title: `${name} on OpenScorer`, url });
         return;
       }
       await navigator.clipboard.writeText(url);

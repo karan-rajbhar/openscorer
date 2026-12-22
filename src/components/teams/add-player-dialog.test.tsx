@@ -165,9 +165,9 @@ describe("AddPlayerDialog", () => {
     lookUpPlayers.mockRejectedValue(new Error("offline"));
     await openAndSearch("Rahul");
     await screen.findByText(
-      /Could not check whether “Rahul” is already on CricScore/,
+      /Could not check whether “Rahul” is already on OpenScorer/,
     );
-    expect(screen.queryByText(/Nobody on CricScore/)).toBeNull();
+    expect(screen.queryByText(/Nobody on OpenScorer/)).toBeNull();
   });
 
   it("offers no new player for a @username", async () => {

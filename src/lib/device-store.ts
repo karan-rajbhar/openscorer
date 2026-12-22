@@ -53,7 +53,7 @@ interface DeviceDb extends DBSchema {
   };
 }
 
-const DB_NAME = "cricscore-device";
+const DB_NAME = "openscorer-device";
 const STORE = "match_copies";
 
 /** Copies older than this are not read (and are removed). */

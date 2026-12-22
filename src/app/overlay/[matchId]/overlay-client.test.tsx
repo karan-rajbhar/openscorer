@@ -260,7 +260,7 @@ describe("OverlayClient", () => {
     renderOverlay({ initial: null, notFound: true });
     act(() => watchOf("overlay_state").next(null));
     expect(
-      screen.getByText(/does not match a CricScore match/),
+      screen.getByText(/does not match a OpenScorer match/),
     ).toBeInTheDocument();
   });
 

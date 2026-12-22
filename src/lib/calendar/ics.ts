@@ -26,7 +26,7 @@ export interface CalendarMatch {
 export interface CalendarFeed {
   /** "Metropolitan Strikers": the calendar is named "<name> fixtures". */
   name: string;
-  /** Public origin for match links, e.g. "https://cricscore.example". */
+  /** Public origin for match links, e.g. "https://openscorer.example". */
   origin: string;
   matches: CalendarMatch[];
   now: Date;
@@ -135,7 +135,7 @@ export function matchEventLines(
   const modified = validDate(m.updated_at);
   const lines = [
     "BEGIN:VEVENT",
-    `UID:match-${m.id}@${host || "cricscore"}`,
+    `UID:match-${m.id}@${host || "openscorer"}`,
     `DTSTAMP:${icsDateTime(now)}`,
     `DTSTART:${icsDateTime(start)}`,
     `DTEND:${icsDateTime(end)}`,
@@ -159,11 +159,11 @@ export function buildCalendar(feed: CalendarFeed): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//CricScore//Fixtures//EN",
+    "PRODID:-//OpenScorer//Fixtures//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${icsText(name)}`,
-    `X-WR-CALDESC:${icsText(`Match times for ${feed.name} from CricScore`)}`,
+    `X-WR-CALDESC:${icsText(`Match times for ${feed.name} from OpenScorer`)}`,
     `REFRESH-INTERVAL;VALUE=DURATION:${REFRESH}`,
     `X-PUBLISHED-TTL:${REFRESH}`,
   ];

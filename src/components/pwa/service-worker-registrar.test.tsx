@@ -91,7 +91,7 @@ describe("ServiceWorkerRegistrar", () => {
     });
     // A strip in the page, not a toast (N12).
     expect(screen.getByRole("status")).toHaveTextContent(
-      "A new version of CricScore is ready.",
+      "A new version of OpenScorer is ready.",
     );
     expect(postMessage).not.toHaveBeenCalled();
 

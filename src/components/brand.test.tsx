@@ -17,9 +17,9 @@ describe("Brand Components", () => {
 
   it("renders BrandWordmark with platform name and red-ball accent dot", () => {
     render(<BrandWordmark />);
-    expect(screen.getByText("CricScore")).toBeInTheDocument();
+    expect(screen.getByText("OpenScorer")).toBeInTheDocument();
 
-    const dot = screen.getByText("CricScore").nextElementSibling;
+    const dot = screen.getByText("OpenScorer").nextElementSibling;
     expect(dot).toHaveClass("bg-ruby");
   });
 });

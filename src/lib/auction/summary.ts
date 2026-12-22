@@ -161,7 +161,7 @@ export function startingPrice(
 /** "12 matches · 340 runs · 9 wickets", whatever the player has done. */
 export function statsLine(player: Pick<PoolPlayer, "stats">): string {
   const stats = player.stats;
-  if (!stats || stats.matches === 0) return "No matches on CricScore yet";
+  if (!stats || stats.matches === 0) return "No matches on OpenScorer yet";
   const parts = [
     `${stats.matches} ${stats.matches === 1 ? "match" : "matches"}`,
   ];
@@ -333,7 +333,7 @@ export interface PlayerFigures {
 /**
  * A player's career figures for their card: the few that matter most for
  * their role on top, the others under Batting, Bowling and Fielding where
- * they took part. Null for a player with no matches on CricScore.
+ * they took part. Null for a player with no matches on OpenScorer.
  */
 export function playerFigures(
   player: Pick<PoolPlayer, "role" | "stats">,

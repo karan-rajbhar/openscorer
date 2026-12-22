@@ -22,7 +22,7 @@ export async function connect(title) {
   const projectId =
     remoteProject ||
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    "demo-cricscore";
+    "demo-openscorer";
   if (remoteProject) {
     initializeApp({ projectId, credential: remoteCredential(remoteProject) });
   } else {

@@ -101,7 +101,7 @@ describe("SquadManagerDialog", () => {
       name: "Find or add a player for Mumbai",
     });
     fireEvent.change(search, { target: { value: "Ravi" } });
-    await screen.findByText("Nobody on CricScore matches “Ravi”.");
+    await screen.findByText("Nobody on OpenScorer matches “Ravi”.");
     fireEvent.keyDown(search, { key: "Enter" });
     await waitFor(() =>
       expect(props.onCreatePlayer).toHaveBeenCalledWith("batting", "Ravi"),
@@ -282,7 +282,7 @@ describe("SquadManagerDialog", () => {
     const props = renderDialog();
     typeName("Rohit");
     await screen.findByText(
-      /Could not check whether “Rohit” is already on CricScore/,
+      /Could not check whether “Rohit” is already on OpenScorer/,
     );
     await screen.findByRole("button", { name: "Try again" });
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });

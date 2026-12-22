@@ -122,7 +122,7 @@ export function NavigationBar() {
           <Link
             href={user ? "/dashboard" : "/"}
             className="flex shrink-0 items-center gap-2 rounded-lg pointer-coarse:min-h-11"
-            aria-label="CricScore home"
+            aria-label="OpenScorer home"
           >
             <BrandMark />
             <BrandWordmark />
@@ -278,7 +278,7 @@ export function NavigationBar() {
               >
                 <div className="p-2">
                   <div className="truncate text-xs font-semibold text-foreground">
-                    {user.user_metadata?.full_name || "CricScore User"}
+                    {user.user_metadata?.full_name || "OpenScorer User"}
                   </div>
                   {username && (
                     <div className="text-xs text-muted-foreground">

@@ -171,7 +171,7 @@ export interface PoolPlayer {
   /**
    * The auction made this player's profile (added by name or from a
    * registration): the organiser may merge it into a player who turns out
-   * to be on CricScore already.
+   * to be on OpenScorer already.
    */
   added_new?: boolean;
 }

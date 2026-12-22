@@ -273,7 +273,7 @@ function drawHeader(
   paintBrandMark(ctx, pad, 32, 30);
   ctx.fillStyle = C.text;
   ctx.font = `700 20px ${SANS}`;
-  ctx.fillText("CricScore", pad + 40, 36);
+  ctx.fillText("OpenScorer", pad + 40, 36);
 
   ctx.fillStyle = C.text;
   ctx.font = `600 26px ${SANS}`;
@@ -448,7 +448,7 @@ export function drawSummaryPortrait(
   paintBrandMark(ctx, pad, 26, 28);
   ctx.fillStyle = C.text;
   ctx.font = `700 19px ${SANS}`;
-  ctx.fillText("CricScore", pad + 38, 30);
+  ctx.fillText("OpenScorer", pad + 38, 30);
   ctx.textAlign = "right";
   ctx.font = `500 14px ${SANS}`;
   const fmtW = ctx.measureText(s.format).width + 32;

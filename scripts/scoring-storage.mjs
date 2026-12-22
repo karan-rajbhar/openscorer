@@ -83,7 +83,7 @@ const VARIANTS = [
     onLoad: `(() => {
       const open = IDBFactory.prototype.open;
       IDBFactory.prototype.open = function (name, ...rest) {
-        if (name !== "cricscore-device") return open.call(this, name, ...rest);
+        if (name !== "openscorer-device") return open.call(this, name, ...rest);
         const request = open.call(this, "never-" + Math.random());
         request.addEventListener = () => undefined;
         return request;
@@ -111,7 +111,7 @@ const VARIANTS = [
     onLoad: `(() => {
       const open = IDBFactory.prototype.open;
       IDBFactory.prototype.open = function (name, ...rest) {
-        if (name !== "cricscore-device") return open.call(this, name, ...rest);
+        if (name !== "openscorer-device") return open.call(this, name, ...rest);
         throw new DOMException("The operation is insecure.", "SecurityError");
       };
     })()`,
@@ -125,7 +125,7 @@ const SAVING = `!!document.querySelector('[data-save-state="saving"]') || /Not s
 /** @param {(typeof VARIANTS)[number]} variant */
 async function run(variant) {
   const page = await launch({
-    shots: join(tmpdir(), "cricscore-scoring-storage"),
+    shots: join(tmpdir(), "openscorer-scoring-storage"),
   });
   /** @type {string[]} */
   const problems = [];

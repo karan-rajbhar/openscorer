@@ -49,7 +49,7 @@ import { addSquadPlayerQueued } from "~/app/teams/actions";
 import { POST } from "./route";
 
 const M = "match-1";
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 
 function request(
   body: unknown,
