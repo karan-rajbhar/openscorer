@@ -28,6 +28,7 @@ function Preview() {
   return (
     <MatchView
       match={match}
+      creator={{ id: "sample", name: "Asha Rao" }}
       isScorer={params.get("scorer") === "1"}
       activeTab={tab}
       onTabChange={setTab}

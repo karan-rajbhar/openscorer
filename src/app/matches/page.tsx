@@ -11,6 +11,7 @@ import { Input } from "~/components/ui/input";
 import { MatchCard } from "~/components/matches/match-card";
 import {
   useMatchesQuery,
+  useMyMatchesQuery,
   useUserAdminClubIdsQuery,
 } from "~/lib/hooks/useMatchQueries";
 import { MatchCardSkeleton } from "~/components/ui/skeleton";
@@ -21,7 +22,7 @@ import {
   PageHeader,
   SectionHeader,
 } from "~/components/layout/page";
-import { CalendarDays, Plus, Radio, Search, Trophy } from "lucide-react";
+import { CalendarDays, Plus, Radio, Search, Trophy, Users } from "lucide-react";
 import { signInHref } from "~/lib/sign-in";
 import { useAuth } from "~/lib/auth";
 import type { Match } from "~/lib/match-types";
@@ -29,6 +30,7 @@ import { matchGroupsOf } from "~/lib/match-groups";
 
 const statusOptions = [
   { value: "all", label: "All matches" },
+  { value: "mine", label: "My matches" },
   { value: "live", label: "Live now" },
   { value: "scheduled", label: "Upcoming" },
   { value: "completed", label: "Results" },
@@ -56,6 +58,11 @@ const EMPTY: Record<
     icon: Radio,
     title: "No matches yet",
     description: "Matches appear here once they are scheduled or started.",
+  },
+  mine: {
+    icon: Users,
+    title: "No matches of yours yet",
+    description: "Matches you create, score or play in appear here.",
   },
   live: {
     icon: Radio,
@@ -93,20 +100,26 @@ function Matches() {
     setUrlParam("search", next.trim(), "");
   };
 
+  const mine = statusFilter === "mine";
+  const everyones = useMatchesQuery(
+    {
+      status:
+        statusFilter === "all"
+          ? undefined
+          : // Results holds all that is over, as "all" does.
+            statusFilter === "completed"
+            ? "finished"
+            : statusFilter,
+    },
+    { enabled: !mine },
+  );
+  const own = useMyMatchesQuery(mine ? user?.id : null);
   const {
     data: matchesData,
     isLoading: matchesLoading,
     error: matchesQueryError,
     refetch,
-  } = useMatchesQuery({
-    status:
-      statusFilter === "all"
-        ? undefined
-        : // Results holds all that is over, as "all" does.
-          statusFilter === "completed"
-          ? "finished"
-          : statusFilter,
-  });
+  } = mine ? own : everyones;
   const { data: adminClubsSet } = useUserAdminClubIdsQuery(user?.id);
 
   const matches = matchesData ?? [];
@@ -222,6 +235,16 @@ function Matches() {
           </div>
         ) : error ? (
           <CouldNotLoad what="matches" onRetry={() => void refetch()} />
+        ) : mine && !user ? (
+          <EmptyState
+            icon={Users}
+            title="Sign in to see your matches"
+            description={EMPTY.mine.description}
+            primaryAction={{
+              label: "Sign in",
+              href: signInHref("/matches?status=mine"),
+            }}
+          />
         ) : filteredMatches.length === 0 ? (
           // Says what is empty, per filter (M6).
           <EmptyState
@@ -229,7 +252,7 @@ function Matches() {
             title={searchAll ? "No matches found" : EMPTY[statusFilter].title}
             description={
               searchAll
-                ? `None of the latest matches match "${searchQuery.trim()}". Search all matches to look further back.`
+                ? `None of ${mine ? "your" : "the"} latest matches match "${searchQuery.trim()}". Search all matches to look further back.`
                 : EMPTY[statusFilter].description
             }
             primaryAction={

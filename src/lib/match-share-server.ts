@@ -6,6 +6,7 @@ import type { DataSource } from "./firebase/datasource";
 import { inningsSummaryEntry } from "./firebase/derive.mjs";
 import { staleSummaryInnings } from "./firebase/innings-summary";
 import type { ShareMatch } from "./match-share";
+import { cachedForMetadata } from "./metadata-cache";
 import { originFromHeaders } from "./request-origin";
 
 const UUID_REGEX =
@@ -42,6 +43,37 @@ export async function loadShareMatch(
     };
   } catch (err) {
     console.error("loadShareMatch failed:", err);
+    return null;
+  }
+}
+
+/** Who made a match, as its page names them. */
+export interface MatchCreator {
+  id: string;
+  name: string;
+}
+
+/**
+ * The person who made a match (`created_by`), for the page to name and link:
+ * two matches of the same two sides are told apart by it. Their name and
+ * nothing else of their account. Remembered across requests, as a name
+ * rarely changes. Null when there is none to show; a failed read too, so it
+ * never breaks the page.
+ */
+export async function loadMatchCreator(
+  userId: string | null | undefined,
+  ds?: DataSource,
+): Promise<MatchCreator | null> {
+  if (!userId) return null;
+  try {
+    return await cachedForMetadata(`match-creator:${userId}`, async () => {
+      const source = ds ?? new AdminDataSource(getAdminFirestore());
+      const user = await source.getById("users", userId);
+      const name = typeof user?.full_name === "string" ? user.full_name.trim() : "";
+      return name ? { id: userId, name } : null;
+    });
+  } catch (err) {
+    console.error("loadMatchCreator failed:", err);
     return null;
   }
 }

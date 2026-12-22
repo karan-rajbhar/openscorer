@@ -12,7 +12,7 @@ import {
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
-import { fetchMatchList } from "~/app/matches/match-list";
+import { fetchMatchList, fetchMyMatches } from "~/app/matches/match-list";
 import {
   clubsForMatch,
   clubWithRecords,
@@ -400,12 +400,16 @@ export function useMatchBallLogQuery(matchId: string) {
 /**
  * TanStack Query hook for Matches (e.g. Dashboard)
  */
-export function useMatchesQuery(filters?: {
-  status?: string;
-  limit?: number;
-  clubId?: string;
-}) {
+export function useMatchesQuery(
+  filters?: {
+    status?: string;
+    limit?: number;
+    clubId?: string;
+  },
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery<Match[]>({
+    enabled,
     queryKey: ["matches", filters?.status, filters?.limit, filters?.clubId],
     // Straight from Firestore (public read): the same reads as the
     // `getMatches` server action, without a server request.
@@ -415,6 +419,24 @@ export function useMatchesQuery(filters?: {
     // No listeners here: a live-matches query listener would bill a read
     // for every ball of every live match. Refetch on return instead.
     refetchOnWindowFocus: filters?.status === "live",
+  });
+}
+
+/**
+ * The signed-in person's own matches (`fetchMyMatches`): made, scored or
+ * played in by them. Under "matches", so what refreshes the lists
+ * refreshes it. Nothing is read without a `userId`.
+ */
+export function useMyMatchesQuery(userId?: string | null) {
+  return useQuery<Match[]>({
+    queryKey: ["matches", "mine", userId ?? ""],
+    queryFn: async () =>
+      (await fetchMyMatches(createClient(), userId!)) as unknown as Match[],
+    enabled: Boolean(userId),
+    staleTime: 30 * 1000,
+    // A live card follows its match by itself, and refreshes this when an
+    // innings or the match ends.
+    refetchOnWindowFocus: false,
   });
 }
 

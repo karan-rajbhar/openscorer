@@ -15,6 +15,9 @@ export interface MatchListFilters {
   limit?: number;
 }
 
+/** Teams one query can name; more squads than this is nobody's Sunday. */
+const MAX_TEAMS = 30;
+
 interface MatchListClient {
   from<T extends SourceName>(table: T): QueryBuilder<T>;
 }
@@ -105,4 +108,138 @@ export async function fetchMatchList(
   });
   // Team names / logos come from the match's snapshot (no team reads).
   return attachMatchTeams(db, rows);
+}
+
+/** Rows of a query, or its error thrown. */
+async function rowsOf<T>(
+  query: PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+type MatchFilter = (
+  query: ReturnType<typeof matchQuery>,
+) => ReturnType<typeof matchQuery>;
+
+const matchQuery = (db: MatchListClient) => db.from("matches").select(COLUMNS);
+
+/**
+ * One way a match is someone's (they score it, it is their team's): the
+ * live ones, the next fixtures and the latest played, asked for apart so
+ * that a season of fixtures cannot push out today's match.
+ */
+function mineBy(
+  db: MatchListClient,
+  isMine: MatchFilter,
+  limit: number,
+  now: Date,
+) {
+  const mine = () => isMine(matchQuery(db)).limit(limit);
+  const at = (ms: number) => new Date(now.getTime() + ms).toISOString();
+  return Promise.all([
+    rowsOf(
+      mine().eq("status", "live").order("scheduled_at", { ascending: true }),
+    ),
+    rowsOf(
+      mine()
+        .eq("status", "scheduled")
+        .gte("scheduled_at", at(-UPCOMING_GRACE_MS))
+        .order("scheduled_at", { ascending: true }),
+    ),
+    // By date, whatever became of them, a day ahead too: a match played
+    // before the time it was planned for is a result all the same. Not a
+    // fixture that never started: no list keeps those.
+    rowsOf(
+      mine()
+        .lte("scheduled_at", at(UPCOMING_GRACE_MS))
+        .order("scheduled_at", { ascending: false }),
+    ).then((rows) => rows.filter((m) => m.status !== "scheduled")),
+  ]).then((lists) => lists.flat());
+}
+
+/** Those they score that were ended well before their day (called off). */
+function endedAhead(
+  db: MatchListClient,
+  userId: string,
+  limit: number,
+  now: Date,
+) {
+  const after = new Date(now.getTime() + UPCOMING_GRACE_MS).toISOString();
+  return Promise.all(
+    FINISHED.map((status) =>
+      rowsOf(
+        matchQuery(db)
+          .contains("match_admins", [userId])
+          .eq("status", status)
+          .gt("scheduled_at", after)
+          .order("scheduled_at", { ascending: true })
+          .limit(limit),
+      ),
+    ),
+  ).then((lists) => lists.flat());
+}
+
+/**
+ * The matches a person has a part in, the latest `limit` or so of each
+ * kind: those they made, those they score, those of the teams whose squads
+ * they are in, and those they have figures in (for a team they left).
+ */
+export async function fetchMyMatches(
+  db: MatchListClient,
+  userId: string,
+  limit = 50,
+  now = new Date(),
+) {
+  const [made, scored, ended, squads, played] = await Promise.all([
+    mineBy(db, (q) => q.eq("created_by", userId), limit, now),
+    mineBy(db, (q) => q.contains("match_admins", [userId]), limit, now),
+    endedAhead(db, userId, limit, now),
+    rowsOf(
+      db
+        .from("team_players")
+        .select("team_id, created_at")
+        .eq("user_id", userId),
+    ),
+    rowsOf(
+      db
+        .from("player_matches")
+        .select("match_id")
+        .eq("user_id", userId)
+        .order("match_date", { ascending: false })
+        .limit(limit),
+    ),
+  ]);
+  // The squads they joined last, should they be in more than fit.
+  squads.sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  const teamIds = [...new Set(squads.map((r) => r.team_id))]
+    .filter((id): id is string => Boolean(id))
+    .slice(0, MAX_TEAMS);
+  const teams = teamIds.length
+    ? await Promise.all([
+        mineBy(db, (q) => q.in("team1_id", teamIds), limit, now),
+        mineBy(db, (q) => q.in("team2_id", teamIds), limit, now),
+      ])
+    : [];
+
+  const byId = new Map(
+    [made, scored, ended, ...teams].flat().map((m) => [m.id, m] as const),
+  );
+  const playedOnly = [...new Set(played.map((r) => r.match_id))].filter(
+    (id): id is string => Boolean(id) && !byId.has(id),
+  );
+  if (playedOnly.length) {
+    const rows = await rowsOf(matchQuery(db).in("id", playedOnly));
+    for (const m of rows) byId.set(m.id, m);
+  }
+
+  // Fixtures soonest first, anything else latest first, as in every list.
+  const time = (m: { scheduled_at?: string | null }) => m.scheduled_at ?? "";
+  const byTime = [...byId.values()].sort((a, b) =>
+    time(a).localeCompare(time(b)),
+  );
+  const fixtures = byTime.filter((m) => m.status === "scheduled");
+  const others = byTime.filter((m) => m.status !== "scheduled").reverse();
+  return attachMatchTeams(db, [...fixtures, ...others]);
 }

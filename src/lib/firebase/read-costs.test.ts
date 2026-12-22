@@ -303,6 +303,9 @@ describe("billed reads per page on the seed data", () => {
     });
     egress.beforeBallsResponse = bytes(response);
     results.teamsMine = await cost(() => getTeams({ mine: true }));
+    results.matchesMine = await cost(() =>
+      fetchMyMatches(state.client as never, admin.id),
+    );
     results.typeahead = await cost(() => searchPlayers(state.client as never, "jo"));
     results.typeaheadByHandle = await cost(() =>
       searchPlayers(state.client as never, "@john_smith"),
@@ -386,6 +389,9 @@ describe("billed reads per page on the seed data", () => {
     const bounds: Record<string, number> = {
       home: 2,
       matches: 8,
+      // Each way a match is theirs is asked for apart: a match that is
+      // theirs twice (made and scored) is read twice.
+      matchesMine: 40,
       // 6 before the upcoming fixtures (scheduled matches, limit 6).
       dashboard: 8,
       matchPageWarm: 8,
@@ -661,3 +667,4 @@ describe("billed reads per page at scale", () => {
     }
   }, 60_000);
 });
+import { fetchMyMatches } from "~/app/matches/match-list";

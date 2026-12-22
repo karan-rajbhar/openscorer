@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { matchShareSummary } from "~/lib/match-share";
-import { loadShareMatch, requestOrigin } from "~/lib/match-share-server";
+import {
+  loadMatchCreator,
+  loadShareMatch,
+  requestOrigin,
+} from "~/lib/match-share-server";
 import {
   cachedForMetadata,
   LIVE_METADATA_TTL_MS,
@@ -62,8 +66,10 @@ export default async function Page({
   // The same read: its score and result in the first HTML, before any
   // script (a phone on slow data waited for the whole bundle to see it).
   const summary = matchShareSummary(match);
+  const creator = await loadMatchCreator(match.created_by);
   return (
     <MatchDetailsPage
+      creator={creator}
       preview={{
         sides: summary.sides.map((s) => ({
           name: s.name,

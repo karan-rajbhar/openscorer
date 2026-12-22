@@ -52,6 +52,37 @@ const show = (match: Match, isScorer = false) =>
 const tabNames = () =>
   screen.getAllByRole("tab").map((t) => t.textContent?.trim());
 
+describe("who made the match", () => {
+  const view = (match: Match, creator?: { id: string; name: string } | null) =>
+    render(
+      <MatchView
+        match={match}
+        creator={creator}
+        isScorer={false}
+        activeTab="summary"
+        onTabChange={vi.fn()}
+      />,
+    );
+
+  it("is named in the header, whatever its state, with a link to the profile", () => {
+    for (const status of ["live", "scheduled", "completed"] as const) {
+      const { unmount } = view(
+        { ...finished(), status },
+        { id: "u1", name: "Asha Rao" },
+      );
+      const link = screen.getByRole("link", { name: "Asha Rao" });
+      expect(link).toHaveAttribute("href", "/players/u1");
+      expect(link.parentElement).toHaveTextContent("Created by Asha Rao");
+      unmount();
+    }
+  });
+
+  it("is left out when it is not known", () => {
+    view(finished(), null);
+    expect(screen.queryByText(/Created by/)).toBeNull();
+  });
+});
+
 describe("MatchView", () => {
   it("names the match in the top bar, not a generic title", () => {
     show(finished());
