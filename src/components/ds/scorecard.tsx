@@ -218,11 +218,11 @@ export function CreaseTable({
                 scope="row"
                 className={cn(
                   figCell,
-                  "max-w-0 font-sans font-medium text-foreground",
+                  "relative max-w-0 font-sans font-medium text-foreground",
                 )}
               >
                 <span className="block truncate">
-                  <PlayerLink name={b.name} href={b.href} />
+                  <PlayerLink name={b.name} href={b.href} stretch />
                   {b.name === strikerName && (
                     <>
                       <span aria-hidden="true"> *</span>
@@ -268,10 +268,10 @@ function BowlerRow({
     <tr className="border-t border-border">
       <th
         scope="row"
-        className={cn(cell, "max-w-0 font-sans font-medium text-foreground")}
+        className={cn(cell, "relative max-w-0 font-sans font-medium text-foreground")}
       >
         <span className="block truncate">
-          <PlayerLink name={b.name} href={b.href} />
+          <PlayerLink name={b.name} href={b.href} stretch />
         </span>
       </th>
       <td className={cell}>{b.overs}</td>

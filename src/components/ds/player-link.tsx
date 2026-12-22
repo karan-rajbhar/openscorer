@@ -11,10 +11,17 @@ export function PlayerLink({
   name,
   href,
   className,
+  stretch = false,
 }: {
   name: string;
   href?: string;
   className?: string;
+  /**
+   * The link takes the taps of the nearest `relative` parent (its row or
+   * cell), not just the 17 px of its text. Not where the parent has taps
+   * of its own.
+   */
+  stretch?: boolean;
 }) {
   if (!href) return <>{name}</>;
   return (
@@ -23,6 +30,7 @@ export function PlayerLink({
       prefetch={false}
       className={cn(
         "rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        stretch && "before:absolute before:inset-0 before:content-['']",
         className,
       )}
     >

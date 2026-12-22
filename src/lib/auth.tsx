@@ -23,6 +23,7 @@ import { clearAppCaches } from "~/lib/pwa/service-worker";
 import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { clearShortlists } from "~/lib/auction/shortlist";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { removeDevicePush } from "~/lib/push/client";
 import {
@@ -393,6 +394,7 @@ export function AuthProvider({
     await clearAppCaches(true);
     await clearScorerData(matchesWithPendingActions());
     clearRecentPlayers();
+    clearShortlists();
     clearMyPlayers();
     router.push("/");
     router.refresh();

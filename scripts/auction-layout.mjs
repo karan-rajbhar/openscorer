@@ -421,6 +421,11 @@ async function main() {
   await owner.goto(BOARD);
   await owner.waitForText("The auction has not started", 120_000);
   await check(owner, "board-before-start");
+  await owner.click("Still to come");
+  await owner.click(`Shortlist ${LONG_NAME}`);
+  await owner.waitForText("Your shortlist", 10_000);
+  await owner.click("Your shortlist");
+  await check(owner, "board-owner-shortlist");
 
   await organiser.goto(RUN);
   await organiser.waitForText("Ready to start", 120_000);

@@ -45,7 +45,7 @@ season, on his phone, the evening before.
   a message to pass on (step 11).
 - Afterwards: records a trade and has it read back first, copies the
   squads to the teams he runs and is told which teams he does not run,
-  shares the result (steps 25, 26). The Share menu also downloads the
+  shares the result (steps 26, 27). The Share menu also downloads the
   squads, and every player with where they stand, as spreadsheets that
   open in Excel.
 - Must never be able to leave the auction in a state the rules forbid: a
@@ -90,16 +90,16 @@ laptop beside the projector.
   colour, the player, the team, the price and the board's QR code.
 - One tap on a team is its bid at the next step; the button says what
   Sold will do ("Sold to Thunder for 400 pts") before he taps it
-  (step 19). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
-  U undo and N the next player (step 21).
+  (step 20). From a keyboard: 1 to 9 for a team's bid, S sold, X unsold,
+  U undo and N the next player (step 22).
 - A team that cannot bid is greyed out with the reason, the same reason
   the server would give.
 - Undo takes back the last thing: a bid, a player brought up by mistake,
-  a sale (step 21).
+  a sale (step 22).
 - Changes the rules on the day from his own screen, between players and
   without a pause (points to money, say): he taps the one rule he wants in
   a list that says each as it stands, and saves that one alone. Pauses and
-  resumes (step 23).
+  resumes (step 24).
 - A weak signal must not double anything: a tap sent twice is applied
   once, and a tap that arrives after the auction moved on is refused, not
   applied to the wrong state. The screen says when it is reconnecting.
@@ -109,6 +109,13 @@ laptop beside the projector.
 Captain of one team and admin of her own club. Signed in already.
 
 - Cannot run the auction; is pointed to the board (step 12).
+- Stars the players she wants in Still to come, before the start or
+  between players (step 13; a long list has a search). Her shortlist is a
+  card of its own on the board: who is still to come and from what price,
+  who went unsold, who went where and for how much. An Android phone
+  buzzes as one of them comes up, and the player's card says "On your
+  shortlist". It is kept on her phone alone: no other owner sees it, and
+  signing out clears it.
 - Sees the player on the block as on their profile: photo, role, how
   they bat and bowl, and the four figures their role is picked for, the
   rest a tap away inside the same card; the name or photo opens their
@@ -116,21 +123,23 @@ Captain of one team and admin of her own club. Signed in already.
 - On the Auction tab her button reads "Bid for" her team. With owners
   bidding on, the board docks one large Bid button for her own team flush
   with the bottom of her phone's screen (the tab bar steps aside while she
-  may bid; on a laptop it sits beside the player), with what is left, the
-  most she may bid, the clock and what a win would leave, and Other beside
-  it for another amount, with quick jumps; when another team goes past her the
-  bar says who and at what, and an Android phone buzzes. The screen stays
+  may bid; on a laptop it sits beside the player), with who is up, the
+  price and whose it is, the clock, what is left, the most she may bid and
+  what a win would leave, so she can read down the teams and still bid
+  knowing the price; Other beside it is for another amount, with quick
+  jumps. When another team goes past her the price's line says who and at
+  what, and an Android phone buzzes. The screen stays
   awake while the bidding runs. Between players she sees her team at a
   glance. Above the bar, a table of where the team stands now and where a win at
   this price would leave it: left to spend, the squad, players still
   needed, the most it could bid next, and a category's limit. She is told
   whether any other team could still go past the price, and how far, and
-  what her squad is made of so far (step 16). Another amount says what
+  what her squad is made of so far (step 17). Another amount says what
   it would leave as she types it. A bid cannot be taken back, and the
   screen says so.
 - Sees the clock by the server's time, and is told when it ran out.
 - Runs teams the organiser does not: copies their auction squads herself
-  (step 27).
+  (step 28).
 - Signed in with the wrong Google account, she is told which account she
   is using and can switch.
 
@@ -139,8 +148,8 @@ Captain of one team and admin of her own club. Signed in already.
 Gets a WhatsApp message from Ravi on auction morning.
 
 - Opens the link, signs in with Google using the invited email, lands on
-  the board and is an owner from that moment (step 13).
-- Bids like Sarah (step 17).
+  the board and is an owner from that moment (step 14).
+- Bids like Sarah (step 18).
 
 ## Aman, a player without an account
 
@@ -157,9 +166,9 @@ Wants to be picked. Has a cheap Android and the link from a group chat.
 Follows from home or from the back of the hall, signed out.
 
 - Opens the board link and sees the player on the block, the bid and
-  every purse change without reloading (steps 14, 18).
+  every purse change without reloading (steps 15, 19).
 - Afterwards reads the squads, the report and, in the hall, the big
-  screen (step 28).
+  screen (step 29).
 
 ## Dev, who runs the projector or the stream
 

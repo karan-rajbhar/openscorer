@@ -47,11 +47,13 @@ vi.mock("~/lib/sign-in", () => ({
 import {
   auctionData,
   lot,
+  player,
   sale,
   T,
   team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { clearShortlists, shortlistOf } from "~/lib/auction/shortlist";
 import { useTaskScreenStore } from "~/lib/stores/useTaskScreenStore";
 import { AuctionBoard } from "./auction-board";
 
@@ -67,6 +69,7 @@ function show(options: FixtureOptions = {}, serverNow = Date.now()) {
 
 beforeEach(() => {
   triggerHaptic.mockReset();
+  clearShortlists();
   viewer.user = null;
   viewer.loading = false;
   sendAuctionCommand.mockReset();
@@ -256,6 +259,23 @@ describe("for a team's owner", () => {
     expect(bar.getByRole("button", { name: "Bid 400 pts" })).toBeTruthy();
     expect(bar.getByText("If you win: 9,600 pts left · 1 of 4")).toBeTruthy();
     expect(bar.getByRole("button", { name: "Other amount" })).toBeTruthy();
+  });
+
+  it("has who is up, the price and whose it is in the bar", () => {
+    viewer.user = { id: "owner-a" };
+    const bar = () => screen.getByRole("region", { name: "Your bid" });
+    const first = show({ ...owners, lot: lot() });
+    expect(bar()).toHaveTextContent("Asha RaoBase price 200 pts · no bid yet");
+    first.unmount();
+    const theirs = show({
+      ...owners,
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    expect(bar()).toHaveTextContent("Asha Rao300 pts · Tigers");
+    expect(within(bar()).getByText("Bids are final.")).toBeTruthy();
+    theirs.unmount();
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "ta" }) });
+    expect(bar()).toHaveTextContent("Asha Rao300 pts · your bid");
   });
 
   it("takes the phone's tab bar away while they may bid, between players too", () => {
@@ -466,5 +486,109 @@ describe("for a team's owner", () => {
     viewer.user = { id: "someone-else" };
     show({ ...owners, lot: lot() });
     expect(screen.queryByRole("button", { name: /^Bid/ })).toBeNull();
+  });
+
+  describe("their shortlist", () => {
+    const star = (name: string) =>
+      screen.getAllByRole("button", { name: `Shortlist ${name}` })[0]!;
+    const list = () => screen.queryByRole("list", { name: "Your shortlist" });
+    /** The next change of the live auction, as every phone gets it. */
+    const push = (options: FixtureOptions, rev: number) => {
+      const live = auctionData(options).live!;
+      act(() =>
+        watching.get("auction_live")!({
+          ...live,
+          rev: live.rev + rev,
+          version: live.version + rev,
+        }),
+      );
+    };
+
+    it("is marked with a star, before the start too, on their phone alone", () => {
+      viewer.user = { id: "owner-a" };
+      show({ ...owners, status: "setup" });
+      expect(list()).toBeNull();
+      expect(screen.getByText(/only you see your shortlist/)).toBeTruthy();
+      fireEvent.click(star("Bala Iyer"));
+      expect(star("Bala Iyer")).toHaveAttribute("aria-pressed", "true");
+      expect(list()).toHaveTextContent("Bala Iyer");
+      expect(shortlistOf(T)).toEqual(["p2"]);
+      expect(sendAuctionCommand).not.toHaveBeenCalled();
+      // The mark comes off from the list itself.
+      fireEvent.click(
+        within(list()!).getByRole("button", { name: "Shortlist Bala Iyer" }),
+      );
+      expect(list()).toBeNull();
+    });
+
+    it("says what became of each player on it", () => {
+      viewer.user = { id: "owner-a" };
+      const first = show({ ...owners });
+      for (const name of ["Bala Iyer", "Chetan Shah", "Dev Patel"]) {
+        fireEvent.click(star(name));
+      }
+      first.unmount();
+      show({
+        ...owners,
+        unsold: ["p3"],
+        sales: [sale("p4", "Dev Patel", "tb", 1_200)],
+      });
+      const rows = within(list()!)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+      expect(rows[0]).toMatch(/Bala Iyer.*200 pts/);
+      expect(rows[1]).toMatch(/Chetan Shah.*Unsold so far/);
+      expect(rows[2]).toMatch(/Dev Patel.*1,200 pts.*TIG/);
+      expect(screen.getByText("1 to come · 1 unsold · 1 sold")).toBeTruthy();
+    });
+
+    it("buzzes once when a player on it comes up, and the card says so", () => {
+      viewer.user = { id: "owner-a" };
+      show({ ...owners });
+      fireEvent.click(star("Bala Iyer"));
+      const bala = lot({ seq: 2, player_id: "p2", name: "Bala Iyer" });
+      push({ ...owners, lot: bala }, 1);
+      expect(triggerHaptic).toHaveBeenCalledTimes(1);
+      const card = screen.getByRole("region", { name: "On the block" });
+      expect(within(card).getByText("On your shortlist")).toBeTruthy();
+      push(
+        { ...owners, lot: { ...bala, amount: 200, bids: 1, team_id: "tb" } },
+        2,
+      );
+      expect(triggerHaptic).toHaveBeenCalledTimes(1);
+      // Someone they did not mark: nothing.
+      push({ ...owners, lot: lot({ seq: 3 }) }, 3);
+      expect(triggerHaptic).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("On your shortlist")).toBeNull();
+    });
+
+    it("is not offered to someone only watching", () => {
+      viewer.user = { id: "someone-else" };
+      show({ ...owners });
+      expect(screen.queryByRole("button", { name: /^Shortlist/ })).toBeNull();
+      expect(screen.queryByText(/your shortlist/i)).toBeNull();
+    });
+  });
+});
+
+describe("a long list of players still to come", () => {
+  it("can be searched by name", () => {
+    show({
+      more: Array.from({ length: 8 }, (_, i) =>
+        player(`m${i}`, `Extra ${String.fromCharCode(65 + i)}`),
+      ),
+    });
+    const list = screen.getByRole("list", { name: "Players still to come" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(12);
+    const search = screen.getByLabelText("Find a player still to come");
+    fireEvent.change(search, { target: { value: "bala" } });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.change(search, { target: { value: "zz" } });
+    expect(screen.getByText(/Nobody still to come matches/)).toBeTruthy();
+  });
+
+  it("has no search when it fits a screen", () => {
+    show();
+    expect(screen.queryByLabelText("Find a player still to come")).toBeNull();
   });
 });

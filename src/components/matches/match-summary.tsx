@@ -150,11 +150,11 @@ function FigureColumn({ title, rows }: { title: string; rows: Figure[] }) {
           {rows.map((r) => (
             <li
               key={r.name}
-              className="flex items-baseline gap-2 border-t border-border py-2 first:border-t-0 max-md:flex-wrap max-md:gap-x-1.5 max-md:gap-y-0 max-md:py-1.5"
+              className="relative flex items-baseline gap-2 border-t border-border py-2 first:border-t-0 max-md:flex-wrap max-md:gap-x-1.5 max-md:gap-y-0 max-md:py-1.5"
             >
               {/* Half a phone's width: the name on its own line, not cut. */}
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground max-md:basis-full">
-                <PlayerLink name={r.name} href={r.href} />
+                <PlayerLink name={r.name} href={r.href} stretch />
               </span>
               <span
                 className={cn(

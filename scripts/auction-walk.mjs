@@ -395,6 +395,15 @@ async function main() {
   await owner.goto(BOARD);
   await owner.waitForText("The auction has not started", 120_000);
 
+  step("Team owner", "stars the players she wants, on her phone alone");
+  await owner.click("Still to come");
+  for (const name of ["Aaron Green", "Carlos Rodriguez"]) {
+    await owner.click(`Shortlist ${name}`);
+  }
+  await owner.waitForText("Your shortlist", 10_000);
+  await owner.waitForText("2 to come", 10_000);
+  await shot(owner, "05c-owner-shortlist", true);
+
   const newOwner = await open("new owner");
   step(
     "Invited owner",
@@ -422,6 +431,7 @@ async function main() {
     "sees the player's figures and what a win would leave, then bids",
   );
   await owner.waitForText("Bid 200 pts", 60_000);
+  await owner.waitForText("On your shortlist", 10_000);
   await owner.waitForText("If you win this player at", 30_000);
   await owner.waitForText("Most you can bid", 30_000);
   await owner.waitForText("Strike rate", 30_000);
@@ -433,6 +443,13 @@ async function main() {
   await newOwner.waitForText("Bid 300 pts", 30_000);
   await newOwner.click("Bid 300 pts");
   await newOwner.waitForText("You hold the bid", 30_000);
+
+  await owner.waitFor(
+    `document.querySelector('[aria-label="Your bid"]')?.innerText.includes("Outbid by ${TITANS} at 300 pts")`,
+    30_000,
+    "who outbid her, in her bar",
+  );
+  await shot(owner, "06b-owner-outbid");
 
   step("Spectator", "sees the bid arrive without reloading");
   await visitor.waitFor(

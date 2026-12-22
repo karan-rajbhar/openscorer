@@ -215,11 +215,21 @@ export function MatchView({
           <MatchHero match={match} sides={[side1, side2]} page>
             {/* While live: when the score last changed, or that the live
                 connection is down (phones have no header). */}
-            {match.status === "live" && (
+            {match.status === "live" && canScore && (
               <LiveFreshness matchId={match.id} className="-mt-2 mb-3" />
             )}
             {(canScore || canFollow) && (
-              <div className="flex justify-center">
+              // Someone watching gets both on one line, so the tabs (and
+              // the batters under them) start higher.
+              <div
+                className={cn(
+                  "flex items-center justify-center gap-3",
+                  match.status === "live" && !canScore && "-mt-2",
+                )}
+              >
+                {match.status === "live" && !canScore && (
+                  <LiveFreshness matchId={match.id} />
+                )}
                 {canScore ? (
                   <Button asChild size="sm">
                     <Link href={scoringPath}>

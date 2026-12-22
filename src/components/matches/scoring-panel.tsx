@@ -919,7 +919,7 @@ export function ScoringPanel({
                           : `${runs} runs (${runs})`
                   }
                   className={cn(
-                    "score-display flex min-h-11 select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 px-1 text-2xl font-bold tabular-nums leading-none transition-colors active:opacity-80 disabled:opacity-50 sm:h-16 sm:min-h-14 sm:rounded-2xl sm:text-3xl",
+                    "score-display flex min-h-11 select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 px-1 text-2xl max-sm:[@media(max-height:655px)]:text-xl font-bold tabular-nums leading-none transition-colors active:opacity-80 disabled:opacity-50 sm:h-16 sm:min-h-14 sm:rounded-2xl sm:text-3xl",
                     // An armed extra changes what every run button records.
                     selectedExtra &&
                       "ring-2 ring-extra/70 ring-offset-1 ring-offset-background",
@@ -960,7 +960,7 @@ export function ScoringPanel({
                   {subLabel && (
                     <span
                       className={cn(
-                        "mt-1 font-sans text-xs font-semibold leading-none",
+                        "mt-1 font-sans text-xs font-semibold leading-none max-sm:[@media(max-height:655px)]:mt-0.5",
                         sunlightMode
                           ? isFour || isSix
                             ? "text-white"
@@ -1110,10 +1110,16 @@ export function ScoringPanel({
         </div>
 
         {/* Primary actions: Wicket + Undo, set apart from the extras above so
-            a hurried tap does not land on Wide / No ball instead */}
+            a hurried tap does not land on Wide / No ball instead. On phones
+            they stay at the bottom of the screen: a banner over the keypad
+            (choose the bowler, the new batter, the result) pushed Undo off
+            it, just when the last ball is looked at again. The negative
+            margins take the card's padding, so nothing moves when there is
+            room (`!`: the column's `space-y` sets a margin too). */}
         <div
           className={cn(
             "grid gap-2 border-t border-border/70 pt-2 sm:mt-1 sm:gap-3 sm:pt-3",
+            "max-sm:sticky max-sm:bottom-[env(safe-area-inset-bottom)] max-sm:z-20 max-sm:-mx-2 max-sm:!-mb-2 max-sm:rounded-b-xl max-sm:bg-card max-sm:px-2 max-sm:pb-2",
             onUndo ? "grid-cols-2" : "grid-cols-1",
           )}
           role="group"

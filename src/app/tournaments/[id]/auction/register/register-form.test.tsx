@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import {
   afterEach,
   beforeAll,
@@ -27,15 +28,17 @@ const answer = (status: number, body: unknown) => ({
   json: async () => body,
 });
 
+const theForm = (
+  <RegisterForm
+    auctionId="tournament-1"
+    tournamentName="Sunday League"
+    nameMax={60}
+    noteMax={200}
+  />
+);
+
 function renderForm() {
-  return render(
-    <RegisterForm
-      auctionId="tournament-1"
-      tournamentName="Sunday League"
-      nameMax={60}
-      noteMax={200}
-    />,
-  );
+  return render(theForm);
 }
 
 const nameField = () => screen.getByLabelText("Your name") as HTMLInputElement;
@@ -296,5 +299,27 @@ describe("RegisterForm", () => {
     send();
     await screen.findByRole("status");
     expect(sentBody()).toMatchObject({ website: "https://spam.example" });
+  });
+});
+
+describe("on a phone still loading the page's code", () => {
+  it("keeps what was typed before the code arrived", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(theForm);
+    nameField().value = "Aman Verma";
+    noteField().value = "Free on Sundays";
+    render(theForm, { container, hydrate: true });
+    // The next answer redraws the form from what it holds.
+    fireEvent.click(screen.getByLabelText("Bowler"));
+    expect(nameField().value).toBe("Aman Verma");
+    expect(noteField().value).toBe("Free on Sundays");
+    send();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(sentBody()).toMatchObject({
+      name: "Aman Verma",
+      note: "Free on Sundays",
+      role: "bowler",
+    });
   });
 });

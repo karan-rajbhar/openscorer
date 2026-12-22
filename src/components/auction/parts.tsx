@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, Star } from "lucide-react";
 import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
@@ -173,6 +173,7 @@ export function LotCard({
   seconds,
   paused = false,
   narrow = false,
+  wanted = false,
 }: {
   lot: LiveLot;
   player: PoolPlayer | null;
@@ -185,6 +186,8 @@ export function LotCard({
    * controls, and short on a phone, above them.
    */
   narrow?: boolean;
+  /** On the viewer's own shortlist: said beside the player's number. */
+  wanted?: boolean;
   /** Seconds left on the clock; null when none runs. */
   seconds: number | null;
   paused?: boolean;
@@ -225,6 +228,18 @@ export function LotCard({
             Player {lot.seq}
             {category ? ` · ${category}` : ""}
             {lot.reoffer ? " · back from the unsold list" : ""}
+            {wanted && (
+              <>
+                {" · "}
+                <span className="whitespace-nowrap font-medium text-primary">
+                  <Star
+                    className="mr-1 inline h-3 w-3 fill-current align-[-0.1em]"
+                    aria-hidden="true"
+                  />
+                  On your shortlist
+                </span>
+              </>
+            )}
           </p>
           <h2
             className={cn(
@@ -272,20 +287,10 @@ export function LotCard({
             aria-hidden="true"
             className="shrink-0 rounded-full"
           >
-            <Avatar
-              name={lot.name}
-              src={avatar}
-              size="xl"
-              className={photo}
-            />
+            <Avatar name={lot.name} src={avatar} size="xl" className={photo} />
           </Link>
         ) : (
-          <Avatar
-            name={lot.name}
-            src={avatar}
-            size="xl"
-            className={photo}
-          />
+          <Avatar name={lot.name} src={avatar} size="xl" className={photo} />
         )}
       </div>
 
@@ -469,6 +474,8 @@ export function TeamList({
                 shortName={team.short_name}
                 logoUrl={team.logo_url}
                 size="sm"
+                // Its tint can be the highlighted row's own.
+                className={cn(mine.includes(team.id) && "ring-2 ring-card")}
               />
             }
             title={team.name}
