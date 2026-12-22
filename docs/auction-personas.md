@@ -17,9 +17,10 @@ season, on his phone, the evening before.
   or "Run a player auction" among the tournament's own actions (the
   phone's actions sheet). The tab is in parts (Rules, Categories, Teams,
   Players, Registration, Results), one at a time instead of one long
-  page. Before the start it lists what is ready (rules, teams, players,
-  owners where they bid), each row opening its part, and its first button
-  takes him to the first thing still to do.
+  page. Before the start it lists what is still to do (teams, players,
+  owners where they bid) and says when there are fewer players than the
+  squads need, each row opening its part, and its first button takes him
+  to the first thing still to do.
 - Sets the auction up from the tournament's Auction tab in a few minutes:
   purse, base price, squad sizes, how bids go up (the same step every
   time, or bigger steps at higher prices, with the bids that follow shown
@@ -37,8 +38,9 @@ season, on his phone, the evening before.
   in (steps 6, 8).
 - Finds that someone who registered, or whom he added by name, is on
   CricScore already, and merges the two: one player in the auction, with
-  the place, price and anything the auction did (step 9). Updates every
-  player's figures and photo before the evening (step 10).
+  the place, price and anything the auction did (step 9). Can update
+  every player's figures before the evening (step 10); the start does it
+  too, and so does bringing a player up, for that player.
 - Names each team's owner by email; for someone not on CricScore he gets
   a message to pass on (step 11).
 - Afterwards: records a trade and has it read back first, copies the
@@ -58,14 +60,24 @@ laptop beside the projector.
 - Reads the player out to the room from his screen: photo, role, the four
   figures their role is picked for and the rest of their card under it.
   On a laptop the player and the figures sit beside the team buttons, so
-  he never scrolls between them. Each team's purse if the hammer fell now
-  is under the team holding the bid, and each team's tile carries its
-  colour. On a phone the screen is his alone (no tab bar), and Sold,
-  Unsold and Undo stay docked at the bottom; Undo says what it takes back
+  he never scrolls between them. On a phone the card is short, so the
+  teams to tap (six of them on a usual phone) sit above the docked
+  buttons without scrolling. The purse a sale now would leave is under the
+  team holding the bid, and each team's tile carries its colour. On a
+  phone the screen is his alone (no tab bar), and what ends
+  the player stays docked at the bottom, only what can be done: Sold and
+  Undo with a bid standing, Unsold and Undo with none (a tap within 0.7 s
+  of the change is ignored). Undo says what it takes back
   ("Undo LIO 300 pts"). A tap slow to get through on a weak signal, or
   refused, is said right above those buttons.
 - Chooses on the Ready card how players come up: he picks each, at
-  random, or category by category.
+  random, or category by category. Picking, he taps a player's row; a
+  long pool shows eight, with a search and "Show all".
+- What he needs now and then is behind the ⋯ button: pause, the big
+  screen, placing a player in a team, the rules, finishing. The last
+  three wait while a player is on the block, and it says so.
+- Each team is listed once: a tap on its row opens its squad, with "Put
+  back" beside a player between lots.
 - Shares each sale to the league's group as a picture: SOLD in the team's
   colour, the player, the team, the price and the board's QR code.
 - One tap on a team is its bid at the next step; the button says what

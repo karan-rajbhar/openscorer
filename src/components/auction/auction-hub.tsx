@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Circle, Gavel } from "lucide-react";
+import { Circle, Gavel } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -35,7 +35,7 @@ import { attempt } from "./attempt";
 import { wrapLabel } from "./classes";
 import { AuctionShareMenu } from "./auction-share-menu";
 import { CategoriesSection } from "./categories-section";
-import { AuctionStatusLine, Squads, TeamPurses } from "./parts";
+import { AuctionStatusLine, TeamList } from "./parts";
 import { PoolSection } from "./pool-section";
 import { RegistrationsPanel } from "./registrations-panel";
 import { RulesDialog } from "./rules-dialog";
@@ -296,9 +296,9 @@ export function defaultHubPart(
 }
 
 /**
- * Before the start, what is ready and what is not, each step a row that
- * leads to its section: an organiser running a first auction sees the
- * way through setup at a glance.
+ * Before the start, what is still to do, each step a row that leads to its
+ * section: an organiser running a first auction sees the way through setup,
+ * and the list goes as they get there.
  */
 function ReadyList({
   steps,
@@ -307,28 +307,25 @@ function ReadyList({
   steps: SetupStep[];
   onPick: (step: SetupStep["key"]) => void;
 }) {
+  // What is done is in the parts below; here, only what is still to do,
+  // and a pool too small for the squads: the auction may start with it.
+  const todo = steps.filter((step) => !step.done || step.short);
+  if (todo.length === 0) return null;
   return (
     <ul
       aria-label="Getting the auction ready"
       className="divide-y divide-border overflow-hidden rounded-xl border border-border"
     >
-      {steps.map((step) => (
+      {todo.map((step) => (
         <li key={step.key}>
           <ListRow
             onClick={() => onPick(step.key)}
-            label={`${step.label}: ${step.done ? "ready" : "to do"}`}
+            label={`${step.label}: ${step.done ? step.detail : "to do"}`}
             leading={
-              step.done ? (
-                <CheckCircle2
-                  className="h-5 w-5 text-success"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Circle
-                  className="h-5 w-5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              )
+              <Circle
+                className="h-5 w-5 text-muted-foreground"
+                aria-hidden="true"
+              />
             }
             title={step.label}
             subtitle={step.detail}
@@ -491,13 +488,17 @@ export function AuctionHub({
               </Link>
             </Button>
           )}
-          <Button
-            variant={isOrganiser ? "outline" : "primary"}
-            className={wrapLabel.md}
-            asChild
-          >
-            <Link href={board}>{boardLabel}</Link>
-          </Button>
+          {/* An organiser runs it from the screen above; the board is in
+              the share menu, unless they bid for a team there too. */}
+          {(!isOrganiser || finished || bids) && (
+            <Button
+              variant={isOrganiser ? "outline" : "primary"}
+              className={wrapLabel.md}
+              asChild
+            >
+              <Link href={board}>{boardLabel}</Link>
+            </Button>
+          )}
           <AuctionShareMenu
             tournamentId={tournamentId}
             tournamentName={tournamentName}
@@ -580,9 +581,8 @@ export function AuctionHub({
             >
               Teams
             </h3>
-            <TeamPurses summary={summary} rules={rules} mine={mine} />
+            <TeamList summary={summary} rules={rules} mine={mine} />
           </section>
-          {summary.sold > 0 && <Squads summary={summary} rules={rules} />}
           {started && summary.sold > 0 && !live?.lot && (
             <OwnSquadCopy tournamentId={tournamentId} />
           )}

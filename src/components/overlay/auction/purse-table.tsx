@@ -45,7 +45,7 @@ function PurseRow({
   rules: AuctionRules;
   rowPx: number;
 }) {
-  const crestPx = Math.min(48, rowPx - 12);
+  const crestPx = Math.min(68, rowPx - 12);
   return (
     <tr
       style={{ height: rowPx }}
@@ -57,7 +57,7 @@ function PurseRow({
             team={team}
             className="p-0.5"
             style={{ height: crestPx, width: crestPx }}
-            textClassName="text-[0.55em]"
+            textClassName="text-[0.6em]"
           />
           <span className="min-w-0 truncate">{team.name}</span>
         </span>
@@ -85,7 +85,6 @@ export function PurseTable({
   const { shown, more } = clipRows(summary.teams, fit.capacity);
   return (
     <BoardShell
-      className="max-w-[92rem]"
       headerPx={PURSES.headerPx}
       eyebrow={`${auction.name} · Player auction`}
       title="Purses"
@@ -106,7 +105,7 @@ export function PurseTable({
         <thead>
           <tr
             style={{ height: PURSES.headPx }}
-            className={cn("border-b text-xl", OV.cardLine, OV.cardMuted)}
+            className={cn("border-b text-[1.625rem]", OV.cardLine, OV.cardMuted)}
           >
             <th scope="col" className="px-4 text-left font-medium">
               Team

@@ -114,14 +114,38 @@ async function check(page, screen, { widths = WIDTHS, height = 900 } = {}) {
 }
 
 /**
+ * One of the auctioneer's tools, behind the ⋯ button.
+ * @param {Page} page
+ * @param {string} name
+ */
+async function tool(page, name) {
+  await page.click("Auction tools");
+  await page.click(name, { exact: true });
+}
+
+/**
+ * Brings a player up: by name, wherever they are in the list, or the first.
+ * @param {Page} page
+ * @param {string} [player]
+ */
+async function bringUp(page, player) {
+  await page.waitForText("next player", 60_000);
+  await page.eval(
+    `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
+  );
+  await sleep(150);
+  await page.click(player ? `Bring up ${player}` : "Bring up ");
+  await page.waitForText("Tap the team that bids", 60_000);
+}
+
+/**
  * One player from the block to a team (the last bidder), or unsold.
  * @param {Page} page
  * @param {string[]} bidders
  * @param {string} [player] whom to bring up; the next one otherwise
  */
 async function lot(page, bidders, player) {
-  await page.click(player ? `Bring up ${player}` : "Bring up ");
-  await page.waitForText("Tap the team that bids", 60_000);
+  await bringUp(page, player);
   for (const team of bidders) {
     await page.click(team, { role: "button" });
     await page.waitFor(
@@ -132,7 +156,7 @@ async function lot(page, bidders, player) {
   }
   if (bidders.length === 0) await page.click("Unsold", { exact: true });
   else await page.click("Sold to ");
-  await page.waitForText("Next player", 60_000);
+  await page.waitForText("next player", 60_000);
 }
 
 /** @param {Page} page @param {string} name */
@@ -352,17 +376,16 @@ async function main() {
   await organiser.waitForText("Ready to start", 120_000);
   await check(organiser, "run-ready");
   await organiser.click("Start the auction");
-  await organiser.waitForText("Next player", 60_000);
+  await organiser.waitForText("next player", 60_000);
   await check(organiser, "run-between-players");
-  await organiser.click(`Bring up ${LONG_NAME}`);
-  await organiser.waitForText("Tap the team that bids", 60_000);
+  await bringUp(organiser, LONG_NAME);
   await check(organiser, "run-on-the-block");
   await owner.waitForText("Bid ", 60_000);
   await check(owner, "board-owner-may-bid");
   await organiser.click(TITANS, { role: "button" });
   await organiser.waitForText(`Sold to ${TITANS}`, 30_000);
   await check(organiser, "run-bid-standing");
-  await organiser.click("Another amount");
+  await organiser.click("Other amount");
   await sleep(400);
   await check(organiser, "run-another-amount");
   await organiser.press("Escape");
@@ -372,21 +395,20 @@ async function main() {
   await visitor.waitForText(LONG_NAME.slice(0, 20), 120_000);
   await check(visitor, "board-live");
   await organiser.click("Sold to ");
-  await organiser.waitForText("Next player", 60_000);
+  await organiser.waitForText("next player", 60_000);
   await check(organiser, "run-after-a-sale");
   await check(visitor, "board-after-a-sale");
 
   // A player with figures: the card's tiles, the fold, and the owner's
   // table of what a win would leave, with crores in it.
-  await organiser.click("Bring up Ryan Martinez");
-  await organiser.waitForText("Tap the team that bids", 60_000);
+  await bringUp(organiser, "Ryan Martinez");
   await organiser.click(THUNDER, { role: "button" });
   await organiser.waitForText(`Sold to ${THUNDER}`, 30_000);
   await check(organiser, "run-player-with-figures");
   await owner.waitForText("If you win this player at", 60_000);
   await check(owner, "board-owner-figures");
   await organiser.click("Sold to ");
-  await organiser.waitForText("Next player", 60_000);
+  await organiser.waitForText("next player", 60_000);
 
   await lot(organiser, [THUNDER, WARRIORS], LISTED);
   await lot(organiser, [THUNDER]);
@@ -394,16 +416,20 @@ async function main() {
   await lot(organiser, []);
   await lot(organiser, [WARRIORS, TITANS]);
   await check(visitor, "board-several-sold");
-  await organiser.click("Big screen");
+  await organiser.click("Auction tools");
   await sleep(300);
   await check(organiser, "run-tools-open");
-  await organiser.click("Pause", { exact: true });
+  await organiser.click("Big screen", { exact: true });
+  await sleep(300);
+  await check(organiser, "run-big-screen");
+  await organiser.press("Escape");
+  await tool(organiser, "Pause");
   await organiser.waitForText("The auction is paused", 60_000);
   await check(organiser, "run-paused");
   await check(visitor, "board-paused");
   await organiser.click("Resume", { exact: true });
-  await organiser.waitForText("Next player", 60_000);
-  await organiser.click("Finish the auction");
+  await organiser.waitForText("next player", 60_000);
+  await tool(organiser, "Finish the auction");
   await sleep(300);
   await check(organiser, "run-finish-confirm");
   await organiser.click("Finish", { exact: true });

@@ -40,7 +40,7 @@ export function newRequestId(): string {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** One try; null when it went unanswered (no reply, a timeout, a 5xx). */
+/** One try; null when it went unanswered (no whole reply, a timeout, a 5xx). */
 async function tryOnce(body: string): Promise<SendResult | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
@@ -57,7 +57,10 @@ async function tryOnce(body: string): Promise<SendResult | null> {
     let reply: CommandReply | null = null;
     try {
       reply = (await res.json()) as CommandReply;
-    } catch {
+    } catch (err) {
+      // Cut off while it was read (the signal went, or the phone slept and
+      // the timer went off on waking): unanswered, so it is sent again.
+      if (!(err instanceof SyntaxError)) return null;
       // Not the route's answer (a proxy's page, a deploy in between).
     }
     if (reply && "ok" in reply) return { ok: true, status: reply.status };

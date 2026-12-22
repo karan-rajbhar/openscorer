@@ -1,48 +1,7 @@
-import Link from "next/link";
 import { CalendarDays, Hand, Target, TrendingUp } from "lucide-react";
-import { TeamCrest } from "~/components/ds/avatar";
 import { Card, CardHeader } from "~/components/ds/card";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
-import { formatPlayerRole } from "~/lib/cricket";
 import { cn } from "~/lib/utils";
-import type { PlayerTeamMembership } from "./player-activity-tabs";
-
-/** The player's teams as white pills: crest, name, shirt number, role. */
-export function ProfileTeams({ teams }: { teams: PlayerTeamMembership[] }) {
-  if (teams.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {teams.map((tm) => (
-        <li key={tm.id}>
-          <Link
-            href={`/teams/${tm.team.id}`}
-            // The crest's short code ("STR", not "S"), 44px to tap on
-            // phones (P10).
-            className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-card py-1 pl-1 pr-3 text-sm font-medium text-foreground shadow-soft ring-1 ring-border/40 transition-colors hover:bg-accent md:min-h-9"
-          >
-            <TeamCrest
-              name={tm.team.name}
-              shortName={tm.team.short_name}
-              logoUrl={tm.team.logo_url}
-              size="sm"
-            />
-            <span className="truncate">{tm.team.name}</span>
-            {tm.jersey_number != null && (
-              <span className="font-score tabular-nums text-muted-foreground">
-                #{tm.jersey_number}
-              </span>
-            )}
-            {tm.role_in_team && tm.role_in_team !== "player" && (
-              <span className="text-xs font-normal text-muted-foreground">
-                {formatPlayerRole(tm.role_in_team)}
-              </span>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** The headline figures as stat tiles. */
 export function ProfileHighlights({

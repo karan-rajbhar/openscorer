@@ -44,13 +44,10 @@ export default async function AuctionBoardPage({
     // keeps its column, and only that part takes the width.
     <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl lg:[&>*]:mx-auto lg:[&>*]:max-w-2xl lg:[&>[data-board]]:max-w-none">
       <ScreenBar
-        title="Auction"
+        title={tournament.name}
         backHref={`/tournaments/${id}?tab=auction`}
         backLabel="Back to the tournament"
       />
-      <p className="text-balance text-center text-sm font-medium text-foreground">
-        {tournament.name}
-      </p>
       <div data-board>
         <AuctionBoard
           tournamentId={id}

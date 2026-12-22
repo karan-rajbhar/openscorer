@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   FileSpreadsheet,
   FileText,
+  Gavel,
   ImageIcon,
   Link2,
   Users,
@@ -19,8 +20,8 @@ import { downloadFile, shareMatch } from "~/lib/share-match";
 import { auctionBoardUrl, useAuctionShare } from "./use-auction-share";
 
 /**
- * What an auction has to send, behind one Share button: the link to its
- * public board, the squads as one image (the share sheet on phones, a
+ * What an auction has to send, behind one Share button: its public board,
+ * to open or as a link, the squads as one image (the share sheet on phones, a
  * download elsewhere), the printable report (a page that shares or prints
  * as a PDF) and two spreadsheets that open in Excel: the squads, and every
  * player with where they stand. The image and the report wait until someone has been
@@ -93,6 +94,11 @@ export function AuctionShareMenu({
           if (open) image.prepare();
         }}
         items={[
+          {
+            label: "Open the board",
+            icon: Gavel,
+            onSelect: () => router.push(`/tournaments/${tournamentId}/auction`),
+          },
           {
             label: "Share the board link",
             icon: Link2,

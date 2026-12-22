@@ -44,6 +44,8 @@ const TAB = `${BASE}/tournaments/${T}?tab=auction`;
 const BOARD = `${BASE}/tournaments/${T}/auction`;
 const RUN = `${BOARD}/run`;
 const PHONE = /** @type {const} */ ([412, 880, true]);
+const sleep = (/** @type {number} */ ms) =>
+  new Promise((r) => setTimeout(r, ms));
 
 /** @type {Page[]} */
 const browsers = [];
@@ -77,14 +79,38 @@ async function signIn(page, person, next) {
 }
 
 /**
+ * One of the auctioneer's tools, behind the ⋯ button.
+ * @param {Page} page
+ * @param {string} name
+ */
+async function tool(page, name) {
+  await page.click("Auction tools");
+  await page.click(name, { exact: true });
+}
+
+/**
+ * Brings a player up: by name, wherever they are in the list, or the first.
+ * @param {Page} page
+ * @param {string} [player]
+ */
+async function bringUp(page, player) {
+  await page.waitForText("next player", 60_000);
+  await page.eval(
+    `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
+  );
+  await sleep(150);
+  await page.click(player ? `Bring up ${player}` : "Bring up ");
+  await page.waitForText("Tap the team that bids", 60_000);
+}
+
+/**
  * One player from the block to an outcome on the auctioneer's screen: the
  * teams bid in turn, the last one gets the player; nobody: unsold.
  * @param {Page} page
  * @param {string[]} bidders
  */
 async function lot(page, bidders) {
-  await page.click("Bring up ");
-  await page.waitForText("Tap the team that bids", 60_000);
+  await bringUp(page);
   for (const team of bidders) {
     await page.click(team, { role: "button" });
     await page.waitFor(
@@ -95,7 +121,7 @@ async function lot(page, bidders) {
   }
   if (bidders.length === 0) await page.click("Unsold", { exact: true });
   else await page.click("Sold to ");
-  await page.waitForText("Next player", 60_000);
+  await page.waitForText("next player", 60_000);
 }
 
 /**
@@ -343,9 +369,8 @@ async function main() {
   await organiser.goto(RUN);
   await organiser.waitForText("Ready to start", 120_000);
   await organiser.click("Start the auction");
-  await organiser.waitForText("Next player", 60_000);
-  await organiser.click("Bring up Aaron Green");
-  await organiser.waitForText("Tap the team that bids", 60_000);
+  await organiser.waitForText("next player", 60_000);
+  await bringUp(organiser, "Aaron Green");
 
   step(
     "Team owner",
@@ -385,16 +410,14 @@ async function main() {
     "Organiser",
     "brings up a player nobody bids for: the clock passes them by itself",
   );
-  await organiser.click("Bring up ");
-  await organiser.waitForText("Tap the team that bids", 60_000);
+  await bringUp(organiser);
   await organiser.waitForText("went unsold", 60_000);
 
   step(
     "Organiser",
     "sells one, takes the sale back with a key, and sells to the other bidder",
   );
-  await organiser.click("Bring up ");
-  await organiser.waitForText("Tap the team that bids", 60_000);
+  await bringUp(organiser);
   await organiser.click(STRIKERS, { role: "button" });
   await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 30_000);
   await organiser.click("Sold to ");
@@ -423,21 +446,21 @@ async function main() {
     "Organiser",
     "changes the rules from his screen between players, without a pause (amounts as money), then pauses and resumes",
   );
-  await organiser.click("Change the rules");
+  await tool(organiser, "Change the rules");
   await organiser.waitForText("Auction rules");
   await organiser.click("Money", { role: "label" });
   await organiser.click("Save rules");
   await organiser.waitForText("Rules saved", 30_000);
   await owner.waitForText("₹", 30_000);
   await shot(owner, "09-board-in-money", true);
-  await organiser.waitForText("Next player", 60_000);
-  await organiser.click("Pause", { exact: true });
+  await organiser.waitForText("next player", 60_000);
+  await tool(organiser, "Pause");
   await organiser.waitForText("The auction is paused", 60_000);
   await organiser.click("Resume", { exact: true });
-  await organiser.waitForText("Next player", 60_000);
+  await organiser.waitForText("next player", 60_000);
 
   step("Organiser", "finishes the auction");
-  await organiser.click("Finish the auction");
+  await tool(organiser, "Finish the auction");
   await organiser.click("Finish", { exact: true });
   await organiser.waitForText("The auction has finished", 60_000);
 

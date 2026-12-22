@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Every team under the player on the block: logo or colour and short name,
- * players bought of the largest squad, purse left. The team holding the bid is in
+ * Every team under the player on the block: logo or colour and its name (its
+ * short name once there are many), purse left, players bought of the
+ * largest squad. The team holding the bid is in
  * the accent colour; one that cannot make the next bid is greyed, with
  * why in the rules' own words.
  */
@@ -38,14 +39,15 @@ function TeamSign({ team }: { team: AuctionTeam }) {
   );
 }
 
-function TeamTile({ row }: { row: StripRow }) {
+function TeamTile({ row, wide }: { row: StripRow; wide: boolean }) {
   const leading = row.state === "leading";
   return (
     <li
       data-team={row.team.id}
       data-state={row.state}
       className={cn(
-        "h-[8.5rem] overflow-hidden rounded-lg px-3.5 py-3",
+        "h-[8.5rem] overflow-hidden rounded-lg py-3",
+        wide ? "px-5" : "px-3.5",
         leading ? OV.accent : OV.card,
         OV.shadow,
       )}
@@ -53,30 +55,46 @@ function TeamTile({ row }: { row: StripRow }) {
       {/* Greyed inside a solid tile: the camera never shows through. */}
       <div
         className={cn(
-          "flex h-full flex-col gap-1.5",
+          "flex h-full flex-col gap-1",
           row.state === "out" && "opacity-45",
         )}
       >
-        <div className="flex h-9 items-center gap-2.5">
+        <div className="flex h-9 shrink-0 items-center gap-2.5">
           <TeamSign team={row.team} />
-          <span className="min-w-0 truncate text-[1.625rem] font-semibold leading-none">
-            {row.code}
+          <span
+            className={cn(
+              "min-w-0 truncate font-semibold leading-tight",
+              wide ? "text-[1.75rem]" : "text-[1.625rem]",
+            )}
+          >
+            {wide ? row.team.name : row.code}
           </span>
         </div>
-        <div className="flex items-baseline justify-between gap-2 text-[1.375rem] tabular-nums leading-none">
-          <span>
-            <span className="sr-only">Players </span>
-            {row.count}/{row.max}
-          </span>
-          <span className="font-semibold">
+        <div className="flex shrink-0 items-baseline justify-between gap-2 tabular-nums leading-none">
+          <span
+            className={cn(
+              "whitespace-nowrap font-semibold",
+              wide ? "text-[2.25rem]" : "text-[1.5rem]",
+            )}
+          >
             {row.left}
             <span className="sr-only"> left</span>
+          </span>
+          <span
+            className={cn(
+              "whitespace-nowrap",
+              wide ? "text-[1.5rem]" : "text-[1.25rem]",
+            )}
+          >
+            <span className="sr-only">Players </span>
+            {row.count}/{row.max}
           </span>
         </div>
         {row.note && (
           <p
             className={cn(
-              "line-clamp-2 text-base leading-tight",
+              "shrink-0 leading-tight",
+              wide ? "truncate text-[1.25rem]" : "line-clamp-2 text-base",
               !leading && OV.cardMuted,
             )}
           >
@@ -87,6 +105,9 @@ function TeamTile({ row }: { row: StripRow }) {
     </li>
   );
 }
+
+/** Up to this many teams, a tile has room for the team's whole name. */
+const WIDE_TILES = 6;
 
 export function TeamStrip({ rows }: { rows: StripRow[] }) {
   if (rows.length === 0) return null;
@@ -99,7 +120,11 @@ export function TeamStrip({ rows }: { rows: StripRow[] }) {
       }}
     >
       {rows.map((row) => (
-        <TeamTile key={row.team.id} row={row} />
+        <TeamTile
+          key={row.team.id}
+          row={row}
+          wide={rows.length <= WIDE_TILES}
+        />
       ))}
     </ul>
   );

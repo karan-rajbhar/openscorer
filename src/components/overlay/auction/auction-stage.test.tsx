@@ -101,7 +101,7 @@ describe("AuctionStage: the player on the block", () => {
     expect(figure).toHaveTextContent("₹19,000");
     expect(figure).toHaveClass("tabular-nums");
     expect(lot.getByText("Quarry Lane Kites")).toBeInTheDocument();
-    expect(lot.getByText("Next bid ₹20,000")).toBeInTheDocument();
+    expect(lot.getByText("Next bid").nextSibling).toHaveTextContent("₹20,000");
     // What the team holding the bid would have if the hammer fell now.
     expect(lot.getByText("If sold now:").parentElement).toHaveTextContent(
       "If sold now: ₹2,000 left · 10 of 15 players",
@@ -110,7 +110,7 @@ describe("AuctionStage: the player on the block", () => {
     expect(lot.getByText(/ sold · .* · Lot \d+$/)).toBeInTheDocument();
   });
 
-  it("lists the last few bids, newest first", () => {
+  it("lists the last few bids, newest first, beside a running clock", () => {
     stage("bidding");
     const bids = within(
       within(onBlock()).getByText("Last bids").parentElement!,
@@ -119,7 +119,6 @@ describe("AuctionStage: the player on the block", () => {
       "QLK₹19,000",
       "RR₹18,000",
       "HH₹17,000",
-      "RR₹16,000",
     ]);
   });
 
@@ -127,7 +126,10 @@ describe("AuctionStage: the player on the block", () => {
     stage("nobid");
     const lot = within(onBlock());
     expect(lot.getByText("No bid yet")).toBeInTheDocument();
-    expect(lot.getByText("Bidding starts at ₹10,000")).toBeInTheDocument();
+    // The base price is the figure on the panel, and said once.
+    expect(lot.getByText("Base price")).toBeInTheDocument();
+    expect(lot.getAllByText("₹10,000")).toHaveLength(1);
+    expect(lot.queryByText("Current bid")).toBeNull();
     expect(lot.queryByText("Last bids")).toBeNull();
     expect(lot.queryByText(/^Next bid/)).toBeNull();
     expect(lot.queryByRole("timer")).toBeNull();
@@ -164,10 +166,7 @@ describe("AuctionStage: the player on the block", () => {
     expect(tile("RR")).toHaveTextContent("₹32,000");
 
     expect(tile("QLK")).toHaveAttribute("data-state", "leading");
-    // Holding the bid: what a sale now would leave it.
-    expect(
-      within(tile("QLK")).getByText("₹2,000 left if sold"),
-    ).toBeInTheDocument();
+    expect(within(tile("QLK")).getByText("Holds the bid")).toBeInTheDocument();
 
     // Greyed, each for its own reason.
     for (const [code, why] of [
@@ -182,13 +181,27 @@ describe("AuctionStage: the player on the block", () => {
     expect(tile("RR").firstElementChild).not.toHaveClass("opacity-45");
   });
 
+  it("names the teams in full while there is room for it", () => {
+    const data = demoAuction("bidding", NOW);
+    const few: AuctionData = {
+      ...data,
+      auction: { ...data.auction!, teams: data.auction!.teams.slice(0, 4) },
+    };
+    render(<AuctionStage data={few} ready cue={null} />);
+    expect(
+      within(teams()[0]!).getByText("Riverside Rangers"),
+    ).toBeInTheDocument();
+  });
+
   it("shows amounts as points when the auction counts in points", () => {
     const { container } = stage("bidding", {}, "points");
     const lot = within(onBlock());
     expect(container.querySelector("[data-animated-number]")).toHaveTextContent(
       "19,000 pts",
     );
-    expect(lot.getByText("Next bid 20,000 pts")).toBeInTheDocument();
+    expect(lot.getByText("Next bid").nextSibling).toHaveTextContent(
+      "20,000 pts",
+    );
     expect(lot.getByText("Base price").nextSibling).toHaveTextContent(
       "10,000 pts",
     );

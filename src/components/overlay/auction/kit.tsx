@@ -94,7 +94,12 @@ function BoardHeader({
 }) {
   const heading = useHeading();
   const above = eyebrow && (
-    <p className={cn("min-w-0 truncate text-xl font-medium", OV.barMuted)}>
+    <p
+      className={cn(
+        "min-w-0 truncate text-[1.5rem] font-medium leading-tight",
+        OV.barMuted,
+      )}
+    >
       {eyebrow}
     </p>
   );
@@ -124,7 +129,7 @@ function BoardHeader({
       {aside && (
         <p
           className={cn(
-            "shrink-0 text-right text-xl font-medium tabular-nums",
+            "shrink-0 text-right text-[1.625rem] font-medium tabular-nums",
             OV.barMuted,
           )}
         >

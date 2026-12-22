@@ -418,6 +418,8 @@ export interface SetupStep {
   /** What stands now, in a few words. */
   detail: string;
   done: boolean;
+  /** Done, but worth a word: fewer players than the smallest squads need. */
+  short?: boolean;
 }
 
 /**
@@ -463,6 +465,7 @@ export function setupSteps(
             ? `${players} ${players === 1 ? "player" : "players"}: enough for every team's smallest squad`
             : `${players} ${players === 1 ? "player" : "players"}: ${needed} fill every team's smallest squad`,
       done: players > 0,
+      short: players > 0 && players < needed,
     },
   ];
   if (rules.owner_bidding) {

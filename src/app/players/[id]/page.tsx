@@ -26,7 +26,7 @@ import {
   MATCH_TEAM_COLUMNS,
 } from "~/lib/firebase/team-snapshot";
 import { PlayerHeader } from "~/components/ds/player-header";
-import { ProfileTeams } from "~/components/players/player-profile";
+import { ProfileTeams } from "~/components/players/profile-teams";
 import {
   PlayerActivityTabs,
   type PlayerTeamMembership,

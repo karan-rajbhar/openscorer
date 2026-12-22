@@ -451,13 +451,8 @@ function Owners({
   // own: an email is far too long for a chip, and removing one is a full
   // button, not a cross inside a label.
   const row = "min-h-11 py-1 pl-[3.75rem] pr-2";
-  if (team.owners.length + pending.length === 0) {
-    return (
-      <p className="pb-3 pl-[3.75rem] pr-4 text-xs text-muted-foreground">
-        No owner yet
-      </p>
-    );
-  }
+  // "Add owner" beside the name says there is none yet.
+  if (team.owners.length + pending.length === 0) return null;
   return (
     <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
       {team.owners.map((owner) => (

@@ -41,34 +41,34 @@ export default async function RunAuctionPage({
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl">
-      <ScreenBar
-        title="Run the auction"
-        backHref={`/tournaments/${id}?tab=auction`}
-        backLabel="Back to the tournament"
-      />
-      <p className="text-balance text-center text-sm font-medium text-foreground">
-        {tournament.name}
-      </p>
       {loaded ? (
         <AuctionConsole
           tournamentId={id}
+          title={tournament.name}
           initial={loaded.data}
           serverNow={loaded.serverNow}
         />
       ) : (
-        <EmptyState
-          icon={Lock}
-          title="Only the tournament's organisers can run its auction"
-          description="Everyone can follow it on the board: the player on the block, the bids and every team's purse."
-          action={
-            <Link
-              href={`/tournaments/${id}/auction`}
-              className={buttonVariants()}
-            >
-              Watch the auction
-            </Link>
-          }
-        />
+        <>
+          <ScreenBar
+            title={tournament.name}
+            backHref={`/tournaments/${id}?tab=auction`}
+            backLabel="Back to the tournament"
+          />
+          <EmptyState
+            icon={Lock}
+            title="Only the tournament's organisers can run its auction"
+            description="Everyone can follow it on the board: the player on the block, the bids and every team's purse."
+            action={
+              <Link
+                href={`/tournaments/${id}/auction`}
+                className={buttonVariants()}
+              >
+                Watch the auction
+              </Link>
+            }
+          />
+        </>
       )}
     </div>
   );
