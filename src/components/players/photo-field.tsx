@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "~/components/ds/avatar";
 import { Button } from "~/components/ui/button";
-import { squarePhoto } from "~/lib/image-resize";
+import { openPhoto } from "~/lib/image-resize";
+import { PhotoCropDialog, type Positioned } from "./photo-crop-dialog";
 
 /** The photo a player means to save: a new one, none, or no change. */
 export type PhotoChange =
@@ -11,7 +12,11 @@ export type PhotoChange =
   | { kind: "none" }
   | null;
 
-/** The player's photo with Choose and Remove; saved with the form. */
+/**
+ * The player's photo with Choose and Remove; saved with the form. A chosen
+ * picture is positioned first (`PhotoCropDialog`), and Adjust opens that
+ * again until the form is saved.
+ */
 export function PhotoField({
   name,
   currentUrl,
@@ -26,8 +31,13 @@ export function PhotoField({
   disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const chooseRef = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Positioned | null>(null);
+  const [used, setUsed] = useState<Positioned | null>(null);
+  /** Pictures read so far; null once this has closed. */
+  const opened = useRef<string[] | null>(null);
   const preview = change?.kind === "new" ? change.preview : null;
 
   useEffect(
@@ -36,23 +46,34 @@ export function PhotoField({
     },
     [preview],
   );
+  useEffect(() => {
+    const urls: string[] = [];
+    opened.current = urls;
+    return () => {
+      opened.current = null;
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, []);
 
   const shown = change ? preview : currentUrl;
+  const off = disabled === true || reading;
 
   const choose = async (file: File) => {
     setError(null);
     setReading(true);
-    const photo = await squarePhoto(file);
+    const photo = await openPhoto(file);
     setReading(false);
     if (!photo) {
       setError("That picture could not be read. Choose a JPG or PNG.");
       return;
     }
-    onChange({
-      kind: "new",
-      file: photo,
-      preview: URL.createObjectURL(photo),
-    });
+    if (!opened.current) {
+      // Closed while the picture was being read.
+      URL.revokeObjectURL(photo.url);
+      return;
+    }
+    opened.current.push(photo.url);
+    setEditing({ photo, crop: null });
   };
 
   return (
@@ -73,13 +94,24 @@ export function PhotoField({
             }}
           />
           <Button
+            ref={chooseRef}
             type="button"
             variant="outline"
             onClick={() => inputRef.current?.click()}
-            disabled={disabled === true || reading}
+            disabled={off}
           >
             {shown ? "Change photo" : "Add photo"}
           </Button>
+          {change?.kind === "new" && used && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditing(used)}
+              disabled={off}
+            >
+              Adjust
+            </Button>
+          )}
           {shown && (
             <Button
               type="button"
@@ -88,7 +120,7 @@ export function PhotoField({
                 setError(null);
                 onChange(currentUrl ? { kind: "none" } : null);
               }}
-              disabled={disabled === true || reading}
+              disabled={off}
             >
               Remove
             </Button>
@@ -99,6 +131,19 @@ export function PhotoField({
         <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
+      )}
+      {editing && (
+        <PhotoCropDialog
+          key={editing.photo.url}
+          editing={editing}
+          onCancel={() => setEditing(null)}
+          onUse={(file, crop) => {
+            onChange({ kind: "new", file, preview: URL.createObjectURL(file) });
+            setUsed({ photo: editing.photo, crop });
+            setEditing(null);
+          }}
+          returnFocus={() => chooseRef.current?.focus()}
+        />
       )}
     </div>
   );

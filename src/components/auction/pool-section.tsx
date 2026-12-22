@@ -697,7 +697,7 @@ export function PoolSection({
           {open && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-                Figures and photos are as they were when each player was added.
+                Figures are as they were when each player was added.
               </p>
               <Button
                 variant="ghost"

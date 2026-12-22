@@ -284,7 +284,7 @@ async function savePhoto(
 
 /**
  * Stores the signed-in player's own photo. The browser sends it cropped and
- * re-encoded (`squarePhoto`), which also drops where it was taken; the type
+ * re-encoded (`cropPhoto`), which also drops where it was taken; the type
  * comes from its bytes (`readImageUpload`).
  */
 export async function updateProfilePhoto(

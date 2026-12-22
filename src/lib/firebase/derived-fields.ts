@@ -8,13 +8,15 @@
  * - `teams.roster` when team_players change;
  * - `club_memberships.user_snapshot` when a membership's user changes;
  * - roster entries, membership snapshots and leaderboard names when a
- *   profile's name, avatar or username changes.
+ *   profile's name, avatar or username changes;
+ * - the photo on the player's auction cards when their avatar changes.
  *
  * Reads pass straight through. Updates that touch a search source field
  * read the document first (renames are rare) so the keys are computed from
  * the whole document.
  */
 
+import { refreshAuctionPhoto } from "~/lib/auction/photo";
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
@@ -128,13 +130,28 @@ export class DerivedFieldsDataSource implements DataSource {
         ),
       );
       for (const teamId of teams) await refreshRoster(this.inner, teamId);
-    } else if (
-      watchIdentity &&
-      IDENTITY_FIELDS.some(
-        (f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null),
-      )
-    ) {
-      await refreshPlayerIdentity(this.inner, id);
+    } else if (watchIdentity) {
+      await this.followIdentity(id, before, patch);
+    }
+  }
+
+  /** The copies of a profile follow the fields that changed. */
+  private async followIdentity(
+    id: string,
+    before: Doc | null,
+    patch: Record<string, unknown>,
+  ): Promise<void> {
+    const changed = IDENTITY_FIELDS.filter(
+      (f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null),
+    );
+    if (changed.length) await refreshPlayerIdentity(this.inner, id);
+    if (!changed.includes("avatar_url")) return;
+    try {
+      await refreshAuctionPhoto(this.inner, id);
+    } catch (err) {
+      // The profile is saved; the organiser's "Update figures" takes the
+      // photo again.
+      console.error("Refreshing the player's auction photo failed:", err);
     }
   }
 

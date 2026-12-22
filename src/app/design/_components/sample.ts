@@ -15,6 +15,15 @@ export const SAMPLE_LOGO = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 4 56 12v18c0 15-10 26-24 30C18 56 8 45 8 30V12z" fill="#23226A"/><text x="32" y="40" font-family="Arial" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">CC</text></svg>',
 )}`;
 
+/** A tall picture of nobody, to position. */
+export const SAMPLE_PHOTO = {
+  width: 900,
+  height: 1200,
+  url: `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200"><path fill="#9CC4E4" d="M0 0h900v760H0z"/><path fill="#5E9C64" d="M0 760h900v440H0z"/><path fill="#23226A" d="M230 1200V860c0-120 90-190 220-190s220 70 220 190v340z"/><circle cx="450" cy="470" r="150" fill="#C98F6B"/><path fill="#23226A" d="M295 440c0-110 70-175 155-175s155 65 155 175z"/><path fill="#17163F" d="M430 420h260v28H430z"/></svg>',
+  )}`,
+};
+
 export const TEAMS = {
   riverside: { name: "Riverside Warriors", shortName: "RIV" },
   hilltop: { name: "Hilltop Hawks", shortName: "HIL" },

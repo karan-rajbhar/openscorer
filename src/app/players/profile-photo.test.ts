@@ -7,6 +7,7 @@ vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
 
+import { AUCTION_POOL } from "~/lib/auction/types";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { ensureOwnProfile } from "~/lib/firebase/rpc/profiles";
@@ -100,6 +101,50 @@ describe("profile photo", () => {
       user_metadata: { ...me.user_metadata, avatar_url: newer },
     });
     expect((await profile())?.avatar_url).toBe(newer);
+  });
+
+  it("is the one an auction shows, once the old file is gone", async () => {
+    const card = (id: string, avatar_url: string | null) => ({
+      id,
+      name: `The auction's ${id}`,
+      username: null,
+      avatar_url,
+      role: null,
+      batting_hand: null,
+      bowling_style: null,
+      category_id: "gold",
+      base_price: 500,
+      stats: null,
+    });
+    const old = urlOf(`${me.id}/1.jpg`);
+    await ds.update("users", me.id, { avatar_url: old });
+    const pool = (id: string, ids: string[]) => ({
+      id,
+      players: ids.map((p) => card(p, p === me.id ? old : null)),
+      player_ids: ids,
+      version: 3,
+      updated_at: null,
+    });
+    await ds.insert(AUCTION_POOL, [
+      pool("mine", ["other", me.id]),
+      pool("not-mine", ["other"]),
+    ]);
+
+    const { url } = await updateProfilePhoto(photo(JPEG));
+    expect(await ds.getById(AUCTION_POOL, "mine")).toMatchObject({
+      // Everything the organiser set stays.
+      players: [card("other", null), card(me.id, url)],
+      player_ids: ["other", me.id],
+      version: 4,
+    });
+    expect(await ds.getById(AUCTION_POOL, "not-mine")).toMatchObject({
+      version: 3,
+    });
+
+    await removeProfilePhoto();
+    expect(await ds.getById(AUCTION_POOL, "mine")).toMatchObject({
+      players: [card("other", null), card(me.id, null)],
+    });
   });
 
   it("refuses SVG, other files, large ones and signed-out callers", async () => {
