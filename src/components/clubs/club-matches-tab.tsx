@@ -20,7 +20,9 @@ import {
   Search,
   Filter,
 } from "lucide-react";
-import { ClubSeasonItem } from "./club-tournaments-tab";
+import { clubSeasonOf, NO_SEASON } from "~/lib/club-seasons";
+import { fitsStatus } from "~/lib/match-groups";
+import type { ClubSeasonItem } from "./club-tournaments-tab";
 
 export interface ClubMatchItem {
   id: string;
@@ -65,16 +67,28 @@ export function ClubMatchesTab({
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
+  /** Each match's season, by its id or its date. */
+  const seasonOf = useMemo(
+    () =>
+      new Map(
+        matches.map((m) => [
+          m.id,
+          clubSeasonOf(
+            { season_id: m.season_id, date: m.scheduled_at },
+            seasons,
+          ),
+        ]),
+      ),
+    [matches, seasons],
+  );
+  const someWithout = [...seasonOf.values()].includes(NO_SEASON);
+
   const filteredMatches = useMemo(() => {
     return matches.filter((m) => {
-      // Season filter
-      if (selectedSeason !== "all" && m.season_id !== selectedSeason) {
+      if (selectedSeason !== "all" && seasonOf.get(m.id) !== selectedSeason) {
         return false;
       }
-      // Status filter
-      if (selectedStatus !== "all" && m.status !== selectedStatus) {
-        return false;
-      }
+      if (!fitsStatus(m.status, selectedStatus)) return false;
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -93,7 +107,7 @@ export function ClubMatchesTab({
       }
       return true;
     });
-  }, [matches, selectedSeason, selectedStatus, searchQuery]);
+  }, [matches, seasonOf, selectedSeason, selectedStatus, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -149,6 +163,10 @@ export function ClubMatchesTab({
                       {s.name} {s.is_current ? "(Active)" : ""}
                     </SelectItem>
                   ))}
+                  {/* So the choices add up to "All seasons". */}
+                  {someWithout && (
+                    <SelectItem value={NO_SEASON}>No season</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             )}
@@ -164,7 +182,7 @@ export function ClubMatchesTab({
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="live">Live now</SelectItem>
                 <SelectItem value="scheduled">Upcoming</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="completed">Results</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -189,7 +207,7 @@ export function ClubMatchesTab({
         />
       ) : filteredMatches.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          No matches match the selected season or filter criteria.
+          No match fits this choice.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

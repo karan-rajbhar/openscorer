@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchGroupsOf } from "./match-groups";
+import { fitsStatus, matchGroupsOf } from "./match-groups";
 
 describe("matchGroupsOf", () => {
   it("keeps abandoned and cancelled matches, apart from the results", () => {
@@ -15,5 +15,18 @@ describe("matchGroupsOf", () => {
     expect(groups.upcoming.map((x) => x.id)).toEqual(["b"]);
     expect(groups.results.map((x) => x.id)).toEqual(["c"]);
     expect(groups.noResult.map((x) => x.id)).toEqual(["d", "e"]);
+  });
+});
+
+describe("fitsStatus", () => {
+  const all = ["live", "scheduled", "completed", "abandoned", "cancelled"];
+  const under = (filter: string) => all.filter((s) => fitsStatus(s, filter));
+
+  it("puts every match under exactly one choice beside all", () => {
+    expect(under("all")).toEqual(all);
+    expect(under("completed")).toEqual(["completed", "abandoned", "cancelled"]);
+    expect(
+      [...under("live"), ...under("scheduled"), ...under("completed")].sort(),
+    ).toEqual([...all].sort());
   });
 });

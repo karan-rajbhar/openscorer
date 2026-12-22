@@ -51,6 +51,7 @@ vi.mock("../../teams/actions", () => ({
   addExistingPlayerQuick: vi.fn(),
   addExistingPlayersQuick: vi.fn(),
 }));
+vi.mock("../../tournaments/actions", () => ({ createTournamentTeam: vi.fn() }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
 
 import CreateMatchPage from "./page";
@@ -60,6 +61,7 @@ import {
   createPlayerQuick,
   createTeamQuick,
 } from "../../teams/actions";
+import { createTournamentTeam } from "../../tournaments/actions";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { SETUP_STORAGE_KEY } from "./match-setup";
 
@@ -386,6 +388,45 @@ describe("New match form", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /more options/i }));
     expect(screen.getByLabelText("Wickets per side")).toHaveValue(8);
+  });
+
+  it("lets the organiser make a tournament's team in place, entered at once", async () => {
+    wizard.tournaments = [
+      { id: "tour", name: "Sixteen Cup", match_format: "T20", created_by: "u1" },
+    ];
+    search = new URLSearchParams("tournamentId=tour");
+    vi.mocked(createTournamentTeam).mockResolvedValue({
+      team: { id: "new", name: "Rivals", short_name: "RIV" },
+      status: "confirmed",
+      error: null,
+    });
+    render(<CreateMatchPage />);
+    fireEvent.click(screen.getByRole("button", { name: /second team/i }));
+    const dialog = screen.getByRole("dialog");
+    // No team is in the tournament yet: straight to a new one.
+    fireEvent.change(within(dialog).getByLabelText("Team name"), {
+      target: { value: "Rivals" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create team" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /second team/i }),
+      ).toHaveTextContent("Rivals"),
+    );
+    expect(createTournamentTeam).toHaveBeenCalledWith("tour", "Rivals", "RIV");
+    expect(createTeamQuick).not.toHaveBeenCalled();
+  });
+
+  it("offers no new team to someone who does not run the tournament", () => {
+    wizard.tournaments = [
+      { id: "tour", name: "Sixteen Cup", match_format: "T20", created_by: "u9" },
+    ];
+    search = new URLSearchParams("tournamentId=tour");
+    render(<CreateMatchPage />);
+    fireEvent.click(screen.getByRole("button", { name: /opponent/i }));
+    expect(
+      within(screen.getByRole("dialog")).queryByRole("button", { name: /new team/i }),
+    ).not.toBeInTheDocument();
   });
 
   describe("a club match", () => {

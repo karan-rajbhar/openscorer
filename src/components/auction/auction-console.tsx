@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { drawGroups, type DrawGroup } from "~/lib/auction/draw";
+import { drawChoices, nextDraw, type DrawGroup } from "~/lib/auction/draw";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
@@ -55,11 +55,11 @@ import {
   PlayerRow,
   TeamList,
   outcomeText,
-  teamCode,
+  teamCodeAmong,
 } from "./parts";
 import { PlaceDialog } from "./place-dialog";
 import { ShareSale } from "./share-sale";
-import { ORDERS, RulesDialog } from "./rules-dialog";
+import { ordersFor, RulesDialog } from "./rules-dialog";
 import { attempt } from "./attempt";
 import {
   useAuction,
@@ -96,6 +96,15 @@ const GROUP_NAME: Record<Exclude<DrawGroup["kind"], "category">, string> = {
 const groupName = (group: DrawGroup): string =>
   group.kind === "category" ? group.name! : GROUP_NAME[group.kind];
 
+/** What the button does, said in full: it names the group it draws from. */
+function drawLabel(group: DrawGroup): string {
+  if (group.kind === "category") return `Bring up a player from ${group.name}`;
+  if (group.kind === "uncategorised")
+    return "Bring up a player with no category";
+  if (group.kind === "unsold") return "Bring back an unsold player";
+  return "Bring up the next player";
+}
+
 function Note({ children }: { children: React.ReactNode }) {
   return (
     <p
@@ -122,17 +131,10 @@ function OrderChoice({
   rules: AuctionRules;
 }) {
   const [saving, setSaving] = useState(false);
-  // The saved order always shows, even with its categories gone.
-  const options = ORDERS.filter(
-    (o) =>
-      o.value !== "category" ||
-      rules.categories.length > 0 ||
-      rules.order === "category",
-  );
   const choose = async (order: AuctionRules["order"]) => {
     if (saving || order === rules.order) return;
     setSaving(true);
-    await attempt(() => saveAuctionRules(tournamentId, { ...rules, order }));
+    await attempt(() => saveAuctionRules(tournamentId, { order }));
     setSaving(false);
   };
   return (
@@ -140,7 +142,7 @@ function OrderChoice({
       <ChoiceGroup
         legend="Who comes up next"
         name="start-order"
-        options={options}
+        options={ordersFor(rules)}
         value={rules.order}
         onChange={(order) => void choose(order)}
       />
@@ -181,65 +183,105 @@ function KeyHint({ children }: { children: string }) {
   );
 }
 
+/** The groups to choose from, each with how many are left in it. */
+function GroupChoice({
+  legend,
+  choices,
+  value,
+  onChoose,
+}: {
+  legend: React.ReactNode;
+  choices: DrawGroup[];
+  value: string;
+  onChoose: (id: string) => void;
+}) {
+  return (
+    <ChoiceGroup
+      legend={legend}
+      name="next-from"
+      value={value}
+      onChange={onChoose}
+      options={choices.map((g) => ({
+        value: g.id,
+        label: (
+          <>
+            {groupName(g)}{" "}
+            <span className="font-score tabular-nums opacity-70">
+              {g.players.length}
+            </span>
+          </>
+        ),
+      }))}
+    />
+  );
+}
+
 /**
- * Who the button brings up, said before it is tapped: the group the draw is
- * made from, how many are in it, and the groups that follow.
+ * Where the next player comes from is the auctioneer's choice, one tap
+ * each time or left as it is, and the button names what it will do.
  */
 function NextPlayer({
-  groups,
+  choices,
+  group,
+  finished,
+  onChoose,
   disabled,
   loading,
   settling,
   onNext,
 }: {
-  /** From `drawGroups`, as the engine draws; never empty. */
-  groups: DrawGroup[];
+  /** From `drawChoices`, as the engine draws. */
+  choices: DrawGroup[];
+  /** The one chosen (`nextDraw`). */
+  group: DrawGroup;
+  /** The category chosen before, now that nobody is left in it. */
+  finished: string | null;
+  onChoose: (id: string) => void;
   disabled: boolean;
   loading: boolean;
   settling: boolean;
   onNext: () => void;
 }) {
-  const [group, ...later] = groups;
-  if (!group) return null;
   const count = group.players.length;
   return (
     <section
       aria-label="Next player"
-      className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}
+      className={cn(
+        cardSurface,
+        "space-y-3 p-4 sm:p-5",
+        settling && "pointer-events-none",
+      )}
     >
-      <div
-        id="next-from"
-        className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1"
-      >
-        <p className="min-w-0">
-          <span className="block text-xs text-muted-foreground">
-            Next player from
-          </span>{" "}
-          <span className="block break-words text-lg font-semibold leading-snug text-foreground">
-            {groupName(group)}
-          </span>
+      {finished && (
+        <p className="break-words text-sm text-muted-foreground" role="status">
+          Everyone in {finished} has come up.
         </p>
-        <p className="shrink-0 text-sm tabular-nums text-muted-foreground">
-          {count === 1 ? "1 left" : `${count} left, one at random`}
-        </p>
-      </div>
+      )}
+      {choices.length > 1 && (
+        <GroupChoice
+          legend="Next player from"
+          choices={choices}
+          value={group.id}
+          onChoose={onChoose}
+        />
+      )}
       <Button
         size="lg"
-        className={cn("w-full", settling && "pointer-events-none")}
+        className={cn("w-full", wrapLabel.lg)}
         disabled={disabled}
         loading={loading}
         onClick={onNext}
-        aria-describedby="next-from"
+        aria-describedby="next-odds"
       >
-        Bring up the next player
+        {drawLabel(group)}
         <KeyHint>N</KeyHint>
       </Button>
-      {later.length > 0 && (
-        <p className="break-words text-xs tabular-nums text-muted-foreground">
-          Then{" "}
-          {later.map((g) => `${groupName(g)} (${g.players.length})`).join(", ")}
-        </p>
-      )}
+      <p
+        id="next-odds"
+        className="text-center text-xs tabular-nums text-muted-foreground"
+      >
+        {count === 1 ? "1 player left" : `At random from ${count} players`}
+      </p>
     </section>
   );
 }
@@ -336,7 +378,8 @@ export function consoleKeyOf(event: {
   const target = event.target as HTMLElement | null;
   if (
     target?.closest?.(
-      "input, textarea, select, [contenteditable], [role=dialog], [role=listbox]",
+      // A choice just tapped keeps the focus: nothing is typed in it.
+      "input:not([type=radio]), textarea, select, [contenteditable], [role=dialog], [role=listbox]",
     )
   ) {
     return null;
@@ -530,7 +573,7 @@ function Block({
   const undo =
     last && lastTeam
       ? {
-          what: `${teamCode(lastTeam)} ${formatAmount(last.amount, rules, { compact: true })}`,
+          what: `${teamCodeAmong(lastTeam, auction.teams)} ${formatAmount(last.amount, rules, { compact: true })}`,
           full: `Undo the ${formatAmount(last.amount, rules)} bid by ${lastTeam.name}`,
         }
       : lot.bids > 0
@@ -672,6 +715,8 @@ function Block({
 
 /** Between players: the last outcome, and who comes up next. */
 function Between({
+  from,
+  onFrom,
   tournamentId,
   pool,
   auction,
@@ -692,6 +737,9 @@ function Between({
   onPlace: (player: PoolPlayer) => void;
   /** The player has just left the block: a second tap must not pick one. */
   settling: boolean;
+  /** The group chosen on this screen, kept from one player to the next. */
+  from: string | null;
+  onFrom: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
@@ -699,27 +747,40 @@ function Between({
   const paused = live.status === "paused";
   const idle = busy === null && !paused;
   const q = query.trim().toLowerCase();
-  const waiting = q
-    ? summary.waiting.filter((p) => p.name.toLowerCase().includes(q))
-    : summary.waiting;
   const anyLeft =
     summary.waiting.length > 0 ||
     (rules.reoffer_unsold && summary.unsold.length > 0);
-  const next = (player_id?: string) => send({ type: "next", player_id });
   const drawn = rules.order !== "manual";
-  const groups = useMemo(() => {
+  const choices = useMemo(() => {
     const unsold = summary.unsold.map((u) => u.player);
     const out = new Set(unsold.map((p) => p.id));
-    return drawGroups(
-      rules,
+    return drawChoices(
+      // Picking by hand, the unsold have their own list below.
+      drawn ? rules : { ...rules, reoffer_unsold: false },
       [...summary.waiting, ...unsold],
       () => false,
       (id) => out.has(id),
     );
-  }, [rules, summary]);
+  }, [rules, summary, drawn]);
+  // Chosen here, else where the last player was drawn from (after a
+  // reload, or on another organiser's phone), else by the rules' order.
+  const wanted = from ?? live.draw_from;
+  const group = nextDraw(rules.order, choices, wanted);
+  const groupId = group?.id ?? null;
+  const finished =
+    group && group.id !== wanted
+      ? (rules.categories.find((c) => c.id === wanted)?.name ?? null)
+      : null;
+  // The list follows the choice; a search looks through everyone.
+  const inGroup = group && group.kind !== "unsold" ? group.players : [];
+  const waiting = q
+    ? summary.waiting.filter((p) => p.name.toLowerCase().includes(q))
+    : inGroup;
+  const next = (player_id: string) => send({ type: "next", player_id });
   const listed = q || all ? waiting : waiting.slice(0, SHOWN);
   const mayUndo = live.undo !== null && busy === null;
-  const mayDraw = drawn && idle && anyLeft;
+  // Null: nothing to draw, or not now. It is what the button and N send.
+  const drawFrom = drawn && idle ? groupId : null;
 
   // Between players the keys go on: U takes the sale back, N brings up
   // the next player, each only where its button would.
@@ -727,11 +788,14 @@ function Between({
     const onKey = (event: KeyboardEvent) => {
       const key = consoleKeyOf(event);
       if (key?.kind === "undo" && mayUndo) void send({ type: "undo" });
-      else if (key?.kind === "next" && mayDraw) void send({ type: "next" });
+      else if (key?.kind === "next" && drawFrom !== null) {
+        onFrom(drawFrom);
+        void send({ type: "next", from: drawFrom });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mayDraw, mayUndo, send]);
+  }, [drawFrom, mayUndo, onFrom, send]);
 
   // Everyone still to come: the whole row brings that player up.
   const pick = (
@@ -740,7 +804,7 @@ function Between({
         <SearchField
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find a player"
+          placeholder="Find any player"
           aria-label="Find a player still to come"
           autoCorrect="off"
         />
@@ -772,11 +836,7 @@ function Between({
         </ListCard>
       )}
       {listed.length < waiting.length && (
-        <Button
-          variant="ghost"
-          className="w-full"
-          onClick={() => setAll(true)}
-        >
+        <Button variant="ghost" className="w-full" onClick={() => setAll(true)}>
           Show all {waiting.length} players
         </Button>
       )}
@@ -828,22 +888,30 @@ function Between({
       {paused && <PausedCard send={send} busy={busy} />}
 
       {!anyLeft ? (
-        <Note>Every player has come up. Finish the auction from the ⋯ menu.</Note>
+        <Note>
+          Every player has come up. Finish the auction from the ⋯ menu.
+        </Note>
       ) : drawn ? (
         <>
-          <NextPlayer
-            groups={groups}
-            disabled={!idle}
-            loading={busy === "next"}
-            settling={settling}
-            onNext={() => void next()}
-          />
-          {summary.waiting.length > 0 && (
+          {group && (
+            <NextPlayer
+              choices={choices}
+              group={group}
+              finished={finished}
+              onChoose={onFrom}
+              disabled={!idle}
+              loading={busy === "next"}
+              settling={settling}
+              onNext={() => {
+                onFrom(group.id);
+                void send({ type: "next", from: group.id });
+              }}
+            />
+          )}
+          {inGroup.length > 0 && (
             <Disclosure
               title="Or pick a player"
-              aside={
-                <span className={asideFigure}>{summary.waiting.length}</span>
-              }
+              aside={<span className={asideFigure}>{inGroup.length}</span>}
             >
               <div className="space-y-3 border-t border-border p-3">{pick}</div>
             </Disclosure>
@@ -856,6 +924,14 @@ function Between({
             title="Tap the next player"
             count={summary.waiting.length}
           />
+          {group && choices.length > 1 && (
+            <GroupChoice
+              legend={<span className="sr-only">Show players from</span>}
+              choices={choices}
+              value={group.id}
+              onChoose={onFrom}
+            />
+          )}
           {pick}
         </section>
       )}
@@ -1097,6 +1173,7 @@ function Tools({
         <RulesDialog
           tournamentId={tournamentId}
           rules={auction.rules}
+          categoriesHref={`/tournaments/${tournamentId}?tab=auction&part=categories`}
           open
           onOpenChange={(next) => !next && setDialog(null)}
         />
@@ -1137,6 +1214,16 @@ export function AuctionConsole({
   );
   const [ask, confirmDialog] = useConfirm();
   const [placing, setPlacing] = useState<PoolPlayer | "choose" | null>(null);
+  // The group chosen here, and the order it was chosen under: once the
+  // order changes it no longer counts.
+  const [chosen, setChosen] = useState<{ id: string; order: string } | null>(
+    null,
+  );
+  const order = auction?.rules.order ?? "manual";
+  const chooseFrom = useCallback(
+    (id: string) => setChosen({ id, order }),
+    [order],
+  );
   const tab = `/tournaments/${tournamentId}?tab=auction`;
   // Who is on the block, and whether anyone has bid: when either changes,
   // the buttons under the thumb do something else.
@@ -1313,6 +1400,8 @@ export function AuctionConsole({
           busy={busy}
           onPlace={setPlacing}
           settling={settling}
+          from={chosen?.order === order ? chosen.id : null}
+          onFrom={chooseFrom}
         />
       )}
 

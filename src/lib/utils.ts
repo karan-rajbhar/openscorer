@@ -14,6 +14,42 @@ export function deriveShortName(name: string): string {
   return cleaned.slice(0, 3).toUpperCase();
 }
 
+/**
+ * A short name for a new team that none of `taken` has: "Unity Kumar 11"
+ * beside a team already called UNI is UK11, "GST B" beside GST is GSTB.
+ * On a scoreboard two teams of one code cannot be told apart.
+ */
+export function distinctShortName(
+  name: string,
+  taken: readonly (string | null | undefined)[],
+): string {
+  const used = new Set(taken.map((t) => t?.trim().toUpperCase()));
+  const plain = deriveShortName(name);
+  if (!used.has(plain)) return plain;
+  const words = name
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())
+    .filter(Boolean);
+  // "11" stays whole; a word gives its first letter.
+  const mark = (word: string) => (/^\d+$/.test(word) ? word : word.slice(0, 1));
+  const [first = "", ...rest] = words;
+  const others = rest.map(mark).join("");
+  const letters = words.join("");
+  const tries = [
+    ...(rest.length > 0
+      ? [
+          first.length <= 3 ? first + others : mark(first) + others,
+          first.slice(0, 2) + others,
+          mark(first) + others,
+        ]
+      : []),
+    letters.slice(0, 4),
+    letters.slice(0, 5),
+    ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${plain}${n}`),
+  ].map((t) => t.slice(0, 5));
+  return tries.find((t) => t.length > 1 && !used.has(t)) ?? plain;
+}
+
 /** "Rahul Sharma" → "RS" (two letters), "Rahul" → "RA" or "R": a name's initials. */
 export function initialsOf(name: string, letters: 1 | 2): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

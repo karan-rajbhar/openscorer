@@ -47,7 +47,7 @@ function BuyerPanel({ team }: { team: AuctionTeam }) {
     >
       <TeamCrest
         team={team}
-        className="h-52 w-52 p-4"
+        className="h-52 w-52"
         textClassName="text-[4.5rem]"
       />
     </div>

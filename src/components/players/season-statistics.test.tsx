@@ -19,29 +19,46 @@ const batting = [
   },
 ];
 
-const allTime = {
-  matches: 9,
-  runs: 500,
-  wickets: 12,
-  catches: 4,
-  batting: [["Runs", 500]] as [string, number][],
-  bowling: [["Wickets", 12]] as [string, number][],
-  fielding: [["Catches", 4]] as [string, number][],
+/** One a match played: the third with nothing but a catch in it. */
+const fielding = [
+  { match_id: "a", catches: 0, stumpings: 0, run_outs: 0, created_at: "2025-03-01T10:00:00Z" },
+  { match_id: "b", catches: 1, stumpings: 0, run_outs: 0, created_at: "2026-01-10T10:00:00Z" },
+  { match_id: "c", catches: 2, stumpings: 0, run_outs: 1, created_at: "2026-02-10T10:00:00Z" },
+];
+
+const show = () =>
+  render(
+    <SeasonStatistics batting={batting} bowling={[]} fielding={fielding} />,
+  );
+const pick = (season: string) => {
+  fireEvent.click(screen.getByRole("combobox", { name: "Season" }));
+  fireEvent.click(screen.getByRole("option", { name: season }));
 };
+/** The figure on the tile with this name. */
+const tile = (label: string) =>
+  screen.getAllByText(label)[0]!.closest("[data-stat], div")!.parentElement!
+    .textContent;
 
 describe("SeasonStatistics", () => {
   it("shows career figures first, with fielding", () => {
-    render(
-      <SeasonStatistics batting={batting} bowling={[]} allTime={allTime} />,
-    );
+    show();
     expect(screen.getByText("Fielding")).toBeInTheDocument();
-    expect(screen.getAllByText("500").length).toBeGreaterThan(0);
+    expect(tile("Matches")).toContain("3");
+    expect(tile("Runs")).toContain("124");
+  });
+
+  it("counts a season's matches as all time does: one with only a catch too", () => {
+    show();
+    pick("2026");
+    expect(tile("Matches")).toContain("2");
+    expect(tile("Catches")).toContain("3");
+    expect(screen.getByText("Fielding")).toBeInTheDocument();
+    pick("2025");
+    expect(tile("Matches")).toContain("1");
   });
 
   it("offers each season with a record", () => {
-    render(
-      <SeasonStatistics batting={batting} bowling={[]} allTime={allTime} />,
-    );
+    show();
     fireEvent.click(screen.getByRole("combobox", { name: "Season" }));
     const list = screen.getByRole("listbox");
     expect(
@@ -52,7 +69,7 @@ describe("SeasonStatistics", () => {
   });
 
   it("has no season picker without records", () => {
-    render(<SeasonStatistics batting={[]} bowling={[]} allTime={allTime} />);
+    render(<SeasonStatistics batting={[]} bowling={[]} fielding={[]} />);
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

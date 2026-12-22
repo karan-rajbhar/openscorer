@@ -1,8 +1,9 @@
 /**
- * A player's figures for one season (a calendar year, in UTC), from the
- * per-match batting and bowling records the profile already holds. Same
- * formulas as the career figures (`stats.mjs`). Fielding is kept for the
- * whole career only, so a season has none.
+ * A player's figures for one season (a calendar year, in UTC) or for all
+ * time, from the per-match records the profile already holds. Same formulas
+ * as the career figures (`stats.mjs`), and the same matches: one with only
+ * a catch or a run-out in it is a match played too, so the seasons add up
+ * to all time.
  */
 
 interface Dated {
@@ -27,6 +28,14 @@ export interface SeasonBowling extends Dated {
   wickets_taken: number;
 }
 
+/** One a match the player has a record in, whatever they did there. */
+export interface SeasonFielding extends Dated {
+  match_id: string;
+  catches: number;
+  stumpings: number;
+  run_outs: number;
+}
+
 export function seasonOf(row: Dated): number | null {
   const iso = row.created_at ?? row.match?.scheduled_at ?? null;
   if (!iso) return null;
@@ -35,12 +44,9 @@ export function seasonOf(row: Dated): number | null {
 }
 
 /** Seasons with a record, newest first. */
-export function seasonsOf(
-  batting: readonly Dated[],
-  bowling: readonly Dated[],
-): number[] {
+export function seasonsOf(...records: (readonly Dated[])[]): number[] {
   const years = new Set<number>();
-  for (const row of [...batting, ...bowling]) {
+  for (const row of records.flat()) {
     const y = seasonOf(row);
     if (y !== null) years.add(y);
   }
@@ -79,11 +85,15 @@ export interface SeasonFigures {
   economy: number | null;
   threeWickets: number;
   fiveWickets: number;
+  catches: number;
+  stumpings: number;
+  runOuts: number;
 }
 
 export function seasonFigures(
   batting: readonly SeasonBatting[],
   bowling: readonly SeasonBowling[],
+  fielding: readonly SeasonFielding[] = [],
 ): SeasonFigures {
   const runs = batting.reduce((n, b) => n + b.runs_scored, 0);
   const balls = batting.reduce((n, b) => n + b.balls_faced, 0);
@@ -95,6 +105,7 @@ export function seasonFigures(
     matches: new Set([
       ...batting.map((b) => b.match_id),
       ...bowling.map((b) => b.match_id),
+      ...fielding.map((f) => f.match_id),
     ]).size,
     runs,
     wickets,
@@ -115,6 +126,9 @@ export function seasonFigures(
     economy: bowled > 0 ? round2(conceded / (bowled / 6)) : null,
     threeWickets: bowling.filter((b) => b.wickets_taken >= 3).length,
     fiveWickets: bowling.filter((b) => b.wickets_taken >= 5).length,
+    catches: fielding.reduce((n, f) => n + f.catches, 0),
+    stumpings: fielding.reduce((n, f) => n + f.stumpings, 0),
+    runOuts: fielding.reduce((n, f) => n + f.run_outs, 0),
   };
 }
 

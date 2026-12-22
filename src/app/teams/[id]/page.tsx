@@ -423,7 +423,9 @@ export default async function TeamDetailsPage({
         meta={
           <>
             <MetaItem icon={Users}>
-              {players.length} {players.length === 1 ? "player" : "players"}
+              {players.length === 0
+                ? "No players yet"
+                : `${players.length} ${players.length === 1 ? "player" : "players"}`}
             </MetaItem>
             {team.captain && (
               <MetaItem icon={UserRound}>
@@ -481,7 +483,12 @@ export default async function TeamDetailsPage({
                   ? "squad"
                   : tab === "stats" && teamStats.matches > 0
                     ? "stats"
-                    : "matches"
+                    : tab !== "matches" &&
+                        canManageTeam &&
+                        players.length === 0
+                      ? // A new team: its players are the next thing to add.
+                        "squad"
+                      : "matches"
               }
               fallback="matches"
               className="w-full"

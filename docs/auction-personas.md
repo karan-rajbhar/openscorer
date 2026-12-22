@@ -75,9 +75,12 @@ laptop beside the projector.
   random, or category by category. Picking, he taps a player's row; a
   long pool shows eight, with a search and "Show all".
 - Always knows whom the button will bring up before he taps it: the card
-  names the category the next player comes from ("Next player from
-  Bowler", 4 left, one at random) and what follows it, with players in no
-  category and unsold players coming back named as such.
+  names the category the next player comes from ("Bring up a player from
+  Bowler", at random from 4 players), with players in no category and
+  unsold players coming back named as such.
+- Chooses another category at any time between players: a chip for each,
+  with how many are left, under "Next player from". Picking himself, the
+  same chips narrow the list he taps in.
 - What he needs now and then is behind the ⋯ button: pause, the big
   screen, placing a player in a team, the rules, finishing. The last
   three wait while a player is on the block, and it says so.
@@ -94,7 +97,9 @@ laptop beside the projector.
 - Undo takes back the last thing: a bid, a player brought up by mistake,
   a sale (step 21).
 - Changes the rules on the day from his own screen, between players and
-  without a pause (points to money, say); pauses and resumes (step 23).
+  without a pause (points to money, say): he taps the one rule he wants in
+  a list that says each as it stands, and saves that one alone. Pauses and
+  resumes (step 23).
 - A weak signal must not double anything: a tap sent twice is applied
   once, and a tap that arrives after the auction moved on is refused, not
   applied to the wrong state. The screen says when it is reconnecting.

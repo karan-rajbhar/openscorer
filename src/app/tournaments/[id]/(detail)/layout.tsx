@@ -246,7 +246,9 @@ export default async function TournamentLayout({
   const availableTeams =
     user && !isTournamentAdmin ? await teamsRunBy(db, user.id) : [];
 
-  const canRegisterTeams = isTournamentAdmin || availableTeams.length > 0;
+  // The header offers it to those with a team to enter; the Teams tab to
+  // everyone, as a captain sent this link may not have made theirs yet.
+  const hasTeams = isTournamentAdmin || availableTeams.length > 0;
 
   // Organisers see every request; a team's manager sees their own.
   const availableTeamIds = new Set(availableTeams.map((t) => t.id));
@@ -315,20 +317,21 @@ export default async function TournamentLayout({
   // Scheduling and following are over when the tournament is.
   const over = isTournamentOver(tournament.status);
   const ended = endedByDate(tournament);
-  const registerTeamWith = (variant: "default" | "outline") =>
-    canRegisterTeams &&
-    !over && (
-      <RegisterTeamDialog
-        tournamentId={tournament.id}
-        availableTeams={isTournamentAdmin ? undefined : availableTeams}
-        registeredTeamIds={registeredTeamIds}
-        isOrganiser={isTournamentAdmin}
-        variant={variant}
-      />
-    );
-  const registerTeam = registerTeamWith("default");
-  const scheduleMatch = isTournamentAdmin && !over && (
-    <Button asChild size="sm" className="gap-1.5">
+  const registerTeamWith = (variant: "primary" | "outline") => (
+    <RegisterTeamDialog
+      tournamentId={tournament.id}
+      availableTeams={isTournamentAdmin ? undefined : availableTeams}
+      registeredTeamIds={registeredTeamIds}
+      takenShortNames={(registrations ?? []).map(
+        (r) => (r.team as { short_name?: string | null } | null)?.short_name,
+      )}
+      isOrganiser={isTournamentAdmin}
+      variant={variant}
+    />
+  );
+  const maySchedule = isTournamentAdmin && !over;
+  const scheduleMatchWith = (variant: "default" | "outline") => (
+    <Button asChild size="sm" variant={variant} className="gap-1.5">
       <Link href={`/matches/create?tournamentId=${tournament.id}`}>
         <Plus className="h-4 w-4 shrink-0" />
         Schedule match
@@ -416,8 +419,9 @@ export default async function TournamentLayout({
               />
             )}
             <ActionsSheet title={tournament.name} label="Tournament actions">
-              {scheduleMatch}
-              {registerTeam}
+              {/* In a menu every entry looks the same. */}
+              {maySchedule && scheduleMatchWith("outline")}
+              {hasTeams && !over && registerTeamWith("outline")}
               {auctionAction(true)}
               <EntityActions
                 kind="tournament"
@@ -498,10 +502,12 @@ export default async function TournamentLayout({
             />
             {/* One primary action: Schedule match for an organiser, else
                 Register team. */}
-            {registerTeamWith(scheduleMatch ? "outline" : "default")}
+            {hasTeams &&
+              !over &&
+              registerTeamWith(maySchedule ? "outline" : "primary")}
             {auctionAction(false)}
             {sponsors}
-            {scheduleMatch}
+            {maySchedule && scheduleMatchWith("default")}
             {manage}
           </>
         }
@@ -517,9 +523,38 @@ export default async function TournamentLayout({
 
       <ContentSheet className="mt-4 sm:mt-8">
       <StatGrid compact>
-        <StatTile compact icon={Users} label="Teams" value={confirmedRegistrations.length} />
+        <StatTile
+          compact
+          icon={Users}
+          label="Teams"
+          value={confirmedRegistrations.length}
+          className={liveMatches.length > 0 ? "max-md:hidden" : undefined}
+        />
         <StatTile compact icon={Swords} label="Matches" value={typedMatches.length} />
-        <StatTile compact icon={CheckCircle2} label="Completed" value={completedMatches.length} />
+        {/* Abandoned and cancelled ones too, or the tiles do not add up to
+            Matches. */}
+        <StatTile
+          compact
+          icon={CheckCircle2}
+          label="Results"
+          value={completedMatches.length + noResultMatches.length}
+          hint={
+            noResultMatches.length > 0
+              ? `${noResultMatches.length} no result`
+              : undefined
+          }
+        />
+        {/* Phones drop the note under Upcoming: a live match gets its own
+            tile there, so the row adds up. */}
+        {liveMatches.length > 0 && (
+          <StatTile
+            compact
+            icon={Swords}
+            label="Live"
+            value={liveMatches.length}
+            className="md:hidden"
+          />
+        )}
         <StatTile compact
           icon={CalendarClock}
           label="Upcoming"
@@ -539,27 +574,39 @@ export default async function TournamentLayout({
 
         {/* TAB 1: POINTS TABLE */}
         <TabsContent value="standings" className="mt-4 space-y-4 sm:mt-6">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <QualificationCalculatorButton
-              tournamentName={tournament.name}
-              teams={teamsForCalculator}
-            />
-            <PointsTableShare
-              tournamentName={tournament.name}
-              tournamentId={tournament.id}
-              format={tournament.match_format ?? "T20"}
-              standings={shareRows}
-            />
-          </div>
+          {/* Nothing to work out or share before the first result. */}
+          {teamsForCalculator.some((t) => t.matchesPlayed > 0) && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <QualificationCalculatorButton
+                tournamentName={tournament.name}
+                teams={teamsForCalculator}
+              />
+              <PointsTableShare
+                tournamentName={tournament.name}
+                tournamentId={tournament.id}
+                format={tournament.match_format ?? "T20"}
+                standings={shareRows}
+              />
+            </div>
+          )}
           {(standings ?? []).length === 0 ? (
             <div className="space-y-4">
               <EmptyState
                 icon={Trophy}
                 title="No standings yet"
-                description="The points table fills in as registered teams play their fixtures."
+                description="The points table fills in as the teams play their matches."
               />
-              {registerTeam && (
-                <div className="flex justify-center">{registerTeam}</div>
+              {hasTeams && !over && (
+                // The Teams tab, not the dialog: this empty state goes with
+                // the first team added, and would take the dialog with it.
+                <div className="flex justify-center">
+                  <Button asChild size="sm">
+                    <Link href={`/tournaments/${tournament.id}?tab=teams`}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      {isTournamentAdmin ? "Add teams" : "Register team"}
+                    </Link>
+                  </Button>
+                </div>
               )}
             </div>
           ) : (
@@ -618,7 +665,19 @@ export default async function TournamentLayout({
 
         {/* TAB 2: FIXTURES & MATCHES */}
         <TabsContent value="fixtures" className="mt-4 space-y-6 sm:mt-6">
-          {isTournamentAdmin && !over && (
+          {isTournamentAdmin && !over && confirmedRegistrations.length < 2 && (
+            <p className="text-sm text-muted-foreground">
+              Add at least two teams on the{" "}
+              <Link
+                href={`/tournaments/${tournament.id}?tab=teams`}
+                className="font-medium text-primary underline underline-offset-2"
+              >
+                Teams tab
+              </Link>{" "}
+              before making fixtures.
+            </p>
+          )}
+          {isTournamentAdmin && !over && confirmedRegistrations.length > 1 && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               {typedMatches.length === 0 &&
                 !isBracketFormat(tournament.tournament_format) && (
@@ -634,7 +693,19 @@ export default async function TournamentLayout({
                   latestScheduledAt={typedMatches.at(-1)?.scheduled_at}
                 />
               )}
-              <Button asChild size="sm" className="gap-1.5">
+              <Button
+                asChild
+                size="sm"
+                // One main action: all the fixtures at once, while there are
+                // none and the format has them.
+                variant={
+                  typedMatches.length === 0 &&
+                  !isBracketFormat(tournament.tournament_format)
+                    ? "outline"
+                    : "default"
+                }
+                className="gap-1.5"
+              >
                 <Link href={`/matches/create?tournamentId=${tournament.id}`}>
                   <Plus className="h-4 w-4 shrink-0" />
                   Schedule match
@@ -680,12 +751,18 @@ export default async function TournamentLayout({
               <div className="grid gap-4 md:grid-cols-2">
                 {upcomingMatches.map((m) =>
                   isTournamentAdmin ? (
-                    <div key={m.id} className="min-w-0 space-y-2">
-                      <MatchCard
-                        match={m as unknown as Match}
-                        showActions={false}
-                      />
-                      <RescheduleMatchDialog match={m} />
+                    <div key={m.id} className="flex min-w-0 flex-col gap-2">
+                      {/* The card fills what the button leaves: at the full
+                          height it pushed it onto the next match. */}
+                      <div className="min-w-0 flex-1">
+                        <MatchCard
+                          match={m as unknown as Match}
+                          showActions={false}
+                        />
+                      </div>
+                      <div>
+                        <RescheduleMatchDialog match={m} />
+                      </div>
                     </div>
                   ) : (
                     <MatchCard
@@ -738,8 +815,20 @@ export default async function TournamentLayout({
 
         {/* TAB 3: TEAMS & SQUADS */}
         <TabsContent value="teams" className="mt-4 space-y-6 sm:mt-6">
-          {registerTeam && (
-            <div className="flex justify-end">{registerTeam}</div>
+          {!over && (
+            <div className="flex justify-end">
+              {user ? (
+                registerTeamWith("primary")
+              ) : (
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    href={`/auth/login?redirect=${encodeURIComponent(`/tournaments/${tournament.id}?tab=teams`)}`}
+                  >
+                    Sign in to register a team
+                  </Link>
+                </Button>
+              )}
+            </div>
           )}
 
           {/* Join requests: all for the organisers, your own otherwise */}
@@ -803,7 +892,11 @@ export default async function TournamentLayout({
             <EmptyState
               icon={Shield}
               title="No teams yet"
-              description="Teams appear here once their registration is confirmed."
+              description={
+                isTournamentAdmin
+                  ? "Add the teams that play. Each can add its players later."
+                  : "Teams appear here once the organisers confirm them."
+              }
             />
           ) : (
             <ListCard aria-label="Teams in the tournament">
@@ -831,7 +924,9 @@ export default async function TournamentLayout({
                     }
                     title={team?.name ?? r.team_id}
                     subtitle={[
-                      `${playerCount} ${playerCount === 1 ? "player" : "players"}`,
+                      playerCount === 0
+                        ? "No players yet"
+                        : `${playerCount} ${playerCount === 1 ? "player" : "players"}`,
                       team?.captain?.full_name
                         ? `${team.captain.full_name} (c)`
                         : null,

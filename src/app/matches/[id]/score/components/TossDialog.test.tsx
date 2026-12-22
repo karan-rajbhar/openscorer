@@ -32,7 +32,8 @@ describe("TossDialog", () => {
     // Nothing preselected; the button says what is missing.
     const start = screen.getByRole("button", { name: "Choose who won the toss" });
     expect(start).toBeDisabled();
-    expect(start).toHaveAccessibleDescription("Choose who won the toss.");
+    // Said once, on the button.
+    expect(screen.getAllByText(/Choose who won the toss/)).toHaveLength(1);
     for (const name of ["Lions", "Bat", "Bowl"]) {
       expect(screen.getByRole("radio", { name })).toHaveAttribute(
         "aria-checked",

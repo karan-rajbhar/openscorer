@@ -33,7 +33,7 @@ export interface EditableTeam {
   logo_url?: string | null;
   primary_color?: string | null;
   secondary_color?: string | null;
-  /** The club it plays for: it can be taken out here (joining is the club's "Add a team"). */
+  /** The club it plays for: it can be taken out here (joining is the club's "Add existing team"). */
   club?: { id: string; name: string } | null;
 }
 

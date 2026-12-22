@@ -1,5 +1,6 @@
 "use server";
 
+import type { RulesChange } from "~/lib/auction/rules";
 import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import {
@@ -107,10 +108,11 @@ export async function setUpAuction(id: string): Promise<Result<true>> {
 
 export async function saveAuctionRules(
   id: string,
-  rules: unknown,
+  /** Only what changes: it is laid over the rules as they are stored. */
+  change: RulesChange,
 ): Promise<Result<true>> {
   return run(null, async (userId) => {
-    await saveRules(serverDataSource(), userId, id, rules);
+    await saveRules(serverDataSource(), userId, id, change);
     return true as const;
   });
 }
@@ -118,16 +120,17 @@ export async function saveAuctionRules(
 /** The tournament's confirmed teams, for choosing who takes part. */
 export async function getAuctionTeamChoices(
   id: string,
-): Promise<Result<Array<{ id: string; name: string }>>> {
+): Promise<
+  Result<Array<{ id: string; name: string; short_name: string | null }>>
+> {
   return run(null, async (userId) => {
     const ds = serverDataSource();
     if (!(await isTournamentOrganiser(ds, id, userId))) {
       throw new AuctionError("Only the tournament's organisers can see this");
     }
-    return (await confirmedTeams(ds, id)).map(({ id: teamId, name }) => ({
-      id: teamId,
-      name,
-    }));
+    return (await confirmedTeams(ds, id)).map(
+      ({ id: teamId, name, short_name }) => ({ id: teamId, name, short_name }),
+    );
   });
 }
 

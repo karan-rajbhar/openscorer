@@ -143,7 +143,8 @@ export function TossDialog({
           </div>
           <p
             id={statusId}
-            className="text-sm text-muted-foreground"
+            // Its line is kept while empty: the button under it stays put.
+            className="min-h-5 text-sm text-muted-foreground"
             aria-live="polite"
           >
             {winner && batting
@@ -151,7 +152,8 @@ export function TossDialog({
                 `${winner.name} won the toss and chose to ${tossDecision}.${
                   batting.id === winner.id ? "" : ` ${batting.name} bat first.`
                 }`
-              : `${missing}.`}
+              : // The button itself says what is missing.
+                null}
           </p>
           <Button
             className="h-12 w-full text-sm font-semibold"

@@ -175,7 +175,7 @@ function ChoiceGroup<T extends string>({
             className={cn(
               "cursor-pointer border border-border bg-card text-sm text-foreground transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:text-primary-soft-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
               layout === "pills"
-                ? "inline-flex h-10 items-center rounded-full px-4 font-medium"
+                ? "inline-flex min-h-11 max-w-full items-center rounded-full px-4 py-1.5 font-medium"
                 : "block rounded-lg p-3.5",
             )}
           >
@@ -187,7 +187,12 @@ function ChoiceGroup<T extends string>({
               onChange={() => onChange(o.value)}
               className="sr-only"
             />
-            <span className={cn(layout === "cards" && "block font-medium")}>
+            <span
+              className={cn(
+                "min-w-0 [overflow-wrap:anywhere]",
+                layout === "cards" && "block font-medium",
+              )}
+            >
               {o.label}
             </span>
             {layout === "cards" && o.description && (

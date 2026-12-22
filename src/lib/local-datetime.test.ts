@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  firstFixtureDay,
   localDateTimeToIso,
   toLocalDateTimeInput,
   todayLocalDateInput,
@@ -29,5 +30,26 @@ describe("weekdayOf", () => {
     const { weekdayOf } = await import("./local-datetime");
     expect(weekdayOf("2026-11-22")).toBe("Sunday");
     expect(weekdayOf("")).toBe("");
+  });
+});
+
+describe("the first day offered for fixtures", () => {
+  const now = new Date(2026, 11, 22, 14, 30);
+
+  it("is the tournament's start date while that is to come", () => {
+    expect(firstFixtureDay("2027-01-10", "10:00", now)).toBe("2027-01-10");
+    expect(firstFixtureDay("2026-12-22", "16:00", now)).toBe("2026-12-22");
+  });
+
+  it("is never a time that has passed", () => {
+    expect(firstFixtureDay("2026-12-22", "10:00", now)).toBe("2026-12-23");
+    expect(firstFixtureDay("2026-12-01", "16:00", now)).toBe("2026-12-22");
+    expect(firstFixtureDay(null, "10:00", now)).toBe("2026-12-23");
+  });
+
+  it("goes over the end of a year", () => {
+    expect(
+      firstFixtureDay(null, "10:00", new Date(2026, 11, 31, 12, 0)),
+    ).toBe("2027-01-01");
   });
 });

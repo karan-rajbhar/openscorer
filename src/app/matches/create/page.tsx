@@ -38,6 +38,7 @@ import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { cn } from "~/lib/utils";
 import { createMatch } from "../mutations";
 import { createTeamQuick } from "../../teams/actions";
+import { useTournamentTeam } from "~/components/teams/use-tournament-team";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { teammatesOf } from "~/lib/player-search";
 import type { MatchFormat } from "../types";
@@ -156,9 +157,13 @@ function MatchSetupForm({ userId }: { userId: string }) {
     refetch,
   } = useMatchWizardDataQuery(userId);
   const { data: registeredSet } = useTournamentRegistrationsQuery(tournamentId);
+  /** Teams made here for a tournament, by its id: they are in it. */
+  const [enteredTeams, setEnteredTeams] = useState<Record<string, string[]>>(
+    {},
+  );
   const tournamentTeamIds = useMemo(
-    () => registeredSet ?? new Set<string>(),
-    [registeredSet],
+    () => new Set([...(registeredSet ?? []), ...(enteredTeams[tournamentId] ?? [])]),
+    [registeredSet, enteredTeams, tournamentId],
   );
 
   // The selected tournament's and club's teams, and those documents.
@@ -360,6 +365,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
         },
         eligible1,
         eligible2,
+        isTournamentOrganizer,
       );
   if (
     !blocker &&
@@ -397,29 +403,48 @@ function MatchSetupForm({ userId }: { userId: string }) {
     }
   };
 
+  const makeTournamentTeam = useTournamentTeam();
   const createTeam = async (
     name: string,
     shortName: string,
   ): Promise<CreateTeamResult> => {
-    let res: Awaited<ReturnType<typeof createTeamQuick>>;
+    let made: { id: string; name: string; short_name: string | null; club_id?: string | null };
     try {
-      res = await createTeamQuick(name, shortName);
+      if (tournamentId) {
+        // For a tournament's match the new team is entered in it too.
+        const res = await makeTournamentTeam(tournamentId, name, shortName);
+        if (!res.team) return res;
+        made = res.team;
+        const id = made.id;
+        setEnteredTeams((all) => ({
+          ...all,
+          [tournamentId]: [...(all[tournamentId] ?? []), id],
+        }));
+      } else {
+        const res = await createTeamQuick(name, shortName);
+        if (res.error || !res.data) {
+          return { team: null, error: res.error ?? "The team could not be created" };
+        }
+        made = res.data;
+      }
     } catch {
       return { team: null, error: NETWORK_ERROR_MESSAGE };
     }
-    if (res.error || !res.data) {
-      return { team: null, error: res.error ?? "The team could not be created" };
-    }
     const team: SetupTeam = {
-      id: res.data.id,
-      name: res.data.name,
-      short_name: res.data.short_name,
-      club_id: res.data.club_id,
+      id: made.id,
+      name: made.name,
+      short_name: made.short_name,
+      club_id: made.club_id ?? null,
       created_by: userId,
       player_count: 0,
     };
     setCreatedTeams((prev) => [team, ...prev]);
     void queryClient.invalidateQueries({ queryKey: ["matchWizardData"] });
+    if (tournamentId) {
+      void queryClient.invalidateQueries({
+        queryKey: ["tournamentRegistrations", tournamentId],
+      });
+    }
     return { team, error: null };
   };
 
@@ -495,6 +520,8 @@ function MatchSetupForm({ userId }: { userId: string }) {
       : "/matches";
   const context = selectedTournament?.name ?? selectedClub?.name;
   const rulesSummary = `${wicketsNum || "–"} wickets · ${ballsNum || "–"}-ball overs`;
+  // In a tournament a new team joins at once only on its organiser's word.
+  const mayCreateTeam = !tournamentId || isTournamentOrganizer;
   const opponentEmpty = tournamentId
     ? "No other teams are registered in this tournament."
     : "No opponent teams yet. Create one to continue.";
@@ -551,14 +578,18 @@ function MatchSetupForm({ userId }: { userId: string }) {
               <>
                 <div>
                   <TeamPicker
-                    label="Your team"
-                    title="Choose your team"
+                    label={isTournamentOrganizer ? "First team" : "Your team"}
+                    title={
+                      isTournamentOrganizer
+                        ? "Choose the first team"
+                        : "Choose your team"
+                    }
                     value={effectiveTeam1}
                     selected={team1}
                     groups={team1Options}
                     recentIds={stored.recentTeamIds}
                     onChange={(id) => pickTeam(1, id)}
-                    onCreate={createTeam}
+                    onCreate={mayCreateTeam ? createTeam : undefined}
                     emptyMessage="You can host matches for teams you created, captain, play for or manage. Create one to continue."
                   />
                   {team1 && (team1.player_count ?? 0) < FULL_SQUAD && (
@@ -581,14 +612,18 @@ function MatchSetupForm({ userId }: { userId: string }) {
                 </p>
                 <div>
                   <TeamPicker
-                    label="Opponent"
-                    title="Choose the opponent"
+                    label={isTournamentOrganizer ? "Second team" : "Opponent"}
+                    title={
+                      isTournamentOrganizer
+                        ? "Choose the second team"
+                        : "Choose the opponent"
+                    }
                     value={team2Id}
                     selected={team2}
                     groups={team2Options}
                     recentIds={stored.recentTeamIds}
                     onChange={(id) => pickTeam(2, id)}
-                    onCreate={tournamentId ? undefined : createTeam}
+                    onCreate={mayCreateTeam ? createTeam : undefined}
                     emptyMessage={opponentEmpty}
                     hint={opponentHint}
                   />

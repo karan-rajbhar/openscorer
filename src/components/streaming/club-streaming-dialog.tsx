@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
+import { Radio } from "lucide-react";
 import { SponsorLogosManager } from "./sponsor-logos-manager";
 import { StreamChannelsManager } from "./stream-channels-manager";
 
@@ -21,7 +22,8 @@ export function ClubStreamingDialog({ clubId }: { clubId: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <Radio className="h-4 w-4 shrink-0" />
           Streaming
         </Button>
       </DialogTrigger>

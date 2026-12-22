@@ -38,7 +38,7 @@ import { CategoriesSection } from "./categories-section";
 import { AuctionStatusLine, TeamList } from "./parts";
 import { PoolSection } from "./pool-section";
 import { RegistrationsPanel } from "./registrations-panel";
-import { RulesDialog } from "./rules-dialog";
+import { RuleList, RulesDialog, type RulePart } from "./rules-dialog";
 import { TeamsSection } from "./teams-section";
 import { TradeDialog } from "./trade-dialog";
 import { useAuction } from "./use-auction";
@@ -354,7 +354,7 @@ export function AuctionHub({
 }) {
   const data = useAuction(tournamentId, initial);
   const { auction, pool, results, live } = data;
-  const [editingRules, setEditingRules] = useState(false);
+  const [editing, setEditing] = useState<RulePart | null>(null);
   const { user } = useAuth();
   // The organiser's part of the tab, kept in the address (`?part=`).
   const params = useSearchParams();
@@ -416,31 +416,27 @@ export function AuctionHub({
 
   const rulesSection = (
     <section aria-labelledby="auction-rules" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h3
-          id="auction-rules"
-          className="text-base font-semibold text-foreground"
-        >
-          Rules
-        </h3>
-        {isOrganiser && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!rulesOpen}
-            onClick={() => setEditingRules(true)}
-          >
-            Edit rules
-          </Button>
-        )}
-      </div>
-      <ul
-        className={cn(cardSurface, "space-y-1.5 p-4 text-sm text-foreground")}
+      <h3
+        id="auction-rules"
+        className="text-base font-semibold text-foreground"
       >
-        {ruleLines(rules).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+        Rules
+      </h3>
+      {isOrganiser ? (
+        <RuleList
+          rules={rules}
+          onPick={rulesOpen ? setEditing : undefined}
+          categories={{ onClick: () => show("categories") }}
+        />
+      ) : (
+        <ul
+          className={cn(cardSurface, "space-y-1.5 p-4 text-sm text-foreground")}
+        >
+          {ruleLines(rules).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {isOrganiser && !rulesOpen && (
         <p className="text-xs text-muted-foreground">
           {auction.status === "finished"
@@ -540,7 +536,7 @@ export function AuctionHub({
               tournament={{ id: tournamentId, name: tournamentName }}
               auction={auction}
               summary={summary}
-              onEditRules={() => setEditingRules(true)}
+              onEditRules={() => setEditing("bids")}
             />
           </TabsContent>
           <TabsContent value="players">
@@ -589,12 +585,13 @@ export function AuctionHub({
         </>
       )}
 
-      {editingRules && (
+      {editing && (
         <RulesDialog
           tournamentId={tournamentId}
           rules={rules}
+          part={editing}
           open
-          onOpenChange={setEditingRules}
+          onOpenChange={(open) => !open && setEditing(null)}
         />
       )}
     </div>

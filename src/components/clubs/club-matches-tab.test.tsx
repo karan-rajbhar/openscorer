@@ -109,4 +109,49 @@ describe("ClubMatchesTab Component", () => {
 
     expect(screen.getByText(/no matches yet/i)).toBeInTheDocument();
   });
+
+  it("adds up: every match is in a season or under No season, and an abandoned one is a result", () => {
+    const match = (id: string, status: string, scheduled_at: string) => ({
+      id,
+      status,
+      scheduled_at,
+      season_id: null,
+      team1: { id: "t-1", name: `Home ${id}` },
+      team2: { id: "t-2", name: `Away ${id}` },
+      innings: [],
+    });
+    render(
+      <ClubMatchesTab
+        clubId="club-1"
+        matches={[
+          match("one", "completed", "2026-05-02T09:00:00Z"),
+          match("two", "abandoned", "2026-05-09T09:00:00Z"),
+          match("three", "completed", "2024-01-09T09:00:00Z"),
+        ]}
+        seasons={[
+          {
+            id: "s26",
+            name: "2026",
+            is_current: true,
+            start_date: "2026-04-01",
+            end_date: "2026-12-31",
+          },
+        ]}
+        isAdmin={false}
+      />,
+    );
+    const choose = (filter: RegExp, option: RegExp) => {
+      fireEvent.click(screen.getByRole("combobox", { name: filter }));
+      fireEvent.click(screen.getByRole("option", { name: option }));
+    };
+    const shown = () =>
+      ["one", "two", "three"].filter((id) => screen.queryByText(`Home ${id}`));
+
+    choose(/season/i, /^2026/);
+    expect(shown()).toEqual(["one", "two"]);
+    choose(/status/i, /^Results$/);
+    expect(shown()).toEqual(["one", "two"]);
+    choose(/season/i, /^No season$/);
+    expect(shown()).toEqual(["three"]);
+  });
 });

@@ -586,3 +586,38 @@ describe("AuctionStage: packages and the canvas", () => {
     ).toBe("rgb(12, 14, 31)");
   });
 });
+
+describe("a team's picture on the big screen", () => {
+  it("has white behind it and no frame in the team's colour, wherever it is", () => {
+    for (const state of ["bidding", "sold", "purses", "squads"] as const) {
+      const data = demoAuction(state, NOW, "money");
+      const auction = {
+        ...data.auction!,
+        teams: data.auction!.teams.map((t) => ({
+          ...t,
+          logo_url: `https://example.com/${t.id}.png`,
+        })),
+      };
+      const { container, unmount } = render(
+        <AuctionStage
+          data={{ ...data, auction }}
+          ready
+          cue={state === "sold" ? data.live!.last : null}
+        />,
+      );
+      const pictures = [
+        ...container.querySelectorAll<HTMLImageElement>('img[src*="example.com"]'),
+      ];
+      expect(pictures.length, state).toBeGreaterThan(0);
+      for (const picture of pictures) {
+        expect(picture).toHaveClass("bg-white", "h-full", "w-full");
+        // The badge is white with a picture in it, and holds no padding
+        // for its own colour to show through.
+        const badge = picture.parentElement!;
+        expect(badge.className).toContain("has-[img]:!bg-white");
+        expect(badge.className).not.toMatch(/(^|\s)p[xy]?-/);
+      }
+      unmount();
+    }
+  });
+});

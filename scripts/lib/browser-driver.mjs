@@ -218,6 +218,12 @@ export async function launch({ shots, args = [] }) {
     ],
     { stdio: "ignore" },
   );
+  // A run that fails, is stopped or times out never reaches `close`: its
+  // browser goes with it, or it would run on for hours.
+  process.once("exit", () => chrome.kill());
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => process.exit(1));
+  }
   /** @returns {Promise<Array<{ type: string, url: string, webSocketDebuggerUrl: string }>>} */
   const targets = async () =>
     (await fetch(`http://127.0.0.1:${port}/json/list`)).json();

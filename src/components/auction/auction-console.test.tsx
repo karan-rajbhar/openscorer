@@ -142,44 +142,116 @@ describe("between players", () => {
 
   it("offers a draw when the order is not the auctioneer's own", async () => {
     show({ rules: { order: "random" } });
+    // No categories: nothing to choose, one button.
+    expect(screen.queryByRole("radio")).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Bring up the next player" }),
     );
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
-    expect(sent().action).toEqual({ type: "next", player_id: undefined });
+    expect(sent().action).toEqual({ type: "next", from: "everyone" });
   });
 
-  const from = () => screen.getByRole("region", { name: "Next player" });
+  const card = () => screen.getByRole("region", { name: "Next player" });
+  const groups = () =>
+    within(screen.getByRole("group", { name: "Next player from" }))
+      .getAllByRole("radio")
+      .map((r) => r.closest("label")!.textContent);
+  const chosen = () =>
+    screen
+      .getAllByRole<HTMLInputElement>("radio")
+      .find((r) => r.checked)!
+      .closest("label")!.textContent;
+  const CATEGORIES = [
+    { id: "bat", name: "Batters", base_price: 100, max_per_team: null },
+    { id: "bowl", name: "Bowlers", base_price: 100, max_per_team: null },
+    { id: "keep", name: "Keepers", base_price: 100, max_per_team: null },
+  ];
+  const sorted: FixtureOptions = {
+    rules: { order: "category", categories: CATEGORIES },
+    more: [
+      { ...player("x1", "Ishan"), category_id: "bowl" },
+      { ...player("x2", "Jatin"), category_id: "bowl" },
+      { ...player("x3", "Kabir"), category_id: "keep" },
+    ],
+    unsold: ["p3"],
+  };
 
-  it("says which category the next player comes from, and what follows", () => {
-    const view = show({
-      rules: {
-        order: "category",
-        categories: [
-          { id: "bat", name: "Batters", base_price: 100, max_per_team: null },
-          { id: "bowl", name: "Bowlers", base_price: 100, max_per_team: null },
-        ],
-      },
-      more: [
-        { ...player("x1", "Ishan"), category_id: "bowl" },
-        { ...player("x2", "Jatin"), category_id: "bowl" },
-      ],
-      unsold: ["p3"],
+  it("lets the auctioneer choose the category the next player comes from", async () => {
+    show(sorted);
+    // Nobody is in Batters: it is not offered, and the next one leads.
+    expect(groups()).toEqual([
+      "Bowlers 2",
+      "Keepers 1",
+      "No category 3",
+      "All players 6",
+      "Unsold players 1",
+    ]);
+    expect(chosen()).toBe("Bowlers 2");
+    expect(card()).toHaveTextContent("At random from 2 players");
+    fireEvent.click(screen.getByRole("radio", { name: "Keepers 1" }));
+    // The button says what it will do now, and the list follows.
+    const bring = screen.getByRole("button", {
+      name: "Bring up a player from Keepers",
     });
-    // Nobody is left in Batters: the first with players is the one named.
-    expect(from()).toHaveTextContent("Next player from Bowlers");
-    expect(from()).toHaveTextContent("2 left, one at random");
-    expect(from()).toHaveTextContent(
-      "Then No category (3), Unsold players (1)",
-    );
+    expect(bring).toHaveAccessibleDescription("1 player left");
     expect(
-      screen.getByRole("button", { name: "Bring up the next player" }),
-    ).toHaveAccessibleDescription(/Bowlers.*2 left/);
+      within(screen.getByRole("list", { name: "Players still to come" }))
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Bring up Kabir"]);
+    fireEvent.click(bring);
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
+    expect(sent()).toMatchObject({
+      action: { type: "next", from: "keep" },
+      rev: 7,
+    });
+  });
+
+  it("stays on the category last drawn from, and says when it is done", () => {
+    const view = show({ ...sorted, draw_from: "keep" });
+    expect(chosen()).toBe("Keepers 1");
     view.unmount();
-    show({ rules: { order: "random" } });
-    expect(from()).toHaveTextContent("Next player from All players");
-    expect(from()).toHaveTextContent("4 left, one at random");
-    expect(from()).not.toHaveTextContent("Then");
+    show({ ...sorted, draw_from: "bat" });
+    expect(card()).toHaveTextContent("Everyone in Batters has come up.");
+    expect(chosen()).toBe("Bowlers 2");
+  });
+
+  it("goes by a new order at once, not by the group chosen under the old one", () => {
+    const at = (order: "random" | "category") => ({
+      ...sorted,
+      rules: { ...sorted.rules, order },
+    });
+    show(at("random"));
+    fireEvent.click(screen.getByRole("radio", { name: "Keepers 1" }));
+    expect(chosen()).toBe("Keepers 1");
+    // Another organiser saves "Category by category" while this is open.
+    const { auction } = auctionData(at("category"));
+    act(() =>
+      watching.get("auctions")!({ ...auction!, version: auction!.version + 1 }),
+    );
+    expect(chosen()).toBe("Bowlers 2");
+  });
+
+  it("draws with N after a category was tapped", async () => {
+    show(sorted);
+    const keepers = screen.getByRole("radio", { name: "Keepers 1" });
+    fireEvent.click(keepers);
+    fireEvent.keyDown(keepers, { key: "n" });
+    await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
+    expect(sent().action).toEqual({ type: "next", from: "keep" });
+  });
+
+  it("narrows the list to a category when the auctioneer picks by hand", () => {
+    show({ ...sorted, rules: { ...sorted.rules, order: "manual" } });
+    const names = () =>
+      within(
+        screen.getByRole("list", { name: "Players still to come" }),
+      ).getAllByRole("listitem").length;
+    expect(names()).toBe(6);
+    // Unsold players have their own list below.
+    expect(screen.queryByRole("radio", { name: /Unsold/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Bowlers 2" }));
+    expect(names()).toBe(2);
   });
 
   it("says when it is the unsold players' turn again", () => {
@@ -192,8 +264,9 @@ describe("between players", () => {
         sale("p4", "p4", "tb", 300),
       ],
     });
-    expect(from()).toHaveTextContent("Next player from Unsold players");
-    expect(from()).toHaveTextContent("1 left");
+    expect(
+      within(card()).getByRole("button", { name: "Bring back an unsold player" }),
+    ).toHaveAccessibleDescription("1 player left");
   });
 
   it("shows the last outcome with a way to take it back", async () => {
@@ -406,9 +479,17 @@ describe("the rules, mid-auction", () => {
     const change = tools().getByRole("button", { name: "Change the rules" });
     expect(change).toHaveProperty("disabled", false);
     fireEvent.click(change);
+    const rules = await screen.findByRole("dialog", { name: "Auction rules" });
+    // One line a rule; a tap opens that one alone, Cancel comes back.
+    fireEvent.click(within(rules).getByRole("button", { name: /^Squad size/ }));
+    const squads = screen.getByRole("dialog", { name: "Squad size" });
+    expect(within(squads).getAllByRole("textbox")).toHaveLength(2);
+    fireEvent.click(within(squads).getByRole("button", { name: "Cancel" }));
     expect(
-      await screen.findByRole("dialog", { name: "Auction rules" }),
-    ).toBeTruthy();
+      within(
+        screen.getByRole("dialog", { name: "Auction rules" }),
+      ).getByRole("link", { name: /^Categories/ }),
+    ).toHaveAttribute("href", `/tournaments/${T}?tab=auction&part=categories`);
   });
 
   it("wait for the player on the block", () => {
@@ -521,7 +602,7 @@ describe("the auctioneer's keys", () => {
     const view = show({ rules: { order: "random" } });
     fireEvent.keyDown(window, { key: "n" });
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalledTimes(1));
-    expect(sent().action).toEqual({ type: "next", player_id: undefined });
+    expect(sent().action).toEqual({ type: "next", from: "everyone" });
     view.unmount();
     sendAuctionCommand.mockClear();
     show({ rules: { order: "manual" } });

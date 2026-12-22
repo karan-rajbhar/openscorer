@@ -64,7 +64,7 @@ function StandingTableRow({
   // Phones: two lines before the name is cut, as an organiser's adjust
   // column takes room from it ("a name is the last thing to be cut").
   const nameClass =
-    "min-w-0 text-left max-sm:line-clamp-2 max-sm:break-words sm:truncate";
+    "min-w-0 text-left max-sm:line-clamp-2 max-sm:break-words sm:block sm:truncate";
   const name = row.href ? (
     <Link
       href={row.href}
@@ -99,11 +99,28 @@ function StandingTableRow({
           </span>
           {/* Phones: no crest, so the name keeps its room. */}
           <TeamCrest {...row.team} size="xs" className="max-sm:hidden" />
-          {name}
+          {/* Phones say it in words under the name: a mark beside it took
+              the name's room. */}
+          <span className="min-w-0">
+            {name}
+            {status && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "block font-sans text-xs font-medium capitalize sm:hidden",
+                  row.status === "qualified"
+                    ? "text-success"
+                    : "text-muted-foreground",
+                )}
+              >
+                {status.label}
+              </span>
+            )}
+          </span>
           {status && (
             <span
               className={cn(
-                "inline-flex h-5 shrink-0 items-center rounded-full px-1.5 font-sans text-xs font-semibold",
+                "inline-flex h-5 shrink-0 items-center rounded-full px-1.5 font-sans text-xs font-semibold max-sm:sr-only",
                 status.cls,
               )}
               title={status.label}

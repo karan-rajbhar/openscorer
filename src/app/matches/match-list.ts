@@ -83,7 +83,16 @@ export async function fetchMatchList(
   const clubId = filters?.clubId;
   const upcoming = Math.round(limit * ALL_UPCOMING_SHARE);
   const queries = filters?.status
-    ? [listQuery(db, filters.status, clubId, limit, now)]
+    ? [
+        listQuery(
+          db,
+          // "finished": abandoned and cancelled ones are results too.
+          filters.status === "finished" ? FINISHED : filters.status,
+          clubId,
+          limit,
+          now,
+        ),
+      ]
     : [
         listQuery(db, "live", clubId, limit, now),
         listQuery(db, "scheduled", clubId, upcoming, now),

@@ -65,7 +65,7 @@ import { addOwner, ownerKey } from "./owner-invites";
 import { auctionOf, liveOf, lotOf, poolOf, resultsOf } from "./parse";
 import { auctionRow, poolRow } from "./rows";
 import {
-  cleanRules,
+  changedRules,
   defaultRules,
   holdRefusal,
   MAX_AMOUNT,
@@ -279,17 +279,17 @@ export async function createAuction(
 }
 
 /**
- * Saves the rules: before the auction starts, or while it is paused. A
- * change may not leave a team beyond the new purse or squad size.
+ * Saves a change to the rules (`RulesChange`): any time until the auction
+ * finishes, with nobody on the block. It may not leave a team beyond the
+ * new purse or squad size.
  */
 export async function saveRules(
   ds: DataSource,
   uid: string | null,
   id: string,
-  raw: unknown,
+  change: unknown,
 ): Promise<AuctionDoc> {
   await assertOrganiser(ds, id, uid);
-  const rules = cleanRules(raw);
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
@@ -305,6 +305,7 @@ export async function saveRules(
         "Sell or pass the player on the block first, then change the rules",
       );
     }
+    const rules = changedRules(auction.rules, change);
     const results = await resultsIn(t, id);
     assertTeamsFit(auction, rules, results);
     // Players of a category the rules no longer have are in none.
@@ -323,6 +324,16 @@ export async function saveRules(
         },
         now,
       );
+    }
+    // Another order starts from its own first group, not from the category
+    // last chosen under the old one.
+    if (live?.draw_from && rules.order !== auction.rules.order) {
+      t.put(AUCTION_LIVE, id, {
+        ...live,
+        draw_from: null,
+        version: live.version + 1,
+        updated_at: now,
+      });
     }
     return putAuction(t, { ...auction, rules }, now);
   });

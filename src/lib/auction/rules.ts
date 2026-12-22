@@ -271,6 +271,57 @@ export function cleanRules(raw: unknown): AuctionRules {
   return rules;
 }
 
+/**
+ * A change to the rules: only what is being changed, laid over the rules as
+ * they are stored, so two organisers changing different ones keep both.
+ */
+export interface RulesChange extends Partial<Record<keyof AuctionRules, unknown>> {
+  /** The categories' ids in the order they come up. */
+  category_order?: readonly string[];
+  /** One category as it should be; without an id, a new one. */
+  category?: Record<string, unknown>;
+  /** The id of a category to remove. */
+  without_category?: string;
+}
+
+/** `rules` with `change` in them, checked ({@link cleanRules}). */
+export function changedRules(
+  rules: AuctionRules,
+  change: unknown,
+): AuctionRules {
+  if (!change || typeof change !== "object" || Array.isArray(change)) {
+    throw new AuctionError("The auction rules are missing");
+  }
+  const { category_order, category, without_category, ...fields } =
+    change as RulesChange;
+  if (category === undefined && !without_category && !category_order) {
+    return cleanRules({ ...rules, ...fields });
+  }
+  let categories: Array<Record<string, unknown>> = rules.categories.map(
+    (c) => ({ ...c }),
+  );
+  if (without_category) {
+    categories = categories.filter((c) => c.id !== without_category);
+  }
+  if (category) {
+    if (!category.id) categories.push(category);
+    else if (!categories.some((c) => c.id === category.id)) {
+      throw new AuctionError("This category has been removed");
+    } else {
+      categories = categories.map((c) => (c.id === category.id ? category : c));
+    }
+  }
+  if (Array.isArray(category_order)) {
+    // One the form had not heard of keeps its place after the others.
+    const place = (c: Record<string, unknown>) => {
+      const at = category_order.indexOf(String(c.id));
+      return at < 0 ? category_order.length : at;
+    };
+    categories.sort((a, b) => place(a) - place(b));
+  }
+  return cleanRules({ ...rules, ...fields, categories });
+}
+
 /** The least a bid standing at `amount` must rise by. */
 export function stepAt(
   rules: Pick<AuctionRules, "increments">,

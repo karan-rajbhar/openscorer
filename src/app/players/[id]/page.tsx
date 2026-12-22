@@ -140,16 +140,14 @@ export default async function PlayerPage({
 
   const id = user.id;
 
-  // Career figures are one document (player_career_stats/{userId}); the
-  // per-match history is the player's player_matches records, read once
-  // for both the batting and the bowling list.
+  // Every figure comes from the player's player_matches records, read once:
+  // the career and each season are counted from the same matches.
   // Kept for a minute: the tabs that list matches render this page again.
   const [{ data: currentUserData }, shared] = await Promise.all([
     db.auth.getUser(),
     cachedBriefly(`player-page:${id}`, async () => {
-      const [{ data: stats }, { data: teamPlayers }, { data: records }] =
+      const [{ data: teamPlayers }, { data: records }] =
         await Promise.all([
-          db.from("player_career_stats").select("*").eq("id", id).maybeSingle(),
         db
           .from("team_players")
           .select(
@@ -162,10 +160,9 @@ export default async function PlayerPage({
           .order("created_at", { ascending: false }),
           db.from("player_matches").select("*").eq("user_id", id),
         ]);
-      return { stats, teamPlayers, records };
+      return { teamPlayers, records };
     }),
   ]);
-  const stats = shared?.stats;
   const teamPlayersData = shared?.teamPlayers;
   const recordsData = shared?.records;
   // Stats, where a visit starts, needs only the records (each has its match
@@ -372,16 +369,6 @@ export default async function PlayerPage({
     } as unknown as PlayerMatchItem;
   });
 
-  // Summary figures for stats fallback if career aggregate row is absent
-  const totalRuns =
-    stats?.total_runs ?? batting.reduce((acc, b) => acc + b.runs_scored, 0);
-  const totalWickets =
-    stats?.total_wickets ??
-    bowling.reduce((acc, b) => acc + b.wickets_taken, 0);
-  const totalMatches =
-    stats?.total_matches ??
-    Math.max(matchesList.length, batting.length, bowling.length);
-
   const ownTools = isSelf && (
     <>
       <EditProfileDialog currentName={user.full_name ?? ""} current={user} />
@@ -423,10 +410,12 @@ export default async function PlayerPage({
           role={playingRoleLabel(user.playing_role) ?? undefined}
           detail={playerDetailLine(user, [
             user.username ? `@${user.username}` : null,
-            // Public pages hold no contact details: say this one is
-            // theirs alone (P10).
-            ownEmail ? `${ownEmail} (only you can see this)` : null,
           ])}
+          // Public pages hold no contact details: say this one is theirs
+          // alone (P10).
+          privateNote={
+            ownEmail ? `${ownEmail} (only you can see this)` : undefined
+          }
           photoUrl={user.avatar_url}
           actions={
             <>
@@ -461,19 +450,15 @@ export default async function PlayerPage({
             <SeasonStatistics
               batting={batting}
               bowling={bowling}
-              allTime={{
-                matches: totalMatches,
-                runs: totalRuns,
-                wickets: totalWickets,
-                catches: stats?.total_catches ?? 0,
-                // Batting and bowling come from the records (the same as a
-                // season's); fielding from the career stats.
-                fielding: [
-                  ["Catches", stats?.total_catches ?? 0],
-                  ["Stumpings", stats?.total_stumpings ?? 0],
-                  ["Run outs", stats?.total_run_outs ?? 0],
-                ],
-              }}
+              // Every record is a match played, one with only a catch in it
+              // too, whatever the season asked for.
+              fielding={records.map((r) => ({
+                match_id: r.match_id,
+                created_at: r.match_date,
+                catches: r.fielding?.catches ?? 0,
+                stumpings: r.fielding?.stumpings ?? 0,
+                run_outs: r.fielding?.run_outs ?? 0,
+              }))}
               between={
                 <>
                   {livePerformances.length > 0 && (

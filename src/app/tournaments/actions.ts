@@ -10,6 +10,7 @@ import {
   teamsRunBy,
 } from "~/lib/firebase/permissions";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
+import { createTeamQuick } from "~/app/teams/actions";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
@@ -105,7 +106,8 @@ export async function createTournament(formData: FormData) {
   if (clubId) {
     revalidatePath(`/clubs/${clubId}`);
   }
-  redirect(`/tournaments/${data.id}`);
+  // Its teams come first: the points table is empty until they are in.
+  redirect(`/tournaments/${data.id}?tab=teams`);
 }
 
 async function checkTournamentAdminAuth(
@@ -151,24 +153,35 @@ async function openTournament(
  */
 export async function getRegistrableTeams(
   tournamentId: string,
-): Promise<{ data: TeamChoice[]; error: string | null }> {
+): Promise<{
+  data: TeamChoice[];
+  /** The teams in it or waiting: not offered again. */
+  registered: string[];
+  error: string | null;
+}> {
+  const none = { data: [], registered: [] };
   const db = await createServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return { data: [], error: "You must be signed in" };
+  if (!user) return { ...none, error: "You must be signed in" };
   if (!(await checkTournamentAdminAuth(db, tournamentId, user.id))) {
-    return { data: [], error: null };
+    return { ...none, error: null };
   }
-  const [mine, { data: before, error }] = await Promise.all([
+  const [mine, { data: before, error }, { data: entered }] = await Promise.all([
     teamsRunBy(db, user.id),
     db
       .from("tournament_registrations")
       .select("team_id, status, team:teams(id, name, short_name, roster)")
       .eq("tournament_id", tournamentId)
       .eq("status", "rejected"),
+    db
+      .from("tournament_registrations")
+      .select("team_id")
+      .eq("tournament_id", tournamentId)
+      .in("status", ["pending", "confirmed"]),
   ]);
-  if (error) return { data: [], error: error.message };
+  if (error) return { ...none, error: error.message };
   const teams = new Map(mine.map((team) => [team.id, team]));
   for (const { team } of before ?? []) {
     if (team && !Array.isArray(team)) {
@@ -178,6 +191,7 @@ export async function getRegistrableTeams(
   }
   return {
     data: [...teams.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    registered: (entered ?? []).map((r) => String(r.team_id)),
     error: null,
   };
 }
@@ -286,6 +300,52 @@ export async function registerTeamForTournament(
   revalidatePath(`/tournaments/${tournamentId}`);
   if (tourn.clubId) revalidatePath(`/clubs/${tourn.clubId}`);
   return { success: true, status };
+}
+
+/**
+ * A new team made for a tournament and entered in it at once, so nobody
+ * leaves the tournament to make one first. `team` with an `error`: it was
+ * made but could not be entered, and can be from the list.
+ */
+export async function createTournamentTeam(
+  tournamentId: string,
+  name: string,
+  shortName?: string,
+): Promise<{
+  team: { id: string; name: string; short_name: string | null } | null;
+  status?: string;
+  error: string | null;
+}> {
+  // Asked first: a team is not made for a tournament that takes none.
+  const db = await createServerClient();
+  const { error: closed } = await openTournament(db, tournamentId);
+  if (closed) return { team: null, error: closed };
+  // Two of one name could not be told apart in the points table.
+  const { data: entries } = await db
+    .from("tournament_registrations")
+    .select("team:teams(id, name)")
+    .eq("tournament_id", tournamentId)
+    .in("status", ["pending", "confirmed"]);
+  const wanted = name.trim().toLowerCase();
+  const same = (entries ?? [])
+    .map((e) => (e.team as { name?: string } | null)?.name ?? "")
+    .find((other) => other.trim().toLowerCase() === wanted);
+  if (same) {
+    return {
+      team: null,
+      error: `${same} is already in this tournament. Use another name.`,
+    };
+  }
+  const { data: team, error } = await createTeamQuick(name, shortName);
+  if (!team) {
+    return { team: null, error: error ?? "The team could not be created" };
+  }
+  const entered = await registerTeamForTournament(tournamentId, team.id);
+  return {
+    team: { id: team.id, name: team.name, short_name: team.short_name },
+    status: "status" in entered ? entered.status : undefined,
+    error: entered.error ?? null,
+  };
 }
 
 export async function refreshTournamentStandings(tournamentId: string) {

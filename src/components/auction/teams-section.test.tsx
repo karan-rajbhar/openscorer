@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/app/tournaments/auction-actions", () => ({
@@ -9,11 +9,20 @@ vi.mock("~/app/tournaments/auction-actions", () => ({
   removeAuctionOwner: vi.fn(),
   setAuctionTeams: vi.fn(),
 }));
+vi.mock("~/app/tournaments/actions", () => ({
+  createTournamentTeam: vi.fn(),
+  registerTeamForTournament: vi.fn(),
+}));
 vi.mock("~/lib/auth", () => ({
   useAuth: () => ({ user: { id: "org" }, loading: false }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { getAuctionTeamChoices, setAuctionTeams } from "~/app/tournaments/auction-actions";
+import {
+  createTournamentTeam,
+  registerTeamForTournament,
+} from "~/app/tournaments/actions";
 import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
@@ -73,5 +82,57 @@ describe("owners of the teams", () => {
   it("say nothing once the auction has finished", () => {
     show({ status: "finished", rules: { owner_bidding: false } });
     expect(screen.queryByText(/Owners can bid for their team/)).toBeNull();
+  });
+});
+
+describe("choosing the teams", () => {
+  it("makes a new team in place and takes it into the auction", async () => {
+    vi.mocked(getAuctionTeamChoices).mockResolvedValue({
+      data: [{ id: "lions", name: "Lions", short_name: "LIO" }],
+      error: null,
+    });
+    vi.mocked(createTournamentTeam).mockResolvedValue({
+      team: { id: "hawks", name: "Hawks", short_name: "HAW" },
+      status: "confirmed",
+      error: null,
+    });
+    vi.mocked(setAuctionTeams).mockResolvedValue({ data: null, error: null } as never);
+    show({ status: "setup" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose teams" }));
+    await screen.findByLabelText(/Lions/);
+    fireEvent.click(screen.getByRole("button", { name: "New team" }));
+    fireEvent.change(screen.getByLabelText("Team name"), {
+      target: { value: "Hawks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+
+    expect(await screen.findByLabelText(/Hawks/)).toBeChecked();
+    expect(createTournamentTeam).toHaveBeenCalledWith(T, "Hawks", "HAW");
+    fireEvent.click(screen.getByRole("button", { name: "Save teams" }));
+    await waitFor(() => expect(setAuctionTeams).toHaveBeenCalled());
+    expect(vi.mocked(setAuctionTeams).mock.calls[0]![1]).toContain("hawks");
+  });
+
+  it("enters a team it had made when the form is sent again, not a second one", async () => {
+    const team = { id: "hawks", name: "Hawks", short_name: "HAW" };
+    vi.mocked(createTournamentTeam).mockClear();
+    vi.mocked(createTournamentTeam).mockResolvedValue({ team, error: "No signal" });
+    vi.mocked(registerTeamForTournament).mockResolvedValue({
+      success: true,
+      status: "confirmed",
+    });
+    show({ status: "setup" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose teams" }));
+    await screen.findByLabelText(/Lions/);
+    fireEvent.click(screen.getByRole("button", { name: "New team" }));
+    fireEvent.change(screen.getByLabelText("Team name"), {
+      target: { value: "Hawks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+    expect(await screen.findByText("No signal")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+    expect(await screen.findByLabelText(/Hawks/)).toBeChecked();
+    expect(createTournamentTeam).toHaveBeenCalledTimes(1);
+    expect(registerTeamForTournament).toHaveBeenCalledWith(T, "hawks");
   });
 });

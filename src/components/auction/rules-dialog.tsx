@@ -1,12 +1,12 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { Button } from "~/components/ds/button";
-import { Disclosure } from "~/components/ds/disclosure";
 import { Checkbox, ChoiceGroup, Field, Input } from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
 import {
   Dialog,
   DialogContent,
@@ -30,10 +30,13 @@ import {
   MAX_SLABS,
   MAX_TIMER_SECONDS,
   MIN_TIMER_SECONDS,
+  type RulesChange,
 } from "~/lib/auction/rules";
+import { biddersText, stepsText, unsoldText } from "~/lib/auction/summary";
 import {
   AuctionError,
   type AmountUnit,
+  type AuctionCategory,
   type AuctionOrder,
   type AuctionRules,
 } from "~/lib/auction/types";
@@ -41,7 +44,8 @@ import { useFieldErrors } from "~/lib/hooks/useFieldErrors";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /**
- * The auction's rules as a form. Figures are typed as text and checked by
+ * The auction's rules, one line each in plain words: a tap opens the few
+ * fields of that one alone (`RuleList`, `PartForm`). Figures are typed as text and checked by
  * the same `cleanRules` the server runs, so a mistake is said under its
  * field, with focus on it, before anything is sent (`/design`, a form sent
  * with mistakes). What the server refuses is a callout above the buttons.
@@ -55,13 +59,9 @@ interface Draft {
   increments: Array<{ from: string; step: string }>;
   min_squad: string;
   max_squad: string;
-  categories: Array<{
-    id: string;
-    name: string;
-    base_price: string;
-    max_per_team: string;
-  }>;
   order: AuctionOrder;
+  /** The categories in the order they come up; they are edited elsewhere. */
+  sequence: AuctionCategory[];
   reoffer_unsold: boolean;
   reoffer_percent: string;
   owner_bidding: boolean;
@@ -83,7 +83,7 @@ export const ORDERS: ReadonlyArray<{
   {
     value: "manual",
     label: "The auctioneer picks",
-    description: "Each player is chosen from the list",
+    description: "You tap each player in the list",
   },
   {
     value: "random",
@@ -93,9 +93,22 @@ export const ORDERS: ReadonlyArray<{
   {
     value: "category",
     label: "Category by category",
-    description: "In the order below, at random inside each",
+    description: "One after the other, at random inside each",
   },
 ];
+
+/** The orders on offer: by category only where there are categories. */
+export function ordersFor(
+  rules: Pick<AuctionRules, "categories" | "order">,
+): typeof ORDERS {
+  // The saved one always shows, even with its categories gone.
+  return ORDERS.filter(
+    (o) =>
+      o.value !== "category" ||
+      rules.categories.length > 0 ||
+      rules.order === "category",
+  );
+}
 
 function draftOf(rules: AuctionRules): Draft {
   return {
@@ -109,13 +122,8 @@ function draftOf(rules: AuctionRules): Draft {
     })),
     min_squad: String(rules.min_squad),
     max_squad: String(rules.max_squad),
-    categories: rules.categories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      base_price: String(c.base_price),
-      max_per_team: c.max_per_team === null ? "" : String(c.max_per_team),
-    })),
     order: rules.order,
+    sequence: rules.categories,
     reoffer_unsold: rules.reoffer_unsold,
     reoffer_percent: String(rules.reoffer_percent),
     owner_bidding: rules.owner_bidding,
@@ -140,7 +148,7 @@ function isPercent(text: string): boolean {
 }
 
 /** The draft as the rules the server takes (`cleanRules` checks them). */
-export function rulesOf(draft: Draft): Record<string, unknown> {
+function rulesOf(draft: Draft): Record<string, unknown> {
   return {
     unit: draft.unit,
     currency: draft.currency,
@@ -152,13 +160,7 @@ export function rulesOf(draft: Draft): Record<string, unknown> {
     })),
     min_squad: figure(draft.min_squad),
     max_squad: figure(draft.max_squad),
-    categories: draft.categories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      base_price: figure(c.base_price),
-      max_per_team:
-        c.max_per_team.trim() === "" ? null : figure(c.max_per_team),
-    })),
+    categories: draft.sequence,
     order: draft.order,
     reoffer_unsold: draft.reoffer_unsold,
     // Off, a percent left half typed is not the organiser's to fix: the
@@ -172,6 +174,111 @@ export function rulesOf(draft: Draft): Record<string, unknown> {
       draft.timer_seconds.trim() === "" ? null : figure(draft.timer_seconds),
     auto_close: draft.auto_close,
   };
+}
+
+/** One line of the rules, and the fields it opens. */
+export type RulePart =
+  | "money"
+  | "squads"
+  | "steps"
+  | "order"
+  | "unsold"
+  | "bids";
+
+const PARTS: Record<
+  RulePart,
+  {
+    title: string;
+    /** Under the title of its form. */
+    about: string;
+    /** What it writes: a save leaves the other rules as they stand. */
+    fields: ReadonlyArray<keyof AuctionRules>;
+    /** The rule as it stands, in the list. */
+    says: (rules: AuctionRules) => string;
+  }
+> = {
+  money: {
+    title: "Purse and base price",
+    about: "What each team may spend, and where bidding starts.",
+    fields: ["unit", "currency", "purse", "base_price"],
+    says: (rules) =>
+      `${formatAmount(rules.purse, rules)} a team, bidding from ${formatAmount(rules.base_price, rules)}`,
+  },
+  squads: {
+    title: "Squad size",
+    about: "How many players a team buys.",
+    fields: ["min_squad", "max_squad"],
+    says: ({ min_squad, max_squad }) =>
+      min_squad === max_squad
+        ? `${min_squad} players a team`
+        : `${min_squad} to ${max_squad} players a team`,
+  },
+  steps: {
+    title: "Bid steps",
+    about: "How much each bid adds.",
+    fields: ["increments"],
+    says: stepsText,
+  },
+  order: {
+    title: "Who comes up next",
+    about: "On the auction screen you can still choose another category.",
+    fields: ["order", "categories"],
+    says: ({ order, categories }) =>
+      order === "category" && categories.length > 0
+        ? categories.map((c) => c.name).join(", then ")
+        : ORDERS.find((o) => o.value === order)!.label,
+  },
+  unsold: {
+    title: "Unsold players",
+    about: "Players nobody bid for.",
+    fields: ["reoffer_unsold", "reoffer_percent"],
+    says: unsoldText,
+  },
+  bids: {
+    title: "Who bids",
+    about: "The auctioneer can always enter bids.",
+    fields: ["owner_bidding", "timer_seconds", "auto_close"],
+    says: biddersText,
+  },
+};
+
+const PART_ORDER: readonly RulePart[] = [
+  "money",
+  "squads",
+  "steps",
+  "order",
+  "unsold",
+  "bids",
+];
+
+/** The rules as they stand with one part of the draft in them. */
+function rulesWith(
+  rules: AuctionRules,
+  part: RulePart,
+  draft: Draft,
+): Record<string, unknown> {
+  const typed = rulesOf(draft);
+  const next: Record<string, unknown> = { ...rules };
+  for (const field of PARTS[part].fields) next[field] = typed[field];
+  return next;
+}
+
+/**
+ * What a save sends: this part's fields alone, the categories only by the
+ * order they come up in. The server lays it over the rules as they are
+ * stored, so another organiser's change made meanwhile stays.
+ */
+function changeOf(part: RulePart, draft: Draft): RulesChange {
+  if (part === "order") {
+    return {
+      order: draft.order,
+      category_order: draft.sequence.map((c) => c.id),
+    };
+  }
+  const typed = rulesOf(draft);
+  return Object.fromEntries(
+    PARTS[part].fields.map((field) => [field, typed[field]]),
+  );
 }
 
 const NUMERIC = {
@@ -314,9 +421,9 @@ function Slabs({
       },
       `increments.${i}.${key}`,
     );
-  const stepField = (i: number, label: string) => (
+  const stepField = (i: number) => (
     <Field
-      label={label}
+      label="Each bid adds"
       className="min-w-0 flex-1"
       error={errors[`increments.${i}.step`]}
       hint={amountHint(levels[i]!.step, styleOf(draft))}
@@ -335,9 +442,7 @@ function Slabs({
   // A level's upper bound is where the next one starts.
   const boundField = (i: number) => (
     <Field
-      label={
-        i === 0 ? "Below" : `From ${amountText(draft, levels[i]!.from)}, below`
-      }
+      label="Up to"
       className="min-w-0 flex-1"
       error={errors[`increments.${i + 1}.from`]}
       hint={amountHint(levels[i + 1]!.from, styleOf(draft))}
@@ -353,16 +458,20 @@ function Slabs({
       )}
     </Field>
   );
+  // Which bids a level is for: "Bids from ₹1 Cr to ₹3 Cr".
+  const rangeOf = (i: number) => {
+    const from = amountText(draft, levels[i]!.from);
+    if (i === levels.length - 1) return `Bids from ${from}`;
+    const to = amountText(draft, levels[i + 1]!.from);
+    return i === 0 ? `Bids up to ${to}` : `Bids from ${from} to ${to}`;
+  };
   const ladder = ladderText(draft);
   const last = levels.at(-1)!;
 
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-medium text-foreground">
-        How bids go up ({suffix})
-      </legend>
+    <div className="space-y-4">
       <ChoiceGroup
-        legend={<span className="sr-only">Steps</span>}
+        legend={<span className="sr-only">How bids go up ({suffix})</span>}
         name="auction-step-mode"
         layout="cards"
         options={STEP_MODES}
@@ -375,45 +484,43 @@ function Slabs({
         }
       />
       {mode === "same" ? (
-        stepField(0, "Each bid adds")
+        stepField(0)
       ) : (
-        <ol className="space-y-2">
-          {levels.map((_, i) => {
-            const open = i === levels.length - 1;
-            return (
-              <li
-                key={i}
-                className="flex items-start gap-2 rounded-lg border border-border p-3"
+        <ol className="space-y-3">
+          {levels.map((_, i) => (
+            <li key={i}>
+              <div
+                role="group"
+                aria-label={rangeOf(i)}
+                className="space-y-2 rounded-lg border border-border p-3"
               >
-                {open ? (
-                  <p className="min-w-0 flex-1 pt-8 text-sm text-foreground">
-                    From{" "}
-                    <span className="font-score tabular-nums">
-                      {amountText(draft, last.from)}
-                    </span>{" "}
-                    and above
+                <div className="flex min-h-11 items-center justify-between gap-2">
+                  <p className="min-w-0 text-sm font-medium tabular-nums text-foreground [overflow-wrap:anywhere]">
+                    {rangeOf(i)}
                   </p>
-                ) : (
-                  boundField(i)
-                )}
-                {stepField(i, "Each bid adds")}
-                {i > 0 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="mt-6"
-                    aria-label={`Remove the level from ${levels[i]!.from}`}
-                    onClick={() =>
-                      change({ increments: levels.filter((_, at) => at !== i) })
-                    }
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                )}
-              </li>
-            );
-          })}
+                  {i > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove the level from ${amountText(draft, levels[i]!.from)}`}
+                      onClick={() =>
+                        change({
+                          increments: levels.filter((_, at) => at !== i),
+                        })
+                      }
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-start gap-3">
+                  {i < levels.length - 1 && boundField(i)}
+                  {stepField(i)}
+                </div>
+              </div>
+            </li>
+          ))}
         </ol>
       )}
       {mode === "levels" && levels.length < MAX_SLABS && (
@@ -443,11 +550,6 @@ function Slabs({
           Add a price level
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">
-        {mode === "same"
-          ? "The next bid is always the standing bid plus this step."
-          : "The step goes by the standing bid: once it reaches a level, every bid after it adds that level's step."}
-      </p>
       {ladder && (
         <p
           className="rounded-lg bg-muted p-3 text-sm text-foreground [overflow-wrap:anywhere]"
@@ -459,7 +561,7 @@ function Slabs({
           <span className="font-score tabular-nums">{ladder}</span>
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }
 
@@ -473,13 +575,10 @@ function OwnerBidding({
   errors: Errors;
 }) {
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-medium text-foreground">
-        Who places the bids
-      </legend>
+    <div className="space-y-4">
       <Checkbox
         label="Team owners may bid from their own phones"
-        description="Owners you name sign in with Google and get a Bid button. The auctioneer can always enter bids too."
+        description="Owners you name sign in with Google and get a Bid button."
         checked={draft.owner_bidding}
         onChange={(e) =>
           change({ owner_bidding: e.target.checked }, "owner_bidding")
@@ -517,7 +616,254 @@ function OwnerBidding({
           )}
         </>
       )}
-    </fieldset>
+    </div>
+  );
+}
+
+/**
+ * How the next player is chosen and, category by category, which category
+ * comes after which: the arrow moves one up a place.
+ */
+function Order({
+  draft,
+  change,
+  rules,
+}: {
+  draft: Draft;
+  change: Change;
+  rules: AuctionRules;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const { sequence } = draft;
+  // The category just moved: its button took the tap, so it keeps the
+  // focus as its row moves, and where it went is said.
+  const [moved, setMoved] = useState<string | null>(null);
+  useEffect(() => {
+    if (moved === null) return;
+    const row = list.current?.querySelector(`[data-category="${moved}"]`);
+    const next = row?.querySelector("button")
+      ? row
+      : (row?.nextElementSibling ?? null);
+    next?.querySelector("button")?.focus();
+  }, [moved, sequence]);
+  const moveUp = (at: number) => {
+    const next = [...sequence];
+    const [category] = next.splice(at, 1);
+    next.splice(at - 1, 0, category!);
+    setMoved(category!.id);
+    change({ sequence: next }, "order");
+  };
+  const place = sequence.findIndex((c) => c.id === moved);
+  return (
+    <div className="space-y-4">
+      <ChoiceGroup
+        legend={<span className="sr-only">Who comes up next</span>}
+        name="auction-order"
+        layout="cards"
+        options={ordersFor(rules)}
+        value={draft.order}
+        onChange={(order) => change({ order }, "order")}
+      />
+      {rules.categories.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          To go category by category, add categories on the Auction tab first.
+        </p>
+      )}
+      {draft.order === "category" && sequence.length > 1 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-foreground">
+            Order of categories
+          </h3>
+          <ol
+            ref={list}
+            aria-label="Order of categories"
+            className="divide-y divide-border rounded-lg border border-border"
+          >
+            {sequence.map((category, i) => (
+              <li
+                key={category.id}
+                data-category={category.id}
+                className="flex min-h-14 items-center gap-3 py-1.5 pl-4 pr-2 text-sm text-foreground"
+              >
+                <span className="font-score tabular-nums text-muted-foreground">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+                  {category.name}
+                </span>
+                {i > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Move ${category.name} up`}
+                    onClick={() => moveUp(i)}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <p className="sr-only" role="status">
+            {place >= 0 &&
+              `${sequence[place]!.name} is number ${place + 1} of ${sequence.length}`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Unsold({
+  draft,
+  change,
+  errors,
+}: {
+  draft: Draft;
+  change: Change;
+  errors: Errors;
+}) {
+  return (
+    <div className="space-y-4">
+      <Checkbox
+        label="May come up again"
+        description="At a lower base price, once the others have come up"
+        checked={draft.reoffer_unsold}
+        onChange={(e) =>
+          change({ reoffer_unsold: e.target.checked }, "reoffer_unsold")
+        }
+      />
+      {draft.reoffer_unsold && (
+        <Field
+          label="Base price when they come back (percent)"
+          error={errors.reoffer_percent}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              {...NUMERIC}
+              data-field="reoffer_percent"
+              value={draft.reoffer_percent}
+              onChange={(e) =>
+                change({ reoffer_percent: e.target.value }, "reoffer_percent")
+              }
+            />
+          )}
+        </Field>
+      )}
+    </div>
+  );
+}
+
+function Money({
+  draft,
+  change,
+  errors,
+  suffix,
+}: {
+  draft: Draft;
+  change: Change;
+  errors: Errors;
+  suffix: string;
+}) {
+  return (
+    <>
+      <ChoiceGroup
+        legend="Show amounts as"
+        name="auction-unit"
+        options={UNITS}
+        value={draft.unit}
+        onChange={(unit) => change({ unit }, "unit")}
+      />
+      {draft.unit === "money" && (
+        <Field label="Currency sign">
+          {(control) => (
+            <Input
+              {...control}
+              value={draft.currency}
+              maxLength={4}
+              className="w-24"
+              onChange={(e) => change({ currency: e.target.value }, "currency")}
+            />
+          )}
+        </Field>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label={`Purse per team (${suffix})`}
+          error={errors.purse}
+          hint={amountHint(draft.purse, styleOf(draft))}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              {...NUMERIC}
+              data-field="purse"
+              value={draft.purse}
+              onChange={(e) => change({ purse: e.target.value }, "purse")}
+            />
+          )}
+        </Field>
+        <Field
+          label={`Base price (${suffix})`}
+          hint={
+            amountHint(draft.base_price, styleOf(draft)) ??
+            "Where a player's bidding starts"
+          }
+          error={errors.base_price}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              {...NUMERIC}
+              data-field="base_price"
+              value={draft.base_price}
+              onChange={(e) =>
+                change({ base_price: e.target.value }, "base_price")
+              }
+            />
+          )}
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function Squads({
+  draft,
+  change,
+  errors,
+}: {
+  draft: Draft;
+  change: Change;
+  errors: Errors;
+}) {
+  return (
+    <div className="grid grid-cols-2 items-start gap-4">
+      <Field label="Smallest squad" error={errors.min_squad}>
+        {(control) => (
+          <Input
+            {...control}
+            {...NUMERIC}
+            data-field="min_squad"
+            value={draft.min_squad}
+            onChange={(e) => change({ min_squad: e.target.value }, "min_squad")}
+          />
+        )}
+      </Field>
+      <Field label="Largest squad" error={errors.max_squad}>
+        {(control) => (
+          <Input
+            {...control}
+            {...NUMERIC}
+            data-field="max_squad"
+            value={draft.max_squad}
+            onChange={(e) => change({ max_squad: e.target.value }, "max_squad")}
+          />
+        )}
+      </Field>
+    </div>
   );
 }
 
@@ -526,10 +872,10 @@ function OwnerBidding({
  * most it can bid for its first player, keeping the lowest base price for
  * each other player it must still buy.
  */
-function Afford({ draft }: { draft: Draft }) {
+function Afford({ typed }: { typed: Record<string, unknown> }) {
   let rules: AuctionRules;
   try {
-    rules = cleanRules(rulesOf(draft));
+    rules = cleanRules(typed);
   } catch {
     return null;
   }
@@ -550,16 +896,71 @@ function Afford({ draft }: { draft: Draft }) {
   );
 }
 
-export function RulesDialog({
+/**
+ * The rules as they stand, a line each. `onPick`: a tap opens that one;
+ * without it (a player is on the block, or it is over) they only read.
+ */
+export function RuleList({
+  rules,
+  onPick,
+  categories,
+}: {
+  rules: AuctionRules;
+  onPick?: (part: RulePart) => void;
+  /** The way to the categories, which have their own section. */
+  categories?: { href: string } | { onClick: () => void };
+}) {
+  // A rule is read whole, never cut short.
+  const whole = (text: string) => (
+    <span className="block whitespace-normal [overflow-wrap:anywhere]">
+      {text}
+    </span>
+  );
+  const chevron = (
+    <ChevronRight
+      className="h-4 w-4 text-muted-foreground"
+      aria-hidden="true"
+    />
+  );
+  return (
+    <ListCard role="list" aria-label="Rules">
+      {PART_ORDER.map((part) => (
+        <div key={part} role="listitem">
+          <ListRow
+            title={PARTS[part].title}
+            subtitle={whole(PARTS[part].says(rules))}
+            onClick={onPick && (() => onPick(part))}
+            trailing={onPick && chevron}
+          />
+        </div>
+      ))}
+      {categories && (
+        <div role="listitem">
+          <ListRow
+            title="Categories"
+            subtitle={whole(
+              rules.categories.map((c) => c.name).join(", ") || "None yet",
+            )}
+            {...categories}
+            trailing={"onClick" in categories && chevron}
+          />
+        </div>
+      )}
+    </ListCard>
+  );
+}
+
+/** The fields of one rule, with its own Save. */
+function PartForm({
   tournamentId,
   rules,
-  open,
-  onOpenChange,
+  part,
+  onDone,
 }: {
   tournamentId: string;
   rules: AuctionRules;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  part: RulePart;
+  onDone: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(rules));
   const { errors, show, clear } = useFieldErrors<string>();
@@ -577,25 +978,22 @@ export function RulesDialog({
     currency: draft.currency.trim() || "₹",
   });
 
-  /** Says a mistake under its field (opening a fold it is in), else above the buttons. */
+  /** Says a mistake under its field, or above the buttons when it has none here. */
   const mistake = (field: string | null, message: string) => {
-    const input =
-      field &&
-      form.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
-    const fold = input ? input.closest("details") : null;
-    if (fold) fold.open = true;
-    show(form.current, input ? { [field]: message } : { form: message });
+    const here =
+      field && form.current?.querySelector(`[data-field="${field}"]`);
+    show(form.current, here ? { [field]: message } : { form: message });
   };
 
   const save = async () => {
-    const raw = rulesOf(draft);
-    const order = levelMistake(draft.increments);
-    if (order) {
-      mistake(order.field, order.message);
+    const next = rulesWith(rules, part, draft);
+    const level = part === "steps" ? levelMistake(draft.increments) : null;
+    if (level) {
+      mistake(level.field, level.message);
       return;
     }
     try {
-      cleanRules(raw);
+      cleanRules(next);
     } catch (err) {
       mistake(
         err instanceof AuctionError ? err.field : null,
@@ -606,11 +1004,14 @@ export function RulesDialog({
     show(form.current, {});
     setBusy(true);
     try {
-      const result = await saveAuctionRules(tournamentId, raw);
+      const result = await saveAuctionRules(
+        tournamentId,
+        changeOf(part, draft),
+      );
       if (result.error !== null) show(form.current, { form: result.error });
       else {
         toast.success("Rules saved");
-        onOpenChange(false);
+        onDone();
       }
     } catch {
       show(form.current, { form: NETWORK_ERROR_MESSAGE });
@@ -619,205 +1020,100 @@ export function RulesDialog({
     }
   };
 
+  const fields = { draft, change, errors };
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{PARTS[part].title}</DialogTitle>
+        <DialogDescription>{PARTS[part].about}</DialogDescription>
+      </DialogHeader>
+      <form
+        ref={form}
+        noValidate
+        className="space-y-5 py-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {part === "money" && <Money {...fields} suffix={suffix} />}
+        {part === "squads" && <Squads {...fields} />}
+        {(part === "money" || part === "squads") && (
+          <Afford typed={rulesWith(rules, part, draft)} />
+        )}
+        {part === "steps" && <Slabs {...fields} suffix={suffix} />}
+        {part === "order" && (
+          <Order draft={draft} change={change} rules={rules} />
+        )}
+        {part === "unsold" && <Unsold {...fields} />}
+        {part === "bids" && <OwnerBidding {...fields} />}
+        {errors.form && (
+          <div
+            role="alert"
+            tabIndex={-1}
+            className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {errors.form}
+          </div>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy}>
+            Save
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
+  );
+}
+
+/**
+ * The rules in a dialog: one of them (`part`), or, on the auctioneer's own
+ * screen, the list to choose from, which a save or Cancel comes back to.
+ */
+export function RulesDialog({
+  tournamentId,
+  rules,
+  part: only,
+  categoriesHref,
+  open,
+  onOpenChange,
+}: {
+  tournamentId: string;
+  rules: AuctionRules;
+  part?: RulePart;
+  categoriesHref?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [picked, setPicked] = useState<RulePart | null>(null);
+  const part = only ?? picked;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Auction rules</DialogTitle>
-          <DialogDescription>
-            What each team may spend and how the bidding runs. Nothing is
-            charged: the amounts only decide who gets whom.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          ref={form}
-          noValidate
-          className="space-y-6 py-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <ChoiceGroup
-            legend="Show amounts as"
-            name="auction-unit"
-            options={UNITS}
-            value={draft.unit}
-            onChange={(unit) => change({ unit }, "unit")}
+        {part ? (
+          <PartForm
+            key={part}
+            tournamentId={tournamentId}
+            rules={rules}
+            part={part}
+            onDone={() => (only ? onOpenChange(false) : setPicked(null))}
           />
-          {draft.unit === "money" && (
-            <Field label="Currency sign" hint="Shown before every amount">
-              {(control) => (
-                <Input
-                  {...control}
-                  value={draft.currency}
-                  maxLength={4}
-                  className="w-24"
-                  onChange={(e) =>
-                    change({ currency: e.target.value }, "currency")
-                  }
-                />
-              )}
-            </Field>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={`Purse per team (${suffix})`}
-              error={errors.purse}
-              hint={amountHint(draft.purse, styleOf(draft))}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  {...NUMERIC}
-                  data-field="purse"
-                  value={draft.purse}
-                  onChange={(e) => change({ purse: e.target.value }, "purse")}
-                />
-              )}
-            </Field>
-            <Field
-              label={`Base price (${suffix})`}
-              hint={
-                amountHint(draft.base_price, styleOf(draft)) ??
-                "Where a player's bidding starts"
-              }
-              error={errors.base_price}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  {...NUMERIC}
-                  data-field="base_price"
-                  value={draft.base_price}
-                  onChange={(e) =>
-                    change({ base_price: e.target.value }, "base_price")
-                  }
-                />
-              )}
-            </Field>
-            <Field
-              label="Smallest squad"
-              hint="A team keeps enough to reach it"
-              error={errors.min_squad}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  {...NUMERIC}
-                  data-field="min_squad"
-                  value={draft.min_squad}
-                  onChange={(e) =>
-                    change({ min_squad: e.target.value }, "min_squad")
-                  }
-                />
-              )}
-            </Field>
-            <Field label="Largest squad" error={errors.max_squad}>
-              {(control) => (
-                <Input
-                  {...control}
-                  {...NUMERIC}
-                  data-field="max_squad"
-                  value={draft.max_squad}
-                  onChange={(e) =>
-                    change({ max_squad: e.target.value }, "max_squad")
-                  }
-                />
-              )}
-            </Field>
-          </div>
-          <Afford draft={draft} />
-          <Slabs
-            draft={draft}
-            change={change}
-            errors={errors}
-            suffix={suffix}
-          />
-          <OwnerBidding draft={draft} change={change} errors={errors} />
-          {/* What most auctions leave as it is: folded on phones. */}
-          <Disclosure
-            title="More options"
-            below={
-              <span className="text-xs text-muted-foreground">
-                The order of players, unsold players
-              </span>
-            }
-          >
-            <div className="space-y-6 px-4 pb-4">
-              <p className="text-sm text-muted-foreground">
-                Categories, with the players in each, have their own section on
-                the Auction tab.
-              </p>
-              <ChoiceGroup
-                legend="Order of players"
-                name="auction-order"
-                layout="cards"
-                options={ORDERS}
-                value={draft.order}
-                onChange={(order) => change({ order }, "order")}
-              />
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-medium text-foreground">
-                  Unsold players
-                </legend>
-                <Checkbox
-                  label="May come up again"
-                  description="At a lower base price, once the others have come up"
-                  checked={draft.reoffer_unsold}
-                  onChange={(e) =>
-                    change(
-                      { reoffer_unsold: e.target.checked },
-                      "reoffer_unsold",
-                    )
-                  }
-                />
-                {draft.reoffer_unsold && (
-                  <Field
-                    label="Base price when they come back (percent)"
-                    error={errors.reoffer_percent}
-                  >
-                    {(control) => (
-                      <Input
-                        {...control}
-                        {...NUMERIC}
-                        data-field="reoffer_percent"
-                        value={draft.reoffer_percent}
-                        onChange={(e) =>
-                          change(
-                            { reoffer_percent: e.target.value },
-                            "reoffer_percent",
-                          )
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-              </fieldset>
-            </div>
-          </Disclosure>
-          {errors.form && (
-            <div
-              role="alert"
-              tabIndex={-1}
-              className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {errors.form}
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={busy}>
-              Save rules
-            </Button>
-          </DialogFooter>
-        </form>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Auction rules</DialogTitle>
+              <DialogDescription>Tap one to change it.</DialogDescription>
+            </DialogHeader>
+            <RuleList
+              rules={rules}
+              onPick={setPicked}
+              categories={categoriesHref ? { href: categoriesHref } : undefined}
+            />
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

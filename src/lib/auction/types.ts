@@ -324,6 +324,11 @@ export interface LiveDoc {
   teams: LiveTeam[];
   /** Lots opened so far (the next one is `lots + 1`). */
   lots: number;
+  /**
+   * The group the auctioneer last drew from (`DrawGroup.id`): the next
+   * player comes from it too, until it is empty or another is chosen.
+   */
+  draw_from: string | null;
   screen: AuctionScreen;
   /**
    * The state every command is entered against: it moves with each change
@@ -355,8 +360,11 @@ export type AuctionAction =
   | { type: "resume" }
   | { type: "finish" }
   | { type: "reopen" }
-  /** Bring up `player_id`, or whoever the order picks. */
-  | { type: "next"; player_id?: string | null }
+  /**
+   * Bring up `player_id`, or one at random from the group `from`
+   * (`DrawGroup.id`); with neither, whoever the order picks.
+   */
+  | { type: "next"; player_id?: string | null; from?: string | null }
   | { type: "bid"; team_id: string; amount: number }
   | { type: "sell" }
   | { type: "unsold" }

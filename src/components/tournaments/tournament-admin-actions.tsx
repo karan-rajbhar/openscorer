@@ -15,8 +15,8 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
+  firstFixtureDay,
   localDateTimeToIso,
-  todayLocalDateInput,
   weekdayOf,
 } from "~/lib/local-datetime";
 import { ChoiceGroup } from "~/components/ds/field";
@@ -129,7 +129,7 @@ export function GenerateFixturesButton({
   const openDialog = (next: boolean) => {
     if (loading) return;
     if (next) {
-      setDay(startDate || todayLocalDateInput());
+      setDay(firstFixtureDay(startDate, "10:00"));
       setTime("10:00");
       setError(null);
     }
@@ -169,14 +169,14 @@ export function GenerateFixturesButton({
     <Dialog open={open} onOpenChange={openDialog}>
       <DialogTrigger asChild>
         <Button size="sm" className="gap-1.5">
-          Generate round-robin fixtures
+          Generate fixtures
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={handleGenerate} className="space-y-4" noValidate>
           <DialogHeader>
             <DialogTitle className="text-balance">
-              Generate round-robin fixtures
+              Generate fixtures
             </DialogTitle>
             <DialogDescription>
               Every confirmed team plays every other team once, a round at a

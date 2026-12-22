@@ -125,4 +125,21 @@ describe("TeamMatchesView", () => {
     expect(screen.getByText("City Titans")).toBeInTheDocument();
     expect(screen.queryByText("Riverside Warriors")).not.toBeInTheDocument();
   });
+
+  it("lists an abandoned match under Results", () => {
+    render(
+      <TeamMatchesView
+        matches={[{ ...mockMatches[0]!, status: "abandoned" }, mockMatches[1]!]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    expect(screen.getByText("Riverside Warriors")).toBeInTheDocument();
+    expect(screen.queryByText("City Titans")).not.toBeInTheDocument();
+  });
+
+  it("says only that there are none, without filters, for a team that has not played", () => {
+    render(<TeamMatchesView matches={[]} />);
+    expect(screen.getByText("No matches yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Results" })).toBeNull();
+  });
 });

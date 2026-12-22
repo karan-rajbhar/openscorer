@@ -23,7 +23,7 @@ import {
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /**
- * "Add a team" on a club's Teams tab: brings an existing team into the
+ * "Add existing team" on a club's Teams tab: brings an existing team into the
  * club instead of creating it again (a second team splits its records).
  * The teams in the club's matches come first; the list is read when it
  * opens.
@@ -81,7 +81,7 @@ export function AddClubTeamDialog({
     >
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          Add a team
+          Add existing team
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden sm:max-w-md">

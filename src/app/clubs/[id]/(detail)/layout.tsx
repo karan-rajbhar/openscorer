@@ -183,8 +183,8 @@ export default async function ClubLayout({
       isAuthenticated={!!user}
     />
   );
-  const newTeam = (
-    <Button asChild size="sm" className="gap-1.5">
+  const newTeamWith = (variant: "default" | "outline") => (
+    <Button asChild size="sm" variant={variant} className="gap-1.5">
       <Link href={`/teams/create?clubId=${club.id}`}>
         <Plus className="h-4 w-4 shrink-0" />
         New team
@@ -193,7 +193,10 @@ export default async function ClubLayout({
   );
   const newTournament = (
     <Button asChild size="sm" variant="outline" className="gap-1.5">
-      <Link href={`/tournaments/create?clubId=${club.id}`}>New tournament</Link>
+      <Link href={`/tournaments/create?clubId=${club.id}`}>
+        <Plus className="h-4 w-4 shrink-0" />
+        New tournament
+      </Link>
     </Button>
   );
   const adminTools = isAdmin && (
@@ -238,7 +241,8 @@ export default async function ClubLayout({
           <>
             {membership}
             <ActionsSheet title={club.name} label="Club actions">
-              {isAdmin && newTeam}
+              {/* In a menu every entry looks the same. */}
+              {isAdmin && newTeamWith("outline")}
               {isAdmin && newTournament}
               <EntityActions kind="club" id={club.id} name={club.name} />
               {adminTools}
@@ -294,7 +298,7 @@ export default async function ClubLayout({
         // as the phone sheet has them (T8).
         actions={
           <>
-            {isAdmin && newTeam}
+            {isAdmin && newTeamWith("default")}
             {isAdmin && newTournament}
             <EntityActions kind="club" id={club.id} name={club.name} />
             {membership}
@@ -415,7 +419,6 @@ export default async function ClubLayout({
             clubName={club.name}
             tournaments={typedTournaments}
             seasons={typedSeasons}
-            teams={typedTeams}
             isAdmin={isAdmin}
           />
         </TabsContent>

@@ -6,6 +6,7 @@ import { MatchCard } from "~/components/matches/match-card";
 import type { Match } from "~/lib/match-types";
 import { Segmented } from "~/components/ds/tabs";
 import { EmptyState } from "~/components/ui/empty-state";
+import { fitsStatus } from "~/lib/match-groups";
 
 export interface TeamMatchInnings {
   id: string;
@@ -83,12 +84,20 @@ export function TeamMatchesView({
       if (scopeFilter === "tournament" && tournamentInfo) {
         if (m.tournament_id !== tournamentInfo.id) return false;
       }
-      if (statusFilter !== "all") {
-        if (m.status !== statusFilter) return false;
-      }
-      return true;
+      return fitsStatus(m.status, statusFilter);
     });
   }, [matches, scopeFilter, statusFilter, tournamentInfo]);
+
+  // Nothing to filter yet.
+  if ((totalCount ?? matches.length) === 0) {
+    return (
+      <EmptyState
+        icon={Swords}
+        title="No matches yet"
+        description="This team's fixtures and results appear here."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -131,8 +140,8 @@ export function TeamMatchesView({
           title="No matches found"
           description={
             scopeFilter === "tournament" && tournamentInfo
-              ? `No matches found for ${tournamentInfo.name} with the selected filter.`
-              : "No matches found matching the selected criteria for this team."
+              ? `None in ${tournamentInfo.name} for this choice.`
+              : "None of this team's matches fit this choice."
           }
           secondaryAction={
             scopeFilter === "tournament"

@@ -1,5 +1,6 @@
 "use client";
 
+import { clubSeasonOf, NO_SEASON } from "~/lib/club-seasons";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Button } from "~/components/ui/button";
@@ -20,7 +21,7 @@ import {
   Filter,
 } from "lucide-react";
 import { TournamentManageDialog } from "~/components/tournaments/tournament-manage-dialog";
-import { RegisterClubTeamDialog } from "~/components/tournaments/register-club-team-dialog";
+import { RegisterTeamDialog } from "~/components/tournaments/register-team-dialog";
 import { isTournamentOver } from "~/app/tournaments/rules";
 
 export interface ClubTournamentItem {
@@ -43,13 +44,8 @@ export interface ClubSeasonItem {
   id: string;
   name: string;
   is_current?: boolean | null;
-}
-
-export interface ClubTeamItem {
-  id: string;
-  name: string;
-  short_name?: string | null;
-  team_type?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 interface ClubTournamentsTabProps {
@@ -57,7 +53,6 @@ interface ClubTournamentsTabProps {
   clubName: string;
   tournaments: ClubTournamentItem[];
   seasons: ClubSeasonItem[];
-  teams: ClubTeamItem[];
   isAdmin: boolean;
 }
 
@@ -66,7 +61,6 @@ export function ClubTournamentsTab({
   clubName,
   tournaments,
   seasons,
-  teams,
   isAdmin,
 }: ClubTournamentsTabProps) {
   const [selectedSeason, setSelectedSeason] = useState<string>("all");
@@ -79,10 +73,22 @@ export function ClubTournamentsTab({
     return map;
   }, [seasons]);
 
+  /** Each tournament's season, by its id or its start date. */
+  const seasonOf = useMemo(
+    () =>
+      new Map(
+        tournaments.map((t) => [
+          t.id,
+          clubSeasonOf({ season_id: t.season_id, date: t.start_date }, seasons),
+        ]),
+      ),
+    [tournaments, seasons],
+  );
+  const someWithout = [...seasonOf.values()].includes(NO_SEASON);
+
   const filteredTournaments = useMemo(() => {
     return tournaments.filter((t) => {
-      // Season filter
-      if (selectedSeason !== "all" && t.season_id !== selectedSeason) {
+      if (selectedSeason !== "all" && seasonOf.get(t.id) !== selectedSeason) {
         return false;
       }
       // Status filter
@@ -98,7 +104,7 @@ export function ClubTournamentsTab({
       }
       return true;
     });
-  }, [tournaments, selectedSeason, selectedStatus, searchQuery]);
+  }, [tournaments, seasonOf, selectedSeason, selectedStatus, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -114,7 +120,7 @@ export function ClubTournamentsTab({
           <Button asChild size="sm" className="w-full gap-1.5 sm:w-auto">
             <Link href={`/tournaments/create?clubId=${clubId}`}>
               <Plus className="h-4 w-4 shrink-0" />
-              Host tournament
+              New tournament
             </Link>
           </Button>
         )}
@@ -154,6 +160,10 @@ export function ClubTournamentsTab({
                       {s.name} {s.is_current ? "(Active)" : ""}
                     </SelectItem>
                   ))}
+                  {/* So the choices add up to "All seasons". */}
+                  {someWithout && (
+                    <SelectItem value={NO_SEASON}>No season</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             )}
@@ -185,7 +195,7 @@ export function ClubTournamentsTab({
           primaryAction={
             isAdmin
               ? {
-                  label: "Host tournament",
+                  label: "New tournament",
                   href: `/tournaments/create?clubId=${clubId}`,
                   icon: Plus,
                 }
@@ -194,12 +204,12 @@ export function ClubTournamentsTab({
         />
       ) : filteredTournaments.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          No tournaments match the selected season or filter criteria.
+          No tournament fits this choice.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredTournaments.map((t) => {
-            const seasonName = t.season_id ? seasonMap.get(t.season_id) : null;
+            const seasonName = seasonMap.get(seasonOf.get(t.id) ?? "");
             return (
               <TournamentCard
                 key={t.id}
@@ -209,10 +219,12 @@ export function ClubTournamentsTab({
                 actions={
                   isAdmin ? (
                     <>
-                      {teams.length > 0 && !isTournamentOver(t.status) && (
-                        <RegisterClubTeamDialog
-                          tournament={{ id: t.id, name: t.name }}
-                          clubTeams={teams}
+                      {!isTournamentOver(t.status) && (
+                        <RegisterTeamDialog
+                          tournamentId={t.id}
+                          tournamentName={t.name}
+                          isOrganiser
+                          variant="outline"
                         />
                       )}
                       <TournamentManageDialog

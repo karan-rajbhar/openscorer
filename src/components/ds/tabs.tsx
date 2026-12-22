@@ -92,6 +92,9 @@ const PinnedTabs = React.forwardRef<
     data-pinned-tabs=""
     className={cn(
       "sticky top-[var(--pinned-top,0px)] z-20 -mx-4 bg-card px-4 sm:max-md:-mx-6 sm:max-md:px-6 md:mx-0 md:bg-background md:px-0",
+      // One section is no choice: alone it read as a button. The list stays
+      // in the page, as its panel takes its name from it.
+      tabs.length < 2 && "hidden",
       className,
     )}
   >

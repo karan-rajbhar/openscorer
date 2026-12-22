@@ -21,11 +21,7 @@ import { stripColumns, teamColourOf, type StripRow } from "./view-model";
 function TeamSign({ team }: { team: AuctionTeam }) {
   if (team.logo_url) {
     return (
-      <TeamCrest
-        team={team}
-        className="h-9 w-9 p-0.5"
-        textClassName="text-sm"
-      />
+      <TeamCrest team={team} className="h-9 w-9" textClassName="text-sm" />
     );
   }
   const colour = teamColourOf(team);

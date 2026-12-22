@@ -58,6 +58,15 @@ describe("setupBlocker", () => {
     expect(setupBlocker(valid, both, new Set(["a"]))).toMatch(/opponent/);
   });
 
+  it("calls neither team yours in an organiser's fixture", () => {
+    expect(setupBlocker({ ...valid, team1Id: "" }, both, both, true)).toBe(
+      "Choose the first team",
+    );
+    expect(setupBlocker({ ...valid, team2Id: "" }, both, both, true)).toBe(
+      "Choose the second team",
+    );
+  });
+
   it("takes a Test with no overs, and checks its days", () => {
     const test = { ...valid, oversPerInnings: null, inningsPerSide: 2 as const, days: 5 };
     expect(setupBlocker(test, both, both)).toBeNull();

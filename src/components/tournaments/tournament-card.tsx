@@ -7,7 +7,7 @@ import { cardSurface } from "~/components/ds/card";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { formatTournamentFormat } from "~/lib/cricket";
 import { cn } from "~/lib/utils";
-import { dateRange, shortDate } from "~/lib/dates";
+import { dateRange } from "~/lib/dates";
 
 /**
  * A tournament in a list: trophy crest, name and status, format and venue,
@@ -44,19 +44,9 @@ export function TournamentCard({
         <Trophy className="h-5 w-5" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1 space-y-1">
-        <span className="flex items-start justify-between gap-2">
-          <span className="min-w-0 truncate text-base font-semibold text-foreground">
-            {t.name}
-          </span>
-          {endedByDate(t) ? (
-            <StatusBadge
-              status="completed"
-              label={`Ended ${shortDate(t.end_date)}`}
-              className="shrink-0"
-            />
-          ) : (
-            <StatusBadge status={t.status ?? "upcoming"} className="shrink-0" />
-          )}
+        {/* The name has the line to itself: beside the status it was cut. */}
+        <span className="line-clamp-2 text-base font-semibold leading-snug text-foreground">
+          {t.name}
         </span>
         <span className="block truncate text-sm text-muted-foreground">
           {[
@@ -67,13 +57,20 @@ export function TournamentCard({
             .filter(Boolean)
             .join(" · ")}
         </span>
-        {(t.start_date || t.end_date || extra) && (
-          <span className="block font-score text-xs tabular-nums text-muted-foreground">
-            {dateRange(t.start_date, t.end_date)}
-            {extra && (t.start_date || t.end_date) && " · "}
-            {extra}
-          </span>
-        )}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <StatusBadge
+            status={endedByDate(t) ? "completed" : (t.status ?? "upcoming")}
+            label={endedByDate(t) ? "Ended" : undefined}
+            className="shrink-0"
+          />
+          {(t.start_date || t.end_date || extra) && (
+            <span className="font-score text-xs tabular-nums text-muted-foreground">
+              {dateRange(t.start_date, t.end_date)}
+              {extra && (t.start_date || t.end_date) && " · "}
+              {extra}
+            </span>
+          )}
+        </span>
         {t.description && (
           // line-clamp sets its own display; "block" beside it undid it.
           <span className="line-clamp-2 text-sm text-foreground/80">

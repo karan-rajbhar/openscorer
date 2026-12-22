@@ -96,4 +96,19 @@ describe("fetchMatchList", () => {
     );
     expect(ids(rows)).toEqual(["newer", "older"]);
   });
+
+  it("lists abandoned and cancelled matches among the finished ones", async () => {
+    const rows = await fetchMatchList(
+      client([
+        match("won", "completed", "2026-11-01T10:00:00.000Z"),
+        match("rain", "abandoned", "2026-11-02T10:00:00.000Z"),
+        match("off", "cancelled", "2026-11-03T10:00:00.000Z"),
+        match("on", "live", "2026-11-10T07:00:00.000Z"),
+        ...fixtures,
+      ]),
+      { status: "finished" },
+      NOW,
+    );
+    expect(ids(rows).sort()).toEqual(["off", "rain", "won"]);
+  });
 });

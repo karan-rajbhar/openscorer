@@ -55,7 +55,6 @@ function PurseRow({
         <span className="flex items-center gap-4">
           <TeamCrest
             team={team}
-            className="p-0.5"
             style={{ height: crestPx, width: crestPx }}
             textClassName="text-[0.6em]"
           />
@@ -105,7 +104,11 @@ export function PurseTable({
         <thead>
           <tr
             style={{ height: PURSES.headPx }}
-            className={cn("border-b text-[1.625rem]", OV.cardLine, OV.cardMuted)}
+            className={cn(
+              "border-b text-[1.625rem]",
+              OV.cardLine,
+              OV.cardMuted,
+            )}
           >
             <th scope="col" className="px-4 text-left font-medium">
               Team

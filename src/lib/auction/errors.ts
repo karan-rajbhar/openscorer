@@ -20,6 +20,7 @@ const MESSAGES: Record<string, string> = {
   no_lot: "No player is on the block",
   pick_player: "Pick the next player",
   no_players_left: "Every player has come up",
+  group_empty: "Nobody is left there. Choose where the next player comes from",
   unknown_player: "This player is not in the pool",
   already_sold: "This player is already in a team",
   reoffer_off: "Unsold players do not come back in this auction",

@@ -22,6 +22,7 @@ import {
   type SeasonBatting,
   type SeasonFigures,
   type SeasonBowling,
+  type SeasonFielding,
 } from "~/lib/season-stats";
 import type {
   MilestoneBatting,
@@ -30,24 +31,15 @@ import type {
 
 const ALL = "all";
 
-interface AllTime {
-  matches: number;
-  runs: number;
-  wickets: number;
-  catches: number;
-  /** Career fielding (from the career stats: the records do not hold it). */
-  fielding: Figure[];
-}
-
 type Batting = SeasonBatting & MilestoneBatting;
 type Bowling = SeasonBowling & MilestoneBowling;
 
 const orDash = (n: number | null) => n ?? "–";
 
 /**
- * The batting and bowling cards from the player's own records, the same for
- * a season and all time: each figure once (runs and wickets are in the
- * tiles above, P4), and 50s, 100s and hauls only when there is one (most
+ * The batting, bowling and fielding cards from the player's own records, the
+ * same for a season and all time: each figure once (runs and wickets are in
+ * the tiles above, P4), and 50s, 100s and hauls only when there is one (most
  * matches here are 8 or 10 overs).
  */
 function cardsOf(f: SeasonFigures, batted: boolean, bowled: boolean) {
@@ -71,34 +63,49 @@ function cardsOf(f: SeasonFigures, batted: boolean, bowled: boolean) {
   ];
   if (f.threeWickets > 0) bowling.push(["3 wickets", f.threeWickets]);
   if (f.fiveWickets > 0) bowling.push(["5 wickets", f.fiveWickets]);
-  return { batting: batted ? batting : null, bowling: bowled ? bowling : null };
+  const fielded = f.catches + f.stumpings + f.runOuts > 0;
+  return {
+    batting: batted ? batting : null,
+    bowling: bowled ? bowling : null,
+    fielding: fielded
+      ? ([
+          ["Catches", f.catches],
+          ["Stumpings", f.stumpings],
+          ["Run outs", f.runOuts],
+        ] as Figure[])
+      : null,
+  };
 }
 
 /**
- * The statistics tab: career figures, or one season's from the same records.
+ * The statistics tab: career figures, or one season's. Both are counted
+ * from the same records, so the seasons add up to all time.
  * `between` (live figures, recent form) sits under the headline tiles.
  */
 export function SeasonStatistics({
   batting,
   bowling,
-  allTime,
+  fielding,
   between,
 }: {
   batting: readonly Batting[];
   bowling: readonly Bowling[];
-  allTime: AllTime;
+  /** One a match the player has a record in, with a catch or without. */
+  fielding: readonly SeasonFielding[];
   between?: ReactNode;
 }) {
   const [season, setSeason] = useState(ALL);
   const selectId = useId();
-  const seasons = seasonsOf(batting, bowling);
+  const seasons = seasonsOf(batting, bowling, fielding);
 
-  const year = season === ALL ? null : Number(season);
-  const bat = year === null ? batting : inSeason(batting, year);
-  const bowl = year === null ? bowling : inSeason(bowling, year);
-  const f = year === null ? null : seasonFigures(bat, bowl);
+  const of = <T extends Parameters<typeof inSeason>[0][number]>(
+    rows: readonly T[],
+  ) => (season === ALL ? rows : inSeason(rows, Number(season)));
+  const bat = of(batting);
+  const bowl = of(bowling);
+  const figures = seasonFigures(bat, bowl, of(fielding));
   const cards = cardsOf(
-    f ?? seasonFigures(batting, bowling),
+    figures,
     bat.length > 0,
     bowl.some((b) => b.balls_bowled > 0),
   );
@@ -125,27 +132,19 @@ export function SeasonStatistics({
           </Select>
         </div>
       )}
-      {f ? (
-        <ProfileHighlights matches={f.matches} runs={f.runs} wickets={f.wickets} />
-      ) : (
-        <ProfileHighlights
-          matches={allTime.matches}
-          runs={allTime.runs}
-          wickets={allTime.wickets}
-          catches={allTime.catches}
-        />
-      )}
+      <ProfileHighlights
+        matches={figures.matches}
+        runs={figures.runs}
+        wickets={figures.wickets}
+        catches={figures.catches}
+      />
       {between}
       {/* Each figure once: matches, runs and wickets are in the tiles
-          above (P4); fielding is career-only. */}
+          above (P4). */}
       <CareerCards
         batting={cards.batting}
         bowling={cards.bowling}
-        fielding={
-          !f && allTime.fielding.some(([, v]) => Number(v) > 0)
-            ? allTime.fielding
-            : null
-        }
+        fielding={cards.fielding}
       />
       <PlayerMilestones batting={bat} bowling={bowl} />
     </>

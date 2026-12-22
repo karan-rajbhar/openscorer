@@ -72,7 +72,8 @@ export const loadClubStatsExport = cache(
       },
       data,
       rows: clubStatsRows(data),
-      matches: (matchRows ?? []).length,
+      // Played or being played: a fixture to come has no figures here.
+      matches: (matchRows ?? []).filter((m) => m.status !== "scheduled").length,
     };
   },
 );

@@ -15,6 +15,7 @@ export function PlayerHeader({
   name,
   role,
   detail,
+  privateNote,
   team,
   photoUrl,
   actions,
@@ -25,6 +26,8 @@ export function PlayerHeader({
   role?: string;
   /** "Right-hand bat · Right-arm off break". */
   detail?: string;
+  /** A line only the player gets: their own email. */
+  privateNote?: string;
   team?: TeamRef;
   photoUrl?: string | null;
   actions?: React.ReactNode;
@@ -49,7 +52,16 @@ export function PlayerHeader({
         {role && (
           <p className="mt-3 text-sm font-medium text-foreground">{role}</p>
         )}
-        {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+        {detail && (
+          <p className={cn("text-sm text-muted-foreground", !role && "mt-3")}>
+            {detail}
+          </p>
+        )}
+        {privateNote && (
+          <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {privateNote}
+          </p>
+        )}
         {team && (
           <span className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-card py-1 pl-1 pr-3 text-sm font-medium text-foreground shadow-soft">
             <TeamCrest {...team} size="xs" />

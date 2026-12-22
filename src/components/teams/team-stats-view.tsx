@@ -95,8 +95,8 @@ export function TeamStatsView({
       )}
       <p className="px-1 text-xs text-muted-foreground">
         {partial
-          ? `From the team's latest ${stats.matches} finished matches.`
-          : `From the team's ${stats.matches} finished ${stats.matches === 1 ? "match" : "matches"}.`}
+          ? `From the team's latest ${stats.matches} completed matches.`
+          : `From the team's ${stats.matches} completed ${stats.matches === 1 ? "match" : "matches"}, without abandoned ones.`}
       </p>
     </div>
   );

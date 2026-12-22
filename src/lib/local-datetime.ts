@@ -19,6 +19,25 @@ export function todayLocalDateInput(now = new Date()): string {
 }
 
 /**
+ * The first day to offer for new fixtures at `time` ("10:00"): the
+ * tournament's start date while that is still to come, else the next day
+ * whose `time` has not passed.
+ */
+export function firstFixtureDay(
+  startDate: string | null | undefined,
+  time: string,
+  now = new Date(),
+): string {
+  const start = startDate ? new Date(`${startDate}T${time}`) : null;
+  if (startDate && start && start > now) return startDate;
+  const today = todayLocalDateInput(now);
+  if (new Date(`${today}T${time}`) > now) return today;
+  return todayLocalDateInput(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+  );
+}
+
+/**
  * An ISO timestamp for a local date ("2026-10-20") at a local time
  * ("10:00"), or null when either is missing or invalid.
  */
