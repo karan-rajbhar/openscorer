@@ -11,14 +11,14 @@
  *   some browsers) or comes out no smaller falls back to the original file.
  */
 
-import type { Crop, Size } from "./photo-crop";
+import type { Crop, Picture, Size } from "./photo-crop";
 
 /** Longest side of a team or club logo (shown at 96 px at most). */
 export const LOGO_MAX_PX = 512;
 /** Longest side of a club banner (a full-width header). */
 export const BANNER_MAX_PX = 1600;
 
-/** Side of a player's square photo (the overlay shows it largest). */
+/** Side of a square photo (the overlay shows a player's largest). */
 export const PHOTO_PX = 512;
 
 const JPEG_QUALITY = 0.85;
@@ -198,17 +198,24 @@ const OPEN_SHORT_PX = 1536;
 const OPEN_LONG_PX = 4096;
 
 /** A picture the browser has read, ready to be positioned (`cropPhoto`). */
-export interface OpenPhoto extends Size {
+export interface OpenPhoto extends Picture {
   blob: Blob;
   /** For an <img>; `URL.revokeObjectURL` it when done. */
   url: string;
+  /** What is saved is a JPEG: an empty edge comes out white. */
+  onWhite?: boolean;
 }
 
-/** Part of `image` (all of it without `from`) drawn on white, as a JPEG of `width` x `height`. */
-async function drawJpeg(
+/**
+ * `image` drawn as `scale` times its size with its corner at (`x`, `y`), in
+ * a picture of `width` x `height`. A JPEG has no see-through parts: white
+ * goes under it.
+ */
+async function draw(
   image: DecodedImage,
-  from: Crop | null,
+  { x, y, scale }: { x: number; y: number; scale: Size },
   { width, height }: Size,
+  type: string,
   quality: number,
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
@@ -216,21 +223,19 @@ async function drawJpeg(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, width, height);
+  if (type === "image/jpeg") {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(
     image.source,
-    from?.x ?? 0,
-    from?.y ?? 0,
-    from?.size ?? image.width,
-    from?.size ?? image.height,
-    0,
-    0,
-    width,
-    height,
+    x,
+    y,
+    image.width * scale.width,
+    image.height * scale.height,
   );
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
 /** The size a picture is held at while it is positioned. */
@@ -247,18 +252,34 @@ export function openSizeOf({ width, height }: Size): Size {
 }
 
 /**
- * Reads the picture a player chose, upright and at a workable size. What is
+ * Reads the picture someone chose, upright and at a workable size. What is
  * positioned is this copy, so the photo saved is exactly the one shown.
- * Null when the browser cannot read the picture.
+ * Null when the browser cannot read the picture. `logo`: a team's, which may
+ * be shown whole and keeps its see-through parts.
  */
-export async function openPhoto(file: Blob): Promise<OpenPhoto | null> {
+export async function openPhoto(
+  file: Blob,
+  { logo = false }: { logo?: boolean } = {},
+): Promise<OpenPhoto | null> {
   let image: DecodedImage | null = null;
   try {
     image = await decodeInBrowser(file);
     if (image.width < 1 || image.height < 1) return null;
     const size = openSizeOf(image);
-    const blob = await drawJpeg(image, null, size, 0.92);
-    return blob && { ...size, blob, url: URL.createObjectURL(blob) };
+    const scale = {
+      width: size.width / image.width,
+      height: size.height / image.height,
+    };
+    const type = (logo && outputTypeOf(file.type)) || "image/jpeg";
+    const blob = await draw(image, { x: 0, y: 0, scale }, size, type, 0.92);
+    return (
+      blob && {
+        ...size,
+        ...(logo && { whole: true, onWhite: type === "image/jpeg" }),
+        blob,
+        url: URL.createObjectURL(blob),
+      }
+    );
   } catch {
     return null;
   } finally {
@@ -267,9 +288,9 @@ export async function openPhoto(file: Blob): Promise<OpenPhoto | null> {
 }
 
 /**
- * The player's photo: the square they chose, at most `PHOTO_PX` a side.
- * Always encoded afresh, unlike `resizeImageFile`: a phone's original names
- * the place it was taken, and photos are public.
+ * The photo to upload: the square that was chosen, at most `PHOTO_PX` a
+ * side. Always encoded afresh, unlike `resizeImageFile`: a phone's original
+ * names the place it was taken, and photos are public.
  */
 export async function cropPhoto(
   photo: OpenPhoto,
@@ -279,13 +300,25 @@ export async function cropPhoto(
   try {
     image = await decodeInBrowser(photo.blob);
     const px = Math.max(1, Math.min(Math.round(crop.size), PHOTO_PX));
-    const blob = await drawJpeg(
+    const by = px / crop.size;
+    const type = outputTypeOf(photo.blob.type) ?? "image/jpeg";
+    const blob = await draw(
       image,
-      crop,
+      {
+        x: -crop.x * by,
+        y: -crop.y * by,
+        scale: { width: by, height: by },
+      },
       { width: px, height: px },
-      JPEG_QUALITY,
+      type,
+      type === "image/jpeg" ? JPEG_QUALITY : WEBP_QUALITY,
     );
-    return blob && new File([blob], "photo.jpg", { type: "image/jpeg" });
+    if (!blob) return null;
+    // A browser without the encoder asked for gives a PNG.
+    const made = blob.type || type;
+    return new File([blob], `photo.${EXTENSIONS[made] ?? "jpg"}`, {
+      type: made,
+    });
   } catch {
     return null;
   } finally {

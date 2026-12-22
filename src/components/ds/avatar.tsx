@@ -67,7 +67,7 @@ export function Avatar({
 /**
  * A team: its uploaded logo as is (Scoreline shows bare crests; on a white
  * disc in dark mode, so dark logos stay visible), or its short code on the
- * team's tint.
+ * team's tint, also when the logo cannot be loaded.
  */
 export function TeamCrest({
   name,
@@ -87,21 +87,7 @@ export function TeamCrest({
     SIZE[size],
     className,
   );
-  if (logoUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={logoUrl}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        // What the report's PDF shows if the logo cannot be drawn.
-        data-initials={deriveShortName(shortName || name)}
-        className={cn(base, "object-contain dark:bg-white dark:p-1")}
-      />
-    );
-  }
-  return (
+  const code = (
     <span
       aria-hidden="true"
       title={name}
@@ -112,5 +98,15 @@ export function TeamCrest({
         ? deriveShortName(shortName || name).slice(0, 1)
         : deriveShortName(shortName || name)}
     </span>
+  );
+  return logoUrl ? (
+    <AvatarPhoto
+      src={logoUrl}
+      initials={deriveShortName(shortName || name)}
+      className={cn(base, "object-contain dark:bg-white dark:p-1")}
+      fallback={code}
+    />
+  ) : (
+    code
   );
 }

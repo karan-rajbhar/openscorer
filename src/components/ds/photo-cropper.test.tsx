@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { middleCrop, type Crop } from "~/lib/photo-crop";
-import { PhotoCropper } from "./photo-cropper";
+import { PhotoCropper, PhotoPreviews } from "./photo-cropper";
 
 const IMAGE = { url: "blob:tall", width: 600, height: 1000 };
 let now: Crop;
@@ -113,5 +113,16 @@ describe("PhotoCropper", () => {
     expect(screen.queryByText(/look blurred/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Zoom"), { target: { value: "3" } });
     expect(screen.getByText(/look blurred/)).toBeInTheDocument();
+  });
+
+  it("shows a team's empty edge as it will be saved", () => {
+    const wide = { url: "blob:x", width: 400, height: 300, whole: true };
+    const crop = { x: 0, y: -50, size: 400 };
+    const { container, rerender } = render(
+      <PhotoPreviews image={{ ...wide, onWhite: true }} crop={crop} of="team" />,
+    );
+    expect(container.querySelectorAll(".bg-white")).toHaveLength(3);
+    rerender(<PhotoPreviews image={wide} crop={crop} of="team" />);
+    expect(container.querySelectorAll(".bg-white")).toHaveLength(0);
   });
 });

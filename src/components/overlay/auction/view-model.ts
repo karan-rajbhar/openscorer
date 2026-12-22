@@ -6,6 +6,7 @@
  */
 
 import { deriveShortName } from "~/lib/utils";
+import { drawGroups } from "~/lib/auction/draw";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import {
@@ -670,4 +671,29 @@ export function squadsLayout(teams: number, largest: number): SquadsFit {
 export function stripColumns(teams: number): number {
   if (teams <= 10) return Math.max(1, teams);
   return Math.ceil(teams / Math.ceil(teams / 10));
+}
+
+/**
+ * The photos of everyone who may still come up, soonest first, for the
+ * screen to fetch before they are needed.
+ */
+export function photosToCome({
+  auction,
+  pool,
+  results,
+  live,
+}: Pick<AuctionData, "auction" | "pool" | "results" | "live">): string[] {
+  if (!auction || !pool || live?.status === "finished") return [];
+  const { rules } = auction;
+  const sold = new Set(results?.sales.map((s) => s.player_id));
+  const unsold = new Set(results?.unsold.map((u) => u.player_id));
+  return drawGroups(
+    // Where the auctioneer picks, it may be anyone.
+    { ...rules, order: rules.order === "manual" ? "random" : rules.order },
+    pool.players,
+    (id) => sold.has(id),
+    (id) => unsold.has(id),
+  )
+    .flatMap((group) => group.players)
+    .flatMap((player) => player.avatar_url ?? []);
 }

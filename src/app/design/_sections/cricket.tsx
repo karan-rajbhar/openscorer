@@ -96,7 +96,7 @@ function PhotoPosition() {
     <Specimen
       id="photo-position"
       title="Positioning a photo"
-      usage="Every photo a person uploads of themselves is positioned before it is saved. The picture moves under a fixed circle: drag, pinch or the wheel, a tap on a face to centre it, the slider, or the arrow, plus and minus keys. What is saved is the square around the circle, so both ways others see it are shown under it as it moves: round in the app, and in the auction's taller frame."
+      usage="Every photo of a player or a team is positioned before it is saved. The picture moves under a fixed circle: drag, pinch or the wheel, a tap on a face to centre it, the slider, or the arrow, plus and minus keys. What is saved is the square around the circle, so the places others see it are shown under it as it moves: a player's round in the app and in the auction's taller frame; a team's round on its page and in lists, and square on the auction's screen. A team's may be zoomed out until all of a wide logo shows."
     >
       <PhotoCropper
         image={SAMPLE_PHOTO}

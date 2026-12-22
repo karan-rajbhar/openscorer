@@ -9,6 +9,7 @@
  */
 
 import { useCountdown } from "~/components/auction/use-auction";
+import { useLoadedPhoto } from "~/components/auction/use-photos";
 import { cn } from "~/lib/utils";
 import { OV } from "../overlay-kit";
 import { AnimatedNumber } from "../packages/motion";
@@ -88,6 +89,7 @@ function StatLine({ group, dense }: { group: StatGroup; dense: boolean }) {
 
 function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
   const heading = useHeading();
+  const photo = useLoadedPhoto(lot.player?.avatar_url);
   const about = [lot.role, lot.detail].filter(Boolean).join(" · ");
   return (
     <div
@@ -99,7 +101,7 @@ function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
       {/* Who they are: the photo, the name, how they play, the price. */}
       <div className="flex shrink-0 items-center gap-8">
         <AvatarSlot
-          url={lot.player?.avatar_url}
+          url={photo}
           name={lot.name}
           className={cn(
             "flex shrink-0 items-center justify-center overflow-hidden rounded-lg",

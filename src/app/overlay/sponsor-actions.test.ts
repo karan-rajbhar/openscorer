@@ -18,11 +18,12 @@ const storage = {
     return {
       upload: async (path: string, _body: unknown, options: unknown) => {
         uploads.push({ folder, path, options });
-        return { data: { path, fullPath: `${folder}/${path}` }, error: null };
+        const publicUrl = `https://storage.example/${folder}/${path}`;
+        return {
+          data: { path, fullPath: `${folder}/${path}`, publicUrl },
+          error: null,
+        };
       },
-      getPublicUrl: (path: string) => ({
-        data: { publicUrl: `https://storage.example/${folder}/${path}` },
-      }),
       remove: async (paths: string[]) => ({ data: paths, error: null }),
     };
   },

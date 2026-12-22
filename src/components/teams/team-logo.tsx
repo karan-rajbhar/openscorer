@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { cn } from "~/lib/utils";
 import { deriveShortName } from "~/lib/utils";
+import { AvatarPhoto } from "~/components/ds/avatar-photo";
 
 /**
  * Deterministic accent hue for a team name so every team gets a stable,
@@ -22,8 +23,8 @@ interface TeamLogoProps {
 }
 
 /**
- * Team crest, round: uploaded logo if present, otherwise the short code on a
- * soft tint of a stable per-team hue.
+ * Team crest, round: uploaded logo if present (and it loads), otherwise the
+ * short code on a soft tint of a stable per-team hue.
  */
 export function TeamLogo({
   name,
@@ -31,26 +32,8 @@ export function TeamLogo({
   logoUrl,
   className,
 }: TeamLogoProps) {
-  if (logoUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={logoUrl}
-        alt={`${name} logo`}
-        loading="lazy"
-        decoding="async"
-        width={36}
-        height={36}
-        className={cn(
-          "h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-border/60",
-          className,
-        )}
-      />
-    );
-  }
-
   // A soft tint of the team's hue in light mode, a deep one in dark mode.
-  return (
+  const code = (
     <span
       className={cn(
         "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[hsl(var(--h)_70%_93%)] text-xs font-semibold tracking-wide text-[hsl(var(--h)_55%_28%)] dark:bg-[hsl(var(--h)_35%_20%)] dark:text-[hsl(var(--h)_70%_82%)]",
@@ -61,5 +44,18 @@ export function TeamLogo({
     >
       {deriveShortName(shortName || name)}
     </span>
+  );
+  return logoUrl ? (
+    <AvatarPhoto
+      src={logoUrl}
+      alt={`${name} logo`}
+      className={cn(
+        "h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-border/60",
+        className,
+      )}
+      fallback={code}
+    />
+  ) : (
+    code
   );
 }

@@ -16,6 +16,7 @@ import type {
   LiveTeam,
   PoolDoc,
 } from "~/lib/auction/types";
+import { useLoadedPhoto } from "~/components/auction/use-photos";
 import { cn } from "~/lib/utils";
 import { OV } from "../overlay-kit";
 import { MOTION } from "../packages/motion";
@@ -146,6 +147,7 @@ function SoldCard({
   const sold = last.outcome === "sold";
   const team = auction.teams.find((t) => t.id === last.team_id);
   const player = pool?.players.find((p) => p.id === last.player_id);
+  const photo = useLoadedPhoto(player?.avatar_url);
   // The buying team's purse and squad with this player in it.
   const total = teams.find((t) => t.id === last.team_id);
   const standing = sold && total ? standingOf(auction.rules, total) : null;
@@ -174,7 +176,7 @@ function SoldCard({
         )}
       />
       <AvatarSlot
-        url={player?.avatar_url}
+        url={photo}
         name={last.name}
         className={cn(
           "m-10 flex h-[20rem] w-[16rem] shrink-0 items-center justify-center overflow-hidden rounded-lg",

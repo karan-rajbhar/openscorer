@@ -9,14 +9,18 @@
  * - `club_memberships.user_snapshot` when a membership's user changes;
  * - roster entries, membership snapshots and leaderboard names when a
  *   profile's name, avatar or username changes;
- * - the photo on the player's auction cards when their avatar changes.
+ * - the photo on the player's auction cards when their avatar changes, and
+ *   on a team in its auctions when its logo does.
  *
  * Reads pass straight through. Updates that touch a search source field
  * read the document first (renames are rare) so the keys are computed from
  * the whole document.
  */
 
-import { refreshAuctionPhoto } from "~/lib/auction/photo";
+import {
+  refreshAuctionPhoto,
+  refreshAuctionTeamPhoto,
+} from "~/lib/auction/photo";
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
@@ -132,6 +136,13 @@ export class DerivedFieldsDataSource implements DataSource {
       for (const teamId of teams) await refreshRoster(this.inner, teamId);
     } else if (watchIdentity) {
       await this.followIdentity(id, before, patch);
+    } else if (table === "teams" && "logo_url" in patch) {
+      try {
+        await refreshAuctionTeamPhoto(this.inner, id);
+      } catch (err) {
+        // The team has its photo; only an auction still shows the old one.
+        console.error("Refreshing the team's auction photo failed:", err);
+      }
     }
   }
 

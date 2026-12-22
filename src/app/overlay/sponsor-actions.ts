@@ -31,20 +31,19 @@ type Db = Awaited<ReturnType<typeof createServerClient>>;
 type Result<T> = { data: T; error: null } | { data: null; error: string };
 
 function logoStore(db: Db): SponsorLogoStore {
-  // One folder instance: its public URL needs the upload's token.
   const folder = db.storage.from(SPONSOR_LOGO_FOLDER);
   return {
     async upload(path, bytes, contentType) {
-      const { error } = await folder.upload(path, bytes, {
+      const { data, error } = await folder.upload(path, bytes, {
         contentType,
         cacheControl: SPONSOR_LOGO_CACHE,
         upsert: true,
       });
-      if (error) {
-        console.error("Sponsor logo upload failed:", error.message);
+      if (!data) {
+        console.error("Sponsor logo upload failed:", error?.message);
         throw new SponsorError("Could not upload the logo");
       }
-      return folder.getPublicUrl(path).data.publicUrl;
+      return data.publicUrl;
     },
     async remove(paths) {
       await folder.remove(paths);

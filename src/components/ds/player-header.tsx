@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
+import { AvatarPhoto } from "~/components/ds/avatar-photo";
 import { FadingRow } from "~/components/ds/fading-row";
 import type { TeamRef } from "~/components/ds/score";
 import { cn } from "~/lib/utils";
@@ -100,11 +101,10 @@ export function ProfileHeader({
   return (
     <section className={cn("space-y-4", className)}>
       {bannerUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- user upload
-        <img
+        <AvatarPhoto
           src={bannerUrl}
-          alt=""
           className="h-28 w-full rounded-panel object-cover shadow-soft sm:h-40"
+          fallback={null}
         />
       )}
       <div className="flex items-start gap-4">

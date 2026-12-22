@@ -19,7 +19,10 @@ const GOOGLE = "https://lh3.googleusercontent.com/a/me";
 const urlOf = (path: string) =>
   `https://files.example/v0/b/x/o/${encodeURIComponent(`user-avatars/${path}`)}?alt=media`;
 
-const upload = vi.fn(async (_path: string) => ({ data: {}, error: null }));
+const upload = vi.fn(async (path: string) => ({
+  data: { publicUrl: urlOf(path) },
+  error: null,
+}));
 const remove = vi.fn(async (_paths: string[]) => ({ data: [], error: null }));
 const setPhotoUrl = vi.fn(async () => undefined);
 let ds: MemoryDataSource;
@@ -33,11 +36,7 @@ function signIn(user: AppUser | null) {
     getUser: async () => user,
     setPhotoUrl,
     storage: {
-      from: () => ({
-        upload,
-        remove,
-        getPublicUrl: (path: string) => ({ data: { publicUrl: urlOf(path) } }),
-      }),
+      from: () => ({ upload, remove }),
     } as never,
   });
 }
