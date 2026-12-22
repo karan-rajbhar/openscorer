@@ -3,6 +3,7 @@ import {
   BANNER_MAX_PX,
   fitWithin,
   LOGO_MAX_PX,
+  openSizeOf,
   outputTypeOf,
   resizeImageFile,
   type DecodedImage,
@@ -53,6 +54,26 @@ describe("fitWithin", () => {
   it("leaves an image within the limit alone", () => {
     expect(fitWithin(512, 512, 512)).toBeNull();
     expect(fitWithin(300, 120, 512)).toBeNull();
+  });
+});
+
+describe("openSizeOf", () => {
+  it("keeps enough of any shape to zoom into, within what a phone can draw", () => {
+    // A 12 megapixel phone photo.
+    expect(openSizeOf({ width: 3024, height: 4032 })).toEqual({
+      width: 1536,
+      height: 2048,
+    });
+    // A panorama is bound by its long side.
+    expect(openSizeOf({ width: 16_000, height: 2000 })).toEqual({
+      width: 4096,
+      height: 512,
+    });
+    // A small one is never blown up.
+    expect(openSizeOf({ width: 300, height: 200 })).toEqual({
+      width: 300,
+      height: 200,
+    });
   });
 });
 

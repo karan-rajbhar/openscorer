@@ -16,14 +16,26 @@ vi.mock("~/app/players/actions", () => ({
 const refreshUser = vi.fn(async () => undefined);
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ refreshUser }) }));
 
-const squarePhoto = vi.fn();
+const openPhoto = vi.fn();
+const cropPhoto = vi.fn();
 vi.mock("~/lib/image-resize", () => ({
-  squarePhoto: (file: File) => squarePhoto(file) as unknown,
+  openPhoto: (file: File) => openPhoto(file) as unknown,
+  cropPhoto: (photo: unknown, crop: unknown) =>
+    cropPhoto(photo, crop) as unknown,
 }));
+
+/** What the browser read: a tall picture, its middle square from y 200. */
+const TALL = { blob: new Blob(), url: "blob:tall", width: 600, height: 1000 };
 
 describe("EditProfileDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    URL.createObjectURL = vi.fn(() => "blob:me");
+    URL.revokeObjectURL = vi.fn();
+    openPhoto.mockResolvedValue(TALL);
+    cropPhoto.mockResolvedValue(
+      new File(["y"], "photo.jpg", { type: "image/jpeg" }),
+    );
   });
 
   it("keeps Save disabled until something changes", () => {
@@ -68,20 +80,34 @@ describe("EditProfileDialog", () => {
       target: { files: [new File(["x"], "me.jpg", { type: "image/jpeg" })] },
     });
 
-  it("uploads the cropped photo, and only that, on Save", async () => {
-    URL.createObjectURL = vi.fn(() => "blob:me");
-    URL.revokeObjectURL = vi.fn();
-    const cropped = new File(["y"], "photo.jpg", { type: "image/jpeg" });
-    squarePhoto.mockResolvedValue(cropped);
+  const position = () =>
+    screen.findByRole("button", { name: /Photo position/ });
+  const use = async () => {
+    await position();
+    fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Position your photo")).toBeNull(),
+    );
+  };
+
+  it("uploads the photo as positioned, and only that, on Save", async () => {
+    const cropped = new File(["z"], "photo.jpg", { type: "image/jpeg" });
+    cropPhoto.mockResolvedValue(cropped);
     vi.mocked(actions.updateProfilePhoto).mockResolvedValue({
       url: "https://x/y",
       error: null,
     });
     openWith(null);
     pick();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-    );
+    // Both ways others see it are there before anything is chosen.
+    await position();
+    expect(screen.getByText("Profile and lists")).toBeInTheDocument();
+    expect(screen.getByText("Auction screen")).toBeInTheDocument();
+    fireEvent.keyDown(await position(), { key: "ArrowDown" });
+    fireEvent.change(screen.getByLabelText("Zoom"), { target: { value: "2" } });
+    await use();
+    expect(cropPhoto).toHaveBeenCalledWith(TALL, { x: 150, y: 320, size: 300 });
+    expect(screen.getByRole("button", { name: "Change photo" })).toHaveFocus();
     expect(actions.updateProfilePhoto).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(refreshUser).toHaveBeenCalled());
@@ -89,8 +115,46 @@ describe("EditProfileDialog", () => {
     expect(actions.updateProfile).not.toHaveBeenCalled();
   });
 
+  it("keeps the photo there was when positioning is cancelled", async () => {
+    openWith(null);
+    pick();
+    await position();
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1)!);
+    await waitFor(() =>
+      expect(screen.queryByText("Position your photo")).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(cropPhoto).not.toHaveBeenCalled();
+  });
+
+  it("opens the same photo where it was left, to adjust it", async () => {
+    openWith(null);
+    pick();
+    fireEvent.keyDown(await position(), { key: "ArrowDown" });
+    await use();
+    fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
+    fireEvent.keyDown(await position(), { key: "ArrowDown" });
+    await use();
+    expect(openPhoto).toHaveBeenCalledTimes(1);
+    expect(cropPhoto).toHaveBeenLastCalledWith(
+      TALL,
+      expect.objectContaining({ y: 140, size: 600 }),
+    );
+  });
+
+  it("stays on the photo, and says so, when it cannot be prepared", async () => {
+    cropPhoto.mockResolvedValue(null);
+    openWith(null);
+    pick();
+    await position();
+    fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+    expect(await position()).toBeInTheDocument();
+  });
+
   it("says so when the picture cannot be read, and never sends the original", async () => {
-    squarePhoto.mockResolvedValue(null);
+    openPhoto.mockResolvedValue(null);
     openWith(null);
     pick();
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -100,7 +164,6 @@ describe("EditProfileDialog", () => {
   });
 
   it("refreshes the header when the photo was saved but the name refused", async () => {
-    squarePhoto.mockResolvedValue(new File(["y"], "p.jpg", { type: "image/jpeg" }));
     vi.mocked(actions.updateProfilePhoto).mockResolvedValue({
       url: "https://x/new",
       error: null,
@@ -111,6 +174,7 @@ describe("EditProfileDialog", () => {
     });
     openWith("https://x/old");
     pick();
+    await use();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
     );

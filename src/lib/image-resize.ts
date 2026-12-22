@@ -11,6 +11,8 @@
  *   some browsers) or comes out no smaller falls back to the original file.
  */
 
+import type { Crop, Size } from "./photo-crop";
+
 /** Longest side of a team or club logo (shown at 96 px at most). */
 export const LOGO_MAX_PX = 512;
 /** Longest side of a club banner (a full-width header). */
@@ -189,39 +191,99 @@ export async function resizeImageFile(
 }
 
 /**
- * A player's photo: the middle square of `file`, at most `PHOTO_PX` a side,
- * as a JPEG on white. Always encoded afresh, unlike `resizeImageFile`: a
- * phone's original names the place it was taken, and photos are public.
+ * A photo being positioned is held at most this large: enough for a sharp
+ * `PHOTO_PX` square when zoomed in, and small enough for a phone to move.
+ */
+const OPEN_SHORT_PX = 1536;
+const OPEN_LONG_PX = 4096;
+
+/** A picture the browser has read, ready to be positioned (`cropPhoto`). */
+export interface OpenPhoto extends Size {
+  blob: Blob;
+  /** For an <img>; `URL.revokeObjectURL` it when done. */
+  url: string;
+}
+
+/** Part of `image` (all of it without `from`) drawn on white, as a JPEG of `width` x `height`. */
+async function drawJpeg(
+  image: DecodedImage,
+  from: Crop | null,
+  { width, height }: Size,
+  quality: number,
+): Promise<Blob | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    image.source,
+    from?.x ?? 0,
+    from?.y ?? 0,
+    from?.size ?? image.width,
+    from?.size ?? image.height,
+    0,
+    0,
+    width,
+    height,
+  );
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+}
+
+/** The size a picture is held at while it is positioned. */
+export function openSizeOf({ width, height }: Size): Size {
+  const scale = Math.min(
+    1,
+    OPEN_SHORT_PX / Math.min(width, height),
+    OPEN_LONG_PX / Math.max(width, height),
+  );
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/**
+ * Reads the picture a player chose, upright and at a workable size. What is
+ * positioned is this copy, so the photo saved is exactly the one shown.
  * Null when the browser cannot read the picture.
  */
-export async function squarePhoto(file: File): Promise<File | null> {
+export async function openPhoto(file: Blob): Promise<OpenPhoto | null> {
   let image: DecodedImage | null = null;
   try {
     image = await decodeInBrowser(file);
-    const side = Math.min(image.width, image.height);
-    const px = Math.min(side, PHOTO_PX);
-    if (px < 1) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = px;
-    canvas.height = px;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, px, px);
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(
-      image.source,
-      (image.width - side) / 2,
-      (image.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      px,
-      px,
-    );
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+    if (image.width < 1 || image.height < 1) return null;
+    const size = openSizeOf(image);
+    const blob = await drawJpeg(image, null, size, 0.92);
+    return blob && { ...size, blob, url: URL.createObjectURL(blob) };
+  } catch {
+    return null;
+  } finally {
+    image?.close();
+  }
+}
+
+/**
+ * The player's photo: the square they chose, at most `PHOTO_PX` a side.
+ * Always encoded afresh, unlike `resizeImageFile`: a phone's original names
+ * the place it was taken, and photos are public.
+ */
+export async function cropPhoto(
+  photo: OpenPhoto,
+  crop: Crop,
+): Promise<File | null> {
+  let image: DecodedImage | null = null;
+  try {
+    image = await decodeInBrowser(photo.blob);
+    const px = Math.max(1, Math.min(Math.round(crop.size), PHOTO_PX));
+    const blob = await drawJpeg(
+      image,
+      crop,
+      { width: px, height: px },
+      JPEG_QUALITY,
     );
     return blob && new File([blob], "photo.jpg", { type: "image/jpeg" });
   } catch {

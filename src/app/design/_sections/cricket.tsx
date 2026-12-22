@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { BallChip, KeypadButton, OverStrip } from "~/components/ds/ball";
@@ -8,6 +9,7 @@ import { Card } from "~/components/ds/card";
 import { ChartLegend, OverBarsChart, WormChart } from "~/components/ds/charts";
 import { MatchCard } from "~/components/ds/match-card";
 import { PartnershipList } from "~/components/ds/partnership";
+import { PhotoCropper } from "~/components/ds/photo-cropper";
 import { PlayerAwardCard, PlayerAwardRow } from "~/components/ds/player-award";
 import { PlayerHeader } from "~/components/ds/player-header";
 import { MatchNote, ScoreLine } from "~/components/ds/score";
@@ -21,6 +23,7 @@ import { ScreenWash, Sheet } from "~/components/ds/screen";
 import { ShareMenu } from "~/components/ds/share-menu";
 import { PointsTable, RankList } from "~/components/ds/standings";
 import { PinnedTabs, Tabs, TabsContent } from "~/components/ds/tabs";
+import { middleCrop } from "~/lib/photo-crop";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import {
   FixtureHero,
@@ -44,6 +47,7 @@ import {
   RESULT,
   RESULT_AWARD,
   SAMPLE_LOGO,
+  SAMPLE_PHOTO,
   STANDINGS,
   TEAMS,
   THIS_OVER,
@@ -82,6 +86,24 @@ function Identity() {
       <Caption>
         TeamCrest · Avatar size: xs 24 · sm 32 · md 40 · lg 56 · xl 80
       </Caption>
+    </Specimen>
+  );
+}
+
+function PhotoPosition() {
+  const [crop, setCrop] = useState(() => middleCrop(SAMPLE_PHOTO));
+  return (
+    <Specimen
+      id="photo-position"
+      title="Positioning a photo"
+      usage="Every photo a person uploads of themselves is positioned before it is saved. The picture moves under a fixed circle: drag, pinch or the wheel, a tap on a face to centre it, the slider, or the arrow, plus and minus keys. What is saved is the square around the circle, so both ways others see it are shown under it as it moves: round in the app, and in the auction's taller frame."
+    >
+      <PhotoCropper
+        image={SAMPLE_PHOTO}
+        crop={crop}
+        onChange={setCrop}
+        className="mx-auto max-w-sm"
+      />
     </Specimen>
   );
 }
@@ -573,6 +595,7 @@ export function CricketSection() {
       description="The components only a cricket app needs, built from the same tokens."
     >
       <Identity />
+      <PhotoPosition />
       <Headers />
       <MatchPage />
       <PinnedScore />
