@@ -77,7 +77,10 @@ import { useShortlist, useShortlistBuzz } from "./use-shortlist";
 
 /** Nobody marked: for everyone who has no list of their own. */
 const NOBODY: ReadonlySet<string> = new Set();
-/** Past a screenful of players still to come, a search. */
+/**
+ * Past a screenful of players still to come, a search. One in use stays as
+ * the list gets shorter: its filter would be left on with no way to clear it.
+ */
 const SEARCH_FROM = 8;
 
 /** "6 of 15": the players a team has, of the most it may have. */
@@ -918,7 +921,7 @@ export function AuctionBoard({
             ) : undefined
           }
         >
-          {summary.waiting.length > SEARCH_FROM && (
+          {(summary.waiting.length > SEARCH_FROM || query !== "") && (
             <div className="border-t border-border p-4">
               <SearchField
                 value={query}

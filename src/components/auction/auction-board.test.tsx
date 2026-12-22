@@ -587,6 +587,32 @@ describe("a long list of players still to come", () => {
     expect(screen.getByText(/Nobody still to come matches/)).toBeTruthy();
   });
 
+  it("keeps the search while it is in use, as the list gets short", () => {
+    const more = Array.from({ length: 5 }, (_, i) =>
+      player(`m${i}`, `Extra ${String.fromCharCode(65 + i)}`),
+    );
+    show({ more });
+    const search = () => screen.getByLabelText("Find a player still to come");
+    const names = () =>
+      within(
+        screen.getByRole("list", { name: "Players still to come" }),
+      ).getAllByRole("listitem").length;
+    fireEvent.change(search(), { target: { value: "extra a" } });
+    expect(names()).toBe(1);
+    // The ninth player comes up: eight are left, which fit a screen.
+    const live = auctionData({ more, lot: lot() }).live!;
+    act(() =>
+      watching.get("auction_live")!({
+        ...live,
+        rev: live.rev + 1,
+        version: live.version + 1,
+      }),
+    );
+    expect(names()).toBe(1);
+    fireEvent.change(search(), { target: { value: "" } });
+    expect(names()).toBe(8);
+  });
+
   it("has no search when it fits a screen", () => {
     show();
     expect(screen.queryByLabelText("Find a player still to come")).toBeNull();
