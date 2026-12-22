@@ -8,7 +8,7 @@ import { T } from "@/ui/text";
 import { font, radius, useColors } from "@/ui/theme";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
-import { chaseLine, formatBowlerOvers, inningsBalls, oversFromBalls, runRate } from "~/lib/cricket";
+import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
 
 /** The score, who is in and who bowls: what a scorer is asked all day. */
 export function Board({ s }: { s: LoadedScreen }) {
@@ -17,6 +17,7 @@ export function Board({ s }: { s: LoadedScreen }) {
   if (!inn) return null;
   const bpo = match.balls_per_over ?? 6;
   const balls = inningsBalls(inn, bpo);
+  const overs = inningsOvers(match, inn.innings_number);
   const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
   return (
     <View style={{ backgroundColor: colors.board, borderRadius: radius.lg, padding: 16, gap: 12 }}>
@@ -31,7 +32,7 @@ export function Board({ s }: { s: LoadedScreen }) {
           <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: 46, lineHeight: 52 }}>
             {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
           </T>
-          <T v="strong" c="boardMuted" figures testID="overs">{oversFromBalls(balls, bpo)}{match.overs_per_innings ? `/${match.overs_per_innings}` : ""} ov</T>
+          <T v="strong" c="boardMuted" figures testID="overs">{oversFromBalls(balls, bpo)}{overs ? `/${overs}` : ""} ov</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>
           <T v="tiny" c="boardMuted">Run rate</T>

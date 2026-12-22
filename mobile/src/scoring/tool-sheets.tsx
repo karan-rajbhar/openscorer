@@ -10,6 +10,7 @@ import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { inningsOvers } from "~/lib/cricket";
 import { ChooseBallSheet, Tiles } from "./ball-sheets";
 
 const teamsOf = (s: LoadedScreen) => [
@@ -22,6 +23,10 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
   const [fixing, setFixing] = useState(false);
   const lock = useLockScreenSwitch();
   const live = s.match.status === "live";
+  const atCrease = [
+    { playerId: s.strikerId, playerName: s.strikerDisplay?.name },
+    { playerId: s.nonStrikerId, playerName: s.nonStrikerDisplay?.name },
+  ].filter((b): b is { playerId: string; playerName: string } => Boolean(b.playerId && b.playerName));
   const then = (work: () => void) => () => {
     onClose();
     work();
@@ -33,8 +38,14 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
           <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra or wicket" disabled={!live} onPress={then(() => setFixing(true))} />
           <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
           <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
-          <Row icon={UserMinus} title="A batter retires" disabled={!live || !s.strikerId} onPress={then(() => { s.setBatsmenFocus("striker"); s.setShowSelectBatsmen(true); })} />
         </List>
+        {live && atCrease.length > 0 && (
+          <List>
+            {atCrease.map((b) => (
+              <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />
+            ))}
+          </List>
+        )}
         <List>
           <SwitchRow testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />
           <SwitchRow testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />
@@ -113,7 +124,7 @@ export function TargetSheet({ s }: { s: LoadedScreen }) {
 }
 function TargetForm({ s }: { s: LoadedScreen }) {
   const [target, setTarget] = useState(String(s.currentInnings?.target_runs ?? ""));
-  const [overs, setOvers] = useState(String(s.match.overs_per_innings ?? ""));
+  const [overs, setOvers] = useState(String(inningsOvers(s.match, s.currentInnings?.innings_number ?? 2) || ""));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const close = () => s.setShowReviseTargetDialog(false);
