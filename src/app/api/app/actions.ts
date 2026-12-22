@@ -1,4 +1,5 @@
 import * as clubs from "~/app/clubs/actions";
+import { getClubMembers } from "~/app/clubs/club-members";
 import * as dashboard from "~/app/dashboard/actions";
 import * as follows from "~/app/follows/actions";
 import * as invitations from "~/app/invitations/actions";
@@ -14,14 +15,14 @@ import * as tournaments from "~/app/tournaments/actions";
 /**
  * What the phone apps may call: the website's own server actions, under
  * names that stay the same from one release to the next (an installed app is
- * older than the server it talks to). Every one is already open to any
- * browser, so each checks what it is sent and who sent it itself.
+ * older than the server it talks to). Every one is open to anybody, so each
+ * checks what it is sent and who sent it itself.
  *
  * An app in people's hands calls these by name: do not rename or remove one,
  * or change what it takes, while such an app is in use.
  */
 export const APP_ACTIONS = {
-  clubs,
+  clubs: { ...clubs, getClubMembers },
   dashboard,
   follows,
   invitations,

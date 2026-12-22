@@ -28,7 +28,7 @@ const COLUMNS = `
   *,
   tournament_snapshot,
   club_snapshot,
-  innings(id, team_id, innings_number, total_runs, total_wickets, total_overs, is_completed, declared, follow_on)
+  innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, target_runs, is_completed, declared, follow_on)
 `;
 
 /**

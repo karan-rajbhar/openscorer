@@ -123,12 +123,11 @@ export const loadClub = cache(async (id: string) => {
 });
 
 /**
- * The club and who is looking at it, once per request. Not found for a bad
- * id, a missing club, or a private club seen by anyone but its owner and
- * members.
+ * The club and who is looking at it. Null for a bad id, a missing club, or a
+ * private club seen by anyone but its owner and members.
  */
-export const loadClubViewer = cache(async (id: string) => {
-  if (!isClubId(id)) notFound();
+export async function clubViewer(id: string) {
+  if (!isClubId(id)) return null;
   const db = await createServerClient();
   const {
     data: { user },
@@ -143,7 +142,7 @@ export const loadClubViewer = cache(async (id: string) => {
           .eq("user_id", user.id)
       : Promise.resolve({ data: [] }),
   ]);
-  if (!club) notFound();
+  if (!club) return null;
   const isOwner = user?.id === club.owner_id;
   // The viewer's own membership (the first, as the full list had it).
   const myMembership = (
@@ -152,9 +151,14 @@ export const loadClubViewer = cache(async (id: string) => {
   const isAdmin = isOwner || membershipRunsClub(myMembership);
   const isMember = !!myMembership;
   // Private clubs are only visible to their owner and members.
-  if (club.is_public === false && !isOwner && !isMember) notFound();
+  if (club.is_public === false && !isOwner && !isMember) return null;
   return { db, user, club, isOwner, isAdmin, isMember };
-});
+}
+
+/** `clubViewer` once per request, for the pages: not found when null. */
+export const loadClubViewer = cache(
+  async (id: string) => (await clubViewer(id)) ?? notFound(),
+);
 
 export type ClubViewer = Awaited<ReturnType<typeof loadClubViewer>>;
 
