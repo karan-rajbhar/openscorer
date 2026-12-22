@@ -647,7 +647,7 @@ export function ScoringPanel({
                       className={cn(
                         chip,
                         // 44 px tall to tap, and wider into half the gaps.
-                        "relative transition-colors before:absolute before:-inset-x-[3px] before:-inset-y-1.5 before:content-[''] hover:brightness-95 active:scale-95",
+                        "relative transition-colors before:absolute before:inset-x-[-3px] before:-inset-y-1.5 before:content-[''] hover:brightness-95 active:scale-95",
                         getBallDisplay(ball),
                       )}
                       title={`Ball ${number}: ${getBallLabel(ball)} (tap to edit)`}
@@ -919,7 +919,7 @@ export function ScoringPanel({
                           : `${runs} runs (${runs})`
                   }
                   className={cn(
-                    "score-display flex min-h-11 select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 px-1 text-2xl max-sm:[@media(max-height:655px)]:text-xl font-bold tabular-nums leading-none transition-colors active:opacity-80 disabled:opacity-50 sm:h-16 sm:min-h-14 sm:rounded-2xl sm:text-3xl",
+                    "score-display flex min-h-11 select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 px-1 text-2xl max-sm:[@media(max-height:655px)]:text-xl max-sm:[@media(max-height:655px)]:leading-7 font-bold tabular-nums leading-none transition-colors active:opacity-80 disabled:opacity-50 sm:h-16 sm:min-h-14 sm:rounded-2xl sm:text-3xl sm:leading-9",
                     // An armed extra changes what every run button records.
                     selectedExtra &&
                       "ring-2 ring-extra/70 ring-offset-1 ring-offset-background",
@@ -999,7 +999,7 @@ export function ScoringPanel({
                     : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              <span className="text-base font-semibold leading-none sm:text-lg">
+              <span className="text-base font-semibold leading-none sm:text-lg sm:leading-7">
                 More
               </span>{" "}
               <span className="mt-1 font-sans text-xs font-bold leading-none text-muted-foreground">
@@ -1119,7 +1119,7 @@ export function ScoringPanel({
         <div
           className={cn(
             "grid gap-2 border-t border-border/70 pt-2 sm:mt-1 sm:gap-3 sm:pt-3",
-            "max-sm:sticky max-sm:bottom-[env(safe-area-inset-bottom)] max-sm:z-20 max-sm:-mx-2 max-sm:!-mb-2 max-sm:rounded-b-xl max-sm:bg-card max-sm:px-2 max-sm:pb-2",
+            "max-sm:sticky max-sm:bottom-[env(safe-area-inset-bottom)] max-sm:z-20 max-sm:-mx-2 max-sm:-mb-2! max-sm:rounded-b-xl max-sm:bg-card max-sm:px-2 max-sm:pb-2",
             onUndo ? "grid-cols-2" : "grid-cols-1",
           )}
           role="group"

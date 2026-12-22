@@ -93,14 +93,14 @@ export default function ScoringPage() {
       <main
         id="main-scoring-content"
         tabIndex={-1}
-        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto focus:outline-none"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto focus:outline-hidden"
       >
         {/* Kept mounted on the other views, so the keypad comes back as it
             was (an armed extra stays armed); hidden, and its keys off. */}
         <TabsContent
           value="score"
           forceMount
-          className="mt-0 flex-1 data-[state=inactive]:!hidden max-sm:flex max-sm:flex-col"
+          className="mt-0 flex-1 data-[state=inactive]:hidden! max-sm:flex max-sm:flex-col"
         >
           {/* Phones: fills the height left under the top bar; it scrolls
               only when a banner (choose the bowler, the innings is over)

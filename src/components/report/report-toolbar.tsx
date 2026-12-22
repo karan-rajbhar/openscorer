@@ -118,9 +118,9 @@ export function ReportToolbar({
     <div
       ref={toolbar}
       id="screen-toolbar"
-      className="sticky top-0 z-30 border-b border-border/60 bg-background/90 backdrop-blur print:hidden"
+      className="sticky top-0 z-30 border-b border-border/60 bg-background/90 backdrop-blur-sm print:hidden"
     >
-      <div className="mx-auto flex max-w-[52rem] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-208 flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
         <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <BrandMark className="h-7 w-7" />
           {title}

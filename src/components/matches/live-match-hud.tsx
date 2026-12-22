@@ -299,7 +299,7 @@ export function LiveMatchHUD({
           onClick={onChangeBowler}
           aria-label="Change current bowler"
           title="Change bowler"
-          className="shadow-2xs inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-border/80 bg-background/80 px-1.5 text-xs font-bold text-foreground hover:bg-muted sm:h-7 sm:min-h-0 sm:min-w-0 sm:rounded-lg sm:px-2"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-border/80 bg-background/80 px-1.5 text-xs font-bold text-foreground hover:bg-muted sm:h-7 sm:min-h-0 sm:min-w-0 sm:rounded-lg sm:px-2"
         >
           <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="hidden sm:inline">Change</span>
@@ -373,7 +373,7 @@ export function LiveMatchHUD({
         <Card
           data-testid="match-equation-banner"
           className={cn(
-            "overflow-hidden shadow-sm",
+            "overflow-hidden",
             sunlightMode
               ? "border-2 border-black bg-white text-black shadow-none"
               : isSecondInnings && rateDiff
@@ -414,7 +414,7 @@ export function LiveMatchHUD({
                 <p className="flex items-baseline gap-2 sm:mt-0.5">
                   <span
                     className={cn(
-                      "font-score text-3xl font-bold leading-none tabular-nums tracking-tight sm:text-5xl",
+                      "font-score text-3xl font-bold leading-none tabular-nums tracking-tight sm:text-5xl sm:leading-none",
                       bright,
                     )}
                   >
@@ -711,7 +711,7 @@ export function LiveMatchHUD({
         <Card
           data-testid="hud-batters-card"
           className={cn(
-            "rounded-xl border shadow-sm",
+            "rounded-xl border",
             sunlightMode
               ? "border-2 border-black bg-white"
               : "border-border bg-card",
@@ -790,7 +790,7 @@ export function LiveMatchHUD({
                       title={onStrike ? `${batter.name} is on strike` : `Tap to put ${batter.name} on strike`}
                       data-testid={onStrike ? "hud-batter-on-strike" : "hud-batter-off-strike"}
                       className={cn(
-                        "flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:px-3 sm:py-2",
+                        "flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:px-3 sm:py-2",
                         onStrike
                           ? sunlightMode
                             ? "border-2 border-black bg-neutral-100 font-bold"
@@ -852,7 +852,7 @@ export function LiveMatchHUD({
                         onClick={change}
                         title={`Change ${batter.name}`}
                         aria-label={`Change ${batter.name}`}
-                        className="shadow-2xs inline-flex min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-border/80 bg-background/80 px-2 text-xs font-bold text-foreground hover:bg-muted"
+                        className="inline-flex min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-border/80 bg-background/80 px-2 text-xs font-bold text-foreground hover:bg-muted"
                       >
                         <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span className="hidden sm:inline">Change</span>
@@ -868,7 +868,7 @@ export function LiveMatchHUD({
         <Card
           data-testid="hud-bowler-card"
           className={cn(
-            "rounded-xl border shadow-sm",
+            "rounded-xl border",
             sunlightMode
               ? "border-2 border-black bg-white"
               : "border-border bg-card",

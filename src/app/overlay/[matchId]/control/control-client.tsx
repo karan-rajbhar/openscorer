@@ -216,7 +216,7 @@ function Panel({
 }
 
 const BUTTON =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40";
 const QUIET = `${BUTTON} border-white/10 bg-white/5 text-slate-100 hover:bg-white/10`;
 const ON_AIR = `${BUTTON} border-red-500/60 bg-red-500/15 text-white`;
 const SELECTED = `${BUTTON} border-white/70 bg-white/15 text-white`;
@@ -620,7 +620,7 @@ export function ControlClient({
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#080c14] text-slate-100">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0f18]/95 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0f18]/95 px-4 py-3 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BackLink
@@ -631,7 +631,7 @@ export function ControlClient({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </BackLink>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold text-white [text-wrap:balance]">
+              <h1 className="truncate text-base font-semibold text-white text-balance">
                 Control room
               </h1>
               <p className="truncate text-sm text-slate-400">
@@ -898,7 +898,7 @@ export function ControlClient({
                   onChange={(e) => setNoticeText(e.target.value)}
                   maxLength={120}
                   placeholder="Your own notice, e.g. Play resumes at 3:30"
-                  className="min-h-11 w-full rounded-lg border border-white/10 bg-black/40 px-3 text-base text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none sm:text-sm"
+                  className="min-h-11 w-full rounded-lg border border-white/10 bg-black/40 px-3 text-base text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-hidden sm:text-sm"
                 />
                 <button
                   type="submit"

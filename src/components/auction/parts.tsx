@@ -243,7 +243,7 @@ export function LotCard({
           </p>
           <h2
             className={cn(
-              "mt-0.5 text-balance break-words text-2xl font-semibold leading-tight tracking-tight text-foreground",
+              "mt-0.5 text-balance wrap-break-word text-2xl font-semibold leading-tight tracking-tight text-foreground",
               narrow && "max-lg:text-xl",
             )}
           >
@@ -254,7 +254,7 @@ export function LotCard({
                 href={profile}
                 target="_blank"
                 rel="noopener"
-                className="rounded-sm decoration-2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-sm decoration-2 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {lot.name}
                 <ExternalLink
@@ -380,7 +380,7 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
   if (!player || !figures || figures.groups.length === 0) return null;
   return (
     <details className="group mt-2 rounded-xl bg-muted/50">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           All figures{" "}
           <span className="font-normal text-muted-foreground">
@@ -520,7 +520,7 @@ export function TeamList({
         return (
           <Item key={team.id}>
             <details className="group">
-              <summary className="block cursor-pointer list-none transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <summary className="block cursor-pointer list-none transition-colors hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 {row}
               </summary>
               <ul

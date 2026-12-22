@@ -133,7 +133,7 @@ export function PhotoPreviews({
       >
         {picture}
       </Preview>
-      <Preview label="Auction screen" className="h-[6.25rem] w-20 rounded-lg">
+      <Preview label="Auction screen" className="h-25 w-20 rounded-lg">
         <span className="absolute left-1/2 top-0 block aspect-square h-full -translate-x-1/2">
           {picture}
         </span>
@@ -289,7 +289,7 @@ export function PhotoCropper({
           aria-describedby={`${id}-how`}
           onKeyDown={onKeyDown}
           className={cn(
-            "relative mx-auto block aspect-square w-[min(100%,20rem,38dvh)] touch-none select-none overflow-hidden rounded-xl bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+            "relative mx-auto block aspect-square w-[min(100%,20rem,38dvh)] touch-none select-none overflow-hidden rounded-xl bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
             dragging ? "cursor-grabbing" : "cursor-grab",
           )}
         >

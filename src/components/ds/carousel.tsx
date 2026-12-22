@@ -107,7 +107,7 @@ export function Carousel({
             aria-label={`${i + 1} of ${slides.length}`}
             className={cn(
               "shrink-0 snap-start",
-              slides.length > 1 ? "w-[88%] sm:w-[22rem]" : "w-full",
+              slides.length > 1 ? "w-[88%] sm:w-88" : "w-full",
               gridFromMd && "md:w-auto",
             )}
           >

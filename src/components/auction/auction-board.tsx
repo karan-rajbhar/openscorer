@@ -252,7 +252,7 @@ function TeamStanding({
           logoUrl={team.logo_url}
           size="sm"
         />
-        <h3 className="min-w-0 flex-1 break-words text-base font-semibold text-foreground">
+        <h3 className="min-w-0 flex-1 wrap-break-word text-base font-semibold text-foreground">
           {team.name}
         </h3>
       </div>
@@ -448,7 +448,7 @@ function BidBar({
           ? // Full-bleed: the page's own padding is undone (as the
             // auctioneer's docked Sold bar does).
             cn(
-              "sticky bottom-0 z-20 border-t border-border bg-card/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur",
+              "sticky bottom-0 z-20 border-t border-border bg-card/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur-sm",
               dockBleed,
             )
           : "sticky top-20"
@@ -818,7 +818,7 @@ export function AuctionBoard({
       {live && !lot && live.last && (
         <div className={cn(cardSurface, "flex items-center gap-3 p-4")}>
           <p
-            className="min-w-0 flex-1 break-words text-sm font-medium text-foreground"
+            className="min-w-0 flex-1 wrap-break-word text-sm font-medium text-foreground"
             aria-live="polite"
           >
             {live.last.outcome === "sold" &&
@@ -849,7 +849,7 @@ export function AuctionBoard({
               // An owner on the wrong Google account learns which one this is.
               <>
                 Team owner? The organiser has not named{" "}
-                <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                <span className="font-medium text-foreground wrap-anywhere">
                   {user.email ?? "this account"}
                 </span>
                 .{" "}

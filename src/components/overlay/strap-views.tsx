@@ -220,8 +220,8 @@ export function strapText(
 }
 
 const POSITION_CLASS: Partial<Record<LayoutMode, string>> = {
-  top: "top-[7rem] left-1/2 -translate-x-1/2",
-  compact: "bottom-[19rem] left-12",
+  top: "top-28 left-1/2 -translate-x-1/2",
+  compact: "bottom-76 left-12",
 };
 
 export function Strap({ text }: { text: StrapText }) {
@@ -277,7 +277,7 @@ export function SingleLine({ text }: { text: StrapText }) {
   return (
     <div
       className={cn(
-        "flex h-[5.5rem] items-center gap-6 overflow-hidden rounded-lg px-8",
+        "flex h-22 items-center gap-6 overflow-hidden rounded-lg px-8",
         OV.bar,
         OV.shadow,
       )}
@@ -361,9 +361,9 @@ export function StrapView({
       : form === "baseline"
         ? "bottom-2 left-1/2 w-[calc(100%-6rem)] max-w-[110rem] -translate-x-1/2"
         : cn(
-            "w-full max-w-[64rem] px-12",
+            "w-full max-w-5xl px-12",
             POSITION_CLASS[layout] ??
-              "bottom-[11.5rem] left-1/2 -translate-x-1/2",
+              "bottom-46 left-1/2 -translate-x-1/2",
           );
 
   return (

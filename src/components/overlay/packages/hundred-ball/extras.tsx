@@ -157,7 +157,7 @@ export function HundredSponsors(p: OverlayElementProps["sponsors"]) {
           <Block tone="paper" className="flex min-h-16 min-w-0 items-center gap-4 px-5 py-2.5">
             {sponsor.logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={sponsor.logoUrl} alt={sponsor.name} className="h-11 max-w-[8rem] object-contain" />
+              <img src={sponsor.logoUrl} alt={sponsor.name} className="h-11 max-w-32 object-contain" />
             )}
             <span className="min-w-0 text-right">
               <Name size={24} style={{ fontWeight: 800 }}>

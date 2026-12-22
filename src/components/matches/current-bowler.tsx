@@ -36,7 +36,7 @@ export function CurrentBowler({
       className={
         sunlightMode
           ? "rounded-3xl border-2 border-black bg-white shadow-none"
-          : "rounded-3xl border-border/70 bg-card/90 shadow-sm"
+          : "rounded-3xl border-border/70 bg-card/90"
       }
     >
       <CardContent className="space-y-3 p-4 sm:p-5">
@@ -143,8 +143,8 @@ export function CurrentBowler({
             <p
               className={
                 sunlightMode
-                  ? "score-display tabular-nums shrink-0 text-3xl font-bold leading-none text-black sm:text-4xl"
-                  : "score-display tabular-nums shrink-0 text-2xl font-bold leading-none text-foreground sm:text-3xl"
+                  ? "score-display tabular-nums shrink-0 text-3xl font-bold leading-none text-black sm:text-4xl sm:leading-10"
+                  : "score-display tabular-nums shrink-0 text-2xl font-bold leading-none text-foreground sm:text-3xl sm:leading-9"
               }
             >
               <span

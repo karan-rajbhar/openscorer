@@ -143,7 +143,7 @@ export function PlayerStrap({
               s.slantEnd,
               s.edgeBottom,
               s.inLeft,
-              "relative flex min-w-[22rem] max-w-[46rem] items-center overflow-hidden pl-12 pr-12",
+              "relative flex min-w-88 max-w-184 items-center overflow-hidden pl-12 pr-12",
             )}
           >
             <span className={s.streak} style={delay(560)} />
@@ -193,7 +193,7 @@ export function PlayerStrap({
                 key={t.label}
                 label={t.label}
                 value={t.value}
-                className={cn(s.rise, "min-w-[7.5rem]")}
+                className={cn(s.rise, "min-w-30")}
                 style={delay(340 + i * 60)}
               />
             ))}
@@ -226,7 +226,7 @@ export function Dots({ items }: { items: ReactNode[] }) {
           {i > 0 && (
             <span
               aria-hidden="true"
-              className="h-4 w-[3px] -skew-x-[20deg] bg-[color:var(--edge)]"
+              className="h-4 w-[3px] skew-x-[-20deg] bg-(--edge)"
             />
           )}
           <span className="truncate">{c}</span>
@@ -288,7 +288,7 @@ export function BannerStrap({
               s.neon,
               s.slantStart,
               s.pop,
-              "flex w-[7.5rem] shrink-0 items-center justify-center pr-4",
+              "flex w-30 shrink-0 items-center justify-center pr-4",
             )}
           >
             <span className="relative z-10">{icon}</span>
@@ -305,7 +305,7 @@ export function BannerStrap({
             icon ? s.slant : s.slantEnd,
             s.edgeBottom,
             s.inLeft,
-            "relative flex min-w-[24rem] max-w-[60rem] items-center overflow-hidden pl-12 pr-12",
+            "relative flex min-w-[24rem] max-w-240 items-center overflow-hidden pl-12 pr-12",
           )}
         >
           <span className={s.streak} style={delay(560)} />
@@ -700,7 +700,7 @@ export function TugBar({
       />
       <span
         aria-hidden="true"
-        className="absolute inset-y-[-4px] w-[6px] -skew-x-[18deg] bg-white"
+        className="absolute inset-y-[-4px] w-[6px] skew-x-[-18deg] bg-white"
         style={{ left: `calc(${left}% - 3px)`, boxShadow: "0 0 10px #fff" }}
       />
     </div>
@@ -752,7 +752,7 @@ export function WinPredictorStrap({
           Win predictor
         </Tag>
         <div
-          className={cn(s.glass, s.lift, s.rise, "mt-2 w-[52rem] rounded-[4px] px-8 py-4")}
+          className={cn(s.glass, s.lift, s.rise, "mt-2 w-208 rounded-[4px] px-8 py-4")}
           style={delay(60)}
         >
           <div className="flex items-end justify-between">
@@ -764,7 +764,7 @@ export function WinPredictorStrap({
                 <Num value={est.battingPct} />%
               </span>
             </span>
-            <span className={cn(s.label, "pb-2 text-[1rem] text-[color:var(--sb-mist)]")}>
+            <span className={cn(s.label, "pb-2 text-[1rem] text-(--sb-mist)")}>
               Need {est.runsNeeded} from {est.ballsLeft} · Estimate
             </span>
             <span className="flex items-baseline gap-3">
@@ -855,7 +855,7 @@ function Chevrons({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }, (_, i) => (
         <span
           key={i}
-          className={cn(s.chev, "h-7 w-4 -skew-x-[24deg]")}
+          className={cn(s.chev, "h-7 w-4 skew-x-[-24deg]")}
           style={{ background: "var(--sb-lime)", boxShadow: "0 0 10px var(--sb-lime)", ...delay(i * 140) }}
         />
       ))}
@@ -945,11 +945,11 @@ function BreakCard({
   const hazard = kind === "powerplay" || kind === "timeout";
   return (
     <div
-      className={cn(s.card, s.rise, "flex w-[64rem] max-w-full overflow-hidden")}
+      className={cn(s.card, s.rise, "flex w-5xl max-w-full overflow-hidden")}
       style={neonStyle(neon)}
     >
       <div
-        className={cn(hazard ? s.hazard : s.neon, "relative flex w-[13rem] shrink-0 items-center justify-center")}
+        className={cn(hazard ? s.hazard : s.neon, "relative flex w-52 shrink-0 items-center justify-center")}
         style={
           hazard
             ? ({ "--c1": `var(--sb-${neon})`, "--c2": "#0b0620" } as CSSProperties)
@@ -973,14 +973,14 @@ function BreakCard({
           {text.title}
         </span>
         {(text.subtitle || text.detail) && (
-          <span className={cn(s.semi, "mt-3 block truncate text-[1.5rem] font-bold text-[color:var(--sb-mist)]")}>
+          <span className={cn(s.semi, "mt-3 block truncate text-[1.5rem] font-bold text-(--sb-mist)")}>
             {[text.subtitle, text.detail].filter(Boolean).join(" · ")}
           </span>
         )}
       </div>
       {score && kind !== "innings_break" && kind !== "powerplay" && (
         <div className={cn(s.well, "flex shrink-0 flex-col items-center justify-center px-10")}>
-          <span className={cn(s.label, "text-[1rem] text-[color:var(--sb-mist)]")}>Score</span>
+          <span className={cn(s.label, "text-[1rem] text-(--sb-mist)")}>Score</span>
           <span className={s.figures} style={{ fontSize: 44, fontWeight: 800 }}>
             {score}
           </span>
@@ -988,7 +988,7 @@ function BreakCard({
       )}
       {kind === "powerplay" && state.powerplay && (
         <div className={cn(s.well, "flex shrink-0 flex-col items-center justify-center px-10")}>
-          <span className={cn(s.label, "text-[1rem] text-[color:var(--sb-mist)]")}>Overs</span>
+          <span className={cn(s.label, "text-[1rem] text-(--sb-mist)")}>Overs</span>
           <span className={s.figures} style={{ fontSize: 44, fontWeight: 800 }}>
             1-{state.powerplay.end_over}
           </span>
@@ -1044,11 +1044,11 @@ export function Message(p: OverlayElementProps["message"]) {
         style={{ bottom: 10, left: SAFE_X + 36, right: SAFE_X + 36 }}
       >
         <div
-          className={cn(s.glass, s.rise, s.edgeTop, s.semi, "flex h-[2.375rem] items-center gap-4 overflow-hidden rounded-[3px] px-6 text-[1.25rem] font-bold")}
+          className={cn(s.glass, s.rise, s.edgeTop, s.semi, "flex h-9.5 items-center gap-4 overflow-hidden rounded-[3px] px-6 text-[1.25rem] font-bold")}
           style={neonStyle("magenta")}
         >
           {text.badge && (
-            <span className={cn(s.label, "shrink-0 text-[color:var(--sb-magenta)]")}>
+            <span className={cn(s.label, "shrink-0 text-(--sb-magenta)")}>
               {text.badge}
             </span>
           )}
@@ -1060,7 +1060,7 @@ export function Message(p: OverlayElementProps["message"]) {
   if (form === "double") {
     return (
       <Lower state={state} layout={p.layout} type={strap.type}>
-        <div className="flex max-w-[64rem] flex-col items-start">
+        <div className="flex max-w-5xl flex-col items-start">
           {text.badge && (
             <Tag neon="magenta" className={cn(s.inLeft, "ml-6")} style={delay(120)}>
               {text.badge}
@@ -1074,7 +1074,7 @@ export function Message(p: OverlayElementProps["message"]) {
               </h3>
             </div>
             {text.subtitle && (
-              <p className={cn(s.well, s.semi, "px-9 py-4 text-[1.5rem] font-semibold leading-snug text-[color:var(--sb-mist)]")}>
+              <p className={cn(s.well, s.semi, "px-9 py-4 text-[1.5rem] font-semibold leading-snug text-(--sb-mist)")}>
                 {text.subtitle}
               </p>
             )}

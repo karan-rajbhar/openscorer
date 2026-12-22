@@ -308,7 +308,7 @@ async function MembersTab({ viewer, raw }: { viewer: ClubViewer; raw?: string })
                   <div key={m.id} className="flex items-center gap-3 px-4 py-3">
                     <Avatar name={name} src={m.user?.avatar_url} />
                     <div className="min-w-0 flex-1">
-                      <div className="break-words font-semibold text-foreground">
+                      <div className="wrap-break-word font-semibold text-foreground">
                         <PlayerLink name={name} href={playerHrefOf(m.user?.id)} />
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

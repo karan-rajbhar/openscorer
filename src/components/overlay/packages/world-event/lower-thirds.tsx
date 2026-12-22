@@ -671,7 +671,7 @@ export function WorldEventMessage(p: OverlayElementProps["message"]) {
               </span>
             </div>
           )}
-          <div className="we-night we-a-wipe-r -ml-[24px] flex min-w-0 flex-1 items-center px-12" style={delay(100)}>
+          <div className="we-night we-a-wipe-r ml-[-24px] flex min-w-0 flex-1 items-center px-12" style={delay(100)}>
             <span className="we-name we-trunc text-[40px]">{text.title}</span>
           </div>
         </div>
@@ -698,7 +698,7 @@ export function WorldEventMessage(p: OverlayElementProps["message"]) {
         </div>
         <div className="we-lift w-full">
           <div className="we-night we-a-wipe-r px-9 py-5">
-            <span className="we-name block text-[40px] leading-tight [text-wrap:balance]">{text.title}</span>
+            <span className="we-name block text-[40px] leading-tight text-balance">{text.title}</span>
           </div>
           {text.subtitle && (
             <p className="we-paper we-a-wipe-down px-9 py-5 text-[26px] font-semibold leading-snug" style={delay(160)}>

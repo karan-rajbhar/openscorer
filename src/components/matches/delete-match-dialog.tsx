@@ -93,7 +93,7 @@ export function DeleteMatchDialog({
             <Label htmlFor={inputId} className="text-sm font-medium">
               Type the match name to confirm
             </Label>
-            <p className="break-words rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium">
+            <p className="wrap-break-word rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium">
               {name}
             </p>
             <Input

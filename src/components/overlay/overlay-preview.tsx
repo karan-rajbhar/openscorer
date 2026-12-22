@@ -58,7 +58,7 @@ export function OverlayPreview({
       role="img"
       aria-label={label}
       className={cn(
-        "relative aspect-video w-full overflow-hidden rounded-lg border border-white/10 bg-[#141821] [background-image:repeating-conic-gradient(#1c212c_0%_25%,#141821_0%_50%)] [background-size:24px_24px]",
+        "relative aspect-video w-full overflow-hidden rounded-lg border border-white/10 bg-[#141821] bg-[repeating-conic-gradient(#1c212c_0%_25%,#141821_0%_50%)] bg-size-[24px_24px]",
         className,
       )}
     >

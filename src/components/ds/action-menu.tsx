@@ -100,7 +100,7 @@ export function ActionMenu({
 
   if (phone) {
     const row =
-      "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none";
+      "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-hidden";
     return (
       <Dialog open={open} onOpenChange={setMenuOpen}>
         <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -174,7 +174,7 @@ export function ActionMenu({
   }
 
   const item =
-    "flex cursor-pointer items-center gap-2 [@media(pointer:coarse)]:min-h-11";
+    "flex cursor-pointer items-center gap-2 pointer-coarse:min-h-11";
   return (
     <DropdownMenu open={open} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>

@@ -170,7 +170,7 @@ export function MatchView({
       </TopStrip>
 
       {/* Header */}
-      <div className="sticky top-14 z-20 border-b border-border/60 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/70 max-md:hidden">
+      <div className="sticky top-14 z-20 border-b border-border/60 bg-background/80 backdrop-blur-sm supports-backdrop-filter:bg-background/70 max-md:hidden">
         <div className="container mx-auto px-3 py-2.5 sm:px-4">
           {/* The phone ScreenBar's layout: round back, where you are, and
               the actions. Status, format, overs and the club / tournament

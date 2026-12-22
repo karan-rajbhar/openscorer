@@ -114,7 +114,7 @@ export function PasteNames({
                   title={h.name}
                   // Why it was held is the point of the row: it wraps.
                   subtitle={
-                    <span className="block whitespace-normal break-words">
+                    <span className="block whitespace-normal wrap-break-word">
                       {h.reason}
                     </span>
                   }

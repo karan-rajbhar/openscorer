@@ -374,7 +374,7 @@ describe("AuctionReportView", () => {
     view(small());
     const name = within(block("Lions")).getByText("Zoya");
     expect(name.className).not.toContain("truncate");
-    expect(name.className).toContain("break-words");
+    expect(name.className).toContain("wrap-break-word");
   });
 
   describe("a big auction", () => {

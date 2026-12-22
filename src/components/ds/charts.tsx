@@ -160,7 +160,7 @@ function ChartTooltip({
   return (
     <div
       role="status"
-      className="pointer-events-none absolute top-2 z-10 min-w-[8.5rem] rounded-xl bg-popover px-3 py-2 text-xs text-popover-foreground shadow-float ring-1 ring-border/60"
+      className="pointer-events-none absolute top-2 z-10 min-w-34 rounded-xl bg-popover px-3 py-2 text-xs text-popover-foreground shadow-float ring-1 ring-border/60"
       style={left ? { right: width - x + 12 } : { left: x + 12 }}
     >
       {children}

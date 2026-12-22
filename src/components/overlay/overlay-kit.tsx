@@ -24,19 +24,20 @@ import type { LiveMatchState } from "./types";
 
 /** Class sets reading the theme variables (kept in a .tsx for Tailwind). */
 export const OV = {
-  bar: "bg-[color:var(--ov-bar)] text-[color:var(--ov-bar-text)]",
-  barMuted: "text-[color:var(--ov-bar-muted)]",
-  panel: "bg-[color:var(--ov-panel)] text-[color:var(--ov-panel-text)]",
-  panelMuted: "text-[color:var(--ov-panel-muted)]",
-  card: "bg-[color:var(--ov-card)] text-[color:var(--ov-card-text)]",
-  cardMuted: "text-[color:var(--ov-card-muted)]",
-  cardLine: "border-[color:var(--ov-card-line)]",
-  accent: "bg-[color:var(--ov-accent)] text-[color:var(--ov-accent-text)]",
-  accentText: "text-[color:var(--ov-accent)]",
-  line: "border-[color:var(--ov-line)]",
-  shadow: "shadow-[var(--ov-shadow)]",
-  team1: "bg-[color:var(--ov-team1)] text-[color:var(--ov-team1-text)]",
-  team2: "bg-[color:var(--ov-team2)] text-[color:var(--ov-team2-text)]",
+  bar: "bg-(--ov-bar) text-(--ov-bar-text)",
+  barMuted: "text-(--ov-bar-muted)",
+  panel: "bg-(--ov-panel) text-(--ov-panel-text)",
+  panelMuted: "text-(--ov-panel-muted)",
+  card: "bg-(--ov-card) text-(--ov-card-text)",
+  cardMuted: "text-(--ov-card-muted)",
+  cardLine: "border-(--ov-card-line)",
+  accent: "bg-(--ov-accent) text-(--ov-accent-text)",
+  accentText: "text-(--ov-accent)",
+  line: "border-(--ov-line)",
+  // Written so that Tailwind 3 took it for a colour: it never showed.
+  shadow: "",
+  team1: "bg-(--ov-team1) text-(--ov-team1-text)",
+  team2: "bg-(--ov-team2) text-(--ov-team2-text)",
 } as const;
 
 /** Legal deliveries per over (live_state does not carry it; the match does). */

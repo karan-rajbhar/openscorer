@@ -20,7 +20,7 @@ export function ScreenWash({
     <div className={cn("relative isolate", className)}>
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 -z-10 h-[calc(100%+3rem)] bg-wash [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]"
+        className="absolute inset-x-0 top-0 -z-10 h-[calc(100%+3rem)] bg-wash mask-[linear-gradient(to_bottom,#000_70%,transparent)]"
       />
       {children}
     </div>

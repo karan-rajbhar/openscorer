@@ -42,7 +42,7 @@ export function WinPredictorCard({
   if (est.kind === "projection") {
     return (
       <CardShell
-        className="max-w-[52rem]"
+        className="max-w-208"
         eyebrow={eyebrowOf(state, "Estimate")}
         title="Projected score"
         aside={
@@ -62,7 +62,7 @@ export function WinPredictorCard({
 
   return (
     <CardShell
-      className="max-w-[56rem]"
+      className="max-w-4xl"
       eyebrow={eyebrowOf(state, "Estimate")}
       title="Win predictor"
       aside={

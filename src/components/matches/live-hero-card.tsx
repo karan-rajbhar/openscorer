@@ -41,7 +41,7 @@ function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
       <Link
         href={href}
         aria-label={`${match.team1.name} versus ${match.team2.name}, live: open the match`}
-        className="absolute inset-0 z-[1] rounded-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute inset-0 z-1 rounded-panel focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       />
       <MatchHero
         match={match}
@@ -50,7 +50,7 @@ function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
         performers={false}
         className="h-full"
       >
-        <div className="relative z-[2] flex gap-2">
+        <div className="relative z-2 flex gap-2">
           <Button
             asChild
             className="flex-1"

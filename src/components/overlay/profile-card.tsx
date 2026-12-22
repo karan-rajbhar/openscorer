@@ -85,11 +85,11 @@ function LowerThird({
   return (
     <div
       className={cn(
-        "flex w-full max-w-[64rem] overflow-hidden rounded-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none",
+        "flex w-full max-w-5xl overflow-hidden rounded-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none",
         OV.shadow,
       )}
     >
-      <PlayerPhoto url={photo} name={name} className="h-auto w-[8.5rem] rounded-none" />
+      <PlayerPhoto url={photo} name={name} className="h-auto w-34 rounded-none" />
       <div className="min-w-0 flex-1">
         <div className={cn("flex items-baseline justify-between gap-4 px-6 py-3", OV.bar)}>
           <span className="min-w-0">

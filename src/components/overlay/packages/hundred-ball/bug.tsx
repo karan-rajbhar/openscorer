@@ -316,7 +316,7 @@ function TopBug({ live }: { live: Live }) {
           <Reveal delay={200}>
             <Fig value={count.left ?? count.bowled} size={68} />
           </Reveal>
-          <Label color="var(--hb-volt)" size={18} className="w-[5.5rem] whitespace-normal leading-tight">
+          <Label color="var(--hb-volt)" size={18} className="w-22 whitespace-normal leading-tight">
             {count.left === null ? "Balls" : "Balls left"}
           </Label>
           {count.limit !== null && (
@@ -417,7 +417,7 @@ function PreBug({ p, offset }: { p: BugProps; offset: number }) {
       <Slab deep="#000000" column>
         <div className="flex" style={{ gap: 6 }}>
           <SideBlock tone="t1" logo={t1!.logo} code={t1!.code} delay={100} />
-          <Block tone="paper" className="flex w-[34rem] flex-col justify-center gap-1 px-7" style={{ height: HERO_H }}>
+          <Block tone="paper" className="flex w-136 flex-col justify-center gap-1 px-7" style={{ height: HERO_H }}>
             <Reveal delay={160}>
               <Name size={34}>{t1!.name}</Name>
             </Reveal>
@@ -429,7 +429,7 @@ function PreBug({ p, offset }: { p: BugProps; offset: number }) {
             </Reveal>
           </Block>
           <SideBlock tone="t2" logo={t2!.logo} code={t2!.code} delay={140} />
-          <Block tone="ink" className="flex min-w-[15rem] flex-col justify-end px-7 pb-4" style={{ height: HERO_H }}>
+          <Block tone="ink" className="flex min-w-60 flex-col justify-end px-7 pb-4" style={{ height: HERO_H }}>
             <Label className="absolute left-7 top-4" color="var(--hb-volt)">
               {p.phase === "done" ? "Result" : start ? "Starts" : "Coming up"}
             </Label>
@@ -552,7 +552,7 @@ function ResultBug({ p, offset }: { p: BugProps; offset: number }) {
           {won && (
             <SideBlock tone={won.tone} logo={won.logo} code={won.code} detail="Won" delay={100} />
           )}
-          <Block tone="paper" className="flex max-w-[56rem] items-center px-8" style={{ minHeight: HERO_H }}>
+          <Block tone="paper" className="flex max-w-4xl items-center px-8" style={{ minHeight: HERO_H }}>
             <Reveal delay={160}>
               <Name size={48} className="whitespace-normal" style={{ lineHeight: 1.02 }}>
                 {state.result_description ?? "Match finished"}

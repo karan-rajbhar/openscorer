@@ -36,7 +36,7 @@ export function PageTrail({
         // 44px on a touch screen (a tablet), 36px with a mouse (N17).
         className={cn(
           buttonVariants({ variant: "surface", size: "icon-sm" }),
-          "shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
+          "shrink-0 pointer-coarse:h-11 pointer-coarse:w-11",
         )}
       >
         <ChevronLeft />
@@ -49,7 +49,7 @@ export function PageTrail({
           <span key={crumb.href} className="flex shrink-0 items-center gap-1.5">
             <Link
               href={crumb.href}
-              className="max-w-[10rem] truncate transition-colors hover:text-foreground"
+              className="max-w-40 truncate transition-colors hover:text-foreground"
             >
               {crumb.label}
             </Link>

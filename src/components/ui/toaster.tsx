@@ -18,20 +18,20 @@ export function Toaster() {
         left: "1rem",
         right: "1rem",
       }}
-      style={{ fontFamily: "var(--font-sans)" }}
+      style={{ fontFamily: "var(--font-urbanist)" }}
       toastOptions={{
         classNames: {
           toast:
-            "!rounded-2xl !border !border-border/60 !bg-popover !text-popover-foreground !shadow-float !text-sm",
-          description: "!text-muted-foreground",
+            "rounded-2xl! border! border-border/60! bg-popover! text-popover-foreground! shadow-float! text-sm!",
+          description: "text-muted-foreground!",
           actionButton:
-            "!h-8 !rounded-full !bg-primary !px-3 !text-primary-foreground",
-          cancelButton: "!h-8 !rounded-full !bg-muted !px-3 !text-foreground",
+            "h-8! rounded-full! bg-primary! px-3! text-primary-foreground!",
+          cancelButton: "h-8! rounded-full! bg-muted! px-3! text-foreground!",
           closeButton:
-            "!border-border !bg-popover !text-muted-foreground hover:!text-foreground",
-          error: "[&_[data-title]]:!text-destructive",
-          success: "[&_[data-title]]:!text-success",
-          warning: "[&_[data-title]]:!text-warning",
+            "border-border! bg-popover! text-muted-foreground! hover:text-foreground!",
+          error: "**:data-title:text-destructive!",
+          success: "**:data-title:text-success!",
+          warning: "**:data-title:text-warning!",
         },
       }}
     />

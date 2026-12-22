@@ -21,7 +21,7 @@ export function PinnedTitle({ children }: { children: React.ReactNode }) {
       <div
         ref={top}
         aria-hidden="true"
-        className="sticky top-[var(--pinned-top,0px)] h-0"
+        className="sticky top-(--pinned-top,0px) h-0"
       />
       <TopStrip show={past}>
         <p

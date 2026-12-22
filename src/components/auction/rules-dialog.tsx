@@ -495,7 +495,7 @@ function Slabs({
                 className="space-y-2 rounded-lg border border-border p-3"
               >
                 <div className="flex min-h-11 items-center justify-between gap-2">
-                  <p className="min-w-0 text-sm font-medium tabular-nums text-foreground [overflow-wrap:anywhere]">
+                  <p className="min-w-0 text-sm font-medium tabular-nums text-foreground wrap-anywhere">
                     {rangeOf(i)}
                   </p>
                   {i > 0 && (
@@ -552,7 +552,7 @@ function Slabs({
       )}
       {ladder && (
         <p
-          className="rounded-lg bg-muted p-3 text-sm text-foreground [overflow-wrap:anywhere]"
+          className="rounded-lg bg-muted p-3 text-sm text-foreground wrap-anywhere"
           aria-live="polite"
         >
           <span className="text-muted-foreground">
@@ -688,7 +688,7 @@ function Order({
                 <span className="font-score tabular-nums text-muted-foreground">
                   {i + 1}
                 </span>
-                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+                <span className="min-w-0 flex-1 font-medium wrap-anywhere">
                   {category.name}
                 </span>
                 {i > 0 && (
@@ -912,7 +912,7 @@ export function RuleList({
 }) {
   // A rule is read whole, never cut short.
   const whole = (text: string) => (
-    <span className="block whitespace-normal [overflow-wrap:anywhere]">
+    <span className="block whitespace-normal wrap-anywhere">
       {text}
     </span>
   );

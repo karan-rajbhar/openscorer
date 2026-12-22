@@ -126,7 +126,7 @@ function Step({
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft font-score text-sm tabular-nums text-primary-soft-foreground">
               {n}
             </span>
-            <span className="[text-wrap:balance]">{title}</span>
+            <span className="text-balance">{title}</span>
           </span>
         }
         description={description}

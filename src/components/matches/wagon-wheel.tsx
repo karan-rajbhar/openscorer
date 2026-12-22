@@ -667,7 +667,7 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
                     // needs (X4); the title says what a tap does.
                     title={`Show only the ${r}s`}
                     className={cn(
-                      "flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                       active
                         ? "bg-primary-soft ring-1 ring-primary/40"
                         : "bg-muted hover:bg-accent",

@@ -148,7 +148,7 @@ export function TabSkeleton() {
     // while the tab's content is on its way.
     <div
       role="status"
-      className="min-h-[100svh] space-y-3"
+      className="min-h-svh space-y-3"
       aria-busy="true"
       aria-label="Loading"
     >

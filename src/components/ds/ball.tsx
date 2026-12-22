@@ -113,7 +113,7 @@ export const KeypadButton = React.forwardRef<
     ref={ref}
     type="button"
     className={cn(
-      "flex min-h-14 cursor-pointer select-none flex-col items-center justify-center gap-1 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:scale-100",
+      "flex min-h-14 cursor-pointer select-none flex-col items-center justify-center gap-1 rounded-xl px-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:scale-100",
       KEY_TONE[tone],
       className,
     )}

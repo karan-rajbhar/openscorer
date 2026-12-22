@@ -16,7 +16,7 @@ import { cn } from "~/lib/utils";
 
 /** The control look shared by inputs, selects and textareas. */
 export const controlClass =
-  "w-full rounded-lg border border-input bg-card px-3.5 text-base text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive sm:[@media(pointer:fine)]:text-sm";
+  "w-full rounded-lg border border-input bg-card px-3.5 text-base text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive sm:pointer-fine:text-sm";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, ...props }, ref) => (
@@ -173,7 +173,7 @@ function ChoiceGroup<T extends string>({
           <label
             key={o.value}
             className={cn(
-              "cursor-pointer border border-border bg-card text-sm text-foreground transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:text-primary-soft-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+              "cursor-pointer border border-border bg-card text-sm text-foreground transition-colors hover:bg-accent has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring",
               layout === "pills"
                 ? "inline-flex min-h-11 max-w-full items-center rounded-full px-4 py-1.5 font-medium"
                 : "block rounded-lg p-3.5",
@@ -189,7 +189,7 @@ function ChoiceGroup<T extends string>({
             />
             <span
               className={cn(
-                "min-w-0 [overflow-wrap:anywhere]",
+                "min-w-0 wrap-anywhere",
                 layout === "cards" && "block font-medium",
               )}
             >

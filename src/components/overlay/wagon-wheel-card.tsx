@@ -82,7 +82,7 @@ export function WagonWheelCard({
 
   return (
     <CardShell
-      className="max-w-[46rem]"
+      className="max-w-184"
       eyebrow={eyebrowOf(state, "Wagon wheel")}
       title={name ?? ""}
       aside={
@@ -95,7 +95,7 @@ export function WagonWheelCard({
         role="img"
         aria-label={`${name ?? "Batter"}: ${runs} runs from placed shots`}
         viewBox="0 0 500 500"
-        className="mx-auto h-[30rem] w-[30rem]"
+        className="mx-auto h-120 w-120"
       >
         {SECTORS.map((s) => (
           <path

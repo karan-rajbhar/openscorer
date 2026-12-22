@@ -58,7 +58,7 @@ export function PlayerHeader({
           </p>
         )}
         {privateNote && (
-          <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">
             {privateNote}
           </p>
         )}
@@ -123,7 +123,7 @@ export function ProfileHeader({
         <div className="min-w-0 flex-1">
           {/* One sideways line on phones, however many there are. */}
           {labels && (
-            <FadingRow className="no-scrollbar flex gap-1.5 max-md:overflow-x-auto md:flex-wrap [&>*]:shrink-0">
+            <FadingRow className="no-scrollbar flex gap-1.5 max-md:overflow-x-auto md:flex-wrap *:shrink-0">
               {labels}
             </FadingRow>
           )}

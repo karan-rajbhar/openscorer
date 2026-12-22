@@ -114,7 +114,7 @@ export function OtherScorerNotice({
           className="flex min-w-0 items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-warning/20"
         >
           <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="max-w-[8rem] truncate sm:max-w-[14rem]">
+          <span className="max-w-32 truncate sm:max-w-56">
             <span className="sm:hidden">{first} corrected</span>
             <span className="hidden sm:inline">{name} made a correction</span>
           </span>
@@ -155,7 +155,7 @@ export function OtherScorerNotice({
       className="flex min-w-0 items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70"
     >
       <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span className="max-w-[8rem] truncate sm:max-w-[14rem]">
+      <span className="max-w-32 truncate sm:max-w-56">
         <span className="sm:hidden">{first} also scoring</span>
         <span className="hidden sm:inline">{name} is also scoring</span>
       </span>

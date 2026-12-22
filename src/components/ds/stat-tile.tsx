@@ -48,7 +48,7 @@ export function StatTile({
       <div
         className={cn(
           "mt-3 font-score text-[1.75rem] font-medium tabular-nums leading-none text-foreground",
-          compact && "max-md:mt-0 max-md:text-xl",
+          compact && "max-md:mt-0 max-md:text-xl max-md:leading-7",
         )}
       >
         {value}

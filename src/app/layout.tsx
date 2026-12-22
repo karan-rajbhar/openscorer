@@ -17,19 +17,19 @@ import type { Metadata, Viewport } from "next";
 const urbanist = Urbanist({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
+  variable: "--font-urbanist",
   display: "swap",
 });
 
 const outfit = Outfit({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-score",
+  variable: "--score-face",
   display: "swap",
 });
 
 // The OBS overlay keeps its condensed broadcast face (AppShell points
-// --font-score at it on /overlay). Not preloaded: only overlays fetch it.
+// --score-face at it on /overlay). Not preloaded: only overlays fetch it.
 const broadcast = Barlow_Condensed({
   subsets: ["latin"],
   weight: ["500", "600", "700", "800"],

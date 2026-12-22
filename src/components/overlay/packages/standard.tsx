@@ -61,7 +61,7 @@ function Lower({ p, children }: { p: ElementBaseProps; children: ReactNode }) {
       state={p.state}
       theme={p.theme}
       customColors={p.customColors}
-      className="pointer-events-none fixed inset-x-0 bottom-[12rem] z-30 flex justify-center px-12"
+      className="pointer-events-none fixed inset-x-0 bottom-48 z-30 flex justify-center px-12"
     >
       {children}
     </OverlayFrame>

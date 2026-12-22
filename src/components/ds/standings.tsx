@@ -64,7 +64,7 @@ function StandingTableRow({
   // Phones: two lines before the name is cut, as an organiser's adjust
   // column takes room from it ("a name is the last thing to be cut").
   const nameClass =
-    "min-w-0 text-left max-sm:line-clamp-2 max-sm:break-words sm:block sm:truncate";
+    "min-w-0 text-left max-sm:line-clamp-2 max-sm:wrap-break-word sm:block sm:truncate";
   const name = row.href ? (
     <Link
       href={row.href}
@@ -289,7 +289,7 @@ export function RankList({
                   href={r.href}
                   className={cn(
                     rowClass,
-                    "transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+                    "transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden",
                   )}
                 >
                   {body}

@@ -205,7 +205,7 @@ function StrikeMark({ on }: { on: boolean }) {
       aria-hidden="true"
       className={cn(
         "h-5 w-1.5 shrink-0 rounded-full",
-        on ? "bg-[color:var(--ov-accent)]" : "bg-transparent",
+        on ? "bg-(--ov-accent)" : "bg-transparent",
       )}
     />
   );
@@ -426,7 +426,7 @@ function BottomBar({
   }
   return (
     <div className={cn("overflow-hidden rounded-lg", OV.shadow)}>
-      <div className={cn("flex h-[5.5rem] items-stretch", OV.bar)}>
+      <div className={cn("flex h-22 items-stretch", OV.bar)}>
         <TeamBadge
           side={side}
           code={codeOfSide(batting)}
@@ -440,7 +440,7 @@ function BottomBar({
             <div
               aria-label="At the crease"
               className={cn(
-                "flex w-[27rem] min-w-0 flex-col justify-center gap-1 border-l px-5",
+                "flex w-108 min-w-0 flex-col justify-center gap-1 border-l px-5",
                 OV.line,
               )}
             >
@@ -544,7 +544,7 @@ function TopBar({ state, phase, bpo }: BarProps) {
       <TeamBadge
         side={side}
         code={codeOfSide(sidesOf(state).batting)}
-        className="max-w-[14rem]"
+        className="max-w-56"
       />
       <div className="flex shrink-0 items-baseline gap-3 self-center px-5">
         <span className="text-[2.25rem] font-bold tabular-nums leading-none">
@@ -632,7 +632,7 @@ function CompactCard({ state, phase, bpo }: BarProps) {
         <TeamBadge
           side={side}
           code={codeOfSide(sidesOf(state).batting)}
-          className="max-w-[10rem] py-3"
+          className="max-w-40 py-3"
         />
         <div className="flex flex-1 items-baseline justify-end gap-3 px-4 py-3">
           <span className="text-[2.25rem] font-bold tabular-nums leading-none">
@@ -710,7 +710,7 @@ function PreMatchBar({ state, match, phase }: BarProps) {
   return (
     <div
       className={cn(
-        "flex min-h-[5.5rem] items-stretch overflow-hidden rounded-lg",
+        "flex min-h-22 items-stretch overflow-hidden rounded-lg",
         OV.bar,
         OV.shadow,
       )}
@@ -736,7 +736,7 @@ function PreMatchBar({ state, match, phase }: BarProps) {
       {(toss || state.venue) && (
         <div
           className={cn(
-            "flex min-w-0 max-w-[26rem] items-center px-6 text-lg",
+            "flex min-w-0 max-w-104 items-center px-6 text-lg",
             OV.panel,
           )}
         >

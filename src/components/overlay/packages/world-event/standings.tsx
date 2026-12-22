@@ -163,7 +163,7 @@ export function WorldEventNextFixture(p: OverlayElementProps["nextFixture"]) {
   return (
     <Root state={p.state} data-testid="we-fixture" className="flex items-center justify-center" style={FULL_FRAME}>
       <section className="we-lift relative w-full max-w-[1400px]">
-        <div className="absolute -top-[38px] left-0 z-10">
+        <div className="absolute top-[-38px] left-0 z-10">
           <Tab className="we-a-drop" style={delay(260)}>
             {[f.title ?? "Next match", f.round].filter(Boolean).join("  ·  ")}
           </Tab>

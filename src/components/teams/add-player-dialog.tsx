@@ -352,7 +352,7 @@ export function AddPlayerDialog({
             ))}
           <div className="flex items-center gap-3">
             <p
-              className="min-w-0 flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+              className="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere"
               aria-live="polite"
             >
               {added.length > 0 &&

@@ -40,7 +40,7 @@ export function PointsTableCard({
   if (!table?.rows.length) return null;
   return (
     <CardShell
-      className="max-w-[64rem]"
+      className="max-w-5xl"
       eyebrow={eyebrowOf(state, "Standings")}
       title={table.title}
     >
@@ -65,13 +65,13 @@ export function PointsTableCard({
               className={cn(
                 "border-b last:border-0",
                 OV.cardLine,
-                r.highlight && "bg-[color:var(--ov-panel)] text-[color:var(--ov-panel-text)]",
+                r.highlight && "bg-(--ov-panel) text-(--ov-panel-text)",
               )}
             >
               <td className={cn("px-3 py-2 text-lg tabular-nums", OV.cardMuted)}>
                 {i + 1}
               </td>
-              <td className="max-w-[28rem] truncate px-3 py-2 text-lg font-medium">
+              <td className="max-w-md truncate px-3 py-2 text-lg font-medium">
                 {r.team}
               </td>
               <td className={TD}>{r.played}</td>
@@ -101,7 +101,7 @@ export function LeaderboardCard({
   if (!board?.rows.length) return null;
   return (
     <CardShell
-      className="max-w-[56rem]"
+      className="max-w-4xl"
       eyebrow={eyebrowOf(state, "Leaders")}
       title={board.title}
     >
@@ -186,7 +186,7 @@ export function NextFixtureCard({
   const when = startText(fixture.startsAt);
   return (
     <CardShell
-      className="max-w-[56rem]"
+      className="max-w-4xl"
       eyebrow={eyebrowOf(state, fixture.round ?? "Coming up")}
       title={fixture.title ?? "Next match"}
     >

@@ -365,7 +365,7 @@ function ExistingPlayerDialog({
         onOpenAutoFocus={focusDialogItself}
       >
         <DialogHeader>
-          <DialogTitle className="text-balance break-words">
+          <DialogTitle className="text-balance wrap-break-word">
             Which player is {registration.name}?
           </DialogTitle>
           <DialogDescription>
@@ -607,12 +607,12 @@ function WaitingRow({
     <li className="px-4 py-3 [contain-intrinsic-size:auto_5.5rem] [content-visibility:auto] sm:px-5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="break-words text-sm font-medium text-foreground">
+          <p className="wrap-break-word text-sm font-medium text-foreground">
             {registration.name}
           </p>
           {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
           {registration.note && (
-            <p className="break-words text-sm text-foreground">
+            <p className="wrap-break-word text-sm text-foreground">
               Note: {registration.note}
             </p>
           )}

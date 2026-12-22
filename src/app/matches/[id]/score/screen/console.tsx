@@ -339,7 +339,7 @@ export function Console({ s }: { s: LoadedScreen }) {
     <>
       {!isScorer ? (
         <div className="space-y-3">
-          <Card className="rounded-xl border border-border bg-card shadow-sm">
+          <Card className="rounded-xl border border-border bg-card">
             <CardContent className="space-y-3 p-3.5 sm:p-4">
               <div className="flex items-center justify-between border-b border-border/50 pb-2">
                 <div className="flex items-center gap-2">

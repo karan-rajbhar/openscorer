@@ -140,7 +140,7 @@ function BattingTable({ innings, bpo, compact }: { innings: Innings; bpo: number
                 {b.user?.full_name ?? ""}
                 {live && b.is_striker ? <span style={{ color: FN.gold }}> *</span> : null}
               </td>
-              <td className={cn(TEXT, "max-w-[14rem] truncate px-3 py-[7px] text-left font-medium")} style={{ fontSize: "1.125rem", color: live ? FN.gold : FN.muted }}>
+              <td className={cn(TEXT, "max-w-56 truncate px-3 py-[7px] text-left font-medium")} style={{ fontSize: "1.125rem", color: live ? FN.gold : FN.muted }}>
                 {b.is_out ? formatDismissalType(b.dismissal_type) : "not out"}
               </td>
               <td className={cn(FIGURE, TD)} style={{ fontSize: compact ? "1.5rem" : "1.75rem" }}>
@@ -494,7 +494,7 @@ export function FranchiseToss(p: OverlayElementProps["toss"]) {
                   <span aria-hidden="true" className="absolute -inset-3 rounded-full" style={{ boxShadow: `0 0 0 5px ${FN.gold}` }} />
                 )}
               </span>
-              <span className={cn(DISPLAY, "max-w-[34rem] truncate")} style={{ fontSize: "2.5rem", color: won ? FN.white : FN.muted }}>
+              <span className={cn(DISPLAY, "max-w-136 truncate")} style={{ fontSize: "2.5rem", color: won ? FN.white : FN.muted }}>
                 {side.name}
               </span>
               {won ? <Kicker size="sm">Won the toss</Kicker> : <span style={{ height: 30 }} />}
@@ -550,7 +550,7 @@ export function FranchiseMatchIntro(p: OverlayElementProps["matchIntro"]) {
           </Kicker>
           {subtitle && (
             <span
-              className={cn(DISPLAY, "flex max-w-[48rem] items-center truncate px-6")}
+              className={cn(DISPLAY, "flex max-w-3xl items-center truncate px-6")}
               style={{ ...glass(), fontSize: "1.75rem", clipPath: "polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)" }}
             >
               {subtitle}

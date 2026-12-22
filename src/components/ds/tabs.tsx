@@ -38,7 +38,7 @@ TabsList.displayName = TabsPrimitive.List.displayName;
 
 /** Shared look of a pill tab, also used by Segmented. */
 export const pillTab =
-  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
 
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
@@ -64,7 +64,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      "mt-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       className,
     )}
     {...props}
@@ -91,7 +91,7 @@ const PinnedTabs = React.forwardRef<
     ref={ref}
     data-pinned-tabs=""
     className={cn(
-      "sticky top-[var(--pinned-top,0px)] z-20 -mx-4 bg-card px-4 sm:max-md:-mx-6 sm:max-md:px-6 md:mx-0 md:bg-background md:px-0",
+      "sticky top-(--pinned-top,0px) z-20 -mx-4 bg-card px-4 sm:max-md:-mx-6 sm:max-md:px-6 md:mx-0 md:bg-background md:px-0",
       // One section is no choice: alone it read as a button. The list stays
       // in the page, as its panel takes its name from it.
       tabs.length < 2 && "hidden",
@@ -150,7 +150,7 @@ function Segmented<T extends string>({
             pillTab,
             "h-8 px-3.5 max-sm:h-11",
             o.value === value &&
-              "bg-card text-foreground shadow-sm hover:text-foreground",
+              "bg-card text-foreground shadow-xs hover:text-foreground",
           )}
         >
           {o.label}

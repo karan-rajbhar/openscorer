@@ -372,7 +372,7 @@ export function WorldEventPlayingXi(p: OverlayElementProps["playingXi"]) {
   return (
     <Root state={p.state} data-testid="we-xi-team" className="flex items-center justify-center" style={FULL_FRAME}>
       <section className="we-lift relative flex w-full max-w-[1500px] items-stretch">
-        <div className="absolute -top-[38px] left-0 z-10">
+        <div className="absolute top-[-38px] left-0 z-10">
           <Tab className="we-a-drop" style={delay(260)}>
             {eyebrow(p.state, "Playing XI")}
           </Tab>
@@ -380,7 +380,7 @@ export function WorldEventPlayingXi(p: OverlayElementProps["playingXi"]) {
         <div className="we-a-slide-r flex w-[440px] shrink-0">
           <div className="we-team flex w-full flex-col items-center justify-center gap-6 px-8 py-10 text-center" style={side(team.n)}>
             <Crest n={team.n} logo={team.logo} code={team.code} name={team.name} size={200} className="we-a-pop" style={delay(260)} />
-            <span className="we-x text-[44px] leading-[1.05] [text-wrap:balance]">{team.name}</span>
+            <span className="we-x text-[44px] leading-[1.05] text-balance">{team.name}</span>
             <span className="we-label opacity-85">Playing XI</span>
           </div>
         </div>
@@ -416,7 +416,7 @@ export function WorldEventToss(p: OverlayElementProps["toss"]) {
   return (
     <Root state={p.state} data-testid="we-toss" className="inset-x-0 flex justify-center" style={{ bottom: 250, padding: `0 ${SAFE.x}px` }}>
       <div className="relative w-full max-w-[1500px]">
-        <div className="absolute -top-[38px] left-[140px] z-10">
+        <div className="absolute top-[-38px] left-[140px] z-10">
           <Tab className="we-a-drop" style={delay(300)}>
             {eyebrow(p.state, "The toss")}
           </Tab>
@@ -427,7 +427,7 @@ export function WorldEventToss(p: OverlayElementProps["toss"]) {
               <Crest n={win.n} logo={win.logo} code={win.code} name={win.name} size={100} className="we-a-pop" style={delay(240)} />
             </div>
           </div>
-          <div className="we-paper we-a-wipe-r -ml-[28px] flex min-w-0 flex-1 flex-col justify-center pl-14 pr-10" style={delay(100)}>
+          <div className="we-paper we-a-wipe-r ml-[-28px] flex min-w-0 flex-1 flex-col justify-center pl-14 pr-10" style={delay(100)}>
             <span className="we-name we-trunc text-[48px] leading-tight">{win.name}</span>
             <span className="we-label mt-1 text-[22px] text-[#a9108f]">Won the toss</span>
           </div>
@@ -547,7 +547,7 @@ export function WorldEventResult(p: OverlayElementProps["result"]) {
       testId="we-result"
       eyebrow={eyebrow(p.state, "Result")}
       crest={team && <Crest n={team.n} logo={team.logo} code={team.code} name={team.name} size={86} className="we-a-pop" style={delay(200)} />}
-      title={<span className="block whitespace-normal [text-wrap:balance]">{p.state.result_description}</span>}
+      title={<span className="block whitespace-normal text-balance">{p.state.result_description}</span>}
       width={1300}
       bodyClassName="px-0 py-0"
       footer={

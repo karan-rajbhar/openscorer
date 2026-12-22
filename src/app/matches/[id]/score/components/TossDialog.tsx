@@ -104,7 +104,7 @@ export function TossDialog({
                         : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
                     )}
                   >
-                    <span className="line-clamp-2 break-words">{team.name}</span>
+                    <span className="line-clamp-2 wrap-break-word">{team.name}</span>
                   </button>
                 );
               })}

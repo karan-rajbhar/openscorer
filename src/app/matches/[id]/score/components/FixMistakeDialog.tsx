@@ -515,7 +515,7 @@ function ChoiceButton({
     <button
       type="button"
       onClick={onClick}
-      className="block min-h-11 w-full rounded-lg border border-border bg-card p-3.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="block min-h-11 w-full rounded-lg border border-border bg-card p-3.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="block font-medium text-foreground">{title}</span>
       <span className="mt-0.5 block text-xs text-muted-foreground">

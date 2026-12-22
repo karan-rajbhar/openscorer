@@ -57,14 +57,14 @@ const TRADE_ROWS = 30;
  */
 /** A head cell; the first (the name) is left-aligned. */
 const HEAD =
-  "border-b border-border pb-1 pt-1.5 pl-3 text-right text-[0.6875rem] font-semibold text-muted-foreground first:pl-0 first:text-left";
+  "border-b border-border pb-1 pt-1.5 pl-3 text-right text-axis font-semibold text-muted-foreground first:pl-0 first:text-left";
 /** A figure cell. */
 const FIG =
   "whitespace-nowrap py-1 pl-3 text-right font-score text-[0.8125rem] text-foreground";
 /** A cell of words (a role, a team). */
 const WORDS = "py-1 pl-3 text-left text-[0.8125rem] text-muted-foreground";
 /** The name cell: it never collapses, and a long name wraps. */
-const NAME = "min-w-[9rem] py-1 pr-2 text-left font-medium text-foreground";
+const NAME = "min-w-36 py-1 pr-2 text-left font-medium text-foreground";
 const ROW = "border-b border-border";
 /** Two halves side by side from `md` up and on paper. */
 const HALVES = "grid gap-x-6 gap-y-4 md:grid-cols-2 print:grid-cols-2";
@@ -89,7 +89,7 @@ function BlockHead({
     <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t-[1.5px] border-foreground pt-1.5">
       <span className="flex min-w-0 items-center gap-2">
         {crest}
-        <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">
+        <h3 className="min-w-0 wrap-break-word text-sm font-semibold text-foreground">
           {title}
         </h3>
       </span>
@@ -123,7 +123,7 @@ function NameCell({
           {n}
         </span>
       )}
-      <span className="min-w-0 break-words">{name}</span>
+      <span className="min-w-0 wrap-break-word">{name}</span>
     </th>
   );
 }
@@ -370,20 +370,20 @@ function SquadBlock({
             {rows.map((r, i) => (
               <tr key={r.id} className={ROW}>
                 <NameCell n={block.from + i} name={r.name} />
-                <td className={cn(FIG, "w-[6.5rem] text-sm font-semibold")}>
+                <td className={cn(FIG, "w-26 text-sm font-semibold")}>
                   {formatAmount(r.price, look.style)}
                 </td>
                 {look.has_roles && (
-                  <td className={cn(WORDS, "w-[6.25rem] whitespace-nowrap")}>
+                  <td className={cn(WORDS, "w-25 whitespace-nowrap")}>
                     {r.role ?? "—"}
                   </td>
                 )}
                 {look.has_categories && (
-                  <td className={cn(WORDS, "w-[7.5rem] break-words")}>
+                  <td className={cn(WORDS, "w-30 wrap-break-word")}>
                     {r.category ?? "—"}
                   </td>
                 )}
-                <td className={cn(WORDS, "w-[10.25rem] whitespace-nowrap")}>
+                <td className={cn(WORDS, "w-41 whitespace-nowrap")}>
                   {r.joined}
                 </td>
               </tr>
@@ -475,7 +475,7 @@ function TradesBlock({
                 className="py-1 text-left text-xs font-semibold text-muted-foreground"
               >
                 {/* No wider than the columns: a long note wraps. */}
-                <span className="block max-w-[38rem] break-words">
+                <span className="block max-w-152 wrap-break-word">
                   Trade {trade.n} ·{" "}
                   <LocalDate value={trade.at} format="short" />
                   {trade.note && (
@@ -489,9 +489,9 @@ function TradesBlock({
                 <NameCell
                   name={line.kind === "player" ? line.name : "Payment"}
                 />
-                <td className={cn(WORDS, "w-40 break-words")}>{line.from}</td>
-                <td className={cn(WORDS, "w-40 break-words")}>{line.to}</td>
-                <td className={cn(FIG, "w-[6.5rem]")}>
+                <td className={cn(WORDS, "w-40 wrap-break-word")}>{line.from}</td>
+                <td className={cn(WORDS, "w-40 wrap-break-word")}>{line.to}</td>
+                <td className={cn(FIG, "w-26")}>
                   {line.kind === "payment"
                     ? formatAmount(line.amount, style)
                     : ""}
@@ -546,10 +546,10 @@ function BiggestBuys({ report }: { report: AuctionReport }) {
           {report.top_buys.map((buy, i) => (
             <tr key={buy.id} className={ROW}>
               <NameCell n={i + 1} name={buy.name} />
-              <td className={cn(FIG, "w-[6.5rem] text-sm font-semibold")}>
+              <td className={cn(FIG, "w-26 text-sm font-semibold")}>
                 {formatAmount(buy.price, report.style)}
               </td>
-              <td className={cn(WORDS, "w-52 break-words")}>{buy.team}</td>
+              <td className={cn(WORDS, "w-52 wrap-break-word")}>{buy.team}</td>
             </tr>
           ))}
         </tbody>
@@ -720,7 +720,7 @@ export function AuctionReportView({
       <style>{PRINT_CSS}</style>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash [mask-image:linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash mask-[linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
       />
       <ReportToolbar
         fileName={fileName}
@@ -732,7 +732,7 @@ export function AuctionReportView({
       <p hidden data-report-heading="">
         {report.name} · Auction results · {generated}
       </p>
-      <main className="mx-auto max-w-[52rem] px-4 sm:px-6 print:max-w-none print:px-0">
+      <main className="mx-auto max-w-208 px-4 sm:px-6 print:max-w-none print:px-0">
         <ReportPage first>
           <Summary report={report} club={club} generated={generated} />
         </ReportPage>

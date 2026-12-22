@@ -1,5 +1,16 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/** Our own names (globals.css), so the last of two wins as with any other. */
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      radius: ["panel"],
+      shadow: ["soft", "float", "primary"],
+      text: ["axis"],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

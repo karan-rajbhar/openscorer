@@ -23,7 +23,7 @@ const EDGE: Record<ActiveEventSting["type"], string> = {
   four: "bg-four",
   six: "bg-six",
   wicket: "bg-wicket",
-  milestone: "bg-[color:var(--ov-accent)]",
+  milestone: "bg-(--ov-accent)",
   free_hit: "bg-extra",
 };
 
@@ -37,14 +37,14 @@ export function StingCard({
       state={null}
       theme={theme}
       customColors={customColors}
-      className="pointer-events-none fixed inset-x-0 bottom-[11rem] z-50 flex justify-center px-12"
+      className="pointer-events-none fixed inset-x-0 bottom-44 z-50 flex justify-center px-12"
     >
       <div
         role="status"
         aria-live="polite"
         data-sting-type={sting.type}
         className={cn(
-          "flex w-full max-w-[52rem] overflow-hidden rounded-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none",
+          "flex w-full max-w-208 overflow-hidden rounded-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none",
           OV.bar,
           OV.shadow,
         )}
@@ -77,7 +77,7 @@ export function StingCard({
         {sting.detail && (
           <div
             className={cn(
-              "flex max-w-[22rem] shrink-0 items-center px-7",
+              "flex max-w-88 shrink-0 items-center px-7",
               OV.panel,
             )}
           >

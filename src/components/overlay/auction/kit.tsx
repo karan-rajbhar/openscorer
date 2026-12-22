@@ -67,7 +67,7 @@ export function TeamCrest({
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden rounded-md",
         !colour && OV.panel,
-        "has-[img]:!bg-white",
+        "has-[img]:bg-white!",
         className,
       )}
       style={{

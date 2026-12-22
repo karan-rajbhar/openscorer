@@ -210,7 +210,7 @@ export function WagonWheelSelector({
                   }
                 }}
                 onBlur={() => setHoveredSector(null)}
-                className="cursor-pointer focus:outline-none"
+                className="cursor-pointer focus:outline-hidden"
               >
                 {/* Sector wedge on turf (inside the boundary) */}
                 <path

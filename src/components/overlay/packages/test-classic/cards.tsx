@@ -190,7 +190,7 @@ function BattingTable({
                 </span>
               </td>
               <td
-                className="max-w-[22rem] truncate px-3 text-left text-[1.1875rem] italic"
+                className="max-w-88 truncate px-3 text-left text-[1.1875rem] italic"
                 style={{ fontFamily: SERIF, color: TC.inkMuted }}
               >
                 {howOut(b, innings.fall_of_wickets, names)}
@@ -402,9 +402,9 @@ export function FallOfWicketsCard(p: P<"fallOfWickets">) {
         aside={<HeadScore innings={innings} bpo={bpo} />}
       >
         {/* The innings as a ruler: each wicket where it fell. */}
-        <div className="relative mx-4 mb-8 mt-12 h-[5.5rem]" aria-hidden="true">
+        <div className="relative mx-4 mb-8 mt-12 h-22" aria-hidden="true">
           <div
-            className="tc-a-grow absolute inset-x-0 top-[2.75rem] h-2 rounded-full"
+            className="tc-a-grow absolute inset-x-0 top-11 h-2 rounded-full"
             style={{ background: `linear-gradient(90deg, ${TC.navy}, ${TC.navyHi})`, ...delay(250) }}
           />
           {fow.map((f, i) => {
@@ -452,7 +452,7 @@ export function FallOfWicketsCard(p: P<"fallOfWickets">) {
                     {f.wicket}-{f.runs}
                   </Fig>
                 </td>
-                <td className="max-w-[30rem] truncate px-3 text-left text-[1.375rem] font-semibold">{f.batter}</td>
+                <td className="max-w-120 truncate px-3 text-left text-[1.375rem] font-semibold">{f.batter}</td>
                 <td className={TD} style={FIGS}>{f.overs}</td>
                 <td className={cn(TD, "font-medium")} style={{ ...FIGS, color: TC.inkMuted }}>
                   {f.stand ?? "–"}
@@ -918,7 +918,7 @@ export function PointsTableCard(p: P<"pointsTable">) {
                     {i + 1}
                   </Fig>
                 </td>
-                <td className="max-w-[34rem] truncate px-3 text-left text-[1.5rem] font-semibold">
+                <td className="max-w-136 truncate px-3 text-left text-[1.5rem] font-semibold">
                   <span className="flex items-center gap-3">
                     <span
                       aria-hidden="true"
@@ -1072,7 +1072,7 @@ function Leaders({ innings, d = 400, bpo = 6 }: { innings: Innings; d?: number; 
       <span className="truncate text-[1.375rem] font-semibold">{name}</span>
       <span className="flex shrink-0 items-baseline gap-2">
         <Fig className="text-[1.5rem]">{fig}</Fig>
-        <span className="w-[4.5rem] text-[1.0625rem]" style={{ color: TC.inkMuted, ...FIGS }}>
+        <span className="w-18 text-[1.0625rem]" style={{ color: TC.inkMuted, ...FIGS }}>
           {note}
         </span>
       </span>
@@ -1386,7 +1386,7 @@ export function BreakCard(p: P<"breakStrap">) {
   const inPlay = state.total_runs !== null && state.total_runs !== undefined && (state.total_balls ?? 0) > 0;
   return (
     <TcRoot data-strap-type={p.kind} className="fixed inset-x-0 z-30 flex justify-center" style={{ bottom: 226 }}>
-      <div className="w-[64rem] overflow-hidden" style={{ borderRadius: RADIUS, boxShadow: DROP }}>
+      <div className="w-5xl overflow-hidden" style={{ borderRadius: RADIUS, boxShadow: DROP }}>
         <div className="tc-a-wipe-c relative px-10 py-6 text-center" style={NAVY}>
           <Label className="tc-a-fade" style={{ color: TC.goldText, ...delay(200) }}>
             {text.badge}

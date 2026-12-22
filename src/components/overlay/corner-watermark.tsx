@@ -53,7 +53,7 @@ export function CornerWatermark({
       {title && (
         <div
           className={cn(
-            "flex max-w-[26rem] items-center gap-2.5 rounded-md px-3.5 py-2",
+            "flex max-w-104 items-center gap-2.5 rounded-md px-3.5 py-2",
             OV.bar,
             OV.shadow,
           )}
@@ -69,7 +69,7 @@ export function CornerWatermark({
         <div
           key={sponsor.id}
           className={cn(
-            "flex max-w-[22rem] items-center gap-2.5 rounded-md px-3 py-1.5 duration-300 animate-in fade-in motion-reduce:animate-none",
+            "flex max-w-88 items-center gap-2.5 rounded-md px-3 py-1.5 duration-300 animate-in fade-in motion-reduce:animate-none",
             OV.card,
             OV.shadow,
           )}
@@ -79,7 +79,7 @@ export function CornerWatermark({
             <img
               src={sponsor.logoUrl}
               alt={sponsor.name}
-              className="h-7 max-w-[6rem] object-contain"
+              className="h-7 max-w-24 object-contain"
             />
           )}
           <span className="min-w-0 text-right leading-tight">

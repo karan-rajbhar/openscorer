@@ -119,7 +119,7 @@ export function HeroScore({ innings }: { innings: InningsRef }) {
           {innings.earlier} &amp;
         </span>
       )}
-      <span className="font-score text-[2.5rem] font-semibold tabular-nums leading-none text-foreground sm:text-5xl">
+      <span className="font-score text-[2.5rem] font-semibold tabular-nums leading-none text-foreground sm:text-5xl sm:leading-none">
         {innings.runs}/{innings.wickets}
         {innings.declared ? "d" : ""}
       </span>
@@ -186,7 +186,7 @@ function HeroSide({
             <Link
               href={href}
               prefetch={false}
-              className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
               {team.name}
             </Link>
@@ -306,7 +306,7 @@ export function ScoreHero({
       >
         <HeroSide {...home} compact={compact} />
         {middle && (
-          <div className="flex min-w-[6.5rem] flex-col items-center gap-2 pt-2 text-center">
+          <div className="flex min-w-26 flex-col items-center gap-2 pt-2 text-center">
             {status && <MatchStatusChip status={status} />}
             {centre}
           </div>

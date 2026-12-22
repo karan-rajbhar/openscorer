@@ -181,7 +181,7 @@ function Small({ children, className }: { children: ReactNode; className?: strin
     <span
       className={cn(
         s.label,
-        "block text-[0.9375rem] leading-none text-[color:var(--sb-mist)]",
+        "block text-[0.9375rem] leading-none text-(--sb-mist)",
         className,
       )}
     >
@@ -205,7 +205,7 @@ function Score({
       style={{ fontSize: size, fontWeight: 800 }}
     >
       <Num value={runs ?? 0} />
-      <span className="mx-[0.06em] text-[color:var(--sb-magenta)]">/</span>
+      <span className="mx-[0.06em] text-(--sb-magenta)">/</span>
       <Num value={wickets ?? 0} />
     </span>
   );
@@ -250,7 +250,7 @@ function BatterRow({
           s.caps,
           "min-w-0 flex-1 truncate font-bold leading-tight",
           big ? "text-[1.625rem]" : "text-[1.375rem]",
-          !striker && "text-[color:var(--sb-mist)]",
+          !striker && "text-(--sb-mist)",
         )}
       >
         {name}
@@ -265,7 +265,7 @@ function BatterRow({
       <span
         className={cn(
           s.figures,
-          "w-14 shrink-0 text-left font-semibold leading-none text-[color:var(--sb-mist)]",
+          "w-14 shrink-0 text-left font-semibold leading-none text-(--sb-mist)",
         )}
         style={{ fontSize: big ? 19 : 17, fontWeight: 500 }}
       >
@@ -281,7 +281,7 @@ function ribbonItems(state: LiveMatchState, phase: OverlayPhase): ReactNode[] {
   const chase = chaseOf(state);
   if (chase) {
     out.push(
-      <span key="need" className="font-extrabold text-[color:var(--sb-yellow)]">
+      <span key="need" className="font-extrabold text-(--sb-yellow)">
         Need <Num value={chase.need} /> off <Num value={chase.balls} />{" "}
         {chase.balls === 1 ? "ball" : "balls"}
       </span>,
@@ -312,7 +312,7 @@ function Slashed({ items }: { items: ReactNode[] }) {
           {i > 0 && (
             <span
               aria-hidden="true"
-              className="h-5 w-[3px] -skew-x-[20deg] bg-[color:var(--sb-magenta)]"
+              className="h-5 w-[3px] skew-x-[-20deg] bg-(--sb-magenta)"
             />
           )}
           {c}
@@ -406,7 +406,7 @@ function Ribbon({
           {left}
         </div>
         {right && (
-          <div className="flex min-w-0 shrink items-center gap-4 overflow-hidden text-[color:var(--sb-mist)]">
+          <div className="flex min-w-0 shrink items-center gap-4 overflow-hidden text-(--sb-mist)">
             {right}
           </div>
         )}
@@ -494,7 +494,7 @@ function BottomLive({ state, bpo, sponsor }: BugProps) {
                 <span className={s.figures} style={{ fontSize: 28, fontWeight: 800 }}>
                   <Num value={`${state.bowler_wickets ?? 0}-${state.bowler_runs ?? 0}`} />
                 </span>
-                <span className={cn(s.figures, "text-[1.1875rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+                <span className={cn(s.figures, "text-[1.1875rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
                   <Num value={oversText(state.bowler_balls, bpo)} />
                   {econ && <span className="ml-2">Econ {econ}</span>}
                 </span>
@@ -598,7 +598,7 @@ function InningsScores({
           <span className={s.figures} style={{ fontSize: size === "md" ? 24 : 20, fontWeight: 800 }}>
             {scoreOf(inn)}
           </span>
-          <span className={cn(s.figures, "text-[1rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+          <span className={cn(s.figures, "text-[1rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
             ({oversText(inn.total_balls, ballsPerOverOf(match))})
           </span>
         </span>
@@ -734,7 +734,7 @@ function TopBar({ state, phase, bpo }: BugProps) {
       </Seg>
       <Seg tone="glass" side={side} width={250} index={1} className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}>
         <Score runs={state.total_runs} wickets={state.total_wickets} size={42} />
-        <span className={cn(s.figures, "text-[1.375rem] leading-none text-[color:var(--sb-mist)]")} style={{ fontWeight: 600 }}>
+        <span className={cn(s.figures, "text-[1.375rem] leading-none text-(--sb-mist)")} style={{ fontWeight: 600 }}>
           <Num value={oversText(state.total_balls, bpo)} />
         </span>
       </Seg>
@@ -753,7 +753,7 @@ function TopBar({ state, phase, bpo }: BugProps) {
           )}
           {state.current_bowler_name && (
             <Seg tone="glass" width={300} index={3} className="gap-3 pl-9 pr-6">
-              <span className={cn(s.semi, s.caps, "min-w-0 flex-1 truncate text-[1.375rem] font-bold text-[color:var(--sb-mist)]")}>
+              <span className={cn(s.semi, s.caps, "min-w-0 flex-1 truncate text-[1.375rem] font-bold text-(--sb-mist)")}>
                 {state.current_bowler_name}
               </span>
               <span className={s.figures} style={{ fontSize: 24, fontWeight: 800 }}>
@@ -826,7 +826,7 @@ function CompactCard({ state, phase, bpo }: BugProps) {
         </Seg>
         <Seg cut="end" tone="glass" side={side} grow index={1} className={cn(s.edgeTop, "justify-between gap-3 pl-9 pr-5")}>
           <Score runs={state.total_runs} wickets={state.total_wickets} size={46} />
-          <span className={cn(s.figures, "text-[1.5rem] leading-none text-[color:var(--sb-mist)]")} style={{ fontWeight: 600 }}>
+          <span className={cn(s.figures, "text-[1.5rem] leading-none text-(--sb-mist)")} style={{ fontWeight: 600 }}>
             <Num value={oversText(state.total_balls, bpo)} />
           </span>
         </Seg>
@@ -841,7 +841,7 @@ function CompactCard({ state, phase, bpo }: BugProps) {
             <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size="sm" />
             {state.current_bowler_name && (
               <div className="flex items-center gap-3 border-t border-white/15 pt-2">
-                <span className={cn(s.semi, s.caps, "min-w-0 flex-1 truncate text-[1.25rem] font-bold text-[color:var(--sb-mist)]")}>
+                <span className={cn(s.semi, s.caps, "min-w-0 flex-1 truncate text-[1.25rem] font-bold text-(--sb-mist)")}>
                   {state.current_bowler_name}
                 </span>
                 <span className={s.figures} style={{ fontSize: 22, fontWeight: 800 }}>

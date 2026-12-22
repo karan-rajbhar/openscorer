@@ -188,7 +188,7 @@ function BowlerBlock({
 function Tab({ children, d = 120 }: { children: ReactNode; d?: number }) {
   return (
     <div
-      className="tc-a-wipe relative flex h-[2.375rem] w-max max-w-full items-center gap-4 overflow-hidden px-5"
+      className="tc-a-wipe relative flex h-9.5 w-max max-w-full items-center gap-4 overflow-hidden px-5"
       style={{
         ...IVORY,
         borderTopLeftRadius: RADIUS,
@@ -415,7 +415,7 @@ function TeamBlock({
           <Crest logoUrl={logo} name={batting.name} size={size} colour={teamVar(side)} />
         )}
         <span
-          className={cn("max-w-[9rem] truncate font-bold leading-none tracking-[0.04em]", codeClass)}
+          className={cn("max-w-36 truncate font-bold leading-none tracking-[0.04em]", codeClass)}
           style={{ fontFamily: SERIF }}
         >
           {teamCode(batting.short, batting.name)}
@@ -498,7 +498,7 @@ function BottomInPlay({ state, match, bpo, sponsor }: PlayProps) {
         <StateChips state={state} />
       </Tab>
       <div
-        className="tc-a-wipe relative flex h-[4.75rem] items-stretch overflow-hidden"
+        className="tc-a-wipe relative flex h-19 items-stretch overflow-hidden"
         style={{ ...NAVY, borderTopRightRadius: RADIUS, ...delay(0) }}
       >
         <GoldRule height={2} className="absolute inset-x-0 top-0 z-10" d={0} />
@@ -508,7 +508,7 @@ function BottomInPlay({ state, match, bpo, sponsor }: PlayProps) {
         <Divider />
         <div
           aria-label="At the crease"
-          className="flex w-[31rem] min-w-0 flex-col justify-center gap-1.5 px-6"
+          className="flex w-124 min-w-0 flex-col justify-center gap-1.5 px-6"
         >
           <BatterRow name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker />
           <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} />
@@ -516,7 +516,7 @@ function BottomInPlay({ state, match, bpo, sponsor }: PlayProps) {
         {state.current_bowler_name && (
           <>
             <Divider />
-            <div className="flex w-[21rem] min-w-0 px-6">
+            <div className="flex w-84 min-w-0 px-6">
               <BowlerBlock state={state} bpo={bpo} />
             </div>
           </>
@@ -554,13 +554,13 @@ function TopInPlay({ state, match, bpo, sponsor }: PlayProps) {
         <Divider />
         <ScoreBlock state={state} match={match} bpo={bpo} big={false} />
         <Divider />
-        <div className="flex w-[22rem] min-w-0 items-center px-5">
+        <div className="flex w-88 min-w-0 items-center px-5">
           <div className="w-full">
             <BatterRow name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker size="md" />
           </div>
         </div>
         <Divider />
-        <div className="flex w-[22rem] min-w-0 items-center px-5">
+        <div className="flex w-88 min-w-0 items-center px-5">
           <div className="w-full">
             <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size="md" />
           </div>
@@ -568,7 +568,7 @@ function TopInPlay({ state, match, bpo, sponsor }: PlayProps) {
         {state.current_bowler_name && (
           <>
             <Divider />
-            <div className="flex min-w-0 max-w-[22rem] items-center gap-3 px-5">
+            <div className="flex min-w-0 max-w-88 items-center gap-3 px-5">
               <span className="truncate text-[1.3125rem] font-medium" style={{ color: "rgba(243,236,218,0.92)" }}>
                 {state.current_bowler_name}
               </span>
@@ -591,7 +591,7 @@ function TopInPlay({ state, match, bpo, sponsor }: PlayProps) {
 function CompactInPlay({ state, match, bpo }: PlayProps) {
   const standing = standingOf(state, match);
   return (
-    <div className="w-[30rem]">
+    <div className="w-120">
       <Tab>
         <Label style={{ color: TC.inkMuted }}>
           {inningsTitle(state.innings_number, state.match_format)}
@@ -608,7 +608,7 @@ function CompactInPlay({ state, match, bpo }: PlayProps) {
         style={{ ...NAVY, borderTopRightRadius: RADIUS }}
       >
         <GoldRule height={2} className="absolute inset-x-0 top-0 z-10" />
-        <div className="flex h-[4.25rem] items-stretch">
+        <div className="flex h-17 items-stretch">
           <TeamBlock state={state} size={42} codeClass="text-[1.5rem]" />
           <div className="ml-auto flex items-center">
             <ScoreBlock state={state} match={match} bpo={bpo} big={false} />
@@ -619,7 +619,7 @@ function CompactInPlay({ state, match, bpo }: PlayProps) {
           <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size="md" />
           {state.current_bowler_name && (
             <div className="flex items-center gap-3 pt-1.5" style={{ borderTop: "1px solid rgba(243,236,218,0.16)" }}>
-              <span className="min-w-0 flex-1 truncate pl-[1.125rem] text-[1.25rem] font-medium" style={{ color: "rgba(243,236,218,0.9)" }}>
+              <span className="min-w-0 flex-1 truncate pl-4.5 text-[1.25rem] font-medium" style={{ color: "rgba(243,236,218,0.9)" }}>
                 {state.current_bowler_name}
               </span>
               <Fig className="text-[1.375rem]">
@@ -688,7 +688,7 @@ function PreBar({ state, match, slim }: { state: LiveMatchState; match: Match | 
         )}
       </Tab>
       <div
-        className={cn("tc-a-wipe relative flex items-center gap-6 overflow-hidden px-7", slim ? "h-16" : "h-[4.75rem]")}
+        className={cn("tc-a-wipe relative flex items-center gap-6 overflow-hidden px-7", slim ? "h-16" : "h-19")}
         style={{ ...NAVY, borderTopRightRadius: RADIUS, ...(right.length ? {} : { borderBottomLeftRadius: RADIUS, borderBottomRightRadius: RADIUS }) }}
       >
         <GoldRule height={2} className="absolute inset-x-0 top-0 z-10" />
@@ -698,7 +698,7 @@ function PreBar({ state, match, slim }: { state: LiveMatchState; match: Match | 
         </span>
         <SideName name={team2} short={state.team2_short_name} logo={state.team2_logo_url} side={2} big={!slim} />
         {source && !slim && (
-          <span className="ml-auto max-w-[30rem] truncate text-right">
+          <span className="ml-auto max-w-120 truncate text-right">
             <Label style={{ color: TC.goldText }}>{source}</Label>
           </span>
         )}
@@ -745,14 +745,14 @@ function BreakBar({ state, match, slim }: { state: LiveMatchState; match: Match 
         )}
       </Tab>
       <div
-        className={cn("tc-a-wipe relative flex items-stretch overflow-hidden", slim ? "h-16" : "h-[4.75rem]")}
+        className={cn("tc-a-wipe relative flex items-stretch overflow-hidden", slim ? "h-16" : "h-19")}
         style={{ ...NAVY, borderTopRightRadius: RADIUS, ...(strip.length ? {} : { borderBottomLeftRadius: RADIUS, borderBottomRightRadius: RADIUS }) }}
       >
         <GoldRule height={2} className="absolute inset-x-0 top-0 z-10" />
         {done && doneName && (
           <>
             <div className="flex shrink-0 items-center gap-4 px-7">
-              <span className="max-w-[22rem] truncate text-[1.5rem] font-semibold">{doneName}</span>
+              <span className="max-w-88 truncate text-[1.5rem] font-semibold">{doneName}</span>
               <Fig className={slim ? "text-[2.25rem]" : "text-[2.75rem]"}>
                 {scoreText(done.total_runs, done.total_wickets)}
               </Fig>
@@ -798,7 +798,7 @@ function ResultBar({ state, match, slim }: { state: LiveMatchState; match: Match
         <Label style={{ color: TC.inkMuted }}>Result</Label>
       </Tab>
       <div
-        className={cn("tc-a-wipe relative flex items-stretch overflow-hidden", slim ? "h-16" : "h-[4.75rem]")}
+        className={cn("tc-a-wipe relative flex items-stretch overflow-hidden", slim ? "h-16" : "h-19")}
         style={{ ...NAVY, borderTopRightRadius: RADIUS, ...(strip.length ? {} : { borderBottomLeftRadius: RADIUS, borderBottomRightRadius: RADIUS }) }}
       >
         <GoldRule height={2} className="absolute inset-x-0 top-0 z-10" sheen />
@@ -844,7 +844,7 @@ export function TestClassicScoreBug(p: BugProps) {
       className="fixed z-20"
       style={{ ...scoreBugAnchor(layout, marginOffsetPx), filter: DROP_FILTER }}
     >
-      <div className={layout === "compact" && effective !== "live" ? "w-[44rem]" : undefined}>
+      <div className={layout === "compact" && effective !== "live" ? "w-176" : undefined}>
         {effective === "pre" ? (
           <PreBar state={state} match={match} slim={slim} />
         ) : effective === "break" ? (

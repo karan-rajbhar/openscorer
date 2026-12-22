@@ -120,7 +120,7 @@ function Name({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
         {children}
       </span>
       {sub && (
-        <span className={cn(s.semi, "block truncate text-[1rem] font-semibold leading-tight text-[color:var(--sb-mist)]")}>
+        <span className={cn(s.semi, "block truncate text-[1rem] font-semibold leading-tight text-(--sb-mist)")}>
           {sub}
         </span>
       )}
@@ -159,10 +159,10 @@ function BattingRows({ innings, side }: { innings: Innings; side: SideKey }) {
             <span className={num()} style={{ fontWeight: 800 }}>
               {b.runs_scored}
             </span>
-            <span className={num("text-[color:var(--sb-mist)]")}>{b.balls_faced}</span>
+            <span className={num("text-(--sb-mist)")}>{b.balls_faced}</span>
             <span className={num()}>{b.fours}</span>
             <span className={num()}>{b.sixes}</span>
-            <span className={num("text-[color:var(--sb-mist)]")}>
+            <span className={num("text-(--sb-mist)")}>
               {strikeRateText(b.runs_scored, b.balls_faced) ?? "–"}
             </span>
           </Row>
@@ -196,7 +196,7 @@ function BowlingRows({ innings, side, bpo }: { innings: Innings; side: SideKey; 
           <Row key={b.id} cols={BOWL_COLS} index={i} current={!!b.is_current_bowler} side={side}>
             <Name>{b.user?.full_name ?? ""}</Name>
             <span className={num()}>{oversText(b.balls_bowled, bpo)}</span>
-            <span className={num("text-[color:var(--sb-mist)]")}>{b.maidens}</span>
+            <span className={num("text-(--sb-mist)")}>{b.maidens}</span>
             <span className={num()}>{b.runs_conceded}</span>
             <span
               className={num()}
@@ -204,7 +204,7 @@ function BowlingRows({ innings, side, bpo }: { innings: Innings; side: SideKey; 
             >
               {b.wickets_taken}
             </span>
-            <span className={num("text-[color:var(--sb-mist)]")}>
+            <span className={num("text-(--sb-mist)")}>
               {economyText(b.runs_conceded, b.balls_bowled, bpo) ?? "–"}
             </span>
           </Row>
@@ -216,7 +216,7 @@ function BowlingRows({ innings, side, bpo }: { innings: Innings; side: SideKey; 
 
 function Extras({ innings }: { innings: Innings }) {
   return (
-    <span className={cn(s.semi, "text-[1.125rem] font-semibold tabular-nums text-[color:var(--sb-mist)]")}>
+    <span className={cn(s.semi, "text-[1.125rem] font-semibold tabular-nums text-(--sb-mist)")}>
       Extras <b className="text-white">{innings.extras_total ?? 0}</b> (b {innings.extras_byes ?? 0}, lb{" "}
       {innings.extras_leg_byes ?? 0}, w {innings.extras_wides ?? 0}, nb {innings.extras_no_balls ?? 0})
     </span>
@@ -228,9 +228,9 @@ function FowLine({ innings }: { innings: Innings }) {
   if (!fow.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className={cn(s.label, "text-[1rem] text-[color:var(--edge)]")}>Fall of wickets</span>
+      <span className={cn(s.label, "text-[1rem] text-(--edge)")}>Fall of wickets</span>
       {fow.map((f) => (
-        <span key={f.wicket_number} className={cn(s.semi, "text-[1.0625rem] font-semibold tabular-nums text-[color:var(--sb-mist)]")}>
+        <span key={f.wicket_number} className={cn(s.semi, "text-[1.0625rem] font-semibold tabular-nums text-(--sb-mist)")}>
           <b className="text-white">
             {f.runs_at_fall}/{f.wicket_number}
           </b>{" "}
@@ -347,7 +347,7 @@ function FallOfWicketsCard(p: OverlayElementProps["fallOfWickets"]) {
                 >
                   {f.runs_at_fall}/{f.wicket_number}
                 </span>
-                <span className="h-5 w-5 rotate-45 rounded-[3px] border-2 border-[color:var(--sb-ink)]" style={{ background: "var(--sb-red)", boxShadow: "0 0 12px var(--sb-red)" }} />
+                <span className="h-5 w-5 rotate-45 rounded-[3px] border-2 border-(--sb-ink)" style={{ background: "var(--sb-red)", boxShadow: "0 0 12px var(--sb-red)" }} />
               </span>
             );
           })}
@@ -361,7 +361,7 @@ function FallOfWicketsCard(p: OverlayElementProps["fallOfWickets"]) {
               <Name sub={f.dismissal_type ? formatDismissalType(f.dismissal_type) : undefined}>
                 {f.batsman?.full_name ?? ""}
               </Name>
-              <span className={num("text-[color:var(--sb-mist)]")}>{formatFowOvers(f.overs_at_fall)} ov</span>
+              <span className={num("text-(--sb-mist)")}>{formatFowOvers(f.overs_at_fall)} ov</span>
             </Row>
           ))}
         </div>
@@ -403,7 +403,7 @@ function XiList({
           </span>
           <span className={cn(s.semi, s.caps, "min-w-0 flex-1 truncate text-[1.375rem] font-bold")}>
             {p.user?.full_name ?? ""}
-            <span className="text-[color:var(--glow)]">{roleMark(p.role_in_team)}</span>
+            <span className="text-(--glow)">{roleMark(p.role_in_team)}</span>
           </span>
         </li>
       ))}
@@ -425,7 +425,7 @@ function TeamHead({
   return (
     <div
       style={{ ...sideStyle(side), "--k": "20px" } as CSSProperties}
-      className={cn(s.team, s.slantEnd, s.inLeft, "mb-3 flex h-[4.5rem] items-center gap-4 pl-4 pr-10")}
+      className={cn(s.team, s.slantEnd, s.inLeft, "mb-3 flex h-18 items-center gap-4 pl-4 pr-10")}
     >
       <Crest name={name} side={side} code={teamCode(short, name)} logo={logo} size={52} />
       <span className={cn(s.display, "relative z-10 truncate text-[1.75rem] uppercase")}>{name}</span>
@@ -502,7 +502,7 @@ function Versus({
       {half(left, false)}
       <div className="relative z-10 -mx-16 flex w-32 shrink-0 items-center justify-center">
         <span
-          className={cn(s.display, s.pop, "flex h-28 w-28 items-center justify-center rounded-full text-[2.5rem] text-[color:var(--sb-ink)]")}
+          className={cn(s.display, s.pop, "flex h-28 w-28 items-center justify-center rounded-full text-[2.5rem] text-(--sb-ink)")}
           style={{ background: "var(--sb-yellow)", boxShadow: "0 0 0 6px #0b0620, 0 0 34px var(--sb-yellow)", ...delay(300) }}
         >
           V
@@ -532,7 +532,7 @@ function TossCard(p: OverlayElementProps["toss"]) {
       <Card side={key} width={1180} eyebrow={eyebrowOf(state, "Toss")} title={`${winner} won the toss`}>
         <div className="flex items-center gap-12 py-4">
           {/* The coin: the winner's crest on a lit disc. */}
-          <div className={cn(s.pop, "relative flex h-[15rem] w-[15rem] shrink-0 items-center justify-center rounded-full")} style={{ background: "conic-gradient(from 200deg, #fff6c2, var(--sb-yellow), #e0a800, var(--sb-yellow), #fff6c2)", boxShadow: "0 0 0 8px #0b0620, 0 0 50px var(--sb-yellow-haze)", ...delay(200) }}>
+          <div className={cn(s.pop, "relative flex h-60 w-60 shrink-0 items-center justify-center rounded-full")} style={{ background: "conic-gradient(from 200deg, #fff6c2, var(--sb-yellow), #e0a800, var(--sb-yellow), #fff6c2)", boxShadow: "0 0 0 8px #0b0620, 0 0 50px var(--sb-yellow-haze)", ...delay(200) }}>
             <Crest name={info.name} side={info.side} code={info.code} logo={info.logo} size={170} />
           </div>
           <div className="min-w-0 flex-1">
@@ -543,7 +543,7 @@ function TossCard(p: OverlayElementProps["toss"]) {
               {info.code} {choice === "bat" ? "bat first" : "bowl first"}
             </p>
             {(state.venue || state.umpire1_name) && (
-              <p className={cn(s.semi, s.rise, "mt-5 text-[1.375rem] font-semibold text-[color:var(--sb-mist)]")} style={delay(520)}>
+              <p className={cn(s.semi, s.rise, "mt-5 text-[1.375rem] font-semibold text-(--sb-mist)")} style={delay(520)}>
                 {[
                   state.venue,
                   state.umpire1_name &&
@@ -629,7 +629,7 @@ function NextFixtureCard({ state, fixture }: { state: LiveMatchState; fixture: F
           <div className={cn(s.rise, "mt-6 flex items-center justify-center gap-4")} style={delay(520)}>
             {when && <Tag neon="cyan">{when}</Tag>}
             {fixture.venue && (
-              <span className={cn(s.semi, "text-[1.5rem] font-bold text-[color:var(--sb-mist)]")}>{fixture.venue}</span>
+              <span className={cn(s.semi, "text-[1.5rem] font-bold text-(--sb-mist)")}>{fixture.venue}</span>
             )}
           </div>
         )}
@@ -669,8 +669,8 @@ function PointsTableCard({ state, table }: { state: LiveMatchState; table: Point
                 <span className={cn(s.semi, s.caps, "truncate text-[1.375rem] font-bold")}>{r.team}</span>
                 <span className={num()}>{r.played}</span>
                 <span className={num()}>{r.won}</span>
-                <span className={num("text-[color:var(--sb-mist)]")}>{r.lost}</span>
-                <span className={num("text-[color:var(--sb-mist)]")}>
+                <span className={num("text-(--sb-mist)")}>{r.lost}</span>
+                <span className={num("text-(--sb-mist)")}>
                   {r.nrr === null || r.nrr === undefined ? "–" : `${r.nrr > 0 ? "+" : ""}${r.nrr.toFixed(3)}`}
                 </span>
                 <span className={num()} style={{ fontWeight: 800, color: "var(--sb-yellow)" }}>
@@ -697,7 +697,7 @@ function LeaderboardCard({ state, board }: { state: LiveMatchState; board: Leade
             style={{ ...sideStyle(sideOf(top.team)), "--k": "28px", ...delay(240) } as CSSProperties}
             className={cn(s.team, s.slant, s.inLeft, "mb-4 flex items-center gap-6 py-4 pl-12 pr-12")}
           >
-            <span className={cn(s.display, "relative z-10 flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[color:var(--sb-ink)] text-[2rem] text-[color:var(--sb-yellow)]")}>
+            <span className={cn(s.display, "relative z-10 flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-(--sb-ink) text-[2rem] text-(--sb-yellow)")}>
               1
             </span>
             <span className="relative z-10 min-w-0 flex-1">
@@ -719,7 +719,7 @@ function LeaderboardCard({ state, board }: { state: LiveMatchState; board: Leade
         <div className={s.rows}>
           {rest.map((r, i) => (
             <Row key={`${r.name}-${i}`} cols="3rem minmax(0,1fr) 7rem" index={i + 1}>
-              <span className={cn(s.figures, "text-[1.375rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 800 }}>
+              <span className={cn(s.figures, "text-[1.375rem] text-(--sb-mist)")} style={{ fontWeight: 800 }}>
                 {i + 2}
               </span>
               <Name sub={[r.team, r.detail].filter(Boolean).join(" · ") || undefined}>{r.name}</Name>
@@ -752,7 +752,7 @@ function Leaders({ innings, side, bpo }: { innings: Innings; side: SideKey; bpo:
       <span className={cn(s.figures, "text-[1.375rem]")} style={{ fontWeight: 800 }}>
         {fig}
       </span>
-      <span className={cn(s.figures, "w-16 text-[1rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+      <span className={cn(s.figures, "w-16 text-[1rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
         {note}
       </span>
     </li>
@@ -794,7 +794,7 @@ function InningsBlock({
         <span className={cn(s.figures, "text-[2.5rem] leading-none")} style={{ fontWeight: 800, textShadow: "0 0 18px var(--haze)" }}>
           {scoreOf(innings)}
         </span>
-        <span className={cn(s.label, "w-28 text-[1rem] text-[color:var(--sb-mist)]")}>{oversText(innings.total_balls, bpo)} ov</span>
+        <span className={cn(s.label, "w-28 text-[1rem] text-(--sb-mist)")}>{oversText(innings.total_balls, bpo)} ov</span>
       </div>
       <Leaders innings={innings} side={side} bpo={bpo} />
     </div>
@@ -871,14 +871,14 @@ function SummaryCard({
   const aside = breakCard ? (
     target !== null ? (
       <span style={neonStyle("yellow")} className="text-right">
-        <span className={cn(s.label, "block text-[1rem] text-[color:var(--sb-yellow)]")}>Target</span>
-        <span className={cn(s.figures, "block text-[3.5rem] leading-none text-[color:var(--sb-yellow)]")} style={{ fontWeight: 800, textShadow: "0 0 20px var(--sb-yellow-haze)" }}>
+        <span className={cn(s.label, "block text-[1rem] text-(--sb-yellow)")}>Target</span>
+        <span className={cn(s.figures, "block text-[3.5rem] leading-none text-(--sb-yellow)")} style={{ fontWeight: 800, textShadow: "0 0 20px var(--sb-yellow-haze)" }}>
           {target}
         </span>
       </span>
     ) : null
   ) : chase ? (
-    <span className={cn(s.label, "text-[1.25rem] text-[color:var(--sb-yellow)]")}>
+    <span className={cn(s.label, "text-[1.25rem] text-(--sb-yellow)")}>
       Need {state.runs_needed} from {state.balls_remaining}
     </span>
   ) : null;
@@ -900,7 +900,7 @@ function SummaryCard({
           <InningsBlock key={inn.id} state={state} match={match} innings={inn} index={i} />
         ))}
         {breakCard && first && target !== null && (
-          <p className={cn(s.rise, s.semi, "mt-2 text-[1.375rem] font-bold text-[color:var(--sb-mist)]")} style={delay(600)}>
+          <p className={cn(s.rise, s.semi, "mt-2 text-[1.375rem] font-bold text-(--sb-mist)")} style={delay(600)}>
             {(() => {
               const chasing = innings.find((i) => i.innings_number === first.innings_number + 1);
               const name = chasing
@@ -968,7 +968,7 @@ function PartnershipCardView({ state, match, split }: { state: LiveMatchState; m
                     <span className={cn(s.figures, "text-[3rem] leading-none")} style={{ fontWeight: 800 }}>
                       {r.own.r}
                     </span>
-                    <span className={cn(s.figures, "text-[1.25rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+                    <span className={cn(s.figures, "text-[1.25rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
                       ({r.own.b ?? 0})
                     </span>
                   </span>
@@ -1015,7 +1015,7 @@ function ThisOverCard({ state, match }: { state: LiveMatchState; match: Match | 
             <span className={cn(s.figures, "text-[2rem]")} style={{ fontWeight: 800 }}>
               {state.bowler_wickets ?? 0}-{state.bowler_runs ?? 0}
             </span>
-            <span className={cn(s.figures, "text-[1.25rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+            <span className={cn(s.figures, "text-[1.25rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
               {oversText(state.bowler_balls, bpo)} ov{econ ? ` · Econ ${econ}` : ""}
             </span>
           </div>
@@ -1045,16 +1045,16 @@ function EstimateCard({ state, bpo = 6 }: { state: LiveMatchState; bpo?: number 
               <span className={cn(s.figures, "absolute bottom-9 text-[2.25rem]")} style={{ fontWeight: 800 }}>
                 {est.mid}
               </span>
-              <span className="h-10 w-10 rounded-full border-4 border-[color:var(--sb-ink)] bg-white" style={{ boxShadow: "0 0 18px #fff" }} />
+              <span className="h-10 w-10 rounded-full border-4 border-(--sb-ink) bg-white" style={{ boxShadow: "0 0 18px #fff" }} />
             </span>
-            <span className={cn(s.figures, "absolute -bottom-9 text-[1.25rem] text-[color:var(--sb-mist)]")} style={{ left: at(est.low), transform: "translateX(-50%)" }}>
+            <span className={cn(s.figures, "absolute -bottom-9 text-[1.25rem] text-(--sb-mist)")} style={{ left: at(est.low), transform: "translateX(-50%)" }}>
               {est.low}
             </span>
-            <span className={cn(s.figures, "absolute -bottom-9 text-[1.25rem] text-[color:var(--sb-mist)]")} style={{ left: at(est.high), transform: "translateX(-50%)" }}>
+            <span className={cn(s.figures, "absolute -bottom-9 text-[1.25rem] text-(--sb-mist)")} style={{ left: at(est.high), transform: "translateX(-50%)" }}>
               {est.high}
             </span>
           </div>
-          <p className={cn(s.semi, "mt-14 text-[1.375rem] font-semibold text-[color:var(--sb-mist)]")}>
+          <p className={cn(s.semi, "mt-14 text-[1.375rem] font-semibold text-(--sb-mist)")}>
             {state.batting_team_name} are {state.total_runs}/{state.total_wickets}. At this rate, with the overs and wickets left, they would most likely finish around {est.mid}.
           </p>
         </Card>
@@ -1063,7 +1063,7 @@ function EstimateCard({ state, bpo = 6 }: { state: LiveMatchState; bpo?: number 
   }
   return (
     <CardPlace state={state}>
-      <Card neon="magenta" width={1180} eyebrow={eyebrowOf(state, "Estimate")} title="Win predictor" aside={<span className={cn(s.label, "text-[1.25rem] text-[color:var(--sb-yellow)]")}>Need {est.runsNeeded} from {est.ballsLeft}</span>}>
+      <Card neon="magenta" width={1180} eyebrow={eyebrowOf(state, "Estimate")} title="Win predictor" aside={<span className={cn(s.label, "text-[1.25rem] text-(--sb-yellow)")}>Need {est.runsNeeded} from {est.ballsLeft}</span>}>
         <div className="flex items-end justify-between">
           {[
             { code: batCode, pct: est.battingPct, side: bat },
@@ -1082,7 +1082,7 @@ function EstimateCard({ state, bpo = 6 }: { state: LiveMatchState; bpo?: number 
         <div className="mt-5">
           <TugBar left={est.battingPct} right={est.bowlingPct} leftSide={bat} rightSide={bowl} height={26} />
         </div>
-        <p className={cn(s.semi, "mt-4 text-[1.125rem] font-semibold text-[color:var(--sb-mist)]")}>
+        <p className={cn(s.semi, "mt-4 text-[1.125rem] font-semibold text-(--sb-mist)")}>
           From the runs needed, balls and wickets left, against the first innings' scoring rate.
         </p>
       </Card>

@@ -173,7 +173,7 @@ export function ChartCard({
   const label = `${TITLE[kind]}: ${legend.map((l) => `${l.label} ${l.value}`).join(", ")}`;
   return (
     <CardShell
-      className="max-w-[80rem]"
+      className="max-w-7xl"
       eyebrow={eyebrowOf(state, "Match so far")}
       title={TITLE[kind]}
     >

@@ -97,7 +97,7 @@ export function TeamPicker({
         aria-labelledby={`${labelId} ${labelId}-value`}
         aria-haspopup="dialog"
         className={cn(
-          "mt-1.5 flex min-h-12 w-full min-w-0 items-center gap-3 rounded-lg border bg-background px-3 py-2 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50",
+          "mt-1.5 flex min-h-12 w-full min-w-0 items-center gap-3 rounded-lg border bg-background px-3 py-2 text-left transition-colors hover:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50",
           !value && "border-dashed",
         )}
       >

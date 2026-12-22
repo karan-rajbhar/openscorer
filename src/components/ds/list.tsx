@@ -140,7 +140,7 @@ export function ListRow({
     "flex min-h-14 items-center gap-3 px-4 py-2.5",
     selected && "bg-primary-soft",
     (href || onClick) &&
-      "transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+      "transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden",
     className,
   );
   if (href) {
@@ -238,7 +238,7 @@ export function NavItem({
         collapsed && "w-11 justify-center px-0",
       )}
     >
-      <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+      <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
       <span className={cn(collapsed && "sr-only")}>{label}</span>
     </Link>
   );

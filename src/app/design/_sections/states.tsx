@@ -608,7 +608,7 @@ function SmallKeypad({ armed }: { armed: boolean }) {
         {[0, 1, 2, 3].map((r) => (
           <KeypadButton
             key={r}
-            className="min-h-0 [&>span:nth-child(2)]:text-xs"
+            className="min-h-0 [&>span:nth-child(2)]:text-xs [&>span:nth-child(2)]:leading-4"
             caption={inAll(r)}
             aria-label={`${r} runs`}
           >
@@ -617,20 +617,20 @@ function SmallKeypad({ armed }: { armed: boolean }) {
         ))}
         <KeypadButton
           tone="four"
-          className="min-h-0 [&>span:nth-child(2)]:text-xs"
+          className="min-h-0 [&>span:nth-child(2)]:text-xs [&>span:nth-child(2)]:leading-4"
           caption={inAll(4) ?? "Four"}
         >
           4
         </KeypadButton>
         <KeypadButton
           tone="six"
-          className="min-h-0 [&>span:nth-child(2)]:text-xs"
+          className="min-h-0 [&>span:nth-child(2)]:text-xs [&>span:nth-child(2)]:leading-4"
           caption={inAll(6) ?? "Six"}
         >
           6
         </KeypadButton>
         <KeypadButton
-          className="min-h-0 [&>span:nth-child(2)]:text-xs"
+          className="min-h-0 [&>span:nth-child(2)]:text-xs [&>span:nth-child(2)]:leading-4"
           caption={inAll(5)}
           aria-label="5 runs"
         >
@@ -638,7 +638,7 @@ function SmallKeypad({ armed }: { armed: boolean }) {
         </KeypadButton>
         <KeypadButton
           tone="action"
-          className="min-h-0 [&>span:nth-child(2)]:text-xs"
+          className="min-h-0 [&>span:nth-child(2)]:text-xs [&>span:nth-child(2)]:leading-4"
           aria-label="More runs"
         >
           7+
@@ -648,7 +648,7 @@ function SmallKeypad({ armed }: { armed: boolean }) {
             key={x}
             tone="extra"
             className={cn(
-              "min-h-0 [&>span]:text-xs",
+              "min-h-0 [&>span]:text-xs [&>span]:leading-4",
               armed && x === "No ball" && "ring-2 ring-primary",
             )}
           >
@@ -657,10 +657,10 @@ function SmallKeypad({ armed }: { armed: boolean }) {
         ))}
       </div>
       <div className="grid h-12 shrink-0 grid-cols-2 gap-1.5">
-        <KeypadButton tone="wicket" className="min-h-0 [&>span]:text-base">
+        <KeypadButton tone="wicket" className="min-h-0 [&>span]:text-base [&>span]:leading-6">
           Wicket
         </KeypadButton>
-        <KeypadButton tone="action" className="min-h-0 [&>span]:text-base">
+        <KeypadButton tone="action" className="min-h-0 [&>span]:text-base [&>span]:leading-6">
           Undo
         </KeypadButton>
       </div>

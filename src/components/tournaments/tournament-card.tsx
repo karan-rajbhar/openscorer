@@ -84,7 +84,7 @@ export function TournamentCard({
     <Link
       href={href}
       className={cn(
-        "flex min-w-0 gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex min-w-0 gap-3 p-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         actions ? "rounded-t-[inherit]" : "rounded-[inherit]",
       )}
     >

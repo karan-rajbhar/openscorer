@@ -41,7 +41,7 @@ export function FranchiseSponsors(p: OverlayElementProps["sponsors"]) {
     <FnRoot className="fixed z-20 flex flex-col items-end gap-2" style={{ right: SAFE.x, top: SAFE.y }}>
       {p.title && (
         <div style={LIFT}>
-          <div className="fn-a-wipe flex h-12 max-w-[30rem] items-center gap-3 px-5" style={{ ...glass(), clipPath: chamfer(10) }}>
+          <div className="fn-a-wipe flex h-12 max-w-120 items-center gap-3 px-5" style={{ ...glass(), clipPath: chamfer(10) }}>
             <span aria-hidden="true" className="block h-6 w-[5px] shrink-0" style={goldFill()} />
             <span className={cn(DISPLAY, "truncate")} style={{ fontSize: "1.5rem", letterSpacing: "0.03em" }}>
               {p.title}
@@ -51,14 +51,14 @@ export function FranchiseSponsors(p: OverlayElementProps["sponsors"]) {
       )}
       {sponsor && (
         <div key={sponsor.id} style={LIFT} className="fn-a-slide-r">
-          <div className="flex max-w-[26rem] items-stretch" style={{ clipPath: chamfer(10) }}>
+          <div className="flex max-w-104 items-stretch" style={{ clipPath: chamfer(10) }}>
             <span className={cn(TEXT, "flex items-center px-3 font-semibold uppercase")} style={{ ...goldFill(), fontSize: "0.9375rem", letterSpacing: "0.08em", writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
               Partner
             </span>
             <div className="flex min-w-0 items-center gap-3 px-4 py-2" style={{ background: "linear-gradient(180deg, #ffffff 0%, #eef0f6 100%)", color: "#10131d" }}>
               {sponsor.logoUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={sponsor.logoUrl} alt={sponsor.name} className="h-10 max-w-[8rem] object-contain" />
+                <img src={sponsor.logoUrl} alt={sponsor.name} className="h-10 max-w-32 object-contain" />
               )}
               <span className="min-w-0 text-right leading-tight">
                 <span className={cn(DISPLAY, "block truncate")} style={{ fontSize: "1.375rem" }}>

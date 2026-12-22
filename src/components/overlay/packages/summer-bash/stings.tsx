@@ -161,7 +161,7 @@ function Stumps() {
   return (
     <div
       aria-hidden="true"
-      className={cn(s.pop, "relative mb-6 flex h-[10.5rem] items-end gap-5 px-2")}
+      className={cn(s.pop, "relative mb-6 flex h-42 items-end gap-5 px-2")}
       style={delay(80)}
     >
       {centres.map((c, i) => (
@@ -184,7 +184,7 @@ function Badge({ text, look }: { text: string; look: Look }) {
     return `${50 + r * Math.cos(a)}% ${50 + r * Math.sin(a)}%`;
   }).join(", ");
   return (
-    <div className={cn(s.pop, "relative mb-2 h-[13rem] w-[13rem]")} style={delay(60)}>
+    <div className={cn(s.pop, "relative mb-2 h-52 w-52")} style={delay(60)}>
       <span
         aria-hidden="true"
         className="absolute inset-0"
@@ -195,7 +195,7 @@ function Badge({ text, look }: { text: string; look: Look }) {
         }}
       />
       <span
-        className={cn(s.figures, "absolute inset-0 flex items-center justify-center text-[color:var(--sb-ink)]")}
+        className={cn(s.figures, "absolute inset-0 flex items-center justify-center text-(--sb-ink)")}
         style={{ fontSize: text.length > 3 ? 46 : text.length > 2 ? 64 : 82, fontWeight: 900 }}
       >
         {text}
@@ -250,7 +250,7 @@ function Plate({
       {title && (
         <span
           style={{ "--k": "24px", marginLeft: code ? -16 : 0 } as CSSProperties}
-          className={cn(s.glass, s.slant, "flex max-w-[56rem] items-center overflow-hidden px-12")}
+          className={cn(s.glass, s.slant, "flex max-w-4xl items-center overflow-hidden px-12")}
         >
           <span className={s.streak} style={delay(1300)} />
           <span className={cn(s.display, "relative z-10 truncate text-[2.5rem] uppercase")}>{title}</span>
@@ -330,7 +330,7 @@ export function SummerBashSting(p: OverlayElementProps["sting"]) {
           </>
         )}
 
-        <div className="absolute inset-0 flex flex-col items-center justify-center pb-[6rem]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center pb-24">
           {kind === "wicket" && <Stumps />}
           {badge && <Badge text={badge} look={look} />}
           <h2
@@ -342,7 +342,7 @@ export function SummerBashSting(p: OverlayElementProps["sting"]) {
               textShadow: `0 ${Math.round(size * 0.035)}px 0 #0b0620, ${-Math.round(size * 0.04)}px 0 0 ${hex(look.b)}, ${Math.round(size * 0.04)}px 0 0 ${hex(look.a)}, 0 0 ${Math.round(size * 0.3)}px ${hex(look.a)}`,
             }}
           >
-            <span className="inline-block -skew-x-[8deg]">{word}</span>
+            <span className="inline-block skew-x-[-8deg]">{word}</span>
           </h2>
           <Plate
             side={side}

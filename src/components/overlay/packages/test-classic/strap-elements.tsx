@@ -476,7 +476,7 @@ export function MessageView(p: P<"message">) {
         style={{ left: SAFE.x, right: SAFE.x, bottom: SAFE.y, filter: DROP_FILTER }}
       >
         <div
-          className="tc-a-wipe relative flex h-[4.75rem] items-center gap-6 overflow-hidden px-8"
+          className="tc-a-wipe relative flex h-19 items-center gap-6 overflow-hidden px-8"
           style={{ ...NAVY, borderRadius: RADIUS }}
         >
           <GoldRule height={2} className="absolute inset-x-0 top-0" sheen />
@@ -668,7 +668,7 @@ function Medal({ name }: { name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="relative flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-full"
+      className="relative flex h-18 w-18 shrink-0 items-center justify-center overflow-hidden rounded-full"
       style={{
         background: "radial-gradient(circle at 35% 30%, #f7e7b0 0%, #d6b462 40%, #9b7731 100%)",
         boxShadow: "inset 0 0 0 3px rgba(255,248,225,0.55), inset 0 0 0 6px rgba(138,106,40,0.6), 0 3px 8px rgba(0,0,0,0.4)",

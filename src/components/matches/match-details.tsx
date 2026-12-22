@@ -52,7 +52,7 @@ export function MatchDetails({
         key="c"
         name={creator.name}
         href={playerHref(creator.id)}
-        className="-mx-2 -my-3 inline-block break-words px-2 py-3 underline decoration-muted-foreground/50"
+        className="-mx-2 -my-3 inline-block wrap-break-word px-2 py-3 underline decoration-muted-foreground/50"
       />,
     ],
     format && ["Format", format],

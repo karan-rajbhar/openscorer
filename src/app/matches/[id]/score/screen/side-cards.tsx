@@ -14,7 +14,7 @@ export function BenchCard({ s }: { s: LoadedScreen }) {
   return (
     <>
       {/* Bench & Batting Order */}
-      <Card className="rounded-xl border border-border bg-card shadow-sm">
+      <Card className="rounded-xl border border-border bg-card">
         <CardContent className="space-y-3.5 p-4">
           <div className="flex items-center justify-between border-b border-border/50 pb-2">
             <h3 className="text-sm font-semibold">
@@ -104,7 +104,7 @@ export function BowlingAttackCard({ s }: { s: LoadedScreen }) {
     <>
       {/* Bowling Attack Spell Table */}
       {bowlingSpells.length > 0 && (
-        <Card className="rounded-xl border border-border bg-card shadow-sm">
+        <Card className="rounded-xl border border-border bg-card">
           <CardContent className="space-y-2.5 p-3.5 sm:p-4">
             <div className="flex items-center justify-between border-b border-border/50 pb-2">
               <h3 className="text-sm font-semibold">

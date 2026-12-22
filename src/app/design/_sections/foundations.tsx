@@ -116,7 +116,7 @@ const COLOURS: { group: string; swatches: Swatch[] }[] = [
         use: "Selected row, active nav, soft button",
       },
       { token: "--brand", className: "bg-brand", use: "Logo only" },
-      { token: "--ring", className: "bg-ring", use: "Focus ring" },
+      { token: "--ring", className: "bg-ring", use: "Focus ring-3" },
     ],
   },
   {
@@ -227,7 +227,7 @@ function ColourSection() {
       <div>
         <h4 className="mb-3 text-sm font-semibold text-foreground">The wash</h4>
         <div className="relative h-36 overflow-hidden rounded-panel border border-border bg-background">
-          <div className="absolute inset-x-0 top-0 h-full bg-wash [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
+          <div className="absolute inset-x-0 top-0 h-full bg-wash mask-[linear-gradient(to_bottom,#000_55%,transparent)]" />
           <div className="absolute inset-x-4 bottom-4 rounded-xl bg-card p-3 text-sm shadow-soft">
             A card floating on the wash
           </div>
@@ -415,7 +415,7 @@ function ShapeSection() {
                 {s * 4}px
               </span>
               <span
-                className={`h-3 rounded-[0.125rem] bg-primary ${SPACE_WIDTH[s]}`}
+                className={`h-3 rounded-xs bg-primary ${SPACE_WIDTH[s]}`}
               />
             </li>
           ))}
@@ -468,14 +468,14 @@ function IconSection() {
             className="flex flex-col items-center gap-2 rounded-lg bg-muted px-2 py-3"
           >
             <Icon
-              className="h-[1.125rem] w-[1.125rem] text-foreground"
+              className="h-4.5 w-4.5 text-foreground"
               aria-hidden="true"
             />
             <span className="text-xs text-muted-foreground">{label}</span>
           </li>
         ))}
       </ul>
-      <Caption>lucide-react · h-4 w-4 inline · h-[1.125rem] nav</Caption>
+      <Caption>lucide-react · h-4 w-4 inline · h-4.5 nav</Caption>
     </Specimen>
   );
 }

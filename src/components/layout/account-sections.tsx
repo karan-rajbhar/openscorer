@@ -48,7 +48,7 @@ const THEMES: readonly { value: Theme; label: string }[] = [
 function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
   return (
     <Icon
-      className="h-[1.125rem] w-[1.125rem] shrink-0 text-muted-foreground"
+      className="h-4.5 w-4.5 shrink-0 text-muted-foreground"
       aria-hidden="true"
     />
   );
@@ -209,7 +209,7 @@ export function SettingsSection() {
           <ListRow
             onClick={() => void signOut()}
             disabled={pending}
-            leading={<LogOut className="h-[1.125rem] w-[1.125rem] shrink-0 text-destructive" aria-hidden="true" />}
+            leading={<LogOut className="h-4.5 w-4.5 shrink-0 text-destructive" aria-hidden="true" />}
             title={<span className="text-destructive">Sign out</span>}
           />
           <ListRow

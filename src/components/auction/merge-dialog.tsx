@@ -76,12 +76,12 @@ export function MergeDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-balance [overflow-wrap:anywhere]">
+          <DialogTitle className="text-balance wrap-anywhere">
             {chosen
               ? `Merge into ${chosen.name}?`
               : `Who is ${player.name} on CricScore?`}
           </DialogTitle>
-          <DialogDescription className="[overflow-wrap:anywhere]">
+          <DialogDescription className="wrap-anywhere">
             {chosen
               ? `${chosen.name} takes ${player.name}'s place in the auction, with their category, price and anything the auction did with them. The profile made for ${player.name} is removed. This cannot be undone.`
               : `${player.name} was added as a new player. If they are already on CricScore, find them here and the auction keeps one player.`}

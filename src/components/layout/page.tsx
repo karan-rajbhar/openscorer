@@ -119,7 +119,7 @@ export function PageHeader({
           {search && !back && <SearchLink />}
         </div>
         {actions && (
-          <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+          <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto *:flex-1 sm:*:flex-none">
             {actions}
           </div>
         )}

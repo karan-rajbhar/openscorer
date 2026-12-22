@@ -176,7 +176,7 @@ function KeyHint({ children }: { children: string }) {
   return (
     <kbd
       aria-hidden="true"
-      className={cn(keyCap, "hidden shrink-0 [@media(pointer:fine)]:inline")}
+      className={cn(keyCap, "hidden shrink-0 pointer-fine:inline")}
     >
       {children}
     </kbd>
@@ -253,7 +253,7 @@ function NextPlayer({
       )}
     >
       {finished && (
-        <p className="break-words text-sm text-muted-foreground" role="status">
+        <p className="wrap-break-word text-sm text-muted-foreground" role="status">
           Everyone in {finished} has come up.
         </p>
       )}
@@ -465,7 +465,7 @@ function TeamBidButtons({
               // The house key (the scoring keypad's): a soft card to tap.
               // The team's name takes two lines before it is cut.
               className={cn(
-                "flex min-h-16 cursor-pointer select-none flex-col justify-center gap-0.5 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none",
+                "flex min-h-16 cursor-pointer select-none flex-col justify-center gap-0.5 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none",
                 lot.team_id === team.id
                   ? "bg-primary-soft text-primary-soft-foreground ring-1 ring-primary/40"
                   : refusal
@@ -486,7 +486,7 @@ function TeamBidButtons({
                     className="-my-0.5"
                   />
                 )}
-                <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                <span className="line-clamp-2 min-w-0 flex-1 wrap-break-word">
                   {team.name}
                 </span>
                 {index < 9 && <KeyHint>{String(index + 1)}</KeyHint>}
@@ -639,7 +639,7 @@ function Block({
             bid back; with none, pass the player or take them off. */}
         <div
           className={cn(
-            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur",
+            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
             // The bar still takes the tap: let through, it would land on a
             // team's button behind the bar and be a bid.
             settling && "[&_button]:pointer-events-none",
@@ -856,7 +856,7 @@ function Between({
           aria-label="Last player"
           aria-live="polite"
         >
-          <p className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">
+          <p className="min-w-0 flex-1 wrap-break-word text-sm font-medium text-foreground">
             {outcomeText(live.last, auction.teams, rules)}
           </p>
           <ShareSale
