@@ -68,14 +68,20 @@ export async function mayOrganise(
 }
 
 /**
- * One "yes" is enough, whatever became of the other checks; without one, a
- * check that could not be made is thrown, never taken as "no".
+ * Asks one after another and stops at the first "yes" (this runs for every
+ * ball). A check that could not be made does not hide a later "yes"; without
+ * one it is thrown, never taken as "no".
  */
-async function anyYes(checks: Promise<boolean>[]): Promise<boolean> {
-  const results = await Promise.allSettled(checks);
-  if (results.some((r) => r.status === "fulfilled" && r.value)) return true;
-  const failed = results.find((r) => r.status === "rejected");
-  if (failed) throw failed.reason;
+async function anyYes(checks: (() => Promise<boolean>)[]): Promise<boolean> {
+  const failures: unknown[] = [];
+  for (const check of checks) {
+    try {
+      if (await check()) return true;
+    } catch (err) {
+      failures.push(err);
+    }
+  }
+  if (failures.length) throw failures[0];
   return false;
 }
 
@@ -89,19 +95,19 @@ export async function mayDeleteMatch(
   reads: RightsReads,
 ): Promise<boolean> {
   if (match.created_by === userId) return true;
-  const checks: Promise<boolean>[] = [];
-  if (match.club_id) checks.push(reads.runsClub(match.club_id));
-  if (match.tournament_id) {
-    checks.push(
-      reads.tournament(match.tournament_id).then((t) =>
-        mayOrganise(t, userId, async (clubId) =>
-          // The match's own club is asked about above (2 reads saved).
-          clubId === match.club_id ? false : reads.runsClub(clubId),
-        ),
-      ),
-    );
-  }
-  return anyYes(checks);
+  const { club_id, tournament_id } = match;
+  return anyYes([
+    async () => (club_id ? reads.runsClub(club_id) : false),
+    async () =>
+      tournament_id
+        ? mayOrganise(
+            await reads.tournament(tournament_id),
+            userId,
+            // The match's own club was asked about above (2 reads saved).
+            async (id) => (id === club_id ? false : reads.runsClub(id)),
+          )
+        : false,
+  ]);
 }
 
 /** Who may score a match: its scorers, and whoever may delete it. */

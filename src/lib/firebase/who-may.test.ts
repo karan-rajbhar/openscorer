@@ -201,6 +201,18 @@ describe("who may do what", () => {
       ).rejects.toThrow("unavailable");
     });
 
+    it("whoever runs its club is not asked about its tournament (every ball)", async () => {
+      const tournament = vi.fn(async () => null);
+      expect(
+        await mayScoreMatch(
+          cupMatch,
+          "p",
+          reads({ runsClub: async () => true, tournament }),
+        ),
+      ).toBe(true);
+      expect(tournament).not.toHaveBeenCalled();
+    });
+
     it("the creator and the scorers need no other read", async () => {
       const none = { runsClub: down, tournament: down };
       const m = { ...cupMatch, created_by: "a", match_admins: ["b"] };
