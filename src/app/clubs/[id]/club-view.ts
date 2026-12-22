@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { createServerClient } from "~/lib/firebase/server";
+import { membershipRunsClub } from "~/lib/firebase/who-may";
 
 /**
  * What the club page's layout and its tabs share. The layout does not run
@@ -148,7 +149,7 @@ export const loadClubViewer = cache(async (id: string) => {
   const myMembership = (
     (ownMemberships ?? []) as unknown as MemberRow[]
   ).sort((a, b) => (a.joined_at < b.joined_at ? -1 : 1))[0];
-  const isAdmin = isOwner || myMembership?.role === "admin";
+  const isAdmin = isOwner || membershipRunsClub(myMembership);
   const isMember = !!myMembership;
   // Private clubs are only visible to their owner and members.
   if (club.is_public === false && !isOwner && !isMember) notFound();

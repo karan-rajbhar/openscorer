@@ -25,7 +25,9 @@ import { getTeam } from "../actions";
 import type { Doc } from "~/lib/firebase/datasource";
 import { sortRows } from "~/lib/firebase/filters";
 import { withLiveInnings } from "~/lib/firebase/live-innings";
+import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
+import { leadsTeam } from "~/lib/firebase/who-may";
 import {
   attachMatchTeams,
   MATCH_TEAM_COLUMNS,
@@ -154,29 +156,10 @@ export default async function TeamDetailsPage({
     if (c) clubInfo = c;
   }
 
-  let isClubAdmin = false;
-  if (user && targetClubId) {
-    if (clubInfo?.owner_id === user.id) {
-      isClubAdmin = true;
-    } else {
-      const { data: mem } = await db
-        .from("club_memberships")
-        .select("id")
-        .eq("club_id", targetClubId)
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active")
-        .maybeSingle();
-      if (mem) isClubAdmin = true;
-    }
-  }
-
-  const canManageTeam =
+  const isClubAdmin =
     !!user &&
-    (team?.captain_id === user.id ||
-      team?.vice_captain_id === user.id ||
-      team?.created_by === user.id ||
-      isClubAdmin);
+    (await isClubAdminOf(db, targetClubId, user.id, clubInfo ?? {}));
+  const canManageTeam = !!user && (leadsTeam(team, user.id) || isClubAdmin);
 
   const trail = teamTrail({ club: clubInfo, tournament: tournamentInfo });
   const backHref = parentOf(trail);

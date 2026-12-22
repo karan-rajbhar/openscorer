@@ -43,6 +43,7 @@ import {
   useLiveState,
   useOnLiveChange,
 } from "./useLiveState";
+import { CLUB_ADMIN_ROLES } from "~/lib/firebase/who-may";
 
 /** Poll interval used only while the live listener is in error. */
 const LIVE_FALLBACK_POLL_MS = 30_000;
@@ -508,7 +509,7 @@ export function useUserManagedClubsQuery(
           .from("club_memberships")
           .select("club:clubs(id, name, short_name)")
           .eq("user_id", userId)
-          .in("role", ["owner", "admin"])
+          .in("role", CLUB_ADMIN_ROLES)
           .eq("status", "active"),
       ]);
 
@@ -555,7 +556,7 @@ export function useUserAdminClubIdsQuery(userId?: string | null) {
           .from("club_memberships")
           .select("club_id")
           .eq("user_id", userId)
-          .in("role", ["owner", "admin"])
+          .in("role", CLUB_ADMIN_ROLES)
           .eq("status", "active"),
       ]);
       const set = new Set<string>();

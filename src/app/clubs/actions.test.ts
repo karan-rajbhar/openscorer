@@ -230,7 +230,7 @@ describe("Clubs Server Actions", () => {
         data: { user: { id: "u-random" } },
       });
 
-      // Mock checkClubAdminAuth: owner_id doesn't match and not admin membership
+      // Neither the club's owner nor one of its admins
       const mockSingle = vi.fn().mockResolvedValueOnce({
         data: { owner_id: "u-owner" },
       });
@@ -239,7 +239,8 @@ describe("Clubs Server Actions", () => {
       });
       const mockMaybeSingle = vi.fn().mockResolvedValueOnce({ data: null });
       const mockMemEq3 = vi.fn().mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
-      const mockMemEq2 = vi.fn().mockReturnValueOnce({ eq: mockMemEq3 });
+      const mockMemIn = vi.fn().mockReturnValueOnce({ eq: mockMemEq3 });
+      const mockMemEq2 = vi.fn().mockReturnValueOnce({ in: mockMemIn });
       const mockMemEq1 = vi.fn().mockReturnValueOnce({ eq: mockMemEq2 });
       const mockMemSelect = vi.fn().mockReturnValueOnce({ eq: mockMemEq1 });
 
@@ -254,6 +255,7 @@ describe("Clubs Server Actions", () => {
       expect(res).toEqual({
         error: "You are not authorized to update this club",
       });
+      expect(mockMaybeSingle).toHaveBeenCalled();
     });
 
     it("updates club when user is owner", async () => {
@@ -294,11 +296,8 @@ describe("Clubs Server Actions", () => {
         data: { user: { id: "u-owner" } },
       });
 
-      // Mock checkClubAdminAuth: owner
+      // The club's owner
       const mockOwnerSingle = vi.fn().mockResolvedValueOnce({
-        data: { owner_id: "u-owner" },
-      });
-      const mockAdminSingle = vi.fn().mockResolvedValueOnce({
         data: { owner_id: "u-owner" },
       });
 
@@ -312,11 +311,6 @@ describe("Clubs Server Actions", () => {
         .mockReturnValueOnce({
           select: vi.fn().mockReturnValueOnce({
             eq: vi.fn().mockReturnValueOnce({ single: mockOwnerSingle }),
-          }),
-        })
-        .mockReturnValueOnce({
-          select: vi.fn().mockReturnValueOnce({
-            eq: vi.fn().mockReturnValueOnce({ single: mockAdminSingle }),
           }),
         })
         .mockReturnValueOnce({
@@ -338,7 +332,7 @@ describe("Clubs Server Actions", () => {
         data: { user: { id: "u-owner" } },
       });
 
-      // Mock checkClubAdminAuth: owner
+      // The club's owner
       const mockOwnerSingle = vi.fn().mockResolvedValueOnce({
         data: { owner_id: "u-owner" },
       });
@@ -486,7 +480,11 @@ describe("Clubs Server Actions", () => {
           select: vi.fn().mockReturnValueOnce({
             eq: vi.fn().mockReturnValueOnce({
               eq: vi.fn().mockReturnValueOnce({
-                eq: vi.fn().mockReturnValueOnce({ maybeSingle: mockMaybeSingle }),
+                in: vi.fn().mockReturnValueOnce({
+                  eq: vi
+                    .fn()
+                    .mockReturnValueOnce({ maybeSingle: mockMaybeSingle }),
+                }),
               }),
             }),
           }),
@@ -497,6 +495,7 @@ describe("Clubs Server Actions", () => {
         data: null,
         error: "You are not authorized to update this club's logo",
       });
+      expect(mockMaybeSingle).toHaveBeenCalled();
     });
 
     it("uploads club logo successfully for authorized admin", async () => {

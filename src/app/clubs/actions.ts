@@ -1,6 +1,7 @@
 "use server";
 
 import { allowanceRefusal } from "~/lib/allowance";
+import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { readImageUpload } from "~/lib/image-upload";
@@ -165,30 +166,18 @@ export async function leaveClub(clubId: string) {
   return { success: true };
 }
 
-async function checkClubAdminAuth(
+/** Only the club's owner: for what its other admins may not do. */
+async function isClubOwner(
   db: Awaited<ReturnType<typeof createServerClient>>,
   clubId: string,
   userId: string,
-  requireOwnerOnly = false,
 ): Promise<boolean> {
   const { data: club } = await db
     .from("clubs")
     .select("owner_id")
     .eq("id", clubId)
     .single();
-
-  if (club?.owner_id === userId) return true;
-  if (requireOwnerOnly) return false;
-
-  const { data: membership } = await db
-    .from("club_memberships")
-    .select("role")
-    .eq("club_id", clubId)
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .maybeSingle();
-
-  return membership?.role === "admin";
+  return club?.owner_id === userId;
 }
 
 export async function updateMemberRole(
@@ -203,7 +192,7 @@ export async function updateMemberRole(
 
   if (!user) return { error: "You must be logged in" };
 
-  const isOwner = await checkClubAdminAuth(db, clubId, user.id, true);
+  const isOwner = await isClubOwner(db, clubId, user.id);
   if (!isOwner) {
     return { error: "Only the club owner can change member roles" };
   }
@@ -237,7 +226,7 @@ export async function createSeason(
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to manage seasons for this club" };
   }
@@ -290,7 +279,7 @@ export async function inductHallOfFame(
 
   await ensureUserProfile(db, user);
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return {
       error:
@@ -332,7 +321,7 @@ export async function updateClubSocialLinks(
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to update this club's links" };
   }
@@ -359,7 +348,7 @@ export async function updateClub(clubId: string, formData: FormData) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to update this club" };
   }
@@ -417,8 +406,8 @@ export async function removeMember(clubId: string, membershipId: string) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const isOwner = await checkClubAdminAuth(db, clubId, user.id, true);
-  const isAdmin = await checkClubAdminAuth(db, clubId, user.id, false);
+  const isOwner = await isClubOwner(db, clubId, user.id);
+  const isAdmin = isOwner || (await isClubAdminOf(db, clubId, user.id));
 
   if (!isAdmin) {
     return { error: "You are not authorized to remove members from this club" };
@@ -490,7 +479,7 @@ export async function inviteClubMember(
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to invite members to this club" };
   }
@@ -608,7 +597,7 @@ export async function revokeClubInvite(
     data: { user },
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
-  if (!(await checkClubAdminAuth(db, clubId, user.id))) {
+  if (!(await isClubAdminOf(db, clubId, user.id))) {
     return { error: "Only the club's admins can withdraw its invites" };
   }
   const { data: invite } = await db
@@ -639,7 +628,7 @@ export async function deleteSeason(seasonId: string, clubId: string) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to manage seasons for this club" };
   }
@@ -667,7 +656,7 @@ export async function removeHallOfFame(hallOfFameId: string, clubId: string) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return { error: "You are not authorized to manage the Hall of Fame" };
   }
@@ -710,7 +699,7 @@ export async function updateClubLogo(
   } = await db.auth.getUser();
   if (!user) return { data: null, error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return {
       data: null,
@@ -768,7 +757,7 @@ export async function removeClubLogo(
   } = await db.auth.getUser();
   if (!user) return { success: false, error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return {
       success: false,
@@ -804,7 +793,7 @@ export async function updateClubBanner(
   } = await db.auth.getUser();
   if (!user) return { data: null, error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return {
       data: null,
@@ -862,7 +851,7 @@ export async function removeClubBanner(
   } = await db.auth.getUser();
   if (!user) return { success: false, error: "You must be logged in" };
 
-  const canManage = await checkClubAdminAuth(db, clubId, user.id);
+  const canManage = await isClubAdminOf(db, clubId, user.id);
   if (!canManage) {
     return {
       success: false,

@@ -5,6 +5,7 @@ import { createServerClient } from "~/lib/firebase/server";
 import {
   canManageTeam,
   isClubAdminOf,
+  organises,
   type TeamChoice,
   teamChoiceOf,
   teamsRunBy,
@@ -55,22 +56,10 @@ export async function createTournament(formData: FormData) {
       return { error: "The selected club does not exist" };
     }
 
-    if (club.owner_id !== user.id) {
-      const { data: membership } = await db
-        .from("club_memberships")
-        .select("id")
-        .eq("club_id", clubId)
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (!membership) {
-        return {
-          error:
-            "You are not authorized to create a tournament under this club",
-        };
-      }
+    if (!(await isClubAdminOf(db, clubId, user.id, club))) {
+      return {
+        error: "You are not authorized to create a tournament under this club",
+      };
     }
   }
 
@@ -108,22 +97,6 @@ export async function createTournament(formData: FormData) {
   }
   // Its teams come first: the points table is empty until they are in.
   redirect(`/tournaments/${data.id}?tab=teams`);
-}
-
-async function checkTournamentAdminAuth(
-  db: Awaited<ReturnType<typeof createServerClient>>,
-  tournamentId: string,
-  userId: string,
-): Promise<boolean> {
-  const { data: tournament } = await db
-    .from("tournaments")
-    .select("created_by, club_id")
-    .eq("id", tournamentId)
-    .single();
-
-  if (!tournament) return false;
-  if (tournament.created_by === userId) return true;
-  return isClubAdminOf(db, tournament.club_id, userId);
 }
 
 /**
@@ -180,7 +153,7 @@ export async function getRegistrableTeams(
     data: { user },
   } = await db.auth.getUser();
   if (!user) return { ...none, error: "You must be signed in" };
-  if (!(await checkTournamentAdminAuth(db, tournamentId, user.id))) {
+  if (!(await organises(db, tournamentId, user.id))) {
     return { ...none, error: null };
   }
   const [mine, { data: before, error }, { data: entered }] = await Promise.all([
@@ -274,7 +247,7 @@ export async function registerTeamForTournament(
   const tourn = await openTournament(db, tournamentId);
   if (tourn.error) return { error: tourn.error };
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
@@ -367,7 +340,7 @@ export async function refreshTournamentStandings(tournamentId: string) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const canManage = await checkTournamentAdminAuth(
+  const canManage = await organises(
     db,
     tournamentId,
     user.id,
@@ -403,7 +376,7 @@ export async function overridePointsTableEntry(
 
   if (!user) return { error: "You must be logged in" };
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
@@ -476,7 +449,7 @@ export async function updateRegistrationStatus(
 
   const isTournAdmin =
     !!tournamentId &&
-    (await checkTournamentAdminAuth(db, tournamentId, user.id));
+    (await organises(db, tournamentId, user.id));
   if (!isTournAdmin) {
     return {
       error: "Only tournament organizers can approve or reject registrations.",
@@ -556,7 +529,7 @@ export async function generateTournamentFixtures(
 
   await ensureUserProfile(db, user);
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
@@ -687,7 +660,7 @@ export async function updateTournament(
 
   if (!user) return { error: "You must be logged in" };
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
@@ -781,7 +754,7 @@ export async function completeTournament(tournamentId: string) {
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
@@ -828,7 +801,7 @@ export async function deleteTournament(tournamentId: string) {
 
   if (!user) return { error: "You must be logged in" };
 
-  const isTournAdmin = await checkTournamentAdminAuth(
+  const isTournAdmin = await organises(
     db,
     tournamentId,
     user.id,
