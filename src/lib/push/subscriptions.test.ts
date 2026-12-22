@@ -6,6 +6,7 @@ import {
   PUSH_SUBSCRIPTIONS,
   isAllowedPushEndpoint,
   parseSubscription,
+  removeAllSubscriptions,
   removeSubscription,
   saveSubscription,
   subscriptionId,
@@ -65,6 +66,15 @@ describe("saving and removing", () => {
     const devices = await subscriptionsOfUsers(ds, ["u1"]);
     expect(devices).toHaveLength(MAX_DEVICES);
     expect(devices.map((d) => d.endpoint)).not.toContain(endpoint(0));
+  });
+
+  it("removes all of one user's devices", async () => {
+    await saveSubscription(ds, "u1", sub(1));
+    await saveSubscription(ds, "u1", sub(2));
+    await saveSubscription(ds, "u2", sub(3));
+    await removeAllSubscriptions(ds, "u1");
+    expect(await subscriptionsOfUsers(ds, ["u1"])).toEqual([]);
+    expect(await subscriptionsOfUsers(ds, ["u2"])).toHaveLength(1);
   });
 
   it("removes only the user's own device", async () => {

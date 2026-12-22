@@ -14,6 +14,7 @@ import {
   clearPendingActions,
   clearAllPending,
   flushPendingActions,
+  isFatalSyncError,
   getDeadLetterActions,
   getDeadLetterCount,
   pruneOldDeadLetters,
@@ -630,6 +631,19 @@ describe("Offline queue replay through /api/scoring/replay", () => {
       "i2",
       "i3",
     ]);
+  });
+
+  it("never takes a database that did not answer for a final refusal", () => {
+    expect(isFatalSyncError("not_authorized")).toBe(true);
+    for (const error of [
+      "16 UNAUTHENTICATED: Request had invalid authentication credentials",
+      "7 PERMISSION_DENIED: Missing or insufficient permissions",
+      "14 UNAVAILABLE: Name resolution failed",
+      "read ECONNRESET",
+      "3 INVALID_ARGUMENT: The referenced transaction has expired or is no longer valid.",
+    ]) {
+      expect(isFatalSyncError(error)).toBe(false);
+    }
   });
 
   it("drops a refused instant action at once when the error is fatal", async () => {

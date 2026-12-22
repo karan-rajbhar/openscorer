@@ -12,6 +12,7 @@ import {
 } from "./merge-player";
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { askingAgain } from "../after-save";
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError } from "../query-builder";
@@ -26,9 +27,11 @@ import {
   isTournamentOrganiser,
 } from "./auth-helpers";
 import { deleteAuction } from "~/lib/auction/store";
-import { inviteEmail, revokeInvitation } from "./access";
-import { inviteStreamerEmail } from "./streamers";
+import { changeMatchScorer, inviteEmail, revokeInvitation } from "./access";
+import { ID_MAX, isShortText } from "../scoring/ball-docs";
+import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
+import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
   addTeamPlayer,
   addTeamPlayers,
@@ -52,6 +55,7 @@ import {
   setCurrentBatsmen,
   setCurrentBowler,
   setFollowOn,
+  settleMatchAsScorer,
   startSuperOver,
   swapBatters,
   undoLastBall,
@@ -117,6 +121,9 @@ export async function callRpc(
   ctx: RpcContext,
   scoringContext?: ScoringContext,
 ): Promise<unknown> {
+  if (!isShortText(args.p_client_action_id, ID_MAX)) {
+    throw new DbQueryError("invalid_input", "22000");
+  }
   const scoring: ScoringContext = scoringContext ?? {
     db: ctx.db,
     ds: ctx.ds,
@@ -248,6 +255,21 @@ export async function callRpc(
         str(args, "p_match_id"),
         str(args, "p_bowler_id"),
       );
+    case "settle_match":
+      // Server-only: after an action the match had already applied was sent
+      // again (`settleMatch`).
+      return settleMatchAsScorer(
+        scoring,
+        str(args, "p_match_id"),
+        args.p_may_reopen === true,
+      );
+    case "change_match":
+      // Server-only: the actions check what they send (`app/matches/input`).
+      return applyMatchChange(
+        scoring,
+        str(args, "p_match_id"),
+        args.p_change as MatchChangeRequest,
+      );
     case "refresh_live_state":
       // Server-only (the browser client rejects unknown names): server
       // actions call this after changing anything the scoreboard shows.
@@ -284,9 +306,8 @@ export async function callRpc(
       );
     }
     case "recalculate_tournament_standings":
-      await recalculateTournamentStandings(
-        ctx.ds,
-        str(args, "p_tournament_id"),
+      await askingAgain(() =>
+        recalculateTournamentStandings(ctx.ds, str(args, "p_tournament_id")),
       );
       return null;
     case "spend_allowance": {
@@ -295,7 +316,8 @@ export async function callRpc(
       if (!isAllowanceKind(kind)) {
         throw new DbQueryError(`invalid_input: ${kind}`, "22000");
       }
-      return spendAllowance(ctx, ctx.uid, kind, optNum(args, "p_count") ?? 1);
+      const count = args.p_count === undefined ? 1 : args.p_count;
+      return spendAllowance(ctx, ctx.uid, kind, count as number);
     }
     case "ensure_own_profile":
       return ensureOwnProfile(ctx.ds, ctx.user);
@@ -312,6 +334,22 @@ export async function callRpc(
         ctx.uid,
         str(args, "p_email"),
         str(args, "p_match_id"),
+      );
+    case "change_match_scorer":
+      return changeMatchScorer(
+        ctx.ds,
+        str(args, "p_match_id"),
+        str(args, "p_user_id"),
+        args.p_scores === true,
+        ctx.uid,
+      );
+    case "change_match_streamer":
+      return changeMatchStreamer(
+        ctx.ds,
+        str(args, "p_match_id"),
+        str(args, "p_user_id"),
+        args.p_streams === true,
+        ctx.uid,
       );
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));

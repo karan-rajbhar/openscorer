@@ -1208,6 +1208,8 @@ export async function createPoolPlayers(
   id: string,
   rawNames: string[],
   similarTo: (name: string) => Promise<string | null>,
+  /** Takes them from the caller's allowance for today, or throws. */
+  spend: (count: number) => Promise<void> = async () => undefined,
 ): Promise<NewPlayersResult> {
   const by = await assertOrganiser(ds, id, uid);
   const names = (Array.isArray(rawNames) ? rawNames : [])
@@ -1217,6 +1219,8 @@ export async function createPoolPlayers(
   if (names.length > MAX_NEW_AT_ONCE) {
     throw new AuctionError(`Add up to ${MAX_NEW_AT_ONCE} names at a time`);
   }
+  // Now that it is an organiser's real list; each name costs a look-up.
+  await spend(names.length);
   const auction = await loadAuction(ds, id);
   if (!auction) throw new AuctionError(NO_AUCTION);
   if (auction.status === "finished") {

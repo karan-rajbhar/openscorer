@@ -138,12 +138,14 @@ export async function stageInningsSummaries(t: ScoringTx): Promise<void> {
 
   for (const [matchId, list] of byMatch) {
     if (t.pending("matches", matchId)?.kind === "delete") continue;
-    const match =
-      t.known<Entry>("matches", matchId) ??
-      ((await t.getById("matches", matchId)) as
-        | (Entry & { id: string })
-        | null);
-    if (!match) continue;
+    if (!t.known("matches", matchId)) await t.getById("matches", matchId);
+    // As this transaction leaves it: the club's totals follow a change of
+    // its side made in the same save.
+    const match = t.docAfter("matches", matchId) as
+      | (Entry & { id: string })
+      | null
+      | undefined;
+    if (!match || !t.known("matches", matchId)) continue;
     const current = Array.isArray(match.innings_summary)
       ? (match.innings_summary as Entry[])
       : null;

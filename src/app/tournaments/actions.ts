@@ -126,6 +126,21 @@ async function checkTournamentAdminAuth(
   return isClubAdminOf(db, tournament.club_id, userId);
 }
 
+/**
+ * Works the points table out again after a change that is saved. False when
+ * it could not be: logged, and the tournament's next result does it.
+ */
+async function updateTable(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  tournamentId: string,
+): Promise<boolean> {
+  const { error } = await db.rpc("recalculate_tournament_standings", {
+    p_tournament_id: tournamentId,
+  });
+  if (error) console.error("The points table was not updated:", error);
+  return !error;
+}
+
 /** Refusal for new teams or fixtures once a tournament is over. */
 const OVER = "This tournament is over";
 
@@ -290,12 +305,8 @@ export async function registerTeamForTournament(
   );
   if (regError) return { error: regError };
 
-  if (status === "confirmed") {
-    // Initialise the team's row in the points table.
-    await db.rpc("recalculate_tournament_standings", {
-      p_tournament_id: tournamentId,
-    });
-  }
+  // Initialise the team's row in the points table.
+  if (status === "confirmed") await updateTable(db, tournamentId);
 
   revalidatePath(`/tournaments/${tournamentId}`);
   if (tourn.clubId) revalidatePath(`/clubs/${tourn.clubId}`);
@@ -419,11 +430,14 @@ export async function overridePointsTableEntry(
   }
 
   // Recalculate to apply adjustment to total points
-  await db.rpc("recalculate_tournament_standings", {
-    p_tournament_id: tournamentId,
-  });
-
+  const updated = await updateTable(db, tournamentId);
   revalidatePath(`/tournaments/${tournamentId}`);
+  if (!updated) {
+    return {
+      error:
+        "The adjustment is saved, but the points could not be worked out again. Save it once more in a moment.",
+    };
+  }
   return { success: true };
 }
 
@@ -485,9 +499,7 @@ export async function updateRegistrationStatus(
 
   // The team joins the points table, or leaves it once rejected.
   if (status === "confirmed" || registration?.status === "confirmed") {
-    await db.rpc("recalculate_tournament_standings", {
-      p_tournament_id: tournamentId,
-    });
+    await updateTable(db, tournamentId);
   }
 
   revalidatePath(`/tournaments/${tournamentId}`);
@@ -692,12 +704,8 @@ export async function updateTournament(
   const description = (formData.get("description") as string)?.trim() || null;
   const venue = (formData.get("venue") as string)?.trim() || null;
   const season_id = (formData.get("season_id") as string) || null;
-  // A form that does not ask (Manage) leaves these as they are: saving
-  // there used to switch Last man stands and Golden ball off and make
-  // the tournament public again.
-  const is_public = formData.has("is_public")
-    ? formData.get("is_public") !== "false"
-    : undefined;
+  // `is_public` is not taken from the form: a private flag would hide the
+  // tournament's page only, as browsers may read every tournament and club.
 
   const rules = tournamentRulesFrom(formData);
   if ("error" in rules) return { error: rules.error };
@@ -711,6 +719,8 @@ export async function updateTournament(
   const shape = tournamentShapeFrom(formData);
   if ("error" in shape) return { error: shape.error };
 
+  // A form that does not ask (Manage) leaves these as they are: saving
+  // there used to switch both off.
   const last_man_stands = formData.has("last_man_stands")
     ? formData.get("last_man_stands") === "true"
     : undefined;
@@ -739,7 +749,6 @@ export async function updateTournament(
       ...(golden_ball !== undefined ? { golden_ball } : {}),
       venue,
       season_id: season_id && season_id !== "none" ? season_id : null,
-      ...(is_public !== undefined ? { is_public } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", tournamentId);

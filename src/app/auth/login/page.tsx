@@ -20,14 +20,19 @@ import { placeName } from "~/lib/sign-in";
  * Where to go after sign-in: the target's path, query and hash when it
  * resolves to this site (invite links carry `next`), else the dashboard.
  * Resolved the way the router will resolve it, so `/\host` or a path with a
- * tab in it cannot lead to another site.
+ * tab in it cannot lead to another site. The path is resolved once more on
+ * its own, as the router gets it: `/.//host` is on this site, its path
+ * `//host` is not.
  */
 function sameSitePath(target: string): string {
   if (!target) return "/dashboard";
   const origin = window.location.origin;
   try {
     const url = new URL(target, origin);
-    if (url.origin === origin) return url.pathname + url.search + url.hash;
+    const path = url.pathname + url.search + url.hash;
+    if (url.origin === origin && new URL(path, origin).origin === origin) {
+      return path;
+    }
   } catch {
     // Not a URL: fall through.
   }

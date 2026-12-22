@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
@@ -42,17 +43,19 @@ export function useUsername(): string | null {
 /**
  * Sign out, after a warning when scoring actions have not reached the
  * server (they stay on the device). The warning is the app's own dialog
- * (N37): render `dialog` where the sign-out button is.
+ * (N37): render `dialog` where the sign-out button is. On all devices: asked
+ * first, as whoever scores on another one has to sign in again.
  */
 export function useSignOut(): {
   signOut: () => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
   pending: boolean;
   dialog: ReactNode;
 } {
   const { signOut } = useAuth();
   const [pending, setPending] = useState(false);
   const [ask, dialog] = useConfirm();
-  const run = async () => {
+  const run = async (everywhere: boolean) => {
     if (pending) return;
     const unsent = getTotalPendingCount();
     if (unsent > 0) {
@@ -68,13 +71,35 @@ export function useSignOut(): {
       });
       if (!ok) return;
     }
+    if (everywhere) {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      const ok = await ask({
+        title: "Sign out on all devices?",
+        description:
+          "Every phone and computer signed in to your account is signed out within a minute, this one too. Anyone scoring on them has to sign in again.",
+        cancelLabel: "Stay signed in",
+        confirmLabel: "Sign out everywhere",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     try {
       setPending(true);
-      await signOut();
+      await signOut({ everywhere });
     } catch (error) {
       console.error("Failed to sign out:", error);
-      window.location.reload();
+      if (!everywhere) {
+        window.location.reload();
+        return;
+      }
+      toast.error("Could not sign out the other devices. Try again");
+      setPending(false);
     }
   };
-  return { signOut: run, pending, dialog };
+  return {
+    signOut: () => run(false),
+    signOutEverywhere: () => run(true),
+    pending,
+    dialog,
+  };
 }

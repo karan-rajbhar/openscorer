@@ -382,7 +382,6 @@ export async function updateClub(clubId: string, formData: FormData) {
   const clubType = (formData.get("club_type") as string) || "community";
   const validTypes = ["community", "corporate", "school", "professional"];
   const safeType = validTypes.includes(clubType) ? clubType : "community";
-  const is_public = formData.get("is_public") !== "false";
 
   const { error } = await db
     .from("clubs")
@@ -396,7 +395,6 @@ export async function updateClub(clubId: string, formData: FormData) {
       website_url,
       founded_year,
       club_type: safeType,
-      is_public,
       updated_at: new Date().toISOString(),
     })
     .eq("id", clubId);

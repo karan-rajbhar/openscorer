@@ -8,8 +8,9 @@
  */
 
 import { nrrFigures } from "~/lib/tournament-standings";
+import { resultsOf } from "~/lib/table-check";
+import { afterSave } from "../after-save";
 import { chunk, IN_CHUNK_SIZE, type DataSource } from "../datasource";
-import { newId } from "../query-builder";
 import { sameRow } from "../scoring/rows";
 import type {
   InningsSummaryEntry,
@@ -99,26 +100,7 @@ export async function recalculateTournamentStandings(
     const existing = standingsDocs.find((s) => s.team_id === teamId) ?? null;
     const adjustment = existing?.points_adjustment ?? 0;
 
-    const played = matchDocs.filter(
-      (m) =>
-        (m.status === "completed" || m.status === "abandoned") &&
-        (m.team1_id === teamId || m.team2_id === teamId),
-    );
-    const wins = played.filter((m) => m.winning_team_id === teamId).length;
-    const losses = played.filter(
-      (m) =>
-        m.winning_team_id &&
-        m.winning_team_id !== teamId &&
-        m.result_type === "win",
-    ).length;
-    const ties = played.filter((m) => m.result_type === "tie").length;
-    // A drawn two-innings match shares the points, as a tie does.
-    const draws = played.filter((m) => m.result_type === "draw").length;
-    const noResults = played.filter(
-      (m) => m.result_type === "no_result" || m.result_type === "abandoned",
-    ).length;
-
-    const basePoints = wins * 2 + ties + draws + noResults;
+    const { points: basePoints, ...results } = resultsOf(teamId, matchDocs);
     const finalPoints = basePoints + adjustment;
 
     let runsScored = 0;
@@ -148,13 +130,13 @@ export async function recalculateTournamentStandings(
     const row: Omit<TournamentStandingsRow, "id"> = {
       tournament_id: tournamentId,
       team_id: teamId,
-      matches_played: played.length,
-      wins,
-      losses,
-      ties,
-      no_results: noResults,
+      matches_played: results.played,
+      wins: results.wins,
+      losses: results.losses,
+      ties: results.ties,
+      no_results: results.noResults,
       // Only where a match was drawn, so other tables' rows stay as they were.
-      ...(draws || existing?.draws ? { draws } : {}),
+      ...(results.draws || existing?.draws ? { draws: results.draws } : {}),
       points: finalPoints,
       points_adjustment: adjustment,
       adjustment_reason: existing?.adjustment_reason ?? null,
@@ -173,7 +155,11 @@ export async function recalculateTournamentStandings(
         await ds.update("tournament_standings", existing.id, row);
       }
     } else {
-      await ds.insert("tournament_standings", [{ id: newId(), ...row }]);
+      // Named after the two: worked out twice at once (two matches ending
+      // together), it is the same row, not a second one for the team.
+      await ds.insert("tournament_standings", [
+        { id: `${tournamentId}_${teamId}`, ...row },
+      ]);
     }
   }
 }
@@ -205,6 +191,20 @@ export async function maybeRecalculateStandings(
     return;
   }
   await recalculateTournamentStandings(ds, tournamentId);
+}
+
+/**
+ * {@link maybeRecalculateStandings} after a save, which stands whatever
+ * happens here (see `after-save.ts`).
+ */
+export function settleStandings(
+  ds: DataSource,
+  before: Partial<MatchesRow> | null,
+  after: Partial<MatchesRow> | null,
+): Promise<void> {
+  return afterSave("the tournament's points table", () =>
+    maybeRecalculateStandings(ds, before, after),
+  );
 }
 
 /**

@@ -96,11 +96,12 @@ describe("Tournament Server Actions", () => {
       fd.set("name", "Summer Super Cup");
       fd.set("tournament_format", "league");
       fd.set("venue", "Lord's");
+      fd.set("is_public", "false");
 
       const res = await updateTournament("t-1", fd);
       expect(res).toEqual({ success: true });
-      // A form that does not ask about the special rules or visibility
-      // (Manage) leaves them as they are.
+      // A form that does not ask about the special rules (Manage) leaves
+      // them as they are. Visibility is never taken from it.
       const patch = mockUpdate.mock.calls[0]![0] as Record<string, unknown>;
       expect(patch).not.toHaveProperty("last_man_stands");
       expect(patch).not.toHaveProperty("golden_ball");

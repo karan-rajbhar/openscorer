@@ -18,6 +18,7 @@
  */
 
 import type { BallEvent } from "~/app/matches/types";
+import { isDatabaseFailure } from "~/lib/db-errors";
 import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
@@ -818,8 +819,11 @@ export function updateAction(matchId: string, updated: QueuedAction): void {
 /**
  * Determines whether a sync error is fatal/unrecoverable (meaning retrying the
  * exact same action will never succeed) or transient (e.g. network timeout).
+ * A database that did not answer never is, whatever words its error uses
+ * ("16 UNAUTHENTICATED: Request had invalid authentication credentials").
  */
 export function isFatalSyncError(error: string): boolean {
+  if (isDatabaseFailure(error)) return false;
   const lower = error.toLowerCase();
   return (
     lower.includes("not_authorized") ||

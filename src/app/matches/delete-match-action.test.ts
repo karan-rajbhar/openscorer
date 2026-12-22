@@ -48,6 +48,16 @@ describe("deleteMatch server action", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it("says a delete cut short may be half done", async () => {
+    client(
+      { id: "u1" },
+      { data: null, error: { message: "14 UNAVAILABLE: No connection" } },
+    );
+    expect((await deleteMatch("m1", "A vs B")).error).toMatch(
+      /partly deleted. Delete it again/,
+    );
+  });
+
   it("explains a typed name that does not match", async () => {
     client(
       { id: "u1" },

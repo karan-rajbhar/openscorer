@@ -46,6 +46,11 @@ describe("Login page: where a signed-in user goes", () => {
       "next=//evil.example",
       "next=https://evil.example/x",
       "redirect=javascript:alert(1)",
+      // On this site as an address, but its path alone names another one.
+      "next=/.//evil.example",
+      "next=/x/..//evil.example/y",
+      "next=/.%5C/evil.example",
+      "redirect=/%2e//evil.example",
     ]) {
       router.push.mockClear();
       expect(await pushedFor(query)).toBe("/dashboard");

@@ -171,8 +171,29 @@ export function noBallRunsOf(
   return extraType === "no_ball" ? (value as "bye" | "leg_bye") : null;
 }
 
-/** Text, or nothing. */
-const isText = (value: unknown) => value == null || typeof value === "string";
+/** Most runs one entry may hold, as the scoring screen's boxes allow. */
+const MAX_RUNS = 99;
+
+/**
+ * Runs an entry may hold (none given: 0). Checked in the engine, not only
+ * where the offline queue is read: every path ends here, and one entry with
+ * a negative or a huge number spoils the match and everybody's figures.
+ */
+export const isRuns = (value: unknown): boolean =>
+  value == null ||
+  (Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= MAX_RUNS);
+
+/** Text of at most `max` characters, or nothing. */
+export const isShortText = (value: unknown, max: number): boolean =>
+  value == null || (typeof value === "string" && value.length <= max);
+
+/** The longest id, of a player or of an action (as in the offline queue). */
+export const ID_MAX = 128;
+
+/** The longest reason for a penalty or a retirement. */
+export const REASON_MAX = 500;
 
 /**
  * The delivery's arguments checked, or the engine's error code
@@ -191,8 +212,15 @@ export function checkBallArgs(
   }
   const noBallRuns = noBallRunsOf(extraType, args.p_no_ball_runs);
   if (noBallRuns === undefined) return { ok: false, code: "invalid_input" };
+  if (!isRuns(args.p_runs_scored) || !isRuns(args.p_extras)) {
+    return { ok: false, code: "invalid_input" };
+  }
   // Shown as they are on the match page: an object there breaks it.
-  if (![args.p_commentary, args.p_shot_zone].every(isText)) {
+  if (
+    !isShortText(args.p_commentary, 2000) ||
+    !isShortText(args.p_shot_zone, 64) ||
+    !isShortText(args.p_fielder_id, ID_MAX)
+  ) {
     return { ok: false, code: "invalid_input" };
   }
   let dismissedId: string | null = null;

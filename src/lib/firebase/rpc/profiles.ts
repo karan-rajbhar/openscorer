@@ -114,6 +114,20 @@ async function usernameTaken(
   return rows.some((r) => r.id !== excludeUserId);
 }
 
+/** Numbers tried after a taken name, before random endings. */
+const NUMBERED_TRIES = 4;
+
+/**
+ * What follows a taken name: 1, 2, ... for the first few people who share
+ * it, then random (at most 7 letters: 30 in all). Each try is a query, and
+ * every name in another script starts as "player": counting on would take
+ * one for each of them.
+ */
+const handleEnding = (tries: number) =>
+  tries <= NUMBERED_TRIES
+    ? String(tries)
+    : newId().replace(/-/g, "").slice(0, 7);
+
 /**
  * A free handle made from the player's name. Never from their email: handles
  * are public, and the part before "@gmail.com" is most of the address.
@@ -139,19 +153,11 @@ export async function generateUniqueUsername(
     if (clean.length < 3) clean = "player";
   }
 
-  let candidate = clean;
-  let counter = 0;
-  while (
-    RESERVED_USERNAMES.has(candidate) ||
-    (await usernameTaken(ds, candidate, userId))
-  ) {
-    counter += 1;
-    candidate = `${clean}_${counter}`;
-    if (candidate.length > 30) {
-      candidate = `${clean.slice(0, 29 - String(counter).length)}_${counter}`;
-    }
+  for (let tries = 0; ; tries += 1) {
+    const candidate = tries === 0 ? clean : `${clean}_${handleEnding(tries)}`;
+    if (RESERVED_USERNAMES.has(candidate)) continue;
+    if (!(await usernameTaken(ds, candidate, userId))) return candidate;
   }
-  return candidate;
 }
 
 export async function checkUsernameAvailable(

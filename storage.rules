@@ -11,12 +11,13 @@ service firebase.storage {
       return true;
     }
 
-    match /team-logos/{allPaths=**}  { allow read: if publicData(); allow write: if false; }
-    match /club-assets/{allPaths=**} { allow read: if publicData(); allow write: if false; }
+    // `get`, not `read`: that would also let anyone list every file.
+    match /team-logos/{allPaths=**}  { allow get: if publicData(); allow write: if false; }
+    match /club-assets/{allPaths=**} { allow get: if publicData(); allow write: if false; }
     // Club / tournament sponsor logos for the overlay (server-validated).
-    match /sponsor-logos/{allPaths=**} { allow read: if publicData(); allow write: if false; }
+    match /sponsor-logos/{allPaths=**} { allow get: if publicData(); allow write: if false; }
     // Players' own profile photos (server-validated).
-    match /user-avatars/{allPaths=**} { allow read: if publicData(); allow write: if false; }
+    match /user-avatars/{allPaths=**} { allow get: if publicData(); allow write: if false; }
     match /{allPaths=**}             { allow read, write: if false; }
   }
 }

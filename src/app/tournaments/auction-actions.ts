@@ -218,7 +218,6 @@ export async function addNewAuctionPlayers(
   names: string[],
 ): Promise<Result<NewPlayersResult>> {
   return run(null, async (userId, db) => {
-    await spend(db, "player", names.length);
     const { data: tournament } = await db
       .from("tournaments")
       .select("club_id")
@@ -239,6 +238,7 @@ export async function addNewAuctionPlayers(
         }
         return similarNamePlayer(name, found.data.players)?.name ?? null;
       },
+      (count) => spend(db, "player", count),
     );
   });
 }

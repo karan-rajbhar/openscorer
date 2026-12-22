@@ -38,12 +38,27 @@ function objectPath(folder: string, path: string): string {
   return `${folder}/${path.replace(/^\/+/, "")}`;
 }
 
+/** Where the files uploaded here are served from. */
+const DOWNLOADS = `${
+  useFirebaseEmulators
+    ? `http://${firebaseEmulatorHost}:${EMULATOR_PORTS.storage}`
+    : "https://firebasestorage.googleapis.com"
+}/v0/b/${firebaseStorageBucket}/o/`;
+
 export function publicDownloadUrl(fullPath: string, token: string): string {
-  const encoded = encodeURIComponent(fullPath);
-  if (useFirebaseEmulators) {
-    return `http://${firebaseEmulatorHost}:${EMULATOR_PORTS.storage}/v0/b/${firebaseStorageBucket}/o/${encoded}?alt=media&token=${token}`;
+  return `${DOWNLOADS}${encodeURIComponent(fullPath)}?alt=media&token=${token}`;
+}
+
+/**
+ * Whether `url` is a file uploaded here (`publicDownloadUrl`). Read as a
+ * browser reads it: `…/o/../../other/…` begins the same and opens another's.
+ */
+export function isUploadedHere(url: string): boolean {
+  try {
+    return new URL(url).href.startsWith(DOWNLOADS);
+  } catch {
+    return false;
   }
-  return `https://firebasestorage.googleapis.com/v0/b/${firebaseStorageBucket}/o/${encoded}?alt=media&token=${token}`;
 }
 
 function cacheControlOf(options?: UploadOptions): string {
