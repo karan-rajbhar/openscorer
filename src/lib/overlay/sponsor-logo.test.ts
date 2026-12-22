@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { jpegOf, pngOf, webpOf } from "~/test/pictures";
 import { checkSponsorLogo, MAX_SPONSOR_LOGO_BYTES } from "./sponsor-logo";
 
 const bytes = (...b: number[]) => new Uint8Array(b);
 const text = (s: string) => new TextEncoder().encode(s);
 
-const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0);
-const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0x10);
-const WEBP = text("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ");
+const PNG = pngOf(512, 256);
+const JPEG = jpegOf(512, 256);
+const WEBP = webpOf(512, 256);
 const SVG = `<?xml version="1.0"?>
 <!-- made by hand -->
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">

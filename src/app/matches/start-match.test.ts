@@ -20,7 +20,7 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { startMatch } from "./mutations";
+import { setPlayBreak, setPlayerOfTheMatch, startMatch } from "./mutations";
 
 let ds: MemoryDataSource;
 
@@ -118,5 +118,40 @@ describe("startMatch", () => {
     expect(await innings()).toEqual([
       expect.objectContaining({ id: "i1", innings_number: 1, team_id: "B" }),
     ]);
+  });
+
+  it("refuses a toss decision that is neither bat nor bowl", async () => {
+    for (const decision of [{ a: 1 }, "field", null, ["bat"]]) {
+      const res = await startMatch("m1", "A", decision as never);
+      expect(res.error).toBe("Choose to bat or bowl");
+    }
+    expect((await match())?.status).toBe("scheduled");
+    expect(await innings()).toEqual([]);
+  });
+});
+
+describe("a match's other actions: what they are sent", () => {
+  it("refuses a break in play that is not one", async () => {
+    await ds.update("matches", "m1", { status: "live", innings_per_side: 2 });
+    for (const action of [{ a: 1 }, "drinks", null]) {
+      expect(await setPlayBreak("m1", action as never)).toEqual({
+        success: false,
+        error: "Choose lunch, tea or stumps",
+      });
+    }
+    expect((await match())?.play_break ?? null).toBeNull();
+    expect((await setPlayBreak("m1", "tea")).error).toBeNull();
+    expect((await match())?.play_break).toBe("tea");
+  });
+
+  it("refuses a player of the match that is no player's id", async () => {
+    for (const player of [{ a: 1 }, ["u1"], "", null]) {
+      expect(await setPlayerOfTheMatch("m1", player as never)).toEqual({
+        success: false,
+        error: "Choose a player",
+      });
+    }
+    expect((await match())?.player_of_the_match_id ?? null).toBeNull();
+    expect((await setPlayerOfTheMatch("m1", "u1")).error).toBeNull();
   });
 });

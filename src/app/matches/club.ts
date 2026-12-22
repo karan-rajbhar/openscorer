@@ -50,6 +50,9 @@ export async function setMatchClub(
   if (!isClubSide(clubSide)) {
     return { error: "Choose whose stats count for the club" };
   }
+  if (clubId !== null && (typeof clubId !== "string" || !clubId)) {
+    return { error: "Choose a club from the list" };
+  }
   const db = await createServerClient();
   const {
     data: { user },

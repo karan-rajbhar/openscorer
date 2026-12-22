@@ -207,3 +207,111 @@ describe("createMatch in a club's tournament", () => {
     });
   });
 });
+
+/** Values a server action can be sent that no form makes. */
+const NOT_TEXT: [string, unknown][] = [
+  ["an object", { a: 1 }],
+  ["a list", ["x"]],
+  ["a number", 5],
+  ["a date", new Date(0)],
+  ["a map", new Map([["a", 1]])],
+];
+
+describe("createMatch: what it is sent", () => {
+  const send = (fields: Record<string, unknown>) =>
+    createMatch({ ...base, ...fields } as Parameters<typeof createMatch>[0]);
+  const refused = async (fields: Record<string, unknown>) => {
+    const res = await send(fields);
+    expect(res.data).toBeNull();
+    expect(ds.all("matches")).toEqual([]);
+    return res.error;
+  };
+
+  it.each(NOT_TEXT)("stores no match whose text is %s", async (_, value) => {
+    for (const field of [
+      "title",
+      "venue",
+      "umpire1Name",
+      "umpire2Name",
+      "scheduledAt",
+      "seasonId",
+      "tournamentId",
+      "clubId",
+      "matchFormat",
+      "team1Id",
+    ]) {
+      expect(await refused({ [field]: value }), field).toEqual(
+        expect.any(String),
+      );
+    }
+  });
+
+  it("stores no match whose rules are not numbers, or yes or no", async () => {
+    for (const fields of [
+      { maxBallsPerOver: { a: 1 } },
+      { maxBallsPerOver: "8" },
+      { maxBallsPerOver: 1.5 },
+      { ballsPerOver: "6" },
+      { oversPerInnings: "20" },
+      { oversPerInnings: 100_000 },
+      { wideRunsToBatsman: { a: 1 } },
+      { wideCountsAsBallFaced: "yes" },
+      { noballExtrasToBatsman: [] },
+      { lastManStands: {} },
+      { goldenBall: 1 },
+      { matchFormat: "T99" },
+    ]) {
+      expect(await refused(fields), JSON.stringify(fields)).toEqual(
+        expect.any(String),
+      );
+    }
+  });
+
+  it("says which text is too long, and how long it may be", async () => {
+    const long = "x".repeat(301);
+    expect(await refused({ title: long })).toBe(
+      "Keep the title to 300 characters",
+    );
+    expect(await refused({ venue: long })).toBe(
+      "Keep the venue to 300 characters",
+    );
+    expect(await refused({ umpire1Name: long })).toBe(
+      "Keep the umpire's name to 120 characters",
+    );
+  });
+
+  it("refuses a start that is no date, or not in any cricket season", async () => {
+    for (const scheduledAt of ["soon", "+275760-01-01T00:00:00.000Z"]) {
+      expect(await refused({ scheduledAt })).toBe("Pick a date and time");
+    }
+  });
+
+  it("takes no details at all as missing, not as an error of ours", async () => {
+    for (const sent of [null, undefined, "x", 5]) {
+      const res = await createMatch(sent as never);
+      expect(res).toEqual({ data: null, error: expect.any(String) });
+    }
+  });
+
+  it("keeps the details people do send", async () => {
+    const res = await send({
+      venue: "  Park ground, पुणे ",
+      umpire1Name: "Dar",
+      umpire2Name: null,
+      seasonId: "",
+      scheduledAt: "2026-10-17T10:00:00+05:30",
+      maxBallsPerOver: null,
+      lastManStands: true,
+    });
+    expect(res.error).toBeNull();
+    expect(await ds.getById("matches", res.data!.id as string)).toMatchObject({
+      venue: "Park ground, पुणे",
+      umpire1_name: "Dar",
+      umpire2_name: null,
+      season_id: null,
+      scheduled_at: "2026-10-17T04:30:00.000Z",
+      max_balls_per_over: null,
+      last_man_stands: true,
+    });
+  });
+});

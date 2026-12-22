@@ -307,3 +307,54 @@ describe("updateTargetRuns (Revise target / overs)", () => {
     expect(match().dls_revision ?? null).toBeNull();
   });
 });
+
+describe("updateMatchSettings: what it is sent", () => {
+  it("changes nothing when a setting is not the kind it should be", async () => {
+    const { match } = await matchAfter([ball(1)]);
+    const before = structuredClone(match());
+    for (const settings of [
+      { title: { a: 1 } },
+      { title: ["x"] },
+      { title: 5 },
+      { title: "x".repeat(301) },
+      { matchFormat: { a: 1 } },
+      { oversPerInnings: "2" },
+      { oversPerInnings: 2.5 },
+      { ballsPerOver: { a: 1 } },
+      { maxBallsPerOver: { a: 1 } },
+      { wicketsPerInnings: { a: 1 } },
+      { wicketsPerInnings: 0 },
+      { lastManStands: {} },
+      { goldenBall: "yes" },
+      { freeHit: [] },
+      { wideRunsToBatsman: {} },
+      { targetRuns: { a: 1 } },
+      { clubSide: { a: 1 } },
+      null,
+    ]) {
+      const res = await updateMatchSettings("M", settings as never);
+      expect(res, JSON.stringify(settings)).toEqual({
+        success: false,
+        error: expect.any(String),
+      });
+    }
+    expect(match()).toEqual(before);
+  });
+
+  it("saves again what an older match holds, written another way", async () => {
+    const { match } = await matchAfter([ball(1)], { match_format: "t20" });
+    const res = await updateMatchSettings("M", {
+      title: " Final ",
+      matchFormat: "t20",
+      maxBallsPerOver: null,
+      freeHit: false,
+    });
+    expect(res).toEqual({ success: true, error: null });
+    expect(match()).toMatchObject({
+      title: "Final",
+      match_format: "t20",
+      max_balls_per_over: null,
+      free_hit: false,
+    });
+  });
+});

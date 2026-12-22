@@ -259,3 +259,56 @@ describe("QueryBuilder", () => {
     expect(ds.all("player_matches").map((d) => d.id)).toEqual(["m2_u1"]);
   });
 });
+
+describe("a plain field takes no structured value", () => {
+  /** A venue or a name that is one of these breaks every page showing it. */
+  const STRUCTURED: [string, unknown][] = [
+    ["an object", { a: 1 }],
+    ["a list", ["x"]],
+    ["a date", new Date(0)],
+    ["a map", new Map([["a", 1]])],
+  ];
+  const store = () => {
+    const ds = new MemoryDataSource({
+      matches: [{ id: "m1", title: "Final", venue: "Oval" }],
+      club_seasons: [{ id: "s1", club_id: "c1", name: "2026" }],
+    });
+    return { ds, ctx: { ds } as BuilderContext };
+  };
+
+  it.each(STRUCTURED)("refuses %s, and writes nothing", async (_, value) => {
+    const { ds, ctx } = store();
+    const refusals = await Promise.all([
+      new QueryBuilder(ctx, "matches").insert({ title: "x", venue: value } as never),
+      new QueryBuilder(ctx, "matches").insert([{ title: "x" }, { title: value }] as never),
+      new QueryBuilder(ctx, "matches").update({ venue: value } as never).eq("id", "m1"),
+      new QueryBuilder(ctx, "matches").upsert({ id: "m1", venue: value } as never),
+      new QueryBuilder(ctx, "matches").upsert({ id: "m2", venue: value } as never),
+      new QueryBuilder(ctx, "club_seasons").update({ start_date: value } as never).eq("id", "s1"),
+      // A field the table does not know is refused too.
+      new QueryBuilder(ctx, "matches").update({ made_up: value } as never).eq("id", "m1"),
+    ]);
+    for (const { error } of refusals) {
+      expect(error?.message).toMatch(/^"\w+" takes a plain value$/);
+    }
+    expect(ds.all("matches")).toEqual([{ id: "m1", title: "Final", venue: "Oval" }]);
+    expect(ds.all("club_seasons")).toEqual([{ id: "s1", club_id: "c1", name: "2026" }]);
+  });
+
+  it("stores the fields that do hold lists and maps", async () => {
+    const { ds, ctx } = store();
+    const fields = {
+      match_admins: ["u1"],
+      team1_snapshot: { id: "t1", name: "Lions" },
+      dls_revision: { innings_number: 2, target_runs: 5, overs: 1 },
+      venue: null,
+      wickets_per_innings: 10,
+      last_man_stands: false,
+    };
+    const { error } = await new QueryBuilder(ctx, "matches")
+      .update(fields as never)
+      .eq("id", "m1");
+    expect(error).toBeNull();
+    expect(await ds.getById("matches", "m1")).toMatchObject(fields);
+  });
+});

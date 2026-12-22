@@ -1,12 +1,16 @@
 /**
- * Downscales an image in the browser before it is uploaded, so a logo
+ * Compresses an image in the browser before it is uploaded, so a logo
  * shown at 32-96 px is not stored (and downloaded by every viewer) as a
- * multi-megabyte photo. The server's size and type checks stay as they are.
+ * multi-megabyte photo. This is for speed, not safety: a request can skip
+ * the browser, so the server checks every file itself (`image-upload.ts`).
  *
  * - SVG (and any type it does not handle) is passed through untouched.
- * - An image already within the limit is passed through untouched.
+ * - Larger than it is shown: scaled down. Within that already: compressed
+ *   at its own size when that saves enough to be worth drawing it again.
  * - PNG and WebP keep their transparency (encoded as WebP, or PNG where the
  *   browser cannot encode WebP); JPEG stays JPEG.
+ * - A JPEG is always drawn afresh: a phone's original names the place it was
+ *   taken, and these pictures are public.
  * - Anything that fails (a format the browser cannot decode, e.g. HEIC on
  *   some browsers) or comes out no smaller falls back to the original file.
  */
@@ -137,20 +141,20 @@ export const browserImageCodec: ImageCodec = {
 
 /**
  * The encoded image as the file to upload, or null to keep `original`: no
- * output, a type it cannot name, transparency lost to JPEG, or no saving.
+ * output, a type it cannot name, transparency lost to JPEG, or more than
+ * `maxBytes`.
  */
-function smallerFile(
+function encodedFile(
   original: File,
   requested: string,
   blob: Blob | null,
+  maxBytes: number,
 ): File | null {
   if (!blob) return null;
   // A browser without the requested encoder returns PNG instead.
   const type = blob.type || requested;
   const dropsAlpha = requested !== "image/jpeg" && type === "image/jpeg";
-  if (!EXTENSIONS[type] || dropsAlpha || blob.size >= original.size) {
-    return null;
-  }
+  if (!EXTENSIONS[type] || dropsAlpha || blob.size > maxBytes) return null;
   return new File([blob], renamed(original.name, type), {
     type,
     lastModified: original.lastModified,
@@ -158,9 +162,32 @@ function smallerFile(
 }
 
 /**
- * `file` scaled down so its longest side is at most `maxPx`, or `file`
- * itself when it is already small, not a raster type this handles, cannot
- * be decoded or would not get smaller.
+ * The most a PNG or WebP kept at its own size may still weigh, of the
+ * original: drawing it again costs a little detail, so it has to pay.
+ */
+const WORTH_REDRAWING = 0.8;
+
+/** An animated WebP or PNG: drawn again, only its first frame is left. */
+async function isAnimated(file: Blob): Promise<boolean> {
+  const head = await file.slice(0, 16_384).arrayBuffer();
+  return /ANIM|acTL/.test(new TextDecoder("latin1").decode(head));
+}
+
+/** How heavy the encoded copy may be and still be the one sent. */
+async function heaviestWorthSending(
+  file: File,
+  type: string,
+  scaled: boolean,
+): Promise<number> {
+  if (type === "image/jpeg") return Infinity;
+  if (scaled) return file.size - 1;
+  return (await isAnimated(file)) ? -1 : file.size * WORTH_REDRAWING;
+}
+
+/**
+ * `file` compressed, its longest side at most `maxPx`; or `file` itself
+ * when it is not a raster type this handles, cannot be decoded or would
+ * not get (enough) smaller. See the top of this file.
  */
 export async function resizeImageFile(
   file: File,
@@ -172,17 +199,12 @@ export async function resizeImageFile(
   let image: DecodedImage | null = null;
   try {
     image = await codec.decode(file);
-    const size = fitWithin(image.width, image.height, maxPx);
-    if (!size) return file;
+    const smaller = fitWithin(image.width, image.height, maxPx);
+    const { width, height } = smaller ?? image;
     const quality = type === "image/jpeg" ? JPEG_QUALITY : WEBP_QUALITY;
-    const blob = await codec.encode(
-      image,
-      size.width,
-      size.height,
-      type,
-      quality,
-    );
-    return smallerFile(file, type, blob) ?? file;
+    const blob = await codec.encode(image, width, height, type, quality);
+    const most = await heaviestWorthSending(file, type, !!smaller);
+    return encodedFile(file, type, blob, most) ?? file;
   } catch {
     return file;
   } finally {

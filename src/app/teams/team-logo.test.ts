@@ -16,13 +16,13 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import { pngOf } from "~/test/pictures";
 import { updateTeamLogo } from "./actions";
 
 const upload = vi.fn(async (path: string) => ({
   data: { publicUrl: `https://files.example/${path}` },
   error: null,
 }));
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
 
 let ds: MemoryDataSource;
 
@@ -44,7 +44,7 @@ beforeEach(() => {
 
 describe("updateTeamLogo", () => {
   it("stores the type its bytes show, whatever the browser declared", async () => {
-    const file = new File([new Uint8Array(PNG)], "crest.jpg", {
+    const file = new File([pngOf(512, 512)], "crest.jpg", {
       type: "image/jpeg",
     });
     const res = await updateTeamLogo("t1", file);

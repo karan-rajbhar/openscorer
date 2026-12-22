@@ -13,6 +13,7 @@ import { useAuth } from "~/lib/auth";
 import { Button, buttonVariants } from "~/components/ds/button";
 import { Carousel } from "~/components/ds/carousel";
 import { cardSurface } from "~/components/ds/card";
+import { CardBoundary } from "~/components/ds/card-boundary";
 import { GreetingBar } from "~/components/ds/app-bar";
 import { SectionHeader } from "~/components/ds/list";
 import { CompetitionGroup, FixtureCard } from "~/components/ds/match-card";
@@ -52,7 +53,7 @@ function useGreeting(): string {
 function UpcomingGroups({ matches }: { matches: Match[] }) {
   const groups = new Map<string, Match[]>();
   for (const m of [...matches].sort((a, b) =>
-    (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""),
+    String(a.scheduled_at ?? "").localeCompare(String(b.scheduled_at ?? "")),
   )) {
     // The snapshot names the competition on list rows (M2).
     const name = competitionNameOf(m) ?? "Friendly matches";
@@ -70,21 +71,22 @@ function UpcomingGroups({ matches }: { matches: Match[] }) {
             const start = matchStart(m.scheduled_at);
             const late = isLateFixture(m);
             return (
-              <FixtureCard
-                key={m.id}
-                bare
-                href={`/matches/${m.id}`}
-                date={
-                  start
-                    ? `${late ? "Was due " : ""}${start.date}`
-                    : "Date to be confirmed"
-                }
-                time={start?.time ?? "TBC"}
-                status={late ? "Not started" : "Upcoming"}
-                home={teamRef(m.team1)}
-                away={teamRef(m.team2)}
-                venue={m.venue}
-              />
+              <CardBoundary key={m.id} resetKey={m} bare>
+                <FixtureCard
+                  bare
+                  href={`/matches/${m.id}`}
+                  date={
+                    start
+                      ? `${late ? "Was due " : ""}${start.date}`
+                      : "Date to be confirmed"
+                  }
+                  time={start?.time ?? "TBC"}
+                  status={late ? "Not started" : "Upcoming"}
+                  home={teamRef(m.team1)}
+                  away={teamRef(m.team2)}
+                  venue={m.venue}
+                />
+              </CardBoundary>
             );
           })}
         </CompetitionGroup>

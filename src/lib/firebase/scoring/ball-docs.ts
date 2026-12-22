@@ -171,6 +171,9 @@ export function noBallRunsOf(
   return extraType === "no_ball" ? (value as "bye" | "leg_bye") : null;
 }
 
+/** Text, or nothing. */
+const isText = (value: unknown) => value == null || typeof value === "string";
+
 /**
  * The delivery's arguments checked, or the engine's error code
  * (`invalid_input`, `dismissed_player_not_at_crease`).
@@ -188,6 +191,10 @@ export function checkBallArgs(
   }
   const noBallRuns = noBallRunsOf(extraType, args.p_no_ball_runs);
   if (noBallRuns === undefined) return { ok: false, code: "invalid_input" };
+  // Shown as they are on the match page: an object there breaks it.
+  if (![args.p_commentary, args.p_shot_zone].every(isText)) {
+    return { ok: false, code: "invalid_input" };
+  }
   let dismissedId: string | null = null;
   if (isWicket) {
     dismissedId = args.p_dismissed_player_id ?? args.p_batsman_id;

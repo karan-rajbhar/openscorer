@@ -140,4 +140,24 @@ describe("abandonMatch's result", () => {
       result_description: "Match abandoned: Rain / Inclement Weather",
     });
   });
+
+  it("refuses a reason or a result that is not one", async () => {
+    await ds.insert("matches", [matchDoc({ status: "live" })]);
+    for (const params of [
+      { reason: { a: 1 } },
+      { reason: "" },
+      { reason: "x".repeat(501) },
+      { reason: "Rain", resultType: { a: 1 } },
+      { reason: "Rain", resultType: "tie" },
+      { reason: "Rain", notes: { a: 1 } },
+      { reason: "Rain", notes: "x".repeat(2001) },
+      null,
+    ]) {
+      expect(await abandonMatch("m1", params as never)).toEqual({
+        success: false,
+        error: expect.any(String),
+      });
+    }
+    expect((await stored())?.status).toBe("live");
+  });
 });

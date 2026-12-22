@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import { pngOf } from "~/test/pictures";
 
 const state: { ds: MemoryDataSource; uid: string | null } = {
   ds: new MemoryDataSource(),
@@ -47,7 +48,7 @@ vi.mock("~/lib/firebase/server-ds", () => ({
 
 import { getMatchSponsors, uploadSponsorLogo } from "./sponsor-actions";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG = pngOf(512, 256);
 
 function form(fields: Record<string, string | string[]>, file?: Blob) {
   const f = new FormData();

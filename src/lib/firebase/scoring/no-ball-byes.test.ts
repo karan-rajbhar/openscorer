@@ -187,6 +187,26 @@ describe("byes and leg byes off a no-ball", () => {
     expect(plain.ok && plain.checked.noBallRuns).toBeNull();
   });
 
+  it("refuses commentary or a shot's place that is not text", () => {
+    const base: RecordBallArgs = {
+      p_match_id: "m1",
+      p_bowler_id: "w1",
+      p_batsman_id: "a1",
+      p_non_striker_id: "a2",
+    };
+    for (const field of ["p_commentary", "p_shot_zone"] as const) {
+      for (const value of [{ a: 1 }, ["x"], 5]) {
+        expect(checkBallArgs({ ...base, [field]: value as never })).toEqual({
+          ok: false,
+          code: "invalid_input",
+        });
+      }
+      for (const value of ["Driven through cover", "", null, undefined]) {
+        expect(checkBallArgs({ ...base, [field]: value }).ok).toBe(true);
+      }
+    }
+  });
+
   it("is predicted exactly as the server recomputes it", () => {
     for (const noballExtras of [false, true]) {
       const match = matchWith(noballExtras);

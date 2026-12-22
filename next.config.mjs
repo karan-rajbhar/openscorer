@@ -1,3 +1,4 @@
+import { MAX_IMAGE_PIXELS } from "./src/lib/image-limits.mjs";
 import { appRewrites, FRAME_HEADERS_SOURCE } from "./src/lib/next-rewrites.mjs";
 
 /**
@@ -85,6 +86,9 @@ const config = {
     // rendered per request, so without this each revisit re-reads Firestore.
     // A server action that revalidates clears it, so edits still show.
     staleTimes: { dynamic: 60 },
+    // The image service opens nothing larger than an upload may be: files
+    // stored before uploads were checked are refused here.
+    imgOptMaxInputPixels: MAX_IMAGE_PIXELS,
   },
   // Hosts the dev server may be opened from (Next.js refuses its dev
   // resources, HMR and chunks, to any other origin): the quick tunnels, and

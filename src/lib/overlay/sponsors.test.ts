@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import type { Sponsor } from "~/lib/firebase/types";
+import { pngOf } from "~/test/pictures";
 import {
   addSponsor,
   canManageSponsors,
@@ -11,7 +12,7 @@ import {
   type SponsorLogoStore,
 } from "./sponsors";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG = pngOf(512, 256);
 
 function fakeStore() {
   const files = new Map<string, string>();

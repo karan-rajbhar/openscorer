@@ -8,7 +8,7 @@
  */
 
 import { MATCH_PARENT_SNAPSHOTS, ROSTER_USER_FIELDS } from "./derive.mjs";
-import type { TableName, ViewName } from "./types";
+import type { Database, TableName, ViewName } from "./types";
 
 export const TABLE_NAMES: readonly TableName[] = [
   "users",
@@ -934,4 +934,97 @@ export const USER_REFERENCES: readonly {
 
 export function hasColumn(table: TableName, column: string): boolean {
   return TABLE_COLUMNS[table].includes(column);
+}
+
+/** The columns of a row whose type is not text, a number or a yes / no. */
+type StructuredColumn<Row> = {
+  [K in keyof Required<Row>]: NonNullable<Row[K]> extends
+    | string
+    | number
+    | boolean
+    ? never
+    : K;
+}[keyof Required<Row>];
+
+/**
+ * The columns that hold a list or a map; every other one takes a plain
+ * value, and the query builder refuses anything else (`plainColumnProblem`).
+ * The types above ask for each of them here: a new one does not compile
+ * until it is listed.
+ */
+const STRUCTURED_COLUMNS: {
+  [T in TableName]: Record<StructuredColumn<Database[T]>, true>;
+} = {
+  users: { search_prefixes: true },
+  users_private: {},
+  clubs: { search_prefixes: true, social_links: true, sponsors: true },
+  club_memberships: { user_snapshot: true },
+  club_invitations: {},
+  invitations: {
+    scorer_match_ids: true,
+    streamer_match_ids: true,
+    auction_owner_keys: true,
+    auction_ids: true,
+  },
+  club_seasons: {},
+  club_hall_of_fame: {},
+  teams: { search_prefixes: true, roster: true },
+  team_players: {},
+  tournaments: { search_prefixes: true, sponsors: true },
+  tournament_registrations: {},
+  tournament_standings: {},
+  matches: {
+    search_prefixes: true,
+    team1_snapshot: true,
+    team2_snapshot: true,
+    dls_revision: true,
+    close_of_play: true,
+    match_admins: true,
+    match_streamers: true,
+    recent_client_actions: true,
+    innings_summary: true,
+    best_innings: true,
+    tournament_snapshot: true,
+    club_snapshot: true,
+  },
+  innings: {
+    batting: true,
+    bowling: true,
+    partnerships: true,
+    fall_of_wickets: true,
+    last_ball: true,
+    carried_penalties: true,
+    recent_client_actions: true,
+  },
+  batting_performances: {},
+  bowling_performances: {},
+  ball_by_ball: {},
+  partnerships: {},
+  fall_of_wickets: {},
+  overs: { balls: true },
+  player_matches: { batting: true, bowling: true, fielding: true },
+  player_career_stats: { acc: true },
+  leaderboards: { players: true },
+  stream_channels: {},
+  producer_tokens: {},
+};
+
+/**
+ * Why `values` may not be written to `table`, or null. A server action can
+ * be sent an object where its form has text; stored, it breaks every page
+ * that shows the field, for everybody.
+ */
+export function plainColumnProblem(
+  table: TableName,
+  values: Record<string, unknown>,
+): string | null {
+  const structured: Record<string, true | undefined> =
+    STRUCTURED_COLUMNS[table];
+  for (const [column, value] of Object.entries(values)) {
+    const plain = value === null || typeof value !== "object";
+    if (!plain && structured[column] !== true) {
+      return `"${column}" takes a plain value`;
+    }
+  }
+  return null;
 }

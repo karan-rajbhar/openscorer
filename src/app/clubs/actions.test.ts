@@ -12,6 +12,7 @@ import {
   updateClubBanner,
   removeClubBanner,
 } from "./actions";
+import { jpegOf, pngOf } from "~/test/pictures";
 
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
@@ -404,12 +405,10 @@ describe("Clubs Server Actions", () => {
   });
 
   describe("Club Branding: Logo & Banner Uploads", () => {
-    const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
-    const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10];
-    const fakeLogo = new File([new Uint8Array(PNG)], "logo.png", {
+    const fakeLogo = new File([pngOf(512, 512)], "logo.png", {
       type: "image/png",
     });
-    const fakeBanner = new File([new Uint8Array(JPEG)], "banner.jpg", {
+    const fakeBanner = new File([jpegOf(1600, 400)], "banner.jpg", {
       type: "image/jpeg",
     });
     const asOwner = () => {

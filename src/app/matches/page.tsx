@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { setUrlParam } from "~/lib/url-state";
+import { textHas } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Segmented } from "~/components/ds/tabs";
 import { Input } from "~/components/ui/input";
@@ -121,10 +122,10 @@ function Matches() {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
     return (
-      match.title.toLowerCase().includes(query) ||
-      match.team1?.name.toLowerCase().includes(query) ||
-      match.team2?.name.toLowerCase().includes(query) ||
-      match.venue?.toLowerCase().includes(query)
+      textHas(match.title, query) ||
+      textHas(match.team1?.name, query) ||
+      textHas(match.team2?.name, query) ||
+      textHas(match.venue, query)
     );
   });
 
