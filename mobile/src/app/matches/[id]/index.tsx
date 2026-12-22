@@ -73,7 +73,7 @@ export default function MatchPage() {
               <StatusChip match={match} />
             </View>
             {sides.map((s) => <SideLine key={s.team.id} side={s} match={match} big />)}
-            <T v="label" style={{ color: live ? colors.live : colors.foreground }}>{matchNote(match, sides)}</T>
+            <T v="label" style={{ color: live ? colors.danger : colors.foreground }}>{matchNote(match, sides)}</T>
             {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${id}/score`)} /> : null}
           </View>
         </View>

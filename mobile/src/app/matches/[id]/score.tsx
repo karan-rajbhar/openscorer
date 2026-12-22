@@ -58,6 +58,8 @@ function Scoring({ s }: { s: LoadedScreen }) {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen
         options={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.foreground,
           title: `${match.team1?.short_name || match.team1?.name} v ${match.team2?.short_name || match.team2?.name}`,
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

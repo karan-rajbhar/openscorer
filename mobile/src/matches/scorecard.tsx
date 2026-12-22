@@ -4,13 +4,12 @@ import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
 import { Press } from "@/ui/press";
 import { Segmented } from "@/ui/tabs";
+import { Num } from "@/ui/num";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { allInnings, type ReportInnings } from "~/lib/match-report";
 import type { Match } from "~/lib/match-types";
 
-const NUM = { width: 34, textAlign: "right" } as const;
-const WIDE = { width: 46, textAlign: "right" } as const;
 
 /** One innings at a time, as on paper: batting, extras, bowling, wickets. */
 export function Scorecard({ match }: { match: Match }) {
@@ -43,23 +42,23 @@ function Innings({ inn }: { inn: ReportInnings }) {
         </View>
         <View style={head}>
           <T v="tiny" c="muted" style={{ flex: 1 }}>Batter</T>
-          <T v="tiny" c="muted" style={NUM}>R</T><T v="tiny" c="muted" style={NUM}>B</T><T v="tiny" c="muted" style={NUM}>4s</T><T v="tiny" c="muted" style={NUM}>6s</T><T v="tiny" c="muted" style={WIDE}>SR</T>
+          <Num v="tiny" c="muted">R</Num><Num v="tiny" c="muted">B</Num><Num v="tiny" c="muted">4s</Num><Num v="tiny" c="muted">6s</Num><Num w={46} v="tiny" c="muted">SR</Num>
         </View>
         {inn.batters.map((b) => (
           <Press key={b.userId ?? b.name} onPress={open(b.userId)} disabled={!b.userId} accessibilityLabel={`${b.name}, ${b.runs} off ${b.balls}, ${b.dismissal}`}>
             <View style={{ ...line, paddingVertical: 8 }}>
               <View style={{ flex: 1 }}>
-                <T v="label" numberOfLines={1}>{b.name}</T>
+                <T v="label" numberOfLines={2}>{b.name}</T>
                 <T v="tiny" c={b.notOut ? "success" : "muted"} numberOfLines={2}>{b.dismissal}</T>
               </View>
-              <T v="strong" figures style={NUM}>{b.runs}</T><T v="small" figures style={NUM}>{b.balls}</T><T v="small" figures style={NUM}>{b.fours}</T><T v="small" figures style={NUM}>{b.sixes}</T><T v="small" c="muted" figures style={WIDE}>{b.strikeRate}</T>
+              <Num v="strong">{b.runs}</Num><Num v="small">{b.balls}</Num><Num v="small">{b.fours}</Num><Num v="small">{b.sixes}</Num><Num w={46} v="small" c="muted">{b.strikeRate}</Num>
             </View>
           </Press>
         ))}
         <View style={line}>
           <T v="label" style={{ flex: 1 }}>Extras</T>
           <T v="small" c="muted">{inn.extras.detail}</T>
-          <T v="strong" figures style={NUM}>{inn.extras.total}</T>
+          <Num v="strong">{inn.extras.total}</Num>
         </View>
         {inn.didNotBat.length > 0 && (
           <View style={{ ...line, paddingVertical: 10 }}>
@@ -70,13 +69,13 @@ function Innings({ inn }: { inn: ReportInnings }) {
       <Card style={{ overflow: "hidden" }}>
         <View style={head}>
           <T v="tiny" c="muted" style={{ flex: 1 }}>Bowler</T>
-          <T v="tiny" c="muted" style={WIDE}>O</T><T v="tiny" c="muted" style={NUM}>M</T><T v="tiny" c="muted" style={NUM}>R</T><T v="tiny" c="muted" style={NUM}>W</T><T v="tiny" c="muted" style={WIDE}>Econ</T>
+          <Num w={46} v="tiny" c="muted">O</Num><Num v="tiny" c="muted">M</Num><Num v="tiny" c="muted">R</Num><Num v="tiny" c="muted">W</Num><Num w={46} v="tiny" c="muted">Econ</Num>
         </View>
         {inn.bowlers.map((b) => (
           <Press key={b.userId ?? b.name} onPress={open(b.userId)} disabled={!b.userId} accessibilityLabel={`${b.name}, ${b.wickets} for ${b.runs} in ${b.overs} overs`}>
             <View style={line}>
-              <T v="label" numberOfLines={1} style={{ flex: 1 }}>{b.name}</T>
-              <T v="small" figures style={WIDE}>{b.overs}</T><T v="small" figures style={NUM}>{b.maidens}</T><T v="small" figures style={NUM}>{b.runs}</T><T v="strong" figures style={NUM}>{b.wickets}</T><T v="small" c="muted" figures style={WIDE}>{b.economy}</T>
+              <T v="label" numberOfLines={2} style={{ flex: 1 }}>{b.name}</T>
+              <Num w={46} v="small">{b.overs}</Num><Num v="small">{b.maidens}</Num><Num v="small">{b.runs}</Num><Num v="strong">{b.wickets}</Num><Num w={46} v="small" c="muted">{b.economy}</Num>
             </View>
           </Press>
         ))}
