@@ -23,6 +23,9 @@ function greeting(): string {
 }
 
 /** Live matches first, one beside the other; then what is mine, then results. */
+/** Room for the cards' shadow, which a sideways list would cut off. */
+const SHADOW = 16;
+
 export default function Home() {
   const colors = useColors();
   const inset = useSafeAreaInsets();
@@ -51,7 +54,7 @@ export default function Home() {
           <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />
         </View>
         {groups.live.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" style={{ marginVertical: -SHADOW }} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: SHADOW, gap: 12 }}>
             {groups.live.map((m) => (
               <View key={m.id} style={{ width: cardWidth }}><MatchCard match={m} /></View>
             ))}
