@@ -1,0 +1,332 @@
+/**
+ * What the queued actions do to the score on this phone, before the server
+ * has them: replayed in order by the offline engine
+ * (`~/lib/offline-scoring-engine`).
+ */
+
+import {
+  type AwardPenaltyPayload,
+  type QueuedAction,
+  type RetireBatterPayload,
+} from "~/lib/offline-queue";
+import { type UndoneBall } from "~/lib/scoring-undo";
+import {
+  processDeliveryLocally,
+  deliveriesIn,
+} from "~/lib/offline-scoring-engine";
+import type {
+  DeliveryResult,
+  LocalScoringContext,
+} from "~/lib/offline-scoring-engine";
+import type { Match } from "~/lib/match-types";
+import type { DeliveryToEdit } from "../components/EditBallDialog";
+import {
+  isChaseInnings,
+  nextInningsOnDevice,
+  type DeviceInningsMatch,
+} from "../innings-notice";
+
+/** A retirement on the local context (offline): the batter leaves the crease. */
+export function retireLocally(
+  ctx: LocalScoringContext,
+  p: RetireBatterPayload,
+): LocalScoringContext {
+  return {
+    ...ctx,
+    strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
+    nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
+    // Retired hurt is not out; retired out is a wicket.
+    totalWickets: ctx.totalWickets + (p.type === "retired_out" ? 1 : 0),
+  };
+}
+
+/**
+ * Penalty / bonus runs on the local context (offline): runs to the batting
+ * side count at once; runs to the fielding side are credited by the server
+ * to that side's own innings.
+ */
+export function penaltyLocally(
+  ctx: LocalScoringContext,
+  p: AwardPenaltyPayload,
+  match: DeviceInningsMatch | null,
+): LocalScoringContext {
+  const battingTeam = match?.innings?.find(
+    (i) => i.innings_number === ctx.currentInnings,
+  )?.team_id;
+  return battingTeam && battingTeam === p.teamId
+    ? { ...ctx, totalRuns: ctx.totalRuns + p.runs }
+    : ctx;
+}
+
+/**
+ * An innings ended on the local context (offline): `next` opens, with its
+ * target (`nextInningsOnDevice`). Null when that end decides the match (a
+ * chase, a win by an innings): nothing opens after it.
+ */
+export function endInningsLocally(
+  ctx: LocalScoringContext,
+  next: { target: number | null } | null,
+): LocalScoringContext {
+  if (!next) return ctx;
+  return {
+    ...ctx,
+    currentInnings: (ctx.currentInnings ?? 1) + 1,
+    currentOver: 0,
+    currentBall: 0,
+    totalRuns: 0,
+    totalWickets: 0,
+    totalBalls: 0,
+    strikerId: null,
+    nonStrikerId: null,
+    bowlerId: null,
+    strikerRuns: 0,
+    strikerBalls: 0,
+    nonStrikerRuns: 0,
+    nonStrikerBalls: 0,
+    bowlerRunsConceded: 0,
+    bowlerBallsBowled: 0,
+    bowlerWickets: 0,
+    targetRuns: next.target,
+    deliveriesInOver: 0,
+  };
+}
+
+/** Deliveries of over `over` among the shown balls (`max_balls_per_over`). */
+export function deliveriesThisOver(
+  balls: readonly DeliveryToEdit[],
+  over: number | null | undefined,
+): number {
+  return deliveriesIn(balls.filter((d) => d.over_number === (over ?? 0)));
+}
+
+/**
+ * The match once its current innings has ended on this device (offline),
+ * at `runs`: the next one opens as the server will open it
+ * (`nextInningsOnDevice`). The end of a chase or a win by an innings
+ * decides the match, so nothing opens after it.
+ */
+export function matchWithInningsEnded(prev: Match, runs: number): Match {
+  const n = prev.current_innings ?? 1;
+  const next = nextInningsOnDevice(prev, n, runs);
+  // Its total kept, for what the next innings' end works out on the device.
+  const innings = (prev.innings ?? []).map((i) =>
+    i.innings_number === n ? { ...i, is_completed: true, total_runs: runs } : i,
+  );
+  if (!next) return { ...prev, innings };
+  const newInningsNum = n + 1;
+  return {
+    ...prev,
+    current_innings: newInningsNum,
+    current_over: 0,
+    current_ball: 0,
+    innings: [
+      ...innings,
+      {
+        id: `local-inn-${newInningsNum}`,
+        match_id: prev.id,
+        innings_number: newInningsNum,
+        team_id: next.teamId,
+        total_runs: 0,
+        total_wickets: 0,
+        total_balls: 0,
+        total_overs: 0,
+        is_completed: false,
+        target_runs: next.target,
+        extras_total: 0,
+        extras_byes: 0,
+        extras_leg_byes: 0,
+        extras_wides: 0,
+        extras_no_balls: 0,
+        extras_penalties: 0,
+      },
+    ],
+  };
+}
+
+/** Queued actions that add an entry to the ball log (what an undo removes). */
+export const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
+  "recordBall",
+  "retireBatter",
+  "awardPenalty",
+]);
+
+/**
+ * The queued actions as the device replays them: a queued undo takes back
+ * the queued ball-log entry before it, and what came after that entry (the
+ * server's undo restores the crease and bowler it was recorded with). An
+ * undo of an entry the server already has stays (the device cannot replay
+ * it).
+ */
+function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] {
+  const out: QueuedAction[] = [];
+  for (const a of actions) {
+    let at = out.length - 1;
+    if (a.type === "undoLastBall") {
+      while (at >= 0 && !LOG_ENTRY_TYPES.has(out[at]!.type)) at -= 1;
+    }
+    if (a.type === "undoLastBall" && at >= 0) out.length = at;
+    else out.push(a);
+  }
+  return out;
+}
+
+/** A local context with what its last delivery left to do (over, crease, innings). */
+type ReplayedContext = LocalScoringContext & Partial<DeliveryResult>;
+
+/** What a delivery left to do, settled by what came after it. */
+const SETTLED: Partial<DeliveryResult> = {
+  overCompleted: false,
+  needsBatsman: false,
+  needsBowler: false,
+  inningsCompleted: false,
+  matchCompleted: false,
+  resultDescription: null,
+};
+
+type ReplayStep<A extends QueuedAction = QueuedAction> = (
+  ctx: ReplayedContext,
+  action: A,
+  match: DeviceInningsMatch | null,
+) => ReplayedContext;
+
+/** Each queued action on the local context, as the offline engine shows it. */
+const REPLAY_STEPS: {
+  [T in QueuedAction["type"]]?: ReplayStep<Extract<QueuedAction, { type: T }>>;
+} = {
+  recordBall: (ctx, { payload: p }) =>
+    processDeliveryLocally(
+      {
+        ...ctx,
+        strikerId: p.batsmanId || ctx.strikerId,
+        nonStrikerId: p.nonStrikerId || ctx.nonStrikerId,
+        bowlerId: p.bowlerId || ctx.bowlerId,
+      },
+      p.event,
+    ),
+  setBatsmen: (ctx, { payload: p }) => ({
+    ...ctx,
+    strikerId: p.strikerId,
+    nonStrikerId: p.nonStrikerId,
+    needsBatsman: false,
+  }),
+  setBowler: (ctx, { payload: p }) => ({
+    ...ctx,
+    bowlerId: p.bowlerId,
+    needsBowler: false,
+  }),
+  reassignOverBowler: (ctx, { payload: p }) => ({ ...ctx, bowlerId: p.bowlerId }),
+  replaceBatter: (ctx, { payload: p }) => {
+    const swap = (x: string | null) => (x === p.fromId ? p.toId : x);
+    return {
+      ...ctx,
+      strikerId: swap(ctx.strikerId),
+      nonStrikerId: swap(ctx.nonStrikerId),
+    };
+  },
+  retireBatter: (ctx, { payload }) => retireLocally(ctx, payload),
+  awardPenalty: (ctx, { payload }, match) => penaltyLocally(ctx, payload, match),
+  endInnings: (ctx, _action, match) => ({
+    ...endInningsLocally(
+      ctx,
+      match
+        ? nextInningsOnDevice(match, ctx.currentInnings, ctx.totalRuns)
+        : isChaseInnings(null, ctx.currentInnings)
+          ? null
+          : { target: ctx.totalRuns + 1 },
+    ),
+    ...SETTLED,
+  }),
+  startSuperOver: (ctx) => ({
+    ...ctx,
+    ...SETTLED,
+    currentInnings: (ctx.currentInnings ?? 2) + 1,
+    currentOver: 0,
+    currentBall: 0,
+    totalRuns: 0,
+    totalWickets: 0,
+    totalBalls: 0,
+    strikerId: null,
+    nonStrikerId: null,
+    bowlerId: null,
+    targetRuns: null,
+    oversPerInnings: 1,
+    wicketsPerInnings: 2,
+    deliveriesInOver: 0,
+  }),
+};
+
+/**
+ * The local context after the queued `actions`, replayed by the offline
+ * engine from `start`, the state the server last confirmed (never the
+ * screen's copy, which already holds them). `match` names the batting side
+ * of each innings, the device's own included.
+ */
+export function replayOnDevice(
+  start: LocalScoringContext,
+  actions: readonly QueuedAction[],
+  match: DeviceInningsMatch | null,
+): ReplayedContext {
+  let ctx: ReplayedContext = start;
+  for (const action of withoutUndone(actions)) {
+    const step = REPLAY_STEPS[action.type] as ReplayStep | undefined;
+    if (step) ctx = step(ctx, action, match);
+  }
+  return ctx;
+}
+
+/** The queued action an undo took back on this device, for the keypad's note. */
+export function undoneOnDevice(
+  action: QueuedAction,
+  at: LocalScoringContext,
+): UndoneBall | null {
+  const where = { seq: -1, over: at.currentOver, ball: at.currentBall + 1 };
+  const none = { bowlerId: null, nonStrikerId: null, isEvent: true };
+  switch (action.type) {
+    case "recordBall":
+      return {
+        ...where,
+        bowlerId: action.payload.bowlerId,
+        batsmanId: action.payload.batsmanId,
+        nonStrikerId: action.payload.nonStrikerId,
+        event: action.payload.event,
+        isEvent: false,
+      };
+    case "retireBatter":
+      return {
+        ...where,
+        ...none,
+        batsmanId: action.payload.playerId,
+        event: {
+          isWicket: true,
+          dismissalType: action.payload.type,
+          dismissedPlayerId: action.payload.playerId,
+        },
+      };
+    case "awardPenalty":
+      return {
+        ...where,
+        ...none,
+        batsmanId: null,
+        event: { extraType: action.payload.type, extras: action.payload.runs },
+      };
+    default:
+      return null;
+  }
+}
+
+/**
+ * The match with an innings the device ended open again (its End innings
+ * was undone before it was sent): the innings the device opened after it
+ * goes.
+ */
+export function matchWithInningsReopened(prev: Match, inningsNumber: number): Match {
+  return {
+    ...prev,
+    current_innings: inningsNumber,
+    innings: (prev.innings ?? [])
+      .filter((i) => i.innings_number <= inningsNumber)
+      .map((i) =>
+        i.innings_number === inningsNumber ? { ...i, is_completed: false } : i,
+      ),
+  };
+}
