@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -11,8 +11,14 @@ import {
 } from "~/components/ui/dialog";
 import { AlertTriangle } from "lucide-react";
 import { dismissesEitherBatter, formatHowOut, isCaughtAndBowled } from "~/lib/cricket";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { cn } from "~/lib/utils";
-import { PlayerPicker, type PickerAddPlayer } from "./PlayerPicker";
+import {
+  PICKER_TASK,
+  PINNED_ACTION,
+  PlayerPicker,
+  type PickerAddPlayer,
+} from "./PlayerPicker";
 import { buildFielderRows, type SideRules } from "./player-rows";
 
 export const ALL_DISMISSAL_TYPES = [
@@ -81,6 +87,18 @@ export type RetirementType = (typeof RETIREMENT_TYPES)[number]["value"];
 
 /** What a run out's completed runs were (the ball's extra type, if any). */
 export type RunsKind = "bat" | "bye" | "leg_bye";
+
+/**
+ * Picked when the scorer does not know who took the catch, or the throw:
+ * the wicket is recorded with no fielder ("caught b Jones") instead of
+ * with a guess, or a made-up player. Edit ball can name them later.
+ */
+export const UNKNOWN_FIELDER = "unknown-fielder";
+
+/** The fielder a pick stands for, as the ball stores it. */
+export function fielderIdOf(picked: string): string | null {
+  return !picked || picked === UNKNOWN_FIELDER ? null : picked;
+}
 
 /** Dismissals that may take either batter (the rest: the striker). */
 export { dismissesEitherBatter };
@@ -209,8 +227,25 @@ export function WicketDialog({
     onDismissalTypeChange,
   ]);
 
+  useDropMissing(
+    bowlingTeamPlayers.map((p) => p.user_id),
+    fielderId,
+    () => onFielderChange(""),
+  );
+
+  const batterRef = useRef<HTMLDivElement>(null);
+  const fielderRef = useRef<HTMLDivElement>(null);
   const pickType = (type: string) => {
     onDismissalTypeChange(type);
+    // On a phone the next question is below the fold: who was out and the
+    // runs for a run out, the catcher or keeper otherwise.
+    if (ALL_DISMISSAL_TYPES.find((d) => d.value === type)?.needsFielder) {
+      requestAnimationFrame(() =>
+        (type === "run_out" ? batterRef : fielderRef).current?.scrollIntoView?.(
+          { block: "start", behavior: "smooth" },
+        ),
+      );
+    }
     if (
       !dismissesEitherBatter(type) &&
       strikerId &&
@@ -264,12 +299,14 @@ export function WicketDialog({
   );
 
   const fielderRows = useMemo(
-    () =>
-      buildFielderRows({
+    () => [
+      ...buildFielderRows({
         players: bowlingTeamPlayers,
         bowlerId,
         side,
       }),
+      { id: UNKNOWN_FIELDER, name: "Not sure who", nobody: true },
+    ],
     [bowlingTeamPlayers, bowlerId, side],
   );
 
@@ -282,7 +319,7 @@ export function WicketDialog({
             How the batter was out, and who was involved.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 pt-2">
+        <div className={cn("space-y-4 pt-2", PICKER_TASK)}>
           {(extraType === "no_ball" || extraType === "wide" || isFreeHit) && (
             <div
               role="note"
@@ -368,7 +405,7 @@ export function WicketDialog({
 
           {/* Who was dismissed: a run out or a retirement can take the non-striker */}
           {strikerId && nonStrikerId && onDismissedPlayerChange && (
-            <div>
+            <div ref={batterRef} className="scroll-mt-3">
               <p className="text-sm font-medium" id="dismissed-batter-label">
                 {retiring ? "Who retires" : "Batter out"}
               </p>
@@ -483,7 +520,7 @@ export function WicketDialog({
           )}
 
           {selectedDismissal?.needsFielder && (
-            <div>
+            <div ref={fielderRef} className="scroll-mt-3">
               <p className="mb-1.5 text-sm font-medium">
                 {dismissalType === "run_out"
                   ? "Fielder"
@@ -511,7 +548,7 @@ export function WicketDialog({
           )}
 
           {/* Pinned on phones: reachable however long the fielder list is */}
-          <div className="max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3">
+          <div className={PINNED_ACTION}>
             <Button
               className="h-auto min-h-11 w-full whitespace-normal text-balance py-2 text-sm font-semibold"
               onClick={onConfirm}

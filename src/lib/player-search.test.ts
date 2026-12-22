@@ -31,6 +31,11 @@ describe("existing player suggestions", () => {
     expect(
       foundPlayerHint({ id: "a", name: "A", username: "rahul", matches: 0 }),
     ).toBe("@rahul · No matches yet");
+    // Not counted is not none: someone kept on the device may have played 40.
+    expect(foundPlayerHint({ id: "a", name: "A", username: "rahul" })).toBe(
+      "@rahul",
+    );
+    expect(foundPlayerHint({ id: "a", name: "A" })).toBe("On CricScore");
   });
 
   it("matches like the server: word starts in any order, or part of a name", () => {
@@ -116,8 +121,8 @@ describe("existing player suggestions", () => {
 describe("names that sound the same", () => {
   it("folds honorifics, spellings and doubled letters", async () => {
     const { nameSoundKey } = await import("./player-search");
-    expect(nameSoundKey("Sandeep sir")).toBe("sandip");
-    expect(nameSoundKey("Sandip Sir")).toBe("sandip");
+    expect(nameSoundKey("Naveen sir")).toBe("navin");
+    expect(nameSoundKey("Navin Sir")).toBe("navin");
     expect(nameSoundKey("Vinayak")).toBe("vinayak");
     expect(nameSoundKey("Shubham Bhai")).toBe("subham");
     expect(nameSoundKey("Pooja")).toBe(nameSoundKey("Puja"));
@@ -126,10 +131,14 @@ describe("names that sound the same", () => {
 
   it("finds an exact name, a spelling variant, and a first name only on the screen", async () => {
     const { similarNamePlayer } = await import("./player-search");
-    const found = [{ id: "1", name: "Sandeep sir" }];
-    expect(similarNamePlayer("Sandip Sir", found)?.id).toBe("1");
-    expect(similarNamePlayer("Sandeep sir", found)?.id).toBe("1");
+    const found = [{ id: "1", name: "Naveen sir" }];
+    expect(similarNamePlayer("Navin Sir", found)?.id).toBe("1");
+    expect(similarNamePlayer("Naveen sir", found)?.id).toBe("1");
     expect(similarNamePlayer("Vinayak", found)).toBeNull();
+    // The squad's own before a stranger of that name.
+    expect(
+      similarNamePlayer("Navin", found, [{ id: "mine", name: "Naveen Sir" }])?.id,
+    ).toBe("mine");
     // A first name: only among the people on the screen.
     const amit = [{ id: "aj", name: "Amit Jaiswal" }];
     expect(similarNamePlayer("Amit", amit)).toBeNull();
@@ -141,12 +150,30 @@ describe("names that sound the same", () => {
   });
 });
 
+describe("a name being typed, spelt another way", () => {
+  it("finds them from the third letter, and nobody else", async () => {
+    const { mayBeSpeltAs } = await import("./player-search");
+    for (const typed of ["Navin", "navi", "Navin Sir", "NAVEE"]) {
+      expect(mayBeSpeltAs(typed, "Naveen Sir")).toBe(true);
+    }
+    expect(mayBeSpeltAs("Imraan", "Imran")).toBe(true);
+    expect(mayBeSpeltAs("Navin Patil", "Naveen Patil")).toBe(true);
+    expect(mayBeSpeltAs("Navin Patil", "Naveen Sir")).toBe(false);
+    expect(mayBeSpeltAs("Sa", "Naveen Sir")).toBe(false);
+    expect(mayBeSpeltAs("Rohit", "Mohit")).toBe(false);
+    // An honorific alone names nobody, and a handle is not a name.
+    expect(mayBeSpeltAs("sir", "Naveen Sir")).toBe(false);
+    expect(mayBeSpeltAs("@navin", "Naveen Sir")).toBe(false);
+    expect(mayBeSpeltAs("", "Naveen Sir")).toBe(false);
+  });
+});
+
 describe("possibleDuplicates", () => {
   const squad = [
     { id: "a", name: "Sanket" },
     { id: "b", name: "Sa" },
-    { id: "c", name: "Sandeep sir" },
-    { id: "d", name: "Sandip Sir" },
+    { id: "c", name: "Naveen sir" },
+    { id: "d", name: "Navin Sir" },
     { id: "e", name: "Raj" },
     { id: "f", name: "Rajesh Kumar" },
   ];
@@ -157,7 +184,7 @@ describe("possibleDuplicates", () => {
     const pairs = possibleDuplicates(squad, (id) => placeholders.has(id));
     expect(pairs.map((p) => [p.duplicate.name, p.keeper.name])).toEqual([
       ["Sa", "Sanket"],
-      ["Sandip Sir", "Sandeep sir"],
+      ["Navin Sir", "Naveen sir"],
       ["Raj", "Rajesh Kumar"],
     ]);
   });

@@ -11,6 +11,7 @@ import { LiveMatchHUD } from "~/components/matches/live-match-hud";
 import dynamic from "next/dynamic";
 import {
   isRetirementType,
+  fielderIdOf,
   wicketMissing,
   type RunsKind,
 } from "./components/WicketDialog";
@@ -1154,7 +1155,7 @@ function useScoringScreen() {
       extraType,
       isWicket: true,
       dismissalType,
-      fielderId: fielderId || null,
+      fielderId: fielderIdOf(fielderId),
       dismissedPlayerId: dismissedPlayerId || strikerId,
       ...(noBallRuns ? { noBallRuns } : {}),
     });
@@ -1797,7 +1798,7 @@ function MatchToolsMenu({ s }: { s: LoadedScreen }) {
               },
               {
                 key: "squads",
-                label: "Squads",
+                label: "Squads: add or remove players",
                 icon: Users,
                 onSelect: () => setShowAddPlayerDialog(true),
               },

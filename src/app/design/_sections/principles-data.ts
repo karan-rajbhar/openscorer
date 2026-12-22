@@ -181,9 +181,24 @@ export const PRINCIPLE_GROUPS: readonly PrincipleGroup[] = [
       },
       {
         title: "Creating is a separate choice from picking",
-        rule: "List what exists first. Creating waits for the search, says it creates, and Enter never guesses.",
-        why: "Enter added a new player before the search had answered.",
-        evidence: "pattern",
+        rule: "List what exists first: the squad, then everyone else, then creating, which looks different, waits for the search and says it creates. Enter never guesses.",
+        why: "Enter added a new player before the search had answered. And with the same button for a person found and a new one, new scorers tapped whichever came first.",
+        evidence: "learned",
+        appliedIn: "components/players/player-choices",
+      },
+      {
+        title: "Show the likely mistake before it is made",
+        rule: "A name spelt another way shows the person it may be while it is typed. If they still ask for a new one, ask a question with both answers to tap, not a warning over the same button.",
+        why: "Typing Navin hid the squad's Naveen, said nobody matched and offered a new player; the warning came after the tap and had no way to pick Naveen.",
+        evidence: "learned",
+        appliedIn: "mayBeSpeltAs, SamePlayerQuestion",
+      },
+      {
+        title: "Let the scorer say they do not know",
+        rule: "Where the record can do without a detail, offer Not sure instead of insisting on it.",
+        why: "A catch could not be recorded without a catcher, so a scorer who did not know the other side had to pick someone wrong or make a player up.",
+        evidence: "learned",
+        appliedIn: "WicketDialog, UNKNOWN_FIELDER",
       },
       {
         title: "Nobody disappears without a reason",
@@ -214,7 +229,7 @@ export const PRINCIPLE_GROUPS: readonly PrincipleGroup[] = [
       },
       {
         title: "Ask twice only when the mistake is costly",
-        rule: "Confirm a second person of exactly the same name, or an irreversible merge. Do not stop routine scoring.",
+        rule: "Confirm a second person of a name someone has (or one that sounds like it), or an irreversible merge. Do not stop routine scoring.",
         why: "A duplicate splits a player's statistics, and a merge cannot be undone.",
         evidence: "learned",
       },

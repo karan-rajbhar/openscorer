@@ -83,6 +83,9 @@ export function useSameNameCheck(
   squad: readonly FoundPlayer[] = [],
 ) {
   const [askedFor, setAskedFor] = useState<string | null>(null);
+  // Another name is another question: typed again later, the same one waits
+  // for its tap again, and does not take over from someone still typing.
+  if (askedFor !== null && askedFor !== query) setAskedFor(null);
   const twin = similarNamePlayer(query, players, squad);
   const exact = twin !== null && sameNamePlayer(query, [twin]) !== null;
   const asking = twin !== null && askedFor === query;

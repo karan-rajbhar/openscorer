@@ -10,13 +10,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { cn } from "~/lib/utils";
 import type {
   BattingPerformance,
   InningsPartnership,
   TeamPlayer,
 } from "~/lib/match-types";
-import { PlayerPicker, type PickerAddPlayer } from "./PlayerPicker";
+import {
+  PICKER_TASK,
+  PINNED_ACTION,
+  PlayerPicker,
+  type PickerAddPlayer,
+} from "./PlayerPicker";
 import { buildBatterRows, type SideRules } from "./player-rows";
 import { RoleBand } from "./RoleBand";
 
@@ -194,6 +200,22 @@ export function BatsmenDialog({
       setRightId(null);
     }
   }
+
+  // Whoever the server would not add after all is no pick either; those at
+  // the crease stay, in the squad or not.
+  const squadIds = battingTeamPlayers.map((p) => p.user_id);
+  const vacate = (id: string) => {
+    if (id === strikerId || id === nonStrikerId) return;
+    setDraft((d) => ({
+      striker: d.striker === id ? null : d.striker,
+      nonStriker: d.nonStriker === id ? null : d.nonStriker,
+    }));
+    setActiveSlot(draft.striker === id ? "striker" : "nonStriker");
+  };
+  // (The striker last: with both gone, that end is asked for first.)
+  useDropMissing(squadIds, draft.nonStriker, vacate);
+  useDropMissing(squadIds, draft.striker, vacate);
+  useDropMissing(squadIds, rightId, () => setRightId(null));
 
   const nameOf = (id: string | null) =>
     id ? (rows.find((r) => r.id === id)?.name ?? "Unknown") : null;
@@ -381,7 +403,7 @@ export function BatsmenDialog({
       : activeSlot === "striker"
         ? draft.nonStriker
           ? `Tap the striker. ${nameOf(draft.nonStriker)} stays marked as non-striker.`
-          : "Tap the striker, then the non-striker."
+          : "Tap the striker (who faces the first ball), then the non-striker."
         : draft.striker
           ? `Now tap the non-striker. ${nameOf(draft.striker)} stays marked as striker.`
           : "Tap the non-striker.";
@@ -399,6 +421,15 @@ export function BatsmenDialog({
       !r.disabledReason &&
       !(survivor && (r.id === strikerId || r.id === nonStrikerId)),
   );
+  // The rest of the squad: found by name, with why they are not offered.
+  const notPickable = rows
+    .filter((r) => !pickable.includes(r))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      username: r.username ?? null,
+      unavailable: r.disabledReason ?? "Batting now",
+    }));
   // After a wicket with nobody left to come in: all out, unless a player
   // is added (local matches often add the next batter as he walks in).
   const nobodyLeft = Boolean(survivor) && pickable.length === 0;
@@ -425,7 +456,7 @@ export function BatsmenDialog({
                       : "Tap a player to fill the highlighted end."}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className={cn("space-y-3", PICKER_TASK)}>
           <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
             {slotButton("striker", "Striker", draft.striker)}
             <Button
@@ -582,11 +613,12 @@ export function BatsmenDialog({
               }
               emptyMessage={survivor ? "Nobody left to come in." : undefined}
               noun="batter"
+              alsoNamed={notPickable}
             />
           )}
 
           {/* Pinned on phones: reachable however long the squad is */}
-          <div className="max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3">
+          <div className={PINNED_ACTION}>
             <Button
               className="h-auto min-h-11 w-full whitespace-normal text-balance py-2 text-sm font-semibold"
               onClick={fixing ? replace : confirm}

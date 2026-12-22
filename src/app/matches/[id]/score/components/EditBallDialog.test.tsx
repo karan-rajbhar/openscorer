@@ -39,6 +39,20 @@ describe("ball corrections in the keypad's terms", () => {
     });
   });
 
+  it("a catch recorded without a catcher can be edited, and stays without one", () => {
+    const unseen = { ...caught, fielder_id: null };
+    const form = formOfDelivery(unseen);
+    expect(correctionMissing(form)).toBeNull();
+    expect(correctionOf(unseen, form)).toMatchObject({
+      dismissalType: "caught",
+      fielderId: null,
+    });
+    // A ball made a catch now still asks who took it.
+    expect(correctionMissing({ ...form, fielderId: "" })).toBe("Choose the catcher");
+    const bowled = { ...unseen, dismissal_type: "bowled" };
+    expect(formOfDelivery(bowled).fielderId).toBe("");
+  });
+
   it("reads and writes byes off a no-ball", () => {
     const nb: DeliveryToEdit = {
       id: "b2",

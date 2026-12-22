@@ -6,6 +6,7 @@
 
 import {
   matchesEveryWord,
+  MIN_SOUND_WORD,
   NAME_EXTRAS,
   normalizeText,
   soundKey,
@@ -16,6 +17,8 @@ export interface FoundPlayer {
   id: string;
   name: string;
   username?: string | null;
+  /** Their profile photo: the surest way to know someone. */
+  photo?: string | null;
   /** Matches played (career), to tell two players of one name apart. */
   matches?: number | null;
   /** Teams of the user's they are in (known without a read). */
@@ -51,11 +54,20 @@ export function foundPlayerHint(p: FoundPlayer): string {
       ? `In ${p.teams.length} of your teams`
       : `Plays for ${p.teams.join(", ")}`;
   }
-  const n = p.matches ?? 0;
+  const n = p.matches;
+  // Not counted (someone kept on the device) is not "none".
   const played =
-    n === 0 ? "No matches yet" : `${n} ${n === 1 ? "match" : "matches"}`;
-  const who = p.username ? `@${p.username} · ${played}` : played;
-  return p.clubMember ? `Club member · ${who}` : who;
+    n === null || n === undefined
+      ? null
+      : n === 0
+        ? "No matches yet"
+        : `${n} ${n === 1 ? "match" : "matches"}`;
+  const who = [
+    p.clubMember ? "Club member" : null,
+    p.username ? `@${p.username}` : null,
+    played,
+  ].filter(Boolean);
+  return who.length > 0 ? who.join(" · ") : "On CricScore";
 }
 
 /** Someone found with exactly the name being added, if anyone. */
@@ -73,7 +85,7 @@ export function sameNamePlayer(
  * How a name sounds, to catch a spelling variant of someone who already
  * exists: lower case without accents or punctuation, honorifics dropped,
  * common spellings folded (ee/i, oo/u, aa/a, w/v, sh/s, ph/f) and doubled
- * letters single. "Sandeep sir" and "Sandip Sir" both give "sandip".
+ * letters single. "Naveen sir" and "Navin Sir" both give "navin".
  */
 export function nameSoundKey(name: string): string {
   return normalizeText(name)
@@ -92,7 +104,7 @@ export interface DuplicatePair {
 
 /**
  * Squad players added by name who may be someone else in the squad: the
- * same name as it sounds ("Sandip Sir" and "Sandeep sir"), or a short form
+ * same name as it sounds ("Navin Sir" and "Naveen sir"), or a short form
  * of it ("Sa" beside "Sanket", "Amit" beside "Amit Jaiswal"). Only players
  * not on CricScore are offered as the duplicate (an account is never
  * merged away), each once, with someone on CricScore preferred as the one
@@ -155,7 +167,9 @@ export function similarNamePlayer(
   players: readonly FoundPlayer[],
   squad: readonly FoundPlayer[] = [],
 ): FoundPlayer | null {
-  const everyone = [...players, ...squad];
+  // The squad's own before a stranger of the same name: that is who the
+  // scorer nearly always means.
+  const everyone = [...squad, ...players];
   const exact = sameNamePlayer(query, everyone);
   if (exact) return exact;
   const key = nameSoundKey(query);
@@ -173,6 +187,21 @@ export function similarNamePlayer(
         ? firstOf(other) === key
         : !other.includes(" ") && firstOf(key) === other;
     }) ?? null
+  );
+}
+
+/**
+ * Whether `name` may be the one being typed, spelt another way: every name
+ * word typed so far starts a word of it as they sound ("navin" and
+ * "navi" for "Naveen Sir"). Shown while typing, so the scorer sees the
+ * person before "new player" and not only after asking for one.
+ */
+export function mayBeSpeltAs(query: string, name: string): boolean {
+  if (typedHandle(query) !== null) return false;
+  const typed = nameSoundKey(query).split(" ");
+  const words = nameSoundKey(name).split(" ");
+  return typed.every(
+    (t) => t.length >= MIN_SOUND_WORD && words.some((w) => w.startsWith(t)),
   );
 }
 

@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
-import { Loader2, UserPlus } from "lucide-react";
-import { Button } from "~/components/ui/button";
+import {
+  ExistingPlayerRow,
+  PeopleGroup,
+} from "~/components/players/player-choices";
 import { PlayerDescribeContext } from "~/components/players/recent-players";
 import { matchMyPlayers, myPlayerHint, type MyPlayer } from "~/lib/my-players";
 import {
@@ -12,7 +14,6 @@ import {
   type FoundPlayer,
 } from "~/lib/player-search";
 import { recentPlayers } from "~/lib/recent-players";
-import { cn } from "~/lib/utils";
 
 /**
  * The people the signed-in user's teams are made of (`useMyPlayers`), for
@@ -100,35 +101,19 @@ export function YourPlayers({
 }) {
   if (rows.length === 0) return null;
   return (
-    <div role="group" aria-label={label} className="space-y-1">
-      <p className="px-1 text-xs text-muted-foreground">{label}</p>
+    <PeopleGroup label={label}>
       {rows.map(({ player, hint, blocked }) => (
-        <Button
+        <ExistingPlayerRow
           key={player.id}
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 w-full justify-start gap-2 py-1.5"
-          disabled={disabled || blocked !== null}
-          onClick={() => onPick(player)}
-        >
-          {adding === player.id ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            <UserPlus
-              className={cn("h-4 w-4", blocked && "invisible")}
-              aria-hidden
-            />
-          )}
-          <span className="min-w-0 flex-1 text-left">
-            <span className="block truncate">
-              {blocked ? player.name : `Add ${player.name} to ${teamName}`}
-            </span>
-            <span className="block truncate text-xs font-normal tabular-nums text-muted-foreground">
-              {hint}
-            </span>
-          </span>
-        </Button>
+          player={player}
+          hint={hint}
+          blocked={blocked}
+          teamName={teamName}
+          adding={adding === player.id}
+          disabled={disabled}
+          onPick={onPick}
+        />
       ))}
-    </div>
+    </PeopleGroup>
   );
 }

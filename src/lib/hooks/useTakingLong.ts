@@ -7,9 +7,15 @@ import { useEffect, useState } from "react";
  * progress sign that keeps quiet about what is quick. A save that is done
  * in a moment needs no spinner (one on every ball makes ordinary scoring
  * look like trouble); one that drags does. False again the moment the work
- * is done.
+ * is done. `what` tells one piece of work from the next where `active` does
+ * not drop in between (a search for each letter typed): each is timed from
+ * its own start.
  */
-export function useTakingLong(active: boolean, afterMs: number): boolean {
+export function useTakingLong(
+  active: boolean,
+  afterMs: number,
+  what = "",
+): boolean {
   const [long, setLong] = useState(false);
   useEffect(() => {
     if (!active) return;
@@ -18,6 +24,6 @@ export function useTakingLong(active: boolean, afterMs: number): boolean {
       clearTimeout(timer);
       setLong(false);
     };
-  }, [active, afterMs]);
+  }, [active, afterMs, what]);
   return active && long;
 }

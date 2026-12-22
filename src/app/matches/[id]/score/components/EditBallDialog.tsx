@@ -22,7 +22,9 @@ import { cn } from "~/lib/utils";
 import {
   ALL_DISMISSAL_TYPES,
   RETIREMENT_TYPES,
+  UNKNOWN_FIELDER,
   dismissesEitherBatter,
+  fielderIdOf,
 } from "./WicketDialog";
 import type { ExtraType, NoBallRuns } from "~/app/matches/types";
 import type { TeamPlayer } from "~/lib/match-types";
@@ -144,7 +146,12 @@ export function formOfDelivery(d: DeliveryToEdit): Form {
     noBallRuns: byesOffNoBall ? (d.no_ball_runs as NoBallRuns) : "bat",
     isWicket: Boolean(d.is_wicket),
     dismissalType: d.is_wicket ? (d.dismissal_type ?? "") : "",
-    fielderId: d.fielder_id ?? "",
+    fielderId:
+      d.fielder_id ??
+      // Recorded without one ("Not sure who"): that is an answer too.
+      (d.is_wicket && needsFielder(d.dismissal_type ?? "")
+        ? UNKNOWN_FIELDER
+        : ""),
     dismissedPlayerId: d.dismissed_player_id ?? d.batsman_id ?? null,
     batsmanId: d.batsman_id ?? null,
     bowlerId: d.bowler_id ?? null,
@@ -191,7 +198,7 @@ export function correctionOf(d: DeliveryToEdit, f: Form): BallCorrection {
     isWicket: Boolean(out),
     dismissalType: out ? f.dismissalType : null,
     fielderId:
-      out && needsFielder(f.dismissalType) ? f.fielderId || null : null,
+      out && needsFielder(f.dismissalType) ? fielderIdOf(f.fielderId) : null,
     dismissedPlayerId: out
       ? dismissesEitherBatter(f.dismissalType)
         ? (f.dismissedPlayerId ?? f.batsmanId)
@@ -554,6 +561,7 @@ function WicketFields({
                       {p.user?.full_name ?? "Unknown"}
                     </SelectItem>
                   ))}
+                  <SelectItem value={UNKNOWN_FIELDER}>Not sure who</SelectItem>
                 </SelectContent>
               </Select>
             </div>

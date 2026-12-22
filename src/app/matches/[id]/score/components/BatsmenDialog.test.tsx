@@ -64,7 +64,7 @@ describe("BatsmenDialog", () => {
       target: { value: "KL Rahul" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Add .KL Rahul. to Mumbai/ }),
+      screen.getByRole("button", { name: /Add .KL Rahul. as a new player to Mumbai/ }),
     );
     await waitFor(() =>
       expect(onCreatePlayer).toHaveBeenCalledWith("KL Rahul"),
@@ -578,5 +578,48 @@ describe("BatsmenDialog changing one batter", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^C/ }));
     fireEvent.click(screen.getByRole("button", { name: "Replace with C" }));
     expect(onReplace).toHaveBeenCalledWith("a", "c");
+  });
+
+  it("drops a pick whose player the server would not add, and asks for that end again", async () => {
+    const added: TeamPlayer = {
+      id: "tp-new",
+      team_id: "team-1",
+      user_id: "user-new",
+      user: { id: "user-new", full_name: "Amit Kale" },
+    };
+    const onConfirm = vi.fn();
+    const dialog = (players: TeamPlayer[]) => (
+      <BatsmenDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        battingTeamPlayers={players}
+        strikerId={null}
+        nonStrikerId={null}
+        onConfirm={onConfirm}
+        isProcessing={false}
+      />
+    );
+    const squad: TeamPlayer[] = [
+      ["user-1", "Virat Kohli"],
+      ["user-2", "Rohit Sharma"],
+    ].map(([id, full_name]) => ({
+      id: `tp-${id}`,
+      team_id: "team-1",
+      user_id: id!,
+      user: { id: id!, full_name: full_name! },
+    }));
+    const { rerender } = render(dialog([...squad, added]));
+    fireEvent.click(screen.getByRole("radio", { name: /Amit Kale/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Rohit Sharma/ }));
+    rerender(dialog(squad));
+    expect(screen.queryByText("Unknown")).toBeNull();
+    expect(screen.queryByText("Amit Kale")).toBeNull();
+    // The end that is empty again is the one being filled.
+    fireEvent.click(screen.getByRole("radio", { name: /Virat Kohli/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start with/ }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      strikerId: "user-1",
+      nonStrikerId: "user-2",
+    });
   });
 });

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MyPlayer } from "~/lib/my-players";
 
@@ -220,5 +226,80 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
     open({ regulars: [] });
     expect(screen.queryByRole("group", { name: "Your players" })).toBeNull();
     expect(screen.getByRole("textbox")).toBeInTheDocument();
+  });
+});
+
+describe("QuickPlayers: nobody added twice by accident", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    lookUpPlayers.mockResolvedValue({ players: [], more: false });
+    createPlayerQuick.mockResolvedValue({
+      data: { user_id: "new", full_name: "New" },
+      error: null,
+    });
+  });
+
+  it("does not add half a name when the typing goes on during the search", async () => {
+    let answer: (r: unknown) => void = () => undefined;
+    lookUpPlayers.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    open({ regulars: [] });
+    type("Sam");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    type("Sampath");
+    await act(async () => answer({ players: [], more: false }));
+    expect(createPlayerQuick).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue("Sampath");
+  });
+
+  it("keeps the next name typed while the one before is being added", async () => {
+    let done: (r: unknown) => void = () => undefined;
+    createPlayerQuick.mockImplementation(
+      () => new Promise((resolve) => (done = resolve)),
+    );
+    open({ regulars: [] });
+    type("Sampath");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await waitFor(() => expect(createPlayerQuick).toHaveBeenCalled());
+    type("Kiran");
+    await act(async () =>
+      done({ data: { user_id: "new", full_name: "Sampath" }, error: null }),
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("Kiran");
+  });
+
+  it("says who is in the squad already, and asks before a second one", async () => {
+    open({
+      regulars: [],
+      teammates: [{ id: "h", name: "Here Already", teams: ["Lions 11"] }],
+    });
+    type("Here Already");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(row(/Here Already: Already in Lions 11/)).toBeDisabled();
+    fireEvent.click(row(/Add .Here Already. as a new player/));
+    expect(
+      screen.getByRole("group", { name: "Is this Here Already?" }),
+    ).toBeInTheDocument();
+    expect(createPlayerQuick).not.toHaveBeenCalled();
+    fireEvent.click(row(/Yes, it is them/));
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(createPlayerQuick).not.toHaveBeenCalled();
+  });
+
+  it("knows a squad player only the search can name", async () => {
+    lookUpPlayers.mockResolvedValue({
+      players: [{ id: "h", name: "Here Already", username: null }],
+      more: false,
+    });
+    open({ regulars: [] });
+    type("Here Already");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(
+      await screen.findByRole("button", {
+        name: /Here Already: Already in Lions 11/,
+      }),
+    ).toBeDisabled();
+    expect(createPlayerQuick).not.toHaveBeenCalled();
   });
 });

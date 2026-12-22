@@ -11,8 +11,12 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import type { BowlingPerformance, TeamPlayer } from "~/lib/match-types";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
+import { cn } from "~/lib/utils";
 import {
   focusPickerRow,
+  PICKER_TASK,
+  PINNED_ACTION,
   PlayerPicker,
   type PickerAddPlayer,
 } from "./PlayerPicker";
@@ -127,6 +131,15 @@ export function BowlerDialog({
     }
   }
 
+  useDropMissing(
+    bowlingTeamPlayers.map((p) => p.user_id),
+    draftBowlerId,
+    // (The bowler on stays the bowler, in the squad or not.)
+    (id) => {
+      if (id !== currentBowlerId) setDraftBowlerId(null);
+    },
+  );
+
   const nameOf = (id: string | null | undefined) =>
     rows.find((r) => r.id === id)?.name ?? "The bowler";
 
@@ -160,6 +173,16 @@ export function BowlerDialog({
   const pickable = overBowling
     ? rows.filter((r) => r.id !== overBowling.bowlerId)
     : rows;
+  // Typed all the same, they show with why, and a new player of their name
+  // is asked about.
+  const leftOut = rows
+    .filter((r) => !pickable.includes(r))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      username: r.username ?? null,
+      unavailable: "Bowling this over",
+    }));
   const overBowlerName = nameOf(overBowling?.bowlerId);
   const ballsBowled = `${overBowling?.balls} ball${overBowling?.balls === 1 ? "" : "s"}`;
   // The task, in the title; the action, on the button.
@@ -196,10 +219,13 @@ export function BowlerDialog({
           <DialogDescription>
             {overBowling
               ? `${overBowlerName} has bowled ${ballsBowled} in this over.`
-              : "Figures are overs-maidens-runs-wickets."}
+              : // The key to the figures, once there are figures to read.
+                rows.some((r) => r.detail)
+                ? "Tap who bowls next. Figures are overs-maidens-runs-wickets."
+                : "Tap who bowls this over."}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className={cn("space-y-3", PICKER_TASK)}>
           {overBowling && (
             <ChoiceGroup
               legend="What happened?"
@@ -233,6 +259,7 @@ export function BowlerDialog({
                     : "Choose bowler"
               }
               rows={pickable}
+              alsoNamed={leftOut}
               selectedId={draftBowlerId}
               onSelect={setDraftBowlerId}
               onSubmit={(id) => confirm(id)}
@@ -254,7 +281,7 @@ export function BowlerDialog({
           )}
 
           {/* Pinned on phones: reachable however long the squad is */}
-          <div className="max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3">
+          <div className={PINNED_ACTION}>
             <Button
               className="h-11 w-full text-sm font-semibold"
               onClick={() => confirm()}

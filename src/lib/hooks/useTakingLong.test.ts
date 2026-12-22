@@ -49,4 +49,19 @@ describe("useTakingLong", () => {
     act(() => void vi.advanceTimersByTime(1));
     expect(result.current).toBe(true);
   });
+
+  it("counts from the start for each piece of work it is told apart by", () => {
+    const { result, rerender } = renderHook(
+      ({ what }) => useTakingLong(true, 2000, what),
+      { initialProps: { what: "ra" } },
+    );
+    act(() => void vi.advanceTimersByTime(1500));
+    rerender({ what: "rah" });
+    act(() => void vi.advanceTimersByTime(1500));
+    expect(result.current).toBe(false);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(result.current).toBe(true);
+    rerender({ what: "rahu" });
+    expect(result.current).toBe(false);
+  });
 });

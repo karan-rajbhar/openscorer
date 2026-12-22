@@ -20,7 +20,7 @@ import type { TableName } from "./types";
  */
 export const PLAYER_SEARCH_LIMIT = 15;
 
-const PLAYER_FIELDS = "id, full_name, username";
+const PLAYER_FIELDS = "id, full_name, username, avatar_url";
 
 interface SearchClient {
   from<T extends TableName>(table: T): QueryBuilder<T>;
@@ -30,6 +30,7 @@ type Profile = {
   id: string;
   full_name: string | null;
   username?: string | null;
+  avatar_url?: string | null;
 };
 
 /** The exact handle first, then handles starting with it, then the rest. */
@@ -116,6 +117,8 @@ export async function searchPlayers(
     id: u.id,
     name: u.full_name ?? "Player",
     username: u.username ?? null,
+    // Absent when there is none: most players have no photo.
+    ...(u.avatar_url ? { photo: u.avatar_url } : {}),
     matches: matches.get(u.id) ?? 0,
     clubMember: members.has(u.id),
   }));

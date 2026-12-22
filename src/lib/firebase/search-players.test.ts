@@ -51,6 +51,19 @@ describe("searchPlayers", () => {
     });
   });
 
+  it("shows the photo of someone who has one", async () => {
+    const photo = "https://example.com/a.jpg";
+    const db = clientOver({
+      users: [
+        { ...person("u1", "Rahul Sharma", "rahul_s"), avatar_url: photo },
+        { ...person("u2", "Rahul Verma", "rahul_v"), avatar_url: null },
+      ],
+      player_career_stats: [],
+    });
+    const { data } = await searchPlayers(db, "rahul");
+    expect(data?.players.map((p) => p.photo)).toEqual([photo, undefined]);
+  });
+
   it("a duplicate under the short name does not hide the real profile", async () => {
     const db = clientOver({
       users: [
