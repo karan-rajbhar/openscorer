@@ -1,5 +1,5 @@
 import { X } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "./button";
@@ -19,12 +19,33 @@ interface SheetProps {
   tall?: boolean;
 }
 
+/**
+ * True two frames after `open`: what changed with it is on screen first. The
+ * last ball of an over changes the score and asks for the next bowler, and
+ * drawing the sheet held up the score by a third of a second.
+ */
+function useAfterPaint(open: boolean): boolean {
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPainted(true));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      setPainted(false);
+    };
+  }, [open]);
+  return open && painted;
+}
+
 /** Comes up from the bottom, where the thumb is. Back or a tap beside it closes it. */
 export function Sheet({ open, onClose, title, note, children, footer, tall = false }: SheetProps) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
+  const visible = useAfterPaint(open);
   return (
-    <Modal visible={open} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
         <Pressable accessible={false} importantForAccessibility="no" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.scrim }} />
         <View
