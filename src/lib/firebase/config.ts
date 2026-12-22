@@ -8,12 +8,12 @@
 
 import { env } from "~/env.js";
 
+/** `firebase.json`'s ports, or those of another set of emulators. */
 export const EMULATOR_PORTS = {
-  auth: 9099,
-  firestore: 8088,
-  storage: 9199,
-  ui: 4000,
-} as const;
+  auth: env.NEXT_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT ?? 9099,
+  firestore: env.NEXT_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT ?? 8088,
+  storage: env.NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT ?? 9199,
+};
 
 export const firebaseProjectId = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 

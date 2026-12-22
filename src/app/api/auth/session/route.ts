@@ -1,12 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
-import {
-  isSessionOver,
-  signOutEverywhere,
-} from "~/lib/firebase/account-status";
-import { getAdminFirestore } from "~/lib/firebase/admin";
-import { AdminDataSource } from "~/lib/firebase/datasource-admin";
-import { admitAccount } from "~/lib/firebase/admit-account";
+import { isSessionOver } from "~/lib/firebase/account-status";
+import { admitAccount, endAllSessions } from "~/lib/firebase/admit-account";
 import {
   LEGACY_SESSION_COOKIE_NAME,
   SESSION_COOKIE_NAME,
@@ -17,7 +12,6 @@ import {
   verifyIdToken,
   verifySessionCookie,
 } from "~/lib/firebase/session";
-import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 
 /** `{ idToken }`: an ID token is a few KB at most. */
 const MAX_BODY_BYTES = 16 * 1024;
@@ -119,20 +113,9 @@ async function endedEverywhere(
   if (!session || (await isSessionOver(session))) {
     return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
   }
-  try {
-    await signOutEverywhere(session.uid);
-  } catch (err) {
-    console.error("Signing out on all devices failed:", err);
+  if (!(await endAllSessions(session.uid))) {
     return NextResponse.json({ error: "try_again" }, { status: 502 });
   }
-  // A lost phone is not to show this account's notifications either. The
-  // sessions are over by now, so this failing is no reason to say they are not.
-  await removeAllSubscriptions(
-    new AdminDataSource(getAdminFirestore()),
-    session.uid,
-  ).catch((err: unknown) =>
-    console.error("Stopping notifications on all devices failed:", err),
-  );
   return null;
 }
 

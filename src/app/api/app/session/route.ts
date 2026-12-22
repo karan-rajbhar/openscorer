@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { bearerToken } from "~/lib/bearer-token";
-import { admitAccount } from "~/lib/firebase/admit-account";
-import { verifyIdToken } from "~/lib/firebase/session";
+import { admitAccount, endAllSessions } from "~/lib/firebase/admit-account";
+import { getUserFromIdToken, verifyIdToken } from "~/lib/firebase/session";
 
 /**
  * POST /api/app/session: a phone app has signed someone in with Firebase.
@@ -44,4 +44,22 @@ export async function POST(request: NextRequest) {
       { status: 503, headers: NO_STORE },
     );
   }
+}
+
+/** DELETE /api/app/session: signs the account out on all its devices. */
+export async function DELETE(request: NextRequest) {
+  const token = bearerToken(request.headers.get("authorization"));
+  const user = token ? await getUserFromIdToken(token) : null;
+  if (!user) {
+    return NextResponse.json(
+      { error: "not_authenticated" },
+      { status: 401, headers: NO_STORE },
+    );
+  }
+  return (await endAllSessions(user.id))
+    ? NextResponse.json({ ok: true }, { headers: NO_STORE })
+    : NextResponse.json(
+        { error: "try_again" },
+        { status: 502, headers: NO_STORE },
+      );
 }

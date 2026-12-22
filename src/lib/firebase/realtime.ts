@@ -23,6 +23,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from "firebase/firestore";
+import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
 
 /** One read of a document; `null` when it does not exist. */
 export async function readDoc<T = DocumentData>(
@@ -97,9 +98,6 @@ export function watchDoc<T = DocumentData>(
     handlers.next(data);
   };
 
-  const isHidden = () =>
-    typeof document !== "undefined" && document.visibilityState === "hidden";
-
   const armStaleCheck = () => {
     if (!staleCheck || closed) return;
     if (staleTimer) clearTimeout(staleTimer);
@@ -111,7 +109,7 @@ export function watchDoc<T = DocumentData>(
 
   const checkStale = async () => {
     if (closed || !stop) return;
-    if (isHidden() || (staleCheck?.when && !staleCheck.when(latest))) {
+    if (isPageHidden() || (staleCheck?.when && !staleCheck.when(latest))) {
       armStaleCheck();
       return;
     }
@@ -172,7 +170,7 @@ export function watchDoc<T = DocumentData>(
       clearTimeout(pauseTimer);
       pauseTimer = null;
     }
-    if (document.visibilityState === "hidden") {
+    if (isPageHidden()) {
       hiddenAt = Date.now();
       pauseTimer = setTimeout(() => {
         pauseTimer = null;
@@ -192,12 +190,13 @@ export function watchDoc<T = DocumentData>(
   };
   /** Restored from the back/forward cache: its connections are gone. */
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted && !isHidden()) reattach();
+    if (event.persisted && !isPageHidden()) reattach();
   };
 
-  const watchVisibility = pauseMs !== null && typeof document !== "undefined";
+  const watchVisibility = pauseMs !== null && typeof window !== "undefined";
+  let stopWatching: (() => void) | null = null;
   if (watchVisibility) {
-    document.addEventListener("visibilitychange", onVisibility);
+    stopWatching = onPageVisibility(onVisibility);
     window.addEventListener("pageshow", onPageShow);
   }
   attach();
@@ -208,7 +207,7 @@ export function watchDoc<T = DocumentData>(
     if (retryTimer) clearTimeout(retryTimer);
     if (staleTimer) clearTimeout(staleTimer);
     if (watchVisibility) {
-      document.removeEventListener("visibilitychange", onVisibility);
+      stopWatching?.();
       window.removeEventListener("pageshow", onPageShow);
     }
     detach();

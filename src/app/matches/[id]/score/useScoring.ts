@@ -43,6 +43,7 @@ import {
   isPendingBallId,
   type PredictionBase,
 } from "~/lib/scoring-prediction";
+import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -426,13 +427,13 @@ export function useScoring(
   }, [saveUndoHistory]);
   useEffect(() => {
     const flush = () => {
-      if (document.visibilityState === "hidden") saveUndoHistory();
+      if (isPageHidden()) saveUndoHistory();
     };
     window.addEventListener("pagehide", saveUndoHistory);
-    document.addEventListener("visibilitychange", flush);
+    const stopWatching = onPageVisibility(flush);
     return () => {
       window.removeEventListener("pagehide", saveUndoHistory);
-      document.removeEventListener("visibilitychange", flush);
+      stopWatching();
       if (saveUndoTimer.current) clearTimeout(saveUndoTimer.current);
     };
   }, [saveUndoHistory]);
@@ -1303,16 +1304,13 @@ export function useScoring(
   useEffect(() => {
     const retry = retryRef.current;
     const onVisible = () => {
-      if (
-        document.visibilityState === "visible" &&
-        getPendingCount(matchId) > 0
-      ) {
+      if (!isPageHidden() && getPendingCount(matchId) > 0) {
         void flushQueueRef.current?.();
       }
     };
-    document.addEventListener("visibilitychange", onVisible);
+    const stopWatching = onPageVisibility(onVisible);
     return () => {
-      document.removeEventListener("visibilitychange", onVisible);
+      stopWatching();
       if (retry.timer) clearTimeout(retry.timer);
       retry.timer = null;
     };

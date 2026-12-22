@@ -5,7 +5,11 @@
 
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { isAccountBlocked, isSessionOver } from "./account-status";
+import {
+  isAccountBlocked,
+  isSessionOver,
+  signOutEverywhere,
+} from "./account-status";
 import { getAdminAuth, getAdminFirestore } from "./admin";
 import type { AppUser } from "./auth-types";
 import { AdminDataSource } from "./datasource-admin";
@@ -13,6 +17,7 @@ import { derivedFieldsDataSource } from "./derived-fields";
 import { acceptInvitations, canSignIn } from "./rpc/access";
 import { ensureOwnProfile } from "./rpc/profiles";
 import { decodedTokenToUser } from "./session";
+import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 import type { UsersRow } from "./types";
 
 export type SignInRefusal =
@@ -52,4 +57,23 @@ export async function admitAccount(
     console.error("ensureOwnProfile failed during session creation:", err);
   }
   return { user };
+}
+
+/** Signs the account out on all its devices; false when that failed. */
+export async function endAllSessions(uid: string): Promise<boolean> {
+  try {
+    await signOutEverywhere(uid);
+  } catch (err) {
+    console.error("Signing out on all devices failed:", err);
+    return false;
+  }
+  // A lost phone is not to show this account's notifications either. The
+  // sessions are over by now, so this failing is no reason to say they are not.
+  await removeAllSubscriptions(
+    new AdminDataSource(getAdminFirestore()),
+    uid,
+  ).catch((err: unknown) =>
+    console.error("Stopping notifications on all devices failed:", err),
+  );
+  return true;
 }

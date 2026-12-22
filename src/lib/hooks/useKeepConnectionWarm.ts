@@ -14,6 +14,7 @@ import {
   type KeeperState,
 } from "~/lib/connection-keeper";
 import { reportClientError } from "~/lib/report-error";
+import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
 
 /**
  * A touch that gets no answer for this long did not wake the path: it is
@@ -155,7 +156,7 @@ export function useKeepConnectionWarm(enabled: boolean): void {
     let resumedAt = 0;
 
     const usable = () =>
-      document.visibilityState === "visible" && navigator.onLine !== false;
+      !isPageHidden() && navigator.onLine !== false;
 
     const learn = (next: KeeperState) => {
       const changed =
@@ -367,14 +368,14 @@ export function useKeepConnectionWarm(enabled: boolean): void {
     };
 
     schedule();
-    document.addEventListener("visibilitychange", resume);
+    const stopWatching = onPageVisibility(resume);
     window.addEventListener("online", resume);
     connection?.addEventListener?.("change", onNetwork);
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
       stopHearing();
-      document.removeEventListener("visibilitychange", resume);
+      stopWatching();
       window.removeEventListener("online", resume);
       connection?.removeEventListener?.("change", onNetwork);
     };

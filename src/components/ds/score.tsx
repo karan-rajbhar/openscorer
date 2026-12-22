@@ -4,6 +4,9 @@ import { Trophy, type LucideIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { TeamCrest } from "~/components/ds/avatar";
 import { Chip, MatchStatusChip } from "~/components/ds/chip";
+import { scoreFigures } from "~/lib/match-lines";
+
+export { scoreFigures };
 
 export type TeamRef = {
   name: string;
@@ -24,12 +27,6 @@ export type InningsRef = {
   /** Closed by a declaration: "450/7d". */
   declared?: boolean;
 };
-
-/** "182/4", "450/7d", with any earlier innings first: "245 & 180/4". */
-export function scoreFigures(innings: InningsRef): string {
-  const own = `${innings.runs}/${innings.wickets}${innings.declared ? "d" : ""}`;
-  return innings.earlier ? `${innings.earlier} & ${own}` : own;
-}
 
 const SCORE_SIZE = {
   sm: "text-lg",

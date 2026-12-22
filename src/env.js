@@ -29,6 +29,10 @@ export const env = createEnv({
       .default("true"),
     /** Host the browser uses for the emulators (LAN IP for phone testing). */
     NEXT_PUBLIC_FIREBASE_EMULATOR_HOST: z.string().optional(),
+    /** The emulators' ports when they are not `firebase.json`'s. */
+    NEXT_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT: z.coerce.number().optional(),
+    NEXT_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT: z.coerce.number().optional(),
+    NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT: z.coerce.number().optional(),
   },
 
   runtimeEnv: {
@@ -50,6 +54,12 @@ export const env = createEnv({
       process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATOR,
     NEXT_PUBLIC_FIREBASE_EMULATOR_HOST:
       process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST,
+    NEXT_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT:
+      process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT,
+    NEXT_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT:
+      process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT,
+    NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT:
+      process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT,
   },
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,
   emptyStringAsUndefined: true,

@@ -7,7 +7,7 @@ import {
   fielderIdOf,
   wicketMissing,
   type RunsKind,
-} from "../components/WicketDialog";
+} from "../wicket-rules";
 import type {
   BallCorrection,
   DeliveryToEdit,
@@ -17,7 +17,7 @@ import type { FixStart } from "../components/FixMistakeDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import { isAtInningsBreak } from "../innings-break";
-import { setUrlParam } from "~/lib/url-state";
+import { readUrlParam, setUrlParam } from "~/lib/url-state";
 import {
   DEFAULT_SCORING_VIEW,
   ballLogStampOf,
@@ -1107,9 +1107,7 @@ export function useScoringScreen() {
   // Score / Scorecard / Balls, in `?tab=` (a reload keeps it; no history
   // entry, no server read).
   const [view, setViewState] = useState<ScoringView>(() =>
-    typeof window === "undefined"
-      ? DEFAULT_SCORING_VIEW
-      : scoringViewFrom(new URLSearchParams(window.location.search).get("tab")),
+    scoringViewFrom(readUrlParam("tab")),
   );
   const setView = useCallback((next: ScoringView) => {
     setViewState(next);

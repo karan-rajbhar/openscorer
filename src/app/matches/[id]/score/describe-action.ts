@@ -1,7 +1,7 @@
 import { deliveryLabel } from "~/lib/cricket";
 import type { QueuedAction } from "~/lib/offline-queue";
-import { readBallLabel } from "~/components/matches/scoring-panel";
-import { ALL_DISMISSAL_TYPES } from "./components/WicketDialog";
+import { readBallLabel } from "~/lib/ball-label";
+import { ALL_DISMISSAL_TYPES } from "./wicket-rules";
 
 type NameOf = (id: string | null | undefined) => string | null;
 
