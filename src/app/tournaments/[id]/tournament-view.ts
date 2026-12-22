@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
+import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
 import { MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
+import { mayOrganise } from "~/lib/firebase/who-may";
 
 /** What the tournament page's layout and its tab page share. */
 
@@ -46,19 +48,10 @@ export async function organisesTournament(
   },
   userId: string,
 ): Promise<boolean> {
-  if (tournament.created_by === userId) return true;
-  if (!tournament.club_id) return false;
-  const club = tournament.club as { owner_id?: string | null } | null;
-  if (club?.owner_id === userId) return true;
-  const { data: membership } = await db
-    .from("club_memberships")
-    .select("id")
-    .eq("club_id", tournament.club_id)
-    .eq("user_id", userId)
-    .in("role", ["owner", "admin"])
-    .eq("status", "active")
-    .maybeSingle();
-  return !!membership;
+  const club = (tournament.club ?? {}) as { owner_id?: string | null };
+  return mayOrganise(tournament, userId, (clubId) =>
+    isClubAdminOf(db, clubId, userId, club),
+  );
 }
 
 /**

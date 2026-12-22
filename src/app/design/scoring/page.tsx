@@ -141,7 +141,7 @@ export default function ScoringDesignPage() {
           <TabsContent
             value="score"
             forceMount
-            className="mt-0 flex-1 data-[state=inactive]:!hidden max-sm:flex max-sm:flex-col"
+            className="mt-0 flex-1 data-[state=inactive]:hidden! max-sm:flex max-sm:flex-col"
           >
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-2 pb-1 pt-1 max-sm:flex-1 sm:gap-4 sm:px-4 sm:py-6">
               <Console mode={mode} status={status} keysOff={view !== "score"} />

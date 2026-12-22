@@ -5,6 +5,7 @@
 
 import type { QueryBuilder } from "~/lib/firebase/query-builder";
 import type { ClubSide, SourceName } from "~/lib/firebase/types";
+import { CLUB_ADMIN_ROLES } from "~/lib/firebase/who-may";
 import { hasClubRecords } from "./create/wizard-data";
 
 export interface MyClub {
@@ -36,7 +37,7 @@ export async function fetchMyClubs(
   const roles = new Map<string, MyClub["role"]>();
   for (const m of (memberships ?? []) as Row[]) {
     if (typeof m.club_id !== "string") continue;
-    const admin = m.role === "owner" || m.role === "admin";
+    const admin = CLUB_ADMIN_ROLES.includes(String(m.role));
     if (admin || !roles.has(m.club_id)) {
       roles.set(m.club_id, admin ? "admin" : "member");
     }

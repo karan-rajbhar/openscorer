@@ -10,7 +10,7 @@
 
 import type { DataSource } from "~/lib/firebase/datasource";
 import { newId } from "~/lib/firebase/query-builder";
-import { isClubAdmin } from "~/lib/firebase/rpc/auth-helpers";
+import { isClubAdmin, isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
 import type {
   ClubsRow,
   MatchesRow,
@@ -81,12 +81,7 @@ export async function canManageSponsors(
   userId: string,
 ): Promise<boolean> {
   if (scope === "club") return isClubAdmin(ds, scopeId, userId);
-  const t = (await ds.getById(
-    "tournaments",
-    scopeId,
-  )) as unknown as TournamentsRow | null;
-  if (!t) return false;
-  return t.created_by === userId || isClubAdmin(ds, t.club_id, userId);
+  return isTournamentOrganiser(ds, scopeId, userId);
 }
 
 function sponsorsOf(doc: { sponsors?: Sponsor[] | null } | null): Sponsor[] {

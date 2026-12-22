@@ -4,7 +4,8 @@ import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
-import { answerOf, readClubAdmin } from "~/lib/firebase/permissions";
+import { answerOf, mayScore } from "~/lib/firebase/permissions";
+import { CLUB_ADMIN_ROLES, leadsTeam } from "~/lib/firebase/who-may";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
 import {
   inningsEndEventOf,
@@ -180,7 +181,7 @@ export async function createMatch(sent: MatchFormData) {
             .select("club_id")
             .eq("user_id", user.id)
             .in("club_id", relevantClubIds)
-            .in("role", ["owner", "admin"])
+            .in("role", CLUB_ADMIN_ROLES)
             .eq("status", "active"),
         ])
       : [{ data: [] }, { data: [] }];
@@ -202,10 +203,7 @@ export async function createMatch(sent: MatchFormData) {
   );
 
   // Authorization check for Team 1
-  const isTeam1Mine =
-    team1.created_by === user.id ||
-    team1.captain_id === user.id ||
-    team1.vice_captain_id === user.id;
+  const isTeam1Mine = leadsTeam(team1, user.id);
 
   const isTournamentAdmin = Boolean(
     tournament &&
@@ -278,10 +276,7 @@ export async function createMatch(sent: MatchFormData) {
   if (!formData.tournamentId) {
     if (clubId) {
       const isTeam2InClub = team2.club_id === clubId;
-      const isTeam2Mine =
-        team2.created_by === user.id ||
-        team2.captain_id === user.id ||
-        team2.vice_captain_id === user.id;
+      const isTeam2Mine = leadsTeam(team2, user.id);
 
       if (!isTeam2InClub && !isTeam2Mine) {
         return {
@@ -293,9 +288,7 @@ export async function createMatch(sent: MatchFormData) {
     } else {
       // Independent match: opponent must be managed/created by user
       const isTeam2Authorized =
-        team2.created_by === user.id ||
-        team2.captain_id === user.id ||
-        team2.vice_captain_id === user.id ||
+        leadsTeam(team2, user.id) ||
         isClubAdmin(team2.club_id) ||
         myTeamIds.has(formData.team2Id);
 
@@ -459,7 +452,7 @@ async function matchAdminCheck(
       .single(),
   );
   if (!match) return { allowed: false, match: null };
-  return { allowed: await isAdminOfMatch(db, match, userId), match };
+  return { allowed: await mayScore(db, match, userId), match };
 }
 
 /**
@@ -536,53 +529,6 @@ async function settleProgressAfterEvent(
   } catch (err) {
     console.error("Could not settle the change:", err);
   }
-}
-
-async function isAdminOfMatch(
-  db: Awaited<ReturnType<typeof createServerClient>>,
-  match: {
-    created_by?: string | null;
-    match_admins?: string[] | null;
-    club_id?: string | null;
-    tournament_id?: string | null;
-  },
-  userId: string,
-): Promise<boolean> {
-  if (match.created_by === userId) return true;
-  if ((match.match_admins ?? []).includes(userId)) return true;
-
-  const checks: Promise<boolean>[] = [];
-
-  if (match.club_id) {
-    checks.push(readClubAdmin(db, match.club_id, userId));
-  }
-
-  if (match.tournament_id) {
-    checks.push(
-      (async () => {
-        const tournament = answerOf(
-          await db
-            .from("tournaments")
-            .select("created_by, club_id")
-            .eq("id", match.tournament_id)
-            .single(),
-        );
-
-        if (tournament?.created_by === userId) return true;
-        return readClubAdmin(db, tournament?.club_id, userId);
-      })(),
-    );
-  }
-
-  if (checks.length > 0) {
-    // One "yes" is enough, whatever became of the other check.
-    const results = await Promise.allSettled(checks);
-    if (results.some((r) => r.status === "fulfilled" && r.value)) return true;
-    const failed = results.find((r) => r.status === "rejected");
-    if (failed) throw failed.reason;
-  }
-
-  return false;
 }
 
 /**

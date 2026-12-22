@@ -32,7 +32,7 @@ export function FadingRow({
       aria-label={label}
       tabIndex={overflows ? 0 : undefined}
       className={cn(
-        "tabs-fade rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "tabs-fade rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
     >

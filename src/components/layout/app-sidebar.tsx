@@ -128,7 +128,7 @@ export function AppSidebar() {
                   >
                     <Icon
                       className={cn(
-                        "h-[1.125rem] w-[1.125rem] shrink-0 transition-colors",
+                        "h-4.5 w-4.5 shrink-0 transition-colors",
                         active
                           ? "text-primary-soft-foreground"
                           : "text-muted-foreground group-hover:text-foreground",

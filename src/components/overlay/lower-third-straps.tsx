@@ -177,7 +177,7 @@ export function HoldScreen({
     return (
       <div
         aria-label="Holding"
-        className="pointer-events-none fixed inset-0 z-[60] bg-black"
+        className="pointer-events-none fixed inset-0 z-60 bg-black"
       />
     );
   }
@@ -186,11 +186,11 @@ export function HoldScreen({
       state={null}
       theme={theme}
       customColors={customColors}
-      className="pointer-events-none fixed inset-x-0 bottom-[40px] z-[60] flex justify-center px-12"
+      className="pointer-events-none fixed inset-x-0 bottom-[40px] z-60 flex justify-center px-12"
     >
       <div
         className={cn(
-          "flex h-[5.5rem] w-full max-w-[110rem] items-center rounded-lg px-8 text-[2rem] font-semibold",
+          "flex h-22 w-full max-w-[110rem] items-center rounded-lg px-8 text-[2rem] font-semibold",
           OV.bar,
           OV.shadow,
         )}

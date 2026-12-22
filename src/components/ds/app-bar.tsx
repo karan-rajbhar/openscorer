@@ -39,7 +39,7 @@ export function GreetingBar({
               <span className="sr-only">,</span>
             </span>{" "}
             {/* Two lines before it is cut: a long first name stays whole. */}
-            <span className="line-clamp-2 break-words text-lg font-semibold leading-tight text-foreground">
+            <span className="line-clamp-2 wrap-break-word text-lg font-semibold leading-tight text-foreground">
               {name}
             </span>
           </>
@@ -89,7 +89,7 @@ export interface TabBarItem {
 }
 
 const tabTarget =
-  "group flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "group flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
 function TabFace({ item }: { item: TabBarItem }) {
   const { icon: Icon, label, active } = item;
@@ -103,7 +103,7 @@ function TabFace({ item }: { item: TabBarItem }) {
             : "text-muted-foreground group-hover:text-foreground",
         )}
       >
-        <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+        <Icon className="h-4.5 w-4.5" aria-hidden="true" />
       </span>
       <span
         className={cn(

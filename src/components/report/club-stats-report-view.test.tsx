@@ -103,7 +103,7 @@ describe("ClubStatsReportView", () => {
       container.querySelector(".report-page") as HTMLElement,
     ).getByText("Bala");
     expect(name.className).not.toContain("truncate");
-    expect(name.className).toContain("break-words");
+    expect(name.className).toContain("wrap-break-word");
   });
 
   it("starts every sheet after the first on a new page", () => {

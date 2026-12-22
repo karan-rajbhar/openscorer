@@ -109,11 +109,11 @@ function Band({ p }: { p: StingProps }) {
       role="status"
       aria-live="polite"
       data-sting-type={sting.type}
-      className="w-[66rem] overflow-hidden"
+      className="w-264 overflow-hidden"
       style={{ borderRadius: RADIUS, boxShadow: DROP }}
     >
       <GoldRule from="centre" d={120} />
-      <div className="tc-a-wipe-c flex h-[8.5rem] items-stretch" style={IVORY}>
+      <div className="tc-a-wipe-c flex h-34 items-stretch" style={IVORY}>
         <div
           className="relative flex w-[24rem] shrink-0 items-center justify-center overflow-hidden"
           style={WORD_STYLE[kind] ?? NAVY}
@@ -224,7 +224,7 @@ function HonoursBoard({ p }: { p: StingProps }) {
       aria-live="polite"
       data-sting-type={sting.type}
       data-honours-board=""
-      className="tc-a-wipe-up relative w-[70rem] overflow-hidden p-[6px]"
+      className="tc-a-wipe-up relative w-280 overflow-hidden p-[6px]"
       style={{ ...WOOD, borderRadius: RADIUS, boxShadow: `${WOOD.boxShadow}, ${DROP}` }}
     >
       {/* The gilt frame: an outer and an inner rule. */}
@@ -244,7 +244,7 @@ function HonoursBoard({ p }: { p: StingProps }) {
           </span>
         </Ornament>
         <div
-          className="tc-a-rise mt-5 truncate text-[4.25rem] font-bold uppercase leading-[1.1] tracking-[0.05em]"
+          className="tc-a-rise mt-5 truncate text-[4.25rem] font-bold uppercase leading-[1.1] tracking-wider"
           style={{ fontFamily: SERIF, ...GILT, ...delay(420) }}
         >
           {sting.subtitle ?? sting.title}

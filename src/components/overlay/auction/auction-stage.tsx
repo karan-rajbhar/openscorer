@@ -114,7 +114,7 @@ function HoldingCard({
     >
       <section
         className={cn(
-          "w-full max-w-[60rem] rounded-lg px-14 py-12 text-center",
+          "w-full max-w-240 rounded-lg px-14 py-12 text-center",
           OV.bar,
           OV.shadow,
         )}
@@ -134,7 +134,7 @@ function HoldingCard({
               alt="QR code of the auction's page"
               className="h-48 w-48 shrink-0 rounded-md bg-white p-2"
             />
-            <p className="max-w-[26rem] text-[1.75rem] leading-snug">
+            <p className="max-w-104 text-[1.75rem] leading-snug">
               Follow it on your phone.{" "}
               <span className={OV.barMuted}>
                 Team owners: scan, sign in and bid from there.

@@ -11,7 +11,7 @@ export function segmentedItem(active: boolean, className?: string) {
   return cn(
     "flex min-h-9 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors sm:min-h-8 sm:flex-none",
     active
-      ? "bg-card text-foreground shadow-sm"
+      ? "bg-card text-foreground shadow-xs"
       : "text-muted-foreground hover:text-foreground",
     className,
   );

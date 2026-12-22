@@ -276,7 +276,7 @@ function BattingTable({ innings, full }: { innings: Innings; full: boolean }) {
   const cols = full ? BAT_COLS_FULL : BAT_COLS;
   const rows = battingRows(innings);
   return (
-    <Rows className="min-w-0 flex-[3]">
+    <Rows className="min-w-0 flex-3">
       <Row columns={cols} index={0} head>
         <Head>Batter</Head>
         <Head />
@@ -300,7 +300,7 @@ function BattingTable({ innings, full }: { innings: Innings; full: boolean }) {
 function BowlingTable({ innings }: { innings: Innings }) {
   const rows = bowlingRows(innings);
   return (
-    <Rows className="min-w-0 flex-[2]">
+    <Rows className="min-w-0 flex-2">
       <Row columns={BOWL_COLS} index={0} head>
         <Head>Bowler</Head>
         <Head right>W-R</Head>
@@ -854,7 +854,7 @@ function InningsLine({
       <SideBlock tone={side.tone} logo={side.logo} code={side.code} width={HERO_H} delay={200 + index * 80} />
       <Block
         tone="paper"
-        className={cn("flex flex-col justify-between px-7", leaders ? "w-[25rem] shrink-0" : "min-w-0 flex-1")}
+        className={cn("flex flex-col justify-between px-7", leaders ? "w-100 shrink-0" : "min-w-0 flex-1")}
         style={{ height: HERO_H, paddingTop: 16, paddingBottom: 16 }}
       >
         <Label color="var(--hb-paper-muted)" className="max-w-full">

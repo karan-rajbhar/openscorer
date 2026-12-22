@@ -101,7 +101,7 @@ export function NavigationBar() {
   }, [toggleCollapsed, router]);
 
   return (
-    <header className="sticky top-0 z-40 h-14 border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <header className="sticky top-0 z-40 h-14 border-b border-border/60 bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/85">
       <div className="flex h-full items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
         {/* Left: Sidebar toggle + Brand */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">
@@ -109,7 +109,7 @@ export function NavigationBar() {
           <Button
             variant="ghost"
             size="sm"
-            className="hidden h-9 w-9 p-0 text-muted-foreground hover:text-foreground md:flex [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="hidden h-9 w-9 p-0 text-muted-foreground hover:text-foreground md:flex pointer-coarse:h-11 pointer-coarse:w-11"
             onClick={toggleCollapsed}
             title="Toggle sidebar (Ctrl+B)"
             aria-label="Toggle sidebar"
@@ -121,7 +121,7 @@ export function NavigationBar() {
 
           <Link
             href={user ? "/dashboard" : "/"}
-            className="flex shrink-0 items-center gap-2 rounded-lg [@media(pointer:coarse)]:min-h-11"
+            className="flex shrink-0 items-center gap-2 rounded-lg pointer-coarse:min-h-11"
             aria-label="CricScore home"
           >
             <BrandMark />
@@ -158,7 +158,7 @@ export function NavigationBar() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search"
-              className="h-10 w-full rounded-full border border-border bg-card pl-10 pr-14 text-sm transition-colors placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="h-10 w-full rounded-full border border-border bg-card pl-10 pr-14 text-sm transition-colors placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 select-none rounded-full border border-border bg-muted px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground sm:inline-block">
               {shortcut}
@@ -173,7 +173,7 @@ export function NavigationBar() {
             asChild
             variant="ghost"
             size="sm"
-            className={`h-9 w-9 touch-manipulation p-0 text-muted-foreground hover:text-foreground lg:hidden [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 ${onSearchPage ? "hidden" : ""}`}
+            className={`h-9 w-9 touch-manipulation p-0 text-muted-foreground hover:text-foreground lg:hidden pointer-coarse:h-11 pointer-coarse:w-11 ${onSearchPage ? "hidden" : ""}`}
             title="Search"
             aria-label="Search"
           >
@@ -194,7 +194,7 @@ export function NavigationBar() {
               <DropdownMenuTrigger asChild>
                 <Button
                   size="sm"
-                  className="[@media(pointer:coarse)]:h-11"
+                  className="pointer-coarse:h-11"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span className="hidden sm:inline">Create</span>
@@ -255,7 +255,7 @@ export function NavigationBar() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full transition-opacity [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full transition-opacity pointer-coarse:h-11 pointer-coarse:w-11 hover:opacity-90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   {/* Named by text, not aria-label: the initials it shows
                       are part of the avatar, hidden from the name (X4). */}

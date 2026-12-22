@@ -124,7 +124,7 @@ function Sent({
           ref={message}
           tabIndex={-1}
           role="status"
-          className="text-balance text-base font-semibold text-foreground focus:outline-none"
+          className="text-balance text-base font-semibold text-foreground focus:outline-hidden"
         >
           Sent. {tournamentName}&apos;s organisers will add you to the player
           list.
@@ -198,7 +198,7 @@ function Honeypot({ value, set }: { value: string; set: SetValue }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute -left-[9999px] h-px w-px overflow-hidden"
+      className="absolute left-[-9999px] h-px w-px overflow-hidden"
     >
       <input
         type="text"

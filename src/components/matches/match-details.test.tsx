@@ -25,6 +25,29 @@ describe("MatchDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("says who created the match, first, with a link to their profile", () => {
+    render(
+      <MatchDetails
+        match={makeMatch({ status: "live" })}
+        creator={{ id: "u1", name: "Asha Rao" }}
+      />,
+    );
+    expect(screen.getAllByRole("term")[0]).toHaveTextContent("Created by");
+    expect(screen.getByText("Asha Rao").closest("a")).toHaveAttribute(
+      "href",
+      "/players/u1",
+    );
+    // Folded on phones, so the fold says it is in here.
+    expect(
+      screen.getByText("Who created it, toss, venue and more"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not speak of a creator it does not know", () => {
+    render(<MatchDetails match={makeMatch()} creator={null} />);
+    expect(screen.queryByText(/created/i)).toBeNull();
+  });
+
   it("has no row for what the match does not hold", () => {
     render(
       <MatchDetails match={makeMatch({ match_format: "Custom", overs_per_innings: 8 })} />,

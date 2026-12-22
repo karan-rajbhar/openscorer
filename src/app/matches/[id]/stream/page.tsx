@@ -78,7 +78,7 @@ export default async function StreamMatchPage({
         backHref={`/matches/${id}`}
         backLabel="Back to the match"
       />
-      <p className="mx-auto max-w-3xl text-sm text-muted-foreground [text-wrap:pretty]">
+      <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty">
         {match.title}: add the live score to your stream. It updates by itself
         after every ball.
       </p>

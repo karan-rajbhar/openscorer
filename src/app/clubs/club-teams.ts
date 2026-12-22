@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
 import { canManageTeam, isClubAdminOf } from "~/lib/firebase/permissions";
+import { leadsTeam } from "~/lib/firebase/who-may";
 
 /** A team a club admin may bring into the club. */
 export interface ClubTeamCandidate {
@@ -102,9 +103,7 @@ export async function getTeamsForClub(
       playedForClub: played.has(t.id),
       inOtherClub: Boolean(t.club_id),
       canAdd:
-        t.created_by === user.id ||
-        t.captain_id === user.id ||
-        t.vice_captain_id === user.id ||
+        leadsTeam(t, user.id) ||
         (Boolean(t.club_id) && adminOf.has(t.club_id!)),
     }))
     .sort(

@@ -5,10 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import {
-  canDeriveSquadPlayerId,
-  squadPlayerIdOf,
-} from "~/lib/squad-player-id";
+import { canDeriveSquadPlayerId, squadPlayerIdOf } from "~/lib/squad-player-id";
 import { startMatch } from "../../mutations";
 import {
   enqueuePendingBall,
@@ -62,13 +59,9 @@ import {
 import {
   processDeliveryLocally,
   buildContextFromMatch,
-  deliveriesIn,
   deliveryResultToScoringState,
 } from "~/lib/offline-scoring-engine";
-import type {
-  DeliveryResult,
-  LocalScoringContext,
-} from "~/lib/offline-scoring-engine";
+import type { LocalScoringContext } from "~/lib/offline-scoring-engine";
 import {
   cacheConfirmedState,
   cacheMatchData,
@@ -88,7 +81,7 @@ import {
   createPlayerQuick,
 } from "../../../teams/actions";
 import { toast } from "sonner";
-import type { Match, TeamPlayer } from "~/lib/match-types";
+import type { Match } from "~/lib/match-types";
 import type {
   BallEvent,
   ScoringState,
@@ -100,17 +93,46 @@ import {
   isChaseInnings,
   nextInningsOnDevice,
   OFFLINE_MATCH_OVER,
-  type DeviceInningsMatch,
 } from "./innings-notice";
 import {
   applyLiveResync,
   applyScoringDelta,
   liveResyncReads,
-  scoringPosition,
   type LiveChanges,
   type ScoringDelta,
 } from "~/lib/scoring-delta";
-import { scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
+import { getFirebaseDb } from "~/lib/firebase/client";
+import { readDoc } from "~/lib/firebase/realtime";
+import type { OversRow } from "~/lib/firebase/scorecard";
+import type { InningsRow } from "~/lib/firebase/types";
+import {
+  type ShownState,
+  type Snapshot,
+  type Player,
+  shownFigures,
+  awaitingOf,
+} from "./saving/shown-state";
+import {
+  basisOf,
+  withBasis,
+  isRefused,
+  NOT_KEPT_ON_PHONE,
+  queueAction,
+  isSquadAddition,
+  queuedAdditions,
+} from "./saving/queueing";
+import { eventNotice, type UndoNotice } from "./saving/undo-notice";
+import {
+  retireLocally,
+  penaltyLocally,
+  endInningsLocally,
+  deliveriesThisOver,
+  matchWithInningsEnded,
+  LOG_ENTRY_TYPES,
+  replayOnDevice,
+  undoneOnDevice,
+  matchWithInningsReopened,
+} from "./saving/on-device";
 
 /**
  * Instant scoring (see `~/lib/scoring-prediction`): deliveries, crease and
@@ -133,6 +155,7 @@ const RETRY_DELAYS = [2_000, 4_000, 8_000, 15_000, 30_000];
  * connection.
  */
 const SYNC_TIMEOUT_MS = 15_000;
+
 /**
  * How long the screen waits, once the server has answered, for what the
  * device is still reading (the undo history). Past it the screen shows
@@ -157,488 +180,14 @@ function atMost(work: Promise<unknown>, ms: number): Promise<void> {
     work.then(done, done);
   });
 }
-import { getFirebaseDb } from "~/lib/firebase/client";
-import { readDoc } from "~/lib/firebase/realtime";
-import type { OversRow } from "~/lib/firebase/scorecard";
-import type { InningsRow } from "~/lib/firebase/types";
-
-/** A screen state and the stored documents behind it. */
-type ShownState = { snapshot: Snapshot; base: PredictionBase | null };
-
-/**
- * The score `snapshot` shows: an action made on it is sent with it, and the
- * server refuses the action once the score has moved on (another phone
- * scored meanwhile), instead of recording a delivery twice.
- */
-function basisOf(snapshot: Snapshot | null | undefined): ScoreBasis | null {
-  return snapshot ? scoreBasisOf(scoringPosition(snapshot.match).current) : null;
-}
-
-/** `action` entered against the score `snapshot` shows. */
-function withBasis(
-  action: QueuedAction,
-  snapshot: Snapshot | null | undefined,
-): QueuedAction {
-  const basis = basisOf(snapshot);
-  return basis ? { ...action, basis } : action;
-}
-
-/** The server refused the action by its rules (sending it again cannot work). */
-function isRefused(result: { code?: string } | undefined): boolean {
-  return result?.code === "action_refused";
-}
-
-/**
- * Said when the phone could not keep an action to send later: the site's
- * storage is full even after the copies of matches made room
- * (`~/lib/offline-queue`). Without it the action showed as entered and was
- * silently never sent.
- */
-export const NOT_KEPT_ON_PHONE =
-  "Not saved: this phone's storage for CricScore is full, so it could not keep that to send. Once you have signal, check the score and enter what is missing. If it happens again, free some space on the phone.";
-
-/**
- * {@link enqueueAction}, or null when the phone could not keep it (its
- * storage full even after making room): the caller then neither shows it
- * nor reports it queued, and the scorer is told {@link NOT_KEPT_ON_PHONE}
- * (by the caller, or by the screen showing the error it returns).
- */
-function queueAction(
-  ...args: Parameters<typeof enqueueAction>
-): ReturnType<typeof enqueueAction> | null {
-  const action = enqueueAction(...args);
-  return isQueued(args[0], action.queueId) ? action : null;
-}
-
-/** What `getScoringState` returns. */
-type Snapshot = {
-  match: Match;
-  strikerId: string | null;
-  nonStrikerId: string | null;
-  bowlerId: string | null;
-  lastOverBowlerId: string | null;
-  thisOverDeliveries: DeliveryToEdit[];
-};
-
-type Player = TeamPlayer;
-
-/** What the screen shows of a snapshot, to compare a prediction with the server. */
-function shownFigures(s: Snapshot) {
-  const m = s.match;
-  const inn = m.innings?.find((i) => i.innings_number === m.current_innings);
-  const bat = (id: string | null) => {
-    const p = inn?.batting_performances?.find((b) => b.user_id === id);
-    return p ? [id, p.runs_scored, p.balls_faced, p.fours, p.sixes] : [id];
-  };
-  const bowl = inn?.bowling_performances?.find(
-    (b) => b.user_id === s.bowlerId,
-  );
-  return JSON.stringify([
-    m.current_innings,
-    inn?.total_runs,
-    inn?.total_wickets,
-    inn?.total_balls,
-    bat(s.strikerId),
-    bat(s.nonStrikerId),
-    s.bowlerId,
-    bowl
-      ? [bowl.overs_bowled, bowl.maidens, bowl.runs_conceded, bowl.wickets_taken]
-      : null,
-    s.lastOverBowlerId,
-    s.thisOverDeliveries.map(deliveryLabel),
-  ]);
-}
 
 function isOfflineNow(): boolean {
   return typeof navigator !== "undefined" && !navigator.onLine;
 }
 
-/** An undone event (a retirement, penalty or bonus runs) in words. */
-function eventNotice(
-  ball: UndoneBall,
-  name: (id: string | null) => string | null,
-): { heading: string; label: string } | null {
-  const e = ball.event;
-  if (e.isWicket && e.dismissalType?.startsWith("retired")) {
-    const who = name(e.dismissedPlayerId ?? ball.batsmanId) ?? "Batter";
-    const how = e.dismissalType === "retired_out" ? "retired out" : "retired hurt";
-    return { heading: "Retirement", label: `${who}, ${how}` };
-  }
-  if (e.extraType === "penalty" || e.extraType === "bonus") {
-    const runs = e.extras ?? 0;
-    return {
-      heading: e.extraType === "bonus" ? "Bonus" : "Penalty",
-      label: `${runs} ${runs === 1 ? "run" : "runs"}`,
-    };
-  }
-  return null;
-}
-
-/** A retirement on the local context (offline): the batter leaves the crease. */
-function retireLocally(
-  ctx: LocalScoringContext,
-  p: RetireBatterPayload,
-): LocalScoringContext {
-  return {
-    ...ctx,
-    strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
-    nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
-    // Retired hurt is not out; retired out is a wicket.
-    totalWickets: ctx.totalWickets + (p.type === "retired_out" ? 1 : 0),
-  };
-}
-
-/**
- * Penalty / bonus runs on the local context (offline): runs to the batting
- * side count at once; runs to the fielding side are credited by the server
- * to that side's own innings.
- */
-function penaltyLocally(
-  ctx: LocalScoringContext,
-  p: AwardPenaltyPayload,
-  match: DeviceInningsMatch | null,
-): LocalScoringContext {
-  const battingTeam = match?.innings?.find(
-    (i) => i.innings_number === ctx.currentInnings,
-  )?.team_id;
-  return battingTeam && battingTeam === p.teamId
-    ? { ...ctx, totalRuns: ctx.totalRuns + p.runs }
-    : ctx;
-}
-
-/**
- * An innings ended on the local context (offline): `next` opens, with its
- * target (`nextInningsOnDevice`). Null when that end decides the match (a
- * chase, a win by an innings): nothing opens after it.
- */
-function endInningsLocally(
-  ctx: LocalScoringContext,
-  next: { target: number | null } | null,
-): LocalScoringContext {
-  if (!next) return ctx;
-  return {
-    ...ctx,
-    currentInnings: (ctx.currentInnings ?? 1) + 1,
-    currentOver: 0,
-    currentBall: 0,
-    totalRuns: 0,
-    totalWickets: 0,
-    totalBalls: 0,
-    strikerId: null,
-    nonStrikerId: null,
-    bowlerId: null,
-    strikerRuns: 0,
-    strikerBalls: 0,
-    nonStrikerRuns: 0,
-    nonStrikerBalls: 0,
-    bowlerRunsConceded: 0,
-    bowlerBallsBowled: 0,
-    bowlerWickets: 0,
-    targetRuns: next.target,
-    deliveriesInOver: 0,
-  };
-}
-
-/** Deliveries of over `over` among the shown balls (`max_balls_per_over`). */
-function deliveriesThisOver(
-  balls: readonly DeliveryToEdit[],
-  over: number | null | undefined,
-): number {
-  return deliveriesIn(balls.filter((d) => d.over_number === (over ?? 0)));
-}
-
-/**
- * The match once its current innings has ended on this device (offline),
- * at `runs`: the next one opens as the server will open it
- * (`nextInningsOnDevice`). The end of a chase or a win by an innings
- * decides the match, so nothing opens after it.
- */
-function matchWithInningsEnded(prev: Match, runs: number): Match {
-  const n = prev.current_innings ?? 1;
-  const next = nextInningsOnDevice(prev, n, runs);
-  // Its total kept, for what the next innings' end works out on the device.
-  const innings = (prev.innings ?? []).map((i) =>
-    i.innings_number === n ? { ...i, is_completed: true, total_runs: runs } : i,
-  );
-  if (!next) return { ...prev, innings };
-  const newInningsNum = n + 1;
-  return {
-    ...prev,
-    current_innings: newInningsNum,
-    current_over: 0,
-    current_ball: 0,
-    innings: [
-      ...innings,
-      {
-        id: `local-inn-${newInningsNum}`,
-        match_id: prev.id,
-        innings_number: newInningsNum,
-        team_id: next.teamId,
-        total_runs: 0,
-        total_wickets: 0,
-        total_balls: 0,
-        total_overs: 0,
-        is_completed: false,
-        target_runs: next.target,
-        extras_total: 0,
-        extras_byes: 0,
-        extras_leg_byes: 0,
-        extras_wides: 0,
-        extras_no_balls: 0,
-        extras_penalties: 0,
-      },
-    ],
-  };
-}
-
-/** A player put in a squad from this screen (`addSquadPlayer`): not a scoring action. */
-const isSquadAddition = (a: QueuedAction): boolean =>
-  a.type === "addSquadPlayer";
-
-/**
- * The players of `teamId` whose addition is still queued for this match:
- * not on the server yet, so no read of its squads has them.
- */
-function queuedAdditions(matchId: string, teamId: string): Player[] {
-  return getPendingActions(matchId)
-    .filter(isSquadAddition)
-    .map((a) => a.payload as AddSquadPlayerPayload)
-    .filter((p) => p.teamId === teamId)
-    .map((p) => ({
-      id: p.userId,
-      team_id: p.teamId,
-      user_id: p.userId,
-      user: { id: p.userId, full_name: p.name },
-    }));
-}
-
-/** Queued actions that add an entry to the ball log (what an undo removes). */
-const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
-  "recordBall",
-  "retireBatter",
-  "awardPenalty",
-]);
-
-/**
- * The queued actions as the device replays them: a queued undo takes back
- * the queued ball-log entry before it, and what came after that entry (the
- * server's undo restores the crease and bowler it was recorded with). An
- * undo of an entry the server already has stays (the device cannot replay
- * it).
- */
-function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] {
-  const out: QueuedAction[] = [];
-  for (const a of actions) {
-    let at = out.length - 1;
-    if (a.type === "undoLastBall") {
-      while (at >= 0 && !LOG_ENTRY_TYPES.has(out[at]!.type)) at -= 1;
-    }
-    if (a.type === "undoLastBall" && at >= 0) out.length = at;
-    else out.push(a);
-  }
-  return out;
-}
-
-/** A local context with what its last delivery left to do (over, crease, innings). */
-type ReplayedContext = LocalScoringContext & Partial<DeliveryResult>;
-
-/** What a delivery left to do, settled by what came after it. */
-const SETTLED: Partial<DeliveryResult> = {
-  overCompleted: false,
-  needsBatsman: false,
-  needsBowler: false,
-  inningsCompleted: false,
-  matchCompleted: false,
-  resultDescription: null,
-};
-
-type ReplayStep<A extends QueuedAction = QueuedAction> = (
-  ctx: ReplayedContext,
-  action: A,
-  match: DeviceInningsMatch | null,
-) => ReplayedContext;
-
-/** Each queued action on the local context, as the offline engine shows it. */
-const REPLAY_STEPS: {
-  [T in QueuedAction["type"]]?: ReplayStep<Extract<QueuedAction, { type: T }>>;
-} = {
-  recordBall: (ctx, { payload: p }) =>
-    processDeliveryLocally(
-      {
-        ...ctx,
-        strikerId: p.batsmanId || ctx.strikerId,
-        nonStrikerId: p.nonStrikerId || ctx.nonStrikerId,
-        bowlerId: p.bowlerId || ctx.bowlerId,
-      },
-      p.event,
-    ),
-  setBatsmen: (ctx, { payload: p }) => ({
-    ...ctx,
-    strikerId: p.strikerId,
-    nonStrikerId: p.nonStrikerId,
-    needsBatsman: false,
-  }),
-  setBowler: (ctx, { payload: p }) => ({
-    ...ctx,
-    bowlerId: p.bowlerId,
-    needsBowler: false,
-  }),
-  reassignOverBowler: (ctx, { payload: p }) => ({ ...ctx, bowlerId: p.bowlerId }),
-  replaceBatter: (ctx, { payload: p }) => {
-    const swap = (x: string | null) => (x === p.fromId ? p.toId : x);
-    return {
-      ...ctx,
-      strikerId: swap(ctx.strikerId),
-      nonStrikerId: swap(ctx.nonStrikerId),
-    };
-  },
-  retireBatter: (ctx, { payload }) => retireLocally(ctx, payload),
-  awardPenalty: (ctx, { payload }, match) => penaltyLocally(ctx, payload, match),
-  endInnings: (ctx, _action, match) => ({
-    ...endInningsLocally(
-      ctx,
-      match
-        ? nextInningsOnDevice(match, ctx.currentInnings, ctx.totalRuns)
-        : isChaseInnings(null, ctx.currentInnings)
-          ? null
-          : { target: ctx.totalRuns + 1 },
-    ),
-    ...SETTLED,
-  }),
-  startSuperOver: (ctx) => ({
-    ...ctx,
-    ...SETTLED,
-    currentInnings: (ctx.currentInnings ?? 2) + 1,
-    currentOver: 0,
-    currentBall: 0,
-    totalRuns: 0,
-    totalWickets: 0,
-    totalBalls: 0,
-    strikerId: null,
-    nonStrikerId: null,
-    bowlerId: null,
-    targetRuns: null,
-    oversPerInnings: 1,
-    wicketsPerInnings: 2,
-    deliveriesInOver: 0,
-  }),
-};
-
-/**
- * The local context after the queued `actions`, replayed by the offline
- * engine from `start`, the state the server last confirmed (never the
- * screen's copy, which already holds them). `match` names the batting side
- * of each innings, the device's own included.
- */
-function replayOnDevice(
-  start: LocalScoringContext,
-  actions: readonly QueuedAction[],
-  match: DeviceInningsMatch | null,
-): ReplayedContext {
-  let ctx: ReplayedContext = start;
-  for (const action of withoutUndone(actions)) {
-    const step = REPLAY_STEPS[action.type] as ReplayStep | undefined;
-    if (step) ctx = step(ctx, action, match);
-  }
-  return ctx;
-}
-
-/** The queued action an undo took back on this device, for the keypad's note. */
-function undoneOnDevice(
-  action: QueuedAction,
-  at: LocalScoringContext,
-): UndoneBall | null {
-  const where = { seq: -1, over: at.currentOver, ball: at.currentBall + 1 };
-  const none = { bowlerId: null, nonStrikerId: null, isEvent: true };
-  switch (action.type) {
-    case "recordBall":
-      return {
-        ...where,
-        bowlerId: action.payload.bowlerId,
-        batsmanId: action.payload.batsmanId,
-        nonStrikerId: action.payload.nonStrikerId,
-        event: action.payload.event,
-        isEvent: false,
-      };
-    case "retireBatter":
-      return {
-        ...where,
-        ...none,
-        batsmanId: action.payload.playerId,
-        event: {
-          isWicket: true,
-          dismissalType: action.payload.type,
-          dismissedPlayerId: action.payload.playerId,
-        },
-      };
-    case "awardPenalty":
-      return {
-        ...where,
-        ...none,
-        batsmanId: null,
-        event: { extraType: action.payload.type, extras: action.payload.runs },
-      };
-    default:
-      return null;
-  }
-}
-
-/**
- * The match with an innings the device ended open again (its End innings
- * was undone before it was sent): the innings the device opened after it
- * goes.
- */
-function matchWithInningsReopened(prev: Match, inningsNumber: number): Match {
-  return {
-    ...prev,
-    current_innings: inningsNumber,
-    innings: (prev.innings ?? [])
-      .filter((i) => i.innings_number <= inningsNumber)
-      .map((i) =>
-        i.innings_number === inningsNumber ? { ...i, is_completed: false } : i,
-      ),
-  };
-}
-
-/** What the screen waits for after showing what is queued (`foldPending`). */
-function awaitingOf(folded: {
-  waiting: boolean;
-  endsInnings: boolean;
-}): "action" | "innings_end" | null {
-  if (!folded.waiting) return null;
-  return folded.endsInnings ? "innings_end" : "action";
-}
-
 /** An End innings sent with no reply: queued, and said so. */
 const END_NOT_CONFIRMED =
   "No connection: the end of the innings is not confirmed yet. It is sent again.";
-
-/** What the over strip shows after an undo (see `scoring-undo`). */
-export interface UndoNotice {
-  /**
-   * For an undone event (not a delivery): what it was, "Retirement" or
-   * "Penalty" (the notice then reads "Retirement removed: <label>").
-   */
-  heading?: string | null;
-  /**
-   * The undone ball as the over strip labels it ("4", "W+3", "wd"...), or an
-   * event in words ("Kohli, retired hurt", "5 runs").
-   */
-  label: string;
-  /** Where it was, "3.6" (over.ball), when known. */
-  position: string | null;
-  /** "Starc to Kohli", when known. */
-  players: string | null;
-  /**
-   * What else the undo took back, e.g. the bowler chosen for the next over
-   * ("Pick the bowler for the next over again").
-   */
-  note: string | null;
-  /** Still waiting for the server's undo (it could not be shown at once). */
-  pending: boolean;
-  canRedo: boolean;
-}
-
 
 /**
  * Single-responsibility hook: all scoring state + data fetching.

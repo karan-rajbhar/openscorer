@@ -544,7 +544,7 @@ export function AsideScore({
       </span>
       {detail && (
         <span
-          className={cn(s.label, "mt-2 block text-[1rem] text-[color:var(--sb-mist)]")}
+          className={cn(s.label, "mt-2 block text-[1rem] text-(--sb-mist)")}
         >
           {detail}
         </span>
@@ -565,7 +565,7 @@ export function Heads({
     <div
       className={cn(
         s.label,
-        "grid items-end gap-x-4 border-b-2 border-[color:var(--edge)] px-4 pb-2 text-[1rem] text-[color:var(--sb-mist)]",
+        "grid items-end gap-x-4 border-b-2 border-(--edge) px-4 pb-2 text-[1rem] text-(--sb-mist)",
       )}
       style={{ gridTemplateColumns: template }}
     >
@@ -608,7 +608,7 @@ export function StatTile({
         className={cn(
           s.label,
           "relative z-10 mt-1.5 text-[0.9375rem] leading-none",
-          neon ? "" : "text-[color:var(--sb-mist)]",
+          neon ? "" : "text-(--sb-mist)",
         )}
       >
         {label}

@@ -123,7 +123,7 @@ function LoginPageInner() {
                   Sign in with Google using
                   {/* Its own line, broken anywhere: a long address stays
                       in the card (N30). */}
-                  <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">
+                  <span className="block font-semibold text-foreground wrap-anywhere">
                     {inviteEmail}
                   </span>
                 </>

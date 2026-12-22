@@ -366,7 +366,7 @@ function EditPlayerDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-balance break-words">
+          <DialogTitle className="text-balance wrap-break-word">
             {player.name}
           </DialogTitle>
           <DialogDescription>

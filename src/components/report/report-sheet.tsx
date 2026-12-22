@@ -23,7 +23,7 @@ import { cn } from "~/lib/utils";
 
 /** A table's head row: the first cell names the table. */
 const HEAD =
-  "pb-1 pt-1.5 pl-2.5 text-right align-bottom text-[0.6875rem] font-semibold text-muted-foreground first:pl-0 first:text-left";
+  "pb-1 pt-1.5 pl-2.5 text-right align-bottom text-axis font-semibold text-muted-foreground first:pl-0 first:text-left";
 /** A figure cell. */
 const FIG =
   "py-1 pl-2.5 text-right align-middle font-score text-[0.8125rem] text-foreground whitespace-nowrap";
@@ -289,7 +289,7 @@ function Partnerships({ inn }: { inn: ReportInnings }) {
             className={cn(HEAD, "text-sm text-foreground")}
           >
             Partnerships{" "}
-            <span className="text-[0.6875rem] font-medium text-muted-foreground">
+            <span className="text-axis font-medium text-muted-foreground">
               runs (balls)
             </span>
           </th>
@@ -321,12 +321,12 @@ function Partnerships({ inn }: { inn: ReportInnings }) {
                   </span>
                 )}
                 {p.runs === best && best > 0 && (
-                  <span className="rounded-full border border-primary/30 px-1.5 text-[0.6875rem] font-semibold text-primary">
+                  <span className="rounded-full border border-primary/30 px-1.5 text-axis font-semibold text-primary">
                     Best
                   </span>
                 )}
                 {p.isUnbroken && (
-                  <span className="ml-1 rounded-full border border-success/40 px-1.5 text-[0.6875rem] font-semibold text-success">
+                  <span className="ml-1 rounded-full border border-success/40 px-1.5 text-axis font-semibold text-success">
                     Unbroken
                   </span>
                 )}
@@ -407,7 +407,7 @@ function Bowling({ inn, side }: { inn: ReportInnings; side: string | null }) {
   return (
     <div className="overflow-x-auto">
       <table
-        className={cn("w-full min-w-[34rem] table-fixed border-collapse", RULE)}
+        className={cn("w-full min-w-136 table-fixed border-collapse", RULE)}
       >
         <BowlingHead side={side} />
         <tbody>
@@ -611,7 +611,7 @@ function Impact({ leaders }: { leaders: ImpactLeader[] }) {
   return (
     <div>
       <SheetTitle title="Match impact">
-        <span className="text-[0.6875rem] font-semibold text-muted-foreground">
+        <span className="text-axis font-semibold text-muted-foreground">
           Points
         </span>
       </SheetTitle>
@@ -687,7 +687,7 @@ function Ball({ ball }: { ball: OverData["balls"][number] }) {
   return (
     <span
       className={cn(
-        "mr-1 inline-block h-[1.3125rem] min-w-[1.3125rem] rounded-full border px-1 text-center align-middle font-score text-[0.71875rem] font-semibold leading-[1.1875rem]",
+        "mr-1 inline-block h-5.25 min-w-5.25 rounded-full border px-1 text-center align-middle font-score text-[0.71875rem] font-semibold leading-4.75",
         CHIP[ball.type],
       )}
     >
@@ -760,7 +760,7 @@ export function OverGrid({
       {blocks.map((rows, b) => (
         <div key={b} data-keep-whole="" className={b > 0 ? "mt-2" : undefined}>
           <div className={cn(cols, "pb-0.5 pt-1", RULE, ROW)}>
-            <span className="text-[0.6875rem] font-semibold text-muted-foreground">
+            <span className="text-axis font-semibold text-muted-foreground">
               Ov
             </span>
             {overs.teams.map((t, i) => (

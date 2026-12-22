@@ -42,7 +42,7 @@ function TeamTile({ row, wide }: { row: StripRow; wide: boolean }) {
       data-team={row.team.id}
       data-state={row.state}
       className={cn(
-        "h-[8.5rem] overflow-hidden rounded-lg py-3",
+        "h-34 overflow-hidden rounded-lg py-3",
         wide ? "px-5" : "px-3.5",
         leading ? OV.accent : OV.card,
         OV.shadow,

@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isOverlay) {
     // Broadcast graphics keep their condensed face for figures.
     return (
-      <main className="min-h-screen bg-transparent [--font-score:var(--font-broadcast)]">
+      <main className="min-h-screen bg-transparent [--score-face:var(--font-broadcast)]">
         {children}
       </main>
     );
@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             (WCAG 2.4.1, N26). */}
         <a
           href="#content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-primary-foreground focus:shadow-float focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-60 focus:rounded-full focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-primary-foreground focus:shadow-float focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
         >
           Skip to content
         </a>
@@ -87,14 +87,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <main
             id="content"
             tabIndex={-1}
-            className={`relative isolate min-w-0 flex-1 transition-all duration-300 ease-in-out focus:outline-none md:ml-[env(safe-area-inset-left)] ${
+            className={`relative isolate min-w-0 flex-1 transition-all duration-300 ease-in-out focus:outline-hidden md:ml-[env(safe-area-inset-left)] ${
               pad
             }`}
           >
             {/* The wash behind the top of every screen, fading into the page. */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 bg-wash [mask-image:linear-gradient(to_bottom,#000_35%,transparent)]"
+              className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 bg-wash mask-[linear-gradient(to_bottom,#000_35%,transparent)]"
             />
             {/* overflow-x-clip, not -hidden: "hidden" turns this into a scroll
                 container, so sticky page headers stick inside it (pushed down

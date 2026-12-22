@@ -31,7 +31,7 @@ export function Sponsors(p: OverlayElementProps["sponsors"]) {
       {title && (
         <div
           style={{ ...neonStyle("magenta"), "--k": "16px" } as CSSProperties}
-          className={cn(s.neon, s.slant, s.label, "flex h-11 max-w-[28rem] items-center px-8 text-[1.0625rem]")}
+          className={cn(s.neon, s.slant, s.label, "flex h-11 max-w-md items-center px-8 text-[1.0625rem]")}
         >
           <span className="relative z-10 truncate">{title}</span>
         </div>
@@ -40,17 +40,17 @@ export function Sponsors(p: OverlayElementProps["sponsors"]) {
         <div
           key={sponsor.id}
           style={{ ...neonStyle("magenta"), "--k": "16px", ...delay(160) } as CSSProperties}
-          className={cn(s.glass, s.slant, s.edgeBottom, s.inRight, "flex max-w-[26rem] items-center gap-3 overflow-hidden py-2.5 pl-8 pr-8")}
+          className={cn(s.glass, s.slant, s.edgeBottom, s.inRight, "flex max-w-104 items-center gap-3 overflow-hidden py-2.5 pl-8 pr-8")}
         >
           <span className={s.streak} style={delay(600)} />
           {sponsor.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={sponsor.logoUrl} alt={sponsor.name} className="relative z-10 h-9 max-w-[7rem] object-contain" />
+            <img src={sponsor.logoUrl} alt={sponsor.name} className="relative z-10 h-9 max-w-28 object-contain" />
           )}
           <span className="relative z-10 min-w-0 text-right leading-tight">
             <span className={cn(s.semi, "block truncate text-[1.25rem] font-extrabold")}>{sponsor.name}</span>
             {sponsor.tagline && (
-              <span className={cn(s.semi, "block truncate text-[1rem] font-semibold text-[color:var(--sb-mist)]")}>
+              <span className={cn(s.semi, "block truncate text-[1rem] font-semibold text-(--sb-mist)")}>
                 {sponsor.tagline}
               </span>
             )}
@@ -67,7 +67,7 @@ export function Ticker(p: OverlayElementProps["ticker"]) {
   return (
     <Frame
       state={state}
-      className="fixed inset-x-0 bottom-0 z-20 flex h-[2.875rem] items-stretch"
+      className="fixed inset-x-0 bottom-0 z-20 flex h-11.5 items-stretch"
     >
       <div className={cn(s.well, s.edgeTop, "absolute inset-0")} style={neonStyle("magenta")} />
       <div
@@ -79,11 +79,11 @@ export function Ticker(p: OverlayElementProps["ticker"]) {
       <div className="relative z-10 flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap" style={{ marginRight: SAFE_X }}>
         <div className={cn(s.crawl, s.semi, "inline-flex items-center text-[1.375rem] font-bold")}>
           <span className="mx-12">{text}</span>
-          <span aria-hidden="true" className="mx-2 h-4 w-[3px] -skew-x-[20deg] bg-[color:var(--sb-magenta)]" />
+          <span aria-hidden="true" className="mx-2 h-4 w-[3px] skew-x-[-20deg] bg-(--sb-magenta)" />
           <span className="mx-12" aria-hidden="true">
             {text}
           </span>
-          <span aria-hidden="true" className="mx-2 h-4 w-[3px] -skew-x-[20deg] bg-[color:var(--sb-magenta)]" />
+          <span aria-hidden="true" className="mx-2 h-4 w-[3px] skew-x-[-20deg] bg-(--sb-magenta)" />
         </div>
       </div>
     </Frame>

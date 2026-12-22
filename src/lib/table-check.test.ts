@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { MemoryDataSource } from "./firebase/datasource";
 import { recalculateTournamentStandings } from "./firebase/rpc/standings";
-import { hasMissedResult } from "./table-check";
+import { hasMissedResult, resultsOf } from "./table-check";
 
 const match = (id: string, fields: Record<string, unknown>) => ({
   id,
@@ -49,6 +49,34 @@ const ending = (start: number, matches: typeof MATCHES) =>
     ...m,
     actual_end_time: new Date(start + i * 60_000).toISOString(),
   }));
+
+describe("the points", () => {
+  it("are 2 for a win, 1 for a tie, a draw or no result, none for a loss", () => {
+    const both = { played: 5, wins: 1, losses: 1, ties: 1, draws: 1 };
+    // The match still being played counts for nobody.
+    expect(resultsOf("A", MATCHES)).toEqual({ ...both, noResults: 1, points: 5 });
+    expect(resultsOf("B", MATCHES)).toEqual({ ...both, noResults: 1, points: 5 });
+    expect(resultsOf("A", [MATCHES[0]!]).points).toBe(2);
+    expect(resultsOf("B", [MATCHES[0]!]).points).toBe(0);
+    expect(resultsOf("C", MATCHES)).toMatchObject({ played: 0, points: 0 });
+  });
+
+  it("keep what the organisers added or took off", async () => {
+    const adjusted = (team_id: string, points_adjustment: number) => ({
+      id: `row-${team_id}`,
+      tournament_id: "T",
+      team_id,
+      points_adjustment,
+      adjustment_reason: "Slow over rate",
+    });
+    const ds = store(MATCHES, [adjusted("A", -1), adjusted("B", 0.5)]);
+    await recalculateTournamentStandings(ds, "T");
+    const points = Object.fromEntries(
+      ds.all("tournament_standings").map((r) => [r.team_id, r.points]),
+    );
+    expect(points).toEqual({ A: 4, B: 5.5, C: 0 });
+  });
+});
 
 describe("hasMissedResult", () => {
   const now = Date.now();

@@ -187,7 +187,7 @@ function Batter({
     <div className="flex min-w-0 items-center gap-2.5">
       <span
         aria-hidden="true"
-        className={cn("h-0 w-0 shrink-0 border-y-[9px] border-l-[13px] border-y-transparent", striker ? "border-l-[#dc0078]" : "border-l-transparent")}
+        className={cn("h-0 w-0 shrink-0 border-y-[9px] border-l-13 border-y-transparent", striker ? "border-l-[#dc0078]" : "border-l-transparent")}
       />
       <span className="we-name we-trunc flex-1" style={{ fontSize: size }}>
         {bugName(name)}
@@ -236,7 +236,7 @@ function BarFrame({
         <div className="we-paper we-on-paper we-a-wipe-r flex min-w-0 flex-1 flex-col justify-center gap-0.5 pl-6 pr-[46px]" style={delay(80)}>
           {leftPanel}
         </div>
-        <div className="we-a-wipe-up relative z-10 -mx-[26px] flex w-[620px] shrink-0" style={delay(40)}>
+        <div className="we-a-wipe-up relative z-10 mx-[-26px] flex w-[620px] shrink-0" style={delay(40)}>
           <div
             className="we-night we-trap relative flex w-full flex-col justify-center px-[52px]"
             style={{ ["--we-cut" as string]: "26px" }}
@@ -513,7 +513,7 @@ function TopBar({ state, bpo, phase }: { state: LiveMatchState; bpo: number; pha
             <span className="we-name we-trunc text-[24px]">{text}</span>
           )}
         </div>
-        <div className="we-night we-trap we-a-fade relative z-10 -mx-[22px] flex w-[520px] shrink-0 items-center gap-4 px-[44px]" style={{ ["--we-cut" as string]: "22px" }}>
+        <div className="we-night we-trap we-a-fade relative z-10 mx-[-22px] flex w-[520px] shrink-0 items-center gap-4 px-[44px]" style={{ ["--we-cut" as string]: "22px" }}>
           <Codes bat={bat} bowl={bowl} size={24} />
           {phase !== "pre" && (
             <Pill size={32}>

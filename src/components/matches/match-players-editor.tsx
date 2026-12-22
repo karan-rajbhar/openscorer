@@ -99,7 +99,7 @@ export function MatchPlayersEditor({
           onClose={() => setReplaced(null)}
         />
       )}
-      <p className="text-sm text-muted-foreground [text-wrap:pretty]">
+      <p className="text-sm text-muted-foreground text-pretty">
         Recorded the wrong person? Tap Replace next to them and pick who really
         played. Their runs, wickets and catches move across; the score stays the
         same.

@@ -345,7 +345,7 @@ export function CardFrame({
     >
       <section className="we-lift relative w-full" style={{ maxWidth: width }}>
         {eyebrow && (
-          <div className="absolute -top-[38px] left-0 z-10">
+          <div className="absolute top-[-38px] left-0 z-10">
             <Tab className="we-a-drop" style={delay(260)}>
               {eyebrow}
             </Tab>

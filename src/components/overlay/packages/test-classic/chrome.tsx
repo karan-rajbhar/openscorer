@@ -65,7 +65,7 @@ export function SponsorPlaque(p: OverlayElementProps["sponsors"]) {
         >
           {sponsor.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={sponsor.logoUrl} alt={sponsor.name} className="h-9 max-w-[7rem] object-contain" />
+            <img src={sponsor.logoUrl} alt={sponsor.name} className="h-9 max-w-28 object-contain" />
           )}
           <span className="min-w-0 leading-tight">
             <Label style={{ color: TC.inkMuted }}>In association with</Label>

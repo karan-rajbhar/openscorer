@@ -42,7 +42,7 @@ export function NotificationSettings() {
   const body = (
     <>
       <Bell
-        className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 self-start text-muted-foreground"
+        className="mt-0.5 h-4.5 w-4.5 shrink-0 self-start text-muted-foreground"
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1">
@@ -73,7 +73,7 @@ export function NotificationSettings() {
       aria-describedby={`${id}-about`}
       onClick={() => void toggle()}
       disabled={push.busy}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
+      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden disabled:opacity-50"
     >
       {body}
       <span
@@ -85,8 +85,8 @@ export function NotificationSettings() {
       >
         <span
           className={cn(
-            "absolute top-0.5 h-5 w-5 rounded-full bg-card shadow-sm transition-transform motion-reduce:transition-none",
-            push.enabled ? "translate-x-[1.125rem]" : "translate-x-0.5",
+            "absolute top-0.5 h-5 w-5 rounded-full bg-card shadow-xs transition-transform motion-reduce:transition-none",
+            push.enabled ? "translate-x-4.5" : "translate-x-0.5",
           )}
         />
       </span>

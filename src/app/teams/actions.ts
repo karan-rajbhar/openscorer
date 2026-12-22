@@ -9,7 +9,7 @@ import { sortRows } from "~/lib/firebase/filters";
 import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import { createServerClient } from "~/lib/firebase/server";
-import { canManageTeam } from "~/lib/firebase/permissions";
+import { canManageTeam, isClubAdminOf } from "~/lib/firebase/permissions";
 import {
   notifySquadChanged,
   refreshLiveMatchesFor,
@@ -255,22 +255,11 @@ export async function createTeam(formData: FormData) {
       return { error: "Specified club does not exist" };
     }
 
-    if (club.owner_id !== user.id) {
-      const { data: membership } = await db
-        .from("club_memberships")
-        .select("id")
-        .eq("club_id", club_id)
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (!membership) {
-        return {
-          error:
-            "You must be an owner or admin of the club to create teams for it",
-        };
-      }
+    if (!(await isClubAdminOf(db, club_id, user.id, club))) {
+      return {
+        error:
+          "You must be an owner or admin of the club to create teams for it",
+      };
     }
   }
 

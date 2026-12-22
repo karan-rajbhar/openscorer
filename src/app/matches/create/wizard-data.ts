@@ -17,6 +17,7 @@
 import { sortRows } from "~/lib/firebase/filters";
 import type { QueryBuilder } from "~/lib/firebase/query-builder";
 import type { SourceName } from "~/lib/firebase/types";
+import { CLUB_ADMIN_ROLES } from "~/lib/firebase/who-may";
 
 export interface WizardTeam {
   id: string;
@@ -161,7 +162,7 @@ export async function fetchWizardBase(
       .from("club_memberships")
       .select("club_id")
       .eq("user_id", userId)
-      .in("role", ["owner", "admin"])
+      .in("role", CLUB_ADMIN_ROLES)
       .eq("status", "active"),
     db.from("clubs").select(CLUB_COLUMNS).eq("owner_id", userId),
   ])) as Result[];

@@ -100,7 +100,7 @@ export function PlaceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-balance break-words">
+          <DialogTitle className="text-balance wrap-break-word">
             {player
               ? `Place ${player.name} in a team`
               : "Place a player in a team"}

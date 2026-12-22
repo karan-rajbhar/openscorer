@@ -81,7 +81,7 @@ export function TossCard({
   const choice = state.toss_decision === "bowl" ? "bowl" : "bat";
   return (
     <CardShell
-      className="max-w-[60rem]"
+      className="max-w-240"
       eyebrow={eyebrowOf(state, "Toss")}
       title={`${winner} won the toss`}
       aside={
@@ -169,7 +169,7 @@ export function PlayingXiCard({
   const two = playingXi(match?.team2?.team_players);
   return (
     <CardShell
-      className="max-w-[72rem]"
+      className="max-w-6xl"
       eyebrow={eyebrowOf(state, "Team lineups")}
       title="Playing XI"
     >
@@ -227,7 +227,7 @@ export function PartnershipCard({
   ];
   return (
     <CardShell
-      className="max-w-[52rem]"
+      className="max-w-208"
       eyebrow={eyebrowOf(state, "Partnership")}
       title={`${state.partnership_runs ?? 0} runs`}
       aside={
@@ -272,7 +272,7 @@ export function OverSummaryCard({
   const econ = economyText(state.bowler_runs, state.bowler_balls, ballsPerOver);
   return (
     <CardShell
-      className="max-w-[52rem]"
+      className="max-w-208"
       eyebrow={eyebrowOf(state, `Over ${over}`)}
       title={`${state.this_over_runs ?? 0} ${state.this_over_runs === 1 ? "run" : "runs"} this over`}
       aside={
@@ -314,7 +314,7 @@ export function ResultCard({
   const main = innings.filter((i) => i.innings_number <= 2);
   return (
     <CardShell
-      className="max-w-[60rem]"
+      className="max-w-240"
       eyebrow={eyebrowOf(state, "Result")}
       title={state.result_description ?? ""}
     >

@@ -58,7 +58,7 @@ export function ActionsSheet({
           <DialogTitle className="line-clamp-2">{title}</DialogTitle>
           <DialogDescription className="sr-only">{label}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-2 [&>*]:min-h-11 [&>*]:w-full">{children}</div>
+        <div className="grid gap-2 *:min-h-11 *:w-full">{children}</div>
       </DialogContent>
     </Dialog>
   );

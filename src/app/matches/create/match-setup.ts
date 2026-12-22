@@ -6,6 +6,7 @@
  */
 import type { MatchFormat } from "../types";
 import { matchFormatLabel, namedFormat } from "~/lib/cricket";
+import { leadsTeam } from "~/lib/firebase/who-may";
 import { MATCH_DAYS } from "~/lib/multi-innings";
 
 export interface SetupTeam {
@@ -192,9 +193,7 @@ export function myTeamIdsOf(
   const mine = new Set<string>();
   for (const t of teams) {
     if (
-      t.created_by === userId ||
-      t.captain_id === userId ||
-      t.vice_captain_id === userId ||
+      leadsTeam(t, userId) ||
       players.has(t.id) ||
       (t.club_id && clubAdminIds.has(t.club_id))
     ) {

@@ -1019,7 +1019,7 @@ function BattingTab({ view }: { view: LeaderboardState }) {
               onClick={() => setBattingTableMode("focused")}
               className={`rounded-md px-2.5 py-1 text-xs font-medium min-h-[32px] sm:min-h-0 transition-all ${
                 battingTableMode === "focused"
-                  ? "bg-card text-foreground shadow-xs font-semibold"
+                  ? "bg-card text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -1030,7 +1030,7 @@ function BattingTab({ view }: { view: LeaderboardState }) {
               onClick={() => setBattingTableMode("all")}
               className={`rounded-md px-2.5 py-1 text-xs font-medium min-h-[32px] sm:min-h-0 transition-all ${
                 battingTableMode === "all"
-                  ? "bg-card text-foreground shadow-xs font-semibold"
+                  ? "bg-card text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -1437,7 +1437,7 @@ function BowlingTab({ view }: { view: LeaderboardState }) {
               onClick={() => setBowlingTableMode("focused")}
               className={`rounded-md px-2.5 py-1 text-xs font-medium min-h-[32px] sm:min-h-0 transition-all ${
                 bowlingTableMode === "focused"
-                  ? "bg-card text-foreground shadow-xs font-semibold"
+                  ? "bg-card text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -1448,7 +1448,7 @@ function BowlingTab({ view }: { view: LeaderboardState }) {
               onClick={() => setBowlingTableMode("all")}
               className={`rounded-md px-2.5 py-1 text-xs font-medium min-h-[32px] sm:min-h-0 transition-all ${
                 bowlingTableMode === "all"
-                  ? "bg-card text-foreground shadow-xs font-semibold"
+                  ? "bg-card text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -2257,7 +2257,7 @@ export function LeaderboardView({
             spellCheck={false}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8 sm:[@media(pointer:fine)]:text-xs"
+            className="pl-8 sm:pointer-fine:text-xs"
           />
         </div>
       </div>

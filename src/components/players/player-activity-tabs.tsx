@@ -311,7 +311,7 @@ function PerformanceRow({
   return match ? (
     <Link
       href={`/matches/${match.id}`}
-      className={`${row} transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none`}
+      className={`${row} transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden`}
     >
       {body}
     </Link>
@@ -441,7 +441,7 @@ export function PlayerActivityTabs({
               />
             ))}
           </ListCard>
-          <div className="hidden overflow-hidden rounded-lg border bg-card shadow-sm lg:block">
+          <div className="hidden overflow-hidden rounded-lg border bg-card shadow-xs lg:block">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -586,7 +586,7 @@ export function PlayerActivityTabs({
               />
             ))}
           </ListCard>
-          <div className="hidden overflow-hidden rounded-lg border bg-card shadow-sm lg:block">
+          <div className="hidden overflow-hidden rounded-lg border bg-card shadow-xs lg:block">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>

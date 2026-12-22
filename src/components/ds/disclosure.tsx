@@ -54,7 +54,7 @@ export function Disclosure({
       }}
       className={cn(cardSurface, "group overflow-hidden", className)}
     >
-      <summary className="block min-h-11 cursor-pointer list-none rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="block min-h-11 cursor-pointer list-none rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-3">
           <h3 className="min-w-0 flex-1 text-base font-semibold text-foreground">
             {title}

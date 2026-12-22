@@ -196,7 +196,7 @@ export function PlayerList({
             <Link
               href={`/players/${player.user_id}`}
               prefetch={false}
-              className="-my-2 -ml-4 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-4 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+              className="-my-2 -ml-4 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-4 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden"
             >
             <Avatar name={name} src={player.user?.avatar_url} size="sm" />
             <span className="min-w-0 flex-1">

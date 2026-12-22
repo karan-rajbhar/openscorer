@@ -180,11 +180,11 @@ export function MatchReportView({ match, report, qrDataUrl }: ReportProps) {
       <style>{PRINT_CSS}</style>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash [mask-image:linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash mask-[linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
       />
       <ReportToolbar fileName={report.fileName} matchUrl={report.matchUrl} />
       <SheetHeading report={report} />
-      <main className="mx-auto max-w-[52rem] px-4 sm:px-6 print:max-w-none print:px-0">
+      <main className="mx-auto max-w-208 px-4 sm:px-6 print:max-w-none print:px-0">
         <SummaryPage match={match} report={report} qrDataUrl={qrDataUrl} />
         {/* Each innings on a sheet of its own, then the rest: each page is
             drawn as one picture, and a picture taller than about four

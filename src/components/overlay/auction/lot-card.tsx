@@ -46,7 +46,7 @@ function StatLine({ group, dense }: { group: StatGroup; dense: boolean }) {
         OV.cardLine,
       )}
     >
-      <h3 className="w-[7.5rem] shrink-0 text-[1.75rem] font-semibold leading-tight">
+      <h3 className="w-30 shrink-0 text-[1.75rem] font-semibold leading-tight">
         {group.title}
       </h3>
       {group.rows.length > 0 ? (
@@ -106,7 +106,7 @@ function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
           className={cn(
             "flex shrink-0 items-center justify-center overflow-hidden rounded-lg",
             OV.panel,
-            dense ? "h-[11rem] w-[9rem]" : "h-[17rem] w-[14rem]",
+            dense ? "h-44 w-36" : "h-68 w-56",
           )}
           imgClassName="h-full w-full object-cover"
           textClassName={cn(
@@ -141,7 +141,7 @@ function PlayerSide({ lot, dense }: { lot: LotView; dense: boolean }) {
             className={cn(
               // Room under the last line: a clamped "g" or "y" loses its
               // tail without it.
-              "mt-2 line-clamp-2 text-balance break-words pb-[0.12em] leading-[1.06]",
+              "mt-2 line-clamp-2 text-balance wrap-break-word pb-[0.12em] leading-[1.06]",
               heading,
             )}
             style={{ fontSize: rem(Math.min(84, nameFontPx(lot.name))) }}
@@ -209,7 +209,7 @@ function Clock({
   if (seconds === null) return null;
   const share = timer ? Math.max(0, Math.min(1, seconds / timer)) : null;
   return (
-    <div className="w-[9rem] shrink-0 text-right">
+    <div className="w-36 shrink-0 text-right">
       <p
         className={cn(
           "text-[1.375rem] font-medium leading-tight",
@@ -228,10 +228,10 @@ function Clock({
         // What is left of the clock, as a bar that runs down to nothing.
         <div
           aria-hidden="true"
-          className="mt-3 h-2 overflow-hidden rounded-full bg-[color:var(--ov-line)]"
+          className="mt-3 h-2 overflow-hidden rounded-full bg-(--ov-line)"
         >
           <div
-            className="ml-auto h-full rounded-full bg-[color:var(--ov-accent)] transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
+            className="ml-auto h-full rounded-full bg-(--ov-accent) transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
             style={{ width: `${share * 100}%` }}
           />
         </div>
@@ -363,7 +363,7 @@ export function LotCard({
     >
       <header
         className={cn(
-          "flex h-[4.5rem] shrink-0 items-center justify-between gap-8 border-b px-10",
+          "flex h-18 shrink-0 items-center justify-between gap-8 border-b px-10",
           OV.bar,
           OV.cardLine,
         )}
@@ -384,7 +384,7 @@ export function LotCard({
         <PlayerSide lot={lot} dense={dense} />
         <div
           className={cn(
-            "flex w-[41rem] shrink-0 flex-col overflow-hidden px-10 py-8 transition-shadow duration-500 motion-reduce:transition-none",
+            "flex w-164 shrink-0 flex-col overflow-hidden px-10 py-8 transition-shadow duration-500 motion-reduce:transition-none",
             OV.panel,
           )}
           style={

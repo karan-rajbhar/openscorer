@@ -84,7 +84,7 @@ export function FranchisePointsTable(p: OverlayElementProps["pointsTable"]) {
                 <td className="px-3 py-[9px]">
                   <span className="flex min-w-0 items-center gap-4">
                     <span
-                      className={cn(DISPLAY, "flex h-10 w-[4.5rem] shrink-0 items-center justify-center")}
+                      className={cn(DISPLAY, "flex h-10 w-18 shrink-0 items-center justify-center")}
                       style={{ ...(tone ? wedge(tone, 90) : deepGlass()), clipPath: chamfer(6), fontSize: "1.25rem" }}
                     >
                       {code}

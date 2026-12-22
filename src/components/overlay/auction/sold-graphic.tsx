@@ -40,7 +40,7 @@ function BuyerPanel({ team }: { team: AuctionTeam }) {
   return (
     <div
       className={cn(
-        "flex w-[22rem] shrink-0 items-center justify-center px-8",
+        "flex w-88 shrink-0 items-center justify-center px-8",
         !colour && OV.panel,
       )}
       style={colour ? { background: colour } : undefined}
@@ -66,7 +66,7 @@ function Stamp({ sold, team }: { sold: boolean; team: AuctionTeam | null }) {
         "inline-block self-start rounded-md px-5 py-1.5 text-[2.75rem] font-bold uppercase leading-none tracking-wider",
         sold
           ? !colour && OV.accent
-          : "bg-[color:var(--ov-bar-muted)] text-[color:var(--ov-bar)]",
+          : "bg-(--ov-bar-muted) text-(--ov-bar)",
       )}
       style={
         colour
@@ -96,7 +96,7 @@ function OutcomeWords({
       // Sized by the name and held to three lines, as the sold name is.
       <h2
         className={cn(
-          "line-clamp-3 text-balance break-words leading-tight",
+          "line-clamp-3 text-balance wrap-break-word leading-tight",
           heading,
         )}
         style={{ fontSize: rem(Math.min(72, nameFontPx(last.name))) }}
@@ -109,7 +109,7 @@ function OutcomeWords({
     <>
       <h2
         className={cn(
-          "line-clamp-2 text-balance break-words leading-[1.04]",
+          "line-clamp-2 text-balance wrap-break-word leading-[1.04]",
           heading,
         )}
         style={{ fontSize: rem(nameFontPx(last.name)) }}
@@ -161,7 +161,7 @@ function SoldCard({
       aria-live="polite"
       data-outcome={last.outcome}
       className={cn(
-        "flex w-full max-w-[96rem] overflow-hidden rounded-lg",
+        "flex w-full max-w-384 overflow-hidden rounded-lg",
         OV.bar,
         OV.shadow,
       )}
@@ -171,15 +171,15 @@ function SoldCard({
         className={cn(
           "w-4 shrink-0",
           sold
-            ? "bg-[color:var(--ov-accent)]"
-            : "bg-[color:var(--ov-bar-muted)]",
+            ? "bg-(--ov-accent)"
+            : "bg-(--ov-bar-muted)",
         )}
       />
       <AvatarSlot
         url={photo}
         name={last.name}
         className={cn(
-          "m-10 flex h-[20rem] w-[16rem] shrink-0 items-center justify-center overflow-hidden rounded-lg",
+          "m-10 flex h-80 w-[16rem] shrink-0 items-center justify-center overflow-hidden rounded-lg",
           OV.panel,
         )}
         imgClassName="h-full w-full object-cover"

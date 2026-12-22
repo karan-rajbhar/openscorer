@@ -66,7 +66,7 @@ export function TableCard({
 export type Column = readonly [short: string, full?: string, className?: string];
 
 /** `dense` tables' tighter rows, on phones only. */
-const denseHead = "[&>th]:max-md:py-1";
+const denseHead = "max-md:[&>th]:py-1";
 const denseCell = "max-md:py-1";
 
 /**
@@ -398,7 +398,7 @@ function DismissalLine({
       aria-controls={panelId}
       onClick={onToggle}
       className={cn(
-        "-ml-1.5 mt-0.5 flex min-h-7 max-w-full items-center gap-1 rounded-md px-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "-ml-1.5 mt-0.5 flex min-h-7 max-w-full items-center gap-1 rounded-md px-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         // 24px: the smallest target that still suits a thumb (WCAG 2.5.8).
         dense && "max-md:mt-0 max-md:min-h-6",
       )}

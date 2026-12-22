@@ -653,7 +653,7 @@ export function HundredBreak(p: OverlayElementProps["breakStrap"]) {
                     </Reveal>
                   </div>
                 ) : subtitle ? (
-                  <Text size={24} className="max-w-[22rem] text-right" style={{ color: "var(--hb-ink-muted)" }}>
+                  <Text size={24} className="max-w-88 text-right" style={{ color: "var(--hb-ink-muted)" }}>
                     {subtitle}
                   </Text>
                 ) : null}

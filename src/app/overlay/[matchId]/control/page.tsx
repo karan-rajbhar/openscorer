@@ -34,7 +34,7 @@ function Notice({
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
-          <CardTitle className="mt-2 text-xl font-semibold [text-wrap:balance]">
+          <CardTitle className="mt-2 text-xl font-semibold text-balance">
             {title}
           </CardTitle>
         </CardHeader>

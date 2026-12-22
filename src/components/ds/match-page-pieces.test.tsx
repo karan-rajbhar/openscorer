@@ -125,7 +125,7 @@ describe("PinnedTabs", () => {
       </Tabs>,
     );
     expect(container.querySelector(".sticky")).toHaveClass(
-      "top-[var(--pinned-top,0px)]",
+      "top-(--pinned-top,0px)",
     );
     expect(screen.getByRole("tab", { name: "Summary" })).toHaveClass(
       "max-md:h-11",

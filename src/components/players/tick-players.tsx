@@ -82,7 +82,7 @@ export function TickPlayers({
           disabled={disabled || saving}
           onClick={onAdd}
         >
-          <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="min-w-0 wrap-anywhere">
             Add {picked.size} {picked.size === 1 ? "player" : "players"} to{" "}
             {teamName}
           </span>

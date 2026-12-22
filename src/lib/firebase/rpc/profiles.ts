@@ -27,6 +27,7 @@ import {
 import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
+import { leadsTeam } from "../who-may";
 import { isClubAdmin, isMatchAdmin } from "./auth-helpers";
 
 export const RESERVED_USERNAMES = new Set([
@@ -508,9 +509,7 @@ async function mayAddPlayers(
   )) as unknown as TeamsRow | null;
   if (!team) return null;
   return (
-    team.created_by === callerId ||
-    team.captain_id === callerId ||
-    team.vice_captain_id === callerId ||
+    leadsTeam(team, callerId) ||
     // Before the club: from the scoring screen this is the usual answer.
     (await scoresMatchOf(ds, matchId, teamId, callerId)) ||
     (await isClubAdmin(ds, team.club_id, callerId))

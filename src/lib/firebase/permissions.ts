@@ -3,11 +3,19 @@ import type { DataSource } from "./datasource";
 import { DbQueryError } from "./query-builder";
 import { canProduceOverlay as canProduceOverlayOn } from "./rpc/auth-helpers";
 import type { ServerClient } from "./server-client";
+import {
+  CLUB_ADMIN_ROLES,
+  leadsTeam,
+  mayOrganise,
+  mayScoreMatch,
+  membershipRunsClub,
+  type MatchRights,
+} from "./who-may";
 
 /**
  * Permission checks for server actions, over the query builder. (The rpc
- * procedures have the same predicates over a DataSource in
- * `rpc/auth-helpers.ts`.) One copy each, so a fix reaches every caller.
+ * procedures ask the same over a DataSource in `rpc/auth-helpers.ts`.) The
+ * rules themselves are in `who-may.ts`, so a fix reaches every caller.
  */
 
 /** `single()`'s error for "there is none": an answer, not a failure. */
@@ -31,17 +39,21 @@ export function answerOf<T>(read: {
 
 /**
  * The club's owner, or an active owner / admin member. Throws when the
- * database did not answer (see {@link answerOf}).
+ * database did not answer (see {@link answerOf}). `loaded`: the club, when
+ * the caller has read it already.
  */
 export async function readClubAdmin(
   db: ServerClient,
   clubId: string | null | undefined,
   userId: string,
+  loaded?: { owner_id?: string | null },
 ): Promise<boolean> {
   if (!clubId) return false;
-  const club = answerOf(
-    await db.from("clubs").select("owner_id").eq("id", clubId).single(),
-  );
+  const club =
+    loaded ??
+    answerOf(
+      await db.from("clubs").select("owner_id").eq("id", clubId).single(),
+    );
   if (club?.owner_id === userId) return true;
 
   const mem = answerOf(
@@ -50,7 +62,7 @@ export async function readClubAdmin(
       .select("id")
       .eq("club_id", clubId)
       .eq("user_id", userId)
-      .in("role", ["owner", "admin"])
+      .in("role", CLUB_ADMIN_ROLES)
       .eq("status", "active")
       .maybeSingle(),
   );
@@ -66,12 +78,51 @@ export async function isClubAdminOf(
   db: ServerClient,
   clubId: string | null | undefined,
   userId: string,
+  loaded?: { owner_id?: string | null },
 ): Promise<boolean> {
   try {
-    return await readClubAdmin(db, clubId, userId);
+    return await readClubAdmin(db, clubId, userId, loaded);
   } catch {
     return false;
   }
+}
+
+/**
+ * Who may score a match (`mayScoreMatch`), from the match already read.
+ * Throws when the database did not answer (see {@link answerOf}).
+ */
+export async function mayScore(
+  db: ServerClient,
+  match: MatchRights,
+  userId: string,
+): Promise<boolean> {
+  return mayScoreMatch(match, userId, {
+    runsClub: (clubId) => readClubAdmin(db, clubId, userId),
+    tournament: async (id) =>
+      answerOf(
+        await db
+          .from("tournaments")
+          .select("created_by, club_id")
+          .eq("id", id)
+          .single(),
+      ),
+  });
+}
+
+/** Whether the user organises a tournament (`mayOrganise`). */
+export async function organises(
+  db: ServerClient,
+  tournamentId: string,
+  userId: string,
+): Promise<boolean> {
+  const { data: tournament } = await db
+    .from("tournaments")
+    .select("created_by, club_id")
+    .eq("id", tournamentId)
+    .single();
+  return mayOrganise(tournament, userId, (clubId) =>
+    isClubAdminOf(db, clubId, userId),
+  );
 }
 
 /**
@@ -94,9 +145,7 @@ export async function clubRoleOf(
   if (!club) return null;
   if (club.owner_id === userId) return "admin";
   const active = (rows ?? []).filter((m) => m.status === "active");
-  if (active.some((m) => m.role === "owner" || m.role === "admin")) {
-    return "admin";
-  }
+  if (active.some(membershipRunsClub)) return "admin";
   return active.length ? "member" : null;
 }
 
@@ -131,13 +180,7 @@ export async function canManageTeam(
     .eq("id", teamId)
     .single();
   if (!team) return false;
-  if (
-    team.created_by === userId ||
-    team.captain_id === userId ||
-    team.vice_captain_id === userId
-  ) {
-    return true;
-  }
+  if (leadsTeam(team, userId)) return true;
   return isClubAdminOf(db, team.club_id, userId);
 }
 
@@ -171,7 +214,7 @@ export async function teamsRunBy(
       .from("club_memberships")
       .select("club_id")
       .eq("user_id", userId)
-      .in("role", ["owner", "admin"])
+      .in("role", CLUB_ADMIN_ROLES)
       .eq("status", "active"),
     db.from("clubs").select("id").eq("owner_id", userId),
   ]);

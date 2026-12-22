@@ -47,7 +47,7 @@ export function EmptyState({
         {title}
       </Heading>
 
-      <p className="mb-6 max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
+      <p className="mb-6 max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm sm:leading-5">
         {description}
       </p>
 

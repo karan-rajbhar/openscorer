@@ -103,127 +103,13 @@ export function remainingMatchesByTeam(
   return remaining;
 }
 
-export interface InningsPerformance {
-  runs: number;
-  wickets: number;
-  balls: number;
-  oversQuota: number;
-  wicketsCap?: number;
-}
-
-export interface TeamTournamentRecord {
-  teamId: string;
-  teamName: string;
-  matchesPlayed: number;
-  wins: number;
-  losses: number;
-  ties: number;
-  noResults: number;
-  runsScored: number;
-  runsConceded: number;
-  oversFaced: number;
-  oversBowled: number;
-  points: number;
-  netRunRate: number;
-  pointsAdjustment?: number;
-  adjustmentReason?: string | null;
-  qualificationStatus?: "qualified" | "eliminated" | "in_contention";
-}
-
 /**
- * Calculates effective overs faced according to cricket rules:
- * If a team is all out (>= wicketsCap, default 10), they are deemed to have faced
- * the full overs quota allocated for the match (e.g. 20.0 for T20, 50.0 for ODI).
- * Otherwise, actual balls faced are converted to decimal overs.
- */
-export function calculateEffectiveOvers(
-  ballsFaced: number,
-  wicketsLost: number,
-  oversQuota: number,
-  wicketsCap: number = 10,
-): number {
-  if (wicketsLost >= wicketsCap) {
-    return oversQuota;
-  }
-  const completedOvers = Math.floor(ballsFaced / 6);
-  const extraBalls = ballsFaced % 6;
-  return completedOvers + extraBalls / 6.0;
-}
-
-/**
- * Calculates Net Run Rate (NRR):
- * NRR = (Total Runs Scored / Total Overs Faced) - (Total Runs Conceded / Total Overs Bowled)
- * Rounded to 2 decimal places.
- */
-export function calculateNetRunRate(
-  runsScored: number,
-  effectiveOversFaced: number,
-  runsConceded: number,
-  effectiveOversBowled: number,
-): number {
-  if (effectiveOversFaced <= 0 || effectiveOversBowled <= 0) {
-    return 0.0;
-  }
-  const runRateFor = runsScored / effectiveOversFaced;
-  const runRateAgainst = runsConceded / effectiveOversBowled;
-  return Math.round((runRateFor - runRateAgainst) * 100) / 100;
-}
-
-/**
- * Computes points for a tournament:
- * Win = 2 points
- * Tie = 1 point
- * No Result / Abandoned = 1 point
- * Loss = 0 points
- * Plus optional manual points adjustment (penalties, bonuses, decimals)
- */
-export function calculatePoints(
-  wins: number,
-  ties: number = 0,
-  noResults: number = 0,
-  pointsAdjustment: number = 0,
-): number {
-  return (
-    Math.round((wins * 2 + ties * 1 + noResults * 1 + pointsAdjustment) * 100) /
-    100
-  );
-}
-
-/**
- * The rule above and the order below in words, shown under the points
- * table: keep it in step with `calculatePoints` and `sortStandings`.
+ * The rule in words, shown under the points table: keep it in step with
+ * `resultsOf` (`table-check.ts`: the points) and the order the tournament's
+ * page reads the table in.
  */
 export const POINTS_RULE_NOTE =
   "A win is worth 2 points, a tie or no result 1. Teams level on points are split by net run rate.";
-
-/**
- * Sorts tournament standings according to standard league rules:
- * 1. Points (Descending)
- * 2. Net Run Rate (Descending)
- * 3. Wins (Descending)
- * 4. Team Name (Alphabetical)
- */
-export function sortStandings<
-  T extends {
-    points: number;
-    netRunRate: number;
-    wins?: number;
-    teamName?: string;
-  },
->(standings: T[]): T[] {
-  return [...standings].sort((a, b) => {
-    if (b.points !== a.points) {
-      return b.points - a.points;
-    }
-    if (b.netRunRate !== a.netRunRate) {
-      return b.netRunRate - a.netRunRate;
-    }
-    if ((b.wins ?? 0) !== (a.wins ?? 0)) {
-      return (b.wins ?? 0) - (a.wins ?? 0);
-    }
-    return (a.teamName ?? "").localeCompare(b.teamName ?? "");
-  });
-}
 
 /**
  * Analyzes qualification mathematical scenarios:

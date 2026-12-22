@@ -271,7 +271,7 @@ function AddOwnerDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-balance break-words">
+          <DialogTitle className="text-balance wrap-break-word">
             Add an owner for {team.name}
           </DialogTitle>
           <DialogDescription>
@@ -493,7 +493,7 @@ function Owners({
   // Under the team's name, in line with it. An owner is a row of their
   // own: an email is far too long for a chip, and removing one is a full
   // button, not a cross inside a label.
-  const row = "min-h-11 py-1 pl-[3.75rem] pr-2";
+  const row = "min-h-11 py-1 pl-15 pr-2";
   // "Add owner" beside the name says there is none yet.
   if (team.owners.length + pending.length === 0) return null;
   return (

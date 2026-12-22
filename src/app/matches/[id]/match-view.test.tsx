@@ -18,7 +18,9 @@ vi.mock("~/components/matches/live-freshness", () => ({
   LiveFreshness: () => null,
 }));
 vi.mock("~/components/matches/match-summary", () => ({
-  MatchSummary: () => <p>Summary panel</p>,
+  MatchSummary: ({ creator }: { creator?: { name: string } | null }) => (
+    <p>Summary panel{creator && `, made by ${creator.name}`}</p>
+  ),
 }));
 vi.mock("~/components/matches/match-scorecard", () => ({
   MatchScorecard: () => null,
@@ -64,22 +66,18 @@ describe("who made the match", () => {
       />,
     );
 
-  it("is named in the header, whatever its state, with a link to the profile", () => {
+  it("takes no room by the score: it goes to the match's details", () => {
     for (const status of ["live", "scheduled", "completed"] as const) {
       const { unmount } = view(
         { ...finished(), status },
         { id: "u1", name: "Asha Rao" },
       );
-      const link = screen.getByRole("link", { name: "Asha Rao" });
-      expect(link).toHaveAttribute("href", "/players/u1");
-      expect(link.parentElement).toHaveTextContent("Created by Asha Rao");
+      expect(screen.queryByText(/Created by/)).toBeNull();
+      expect(
+        screen.getByText("Summary panel, made by Asha Rao"),
+      ).toBeInTheDocument();
       unmount();
     }
-  });
-
-  it("is left out when it is not known", () => {
-    view(finished(), null);
-    expect(screen.queryByText(/Created by/)).toBeNull();
   });
 });
 

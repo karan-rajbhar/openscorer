@@ -118,7 +118,7 @@ export function BattingTable({ innings }: { innings: Innings }) {
             </td>
             <td
               className={cn(
-                "max-w-[12rem] truncate px-3 py-2 text-base",
+                "max-w-48 truncate px-3 py-2 text-base",
                 OV.cardMuted,
               )}
             >
@@ -187,7 +187,7 @@ export function FallOfWicketsLine({ innings }: { innings: Innings }) {
   if (!fow.length) return null;
   return (
     <p className={cn("text-base leading-relaxed tabular-nums", OV.cardMuted)}>
-      <span className={cn("mr-2 font-semibold", "text-[color:var(--ov-card-text)]")}>
+      <span className={cn("mr-2 font-semibold", "text-(--ov-card-text)")}>
         Fall of wickets
       </span>
       {fow
@@ -228,7 +228,7 @@ export function InningsCard({
     kind === "bowling" ? `${teamName} bowling` : `${teamName} batting`;
   return (
     <CardShell
-      className={kind === "full" ? "max-w-[100rem]" : "max-w-[64rem]"}
+      className={kind === "full" ? "max-w-[100rem]" : "max-w-5xl"}
       eyebrow={eyebrowOf(state, inningsLabel(innings.innings_number, state))}
       title={title}
       aside={
@@ -284,7 +284,7 @@ export function FallOfWicketsCard({
   if (!fow.length) return null;
   return (
     <CardShell
-      className="max-w-[56rem]"
+      className="max-w-4xl"
       eyebrow={eyebrowOf(state, inningsLabel(innings.innings_number, state))}
       title={`${teamName} fall of wickets`}
       aside={

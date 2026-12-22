@@ -23,7 +23,7 @@ export function UpdateStrip() {
         <button
           type="button"
           onClick={offer.reload}
-          className="min-h-11 shrink-0 rounded-full px-3 font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-h-11 shrink-0 rounded-full px-3 font-semibold underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           Reload
         </button>
@@ -32,7 +32,7 @@ export function UpdateStrip() {
         type="button"
         onClick={() => setUpdateOffer(null)}
         aria-label="Not now"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-primary/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

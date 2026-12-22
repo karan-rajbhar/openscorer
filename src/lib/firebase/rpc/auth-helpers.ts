@@ -1,10 +1,23 @@
 /**
  * Permission predicates, ported from the `is_*` SQL helper functions.
- * They run on any DataSource (server or browser).
+ * They run on any DataSource (server or browser); the rules themselves are
+ * in `../who-may.ts`.
  */
 
 import type { DataSource } from "../datasource";
-import type { ClubsRow, MatchesRow, TournamentsRow } from "../types";
+import type {
+  ClubMembershipsRow,
+  ClubsRow,
+  MatchesRow,
+  TournamentsRow,
+} from "../types";
+import {
+  mayDeleteMatch,
+  mayOrganise,
+  mayScoreMatch,
+  membershipRunsClub,
+  type RightsReads,
+} from "../who-may";
 
 export async function isClubAdmin(
   ds: DataSource,
@@ -21,10 +34,17 @@ export async function isClubAdmin(
     { field: "club_id", op: "==", value: clubId },
     { field: "user_id", op: "==", value: userId },
   ]);
-  return memberships.some(
-    (m) => (m.role === "owner" || m.role === "admin") && m.status === "active",
+  return (memberships as unknown as ClubMembershipsRow[]).some(
+    membershipRunsClub,
   );
 }
+
+/** What the rules read, from `ds`. */
+const readsOf = (ds: DataSource, userId: string): RightsReads => ({
+  runsClub: (clubId) => isClubAdmin(ds, clubId, userId),
+  tournament: async (id) =>
+    (await ds.getById("tournaments", id)) as unknown as TournamentsRow | null,
+});
 
 export async function isClubMember(
   ds: DataSource,
@@ -64,13 +84,12 @@ export async function isTournamentOrganiser(
   userId: string | null | undefined,
 ): Promise<boolean> {
   if (!tournamentId || !userId) return false;
-  const tournament = (await ds.getById(
-    "tournaments",
-    tournamentId,
-  )) as unknown as TournamentsRow | null;
-  if (!tournament) return false;
-  if (tournament.created_by === userId) return true;
-  return isClubAdmin(ds, tournament.club_id, userId);
+  const reads = readsOf(ds, userId);
+  return mayOrganise(
+    await reads.tournament(tournamentId),
+    userId,
+    reads.runsClub,
+  );
 }
 
 /**
@@ -90,25 +109,10 @@ export async function canDeleteMatch(
     loaded ??
     ((await ds.getById("matches", matchId)) as unknown as MatchesRow | null);
   if (!match) return false;
-  if (match.created_by === userId) return true;
-  if (match.club_id && (await isClubAdmin(ds, match.club_id, userId)))
-    return true;
-  if (match.tournament_id) {
-    const tournament = (await ds.getById(
-      "tournaments",
-      match.tournament_id,
-    )) as unknown as TournamentsRow | null;
-    if (tournament?.created_by === userId) return true;
-    if (
-      tournament?.club_id &&
-      tournament.club_id !== match.club_id &&
-      (await isClubAdmin(ds, tournament.club_id, userId))
-    )
-      return true;
-  }
-  return false;
+  return mayDeleteMatch(match, userId, readsOf(ds, userId));
 }
 
+/** Who may score a match: its scorers, and whoever may delete it. */
 export async function isMatchAdmin(
   ds: DataSource,
   matchId: string | null | undefined,
@@ -123,25 +127,7 @@ export async function isMatchAdmin(
     loaded ??
     ((await ds.getById("matches", matchId)) as unknown as MatchesRow | null);
   if (!match) return false;
-  if (match.created_by === userId) return true;
-  if ((match.match_admins ?? []).includes(userId)) return true;
-  if (match.club_id && (await isClubAdmin(ds, match.club_id, userId)))
-    return true;
-  if (match.tournament_id) {
-    const tournament = (await ds.getById(
-      "tournaments",
-      match.tournament_id,
-    )) as unknown as TournamentsRow | null;
-    if (tournament?.created_by === userId) return true;
-    // The match's own club was checked above (2 reads saved).
-    if (
-      tournament?.club_id &&
-      tournament.club_id !== match.club_id &&
-      (await isClubAdmin(ds, tournament.club_id, userId))
-    )
-      return true;
-  }
-  return false;
+  return mayScoreMatch(match, userId, readsOf(ds, userId));
 }
 
 /**

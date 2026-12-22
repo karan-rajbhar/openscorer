@@ -2,10 +2,13 @@
 
 import { Disclosure } from "~/components/ds/disclosure";
 import { Facts, factsOf } from "~/components/ds/facts";
+import { PlayerLink } from "~/components/ds/player-link";
 import { fullDateTime, timeOfDay } from "~/lib/dates";
 import { namedFormat, tossSentence } from "~/lib/cricket";
 import { clubStatsFact } from "~/lib/club-side-text";
+import type { MatchCreator } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
+import { playerHref } from "~/lib/player-href";
 
 
 /**
@@ -15,7 +18,14 @@ import type { Match } from "~/lib/match-types";
  * is left out, so anyone can see why its players are missing from the
  * club's leaderboards.
  */
-export function MatchDetails({ match }: { match: Match }) {
+export function MatchDetails({
+  match,
+  creator,
+}: {
+  match: Match;
+  /** Who made it; no row when not known. */
+  creator?: MatchCreator | null;
+}) {
   const tossWinner =
     match.toss_winner_team_id === match.team1_id
       ? match.team1.name
@@ -33,6 +43,18 @@ export function MatchDetails({ match }: { match: Match }) {
     .join(", ");
 
   const facts = factsOf(
+    // First: the same two sides may play two matches on one day, each scored
+    // by someone else. A full tap around the name, and underlined: a phone
+    // has no hover to show it is a link.
+    creator && [
+      "Created by",
+      <PlayerLink
+        key="c"
+        name={creator.name}
+        href={playerHref(creator.id)}
+        className="-mx-2 -my-3 inline-block wrap-break-word px-2 py-3 underline decoration-muted-foreground/50"
+      />,
+    ],
     format && ["Format", format],
     ["Overs", `${match.overs_per_innings} overs per innings`],
     match.dls_revision && [
@@ -78,7 +100,9 @@ export function MatchDetails({ match }: { match: Match }) {
       defaultOpen={match.status === "scheduled"}
       below={
         <span className="text-xs text-muted-foreground">
-          Toss, venue, date and more
+          {creator
+            ? "Who created it, toss, venue and more"
+            : "Toss, venue, date and more"}
         </span>
       }
     >

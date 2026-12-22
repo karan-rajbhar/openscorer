@@ -38,7 +38,7 @@ export function StatTile({
       <div className="truncate text-xs text-muted-foreground">{label}</div>
       <div
         className={cn(
-          "mt-1.5 font-score text-xl font-semibold tabular-nums leading-tight sm:text-2xl",
+          "mt-1.5 font-score text-xl font-semibold tabular-nums leading-tight sm:text-2xl sm:leading-8",
           TONE[tone],
         )}
       >

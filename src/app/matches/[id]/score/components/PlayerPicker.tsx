@@ -128,7 +128,7 @@ export const PICKER_TASK = "group/task";
  * the people found and the way to add someone. Needs `PICKER_TASK` around.
  */
 export const PINNED_ACTION =
-  "max-sm:sticky max-sm:-bottom-4 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3 max-sm:group-has-[[data-typing]]/task:static";
+  "max-sm:sticky max-sm:-bottom-4 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3 max-sm:group-has-data-typing/task:static";
 
 /**
  * On a phone, moves the dialog so that `box` is at its top: with the
@@ -524,7 +524,7 @@ export function PlayerPicker({
               onClick={() => pick(row.id)}
               onKeyDown={(e) => onRowKeyDown(e, row.id)}
               className={cn(
-                "flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors [contain-intrinsic-size:auto_44px] [content-visibility:auto] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors [contain-intrinsic-size:auto_44px] [content-visibility:auto] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                 selected || row.mark
                   ? "border-primary bg-primary/10"
                   : "border-border/70 bg-background hover:bg-muted",

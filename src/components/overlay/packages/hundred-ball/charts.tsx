@@ -290,7 +290,7 @@ export function HundredRunRates(p: OverlayElementProps["runRates"]) {
     <Board testId="hb-run-rates" width={1400} eyebrow="Runs per 100 balls" title="Scoring by phase">
       {rows.map((ph, pi) => (
         <div key={ph.label} className="flex" style={{ gap: 6 }}>
-          <Block tone="ink" className="flex w-[21rem] shrink-0 flex-col justify-center gap-2 px-8" style={{ height: 120 }}>
+          <Block tone="ink" className="flex w-84 shrink-0 flex-col justify-center gap-2 px-8" style={{ height: 120 }}>
             <Reveal delay={240 + pi * 80}>
               <Name size={36}>{ph.label}</Name>
             </Reveal>
@@ -363,7 +363,7 @@ export function HundredWagonWheel(p: OverlayElementProps["wagonWheel"]) {
     >
       <div className="flex" style={{ gap: 6 }}>
         <Block tone="ink2" className="flex flex-1 items-center justify-center py-4">
-          <svg role="img" aria-label={`${name ?? "Batter"}: scoring shots by zone`} viewBox="0 0 500 500" className="block h-[30rem] w-[30rem]">
+          <svg role="img" aria-label={`${name ?? "Batter"}: scoring shots by zone`} viewBox="0 0 500 500" className="block h-120 w-120">
             {SECTORS.map((s, i) => (
               <path key={s.id} d={describeDonutSegment(CX, CY, R_GRASS, R_OUT, s.angleStart, s.angleEnd)} fill={i % 2 ? "#26402a" : "#2d4a31"} stroke="var(--hb-ink2)" strokeWidth={4} />
             ))}
@@ -389,7 +389,7 @@ export function HundredWagonWheel(p: OverlayElementProps["wagonWheel"]) {
             <rect x={CX - 6} y={BAT_Y - 6} width={12} height={12} fill="var(--hb-volt)" />
           </svg>
         </Block>
-        <div className="flex w-[22rem] shrink-0 flex-col" style={{ gap: 6 }}>
+        <div className="flex w-88 shrink-0 flex-col" style={{ gap: 6 }}>
           <Block tone="four" className="flex flex-1 flex-col justify-between px-7 py-5">
             <Label color="var(--hb-four-muted)">Fours</Label>
             <Fig value={fours} size={96} roll={false} />

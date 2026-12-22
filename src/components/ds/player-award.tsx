@@ -21,7 +21,7 @@ function FigureTile({
   wide?: boolean;
 }) {
   return (
-    <div className="whitespace-nowrap rounded-xl bg-card px-3 py-2 shadow-soft ring-1 ring-border/40 sm:min-w-[6.5rem]">
+    <div className="whitespace-nowrap rounded-xl bg-card px-3 py-2 shadow-soft ring-1 ring-border/40 sm:min-w-26">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div
         className={cn(
@@ -85,7 +85,7 @@ export function PlayerAwardRow({
     >
       <span className="relative shrink-0">
         <Avatar name={award.name} src={award.avatarUrl} size="sm" />
-        <span className="absolute -bottom-1 -right-1 flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
+        <span className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
           <Award className="h-2.5 w-2.5" aria-hidden="true" />
         </span>
       </span>
@@ -93,7 +93,7 @@ export function PlayerAwardRow({
         <span className="block text-xs font-medium text-primary">
           Player of the match
         </span>
-        <span className="line-clamp-2 break-words text-sm font-semibold leading-snug text-foreground">
+        <span className="line-clamp-2 wrap-break-word text-sm font-semibold leading-snug text-foreground">
           <PlayerLink name={award.name} href={href} />
         </span>
       </span>
@@ -144,11 +144,11 @@ export function PlayerAwardCard({
           <span className="block text-xs font-medium text-primary">
             Player of the match
           </span>
-          <span className="block text-balance break-words text-lg font-semibold leading-snug text-foreground">
+          <span className="block text-balance wrap-break-word text-lg font-semibold leading-snug text-foreground">
             <PlayerLink name={award.name} href={href} />
           </span>
           {award.team && (
-            <span className="block break-words text-xs text-muted-foreground">
+            <span className="block wrap-break-word text-xs text-muted-foreground">
               {award.team}
             </span>
           )}

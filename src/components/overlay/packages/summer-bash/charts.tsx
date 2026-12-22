@@ -57,7 +57,7 @@ function Legend({ series }: { series: Series[] }) {
     <div className="mb-4 flex items-center gap-8">
       {series.map((sr, i) => (
         <span key={sr.innings.id} className={cn(s.rise, "flex items-center gap-3")} style={{ ...sideStyle(sr.side), ...delay(200 + i * 80) }}>
-          <span className="h-4 w-10 -skew-x-[20deg] rounded-[2px]" style={{ background: "var(--glow)", boxShadow: "0 0 12px var(--glow)" }} />
+          <span className="h-4 w-10 skew-x-[-20deg] rounded-[2px]" style={{ background: "var(--glow)", boxShadow: "0 0 12px var(--glow)" }} />
           <span className={cn(s.display, "text-[1.5rem] uppercase")}>{sr.code}</span>
           <span className={cn(s.figures, "text-[1.5rem]")} style={{ fontWeight: 800 }}>
             {scoreOf(sr.innings)}
@@ -148,8 +148,8 @@ function RunsPerOver(p: OverlayElementProps["runsPerOver"]) {
             }),
           )}
         </svg>
-        <p className={cn(s.label, "mt-2 flex items-center gap-2 text-[1rem] text-[color:var(--sb-mist)]")}>
-          <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[color:var(--sb-ink)] bg-[color:var(--sb-red)]" /> Wicket
+        <p className={cn(s.label, "mt-2 flex items-center gap-2 text-[1rem] text-(--sb-mist)")}>
+          <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-(--sb-ink) bg-(--sb-red)" /> Wicket
         </p>
       </Card>
     </CardPlace>
@@ -231,7 +231,7 @@ function RunRates(p: OverlayElementProps["runRates"]) {
             <div key={ph.label} className={cn(s.rise, "grid grid-cols-[16rem_minmax(0,1fr)] items-center gap-6")} style={delay(260 + pi * 140)}>
               <span>
                 <span className={cn(s.display, "block text-[1.625rem] uppercase")}>{ph.label}</span>
-                <span className={cn(s.label, "text-[1rem] text-[color:var(--sb-mist)]")}>
+                <span className={cn(s.label, "text-[1rem] text-(--sb-mist)")}>
                   Overs {ph.from} to {ph.to}
                 </span>
               </span>
@@ -241,10 +241,10 @@ function RunRates(p: OverlayElementProps["runRates"]) {
                   return (
                     <div key={sr.innings.id} className="flex items-center gap-4" style={sideStyle(sr.side)}>
                       <span className={cn(s.display, "w-20 text-[1.25rem]")}>{sr.code}</span>
-                      <div className="relative h-9 flex-1 overflow-hidden rounded-[3px] bg-white/[0.06]">
+                      <div className="relative h-9 flex-1 overflow-hidden rounded-[3px] bg-white/6">
                         {r && (
                           <span
-                            className={cn(s.growX, "absolute inset-y-0 left-0 -skew-x-[16deg] rounded-[2px]")}
+                            className={cn(s.growX, "absolute inset-y-0 left-0 skew-x-[-16deg] rounded-[2px]")}
                             style={{ width: `${(r.rr / top) * 100}%`, background: "linear-gradient(90deg, var(--plate), var(--glow))", boxShadow: "0 0 14px var(--haze)", ...delay(380 + pi * 140) }}
                           />
                         )}
@@ -255,12 +255,12 @@ function RunRates(p: OverlayElementProps["runRates"]) {
                             <span className={cn(s.figures, "text-[1.75rem]")} style={{ fontWeight: 800 }}>
                               {r.rr.toFixed(2)}
                             </span>
-                            <span className={cn(s.figures, "ml-3 text-[1.125rem] text-[color:var(--sb-mist)]")} style={{ fontWeight: 500 }}>
+                            <span className={cn(s.figures, "ml-3 text-[1.125rem] text-(--sb-mist)")} style={{ fontWeight: 500 }}>
                               {r.runs}/{r.wkts}
                             </span>
                           </>
                         ) : (
-                          <span className="text-[color:var(--sb-mist)]">–</span>
+                          <span className="text-(--sb-mist)">–</span>
                         )}
                       </span>
                     </div>
@@ -313,7 +313,7 @@ function WagonWheel(p: OverlayElementProps["wagonWheel"]) {
     <CardPlace state={state}>
       <Card side={side} width={1240} eyebrow={eyebrowOf(state, "Wagon wheel")} title={name ?? ""}>
         <div className="flex items-center gap-10">
-          <svg role="img" aria-label={`${name ?? "Batter"}: ${runs} runs from placed shots`} viewBox="0 0 500 500" className={cn(s.pop, "h-[34rem] w-[34rem] shrink-0")} style={delay(120)}>
+          <svg role="img" aria-label={`${name ?? "Batter"}: ${runs} runs from placed shots`} viewBox="0 0 500 500" className={cn(s.pop, "h-136 w-136 shrink-0")} style={delay(120)}>
             <defs>
               <radialGradient id="sb-field" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="#1e5a3a" />
@@ -358,7 +358,7 @@ function WagonWheel(p: OverlayElementProps["wagonWheel"]) {
               <span className={cn(s.figures, "text-[4.5rem] leading-none")} style={{ fontWeight: 800 }}>
                 {runs}
               </span>
-              <span className={cn(s.label, "text-[1.125rem] text-[color:var(--sb-mist)]")}>runs from placed shots</span>
+              <span className={cn(s.label, "text-[1.125rem] text-(--sb-mist)")}>runs from placed shots</span>
             </div>
             <div className="flex flex-wrap gap-3">
               <Tag neon="cyan" className={s.rise} style={delay(380)}>

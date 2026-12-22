@@ -351,7 +351,7 @@ export function RunRates(p: P<"runRates">) {
                         />
                       )}
                     </div>
-                    <span className="w-[13rem] shrink-0 text-right">
+                    <span className="w-52 shrink-0 text-right">
                       {r ? (
                         <>
                           <Fig className="text-[1.75rem]">{r.rr.toFixed(2)}</Fig>
@@ -424,7 +424,7 @@ export function WagonWheel(p: P<"wagonWheel">) {
         }
       >
         <div className="grid grid-cols-[34rem_minmax(0,1fr)] items-center gap-12">
-          <svg role="img" aria-label={`${name ?? "Batter"}: ${runs} runs from placed shots`} viewBox="0 0 520 520" className="h-[34rem] w-[34rem]">
+          <svg role="img" aria-label={`${name ?? "Batter"}: ${runs} runs from placed shots`} viewBox="0 0 520 520" className="h-136 w-136">
             <defs>
               <radialGradient id="tc-grass" cx="0.5" cy="0.5" r="0.5">
                 <stop offset="0" stopColor="#4f8a4a" />

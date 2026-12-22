@@ -56,7 +56,7 @@ export function WorldEventTicker(p: OverlayElementProps["ticker"]) {
       <span className="we-accent we-label we-cut-r z-10 flex shrink-0 items-center pr-10 text-[19px]" style={{ paddingLeft: SAFE.x, ["--we-cut" as string]: "18px" }}>
         Latest
       </span>
-      <div className="we-night -ml-[18px] flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap">
+      <div className="we-night ml-[-18px] flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap">
         <div className="we-marquee inline-flex items-center text-[21px] font-bold">
           <span className="px-14">{p.text}</span>
           <span className="px-14" aria-hidden="true">

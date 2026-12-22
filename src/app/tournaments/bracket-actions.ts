@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
+import { mayOrganise } from "~/lib/firebase/who-may";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
 import {
@@ -125,9 +126,9 @@ async function load(
     .eq("id", tournamentId)
     .maybeSingle();
   if (!tournament) return { data: null, error: "Tournament not found" };
-  const isAdmin =
-    tournament.created_by === user.id ||
-    (await isClubAdminOf(db, tournament.club_id, user.id));
+  const isAdmin = await mayOrganise(tournament, user.id, (clubId) =>
+    isClubAdminOf(db, clubId, user.id),
+  );
   if (!isAdmin) {
     return { data: null, error: "Only tournament organisers can create rounds" };
   }

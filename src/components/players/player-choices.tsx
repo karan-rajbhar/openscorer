@@ -17,7 +17,7 @@ import { cn } from "~/lib/utils";
  */
 
 const rowClass =
-  "flex min-h-12 w-full items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed";
+  "flex min-h-12 w-full items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed";
 
 /** One kind of people, under a heading that says which. */
 export function PeopleGroup({
@@ -100,7 +100,7 @@ export function ExistingPlayerRow({
           {player.name}
         </span>
         {/* Two lines if need be: it is what tells two of one name apart. */}
-        <span className="line-clamp-2 text-xs tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
+        <span className="line-clamp-2 text-xs tabular-nums text-muted-foreground wrap-anywhere">
           {blocked ?? hint}
         </span>
       </span>
@@ -157,7 +157,7 @@ export function NewPlayerRow({
         )}
       </span>
       {/* Wraps, never cut: "as a new player" is the part that matters. */}
-      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+      <span className="min-w-0 flex-1 font-medium wrap-anywhere">
         Add “{name}” as a new player
       </span>
     </button>
@@ -215,12 +215,12 @@ export function SamePlayerQuestion({
       tabIndex={-1}
       role="group"
       aria-label={`Is this ${twin.name}?`}
-      className="space-y-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm focus:outline-none"
+      className="space-y-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm focus:outline-hidden"
     >
-      <p className="font-semibold [overflow-wrap:anywhere]">
+      <p className="font-semibold wrap-anywhere">
         Is this {twin.name}?
       </p>
-      <p className="text-xs text-foreground [overflow-wrap:anywhere]">
+      <p className="text-xs text-foreground wrap-anywhere">
         {where} Adding the same person twice splits their runs and wickets
         between two players.
       </p>
@@ -231,7 +231,7 @@ export function SamePlayerQuestion({
         loading={adding === twin.id}
         onClick={pick ?? onDismiss}
       >
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="min-w-0 wrap-anywhere">
           {pick ? `Yes, pick ${twin.name}` : "Yes, it is them: add nobody"}
         </span>
       </Button>
@@ -243,7 +243,7 @@ export function SamePlayerQuestion({
         loading={adding === "new"}
         onClick={onAddNew}
       >
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="min-w-0 wrap-anywhere">
           {exact
             ? `No, add a second “${name}”`
             : `No, add “${name}” as a different person`}
@@ -271,7 +271,7 @@ export function PlayerAddedNote({
       {name && (
         <>
           <Check className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="min-w-0 wrap-anywhere">
             {name} added to {teamName}
           </span>
         </>

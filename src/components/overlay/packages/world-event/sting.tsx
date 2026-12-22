@@ -46,7 +46,7 @@ export function WorldEventSting(p: OverlayElementProps["sting"]) {
   return (
     <Root state={p.state} className="inset-0">
       <div role="status" aria-live="polite" data-sting-type={s.type} data-sting-kind={p.kind} className="absolute inset-x-0 top-[452px] h-[236px]">
-        <div className="we-night we-a-slide-l absolute inset-x-0 -top-[22px] h-[236px]" style={{ transform: "skewY(-1.2deg)" }} />
+        <div className="we-night we-a-slide-l absolute inset-x-0 top-[-22px] h-[236px]" style={{ transform: "skewY(-1.2deg)" }} />
         <div className={cn("we-a-band we-sheen absolute inset-0 overflow-hidden", look.tone)}>
           <span aria-hidden="true" className="we-a-flash absolute inset-0 bg-white" />
           <span aria-hidden="true" className="absolute inset-y-0 right-0 w-[46%] bg-black/10 [clip-path:polygon(18%_0,100%_0,100%_100%,0_100%)]" />

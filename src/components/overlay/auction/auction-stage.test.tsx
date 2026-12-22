@@ -614,7 +614,7 @@ describe("a team's picture on the big screen", () => {
         // The badge is white with a picture in it, and holds no padding
         // for its own colour to show through.
         const badge = picture.parentElement!;
-        expect(badge.className).toContain("has-[img]:!bg-white");
+        expect(badge.className).toContain("has-[img]:bg-white!");
         expect(badge.className).not.toMatch(/(^|\s)p[xy]?-/);
       }
       unmount();

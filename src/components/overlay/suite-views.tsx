@@ -40,7 +40,7 @@ export function TeamListCard({
   if (!players.length) return null;
   return (
     <CardShell
-      className="max-w-[44rem]"
+      className="max-w-176"
       eyebrow={eyebrowOf(state, "Playing XI")}
       title={side === 1 ? (state.team1_name ?? "") : (state.team2_name ?? "")}
     >
@@ -169,7 +169,7 @@ export function SummaryCard({
         : null;
   return (
     <CardShell
-      className="max-w-[72rem]"
+      className="max-w-6xl"
       eyebrow={eyebrowOf(state, breakCard ? "Innings break" : "Match summary")}
       title={
         breakCard
@@ -199,7 +199,7 @@ export function IntroCard({
   ];
   return (
     <CardShell
-      className="max-w-[64rem]"
+      className="max-w-5xl"
       eyebrow={state.tournament_name ?? state.match_format ?? undefined}
       title={state.title ?? `${state.team1_name} v ${state.team2_name}`}
     >
@@ -254,7 +254,7 @@ export function PartnershipView({ state, innings }: { state: LiveMatchState; inn
   const total = Math.max(1, state.partnership_runs ?? 0);
   return (
     <CardShell
-      className="max-w-[56rem]"
+      className="max-w-4xl"
       eyebrow={eyebrowOf(state, "Partnership")}
       title={`${state.partnership_runs ?? 0} runs`}
       aside={
@@ -294,7 +294,7 @@ export function StoppageCard({ state, kind }: { state: LiveMatchState; kind: "dr
   return (
     <div
       className={cn(
-        "flex w-full max-w-[64rem] items-stretch overflow-hidden rounded-lg",
+        "flex w-full max-w-5xl items-stretch overflow-hidden rounded-lg",
         OV.bar,
         OV.shadow,
       )}
@@ -333,7 +333,7 @@ export function PlayerOfTheMatch({
     bowl && bowl.balls_bowled > 0 && `${bowl.wickets_taken}-${bowl.runs_conceded} (${oversText(bowl.balls_bowled, ballsPerOverOf(match))})`,
   ].filter(Boolean);
   return (
-    <div className={cn("flex w-full max-w-[64rem] overflow-hidden rounded-lg", OV.shadow)}>
+    <div className={cn("flex w-full max-w-5xl overflow-hidden rounded-lg", OV.shadow)}>
       <div className={cn("flex-1 px-6 py-3", OV.bar)}>
         <span className={cn("block text-base font-medium", OV.barMuted)}>
           {eyebrowOf(state, "Player of the match")}

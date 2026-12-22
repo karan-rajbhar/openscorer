@@ -82,7 +82,7 @@ type NamedRow = { rank: number; userId: string; name: string };
 
 /** A head cell; the first (Player) is left-aligned. */
 const HEAD =
-  "border-b border-border pb-1 pt-1.5 pl-3 text-right text-[0.6875rem] font-semibold text-muted-foreground first:pl-0 first:text-left";
+  "border-b border-border pb-1 pt-1.5 pl-3 text-right text-axis font-semibold text-muted-foreground first:pl-0 first:text-left";
 /** A figure cell. */
 const CELL = "py-1 pl-3 text-right font-score text-[0.8125rem] text-foreground";
 
@@ -139,13 +139,13 @@ function FigureTable<R extends NamedRow>({
                   scope="row"
                   // A name column that never collapses: on a narrow screen
                   // the table scrolls in its box instead of crushing names.
-                  className="w-52 min-w-[9rem] py-1 pr-2 text-left font-medium text-foreground"
+                  className="w-52 min-w-36 py-1 pr-2 text-left font-medium text-foreground"
                 >
                   <span className="mr-2 inline-block w-6 font-score text-xs font-semibold text-muted-foreground">
                     {r.rank}
                   </span>
                   {/* Wraps rather than truncates: the PDF cannot clip text. */}
-                  <span className="min-w-0 break-words">{r.name}</span>
+                  <span className="min-w-0 wrap-break-word">{r.name}</span>
                 </th>
                 {cells(r)}
               </tr>
@@ -333,7 +333,7 @@ function Page({
       <style>{PRINT_CSS}</style>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash [mask-image:linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-wash mask-[linear-gradient(to_bottom,#000_35%,transparent)] print:hidden"
       />
       <ReportToolbar
         fileName={fileName}
@@ -344,7 +344,7 @@ function Page({
       <p hidden data-report-heading="">
         {heading}
       </p>
-      <main className="mx-auto max-w-[52rem] px-4 sm:px-6 print:max-w-none print:px-0">
+      <main className="mx-auto max-w-208 px-4 sm:px-6 print:max-w-none print:px-0">
         {children}
       </main>
     </div>
