@@ -1,8 +1,11 @@
 /**
  * The app's settings, under the names the site's code reads them by
  * (`~/env.js`). Expo puts `EXPO_PUBLIC_*` into the app when it is built;
- * without any, the app talks to the sample data on the developer's computer.
+ * without any, a development build talks to the sample data on the
+ * developer's computer. A build for the stores never does unless told to.
  */
+const FOR_REAL = process.env.NODE_ENV === "production";
+
 const port = (value: string | undefined) =>
   value ? Number(value) : undefined;
 
@@ -21,7 +24,8 @@ export const env = {
   NEXT_PUBLIC_FIREBASE_APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
   NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY: undefined,
   NEXT_PUBLIC_FIREBASE_USE_EMULATOR:
-    process.env.EXPO_PUBLIC_FIREBASE_USE_EMULATOR ?? "true",
+    process.env.EXPO_PUBLIC_FIREBASE_USE_EMULATOR ??
+    (FOR_REAL ? "false" : "true"),
   NEXT_PUBLIC_FIREBASE_EMULATOR_HOST:
     process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST,
   // `firebase.json`'s ports, or a private copy's.
@@ -38,7 +42,8 @@ export const env = {
 
 /** Where the site is: its server does all the writing. */
 export const SITE_URL = (
-  process.env.EXPO_PUBLIC_SITE_URL ?? "http://127.0.0.1:3005"
+  process.env.EXPO_PUBLIC_SITE_URL ??
+  (FOR_REAL ? "https://openscorer.in" : "http://127.0.0.1:3005")
 ).replace(/\/+$/, "");
 
 /** Google's keys for this app (Firebase console); none: no Google sign-in. */

@@ -151,6 +151,15 @@ Operating notes for agents working on **OpenScorer** (`openscorer`, a copy of Cr
 - Unsaved actions: an action the server refused, and those queued after it, are kept in the dead-letter queue until reviewed; a lasting "N actions not saved" row opens `UnsavedActionsDialog` (send them again in order under the same ids, or discard). The sync banner offers "Discard it" only for a queue head the server answered with a refusal (`refused`, `refusedHeadAction`), never one that went unanswered (it may yet be applied), and asks first.
 - DLS (`~/lib/dls`, the DLS calculator): the Standard Edition, i.e. the ICC's published 2002 resource table for matches without the DLS software (`images.icc-cricket.com/image/upload/prd/g9vlypi15msmrfnhucyx.pdf`, other sources in the file), interpolated per ball, G50 200; not the unpublished Professional Edition, so ICC software targets can differ.
 
+## Phone apps (`mobile/`)
+
+Read `docs/mobile-app.md` before changing anything there, and `mobile/AGENTS.md`. In short:
+
+- The Android and iOS app is one Expo project. It runs **the site's own code** (`~/...` is `src/...` there too) under native screens: a scoring rule is written once, in `src/`, and never again in `mobile/`.
+- So code the app uses (`src/lib/**`, `src/app/matches/[id]/score/**` hooks and rules) keeps DOM, `next/*` and Tailwind out, or behind a file the app replaces (`mobile/metro.config.js` has the list).
+- The app calls server actions by name through `/api/app/{area}/{name}` (`src/app/api/app/actions.ts`). An installed app is older than the server: never rename or remove an action there, or change what it takes, while such an app is in use. Every action there is open to anybody and checks its caller and its arguments itself.
+- After changing shared code: `npm run typecheck` here **and** in `mobile/`.
+
 ## Streaming (streamers, channels, Stream Deck, sponsors)
 
 - Who may do what is written once, in `~/lib/firebase/who-may.ts` (a club, a team, a tournament, scoring and deleting a match), with no reads. Server actions ask through `~/lib/firebase/permissions`, the procedures and the browser through `rpc/auth-helpers.ts`; `who-may.test.ts` asks every copy the same questions. Never compare `owner_id`, `captain_id` or a role by hand.

@@ -22,7 +22,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "softwareKeyboardLayoutMode": "resize",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "plugins": [
       [
@@ -60,16 +65,6 @@
           "enablePushNotifications": false
         }
       ],
-      "expo-sharing",
-      "expo-localization",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "OpenScorer uses the photo you choose as your profile, team or club picture.",
-          "cameraPermission": false,
-          "microphonePermission": false
-        }
-      ],
       [
         "expo-font",
         {
@@ -79,6 +74,15 @@
             "node_modules/@expo-google-fonts/urbanist/700Bold/Urbanist_700Bold.ttf",
             "node_modules/@expo-google-fonts/urbanist/800ExtraBold/Urbanist_800ExtraBold.ttf"
           ]
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
         }
       ]
     ],
