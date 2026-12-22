@@ -225,6 +225,7 @@ export function liveOf(raw: unknown): LiveDoc | null {
       .map(liveTeamOf)
       .filter((t): t is LiveTeam => t !== null),
     lots: count(raw.lots),
+    draw_from: text(raw.draw_from),
     screen: AUCTION_SCREENS.includes(raw.screen as AuctionScreen)
       ? (raw.screen as AuctionScreen)
       : "auto",

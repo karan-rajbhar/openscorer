@@ -6,7 +6,7 @@
  */
 
 import { deriveShortName } from "~/lib/utils";
-import { drawGroups } from "~/lib/auction/draw";
+import { drawChoices, nextDraw } from "~/lib/auction/draw";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import {
@@ -153,6 +153,14 @@ export function teamCodeOf(
   return team.short_name || team.name.slice(0, 3).toUpperCase();
 }
 
+/** A team's code, or its whole name when another team has the same code. */
+function codeAmong(team: AuctionTeam, teams: readonly AuctionTeam[]): string {
+  const code = teamCodeOf(team);
+  return teams.some((t) => t.id !== team.id && teamCodeOf(t) === code)
+    ? team.name
+    : code;
+}
+
 /**
  * What a crest without a logo shows: three letters, as team crests do
  * everywhere in the app. A short name is often a whole word ("Strikers"),
@@ -287,7 +295,7 @@ export interface LotView {
   /** The least the next bid must be. */
   next: string;
   /** The latest bids, newest first. */
-  recent: Array<{ key: string; code: string; amount: string }>;
+  recent: Array<{ key: string; team: string; amount: string }>;
   /** When the clock runs out (server time); null: no clock. */
   deadline: string | null;
   /** Seconds each bid gives the others (the clock's whole); null: none. */
@@ -435,7 +443,7 @@ function recentBids(
       const team = byId(auction.teams, bid.team_id);
       return {
         key: `${first + i}:${bid.team_id}:${bid.amount}`,
-        code: team ? teamCodeOf(team) : "Team",
+        team: team ? codeAmong(team, auction.teams) : "Team",
         amount: formatAmount(bid.amount, auction.rules),
       };
     })
@@ -687,13 +695,16 @@ export function photosToCome({
   const { rules } = auction;
   const sold = new Set(results?.sales.map((s) => s.player_id));
   const unsold = new Set(results?.unsold.map((u) => u.player_id));
-  return drawGroups(
-    // Where the auctioneer picks, it may be anyone.
-    { ...rules, order: rules.order === "manual" ? "random" : rules.order },
+  const choices = drawChoices(
+    rules,
     pool.players,
     (id) => sold.has(id),
     (id) => unsold.has(id),
-  )
-    .flatMap((group) => group.players)
-    .flatMap((player) => player.avatar_url ?? []);
+  );
+  const first = nextDraw(rules.order, choices, live?.draw_from);
+  const players = [
+    ...(first?.players ?? []),
+    ...choices.flatMap((g) => g.players),
+  ];
+  return [...new Set(players.flatMap((player) => player.avatar_url ?? []))];
 }

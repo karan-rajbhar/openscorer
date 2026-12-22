@@ -233,12 +233,11 @@ export function TournamentManageDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            <Settings2 className="h-4 w-4 text-primary" />
+          <DialogTitle>
             Manage {tournament.name}
           </DialogTitle>
-          <DialogDescription className="text-xs">
-            Edit tournament settings, season association, or delete this tournament.
+          <DialogDescription className="sr-only">
+            The tournament&apos;s settings, and deleting it.
           </DialogDescription>
         </DialogHeader>
 
@@ -251,7 +250,7 @@ export function TournamentManageDialog({
               value="danger"
               className="gap-1.5 text-xs min-h-[36px] text-destructive data-[state=active]:text-destructive"
             >
-              Danger zone
+              Delete
             </TabsTrigger>
           </TabsList>
 
@@ -263,7 +262,7 @@ export function TournamentManageDialog({
             >
               <div className="space-y-1.5">
                 <Label htmlFor="tourn-name" className="text-xs font-semibold">
-                  Tournament name *
+                  Tournament name
                 </Label>
                 <Input
                   id="tourn-name"
@@ -287,7 +286,7 @@ export function TournamentManageDialog({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="tourn-format" className="text-xs font-semibold">
                     Tournament format
@@ -411,7 +410,7 @@ export function TournamentManageDialog({
                   </Select>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="col-span-2 space-y-1.5">
                   <Label htmlFor="tourn-venue" className="text-xs font-semibold">
                     Venue / ground
                   </Label>

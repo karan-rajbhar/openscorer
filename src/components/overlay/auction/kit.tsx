@@ -44,7 +44,9 @@ export function useHeading(): string {
 /**
  * A team's crest: its logo, else three letters of its short name on its
  * own colour (the theme's second tone when it has none), as team crests
- * read everywhere in the app (`crestCodeOf`).
+ * read everywhere in the app (`crestCodeOf`). A logo fills the badge edge
+ * to edge on white: padding would show the colour behind as a frame, and a
+ * see-through logo would fill with it.
  */
 export function TeamCrest({
   team,
@@ -57,7 +59,7 @@ export function TeamCrest({
   textClassName?: string;
   style?: CSSProperties;
 }) {
-  const colour = team.logo_url ? null : teamColourOf(team);
+  const colour = teamColourOf(team);
   return (
     <CrestSlot
       logo={team.logo_url}
@@ -65,6 +67,7 @@ export function TeamCrest({
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden rounded-md",
         !colour && OV.panel,
+        "has-[img]:!bg-white",
         className,
       )}
       style={{
@@ -73,7 +76,7 @@ export function TeamCrest({
           : {}),
         ...style,
       }}
-      imgClassName="h-full w-full object-contain"
+      imgClassName="h-full w-full bg-white object-contain"
       textClassName={cn("font-semibold leading-none", textClassName)}
     />
   );

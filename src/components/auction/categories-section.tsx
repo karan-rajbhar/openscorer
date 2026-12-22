@@ -141,7 +141,10 @@ function CategoryForm({
       return;
     }
     setBusy(true);
-    const done = await attempt(() => saveAuctionRules(tournamentId, raw));
+    const category = { ...raw.categories[at] };
+    const done = await attempt(() =>
+      saveAuctionRules(tournamentId, { category }),
+    );
     setBusy(false);
     if (done) {
       toast.success(isNew ? `${draft.name.trim()} added` : "Category saved");
@@ -519,10 +522,7 @@ export function CategoriesSection({
     });
     if (!ok) return;
     const done = await attempt(() =>
-      saveAuctionRules(tournamentId, {
-        ...rules,
-        categories: rules.categories.filter((c) => c.id !== category.id),
-      }),
+      saveAuctionRules(tournamentId, { without_category: category.id }),
     );
     if (done) toast.success(`${category.name} removed`);
   };

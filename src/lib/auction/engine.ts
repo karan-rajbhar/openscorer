@@ -21,7 +21,7 @@ import {
   MAX_AMOUNT,
   teamTotals,
 } from "./rules";
-import { drawGroups } from "./draw";
+import { drawChoices, nextDraw } from "./draw";
 import {
   AUCTION_SCREENS,
   AuctionRefusal,
@@ -231,6 +231,7 @@ function start(loaded: Loaded): Writes {
       undo: null,
       teams: teamTotals(results, teamIdsOf(auction)),
       lots: 0,
+      draw_from: null,
       screen: "auto",
       rev: 0,
       results_version: results.version,
@@ -249,22 +250,29 @@ function pickAmong(players: PoolPlayer[], random: () => number): PoolPlayer {
   return players[index]!;
 }
 
-/** Whoever the order brings up next: fresh players first, then unsold. */
+/**
+ * One player at random from the group the auctioneer chose (`from`), or,
+ * with none named, from whichever the rules' order comes to.
+ */
 function pickNext(
   rules: AuctionRules,
   players: PoolPlayer[],
   sold: Set<string>,
   unsold: Map<string, UnsoldEntry>,
+  from: string | null,
   random: () => number,
 ): PoolPlayer {
-  if (rules.order === "manual") refuse("pick_player");
-  const [group] = drawGroups(
+  if (from === null && rules.order === "manual") refuse("pick_player");
+  const choices = drawChoices(
     rules,
     players,
     (id) => sold.has(id),
     (id) => unsold.has(id),
   );
+  const group = nextDraw(rules.order, choices, from);
   if (!group) refuse("no_players_left");
+  // Never somebody from another group than the one that was tapped.
+  if (from !== null && group.id !== from) refuse("group_empty");
   return pickAmong(group.players, random);
 }
 
@@ -283,6 +291,7 @@ function next(
   const sold = new Set(results.sales.map((sale) => sale.player_id));
   const unsold = new Map(results.unsold.map((u) => [u.player_id, u]));
 
+  const from = action.from ?? null;
   let player: PoolPlayer;
   if (action.player_id) {
     const named = pool.players.find((p) => p.id === action.player_id);
@@ -291,7 +300,7 @@ function next(
     if (unsold.has(named.id) && !rules.reoffer_unsold) refuse("reoffer_off");
     player = named;
   } else {
-    player = pickNext(rules, pool.players, sold, unsold, ctx.random);
+    player = pickNext(rules, pool.players, sold, unsold, from, ctx.random);
   }
 
   const was = unsold.get(player.id) ?? null;
@@ -319,6 +328,7 @@ function next(
       ...live,
       lots: seq,
       undo: null,
+      draw_from: from ?? live.draw_from,
       lot: liveLotOf(lot, deadlineOf(rules, live.status, ctx.now)),
     },
   };

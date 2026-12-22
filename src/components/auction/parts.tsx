@@ -48,6 +48,17 @@ export function teamCode(team: Pick<AuctionTeam, "name" | "short_name">) {
   return deriveShortName(short || team.name) || "Team";
 }
 
+/** A team's code, or its whole name when another team has the same code. */
+export function teamCodeAmong(
+  team: AuctionTeam,
+  teams: readonly AuctionTeam[],
+): string {
+  const code = teamCode(team);
+  return teams.some((t) => t.id !== team.id && teamCode(t) === code)
+    ? team.name
+    : code;
+}
+
 /** An amount at the end of a row, with a word under it when it needs one. */
 function Figure({
   children,
@@ -338,7 +349,7 @@ export function LotCard({
                   tone={i === lot.recent.length - 1 ? "primary" : "neutral"}
                 >
                   <span>
-                    {team ? teamCode(team) : "Team"}{" "}
+                    {team ? teamCodeAmong(team, teams) : "Team"}{" "}
                     <span className="font-score tabular-nums">
                       {formatAmount(bid.amount, rules, { compact: true })}
                     </span>

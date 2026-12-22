@@ -20,7 +20,7 @@ describe("cn", () => {
   });
 });
 
-import { deriveShortName } from "./utils";
+import { deriveShortName, distinctShortName } from "./utils";
 
 describe("deriveShortName", () => {
   it("takes the first three letters uppercased", () => {
@@ -37,5 +37,33 @@ describe("deriveShortName", () => {
 
   it("handles empty strings", () => {
     expect(deriveShortName("")).toBe("");
+  });
+});
+
+describe("distinctShortName", () => {
+  it("is the plain short name while nobody has it", () => {
+    expect(distinctShortName("Riverside Warriors", ["LIO", null])).toBe("RIV");
+  });
+
+  it("tells a second team of one first word apart", () => {
+    expect(distinctShortName("Lions B", ["LIO"])).toBe("LB");
+    expect(distinctShortName("Unity Kumar 11", ["uni"])).toBe("UK11");
+    expect(distinctShortName("FCB Blue", ["FCB"])).toBe("FCBB");
+  });
+
+  it("takes more letters, then a number, for a one-word name", () => {
+    expect(distinctShortName("Strikers", ["STR"])).toBe("STRI");
+    expect(distinctShortName("Str", ["STR"])).toBe("STR2");
+  });
+
+  it("never runs over the five letters a scoreboard has", () => {
+    const taken = ["ROY"];
+    expect(
+      distinctShortName("Royal Strikers Of The Old Town", taken).length,
+    ).toBeLessThanOrEqual(5);
+  });
+
+  it("is empty for an empty name", () => {
+    expect(distinctShortName("", ["LIO"])).toBe("");
   });
 });

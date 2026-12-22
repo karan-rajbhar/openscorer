@@ -805,6 +805,73 @@ describe("rules changed mid-auction", () => {
   });
 });
 
+describe("two organisers changing the rules at once", () => {
+  const CATEGORIES = [
+    { id: "a", name: "Batters", base_price: 300, max_per_team: null },
+    { id: "b", name: "Bowlers", base_price: 300, max_per_team: null },
+  ];
+  const rulesNow = async () =>
+    auctionOf(await ds.getById(AUCTIONS, T))!.rules;
+
+  it("keeps each one's change, as a save carries only its own rule", async () => {
+    await ready();
+    await saveRules(ds, ORG, T, { purse: 60_000 });
+    // The second phone has not heard of the first save.
+    await saveRules(ds, ORG, T, { min_squad: 2, max_squad: 9 });
+    expect(await rulesNow()).toMatchObject({
+      purse: 60_000,
+      min_squad: 2,
+      max_squad: 9,
+    });
+  });
+
+  it("puts the categories in order without undoing one just added", async () => {
+    await ready({ categories: CATEGORIES });
+    await saveRules(ds, ORG, T, {
+      category: { id: "", name: "Under 19", base_price: 200, max_per_team: 1 },
+    });
+    const added = (await rulesNow()).categories.at(-1)!;
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: added.id });
+    // The form was opened before Under 19 was there.
+    await saveRules(ds, ORG, T, {
+      order: "category",
+      category_order: ["b", "a", "gone"],
+    });
+    const rules = await rulesNow();
+    expect(rules.order).toBe("category");
+    expect(rules.categories.map((c) => c.id)).toEqual(["b", "a", added.id]);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.find((p) => p.id === "p1")!.category_id).toBe(added.id);
+  });
+
+  it("changes and removes one category, leaving the others", async () => {
+    await ready({ categories: CATEGORIES });
+    await saveRules(ds, ORG, T, { category: { ...CATEGORIES[0], base_price: 900 } });
+    await saveRules(ds, ORG, T, { without_category: "b" });
+    expect((await rulesNow()).categories).toEqual([
+      { ...CATEGORIES[0], base_price: 900 },
+    ]);
+    // Removed by the other organiser meanwhile: it is not brought back.
+    await expect(
+      saveRules(ds, ORG, T, { category: CATEGORIES[1] }),
+    ).rejects.toThrow(/removed/);
+  });
+
+  it("forgets the category chosen on the day when the order changes", async () => {
+    await ready({ order: "random", categories: CATEGORIES });
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: "a" });
+    await send({ type: "start" });
+    await send({ type: "next", from: "everyone" });
+    await send({ type: "unsold" });
+    expect((await live()).draw_from).toBe("everyone");
+    const { version } = await live();
+    await saveRules(ds, ORG, T, { purse: 70_000 });
+    expect((await live()).draw_from).toBe("everyone");
+    await saveRules(ds, ORG, T, { order: "category" });
+    expect(await live()).toMatchObject({ draw_from: null, version: version + 1 });
+  });
+});
+
 describe("what the review found", () => {
   it("does not change the rules with a player on the block", async () => {
     await ready();

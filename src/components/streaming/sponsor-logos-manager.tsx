@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Loader2, Trash2, Upload } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Image as ImageIcon,
+  Loader2,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -333,7 +340,8 @@ export function SponsorLogosDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <ImageIcon className="h-4 w-4 shrink-0" />
           Sponsor logos
         </Button>
       </DialogTrigger>

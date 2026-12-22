@@ -138,7 +138,7 @@ export default async function ClubsPage({
             <Button asChild size="sm">
               <Link href="/clubs/create">
                 <Plus />
-                Create club
+                New club
               </Link>
             </Button>
           )
@@ -200,7 +200,7 @@ async function myClubs(db: Db, userId: string) {
         title="No clubs joined yet"
         description="You don't belong to any cricket clubs yet. Create your club to organize teams, record seasons, and showcase top performers."
         primaryAction={{
-          label: "Create club",
+          label: "New club",
           href: "/clubs/create",
           icon: Plus,
         }}

@@ -331,13 +331,27 @@ describe("lotViewOf", () => {
     expect(lot.ifSold).toBe("₹2,000 left · 10 of 15 players");
     expect(lot.timer).toBe(30);
     // Newest first, no more than the panel has room for.
-    expect(lot.recent.map((b) => `${b.code} ${b.amount}`)).toEqual([
+    expect(lot.recent.map((b) => `${b.team} ${b.amount}`)).toEqual([
       "QLK ₹19,000",
       "RR ₹18,000",
       "HH ₹17,000",
       "RR ₹16,000",
     ]);
     expect(new Set(lot.recent.map((b) => b.key)).size).toBe(4);
+  });
+
+  it("names a team in full where another has its short name", () => {
+    const { auction, pool, live } = auctionIn("bidding");
+    const [last] = lotViewOf(auction, pool, live)!.recent;
+    const bidder = auction.teams.find((t) => t.short_name === last!.team)!;
+    const other = auction.teams.find((t) => t.id !== bidder.id)!;
+    const twins = {
+      ...auction,
+      teams: auction.teams.map((t) =>
+        t.id === other.id ? { ...t, short_name: bidder.short_name } : t,
+      ),
+    };
+    expect(lotViewOf(twins, pool, live)!.recent[0]!.team).toBe(bidder.name);
   });
 
   it("starts at the base price before the first bid", () => {

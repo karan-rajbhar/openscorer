@@ -32,6 +32,11 @@ const commandSchema = z.discriminatedUnion("type", [
     ...stamp,
     type: z.literal("next"),
     player_id: docId.nullish(),
+    // A category's id, or one of the groups of `./draw`.
+    from: z
+      .string()
+      .regex(/^[\w-]{1,24}$/)
+      .nullish(),
   }),
   z.object({
     ...stamp,

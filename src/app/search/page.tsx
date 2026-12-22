@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { LocalDate } from "~/components/ds/local-date";
 import { globalSearch } from "./actions";
-import { Input } from "~/components/ui/input";
+import { LiveSearch } from "~/components/layout/live-search";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { MatchStatusChip } from "~/components/ds/chip";
 import { ScreenBar } from "~/components/ds/screen";
@@ -82,36 +82,23 @@ export default async function SearchPage({
         description={WHAT}
       />
 
-      <form action="/search" method="GET" role="search" className="space-y-2">
-        <div className="relative">
-          <Search
-            className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            id="search-query"
-            name="q"
-            type="search"
-            autoComplete="off"
-            enterKeyHint="search"
-            defaultValue={q}
-            aria-label="Search"
-            placeholder="Search"
-            // The browser's own clear cross is not the app's (N14).
-            className="h-11 pl-10 [&::-webkit-search-cancel-button]:appearance-none"
-            // Only on an empty page: after a search, or coming Back to one,
-            // the keyboard would cover the results.
-            autoFocus={!q}
-          />
-        </div>
+      <div className="space-y-2">
+        <LiveSearch
+          action="/search"
+          name="q"
+          value={q}
+          label="Search"
+          placeholder="Search"
+          minLength={2}
+          // Only on an empty page: after a search, or coming Back to one,
+          // the keyboard would cover the results.
+          autoFocus={!q}
+        />
         {/* Phones have no page header: say what can be found. */}
         {!q && (
           <p className="text-sm text-muted-foreground md:hidden">{WHAT}</p>
         )}
-      </form>
+      </div>
 
       {q && !result && (
         <p className="text-sm text-muted-foreground">

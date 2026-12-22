@@ -276,7 +276,7 @@ function StandingBid({ lot, dense }: { lot: LotView; dense: boolean }) {
         <div className="mt-5 flex shrink-0 items-center gap-5">
           <TeamCrest
             team={lot.leader}
-            className="h-16 w-16 p-1.5"
+            className="h-16 w-16"
             textClassName="text-[1.625rem]"
           />
           <p className="min-w-0 truncate text-[2.5rem] font-semibold leading-tight">
@@ -325,7 +325,7 @@ function RecentBids({ lot }: { lot: LotView }) {
               OV.line,
             )}
           >
-            <span className="min-w-0 truncate font-semibold">{bid.code}</span>
+            <span className="min-w-0 truncate font-semibold">{bid.team}</span>
             <span className="shrink-0 tabular-nums">{bid.amount}</span>
           </li>
         ))}

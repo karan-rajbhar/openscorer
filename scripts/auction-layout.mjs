@@ -124,17 +124,59 @@ async function tool(page, name) {
 }
 
 /**
- * Brings a player up: by name, wherever they are in the list, or the first.
+ * Waits for the screen between two players: the main button of a drawn
+ * order, or the list to tap in.
+ * @param {Page} page
+ */
+async function betweenPlayers(page) {
+  await page.waitFor(
+    `document.getElementById("next-odds") || /Tap the next player/.test(document.body.innerText)`,
+    60_000,
+    "the next player's choice",
+  );
+}
+
+/**
+ * Changes one rule, from the list of rules, in its own dialog.
+ * @param {Page} page
+ * @param {string} title
+ * @param {() => Promise<void>} change
+ */
+async function rule(page, title, change) {
+  await page.click(title, { role: "button" });
+  await page.waitFor(
+    `document.querySelector("[role=dialog] form")`,
+    30_000,
+    `the form of ${title}`,
+  );
+  await change();
+  await page.click("Save", { exact: true });
+  await page.waitFor(
+    `!document.querySelector("[role=dialog] form")`,
+    30_000,
+    `${title} saved`,
+  );
+}
+
+/**
+ * Brings a player up: by name, wherever they are in the list, or by the
+ * main button, or the first of the list.
  * @param {Page} page
  * @param {string} [player]
  */
 async function bringUp(page, player) {
-  await page.waitForText("next player", 60_000);
-  await page.eval(
-    `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
-  );
-  await sleep(150);
-  await page.click(player ? `Bring up ${player}` : "Bring up ");
+  await betweenPlayers(page);
+  if (player) {
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
+    );
+    await sleep(150);
+    await page.click(`Bring up ${player}`);
+  } else {
+    await page.eval(
+      `(document.querySelector('[aria-describedby="next-odds"]') ?? [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.innerText).startsWith("Bring up "))).click()`,
+    );
+  }
   await page.waitForText("Tap the team that bids", 60_000);
 }
 
@@ -156,7 +198,7 @@ async function lot(page, bidders, player) {
   }
   if (bidders.length === 0) await page.click("Unsold", { exact: true });
   else await page.click("Sold to ");
-  await page.waitForText("next player", 60_000);
+  await betweenPlayers(page);
 }
 
 /** @param {Page} page @param {string} name */
@@ -195,30 +237,38 @@ async function main() {
 
   // Rules: money, in crores, with a long category name.
   await part(organiser, "Rules");
-  await organiser.click("Edit rules");
-  await organiser.waitForText("Auction rules");
-  await organiser.click("Money", { role: "label" });
-  await organiser.fill("Purse per team", "100000000");
-  await organiser.fill("Base price", "2000000");
-  await organiser.fill("Smallest squad", "2");
-  await organiser.fill("Largest squad", "4");
-  // Bigger steps at higher prices, worked out from a step of five lakh.
-  await organiser.click("Same step every time", { role: "label" });
-  await organiser.fill("Each bid adds", "500000");
-  await organiser.click("Bigger steps at higher prices", { role: "label" });
-  await organiser.waitForText("From the base price, bids go");
-  await organiser.click("Team owners may bid from their own phones", {
-    role: "label",
+  await rule(organiser, "Squad size", async () => {
+    await organiser.fill("Smallest squad", "2");
+    await organiser.fill("Largest squad", "4");
+    await check(organiser, "rules-squads");
   });
-  await organiser.fill("Clock for each bid", "120");
-  await check(organiser, "rules-dialog");
-  // A mistake, said under its field.
-  await organiser.fill("Each bid adds", "0");
-  await organiser.click("Save rules");
-  await organiser.waitForText("A bid step is a whole amount above 0");
-  await check(organiser, "rules-dialog-mistake");
-  await organiser.fill("Each bid adds", "500000");
-  await organiser.click("Save rules");
+  await rule(organiser, "Purse and base price", async () => {
+    await organiser.click("Money", { role: "label" });
+    await organiser.fill("Purse per team", "100000000");
+    await organiser.fill("Base price", "2000000");
+    await check(organiser, "rules-money");
+  });
+  // Bigger steps at higher prices, worked out from a step of five lakh.
+  await rule(organiser, "Bid steps", async () => {
+    await organiser.click("Same step every time", { role: "label" });
+    await organiser.fill("Each bid adds", "500000");
+    await organiser.click("Bigger steps at higher prices", { role: "label" });
+    await organiser.waitForText("From the base price, bids go");
+    await check(organiser, "rules-steps");
+    // A mistake, said under its field.
+    await organiser.fill("Each bid adds", "0");
+    await organiser.click("Save", { exact: true });
+    await organiser.waitForText("A bid step is a whole amount above 0");
+    await check(organiser, "rules-steps-mistake");
+    await organiser.fill("Each bid adds", "500000");
+  });
+  await rule(organiser, "Who bids", async () => {
+    await organiser.click("Team owners may bid from their own phones", {
+      role: "label",
+    });
+    await organiser.fill("Clock for each bid", "120");
+    await check(organiser, "rules-bids");
+  });
   await organiser.waitForText("Owners bid from their own phones", 30_000);
   await check(organiser, "tab-rules-set");
 
@@ -231,7 +281,7 @@ async function main() {
   await organiser.click("Save category");
   // The rules say it once it is saved.
   await part(organiser, "Rules");
-  await organiser.waitForText(`${CATEGORY}: from`, 30_000);
+  await organiser.waitForText(CATEGORY, 30_000);
 
   // The pool: four squads, long names typed, a pasted list with one held.
   for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
@@ -376,7 +426,7 @@ async function main() {
   await organiser.waitForText("Ready to start", 120_000);
   await check(organiser, "run-ready");
   await organiser.click("Start the auction");
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
   await check(organiser, "run-between-players");
   await bringUp(organiser, LONG_NAME);
   await check(organiser, "run-on-the-block");
@@ -395,7 +445,7 @@ async function main() {
   await visitor.waitForText(LONG_NAME.slice(0, 20), 120_000);
   await check(visitor, "board-live");
   await organiser.click("Sold to ");
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
   await check(organiser, "run-after-a-sale");
   await check(visitor, "board-after-a-sale");
 
@@ -408,7 +458,7 @@ async function main() {
   await owner.waitForText("If you win this player at", 60_000);
   await check(owner, "board-owner-figures");
   await organiser.click("Sold to ");
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
 
   await lot(organiser, [THUNDER, WARRIORS], LISTED);
   await lot(organiser, [THUNDER]);
@@ -428,7 +478,7 @@ async function main() {
   await check(organiser, "run-paused");
   await check(visitor, "board-paused");
   await organiser.click("Resume", { exact: true });
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
   await tool(organiser, "Finish the auction");
   await sleep(300);
   await check(organiser, "run-finish-confirm");

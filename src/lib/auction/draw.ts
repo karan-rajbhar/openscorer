@@ -1,10 +1,10 @@
 /**
- * Whom "Bring up the next player" can bring up. The engine draws from the
- * first group and the auctioneer's screen names it, so what is announced
- * and what comes up are the same thing.
+ * Whom the auctioneer can bring up next, and from which group. The screen
+ * offers these groups and the engine draws from the one tapped, so what is
+ * chosen and what comes up are the same thing.
  */
 
-import type { AuctionRules, PoolPlayer } from "./types";
+import type { AuctionOrder, AuctionRules, PoolPlayer } from "./types";
 
 export interface DrawGroup {
   /**
@@ -21,50 +21,67 @@ export interface DrawGroup {
 }
 
 /**
- * The groups players come up from, first to last, without the empty ones;
- * none when the auctioneer names each player, or nobody is left. Inside a
- * group the draw is at random.
+ * The groups a player can come up from, without the empty ones: the
+ * categories in the rules' order, players in none, everyone at once where
+ * that is not one of those already, and unsold players where they may come
+ * back. None when nobody is left.
  */
-export function drawGroups(
-  rules: Pick<AuctionRules, "order" | "categories" | "reoffer_unsold">,
+export function drawChoices(
+  rules: Pick<AuctionRules, "categories" | "reoffer_unsold">,
   players: readonly PoolPlayer[],
   isSold: (id: string) => boolean,
   isUnsold: (id: string) => boolean,
 ): DrawGroup[] {
-  if (rules.order === "manual") return [];
   const fresh = players.filter((p) => !isSold(p.id) && !isUnsold(p.id));
-  const groups: DrawGroup[] = [];
-  if (rules.order === "category") {
-    for (const { id, name } of rules.categories) {
-      groups.push({
+  const known = new Set(rules.categories.map((c) => c.id));
+  const kindOf = (
+    kind: Exclude<DrawGroup["kind"], "category">,
+    of: PoolPlayer[],
+  ): DrawGroup => ({ kind, id: kind, name: null, players: of });
+
+  const named = rules.categories
+    .map(
+      ({ id, name }): DrawGroup => ({
         kind: "category",
         id,
         name,
         players: fresh.filter((p) => p.category_id === id),
-      });
-    }
-    const known = new Set(rules.categories.map((c) => c.id));
-    groups.push({
-      kind: "uncategorised",
-      id: "uncategorised",
-      name: null,
-      players: fresh.filter((p) => !known.has(p.category_id ?? "")),
-    });
-  } else {
-    groups.push({
-      kind: "everyone",
-      id: "everyone",
-      name: null,
-      players: fresh,
-    });
-  }
+      }),
+    )
+    .filter((g) => g.players.length > 0);
+  const others = fresh.filter((p) => !known.has(p.category_id ?? ""));
+  // Nobody left in a category: those in none are simply everyone.
+  const apart =
+    named.length > 0 ? [...named, kindOf("uncategorised", others)] : [];
+  const groups = apart.filter((g) => g.players.length > 0);
+  if (groups.length !== 1) groups.push(kindOf("everyone", fresh));
   if (rules.reoffer_unsold) {
-    groups.push({
-      kind: "unsold",
-      id: "unsold",
-      name: null,
-      players: players.filter((p) => isUnsold(p.id) && !isSold(p.id)),
-    });
+    groups.push(
+      kindOf(
+        "unsold",
+        players.filter((p) => isUnsold(p.id) && !isSold(p.id)),
+      ),
+    );
   }
   return groups.filter((g) => g.players.length > 0);
+}
+
+/**
+ * The group the next player comes from: the one asked for (`from`) while
+ * it has players, otherwise the first by the rules' order. Category by
+ * category that is the first category left; else everyone at once.
+ */
+export function nextDraw(
+  order: AuctionOrder,
+  choices: readonly DrawGroup[],
+  from?: string | null,
+): DrawGroup | null {
+  return (
+    choices.find((g) => g.id === from) ??
+    (order === "category"
+      ? undefined
+      : choices.find((g) => g.kind === "everyone")) ??
+    choices[0] ??
+    null
+  );
 }

@@ -38,8 +38,8 @@ const QUALIFIER_OPTIONS = [1, 2, 3, 4];
 
 /**
  * The first match's day and time to offer, in local time: the day after
- * the latest fixture at the same time, else the start date (or tomorrow)
- * at 10:00.
+ * the latest fixture (tomorrow, if that has passed) at the same time, else the start date while it is to
+ * come (or tomorrow) at 10:00.
  */
 export function suggestedStart(
   latestScheduledAt: string | null | undefined,
@@ -47,16 +47,22 @@ export function suggestedStart(
   now = new Date(),
 ): FirstMatch {
   const latest = latestScheduledAt ? new Date(latestScheduledAt) : null;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
   if (latest && !Number.isNaN(latest.getTime())) {
     latest.setDate(latest.getDate() + 1);
     const [day = "", time = "10:00"] = toLocalDateTimeInput(
       latest.toISOString(),
     ).split("T");
-    return { day, time };
+    // The round before may have ended a while ago.
+    return { day: latest > now ? day : todayLocalDateInput(tomorrow), time };
   }
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  return { day: startDate || todayLocalDateInput(tomorrow), time: "10:00" };
+  const start = startDate ? new Date(`${startDate}T10:00`) : null;
+  return {
+    // A start date that has passed would put the round in the past.
+    day: startDate && start && start > now ? startDate : todayLocalDateInput(tomorrow),
+    time: "10:00",
+  };
 }
 
 interface FirstMatch {

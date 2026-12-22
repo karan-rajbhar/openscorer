@@ -89,17 +89,59 @@ async function tool(page, name) {
 }
 
 /**
- * Brings a player up: by name, wherever they are in the list, or the first.
+ * Waits for the screen between two players: the main button of a drawn
+ * order, or the list to tap in.
+ * @param {Page} page
+ */
+async function betweenPlayers(page) {
+  await page.waitFor(
+    `document.getElementById("next-odds") || /Tap the next player/.test(document.body.innerText)`,
+    60_000,
+    "the next player's choice",
+  );
+}
+
+/**
+ * Changes one rule, from the list of rules, in its own dialog.
+ * @param {Page} page
+ * @param {string} title
+ * @param {() => Promise<void>} change
+ */
+async function rule(page, title, change) {
+  await page.click(title, { role: "button" });
+  await page.waitFor(
+    `document.querySelector("[role=dialog] form")`,
+    30_000,
+    `the form of ${title}`,
+  );
+  await change();
+  await page.click("Save", { exact: true });
+  await page.waitFor(
+    `!document.querySelector("[role=dialog] form")`,
+    30_000,
+    `${title} saved`,
+  );
+}
+
+/**
+ * Brings a player up: by name, wherever they are in the list, or by the
+ * main button, or the first of the list.
  * @param {Page} page
  * @param {string} [player]
  */
 async function bringUp(page, player) {
-  await page.waitForText("next player", 60_000);
-  await page.eval(
-    `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
-  );
-  await sleep(150);
-  await page.click(player ? `Bring up ${player}` : "Bring up ");
+  await betweenPlayers(page);
+  if (player) {
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => /^Show all /.test(b.innerText))?.click()`,
+    );
+    await sleep(150);
+    await page.click(`Bring up ${player}`);
+  } else {
+    await page.eval(
+      `(document.querySelector('[aria-describedby="next-odds"]') ?? [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.innerText).startsWith("Bring up "))).click()`,
+    );
+  }
   await page.waitForText("Tap the team that bids", 60_000);
 }
 
@@ -121,7 +163,7 @@ async function lot(page, bidders) {
   }
   if (bidders.length === 0) await page.click("Unsold", { exact: true });
   else await page.click("Sold to ");
-  await page.waitForText("next player", 60_000);
+  await betweenPlayers(page);
 }
 
 /**
@@ -151,23 +193,29 @@ async function main() {
     "sets the rules: purse, squads, bid steps, owners bidding with a clock",
   );
   await part(organiser, "Rules");
-  await organiser.click("Edit rules");
-  await organiser.waitForText("Auction rules");
-  await organiser.fill("Purse per team", "10000");
-  await organiser.fill("Base price", "200");
-  await organiser.fill("Smallest squad", "3");
-  await organiser.fill("Largest squad", "6");
-  await organiser.click("Same step every time", { role: "label" });
-  await organiser.fill("Each bid adds", "100");
-  await organiser.click("Team owners may bid from their own phones", {
-    role: "label",
+  // The squad first: a purse must afford the squad as it stands.
+  await rule(organiser, "Squad size", async () => {
+    await organiser.fill("Smallest squad", "3");
+    await organiser.fill("Largest squad", "6");
   });
-  await organiser.fill("Clock for each bid", "20");
-  await organiser.click("Sell by itself when the clock runs out", {
-    role: "label",
+  await rule(organiser, "Purse and base price", async () => {
+    await organiser.fill("Purse per team", "10000");
+    await organiser.fill("Base price", "200");
   });
-  await shot(organiser, "01-rules", true);
-  await organiser.click("Save rules");
+  await rule(organiser, "Bid steps", async () => {
+    await organiser.click("Same step every time", { role: "label" });
+    await organiser.fill("Each bid adds", "100");
+  });
+  await rule(organiser, "Who bids", async () => {
+    await organiser.click("Team owners may bid from their own phones", {
+      role: "label",
+    });
+    await organiser.fill("Clock for each bid", "20");
+    await organiser.click("Sell by itself when the clock runs out", {
+      role: "label",
+    });
+    await shot(organiser, "01-rules", true);
+  });
   await organiser.waitForText(
     "Owners bid from their own phones, 20 seconds a bid",
     30_000,
@@ -182,10 +230,7 @@ async function main() {
   await organiser.waitForText("Marquee added", 30_000);
   // The rules say it too.
   await part(organiser, "Rules");
-  await organiser.waitForText(
-    "Marquee: from 200 pts, at most 1 a team",
-    30_000,
-  );
+  await organiser.waitForText("Marquee", 30_000);
 
   step(
     "Organiser",
@@ -369,7 +414,7 @@ async function main() {
   await organiser.goto(RUN);
   await organiser.waitForText("Ready to start", 120_000);
   await organiser.click("Start the auction");
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
   await bringUp(organiser, "Aaron Green");
 
   step(
@@ -448,16 +493,17 @@ async function main() {
   );
   await tool(organiser, "Change the rules");
   await organiser.waitForText("Auction rules");
-  await organiser.click("Money", { role: "label" });
-  await organiser.click("Save rules");
-  await organiser.waitForText("Rules saved", 30_000);
+  await rule(organiser, "Purse and base price", async () => {
+    await organiser.click("Money", { role: "label" });
+  });
+  await organiser.press("Escape");
   await owner.waitForText("₹", 30_000);
   await shot(owner, "09-board-in-money", true);
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
   await tool(organiser, "Pause");
   await organiser.waitForText("The auction is paused", 60_000);
   await organiser.click("Resume", { exact: true });
-  await organiser.waitForText("next player", 60_000);
+  await betweenPlayers(organiser);
 
   step("Organiser", "finishes the auction");
   await tool(organiser, "Finish the auction");

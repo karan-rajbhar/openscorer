@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Users, X } from "lucide-react";
+import { Loader2, Plus, Users, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -11,11 +11,13 @@ import {
   removeAuctionOwner,
   setAuctionTeams,
 } from "~/app/tournaments/auction-actions";
+import { useTournamentTeam } from "~/components/teams/use-tournament-team";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
 import { EmptyState } from "~/components/ds/empty-state";
 import { Checkbox, Field, Input } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
+import { NewTeamForm } from "~/components/teams/new-team-form";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { inviteLink, InviteShare } from "~/components/invite-share";
 import {
@@ -68,13 +70,30 @@ function ChooseTeamsDialog({
   const [choices, setChoices] = useState<Array<{
     id: string;
     name: string;
+    short_name: string | null;
   }> | null>(null);
   /** The try whose answer was a failure; a new try clears it. */
   const [failedTry, setFailedTry] = useState<number | null>(null);
   const [attemptNo, setAttemptNo] = useState(0);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(chosen));
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const failed = failedTry === attemptNo;
+  const makeTeam = useTournamentTeam();
+
+  /** Makes a team, in the tournament and ticked here: what failed, or null. */
+  const create = async (name: string, shortName: string) => {
+    const same = choices?.find(
+      (t) => t.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (same) return `${same.name} is already in this tournament.`;
+    const { team, error } = await makeTeam(tournamentId, name, shortName);
+    if (!team) return error;
+    setChoices((list) => [...(list ?? []), team]);
+    setPicked((ids) => new Set(ids).add(team.id));
+    setCreating(false);
+    return null;
+  };
 
   useEffect(() => {
     let live = true;
@@ -113,13 +132,25 @@ function ChooseTeamsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Teams in the auction</DialogTitle>
+          <DialogTitle>
+            {creating ? "New team" : "Teams in the auction"}
+          </DialogTitle>
           <DialogDescription>
-            The teams confirmed in this tournament. Register a team on the Teams
-            tab to see it here.
+            {creating
+              ? "It joins the tournament and the auction."
+              : "Tick the teams that take part."}
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-[50dvh] space-y-3 overflow-y-auto py-2">
+        {creating && (
+          <NewTeamForm
+            initialName=""
+            taken={choices?.map((t) => t.short_name)}
+            onBack={() => setCreating(false)}
+            onCreate={create}
+          />
+        )}
+        <div
+          hidden={creating} className="max-h-[50dvh] space-y-3 overflow-y-auto py-2">
           {failed ? (
             <CouldNotLoad what="the teams" onRetry={load} />
           ) : choices === null ? (
@@ -135,7 +166,7 @@ function ChooseTeamsDialog({
             </p>
           ) : choices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No team is confirmed in this tournament yet.
+              No team is in this tournament yet.
             </p>
           ) : (
             choices.map((team) => (
@@ -155,18 +186,30 @@ function ChooseTeamsDialog({
             ))
           )}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            onClick={() => void save()}
-            loading={busy}
-            disabled={choices === null}
-          >
-            Save teams
-          </Button>
-        </DialogFooter>
+        {!creating && (
+          <>
+            <Button
+              variant="soft"
+              disabled={choices === null || busy}
+              onClick={() => setCreating(true)}
+            >
+              <Plus aria-hidden="true" />
+              New team
+            </Button>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() => void save()}
+                loading={busy}
+                disabled={choices === null}
+              >
+                Save teams
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -340,7 +383,7 @@ export function TeamsSection({
         <EmptyState
           icon={Users}
           title="No teams yet"
-          description="Register teams on the Teams tab and confirm them, then choose them here."
+          description="Choose from the tournament's teams, or make a new one."
           action={
             editable ? (
               <Button variant="outline" onClick={() => setChoosing(true)}>

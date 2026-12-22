@@ -74,6 +74,7 @@ function live(rev: number): LiveDoc {
     rev,
     results_version: 0,
     version: rev,
+    draw_from: null,
     recent_command_ids: [],
     updated_at: null,
   };

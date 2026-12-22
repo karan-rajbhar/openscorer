@@ -20,6 +20,8 @@ vi.mock("~/app/tournaments/actions", () => ({
   updateTournament: vi.fn(),
   deleteTournament: vi.fn(),
   registerTeamForTournament: vi.fn(),
+  getRegistrableTeams: vi.fn(),
+  createTournamentTeam: vi.fn(),
 }));
 
 describe("ClubTournamentsTab Component", () => {
@@ -49,10 +51,6 @@ describe("ClubTournamentsTab Component", () => {
     { id: "season-2", name: "2025 Winter", is_current: false },
   ];
 
-  const dummyTeams = [
-    { id: "team-1", name: "Club XI", short_name: "CXI" },
-  ];
-
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -64,7 +62,6 @@ describe("ClubTournamentsTab Component", () => {
         clubName="Metro CC"
         tournaments={dummyTournaments}
         seasons={dummySeasons}
-        teams={dummyTeams}
         isAdmin={true}
       />,
     );
@@ -82,7 +79,6 @@ describe("ClubTournamentsTab Component", () => {
         clubName="Metro CC"
         tournaments={dummyTournaments}
         seasons={dummySeasons}
-        teams={dummyTeams}
         isAdmin={false}
       />,
     );
@@ -101,30 +97,28 @@ describe("ClubTournamentsTab Component", () => {
         clubName="Metro CC"
         tournaments={dummyTournaments}
         seasons={dummySeasons}
-        teams={dummyTeams}
         isAdmin={true}
       />,
     );
 
-    expect(screen.getByRole("link", { name: /host tournament/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /new tournament/i })).toBeInTheDocument();
   });
 
-  it("offers to enrol a squad only while a tournament is not over", () => {
+  it("offers to add teams only while a tournament is not over", () => {
     render(
       <ClubTournamentsTab
         clubId="club-1"
         clubName="Metro CC"
         tournaments={dummyTournaments}
         seasons={dummySeasons}
-        teams={dummyTeams}
         isAdmin={true}
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Enrol club squad into Championship 2026" }),
+      screen.getByRole("button", { name: "Add teams to Championship 2026" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Enrol club squad into Winter Cup 2025" }),
+      screen.queryByRole("button", { name: "Add teams to Winter Cup 2025" }),
     ).not.toBeInTheDocument();
   });
 
@@ -135,7 +129,6 @@ describe("ClubTournamentsTab Component", () => {
         clubName="Metro CC"
         tournaments={[]}
         seasons={dummySeasons}
-        teams={dummyTeams}
         isAdmin={true}
       />,
     );
@@ -153,7 +146,6 @@ describe("ClubTournamentsTab Component", () => {
           { ...dummyTournaments[0]!, overs_per_innings: 20, wickets_per_innings: 7 },
         ]}
         seasons={dummySeasons}
-        teams={[]}
         isAdmin={true}
       />,
     );
@@ -171,5 +163,44 @@ describe("ClubTournamentsTab Component", () => {
     expect(fd.get("venue")).toBe("North Oval");
     expect(fd.get("status")).toBe("ongoing");
     expect(fd.get("wickets_per_innings")).toBe("7");
+  });
+
+  it("places a tournament without a season by its start date", () => {
+    render(
+      <ClubTournamentsTab
+        clubId="club-1"
+        clubName="Metro CC"
+        tournaments={[
+          {
+            ...dummyTournaments[0]!,
+            id: "loose",
+            name: "Loose Cup",
+            season_id: null,
+            start_date: "2026-05-02",
+          },
+          {
+            ...dummyTournaments[0]!,
+            id: "old",
+            name: "Old Cup",
+            season_id: null,
+            start_date: "2020-05-02",
+          },
+        ]}
+        seasons={[
+          {
+            id: "s26",
+            name: "2026 Summer",
+            is_current: true,
+            start_date: "2026-04-01",
+            end_date: "2026-09-30",
+          },
+        ]}
+        isAdmin={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: /season/i }));
+    fireEvent.click(screen.getByRole("option", { name: /^2026 Summer/ }));
+    expect(screen.getByText("Loose Cup")).toBeInTheDocument();
+    expect(screen.queryByText("Old Cup")).not.toBeInTheDocument();
   });
 });

@@ -98,7 +98,13 @@ function Matches() {
     error: matchesQueryError,
     refetch,
   } = useMatchesQuery({
-    status: statusFilter === "all" ? undefined : statusFilter,
+    status:
+      statusFilter === "all"
+        ? undefined
+        : // Results holds all that is over, as "all" does.
+          statusFilter === "completed"
+          ? "finished"
+          : statusFilter,
   });
   const { data: adminClubsSet } = useUserAdminClubIdsQuery(user?.id);
 

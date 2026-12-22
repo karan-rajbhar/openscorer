@@ -46,11 +46,11 @@ describe("NextRoundDialog", () => {
       data: { count: 2, label: "Semi-final" },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" startDate="2026-12-10" />);
+    render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(await screen.findByText("Strikers vs Titans")).toBeInTheDocument();
     // The start date at 10:00 local time is offered; the organiser moves it.
-    expect(screen.getByLabelText("First match day")).toHaveValue("2026-12-10");
+    expect(screen.getByLabelText("First match day")).toHaveValue("2099-12-10");
     expect(screen.getByLabelText("Start time")).toHaveValue("10:00");
     fireEvent.change(screen.getByLabelText("Start time"), {
       target: { value: "14:30" },
@@ -62,21 +62,28 @@ describe("NextRoundDialog", () => {
     expect(createNextRound).toHaveBeenCalledWith(
       "r1",
       { groupCount: 2, qualifiersPerGroup: 2 },
-      new Date("2026-12-10T14:30").toISOString(),
+      new Date("2099-12-10T14:30").toISOString(),
     );
     expect(refresh).toHaveBeenCalled();
   });
 
   it("offers the day after the latest fixture, at its time", () => {
     const latest = new Date("2026-12-10T14:30").toISOString();
-    expect(suggestedStart(latest, "2026-12-01")).toEqual({
-      day: "2026-12-11",
-      time: "14:30",
-    });
+    expect(
+      suggestedStart(latest, "2026-12-01", new Date("2026-12-10T18:00")),
+    ).toEqual({ day: "2026-12-11", time: "14:30" });
+    // Long over: not a day that has passed.
+    expect(
+      suggestedStart(latest, "2026-12-01", new Date("2026-12-22T14:00")),
+    ).toEqual({ day: "2026-12-23", time: "14:30" });
     expect(suggestedStart(null, null, new Date("2026-12-31T09:00"))).toEqual({
       day: "2027-01-01",
       time: "10:00",
     });
+    // A start date that has passed is not offered.
+    const now = new Date("2026-12-22T14:00");
+    expect(suggestedStart(null, "2026-12-01", now).day).toBe("2026-12-23");
+    expect(suggestedStart(null, "2026-12-28", now).day).toBe("2026-12-28");
   });
 
   it("says why nothing can be created yet", async () => {

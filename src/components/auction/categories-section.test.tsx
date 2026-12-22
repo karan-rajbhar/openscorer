@@ -17,7 +17,6 @@ vi.mock("sonner", () => ({
 }));
 
 import { toast } from "sonner";
-import { cleanRules } from "~/lib/auction/rules";
 import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
@@ -75,13 +74,10 @@ describe("categories on the Auction tab", () => {
     await waitFor(() => expect(actions.saveAuctionRules).toHaveBeenCalled());
     const [id, sent] = actions.saveAuctionRules.mock.calls[0]!;
     expect(id).toBe(T);
-    expect(cleanRules(sent).categories).toEqual([
-      expect.objectContaining({
-        name: "Marquee",
-        base_price: 200,
-        max_per_team: 2,
-      }),
-    ]);
+    // It alone: another organiser's change to the rest stays.
+    expect(sent).toEqual({
+      category: { id: "", name: "Marquee", base_price: 200, max_per_team: 2 },
+    });
   });
 
   it("says a mistake under its field", () => {
@@ -172,8 +168,8 @@ describe("categories on the Auction tab", () => {
       }),
     );
     await waitFor(() => expect(actions.saveAuctionRules).toHaveBeenCalled());
-    expect(
-      cleanRules(actions.saveAuctionRules.mock.calls[0]![1]).categories,
-    ).toEqual([]);
+    expect(actions.saveAuctionRules.mock.calls[0]![1]).toEqual({
+      without_category: "m",
+    });
   });
 });

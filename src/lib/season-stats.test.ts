@@ -113,3 +113,31 @@ describe("seasonFigures: the cards' figures", () => {
     expect(f.fiveWickets).toBe(0);
   });
 });
+
+describe("a match with only a catch in it", () => {
+  const batting = [
+    { match_id: "a", runs_scored: 12, balls_faced: 10, is_out: true, created_at: "2026-03-01T10:00:00Z" },
+  ];
+  const fielding = [
+    { match_id: "a", catches: 0, stumpings: 0, run_outs: 0, created_at: "2026-03-01T10:00:00Z" },
+    { match_id: "b", catches: 2, stumpings: 0, run_outs: 1, created_at: "2026-04-01T10:00:00Z" },
+    { match_id: "c", catches: 1, stumpings: 1, run_outs: 0, created_at: "2025-04-01T10:00:00Z" },
+  ];
+
+  it("counts as a match of its season, as it does for all time", () => {
+    const of = (year: number) =>
+      seasonFigures(
+        inSeason(batting, year),
+        [],
+        inSeason(fielding, year),
+      );
+    expect(of(2026)).toMatchObject({ matches: 2, catches: 2, runOuts: 1 });
+    expect(of(2025)).toMatchObject({ matches: 1, catches: 1, stumpings: 1 });
+    const all = seasonFigures(batting, [], fielding);
+    expect(all.matches).toBe(of(2026).matches + of(2025).matches);
+  });
+
+  it("puts its year in the list", () => {
+    expect(seasonsOf(batting, fielding)).toEqual([2026, 2025]);
+  });
+});

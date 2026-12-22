@@ -307,6 +307,34 @@ describe("bringing a player up", () => {
     expect(s.live().lot!.player_id).toBe("p1");
   });
 
+  it("draws from the category the auctioneer chose, whatever the order", () => {
+    const categories = [
+      { id: "m", name: "Marquee", base_price: 1_000, max_per_team: null },
+      { id: "s", name: "Standard", base_price: 300, max_per_team: null },
+    ];
+    for (const order of ["category", "random", "manual"] as const) {
+      const s = started({
+        rules: { order, categories },
+        players: [
+          player("p1"),
+          player("p2", { category_id: "m" }),
+          player("p3", { category_id: "s" }),
+        ],
+      });
+      s.send({ type: "next", from: "s" });
+      expect(s.live()).toMatchObject({
+        draw_from: "s",
+        lot: { player_id: "p3", base: 300 },
+      });
+      s.send({ type: "unsold" });
+      // Nobody is left in it: refused, never somebody from another one.
+      expect(s.refusal({ type: "next", from: "s" })).toBe("group_empty");
+      // A player named by hand leaves the choice as it was.
+      s.send({ type: "next", player_id: "p1" });
+      expect(s.live().draw_from).toBe("s");
+    }
+  });
+
   it("refuses a second player while one is on the block", () => {
     const s = started();
     s.send({ type: "next", player_id: "p1" });

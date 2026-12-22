@@ -55,7 +55,7 @@ export function ActionsSheet({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="truncate">{title}</DialogTitle>
+          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
           <DialogDescription className="sr-only">{label}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 [&>*]:min-h-11 [&>*]:w-full">{children}</div>

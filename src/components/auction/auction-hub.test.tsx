@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
@@ -43,6 +49,7 @@ vi.mock("./auction-share-menu", () => ({ AuctionShareMenu: () => null }));
 
 import {
   auctionData,
+  lot,
   player,
   T,
   type FixtureOptions,
@@ -168,9 +175,22 @@ describe("the organiser's Auction tab, in parts", () => {
     expect(selected()).toMatch(/^Teams/);
     tab(/^Rules/);
     expect(selected()).toBe("Rules");
-    expect(screen.getByRole("button", { name: "Edit rules" })).toBeTruthy();
-    tab(/^Categories/);
+    // Each rule is a line that opens it; the categories have their own part.
+    const rules = within(screen.getByRole("list", { name: "Rules" }));
+    fireEvent.click(rules.getByRole("button", { name: /^Who bids/ }));
+    const dialog = screen.getByRole("dialog", { name: "Who bids" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(rules.getByRole("button", { name: /^Categories/ }));
+    expect(selected()).toBe("Categories");
     expect(screen.getByText("The categories")).toBeTruthy();
+  });
+
+  it("only reads the rules while a player is on the block", () => {
+    show({ status: "live", lot: lot() });
+    tab(/^Rules/);
+    const rules = within(screen.getByRole("list", { name: "Rules" }));
+    expect(rules.queryByRole("button", { name: /^Who bids/ })).toBeNull();
+    expect(screen.getByText(/Sell or pass the player on the block/)).toBeTruthy();
   });
 
   it("has Results once the bidding has started, and opens on them at the end", () => {

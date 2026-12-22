@@ -119,7 +119,8 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "text-lg font-bold leading-tight tracking-tight text-foreground sm:text-xl",
+      // Clear of the close button, on both sides where it is centred.
+      "text-balance px-8 text-lg font-bold leading-tight tracking-tight text-foreground sm:pl-0 sm:text-xl",
       className,
     )}
     {...props}

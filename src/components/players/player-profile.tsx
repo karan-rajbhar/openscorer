@@ -13,17 +13,14 @@ export function ProfileHighlights({
   matches: number;
   runs: number;
   wickets: number;
-  /** Absent for a season: catches are kept for the whole career only. */
-  catches?: number;
+  catches: number;
 }) {
   return (
-    <StatGrid className={catches === undefined ? "sm:grid-cols-3" : undefined}>
+    <StatGrid>
       <StatTile icon={CalendarDays} label="Matches" value={matches} />
       <StatTile icon={TrendingUp} label="Runs" value={runs} />
       <StatTile icon={Target} label="Wickets" value={wickets} />
-      {catches !== undefined && (
-        <StatTile icon={Hand} label="Catches" value={catches} />
-      )}
+      <StatTile icon={Hand} label="Catches" value={catches} />
     </StatGrid>
   );
 }
@@ -76,7 +73,7 @@ export function CareerCards({
 }: {
   batting: Figure[] | null;
   bowling: Figure[] | null;
-  /** Absent for a season: fielding is kept for the whole career only. */
+  /** Null without a catch, stumping or run-out. */
   fielding?: Figure[] | null;
 }) {
   const cards = [

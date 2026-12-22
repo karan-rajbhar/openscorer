@@ -51,6 +51,25 @@ describe("PointsTable", () => {
   });
 });
 
+describe("a team through or out", () => {
+  it("says so once to a screen reader, and in words under the name on phones", () => {
+    render(
+      <PointsTable
+        title="Points table"
+        rows={[row("Tigers", { status: "qualified" }), row("Kings")]}
+      />,
+    );
+    const tigers = screen.getByRole("rowheader", { name: /Tigers/ });
+    const words = within(tigers)
+      .getAllByText(/^qualified$/i)
+      .find((el) => el.getAttribute("aria-hidden") === "true");
+    expect(words).toHaveClass("sm:hidden");
+    expect(screen.getByRole("rowheader", { name: /Kings/ })).not.toHaveTextContent(
+      /qualified/i,
+    );
+  });
+});
+
 describe("RankList", () => {
   it("makes a row a link to the player when it has an href", () => {
     render(

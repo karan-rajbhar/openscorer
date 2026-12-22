@@ -101,6 +101,17 @@ describe("ShareMenu", () => {
 });
 
 describe("PinnedTabs", () => {
+  it("shows no tab when there is only one, and its panel keeps its name", () => {
+    const { container } = render(
+      <Tabs defaultValue="a">
+        <PinnedTabs label="Sections" tabs={[{ value: "a", label: "Stats" }]} />
+        <TabsContent value="a">Figures</TabsContent>
+      </Tabs>,
+    );
+    expect(container.querySelector("[data-pinned-tabs]")).toHaveClass("hidden");
+    expect(screen.getByRole("tabpanel", { name: "Stats" })).toBeInTheDocument();
+  });
+
   it("sticks under what the page pins, with a full tap target on phones", () => {
     const { container } = render(
       <Tabs defaultValue="a">

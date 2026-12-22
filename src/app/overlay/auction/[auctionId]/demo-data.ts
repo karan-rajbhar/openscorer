@@ -450,6 +450,7 @@ export function demoAuction(
     rev: 1,
     results_version: 0,
     version: 1,
+    draw_from: null,
     recent_command_ids: [],
     updated_at: null,
   };

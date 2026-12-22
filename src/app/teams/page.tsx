@@ -64,7 +64,7 @@ export default async function TeamsPage({
           <Button asChild size="sm">
             <Link href="/teams/create">
               <Plus />
-              Create team
+              New team
             </Link>
           </Button>
         }
@@ -118,7 +118,7 @@ export default async function TeamsPage({
                       : "No teams have been created on the platform yet."
                 }
                 primaryAction={{
-                  label: "Create team",
+                  label: "New team",
                   href: "/teams/create",
                   icon: Plus,
                 }}

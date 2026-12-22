@@ -44,7 +44,7 @@ export function ClubContactRows({
         <a
           key={label}
           href={href}
-          className={cn(buttonVariants({ variant: "outline" }), "min-h-11 justify-start gap-2")}
+          className={cn(buttonVariants({ variant: "outline" }), "min-h-11 gap-2")}
           {...(away ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         >
           <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -230,8 +230,8 @@ export function AddPlayerDialog({
   return (
     <Dialog open={open} onOpenChange={openChange}>
       <DialogTrigger asChild>
-        <Button>
-          <UserPlus className="mr-2 h-4 w-4" />
+        <Button size="sm">
+          <UserPlus className="h-4 w-4" />
           Add player
         </Button>
       </DialogTrigger>
@@ -239,8 +239,9 @@ export function AddPlayerDialog({
         <DialogHeader>
           <DialogTitle>Add players to squad</DialogTitle>
           <DialogDescription>
-            Tick your own players, or type a name or @username to find
-            someone. Anyone not on CricScore yet can be added as a new player.
+            {tickable.length > 0
+              ? "Tick your own players, or search by name or @username."
+              : "Search by name or @username. Someone new is added from here too."}
           </DialogDescription>
         </DialogHeader>
 

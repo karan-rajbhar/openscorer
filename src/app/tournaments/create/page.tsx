@@ -171,17 +171,6 @@ function CreateTournamentForm() {
             )}
           </Field>
 
-          <Field label="Description" optional>
-            {(p) => (
-              <Textarea
-                {...p}
-                name="description"
-                placeholder="About the tournament"
-                rows={3}
-              />
-            )}
-          </Field>
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Tournament format">
               {(p) => (
@@ -296,6 +285,17 @@ function CreateTournamentForm() {
           <Field label="Venue" optional>
             {(p) => (
               <Input {...p} name="venue" placeholder="e.g. Riverside ground" />
+            )}
+          </Field>
+
+          <Field label="Description" optional>
+            {(p) => (
+              <Textarea
+                {...p}
+                name="description"
+                placeholder="About the tournament"
+                rows={3}
+              />
             )}
           </Field>
 

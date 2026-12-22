@@ -15,3 +15,14 @@ export function matchGroupsOf<T extends { status: string | null }>(
     ),
   };
 }
+
+/**
+ * Whether a match belongs under a status filter: "all", "live", "scheduled"
+ * or "completed" (Results: all that is over, an abandoned or cancelled one
+ * too, which would otherwise be listed under "all" and no other choice).
+ */
+export function fitsStatus(status: string | null, filter: string): boolean {
+  if (filter === "all") return true;
+  if (filter === "completed") return status !== "live" && status !== "scheduled";
+  return status === filter;
+}

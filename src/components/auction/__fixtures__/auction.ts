@@ -92,6 +92,8 @@ export interface FixtureOptions {
   last?: LiveDoc["last"];
   undo?: number | null;
   teams?: AuctionTeam[];
+  /** The group the last player was drawn from. */
+  draw_from?: string;
   /** Players added to the pool after the usual four. */
   more?: PoolPlayer[];
 }
@@ -172,6 +174,7 @@ export function auctionData(options: FixtureOptions = {}): AuctionData {
           rev: 7,
           results_version: 0,
           version: 7,
+          draw_from: options.draw_from ?? null,
           recent_command_ids: [],
           updated_at: null,
         };

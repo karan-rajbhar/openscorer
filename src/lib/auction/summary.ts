@@ -538,6 +538,23 @@ export function stepsText(
   return `Each bid adds ${amount(first.step)} below ${amount(rest[0]!.from)}, ${tail}`;
 }
 
+/** "Unsold players can come back at 50 percent of their base price". */
+export function unsoldText(
+  rules: Pick<AuctionRules, "reoffer_unsold" | "reoffer_percent">,
+): string {
+  return rules.reoffer_unsold
+    ? `Unsold players can come back at ${rules.reoffer_percent} percent of their base price`
+    : "Unsold players do not come back";
+}
+
+/** Who enters the bids, and the clock where there is one. */
+export function biddersText(
+  rules: Pick<AuctionRules, "owner_bidding" | "timer_seconds">,
+): string {
+  if (!rules.owner_bidding) return "The auctioneer takes every bid";
+  return `Owners bid from their own phones${rules.timer_seconds ? `, ${rules.timer_seconds} seconds a bid` : ""}`;
+}
+
 /** The rules in a few lines, as the organiser set them. */
 export function ruleLines(rules: AuctionRules): string[] {
   const opening = standingOf(rules, { spent: 0, count: 0 });
@@ -559,15 +576,6 @@ export function ruleLines(rules: AuctionRules): string[] {
           : `, at most ${category.max_per_team} a team`),
     );
   }
-  lines.push(
-    rules.reoffer_unsold
-      ? `Unsold players can come back at ${rules.reoffer_percent} percent of their base price`
-      : "Unsold players do not come back",
-  );
-  lines.push(
-    rules.owner_bidding
-      ? `Owners bid from their own phones${rules.timer_seconds ? `, ${rules.timer_seconds} seconds a bid` : ""}`
-      : "The auctioneer takes every bid",
-  );
+  lines.push(unsoldText(rules), biddersText(rules));
   return lines;
 }

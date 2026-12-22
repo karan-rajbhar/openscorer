@@ -66,7 +66,7 @@ describe("TournamentManageDialog Component", () => {
         name: /manage summer championship 2026/i,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/tournament name \*/i)).toHaveValue(
+    expect(screen.getByLabelText("Tournament name")).toHaveValue(
       "Summer Championship 2026",
     );
   });
@@ -85,7 +85,7 @@ describe("TournamentManageDialog Component", () => {
       screen.getByRole("button", { name: /manage tournament settings/i }),
     );
 
-    const nameInput = screen.getByLabelText(/tournament name \*/i);
+    const nameInput = screen.getByLabelText("Tournament name");
     fireEvent.change(nameInput, {
       target: { value: "Updated Summer Cup 2026" },
     });
@@ -114,7 +114,7 @@ describe("TournamentManageDialog Component", () => {
       screen.getByRole("button", { name: /manage tournament settings/i }),
     );
 
-    const nameInput = screen.getByLabelText(/tournament name \*/i);
+    const nameInput = screen.getByLabelText("Tournament name");
     fireEvent.change(nameInput, { target: { value: "   " } });
 
     const form = screen.getByTestId("tournament-manage-form");
@@ -124,7 +124,7 @@ describe("TournamentManageDialog Component", () => {
     expect(updateTournament).not.toHaveBeenCalled();
   });
 
-  it("switches to Danger Zone tab and deletes tournament when confirmed", async () => {
+  it("switches to the Delete tab and deletes the tournament when confirmed", async () => {
     vi.mocked(deleteTournament).mockResolvedValueOnce({ success: true } as never);
 
     render(
@@ -138,8 +138,8 @@ describe("TournamentManageDialog Component", () => {
       screen.getByRole("button", { name: /manage tournament settings/i }),
     );
 
-    // Switch to danger zone tab
-    const dangerTab = screen.getByRole("tab", { name: /danger zone/i });
+    // Switch to the Delete tab
+    const dangerTab = screen.getByRole("tab", { name: "Delete" });
     fireEvent.pointerDown(dangerTab, { button: 0, ctrlKey: false });
     fireEvent.click(dangerTab);
     fireEvent.keyDown(dangerTab, { key: "Enter" });

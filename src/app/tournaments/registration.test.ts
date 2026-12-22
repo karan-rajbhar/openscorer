@@ -21,6 +21,7 @@ import { serverClientFor } from "~/lib/firebase/server-client";
 import { createMatch } from "~/app/matches/mutations";
 import {
   createTournament,
+  createTournamentTeam,
   deleteTournament,
   generateTournamentFixtures,
   getRegistrableTeams,
@@ -81,6 +82,60 @@ const standingOf = async (teamId: string) =>
   (await ds.query("tournament_standings", [
     { field: "team_id", op: "==", value: teamId },
   ]))[0];
+
+describe("createTournamentTeam", () => {
+  const teamsNamed = (name: string) =>
+    ds.query("teams", [{ field: "name", op: "==", value: name }]);
+
+  it("makes an organiser's team and puts it in the points table", async () => {
+    signIn("org");
+    const res = await createTournamentTeam("tour", "Hawks", "HAW");
+    expect(res).toMatchObject({
+      team: { name: "Hawks", short_name: "HAW" },
+      status: "confirmed",
+      error: null,
+    });
+    expect(await registrationOf(res.team!.id)).toMatchObject({
+      status: "confirmed",
+    });
+    expect(await standingOf(res.team!.id)).toBeDefined();
+  });
+
+  it("sends a request for anyone else's new team", async () => {
+    signIn("plr");
+    const res = await createTournamentTeam("tour", "Hawks", "HAW");
+    expect(res).toMatchObject({ status: "pending", error: null });
+    expect(await registrationOf(res.team!.id)).toMatchObject({
+      status: "pending",
+    });
+  });
+
+  it("makes no team for a tournament that is over", async () => {
+    await ds.update("tournaments", "tour", { status: "completed" });
+    signIn("org");
+    const res = await createTournamentTeam("tour", "Hawks", "HAW");
+    expect(res).toEqual({ team: null, error: "This tournament is over" });
+    expect(await teamsNamed("Hawks")).toHaveLength(0);
+  });
+
+  it("makes no second team of a name already in the tournament", async () => {
+    signIn("org");
+    await createTournamentTeam("tour", "Hawks", "HAW");
+    const res = await createTournamentTeam("tour", " hawks ", "HWK");
+    expect(res).toEqual({
+      team: null,
+      error: "Hawks is already in this tournament. Use another name.",
+    });
+    expect(await teamsNamed("hawks")).toHaveLength(0);
+  });
+
+  it("makes no team without a name", async () => {
+    signIn("org");
+    const res = await createTournamentTeam("tour", "  ");
+    expect(res.team).toBeNull();
+    expect(res.error).toBeTruthy();
+  });
+});
 
 describe("registerTeamForTournament", () => {
   it("keeps a captain's request waiting, out of the points table", async () => {

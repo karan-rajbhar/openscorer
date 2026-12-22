@@ -353,9 +353,12 @@ export function setupBlocker(
   v: SetupValues,
   eligible1: ReadonlySet<string>,
   eligible2: ReadonlySet<string>,
+  /** An organiser's fixture: two teams, neither of them "yours". */
+  neutral = false,
 ): string | null {
-  if (!v.team1Id) return "Choose your team";
-  if (!v.team2Id) return "Choose the opponent";
+  if (!v.team1Id) return neutral ? "Choose the first team" : "Choose your team";
+  if (!v.team2Id)
+    return neutral ? "Choose the second team" : "Choose the opponent";
   if (v.team1Id === v.team2Id) return "Pick two different teams";
   if (!eligible1.has(v.team1Id)) return "You can't host a match for that team";
   if (!eligible2.has(v.team2Id))
