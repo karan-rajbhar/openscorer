@@ -26,7 +26,7 @@ import {
 } from "~/app/matches/mutations";
 import { addSquadPlayerQueued } from "~/app/teams/actions";
 import type { ServerClient } from "~/lib/firebase/server";
-import { isRefusal } from "~/app/matches/errors";
+import { isRefusal, isTryAgain } from "~/app/matches/errors";
 import { parseScoreBasis, type ScoreBasis } from "~/lib/score-basis";
 import { mergeScoringDeltas, type ScoringDelta } from "~/lib/scoring-delta";
 import type {
@@ -236,6 +236,42 @@ function failureOf(
 }
 
 /**
+ * An action sent again because its reply was lost: what follows its save
+ * (the points table, the scoreboard) may have been lost with it.
+ */
+async function settleRepeated(
+  db: ServerClient,
+  matchId: string,
+  mayReopen: boolean,
+) {
+  const { error } = await db.rpc("settle_match", {
+    p_match_id: matchId,
+    p_may_reopen: mayReopen,
+  });
+  if (error) console.error("replay: settle_match failed:", error);
+}
+
+/** Actions that can take back a finished match's result. */
+const REOPENING = new Set([
+  "undoLastBall",
+  "updateBall",
+  "startSuperOver",
+  "awardPenalty",
+]);
+
+/** What {@link replayActions} did. */
+export interface Replayed {
+  results: ReplayActionResult[];
+  delta: ScoringDelta | null;
+  /**
+   * The database did not answer for the action after `results`: nothing was
+   * decided about it, so it has no result, and the client keeps it (and
+   * what follows) to be sent again.
+   */
+  unanswered: boolean;
+}
+
+/**
  * Applies `actions` in order and stops at the first failure: the actions
  * after it are not attempted (and get no result), so the client keeps them
  * queued in order behind the failed one. `delta`: the documents the applied
@@ -245,13 +281,14 @@ export async function replayActions(
   db: ServerClient,
   matchId: string,
   actions: ReplayBatchAction[],
-): Promise<{ results: ReplayActionResult[]; delta: ScoringDelta | null }> {
+): Promise<Replayed> {
   // Only an action sent before can have been applied already.
   const seen = actions.some((a) => a.resent)
     ? await appliedActionIds(db, matchId)
     : new Set<string>();
   const results: ReplayActionResult[] = [];
   const deltas: Array<ScoringDelta | null> = [];
+  let unanswered = false;
   for (const raw of actions) {
     const parsed = parseReplayAction(matchId, raw);
     if (!parsed.ok) {
@@ -277,6 +314,10 @@ export async function replayActions(
         delta: null,
       };
     }
+    if (outcome.error && !outcome.refused && isTryAgain(outcome.error)) {
+      unanswered = true;
+      break;
+    }
     if (outcome.error) {
       results.push(failureOf(raw.id, outcome.error, outcome.refused));
       break;
@@ -286,8 +327,16 @@ export async function replayActions(
     results.push({ id: raw.id, status: "applied" });
   }
   // A duplicate wrote nothing this time, so its documents are unknown.
-  const delta = results.some((r) => r.status === "duplicate")
-    ? null
-    : mergeScoringDeltas(deltas);
-  return { results, delta };
+  const duplicates = new Set(
+    results.filter((r) => r.status === "duplicate").map((r) => r.id),
+  );
+  const repeated = duplicates.size > 0;
+  if (repeated) {
+    const mayReopen = actions.some(
+      (a) => duplicates.has(a.id) && REOPENING.has(a.type),
+    );
+    await settleRepeated(db, matchId, mayReopen);
+  }
+  const delta = repeated ? null : mergeScoringDeltas(deltas);
+  return { results, delta, unanswered };
 }

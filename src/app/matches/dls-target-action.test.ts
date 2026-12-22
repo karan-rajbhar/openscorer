@@ -1,88 +1,114 @@
+/** `updateDlsTarget` (the DLS calculator's "Apply") over the in-memory store. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createServerClient } from "~/lib/firebase/server";
-import { refreshLiveState } from "~/lib/firebase/live-sync";
-import { updateDlsTarget } from "./mutations";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("~/lib/match-cache", () => ({ invalidateMatchCache: vi.fn() }));
-vi.mock("~/lib/firebase/live-sync", () => ({ refreshLiveState: vi.fn() }));
-vi.mock("~/lib/firebase/server", () => ({ createServerClient: vi.fn() }));
+const state: { client: unknown } = { client: null };
+vi.mock("~/lib/firebase/server", () => ({
+  createServerClient: async () => state.client,
+}));
 
-const docs: Record<string, Record<string, unknown>> = {
-  matches: {
-    created_by: "u1",
-    match_admins: [],
-    overs_per_innings: 20,
-    balls_per_over: 6,
-  },
-  innings: { match_id: "m1", innings_number: 2, total_balls: 36 },
-};
+import type { AppUser } from "~/lib/firebase/auth-types";
+import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { serverClientFor } from "~/lib/firebase/server-client";
+import { updateDlsTarget } from "./mutations";
 
-/** A client whose reads return `docs` and whose updates are recorded. */
-function client() {
-  const updates: { table: string; patch: Record<string, unknown> }[] = [];
-  const chain = (result: unknown) => {
-    const c: Record<string, unknown> = {};
-    c.eq = () => c;
-    c.single = async () => result;
-    c.then = (ok: (v: unknown) => unknown) => Promise.resolve(result).then(ok);
-    return c;
+let ds: MemoryDataSource;
+let caller = "u1";
+
+beforeEach(() => {
+  caller = "u1";
+  const innings = {
+    match_id: "m1",
+    total_runs: 40,
+    is_completed: false,
+    batting: [],
+    bowling: [],
+    fall_of_wickets: [],
+    partnerships: [],
   };
-  vi.mocked(createServerClient).mockResolvedValue({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u1" } } }),
-    },
-    from: (table: string) => ({
-      select: () => chain({ data: docs[table] ?? null, error: null }),
-      update: (patch: Record<string, unknown>) => {
-        updates.push({ table, patch });
-        return chain({ error: null });
-      },
-    }),
-  } as never);
-  return updates;
-}
-
-describe("updateDlsTarget", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("stores the revised target on the innings and the revision on the match", async () => {
-    const updates = client();
-    const res = await updateDlsTarget("m1", "inn-2", 98, 12);
-    expect(res).toEqual({ success: true, error: null });
-    expect(updates).toEqual([
-      { table: "innings", patch: { target_runs: 98 } },
+  ds = new MemoryDataSource({
+    matches: [
       {
-        table: "matches",
-        patch: {
-          // A DLS revision, even over one set by hand before it.
-          dls_revision: {
-            innings_number: 2,
-            target_runs: 98,
-            overs: 12,
-            by_hand: false,
-          },
+        id: "m1",
+        status: "live",
+        created_by: "u1",
+        match_admins: [],
+        current_innings: 2,
+        overs_per_innings: 20,
+        balls_per_over: 6,
+        // Set by hand before: a DLS revision takes its place whole.
+        dls_revision: {
+          innings_number: 2,
+          target_runs: 110,
+          overs: 15,
+          by_hand: true,
         },
       },
-    ]);
-    expect(refreshLiveState).toHaveBeenCalled();
+    ],
+    innings: [
+      { ...innings, id: "inn-2", innings_number: 2, total_balls: 36, target_runs: 110 },
+      { ...innings, id: "other", match_id: "m2", innings_number: 2, total_balls: 0 },
+    ],
+  });
+  state.client = serverClientFor({
+    ds,
+    db: null,
+    getUser: async () =>
+      ({ id: caller, email: null, phone: null, user_metadata: {} }) as AppUser,
+  });
+});
+
+const stored = async () => ({
+  target: (await ds.getById("innings", "inn-2"))?.target_runs,
+  revision: (await ds.getById("matches", "m1"))?.dls_revision,
+});
+
+describe("updateDlsTarget", () => {
+  it("stores the revised target on the innings and the revision on the match", async () => {
+    expect(await updateDlsTarget("m1", "inn-2", 98, 12)).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(await stored()).toEqual({
+      target: 98,
+      revision: {
+        innings_number: 2,
+        target_runs: 98,
+        overs: 12,
+        by_hand: false,
+      },
+    });
+    // The scoreboard shows it.
+    expect(await ds.getById("live_state", "m1")).toMatchObject({
+      target_runs: 98,
+    });
   });
 
-  it("refuses overs the chase has already used or the match does not have", async () => {
-    let updates = client();
-    // 36 balls bowled: 6 overs are gone.
-    expect((await updateDlsTarget("m1", "inn-2", 60, 6)).error).toMatch(
-      /more than the overs already bowled/,
+  it("refuses overs, a target or an innings that cannot be", async () => {
+    const before = await stored();
+    for (const [innings, target, overs, error] of [
+      // 36 balls bowled: 6 overs are gone.
+      ["inn-2", 60, 6, /more than the overs already bowled/],
+      ["inn-2", 60, 25, /from 1 to 20/],
+      ["inn-2", 60, 11.5, /from 1 to 20/],
+      ["inn-2", 0, 12, /at least 1 run/],
+      ["other", 60, 12, /not part of this match/],
+    ] as const) {
+      expect((await updateDlsTarget("m1", innings, target, overs)).error).toMatch(
+        error,
+      );
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it("refuses someone who is not one of its scorers", async () => {
+    const before = await stored();
+    caller = "u2";
+    expect((await updateDlsTarget("m1", "inn-2", 98, 12)).error).toBe(
+      "Only match administrators can update the DLS target",
     );
-    expect((await updateDlsTarget("m1", "inn-2", 60, 25)).error).toMatch(
-      /from 1 to 20/,
-    );
-    expect(updates).toEqual([]);
-    updates = client();
-    expect((await updateDlsTarget("m1", "inn-2", 0, 12)).error).toMatch(
-      /at least 1 run/,
-    );
-    expect(updates).toEqual([]);
+    expect(await stored()).toEqual(before);
   });
 });

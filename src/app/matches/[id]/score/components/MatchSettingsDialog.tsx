@@ -25,7 +25,7 @@ import { ShieldAlert } from "lucide-react";
 import { ClubSideChoice } from "~/components/matches/club-side-choice";
 import type { ClubSide } from "~/lib/firebase/types";
 import type { Match } from "~/lib/match-types";
-import type { MatchSettingsUpdate } from "~/app/matches/mutations";
+import type { MatchSettingsUpdate } from "~/lib/match-changes";
 
 interface MatchSettingsDialogProps {
   open: boolean;

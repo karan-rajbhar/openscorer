@@ -4,7 +4,7 @@ import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
-import { isClubAdminOf } from "~/lib/firebase/permissions";
+import { answerOf, readClubAdmin } from "~/lib/firebase/permissions";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
 import {
   inningsEndEventOf,
@@ -15,23 +15,22 @@ import {
 } from "~/lib/push/notify";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
-import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import {
   closeOfPlayOf,
   isTwoInningsMatch,
   MATCH_DAYS,
 } from "~/lib/multi-innings";
-import type {
-  ClubSide,
-  CloseOfPlay,
-  DlsRevision,
-  PlayBreak,
-} from "~/lib/firebase/types";
+import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { afterDeleteHref } from "~/lib/match-delete";
 import type { DeleteMatchResult } from "~/lib/firebase/rpc/delete-match";
-import { friendlyError } from "./errors";
+import type {
+  MatchChangeReply,
+  MatchChangeRequest,
+} from "~/lib/firebase/rpc/match-changes";
+import type { AbandonParams, MatchSettingsUpdate } from "~/lib/match-changes";
+import { friendlyError, isTryAgain } from "./errors";
 import {
   abandonInput,
   checked,
@@ -370,6 +369,68 @@ export async function createMatch(sent: MatchFormData) {
   return { data: match, error: null };
 }
 
+/**
+ * What to answer someone who may not do it, or null when they may; for an
+ * action without a catch of its own, which a check that could not be made
+ * would otherwise leave with no answer at all.
+ */
+async function adminRefusal(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  matchId: string,
+  userId: string,
+  refusal: string,
+): Promise<string | null> {
+  try {
+    return (await checkMatchAdminAuth(db, matchId, userId)) ? null : refusal;
+  } catch (err) {
+    return friendlyError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/**
+ * A change to the match and its innings, all of it or none
+ * (`rpc/match-changes.ts`, which also checks the caller's rights).
+ * `refusal`: what to answer someone who may not.
+ */
+async function changeMatch(
+  matchId: string,
+  change: MatchChangeRequest,
+  { signedOut, refusal }: { signedOut: string; refusal: string },
+): Promise<{ success: boolean; error: string | null }> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) return { success: false, error: signedOut };
+    const { data, error } = await db.rpc<MatchChangeReply>("change_match", {
+      p_match_id: matchId,
+      p_change: change,
+    });
+    if (error) {
+      console.error(`Changing the match (${change.kind}) failed:`, error);
+      return {
+        success: false,
+        error: error.code === "42501" ? refusal : friendlyError(error.message),
+      };
+    }
+    if (data?.refused) return { success: false, error: data.refused };
+    if (change.kind === "end_early") notifyFollowersAfter(matchId, "abandoned");
+    invalidateMatchCache(matchId);
+    revalidatePath(`/matches/${matchId}`);
+    revalidatePath(`/matches/${matchId}/score`);
+    return { success: true, error: null };
+  } catch (err) {
+    console.error(`Unexpected error changing the match (${change.kind}):`, err);
+    return {
+      success: false,
+      error: friendlyError(
+        err instanceof Error ? err.message : "The match could not be changed",
+      ),
+    };
+  }
+}
+
 async function checkMatchAdminAuth(
   db: Awaited<ReturnType<typeof createServerClient>>,
   matchId: string,
@@ -380,20 +441,23 @@ async function checkMatchAdminAuth(
 
 /**
  * checkMatchAdminAuth, also answering where the match stood (from the same
- * read), so an action can tell what it changed (`progressEventOf`).
+ * read), so an action can tell what it changed (`progressEventOf`). Throws
+ * when the database did not answer: that is not a "no" (`answerOf`).
  */
 async function matchAdminCheck(
   db: Awaited<ReturnType<typeof createServerClient>>,
   matchId: string,
   userId: string,
 ): Promise<{ allowed: boolean; match: MatchProgress | null }> {
-  const { data: match } = await db
-    .from("matches")
-    .select(
-      "created_by, match_admins, club_id, tournament_id, status, current_innings",
-    )
-    .eq("id", matchId)
-    .single();
+  const match = answerOf(
+    await db
+      .from("matches")
+      .select(
+        "created_by, match_admins, club_id, tournament_id, status, current_innings",
+      )
+      .eq("id", matchId)
+      .single(),
+  );
   if (!match) return { allowed: false, match: null };
   return { allowed: await isAdminOfMatch(db, match, userId), match };
 }
@@ -490,27 +554,32 @@ async function isAdminOfMatch(
   const checks: Promise<boolean>[] = [];
 
   if (match.club_id) {
-    checks.push(isClubAdminOf(db, match.club_id, userId));
+    checks.push(readClubAdmin(db, match.club_id, userId));
   }
 
   if (match.tournament_id) {
     checks.push(
       (async () => {
-        const { data: tournament } = await db
-          .from("tournaments")
-          .select("created_by, club_id")
-          .eq("id", match.tournament_id)
-          .single();
+        const tournament = answerOf(
+          await db
+            .from("tournaments")
+            .select("created_by, club_id")
+            .eq("id", match.tournament_id)
+            .single(),
+        );
 
         if (tournament?.created_by === userId) return true;
-        return isClubAdminOf(db, tournament?.club_id, userId);
+        return readClubAdmin(db, tournament?.club_id, userId);
       })(),
     );
   }
 
   if (checks.length > 0) {
-    const results = await Promise.all(checks);
-    return results.some(Boolean);
+    // One "yes" is enough, whatever became of the other check.
+    const results = await Promise.allSettled(checks);
+    if (results.some((r) => r.status === "fulfilled" && r.value)) return true;
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
   }
 
   return false;
@@ -582,13 +651,13 @@ export async function startMatch(
     return { data: null, error: "You must be logged in to start the match" };
   }
 
-  const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-  if (!isMatchAdmin) {
-    return {
-      data: null,
-      error: "Only match administrators or scorers can start this match",
-    };
-  }
+  const refusal = await adminRefusal(
+    db,
+    matchId,
+    user.id,
+    "Only match administrators or scorers can start this match",
+  );
+  if (refusal) return { data: null, error: refusal };
 
   const { data: match, error: matchError } = await db
     .from("matches")
@@ -957,13 +1026,13 @@ export async function setPlayerOfTheMatch(
     return { success: false, error: "You must be logged in" };
   }
 
-  const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-  if (!isMatchAdmin) {
-    return {
-      success: false,
-      error: "Only match administrators can set the Player of the Match",
-    };
-  }
+  const refusal = await adminRefusal(
+    db,
+    matchId,
+    user.id,
+    "Only match administrators can set the Player of the Match",
+  );
+  if (refusal) return { success: false, error: refusal };
   const player = checked(playerIdInput, playerId);
   if ("error" in player) return { success: false, error: player.error };
 
@@ -1054,95 +1123,14 @@ export async function updateDlsTarget(
   targetRuns: number,
   revisedOvers: number,
 ): Promise<{ success: boolean; error: string | null }> {
-  const db = await createServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "You must be logged in" };
-  }
-
-  const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-  if (!isMatchAdmin) {
-    return {
-      success: false,
-      error: "Only match administrators can update the DLS target",
-    };
-  }
-
-  if (!Number.isInteger(targetRuns) || targetRuns < 1) {
-    return { success: false, error: "The target must be at least 1 run" };
-  }
-  const [{ data: match }, { data: innings }] = await Promise.all([
-    db
-      .from("matches")
-      .select("overs_per_innings, balls_per_over")
-      .eq("id", matchId)
-      .single(),
-    db
-      .from("innings")
-      .select("match_id, innings_number, total_balls")
-      .eq("id", inningsId)
-      .single(),
-  ]);
-  if (!match || !innings || innings.match_id !== matchId) {
-    return { success: false, error: "That innings is not part of this match" };
-  }
-  const fullOvers = match.overs_per_innings ?? 20;
-  const bpo =
-    match.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
-  if (
-    !Number.isInteger(revisedOvers) ||
-    revisedOvers < 1 ||
-    revisedOvers > fullOvers
-  ) {
-    return {
-      success: false,
-      error: `The revised overs must be a whole number from 1 to ${fullOvers}`,
-    };
-  }
-  if (revisedOvers * bpo <= (innings.total_balls ?? 0)) {
-    return {
-      success: false,
-      error: "The revised overs must be more than the overs already bowled",
-    };
-  }
-
-  const { error } = await db
-    .from("innings")
-    .update({ target_runs: targetRuns })
-    .eq("id", inningsId)
-    .eq("match_id", matchId);
-
-  if (error) {
-    console.error("updateDlsTarget failed:", error);
-    return { success: false, error: friendlyError(error.message) };
-  }
-
-  const { error: matchErr } = await db
-    .from("matches")
-    .update({
-      dls_revision: {
-        innings_number: innings.innings_number,
-        target_runs: targetRuns,
-        overs: revisedOvers,
-        // Written out: an update merges into the stored map, so a mark
-        // left by a revision set by hand would otherwise stay.
-        by_hand: false,
-      },
-    })
-    .eq("id", matchId);
-  if (matchErr) {
-    console.error("updateDlsTarget failed on the match:", matchErr);
-    return { success: false, error: friendlyError(matchErr.message) };
-  }
-
-  await refreshLiveState(db, matchId);
-  invalidateMatchCache(matchId);
-  revalidatePath(`/matches/${matchId}`);
-  revalidatePath(`/matches/${matchId}/score`);
-  return { success: true, error: null };
+  return changeMatch(
+    matchId,
+    { kind: "dls", inningsId, targetRuns, overs: revisedOvers },
+    {
+      signedOut: "You must be logged in",
+      refusal: "Only match administrators can update the DLS target",
+    },
+  );
 }
 
 export async function updateBall(params: {
@@ -1553,458 +1541,38 @@ async function stumpsFields(
   };
 }
 
-export interface MatchSettingsUpdate {
-  matchFormat?: string;
-  oversPerInnings?: number;
-  targetRuns?: number | null;
-  wicketsPerInnings?: number;
-  lastManStands?: boolean;
-  goldenBall?: boolean;
-  /** The ball after a no-ball is a free hit. */
-  freeHit?: boolean;
-  title?: string;
-  ballsPerOver?: number;
-  maxBallsPerOver?: number | null;
-  wideCountsAsBallFaced?: boolean;
-  /** A no-ball counts as a ball faced (the Laws' convention). */
-  noBallCountsAsBallFaced?: boolean;
-  wideRunsToBatsman?: boolean;
-  noballExtrasToBatsman?: boolean;
-  /**
-   * A club match's side(s) whose players count for the club; changing it
-   * moves the match's records in or out of the club statistics.
-   */
-  clubSide?: ClubSide;
-}
-
-/** The match fields a settings save writes as they are. */
-function matchSettingsPatch(
-  settings: MatchSettingsUpdate,
-): Record<string, unknown> {
-  const fields: Array<[keyof MatchSettingsUpdate, string]> = [
-    ["matchFormat", "match_format"],
-    ["oversPerInnings", "overs_per_innings"],
-    ["wicketsPerInnings", "wickets_per_innings"],
-    ["lastManStands", "last_man_stands"],
-    ["goldenBall", "golden_ball"],
-    ["freeHit", "free_hit"],
-    ["title", "title"],
-    ["ballsPerOver", "balls_per_over"],
-    ["maxBallsPerOver", "max_balls_per_over"],
-    ["wideCountsAsBallFaced", "wide_counts_as_ball_faced"],
-    ["noBallCountsAsBallFaced", "noball_counts_as_ball_faced"],
-    ["wideRunsToBatsman", "wide_runs_to_batsman"],
-    ["noballExtrasToBatsman", "noball_extras_to_batsman"],
-  ];
-  const patch: Record<string, unknown> = {};
-  for (const [key, column] of fields) {
-    if (settings[key] !== undefined) patch[column] = settings[key];
-  }
-  // The write hooks move the records and milestone totals with it.
-  if (settings.clubSide !== undefined)
-    patch.club_side = settings.clubSide === "both" ? null : settings.clubSide;
-  return patch;
-}
-
-/**
- * Rules deciding who is credited with what: a change re-scores every
- * innings already played. [setting, column, value when unset]
- */
-const CREDITING_RULES: Array<[keyof MatchSettingsUpdate, string, boolean]> = [
-  ["wideRunsToBatsman", "wide_runs_to_batsman", false],
-  ["noballExtrasToBatsman", "noball_extras_to_batsman", false],
-  ["wideCountsAsBallFaced", "wide_counts_as_ball_faced", false],
-  ["noBallCountsAsBallFaced", "noball_counts_as_ball_faced", true],
-];
-
-interface SettingsPlan {
-  /** A chase target typed by hand that differs from the stored one. */
-  target: { inningsId: string; runs: number } | null;
-  /** Innings to recompute after the save, in order. */
-  recompute: string[];
-}
-
-interface SettingsInnings {
-  id: string;
-  innings_number: number;
-  target_runs: number | null;
-  total_balls: number | null;
-  is_completed: boolean | null;
-}
-
-interface SettingsMatch {
-  current_innings: number | null;
-  overs_per_innings: number | null;
-  balls_per_over: number | null;
-  dls_revision: { innings_number: number } | null;
-  innings_per_side?: number | null;
-  match_format?: string | null;
-}
-
-/**
- * Why the save cannot change the match's shape: a two-innings match keeps
- * its format and, with no overs limit, gets none (its innings would end at
- * the overs); a limited-overs match does not become a Test after it is made.
- */
-function formatRefusal(
-  settings: MatchSettingsUpdate,
-  match: SettingsMatch,
-): string | null {
-  const twoInnings = isTwoInningsMatch(match);
-  if (
-    twoInnings &&
-    settings.matchFormat !== undefined &&
-    settings.matchFormat !== match.match_format
-  ) {
-    return "A two-innings match keeps the format it was created with";
-  }
-  if (twoInnings && !match.overs_per_innings && settings.oversPerInnings !== undefined) {
-    return "This match has no overs limit";
-  }
-  if (!twoInnings && settings.matchFormat === "Test") {
-    return "Choose Test when creating a match: it cannot become one later";
-  }
-  return null;
-}
-
-/**
- * Why the save cannot change the over: balls per over stay once an over
- * has a ball, and the overs cannot drop to what the innings in play has
- * bowled (nothing would close it; a super over or a DLS-revised chase does
- * not play to them).
- */
-function overRefusal(
-  settings: MatchSettingsUpdate,
-  match: SettingsMatch,
-  innings: SettingsInnings[],
-  open: SettingsInnings | null,
-): string | null {
-  const bpo = match.balls_per_over || 6;
-  const newBpo = settings.ballsPerOver ?? bpo;
-  if (newBpo !== bpo && innings.some((i) => (i.total_balls ?? 0) > 0)) {
-    return "Balls per over cannot change once a ball has been bowled";
-  }
-  return oversRefusal(settings, match, open);
-}
-
-function oversRefusal(
-  settings: MatchSettingsUpdate,
-  match: SettingsMatch,
-  open: SettingsInnings | null,
-): string | null {
-  const bpo = match.balls_per_over || 6;
-  const overs = settings.oversPerInnings ?? match.overs_per_innings ?? 20;
-  if (
-    open &&
-    oversGovern(match, open.innings_number) &&
-    overs !== (match.overs_per_innings ?? 20) &&
-    overs * bpo <= (open.total_balls ?? 0)
-  ) {
-    return "The overs must be more than the overs already bowled";
-  }
-  return null;
-}
-
-/** The match's overs set the innings' length (not a super over or DLS). */
-function oversGovern(match: SettingsMatch, inningsNumber: number): boolean {
-  return (
-    !isSuperOverInnings(match, inningsNumber) &&
-    match.dls_revision?.innings_number !== inningsNumber
-  );
-}
-
-/** Why a two-innings match takes no target by hand. */
-const TWO_INNINGS_TARGET =
-  "In a two-innings match the target follows the innings totals";
-
-/**
- * A target counts only for the chase in play, and only when it changed:
- * sending back the one shown must not undo a DLS revision.
- */
-function targetChange(
-  targetRuns: number | null | undefined,
-  open: SettingsInnings | null,
-  match: SettingsMatch,
-): SettingsPlan["target"] | { error: string } {
-  if (targetRuns == null) return null;
-  if (isTwoInningsMatch(match)) {
-    return open?.target_runs === targetRuns ? null : { error: TWO_INNINGS_TARGET };
-  }
-  if (!open || open.innings_number % 2 !== 0) {
-    return { error: "A target can be set only during a chase" };
-  }
-  return open.target_runs === targetRuns
-    ? null
-    : { inningsId: open.id, runs: targetRuns };
-}
-
-/**
- * Checks a settings save against the match as it stands (the dialog sends
- * every setting, changed or not) and says what else it must do.
- */
-async function planSettingsSave(
-  db: Awaited<ReturnType<typeof createServerClient>>,
-  matchId: string,
-  settings: MatchSettingsUpdate,
-): Promise<SettingsPlan | { error: string }> {
-  const [{ data: match }, { data: rows }] = await Promise.all([
-    db
-      .from("matches")
-      .select(
-        "current_innings, match_format, overs_per_innings, balls_per_over, dls_revision, innings_per_side, wide_runs_to_batsman, noball_extras_to_batsman, wide_counts_as_ball_faced, noball_counts_as_ball_faced",
-      )
-      .eq("id", matchId)
-      .single(),
-    db
-      .from("innings")
-      .select("id, innings_number, target_runs, total_balls, is_completed")
-      .eq("match_id", matchId),
-  ]);
-  if (!match) return { error: "Match not found" };
-  const innings = ((rows ?? []) as SettingsInnings[]).sort(
-    (a, b) => a.innings_number - b.innings_number,
-  );
-  const current = innings.find(
-    (i) => i.innings_number === (match.current_innings ?? 1),
-  );
-  const open = current && !current.is_completed ? current : null;
-
-  const format = formatRefusal(settings, match as SettingsMatch);
-  if (format) return { error: format };
-  const refusal = overRefusal(settings, match as SettingsMatch, innings, open);
-  if (refusal) return { error: refusal };
-  const target = targetChange(
-    settings.targetRuns,
-    open,
-    match as SettingsMatch,
-  );
-  if (target && "error" in target) return target;
-
-  const stored = match as unknown as Record<string, boolean | null>;
-  const rulesChanged = CREDITING_RULES.some(
-    ([key, column, unset]) =>
-      settings[key] !== undefined && settings[key] !== (stored[column] ?? unset),
-  );
-  return { target, recompute: rulesChanged ? innings.map((i) => i.id) : [] };
-}
-
 export async function updateMatchSettings(
   matchId: string,
   sent: MatchSettingsUpdate,
 ): Promise<{ success: boolean; error: string | null }> {
-  try {
-    const input = checked(matchSettingsInput, sent);
-    if ("error" in input) return { success: false, error: input.error };
-    const settings: MatchSettingsUpdate = input.value;
-
-    if (settings.targetRuns != null && !isTargetRuns(settings.targetRuns)) {
-      return { success: false, error: "The target must be at least 1 run" };
-    }
-
-    const db = await createServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await db.auth.getUser();
-    if (authError || !user) {
-      return {
-        success: false,
-        error: "You must be logged in to update match settings",
-      };
-    }
-
-    const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-    if (!isMatchAdmin) {
-      return {
-        success: false,
-        error:
-          "Only match administrators or designated scorers can update match settings",
-      };
-    }
-
-    const plan = await planSettingsSave(db, matchId, settings);
-    if ("error" in plan) return { success: false, error: plan.error };
-    const revisedTarget = plan.target;
-
-    if (revisedTarget) {
-      const { error: innErr } = await db
-        .from("innings")
-        .update({ target_runs: revisedTarget.runs })
-        .eq("id", revisedTarget.inningsId)
-        .eq("match_id", matchId);
-      if (innErr) {
-        console.error("updateMatchSettings failed on the target:", innErr);
-        return { success: false, error: friendlyError(innErr.message) };
-      }
-    }
-
-    const matchUpdates = matchSettingsPatch(settings);
-    // A target set by hand replaces any DLS revision.
-    if (revisedTarget) matchUpdates.dls_revision = null;
-
-    if (Object.keys(matchUpdates).length > 0) {
-      const { error: matchErr } = await db
-        .from("matches")
-        .update(matchUpdates)
-        .eq("id", matchId);
-      if (matchErr) {
-        console.error("updateMatchSettings failed on matches:", matchErr);
-        return { success: false, error: friendlyError(matchErr.message) };
-      }
-    }
-
-    // A crediting rule changed: re-score what was played under the old one.
-    for (const inningsId of plan.recompute) {
-      const { error } = await db.rpc("recompute_innings", {
-        p_innings_id: inningsId,
-      });
-      if (error) {
-        console.error("updateMatchSettings failed to recompute:", error);
-        return { success: false, error: friendlyError(error.message) };
-      }
-    }
-
-    await refreshLiveState(db, matchId);
-    invalidateMatchCache(matchId);
-    revalidatePath(`/matches/${matchId}`);
-    revalidatePath(`/matches/${matchId}/score`);
-    return { success: true, error: null };
-  } catch (err) {
-    console.error("Unexpected error in updateMatchSettings:", err);
-    return {
-      success: false,
-      error: friendlyError(
-        err instanceof Error ? err.message : "Failed to update match settings",
-      ),
-    };
-  }
-}
-
-export interface AbandonParams {
-  reason: string;
-  resultType?: "abandoned" | "no_result" | "win";
-  winningTeamId?: string | null;
-  notes?: string | null;
-}
-
-interface AbandonedMatch {
-  status: string | null;
-  team1_id: string;
-  team2_id: string;
-  team1_snapshot: { name?: string | null } | null;
-  team2_snapshot: { name?: string | null } | null;
-}
-
-/**
- * The result fields of a match ended early. Only a match still to finish
- * ends early (the menu offers it for live and scheduled matches): a
- * finished one keeps its result. Awarded, it names the side and has no
- * margin; otherwise nobody won.
- */
-function abandonedResult(
-  match: AbandonedMatch,
-  params: AbandonParams,
-): { fields: Record<string, unknown> } | { error: string } {
-  if (match.status !== "live" && match.status !== "scheduled") {
-    return { error: "This match has already ended" };
-  }
-  const resultType = params.resultType ?? "abandoned";
-  const winner = resultType === "win" ? awardedSide(match, params) : null;
-  if (resultType === "win" && !winner) {
-    return { error: "Choose the side the match is awarded to" };
-  }
-  const outcome = winner
-    ? `Match awarded to ${winner.name}: ${params.reason}`
-    : `Match abandoned: ${params.reason}`;
-  return {
-    fields: {
-      status: "abandoned",
-      result_type: resultType,
-      result_description: [outcome, params.notes].filter(Boolean).join(". "),
-      winning_team_id: winner ? winner.id : null,
-      win_margin: null,
-      win_margin_type: null,
+  const input = checked(matchSettingsInput, sent);
+  if ("error" in input) return { success: false, error: input.error };
+  return changeMatch(
+    matchId,
+    { kind: "settings", settings: input.value },
+    {
+      signedOut: "You must be logged in to update match settings",
+      refusal:
+        "Only match administrators or designated scorers can update match settings",
     },
-  };
-}
-
-/** The side named as the winner, if it plays in the match. */
-function awardedSide(
-  match: AbandonedMatch,
-  params: AbandonParams,
-): { id: string; name: string } | null {
-  const id = params.winningTeamId;
-  if (id !== match.team1_id && id !== match.team2_id) return null;
-  const snapshot =
-    id === match.team1_id ? match.team1_snapshot : match.team2_snapshot;
-  return { id, name: snapshot?.name ?? "the winners" };
+  );
 }
 
 export async function abandonMatch(
   matchId: string,
   sent: AbandonParams,
 ): Promise<{ success: boolean; error: string | null }> {
-  try {
-    const input = checked(abandonInput, sent);
-    if ("error" in input) return { success: false, error: input.error };
-    const params: AbandonParams = input.value;
-    const db = await createServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await db.auth.getUser();
-    if (authError || !user) {
-      return { success: false, error: "You must be logged in to abandon a match" };
-    }
-
-    const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-    if (!isMatchAdmin) {
-      return {
-        success: false,
-        error: "Only match administrators or designated scorers can abandon a match",
-      };
-    }
-
-    const { data: match } = await db
-      .from("matches")
-      .select("status, team1_id, team2_id, team1_snapshot, team2_snapshot")
-      .eq("id", matchId)
-      .single();
-    if (!match) return { success: false, error: "Match not found" };
-    const result = abandonedResult(match as AbandonedMatch, params);
-    if ("error" in result) return { success: false, error: result.error };
-
-    const { error: matchErr } = await db
-      .from("matches")
-      .update({ ...result.fields, actual_end_time: new Date().toISOString() })
-      .eq("id", matchId);
-
-    if (matchErr) {
-      console.error("abandonMatch failed:", matchErr);
-      return { success: false, error: friendlyError(matchErr.message) };
-    }
-
-    // End active innings
-    await db
-      .from("innings")
-      .update({ is_completed: true })
-      .eq("match_id", matchId);
-
-    await refreshLiveState(db, matchId);
-    notifyFollowersAfter(matchId, "abandoned");
-    invalidateMatchCache(matchId);
-    revalidatePath(`/matches/${matchId}`);
-    revalidatePath(`/matches/${matchId}/score`);
-    return { success: true, error: null };
-  } catch (err) {
-    console.error("Unexpected error in abandonMatch:", err);
-    return {
-      success: false,
-      error: friendlyError(
-        err instanceof Error ? err.message : "Failed to abandon match",
-      ),
-    };
-  }
+  const input = checked(abandonInput, sent);
+  if ("error" in input) return { success: false, error: input.error };
+  return changeMatch(
+    matchId,
+    { kind: "end_early", params: input.value },
+    {
+      signedOut: "You must be logged in to abandon a match",
+      refusal:
+        "Only match administrators or designated scorers can abandon a match",
+    },
+  );
 }
 
 /**
@@ -2054,7 +1622,10 @@ export async function deleteMatch(
       console.error("deleteMatch failed:", error);
       return {
         success: false,
-        error: friendlyError(message || "Failed to delete match"),
+        // It goes in steps, the match's own document last.
+        error: isTryAgain(message)
+          ? "The database did not answer, so this match may be only partly deleted. Delete it again to finish."
+          : friendlyError(message || "Failed to delete match"),
       };
     }
 
@@ -2252,100 +1823,6 @@ export async function retirePlayer(
   }
 }
 
-interface ChaseRevision {
-  inningsId: string;
-  /** The match's `dls_revision`, set by hand: null at the full overs. */
-  revision: DlsRevision | null;
-}
-
-/**
- * What "Revise target / overs" writes. It applies to the open chase of the
- * main match (a super over keeps its one over), with a target of at least
- * 1 run and whole overs the chase can still play, up to the match's.
- * Fewer overs are the chase's own revision, so the first innings keeps its
- * quota; at the full overs a target set by hand replaces any revision.
- */
-async function planChaseRevision(
-  db: Awaited<ReturnType<typeof createServerClient>>,
-  matchId: string,
-  params: { targetRuns: number | null; overs?: number | null },
-): Promise<ChaseRevision | { error: string }> {
-  const target = params.targetRuns;
-  if (!isTargetRuns(target)) {
-    return { error: "The target must be at least 1 run" };
-  }
-  const { data: match } = await db
-    .from("matches")
-    .select("current_innings, overs_per_innings, balls_per_over, innings_per_side")
-    .eq("id", matchId)
-    .single();
-  const { data: chase } = await db
-    .from("innings")
-    .select("id, innings_number, total_balls, is_completed")
-    .eq("match_id", matchId)
-    .eq("innings_number", match?.current_innings ?? 1)
-    .maybeSingle();
-  const refusal = chaseRefusal(
-    match as SettingsMatch | null,
-    chase as SettingsInnings | null,
-  );
-  if (refusal || !match || !chase) {
-    return { error: refusal ?? "A target can be set only during a chase" };
-  }
-  const overs = revisedOvers(
-    match as SettingsMatch,
-    chase as SettingsInnings,
-    params.overs,
-  );
-  if (typeof overs === "string") return { error: overs };
-  return {
-    inningsId: chase.id,
-    revision: overs
-      ? {
-          innings_number: chase.innings_number,
-          target_runs: target,
-          overs,
-          by_hand: true,
-        }
-      : null,
-  };
-}
-
-function isTargetRuns(runs: number | null | undefined): runs is number {
-  return runs != null && Number.isInteger(runs) && runs >= 1;
-}
-
-function chaseRefusal(
-  match: SettingsMatch | null,
-  chase: SettingsInnings | null,
-): string | null {
-  if (isTwoInningsMatch(match)) return TWO_INNINGS_TARGET;
-  if (!chase || chase.is_completed || chase.innings_number % 2 !== 0) {
-    return "A target can be set only during a chase";
-  }
-  if (isSuperOverInnings(match, chase.innings_number)) {
-    return "A super over's target cannot be revised";
-  }
-  return null;
-}
-
-/** The chase's revised overs (null: the full overs), or why not. */
-function revisedOvers(
-  match: SettingsMatch,
-  chase: SettingsInnings,
-  requested: number | null | undefined,
-): number | null | string {
-  const full = match.overs_per_innings ?? 20;
-  const overs = requested ?? full;
-  if (!Number.isInteger(overs) || overs < 1 || overs > full) {
-    return `The revised overs must be a whole number from 1 to ${full}`;
-  }
-  if (overs * (match.balls_per_over || 6) <= (chase.total_balls ?? 0)) {
-    return "The revised overs must be more than the overs already bowled";
-  }
-  return overs < full ? overs : null;
-}
-
 export async function updateTargetRuns(
   matchId: string,
   params: {
@@ -2353,56 +1830,18 @@ export async function updateTargetRuns(
     overs?: number | null;
   },
 ): Promise<{ success: boolean; error: string | null }> {
-  try {
-    const db = await createServerClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await db.auth.getUser();
-    if (authError || !user) {
-      return { success: false, error: "You must be logged in to update target" };
-    }
-
-    const isMatchAdmin = await checkMatchAdminAuth(db, matchId, user.id);
-    if (!isMatchAdmin) {
-      return {
-        success: false,
-        error: "Only match administrators or designated scorers can update target",
-      };
-    }
-
-    const plan = await planChaseRevision(db, matchId, params);
-    if ("error" in plan) return { success: false, error: plan.error };
-
-    const { error: innErr } = await db
-      .from("innings")
-      .update({ target_runs: params.targetRuns })
-      .eq("id", plan.inningsId)
-      .eq("match_id", matchId);
-    if (innErr) {
-      return { success: false, error: friendlyError(innErr.message) };
-    }
-
-    const { error: matchErr } = await db
-      .from("matches")
-      .update({ dls_revision: plan.revision })
-      .eq("id", matchId);
-    if (matchErr) {
-      return { success: false, error: friendlyError(matchErr.message) };
-    }
-
-    await refreshLiveState(db, matchId);
-    invalidateMatchCache(matchId);
-    revalidatePath(`/matches/${matchId}`);
-    revalidatePath(`/matches/${matchId}/score`);
-    return { success: true, error: null };
-  } catch (err) {
-    console.error("Unexpected error in updateTargetRuns:", err);
-    return {
-      success: false,
-      error: friendlyError(err instanceof Error ? err.message : "Failed to update target"),
-    };
-  }
+  return changeMatch(
+    matchId,
+    {
+      kind: "target",
+      revision: { targetRuns: params?.targetRuns, overs: params?.overs },
+    },
+    {
+      signedOut: "You must be logged in to update target",
+      refusal:
+        "Only match administrators or designated scorers can update target",
+    },
+  );
 }
 
 export async function reassignCurrentOverBowler(

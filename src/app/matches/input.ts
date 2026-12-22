@@ -9,11 +9,8 @@
  */
 
 import { z } from "zod";
-import type {
-  AbandonParams,
-  MatchSettingsUpdate,
-  PlayAction,
-} from "./mutations";
+import type { AbandonParams, MatchSettingsUpdate } from "~/lib/match-changes";
+import type { PlayAction } from "./mutations";
 import type { RescheduleInput } from "./reschedule";
 import type { MatchFormData } from "./types";
 

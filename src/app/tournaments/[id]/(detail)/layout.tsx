@@ -66,6 +66,7 @@ import { NextRoundDialog } from "~/components/tournaments/next-round-dialog";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
+import { hasMissedResult } from "~/lib/table-check";
 import {
   POINTS_RULE_NOTE,
   remainingMatchesByTeam,
@@ -128,6 +129,17 @@ export async function generateMetadata({
   return { title: name ?? "Tournament" };
 }
 
+const standingsOf = (
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  tournamentId: string,
+) =>
+  db
+    .from("tournament_standings")
+    .select("*")
+    .eq("tournament_id", tournamentId)
+    .order("points", { ascending: false })
+    .order("net_run_rate", { ascending: false });
+
 /**
  * The tournament's header and the tabs that need no costly read: it runs once,
  * and opening Stats re-renders only `page.tsx` beneath it.
@@ -145,17 +157,12 @@ export default async function TournamentLayout({
 
   const [
     { data: tournament },
-    { data: standingRows },
+    storedTable,
     { data: registrations },
     { data: matches },
   ] = await Promise.all([
     loadTournament(id),
-    db
-      .from("tournament_standings")
-      .select("*")
-      .eq("tournament_id", id)
-      .order("points", { ascending: false })
-      .order("net_run_rate", { ascending: false }),
+    standingsOf(db, id),
     db
       .from("tournament_registrations")
       .select(
@@ -176,6 +183,20 @@ export default async function TournamentLayout({
 
   if (!tournament) notFound();
   await attachMatchTeams(db, matches ?? []);
+
+  // A result the stored table missed (its update failed after the match was
+  // saved) is put in before anyone reads the table.
+  let standingRows = storedTable.data;
+  if (
+    !storedTable.error &&
+    hasMissedResult(standingRows ?? [], matches ?? [])
+  ) {
+    const { error } = await db.rpc("recalculate_tournament_standings", {
+      p_tournament_id: id,
+    });
+    if (error) console.error("The points table is behind:", error);
+    else standingRows = (await standingsOf(db, id)).data ?? standingRows;
+  }
 
   // The points table's teams are the registered teams, whose documents the
   // registrations query has just read: only a team no longer registered is

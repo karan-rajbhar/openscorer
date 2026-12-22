@@ -1,4 +1,6 @@
+import { DATABASE_UNAVAILABLE } from "~/lib/db-errors";
 import type { DataSource } from "./datasource";
+import { DbQueryError } from "./query-builder";
 import { canProduceOverlay as canProduceOverlayOn } from "./rpc/auth-helpers";
 import type { ServerClient } from "./server-client";
 
@@ -8,29 +10,68 @@ import type { ServerClient } from "./server-client";
  * `rpc/auth-helpers.ts`.) One copy each, so a fix reaches every caller.
  */
 
-/** The club's owner, or an active owner / admin member. */
-export async function isClubAdminOf(
+/** `single()`'s error for "there is none": an answer, not a failure. */
+const NO_ROW = "PGRST116";
+
+/**
+ * The row a permission check read (null: there is none). A read that failed
+ * throws instead: taken as "none" it would tell a scorer they may not score
+ * because the database did not answer.
+ */
+export function answerOf<T>(read: {
+  data: T | null;
+  error?: { message: string; code?: string } | null;
+}): T | null {
+  if (read.error && read.error.code !== NO_ROW) {
+    console.error("A permission could not be read:", read.error);
+    throw new DbQueryError(DATABASE_UNAVAILABLE);
+  }
+  return read.data;
+}
+
+/**
+ * The club's owner, or an active owner / admin member. Throws when the
+ * database did not answer (see {@link answerOf}).
+ */
+export async function readClubAdmin(
   db: ServerClient,
   clubId: string | null | undefined,
   userId: string,
 ): Promise<boolean> {
   if (!clubId) return false;
-  const { data: club } = await db
-    .from("clubs")
-    .select("owner_id")
-    .eq("id", clubId)
-    .single();
+  const club = answerOf(
+    await db.from("clubs").select("owner_id").eq("id", clubId).single(),
+  );
   if (club?.owner_id === userId) return true;
 
-  const { data: mem } = await db
-    .from("club_memberships")
-    .select("id")
-    .eq("club_id", clubId)
-    .eq("user_id", userId)
-    .in("role", ["owner", "admin"])
-    .eq("status", "active")
-    .maybeSingle();
+  const mem = answerOf(
+    await db
+      .from("club_memberships")
+      .select("id")
+      .eq("club_id", clubId)
+      .eq("user_id", userId)
+      .in("role", ["owner", "admin"])
+      .eq("status", "active")
+      .maybeSingle(),
+  );
   return Boolean(mem);
+}
+
+/**
+ * {@link readClubAdmin} for a settings screen, where a check that could not
+ * be made may answer "no": its person presses the button again. Scoring
+ * must not use it: a "no" there gives up on a ball.
+ */
+export async function isClubAdminOf(
+  db: ServerClient,
+  clubId: string | null | undefined,
+  userId: string,
+): Promise<boolean> {
+  try {
+    return await readClubAdmin(db, clubId, userId);
+  } catch {
+    return false;
+  }
 }
 
 /**

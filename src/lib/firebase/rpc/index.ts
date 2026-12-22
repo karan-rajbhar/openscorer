@@ -12,6 +12,7 @@ import {
 } from "./merge-player";
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { askingAgain } from "../after-save";
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError } from "../query-builder";
@@ -30,6 +31,7 @@ import { changeMatchScorer, inviteEmail, revokeInvitation } from "./access";
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
+import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
   addTeamPlayer,
   addTeamPlayers,
@@ -53,6 +55,7 @@ import {
   setCurrentBatsmen,
   setCurrentBowler,
   setFollowOn,
+  settleMatchAsScorer,
   startSuperOver,
   swapBatters,
   undoLastBall,
@@ -252,6 +255,21 @@ export async function callRpc(
         str(args, "p_match_id"),
         str(args, "p_bowler_id"),
       );
+    case "settle_match":
+      // Server-only: after an action the match had already applied was sent
+      // again (`settleMatch`).
+      return settleMatchAsScorer(
+        scoring,
+        str(args, "p_match_id"),
+        args.p_may_reopen === true,
+      );
+    case "change_match":
+      // Server-only: the actions check what they send (`app/matches/input`).
+      return applyMatchChange(
+        scoring,
+        str(args, "p_match_id"),
+        args.p_change as MatchChangeRequest,
+      );
     case "refresh_live_state":
       // Server-only (the browser client rejects unknown names): server
       // actions call this after changing anything the scoreboard shows.
@@ -288,9 +306,8 @@ export async function callRpc(
       );
     }
     case "recalculate_tournament_standings":
-      await recalculateTournamentStandings(
-        ctx.ds,
-        str(args, "p_tournament_id"),
+      await askingAgain(() =>
+        recalculateTournamentStandings(ctx.ds, str(args, "p_tournament_id")),
       );
       return null;
     case "spend_allowance": {

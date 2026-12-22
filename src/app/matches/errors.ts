@@ -1,3 +1,12 @@
+import { DATABASE_UNAVAILABLE, isDatabaseFailure } from "~/lib/db-errors";
+
+/**
+ * Said when the database did not answer. Not that nothing was changed: some
+ * actions save in steps, and a save can stand though its answer was lost.
+ */
+export const TRY_AGAIN =
+  "The database did not answer. Please try again in a moment.";
+
 export const ERROR_MESSAGES: Record<string, string> = {
   awaiting_new_batsman: "Select the new batsman before scoring the next ball.",
   bowler_not_set: "Select a bowler before scoring the next ball.",
@@ -64,6 +73,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
     "This player already has a record in this innings.",
   "violates foreign key constraint":
     "The referenced player, team, or match could not be found.",
+  [DATABASE_UNAVAILABLE]: TRY_AGAIN,
   "fetch failed":
     "Database connection error. Please check your connection and retry.",
   "connection refused":
@@ -83,6 +93,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
  * engine refusing the action by its rules.
  */
 const NOT_REFUSALS = new Set([
+  DATABASE_UNAVAILABLE,
   "ON CONFLICT specification",
   "fetch failed",
   "connection refused",
@@ -108,6 +119,28 @@ export function isRefusal(message: string): boolean {
   );
 }
 
+/** Entries that are the database not answering (see `~/lib/db-errors`). */
+const FAILURES = [
+  DATABASE_UNAVAILABLE,
+  "fetch failed",
+  "connection refused",
+  "statement timeout",
+  "canceling statement due to statement timeout",
+];
+
+/**
+ * Whether `message` (raw, or as {@link friendlyError} words it) is the
+ * database not answering: nothing was decided about the action, which is to
+ * be sent again as it is.
+ */
+export function isTryAgain(message: string): boolean {
+  if (!message) return false;
+  return (
+    isDatabaseFailure(message) ||
+    FAILURES.some((key) => message === ERROR_MESSAGES[key])
+  );
+}
+
 export function friendlyError(message: string): string {
   if (!message) return message;
   for (const [key, translation] of Object.entries(ERROR_MESSAGES)) {
@@ -115,5 +148,5 @@ export function friendlyError(message: string): string {
       return translation;
     }
   }
-  return message;
+  return isDatabaseFailure(message) ? TRY_AGAIN : message;
 }

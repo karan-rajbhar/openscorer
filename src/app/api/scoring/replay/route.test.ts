@@ -7,9 +7,11 @@ vi.mock("server-only", () => ({}));
 const getUser = vi.fn();
 let recentClientActions: string[] = [];
 const fromTable = vi.fn();
+const rpc = vi.fn();
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: vi.fn(async () => ({
     auth: { getUser },
+    rpc,
     from: (table: string) => {
       fromTable(table);
       const q = {
@@ -110,6 +112,7 @@ describe("POST /api/scoring/replay", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     recentClientActions = [];
+    rpc.mockResolvedValue({ data: null, error: null });
     getUser.mockResolvedValue({
       data: { user: { id: "scorer-1" } },
       error: null,
@@ -386,20 +389,39 @@ describe("POST /api/scoring/replay", () => {
     expect(mutations.recordBall).toHaveBeenCalledTimes(2);
   });
 
-  it("tells a failure that may pass from a refusal", async () => {
-    vi.mocked(mutations.recordBall).mockResolvedValueOnce({
-      data: null,
-      error: "The database query timed out. Please retry.",
-    });
-    const res = await POST(request(batch([ballAction("t1")])));
+  it("answers like no reply when the database did not, so the phone keeps its queue", async () => {
+    for (const error of [
+      "The database query timed out. Please retry.",
+      "14 UNAVAILABLE: No connection established",
+      "16 UNAUTHENTICATED: Request had invalid authentication credentials",
+      "database_unavailable",
+    ]) {
+      vi.mocked(mutations.recordBall).mockResolvedValueOnce({
+        data: null,
+        error,
+      });
+      const res = await POST(
+        request(batch([ballAction("t1"), ballAction("t2")])),
+      );
+      expect(res.status).toBe(503);
+      expect((await json(res)).error?.code).toBe("server_error");
+    }
+    expect(mutations.recordBall).toHaveBeenCalledTimes(4);
+  });
+
+  it("answers for what was applied before the database stopped answering", async () => {
+    vi.mocked(mutations.recordBall)
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: null, error: "14 UNAVAILABLE: gone" });
+    const res = await POST(
+      request(batch([ballAction("t1"), ballAction("t2"), ballAction("t3")])),
+    );
+    expect(res.status).toBe(200);
+    // The second has no result (not a failure): sent again on its own.
     expect((await json(res)).results).toEqual([
-      {
-        id: "t1",
-        status: "failed",
-        code: "action_failed",
-        error: "The database query timed out. Please retry.",
-      },
+      { id: "t1", status: "applied" },
     ]);
+    expect(mutations.recordBall).toHaveBeenCalledTimes(2);
   });
 
   it("passes on the score each action was entered against", async () => {
@@ -471,6 +493,21 @@ describe("POST /api/scoring/replay", () => {
     expect(
       vi.mocked(mutations.recordBall).mock.calls[0]![0].clientActionId,
     ).toBe("x3");
+    // What the first try may have left undone after its save, once.
+    expect(rpc.mock.calls).toEqual([
+      ["settle_match", { p_match_id: M, p_may_reopen: false }],
+    ]);
+  });
+
+  it("answers a duplicate whatever becomes of the work after its save", async () => {
+    recentClientActions = ["x1"];
+    rpc.mockResolvedValue({ data: null, error: { message: "14 UNAVAILABLE" } });
+    const res = await POST(
+      request(batch([{ ...ballAction("x1"), resent: true }])),
+    );
+    expect((await json(res)).results).toEqual([
+      { id: "x1", status: "duplicate" },
+    ]);
   });
 
   it("skips the duplicate lookup when no action was sent before", async () => {
@@ -579,8 +616,8 @@ describe("POST /api/scoring/replay", () => {
     // What was queued behind it was not attempted.
     expect(mutations.recordBall).not.toHaveBeenCalled();
 
-    const failed = await json(await POST(request(batch([action]))));
-    expect(failed.results![0]).toMatchObject({ status: "failed", code: "action_failed" });
+    // The database did not answer: kept on the phone, sent again.
+    expect((await POST(request(batch([action])))).status).toBe(503);
   });
 
   it("refuses an addition without a name or a player", async () => {
