@@ -26,8 +26,9 @@ import {
   isTournamentOrganiser,
 } from "./auth-helpers";
 import { deleteAuction } from "~/lib/auction/store";
-import { inviteEmail, revokeInvitation } from "./access";
-import { inviteStreamerEmail } from "./streamers";
+import { changeMatchScorer, inviteEmail, revokeInvitation } from "./access";
+import { ID_MAX, isShortText } from "../scoring/ball-docs";
+import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
 import {
   addTeamPlayer,
@@ -117,6 +118,9 @@ export async function callRpc(
   ctx: RpcContext,
   scoringContext?: ScoringContext,
 ): Promise<unknown> {
+  if (!isShortText(args.p_client_action_id, ID_MAX)) {
+    throw new DbQueryError("invalid_input", "22000");
+  }
   const scoring: ScoringContext = scoringContext ?? {
     db: ctx.db,
     ds: ctx.ds,
@@ -295,7 +299,8 @@ export async function callRpc(
       if (!isAllowanceKind(kind)) {
         throw new DbQueryError(`invalid_input: ${kind}`, "22000");
       }
-      return spendAllowance(ctx, ctx.uid, kind, optNum(args, "p_count") ?? 1);
+      const count = args.p_count === undefined ? 1 : args.p_count;
+      return spendAllowance(ctx, ctx.uid, kind, count as number);
     }
     case "ensure_own_profile":
       return ensureOwnProfile(ctx.ds, ctx.user);
@@ -312,6 +317,22 @@ export async function callRpc(
         ctx.uid,
         str(args, "p_email"),
         str(args, "p_match_id"),
+      );
+    case "change_match_scorer":
+      return changeMatchScorer(
+        ctx.ds,
+        str(args, "p_match_id"),
+        str(args, "p_user_id"),
+        args.p_scores === true,
+        ctx.uid,
+      );
+    case "change_match_streamer":
+      return changeMatchStreamer(
+        ctx.ds,
+        str(args, "p_match_id"),
+        str(args, "p_user_id"),
+        args.p_streams === true,
+        ctx.uid,
       );
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));

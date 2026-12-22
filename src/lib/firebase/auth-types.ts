@@ -51,6 +51,8 @@ export function toAuthError(err: unknown): AuthError {
     "auth/wrong-password": "Invalid email or password.",
     "auth/user-not-found": "No account found with that email.",
     "auth/user-disabled": "This account has been blocked.",
+    "app/signed-out-everywhere":
+      "You were signed out on all devices. Sign in again.",
     "auth/email-already-in-use": "An account with this email already exists.",
     "auth/invalid-email": "Please enter a valid email address.",
     "auth/weak-password": "Password must be at least 6 characters long.",

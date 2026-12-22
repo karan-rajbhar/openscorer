@@ -130,6 +130,17 @@ export async function removeSubscription(
   return true;
 }
 
+/** Removes every device of a user: none of them gets notifications again. */
+export async function removeAllSubscriptions(
+  ds: DataSource,
+  userId: string,
+): Promise<void> {
+  const devices = await ds.query(PUSH_SUBSCRIPTIONS, [
+    { field: "user_id", op: "==", value: userId },
+  ]);
+  await Promise.all(devices.map((d) => ds.delete(PUSH_SUBSCRIPTIONS, d.id)));
+}
+
 /** Every device of these users (`user_id in`, 30 per query). */
 export async function subscriptionsOfUsers(
   ds: DataSource,

@@ -2641,6 +2641,8 @@ const CANDIDATE_LOOKAHEAD = 3;
 const CANDIDATE_FIELDS = `${SCORER_FIELDS}, is_placeholder`;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A whole email address, not one still being typed. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 /** Firebase Auth uids (28 letters and digits) and similar opaque ids. */
 const OPAQUE_ID_RE = /^[A-Za-z0-9]{20,40}$/;
 
@@ -2685,6 +2687,12 @@ async function findScorerCandidates(
     // Not an id after all: a long one-word name.
   }
   if (target.includes("@")) {
+    // Still being typed: nobody's address yet.
+    if (!EMAIL_RE.test(target)) return { data: [], error: null };
+    // Counted before looking, found or not: each answer says whether an
+    // address has an account, which is not to be asked for a whole list.
+    const refusal = await allowanceRefusal(db, "email_lookup");
+    if (refusal) return { data: [], error: refusal };
     const { data: matches, error } = await db
       .from("users_private")
       .select("id")
@@ -2693,9 +2701,6 @@ async function findScorerCandidates(
     if (error) return { data: [], error: error.message };
     const ids = (matches ?? []).map((m: { id: string }) => m.id);
     if (ids.length === 0) return { data: [], error: null };
-    // Says whose address it is: not to be asked for a whole list of them.
-    const refusal = await allowanceRefusal(db, "email_lookup");
-    if (refusal) return { data: [], error: refusal };
     const { data, error: usersError } = await db
       .from("users")
       .select(CANDIDATE_FIELDS)
@@ -2873,14 +2878,13 @@ export async function addMatchScorer(
       };
     }
 
-    const updatedAdmins = [...existingAdmins, targetUser.id];
-    const { error: updateErr } = await db
-      .from("matches")
-      .update({ match_admins: updatedAdmins })
-      .eq("id", matchId);
-
+    const { error: updateErr } = await db.rpc("change_match_scorer", {
+      p_match_id: matchId,
+      p_user_id: targetUser.id,
+      p_scores: true,
+    });
     if (updateErr) {
-      return { success: false, error: updateErr.message };
+      return { success: false, error: friendlyError(updateErr.message) };
     }
 
     invalidateMatchCache(matchId);
@@ -2939,17 +2943,13 @@ export async function removeMatchScorer(
       };
     }
 
-    const updatedAdmins = (match.match_admins ?? []).filter(
-      (id: string) => id !== scorerUserId,
-    );
-
-    const { error: updateErr } = await db
-      .from("matches")
-      .update({ match_admins: updatedAdmins })
-      .eq("id", matchId);
-
+    const { error: updateErr } = await db.rpc("change_match_scorer", {
+      p_match_id: matchId,
+      p_user_id: scorerUserId,
+      p_scores: false,
+    });
     if (updateErr) {
-      return { success: false, error: updateErr.message };
+      return { success: false, error: friendlyError(updateErr.message) };
     }
 
     invalidateMatchCache(matchId);

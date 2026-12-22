@@ -6,7 +6,8 @@
  * event handler attributes, `javascript:` links, embedded HTML / frames /
  * animation of attributes, DOCTYPE / entities, and any reference (href,
  * src, CSS url / @import) other than `#fragment` or an inline raster
- * `data:image`. Plain `<style>` rules are fine. A picture may be at most
+ * `data:image`. Plain `<style>` rules are fine. What is left may only hold
+ * elements that draw (`svg-structure.ts`). A picture may be at most
  * `MAX_IMAGE_SIDE_PX` a side: a small file can hold enough pixels to take
  * all of a server's memory when it is opened. Used for sponsor logos, team
  * and club logos, club banners and profile photos.
@@ -14,6 +15,7 @@
 
 import { MAX_IMAGE_SIDE_PX } from "./image-limits.mjs";
 import { imageSizeOf } from "./image-size";
+import { CSS_URL, opensWithSvg, svgStructureProblem } from "./svg-structure";
 
 type RasterType = "image/png" | "image/jpeg" | "image/webp";
 
@@ -73,18 +75,13 @@ const SCRIPT_URL = /(?:java|vb)script\s*:|data\s*:\s*text\/html/i;
 /** href / xlink:href / src values other than #fragment or a raster data URI. */
 const EXTERNAL_REF =
   /(?:href|src)\s*=\s*(["'])(?!\s*(?:#|data:image\/(?:png|jpeg|gif|webp);base64,))[^"']*\1/i;
-/** url(...) in styles other than url(#fragment). */
-const CSS_URL = /url\(\s*(?!["']?\s*#)/i;
 const CSS_IMPORT = /@import/i;
 
 const NOT_AN_IMAGE = "That file is not an image";
 
 /** Null when `text` is a self-contained, script-free SVG. */
 export function svgProblem(text: string): string | null {
-  const head = text.replace(/^﻿/, "").trimStart();
-  const opening =
-    /^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head);
-  if (!opening) return NOT_AN_IMAGE;
+  if (!opensWithSvg(text)) return NOT_AN_IMAGE;
   if (DOCTYPE_OR_ENTITY.test(text)) return "SVGs with a DOCTYPE are not allowed";
   if (UNSAFE_ELEMENT.test(text) || EVENT_HANDLER.test(text)) {
     return "SVGs with scripts or animation are not allowed";
@@ -93,7 +90,7 @@ export function svgProblem(text: string): string | null {
   if (EXTERNAL_REF.test(text) || CSS_URL.test(text) || CSS_IMPORT.test(text)) {
     return "SVGs must not load other files";
   }
-  return null;
+  return svgStructureProblem(text);
 }
 
 /** What the uploaded `bytes` are, or why they are refused. */

@@ -692,12 +692,8 @@ export async function updateTournament(
   const description = (formData.get("description") as string)?.trim() || null;
   const venue = (formData.get("venue") as string)?.trim() || null;
   const season_id = (formData.get("season_id") as string) || null;
-  // A form that does not ask (Manage) leaves these as they are: saving
-  // there used to switch Last man stands and Golden ball off and make
-  // the tournament public again.
-  const is_public = formData.has("is_public")
-    ? formData.get("is_public") !== "false"
-    : undefined;
+  // `is_public` is not taken from the form: a private flag would hide the
+  // tournament's page only, as browsers may read every tournament and club.
 
   const rules = tournamentRulesFrom(formData);
   if ("error" in rules) return { error: rules.error };
@@ -711,6 +707,8 @@ export async function updateTournament(
   const shape = tournamentShapeFrom(formData);
   if ("error" in shape) return { error: shape.error };
 
+  // A form that does not ask (Manage) leaves these as they are: saving
+  // there used to switch both off.
   const last_man_stands = formData.has("last_man_stands")
     ? formData.get("last_man_stands") === "true"
     : undefined;
@@ -739,7 +737,6 @@ export async function updateTournament(
       ...(golden_ball !== undefined ? { golden_ball } : {}),
       venue,
       season_id: season_id && season_id !== "none" ? season_id : null,
-      ...(is_public !== undefined ? { is_public } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", tournamentId);

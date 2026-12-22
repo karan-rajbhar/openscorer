@@ -8,6 +8,7 @@ import { createServerClient } from "~/lib/firebase/server";
 import { validateUsername } from "~/lib/username";
 import { cleanPlayerDetails } from "~/lib/player-profile";
 import { parsePlayerRef, playerLookup } from "~/lib/player-ref";
+import { cleanName } from "~/lib/person-name";
 
 export interface UsernameCheckResult {
   available: boolean;
@@ -167,7 +168,9 @@ export async function updateProfile(input: {
   batting_hand?: string | null;
   bowling_style?: string | null;
 }): Promise<UpdateProfileResult> {
-  const fullName = (input.full_name ?? "").trim().replace(/\s+/g, " ");
+  const fullName = cleanName(
+    typeof input.full_name === "string" ? input.full_name : "",
+  );
   if (fullName.length < 2) {
     return { success: false, error: "Enter at least 2 characters" };
   }

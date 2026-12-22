@@ -4,11 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const getUser = vi.fn();
 const verifySessionCookie = vi.fn();
+const revokeRefreshTokens = vi.fn(async (_uid: string) => undefined);
 vi.mock("./admin", () => ({
-  getAdminAuth: () => ({ getUser, verifySessionCookie }),
+  getAdminAuth: () => ({ getUser, verifySessionCookie, revokeRefreshTokens }),
 }));
 
-import { GIVE_UP_MS, isAccountBlocked, RECHECK_MS } from "./account-status";
+import {
+  GIVE_UP_MS,
+  isAccountBlocked,
+  isSessionOver,
+  RECHECK_MS,
+  signOutEverywhere,
+} from "./account-status";
 import { getUserFromSessionCookie } from "./session";
 
 let n = 0;
@@ -41,6 +48,43 @@ describe("a session whose account is blocked", () => {
 
   it("ends when the account was deleted", async () => {
     getUser.mockRejectedValue(failure("auth/user-not-found"));
+    expect(await getUserFromSessionCookie("cookie")).toBeNull();
+  });
+});
+
+describe("a session from before everything was signed out", () => {
+  const T0 = Date.parse("2026-12-22T10:00:00Z") / 1000;
+  const signedInAt = (auth_time: number) =>
+    verifySessionCookie.mockImplementation(async () => ({ uid, auth_time }));
+  const signedOutAt = (seconds: number) =>
+    getUser.mockResolvedValue({
+      disabled: false,
+      tokensValidAfterTime: new Date(seconds * 1000).toUTCString(),
+    });
+
+  it("ends within a minute; one from after it goes on", async () => {
+    signedInAt(T0);
+    signedOutAt(T0 - 86_400);
+    expect(await getUserFromSessionCookie("cookie")).toMatchObject({ id: uid });
+
+    signedOutAt(T0 + 60);
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
+    expect(await getUserFromSessionCookie("cookie")).toBeNull();
+    expect(await isSessionOver({ uid, auth_time: T0 })).toBe(true);
+
+    signedInAt(T0 + 60);
+    expect(await getUserFromSessionCookie("cookie")).toMatchObject({ id: uid });
+    // The account itself is not blocked.
+    expect(await isAccountBlocked(uid)).toBe(false);
+  });
+
+  it("ends at once on the server that was asked", async () => {
+    signedInAt(T0);
+    signedOutAt(T0);
+    expect(await getUserFromSessionCookie("cookie")).toMatchObject({ id: uid });
+    await signOutEverywhere(uid);
+    expect(revokeRefreshTokens).toHaveBeenCalledWith(uid);
+    signedOutAt(T0 + 1);
     expect(await getUserFromSessionCookie("cookie")).toBeNull();
   });
 });

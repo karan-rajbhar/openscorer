@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppUser } from "../auth-types";
 import { MemoryDataSource, type Doc, type NativeFilter } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
@@ -9,6 +9,7 @@ import {
   addTeamPlayers,
   createTeamPlayer,
   ensureOwnProfile,
+  generateUniqueUsername,
   updateOwnUsername,
   USERNAMES_COLLECTION,
 } from "./profiles";
@@ -647,5 +648,47 @@ describe("updateOwnUsername", () => {
     expect((await ds.getById("users", "u1"))!.search_prefixes).toContain(
       "karan_r",
     );
+  });
+});
+
+describe("generateUniqueUsername", () => {
+  const taken = (names: string[]) =>
+    new MemoryDataSource({
+      users: names.map((username, i) => ({ id: `u${i}`, username })),
+    });
+
+  it("uses the name, then the first free number", async () => {
+    expect(await generateUniqueUsername(taken([]), "Ravi Kumar")).toBe(
+      "ravi_kumar",
+    );
+    expect(
+      await generateUniqueUsername(
+        taken(["ravi_kumar", "ravi_kumar_1"]),
+        "Ravi Kumar",
+      ),
+    ).toBe("ravi_kumar_2");
+  });
+
+  it("asks a few times at most, however many have the name", async () => {
+    const long = "Venkatanarasimharajuvaripeta";
+    for (const name of ["Ravi Kumar", "\u0930\u0935\u093f", long]) {
+      const base = await generateUniqueUsername(taken([]), name);
+      const stem = base.replace(/_\d+$/, "");
+      const ds = taken([
+        stem,
+        ...Array.from({ length: 400 }, (_, i) => `${stem}_${i + 1}`),
+      ]);
+      const query = vi.spyOn(ds, "query");
+      const made = new Set<string>();
+      for (let i = 0; i < 5; i++) {
+        made.add(await generateUniqueUsername(ds, name));
+      }
+      expect(query.mock.calls.length).toBeLessThanOrEqual(5 * 8);
+      expect(made.size).toBe(5);
+      for (const username of made) {
+        expect(username).toMatch(/^[a-z0-9][a-z0-9_]{1,28}[a-z0-9]$/);
+        expect(username.startsWith(`${stem}_`)).toBe(true);
+      }
+    }
   });
 });
