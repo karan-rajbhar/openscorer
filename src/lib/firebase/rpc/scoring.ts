@@ -108,7 +108,11 @@ import {
   newEventBall,
   overBowlingOf,
   penaltyFields,
+  REASON_MAX,
   retirementFields,
+  ID_MAX,
+  isRuns,
+  isShortText,
   noBallRunsOf,
   type CheckedBall,
   type RecordBallArgs,
@@ -1649,6 +1653,13 @@ export async function updateBall(
   }
   const noBallRuns = noBallRunsOf(extraType, args.p_no_ball_runs);
   if (noBallRuns === undefined) throw new DbQueryError("invalid_input", "22000");
+  if (
+    !isRuns(args.p_runs_scored) ||
+    !isRuns(args.p_extras) ||
+    !isShortText(args.p_fielder_id, ID_MAX)
+  ) {
+    throw new DbQueryError("invalid_input", "22000");
+  }
   const now = new Date().toISOString();
   let note: CorrectionNote | null = null;
 
@@ -2547,7 +2558,7 @@ export async function awardPenaltyRuns(
   },
 ): Promise<null> {
   const type = args.p_type === "bonus" ? "bonus" : "penalty";
-  if (!Number.isFinite(args.p_runs) || args.p_runs <= 0)
+  if (!args.p_runs || !isRuns(args.p_runs) || !isShortText(args.p_reason, REASON_MAX))
     throw new DbQueryError("invalid_input", "22000");
   if (args.p_team_id) {
     const match = (await ctx.ds.getById(
@@ -2602,6 +2613,8 @@ export async function retireBatter(
 ): Promise<null> {
   const type = args.p_type;
   if (type !== "retired_hurt" && type !== "retired_out")
+    throw new DbQueryError("invalid_input", "22000");
+  if (!isShortText(args.p_reason, REASON_MAX))
     throw new DbQueryError("invalid_input", "22000");
   return editCurrentInnings(
     ctx,

@@ -45,6 +45,32 @@ describe("spendAllowance", () => {
     });
   });
 
+  it("refuses a count that is no whole number, and takes nothing", async () => {
+    const ds = new MemoryDataSource();
+    const ctx = { ds, db: null };
+    expect(await spendAllowance(ctx, "u1", "player", 10, TODAY)).toBeNull();
+    for (const count of [-1000, 0.5, NaN, Infinity, "5", null]) {
+      expect(
+        await spendAllowance(ctx, "u1", "player", count as number, TODAY),
+      ).toMatch(/went wrong/);
+    }
+    expect(await ds.getById(ACCOUNT_USAGE, "u1")).toMatchObject({
+      counts: { player: 10 },
+    });
+  });
+
+  it("counts from nothing where a broken count is stored", async () => {
+    for (const player of [-5000, NaN, "many"]) {
+      const ds = new MemoryDataSource({
+        [ACCOUNT_USAGE]: [{ id: "u1", day: "2026-12-22", counts: { player } }],
+      });
+      await spendAllowance({ ds, db: null }, "u1", "player", 1, TODAY);
+      expect(await ds.getById(ACCOUNT_USAGE, "u1")).toMatchObject({
+        counts: { player: 1 },
+      });
+    }
+  });
+
   it("refuses a blocked account whatever it has left", async () => {
     const ctx = {
       ds: new MemoryDataSource(),
@@ -74,6 +100,16 @@ describe("allowanceRefusal", () => {
     expect(await ds.getById(ACCOUNT_USAGE, "u1")).toMatchObject({
       counts: { match: 1 },
     });
+  });
+
+  it("never lets a player's count that is no number through", async () => {
+    const ds = new MemoryDataSource();
+    for (const count of [-1000, NaN]) {
+      expect(
+        await allowanceRefusal(clientFor(me, ds), "player", count),
+      ).toMatch(/went wrong/);
+    }
+    expect(await ds.getById(ACCOUNT_USAGE, "u1")).toBeNull();
   });
 
   it("refuses a blocked account even when counting fails", async () => {

@@ -1,9 +1,10 @@
 /**
- * Whether an account was blocked: disabled (or deleted) in the Firebase
- * console, Authentication. A session cookie stays valid for up to 14 days
- * and does not say so, so everything that trusts one asks here
- * (`getUserFromSessionCookie`): a blocked person is signed out everywhere
- * within `RECHECK_MS`.
+ * Whether an account was blocked (disabled or deleted in the Firebase
+ * console, Authentication), and when it was last signed out on all its
+ * devices. A session cookie stays valid for up to 14 days
+ * and says neither, so everything that trusts one asks here
+ * (`getUserFromSessionCookie`): a blocked person, or a copied session after
+ * "Sign out on all devices", is out everywhere within `RECHECK_MS`.
  *
  * The answer is kept for that long per server instance: asking Firebase
  * takes a round trip, which a scorer must not wait for on every ball.
@@ -20,20 +21,34 @@ export const GIVE_UP_MS = 2_000;
 /** Accounts remembered at most, so a busy instance cannot fill its memory. */
 const REMEMBERED = 5_000;
 
-const seen = new Map<string, { at: number; blocked: Promise<boolean> }>();
+interface AccountStatus {
+  blocked: boolean;
+  /** Sign-ins from before this moment (ms) are over. */
+  validAfter: number;
+}
+
+const FINE: AccountStatus = { blocked: false, validAfter: 0 };
+
+const seen = new Map<string, { at: number; status: Promise<AccountStatus> }>();
 
 /** Null: Firebase could not say. */
-async function lookUp(uid: string): Promise<boolean | null> {
+async function lookUp(uid: string): Promise<AccountStatus | null> {
   try {
-    return (await getAdminAuth().getUser(uid)).disabled;
+    const account = await getAdminAuth().getUser(uid);
+    return {
+      blocked: account.disabled,
+      validAfter: Date.parse(account.tokensValidAfterTime ?? "") || 0,
+    };
   } catch (err) {
-    if ((err as { code?: string }).code === "auth/user-not-found") return true;
+    if ((err as { code?: string }).code === "auth/user-not-found") {
+      return { ...FINE, blocked: true };
+    }
     console.error("Looking an account up failed:", err);
     return null;
   }
 }
 
-async function lookUpInTime(uid: string): Promise<boolean | null> {
+async function lookUpInTime(uid: string): Promise<AccountStatus | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), GIVE_UP_MS);
@@ -50,17 +65,39 @@ async function lookUpInTime(uid: string): Promise<boolean | null> {
  * say, the last answer stands; with none, the person is not blocked, so an
  * outage there never stops a match.
  */
-export function isAccountBlocked(
+function accountStatus(
   uid: string,
   maxAgeMs = RECHECK_MS,
-): Promise<boolean> {
+): Promise<AccountStatus> {
   const last = seen.get(uid);
   const now = Date.now();
-  if (last && now - last.at < maxAgeMs) return last.blocked;
-  const blocked = lookUpInTime(uid).then(
-    async (answer) => answer ?? (await last?.blocked) ?? false,
+  if (last && now - last.at < maxAgeMs) return last.status;
+  const status = lookUpInTime(uid).then(
+    async (answer) => answer ?? (await last?.status) ?? FINE,
   );
   if (!last && seen.size >= REMEMBERED) seen.clear();
-  seen.set(uid, { at: now, blocked });
-  return blocked;
+  seen.set(uid, { at: now, status });
+  return status;
+}
+
+export async function isAccountBlocked(
+  uid: string,
+  maxAgeMs?: number,
+): Promise<boolean> {
+  return (await accountStatus(uid, maxAgeMs)).blocked;
+}
+
+/** Whether a sign-in no longer counts (`auth_time`: when it was made, s). */
+export async function isSessionOver(session: {
+  uid: string;
+  auth_time: number;
+}): Promise<boolean> {
+  const { blocked, validAfter } = await accountStatus(session.uid);
+  return blocked || session.auth_time * 1000 < validAfter;
+}
+
+/** Ends every session of an account, on all its devices. */
+export async function signOutEverywhere(uid: string): Promise<void> {
+  await getAdminAuth().revokeRefreshTokens(uid);
+  seen.delete(uid);
 }

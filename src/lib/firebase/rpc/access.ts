@@ -8,6 +8,7 @@
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError, newId } from "../query-builder";
+import { runScoringTransaction } from "../scoring/tx";
 import { derivedFieldsDataSource } from "../derived-fields";
 import type {
   ClubInvitationsRow,
@@ -19,7 +20,7 @@ import type {
 import { normaliseEmail, userIdsByEmail } from "../user-private";
 import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
 import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
-import { addStreamerToMatch } from "./streamers";
+import { changeMatchStreamer } from "./streamers";
 
 /**
  * Anyone with a Google account may sign in; an account with a profile always
@@ -42,22 +43,33 @@ export function canSignIn(
   );
 }
 
-/** Adds `userId` to a match's scorers (no-op if already one). */
-async function addScorer(
+/**
+ * Makes `userId` a scorer of a match, or no longer one; the match's creator
+ * always is. In a transaction, on the list as it is then: written from a
+ * list read earlier, a scorer removed in between came back. `by`: who asks,
+ * who must still be one of its scorers themselves.
+ */
+export async function changeMatchScorer(
   ds: DataSource,
   matchId: string,
   userId: string,
+  scores: boolean,
+  by?: string | null,
 ): Promise<void> {
-  const match = (await ds.getById(
-    "matches",
-    matchId,
-  )) as unknown as MatchesRow | null;
-  if (!match) return;
-  const admins = match.match_admins ?? [];
-  if (match.created_by === userId || admins.includes(userId)) return;
-  await ds.update("matches", matchId, {
-    match_admins: [...admins, userId],
-    updated_at: new Date().toISOString(),
+  await runScoringTransaction({ ds }, async (t) => {
+    const match = await t.doc<MatchesRow>("matches", matchId);
+    if (by !== undefined && !(await isMatchAdmin(ds, matchId, by, match))) {
+      throw new DbQueryError("not_authorized", "42501");
+    }
+    if (!match || match.created_by === userId) return;
+    const admins = match.match_admins ?? [];
+    if (admins.includes(userId) === scores) return;
+    t.patch("matches", matchId, {
+      match_admins: scores
+        ? [...admins, userId]
+        : admins.filter((id) => id !== userId),
+      updated_at: new Date().toISOString(),
+    });
   });
 }
 
@@ -143,11 +155,11 @@ export async function acceptInvitations(
   const now = new Date().toISOString();
   for (const invite of invites.filter((i) => i.status === "pending")) {
     for (const matchId of invite.scorer_match_ids ?? []) {
-      await addScorer(ds, matchId, uid);
+      await changeMatchScorer(ds, matchId, uid, true);
     }
     // Streamer invites (overlay graphics only, see ./streamers).
     for (const matchId of invite.streamer_match_ids ?? []) {
-      await addStreamerToMatch(ds, matchId, uid);
+      await changeMatchStreamer(ds, matchId, uid, true);
     }
     // Teams they were named an owner of in a tournament's auction.
     await acceptOwnerInvite(ds, invite, uid);
@@ -206,7 +218,9 @@ export async function inviteEmail(
     const already =
       match?.created_by === member.id ||
       (match?.match_admins ?? []).includes(member.id);
-    if (!already) await addScorer(ds, matchId, member.id);
+    if (!already) {
+      await changeMatchScorer(ds, matchId, member.id, true, callerId);
+    }
     return {
       status: already ? "already_scorer" : "added_scorer",
       name: member.full_name,

@@ -20,6 +20,11 @@ vi.mock("firebase/auth", () => {
   return { ...firebaseAuth, GoogleAuthProvider };
 });
 
+const removeDevicePush = vi.fn(async () => undefined);
+vi.mock("~/lib/push/client", () => ({
+  removeDevicePush: () => removeDevicePush(),
+}));
+
 const auth = { name: "auth" };
 vi.mock("~/lib/firebase/client", () => ({
   getFirebaseAuth: () => auth,
@@ -102,6 +107,18 @@ function sessionPosts() {
     ([url, init]) =>
       url === "/api/auth/session" && (init as RequestInit)?.method === "POST",
   );
+}
+
+function tokenListener() {
+  return firebaseAuth.onIdTokenChanged.mock.calls[0]![1] as (
+    u: unknown,
+  ) => Promise<void>;
+}
+
+function emitUser(user: unknown) {
+  return act(async () => {
+    await tokenListener()(user);
+  });
 }
 
 describe("shouldFallbackToRedirect", () => {
@@ -339,17 +356,6 @@ describe("auth bootstrap while offline", () => {
     });
   }
 
-  function tokenListener() {
-    return firebaseAuth.onIdTokenChanged.mock.calls[0]![1] as (
-      u: unknown,
-    ) => Promise<void>;
-  }
-
-  function emitUser(user: unknown) {
-    return act(async () => {
-      await tokenListener()(user);
-    });
-  }
 
   afterEach(() => {
     setOnline(true);
@@ -445,5 +451,59 @@ describe("initialUser", () => {
     await waitFor(() =>
       expect(screen.getByTestId("user")).toHaveTextContent("none"),
     );
+  });
+
+  it("signs out here what was signed out on all devices", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({ error: "signed_out_everywhere" }, { status: 403 }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderProvider();
+    removeDevicePush.mockClear();
+    await emitUser(googleUser);
+    // The server forgot this device: the browser must too, or Settings says On.
+    expect(removeDevicePush).toHaveBeenCalledTimes(1);
+    expect(firebaseAuth.signOut).toHaveBeenCalledWith(auth);
+    expect(screen.getByTestId("user").textContent).toBe("none");
+  });
+
+  describe("signing out on all devices", () => {
+    const calls = () =>
+      fetchMock.mock.calls.map(([url, init]) => [
+        url,
+        (init as RequestInit | undefined)?.method,
+      ]);
+
+    it("ends the other sessions first, then this one", async () => {
+      fetchMock.mockImplementation(async () => Response.json({ ok: true }));
+      renderProvider();
+      await emitUser(googleUser);
+      fetchMock.mockClear();
+      await act(() => ctx.signOut({ everywhere: true }));
+      expect(calls()[0]).toEqual(["/api/auth/session?everywhere=1", "DELETE"]);
+      expect(firebaseAuth.signOut).toHaveBeenCalledWith(auth);
+      expect(screen.getByTestId("user").textContent).toBe("none");
+    });
+
+    it("stays signed in when the server could not", async () => {
+      fetchMock.mockImplementation(async () => Response.json({ ok: true }));
+      renderProvider();
+      await emitUser(googleUser);
+      fetchMock.mockImplementation(async () =>
+        Response.json({ error: "try_again" }, { status: 502 }),
+      );
+      await expect(ctx.signOut({ everywhere: true })).rejects.toThrow();
+      expect(firebaseAuth.signOut).not.toHaveBeenCalled();
+      expect(screen.getByTestId("user").textContent).toBe("u1");
+    });
+
+    it("asks nothing of the other devices on a plain sign-out", async () => {
+      fetchMock.mockImplementation(async () => Response.json({ ok: true }));
+      renderProvider();
+      await emitUser(googleUser);
+      fetchMock.mockClear();
+      await act(() => ctx.signOut());
+      expect(calls()).toEqual([["/api/auth/session", "DELETE"]]);
+    });
   });
 });

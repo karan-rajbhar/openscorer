@@ -8,9 +8,11 @@
 
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { isAccountBlocked } from "./account-status";
+import { isSessionOver } from "./account-status";
+import { cleanName } from "~/lib/person-name";
 import { getAdminAuth } from "./admin";
 import type { AppUser } from "./auth-types";
+import { isUploadedHere } from "./storage";
 
 export {
   LEGACY_SESSION_COOKIE_NAME,
@@ -34,9 +36,46 @@ export function sessionCookieOptions() {
   };
 }
 
+/** As long as a name may be in the edit profile dialog. */
+const NAME_MAX = 60;
+/** Far longer than Google's or our own photo addresses. */
+const PHOTO_URL_MAX = 1000;
+/** Where Google serves profile photos; its other hosts are anyone's to rent. */
+const GOOGLE_PHOTOS = /^lh\d+\.googleusercontent\.com$/;
+
+/**
+ * The account's name as a profile may have it. It is Google's at first, but
+ * the web key is public: a person can set any text on their own account
+ * without the app and its checks.
+ */
+function nameOf(name: unknown): string | undefined {
+  if (typeof name !== "string") return undefined;
+  return [...cleanName(name)].slice(0, NAME_MAX).join("").trim() || undefined;
+}
+
+/**
+ * The account's photo when it is Google's or one uploaded here. Any other
+ * address (see `nameOf`) would be opened by everyone who sees the player.
+ */
+function photoOf(picture: unknown): string | undefined {
+  if (typeof picture !== "string" || picture.length > PHOTO_URL_MAX) {
+    return undefined;
+  }
+  if (isUploadedHere(picture)) return picture;
+  try {
+    const { protocol, host, username } = new URL(picture);
+    // `host` has the port when it is not the usual one.
+    const googles =
+      protocol === "https:" && !username && GOOGLE_PHOTOS.test(host);
+    return googles ? picture : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function decodedTokenToUser(token: DecodedIdToken): AppUser {
-  const name = typeof token.name === "string" ? token.name : undefined;
-  const picture = typeof token.picture === "string" ? token.picture : undefined;
+  const name = nameOf(token.name);
+  const picture = photoOf(token.picture);
   const provider =
     typeof token.firebase?.sign_in_provider === "string"
       ? token.firebase.sign_in_provider
@@ -80,11 +119,11 @@ export async function verifySessionCookie(
   }
 }
 
-/** The signed-in user; nobody when the account was blocked since. */
+/** The signed-in user; nobody when blocked or signed out everywhere since. */
 export async function getUserFromSessionCookie(
   value: string | undefined,
 ): Promise<AppUser | null> {
   const decoded = await verifySessionCookie(value);
-  if (!decoded || (await isAccountBlocked(decoded.uid))) return null;
+  if (!decoded || (await isSessionOver(decoded))) return null;
   return decodedTokenToUser(decoded);
 }

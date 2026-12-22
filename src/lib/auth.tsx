@@ -46,7 +46,11 @@ interface AuthContextType {
    * phones): the sign-in screen says so instead of looking untouched (N3).
    */
   signingIn: boolean;
-  signOut: () => Promise<void>;
+  /**
+   * `everywhere`: on all the account's devices. Throws, still signed in,
+   * when the server could not do that.
+   */
+  signOut: (options?: { everywhere?: boolean }) => Promise<void>;
   /** The account's name or photo changed on the server: show it here too. */
   refreshUser: () => Promise<void>;
 }
@@ -68,11 +72,18 @@ function hasServerSessionHint(): boolean {
 
 const NOT_VERIFIED = "app/email-not-verified";
 const BLOCKED = "auth/user-disabled";
+const ENDED = "app/signed-out-everywhere";
+
+/** The session route's refusals. */
+const REFUSALS: Record<string, string> = {
+  account_blocked: BLOCKED,
+  signed_out_everywhere: ENDED,
+};
 
 /** The server will not have this account: it is signed out here too. */
 function isRefused(err: unknown): boolean {
   const { code } = toAuthError(err);
-  return code === NOT_VERIFIED || code === BLOCKED;
+  return code === NOT_VERIFIED || code === BLOCKED || code === ENDED;
 }
 
 function isOffline(): boolean {
@@ -167,8 +178,10 @@ async function syncServerSession(user: FirebaseUser | null): Promise<void> {
       error?: string;
     } | null;
     await firebaseSignOut(getFirebaseAuth()).catch(() => undefined);
+    // The server forgot this device too; the browser would still say On.
+    if (body?.error === "signed_out_everywhere") void removeDevicePush();
     throw Object.assign(new Error("Sign-in refused"), {
-      code: body?.error === "account_blocked" ? BLOCKED : NOT_VERIFIED,
+      code: REFUSALS[body?.error ?? ""] ?? NOT_VERIFIED,
     });
   }
   if (!res.ok) {
@@ -282,6 +295,7 @@ export function AuthProvider({
           // cookie (expired token, account recreated, emulator restart).
           // Clear it so server-rendered pages and the route guard agree.
           if (syncedUidRef.current || hasServerSessionHint()) {
+            void removeDevicePush();
             await syncServerSession(null);
             syncedUidRef.current = null;
             router.refresh();
@@ -376,7 +390,14 @@ export function AuthProvider({
     [finishSignIn],
   );
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async ({ everywhere = false } = {}) => {
+    // First, while this session can still ask for it.
+    if (everywhere) {
+      const res = await fetch("/api/auth/session?everywhere=1", {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Could not sign out the other devices");
+    }
     // While the session still exists: this device stops getting this
     // user's notifications.
     await removeDevicePush();

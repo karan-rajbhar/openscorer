@@ -13,6 +13,7 @@ import type { DataSource } from "../datasource";
 import { DbQueryError, newId } from "../query-builder";
 import type { InvitationsRow, MatchesRow, UsersRow } from "../types";
 import { normaliseEmail, userIdsByEmail } from "../user-private";
+import { runScoringTransaction } from "../scoring/tx";
 import { isMatchAdmin } from "./auth-helpers";
 
 export type StreamerInviteStatus =
@@ -31,25 +32,35 @@ function producesAlready(match: MatchesRow, userId: string): boolean {
 }
 
 /**
- * Adds `userId` to a match's streamers (no-op for its creator, scorers and
- * existing streamers). No permission check: callers check the inviter.
+ * Makes `userId` a streamer of a match, or no longer one. Its creator, its
+ * scorers and its streamers already are. In a transaction, on the list as it
+ * is then, and `by` who must still be a scorer (as `changeMatchScorer`).
  */
-export async function addStreamerToMatch(
+export async function changeMatchStreamer(
   ds: DataSource,
   matchId: string,
   userId: string,
-): Promise<"added" | "already" | "missing"> {
-  const match = (await ds.getById(
-    "matches",
-    matchId,
-  )) as unknown as MatchesRow | null;
-  if (!match) return "missing";
-  if (producesAlready(match, userId)) return "already";
-  await ds.update("matches", matchId, {
-    match_streamers: [...(match.match_streamers ?? []), userId],
-    updated_at: new Date().toISOString(),
+  streams: boolean,
+  by?: string | null,
+): Promise<"changed" | "already" | "missing"> {
+  return runScoringTransaction({ ds }, async (t) => {
+    const match = await t.doc<MatchesRow>("matches", matchId);
+    if (by !== undefined && !(await isMatchAdmin(ds, matchId, by, match))) {
+      throw new DbQueryError("not_authorized", "42501");
+    }
+    if (!match) return "missing";
+    const streamers = match.match_streamers ?? [];
+    if (streams ? producesAlready(match, userId) : !streamers.includes(userId)) {
+      return "already";
+    }
+    t.patch("matches", matchId, {
+      match_streamers: streams
+        ? [...streamers, userId]
+        : streamers.filter((id) => id !== userId),
+      updated_at: new Date().toISOString(),
+    });
+    return "changed";
   });
-  return "added";
 }
 
 /**
@@ -81,9 +92,15 @@ export async function inviteStreamerEmail(
     ? ((await ds.getById("users", memberId)) as unknown as UsersRow | null)
     : null;
   if (member) {
-    const result = await addStreamerToMatch(ds, matchId, member.id);
+    const result = await changeMatchStreamer(
+      ds,
+      matchId,
+      member.id,
+      true,
+      callerId,
+    );
     return {
-      status: result === "added" ? "added_streamer" : "already_streamer",
+      status: result === "changed" ? "added_streamer" : "already_streamer",
       name: member.full_name,
     };
   }

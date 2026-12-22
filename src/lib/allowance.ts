@@ -1,4 +1,8 @@
-import type { AllowanceKind } from "~/lib/firebase/rpc/allowance";
+import {
+  BAD_COUNT_MESSAGE,
+  isCount,
+  type AllowanceKind,
+} from "~/lib/firebase/rpc/allowance";
 import type { ServerClient } from "~/lib/firebase/server-client";
 
 /**
@@ -13,6 +17,8 @@ export async function allowanceRefusal(
   kind: AllowanceKind,
   count = 1,
 ): Promise<string | null> {
+  // Before the call: a player is let through when that fails.
+  if (!isCount(count)) return BAD_COUNT_MESSAGE;
   try {
     const { data, error } = await db.rpc<string | null>("spend_allowance", {
       p_kind: kind,

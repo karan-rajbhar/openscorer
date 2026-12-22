@@ -33,7 +33,7 @@ export const DAILY_LIMITS = {
   club_join: 10,
   /** Invites by email: each can say who has an address. */
   invite: 50,
-  /** People found by their exact email address in the scorer search. */
+  /** Email addresses looked up in the scorer search, found or not. */
   email_lookup: 50,
   /** Photos, logos and banners. */
   upload: 40,
@@ -63,6 +63,13 @@ export const BLOCKED_MESSAGE = "This account has been blocked";
 export const limitMessage = (kind: AllowanceKind) =>
   `You have reached today's limit for ${NAMES[kind]}. Try again tomorrow`;
 
+/** The refusal when what is asked for is not a number of things. */
+export const BAD_COUNT_MESSAGE = "Something went wrong. Try again";
+
+/** A whole number of things: less than none would give allowance back. */
+export const isCount = (count: unknown): count is number =>
+  Number.isInteger(count) && (count as number) >= 0;
+
 export function isAllowanceKind(value: string): value is AllowanceKind {
   return Object.keys(DAILY_LIMITS).includes(value);
 }
@@ -87,6 +94,7 @@ export async function spendAllowance(
   count = 1,
   now = new Date(),
 ): Promise<string | null> {
+  if (!isCount(count)) return BAD_COUNT_MESSAGE;
   const day = now.toISOString().slice(0, 10);
   // Settled, not all: a blocked account is refused even when counting fails.
   const [blocked, refused] = await Promise.allSettled([
@@ -94,7 +102,8 @@ export async function spendAllowance(
     runScoringTransaction({ ds: ctx.ds, db: ctx.db }, async (t) => {
       const usage = await t.doc<Usage>(ACCOUNT_USAGE, uid);
       const counts = usage?.day === day ? (usage.counts ?? {}) : {};
-      const used = (counts[kind] ?? 0) + count;
+      const before = counts[kind];
+      const used = (isCount(before) ? before : 0) + count;
       if (used > DAILY_LIMITS[kind]) return true;
       t.put(ACCOUNT_USAGE, uid, { day, counts: { ...counts, [kind]: used } });
       return false;

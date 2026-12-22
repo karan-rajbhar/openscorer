@@ -6,6 +6,7 @@ import {
   Download,
   LogOut,
   Mail,
+  MonitorSmartphone,
   PlusCircle,
   Shield,
   Trophy,
@@ -166,7 +167,12 @@ export function SettingsSection() {
     () => true,
     () => false,
   );
-  const { signOut, pending, dialog: signOutDialog } = useSignOut();
+  const {
+    signOut,
+    signOutEverywhere,
+    pending,
+    dialog: signOutDialog,
+  } = useSignOut();
   return (
     <section className="space-y-3">
       {signOutDialog}
@@ -205,6 +211,13 @@ export function SettingsSection() {
             disabled={pending}
             leading={<LogOut className="h-[1.125rem] w-[1.125rem] shrink-0 text-destructive" aria-hidden="true" />}
             title={<span className="text-destructive">Sign out</span>}
+          />
+          <ListRow
+            onClick={() => void signOutEverywhere()}
+            disabled={pending}
+            leading={<RowIcon icon={MonitorSmartphone} />}
+            title="Sign out on all devices"
+            subtitle="If you lost a phone or used someone else's"
           />
         </ListCard>
       )}

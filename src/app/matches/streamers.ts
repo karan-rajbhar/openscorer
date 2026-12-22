@@ -4,6 +4,7 @@ import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import type { StreamerInviteStatus } from "~/lib/firebase/rpc/streamers";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { friendlyError } from "./errors";
 import type { MatchScorerUser } from "./mutations";
 
 /**
@@ -44,13 +45,20 @@ async function streamerIdsOf(db: Db, matchId: string): Promise<string[] | null> 
   return (match.match_streamers ?? []) as string[];
 }
 
-async function saveStreamers(db: Db, matchId: string, ids: string[]) {
-  const { error } = await db
-    .from("matches")
-    .update({ match_streamers: ids, updated_at: new Date().toISOString() })
-    .eq("id", matchId);
+/** Adds or removes a streamer; the error, or null. */
+async function changeStreamer(
+  db: Db,
+  matchId: string,
+  userId: string,
+  streams: boolean,
+) {
+  const { error } = await db.rpc("change_match_streamer", {
+    p_match_id: matchId,
+    p_user_id: userId,
+    p_streams: streams,
+  });
   if (!error) invalidateMatchCache(matchId);
-  return error?.message ?? null;
+  return error ? friendlyError(error.message) : null;
 }
 
 export async function getMatchStreamers(
@@ -115,7 +123,7 @@ export async function addMatchStreamer(
         error: `${target.full_name} can already run the graphics for this match`,
       };
     }
-    const error = await saveStreamers(db, matchId, [...streamers, userId]);
+    const error = await changeStreamer(db, matchId, userId, true);
     return { success: !error, error };
   } catch (err) {
     console.error("addMatchStreamer error:", err);
@@ -134,11 +142,7 @@ export async function removeMatchStreamer(
     const ids = await streamerIdsOf(db, matchId);
     if (ids === null) return { success: false, error: "Match not found" };
     if (!ids.includes(userId)) return { success: true, error: null };
-    const error = await saveStreamers(
-      db,
-      matchId,
-      ids.filter((id) => id !== userId),
-    );
+    const error = await changeStreamer(db, matchId, userId, false);
     return { success: !error, error };
   } catch (err) {
     console.error("removeMatchStreamer error:", err);

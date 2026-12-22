@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
-import { isAccountBlocked } from "~/lib/firebase/account-status";
+import {
+  isAccountBlocked,
+  isSessionOver,
+  signOutEverywhere,
+} from "~/lib/firebase/account-status";
 import { getAdminAuth, getAdminFirestore } from "~/lib/firebase/admin";
 import { AdminDataSource } from "~/lib/firebase/datasource-admin";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
@@ -14,8 +18,11 @@ import {
   createSessionCookie,
   decodedTokenToUser,
   sessionCookieOptions,
+  sessionCookieValue,
   verifyIdToken,
+  verifySessionCookie,
 } from "~/lib/firebase/session";
+import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 
 /** `{ idToken }`: an ID token is a few KB at most. */
 const MAX_BODY_BYTES = 16 * 1024;
@@ -73,6 +80,12 @@ export async function POST(request: NextRequest) {
     if (await isAccountBlocked(user.id)) {
       return NextResponse.json({ error: "account_blocked" }, { status: 403 });
     }
+    if (await isSessionOver(decoded)) {
+      return NextResponse.json(
+        { error: "signed_out_everywhere" },
+        { status: 403 },
+      );
+    }
     // Derived copies (team rosters, membership snapshots, search keys)
     // follow the profile sync: re-mapping a claimed squad player's profile
     // onto this account rewrites the rosters that name it.
@@ -124,7 +137,45 @@ function clearLegacySessionCookie(response: NextResponse) {
   });
 }
 
-export async function DELETE() {
+/**
+ * Ends the account's sessions on all devices, for `?everywhere=1`. The
+ * response refusing it, or null when done.
+ */
+async function endedEverywhere(
+  request: NextRequest,
+): Promise<NextResponse | null> {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "bad_origin" }, { status: 403 });
+  }
+  const session = await verifySessionCookie(
+    sessionCookieValue((name) => request.cookies.get(name)?.value),
+  );
+  if (!session || (await isSessionOver(session))) {
+    return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
+  }
+  try {
+    await signOutEverywhere(session.uid);
+  } catch (err) {
+    console.error("Signing out on all devices failed:", err);
+    return NextResponse.json({ error: "try_again" }, { status: 502 });
+  }
+  // A lost phone is not to show this account's notifications either. The
+  // sessions are over by now, so this failing is no reason to say they are not.
+  await removeAllSubscriptions(
+    new AdminDataSource(getAdminFirestore()),
+    session.uid,
+  ).catch((err: unknown) =>
+    console.error("Stopping notifications on all devices failed:", err),
+  );
+  return null;
+}
+
+/** Signs this browser out; with `?everywhere=1`, every device. */
+export async function DELETE(request: NextRequest) {
+  if (request.nextUrl.searchParams.get("everywhere") === "1") {
+    const refused = await endedEverywhere(request);
+    if (refused) return refused;
+  }
   // The browser's HTTP cache may hold this user's pages. Not "storage": it
   // would also delete scoring actions queued offline and not yet sent.
   const response = NextResponse.json(

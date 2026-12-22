@@ -10,6 +10,7 @@ import { ThemeToggle } from "~/components/ui/theme-toggle";
 import {
   Home as HomeIcon,
   LogOut,
+  MonitorSmartphone,
   Mail,
   Search,
   Plus,
@@ -60,6 +61,7 @@ export function NavigationBar() {
   const router = useRouter();
   const {
     signOut: handleSignOut,
+    signOutEverywhere: handleSignOutEverywhere,
     pending: signOutLoading,
     dialog: signOutDialog,
   } = useSignOut();
@@ -337,6 +339,14 @@ export function NavigationBar() {
                 >
                   <LogOut className="mr-2 h-4 w-4 shrink-0" />
                   <span>Sign out</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleSignOutEverywhere}
+                  disabled={signOutLoading}
+                  className="cursor-pointer"
+                >
+                  <MonitorSmartphone className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span>Sign out on all devices</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

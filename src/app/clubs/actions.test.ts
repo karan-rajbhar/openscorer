@@ -279,9 +279,12 @@ describe("Clubs Server Actions", () => {
       const fd = new FormData();
       fd.set("name", "New Club Name");
       fd.set("location", "London");
+      fd.set("is_public", "false");
 
       const res = await updateClub("club-1", fd);
       expect(res).toEqual({ success: true });
+      // No club can be made private: only its page would be hidden.
+      expect(mockUpdate.mock.calls[0]![0]).not.toHaveProperty("is_public");
     });
   });
 

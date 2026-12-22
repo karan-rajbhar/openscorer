@@ -1257,6 +1257,31 @@ describe("several new players added from a list", () => {
     expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toHaveLength(2);
   });
 
+  it("counts the names only for an organiser with a real list", async () => {
+    await createAuction(ds, ORG, T);
+    const spend = vi.fn(async () => undefined);
+    const add = (uid: string, names: unknown) =>
+      createPoolPlayers(ds, uid, T, names as string[], similarTo, spend);
+    await expect(add("stranger", ["Imran Qureshi"])).rejects.toThrow(
+      /organisers/,
+    );
+    await expect(add(ORG, { length: -1000 })).rejects.toThrow(/name/);
+    expect(spend).not.toHaveBeenCalled();
+    await add(ORG, ["Imran Qureshi", "Sandeep Patil", "x"]);
+    expect(spend.mock.calls).toEqual([[2]]);
+  });
+
+  it("makes nobody when the day's limit is reached", async () => {
+    await createAuction(ds, ORG, T);
+    const users = ds.all("users").length;
+    await expect(
+      createPoolPlayers(ds, ORG, T, ["Imran Qureshi"], similarTo, async () => {
+        throw new AuctionError("You have reached today's limit");
+      }),
+    ).rejects.toThrow(/limit/);
+    expect(ds.all("users")).toHaveLength(users);
+  });
+
   it("never reads a failed look-up as a new name", async () => {
     await createAuction(ds, ORG, T);
     await expect(
