@@ -18,6 +18,8 @@ const mockFrom = vi.fn();
 const mockRpc = vi.fn();
 const mockStorageFrom = vi.fn();
 
+// Daily limits have tests of their own (rpc/allowance.test.ts).
+vi.mock("~/lib/allowance", () => ({ allowanceRefusal: async () => null }));
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: vi.fn(async () => ({
     auth: {

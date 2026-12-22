@@ -55,6 +55,10 @@ export interface ServerClientOptions {
   getUser: () => Promise<AppUser | null>;
   /** Mirrors a display-name change into Firebase Auth (server only). */
   setDisplayName?: (uid: string, name: string) => Promise<void>;
+  /** Mirrors a photo change (null: none) into Firebase Auth. */
+  setPhotoUrl?: (uid: string, url: string | null) => Promise<void>;
+  /** Whether the account was disabled or deleted in Firebase Auth. */
+  isBlocked?: (uid: string) => Promise<boolean>;
   storage?: typeof StorageModule.storage;
 }
 
@@ -108,6 +112,14 @@ export function serverClientFor(options: ServerClientOptions): ServerClient {
             name: fullName,
           };
         }
+        const avatarUrl = attributes.data?.avatar_url;
+        if (typeof avatarUrl === "string" || avatarUrl === null) {
+          await options.setPhotoUrl?.(user.id, avatarUrl);
+          user.user_metadata = {
+            ...user.user_metadata,
+            avatar_url: avatarUrl ?? undefined,
+          };
+        }
         return { data: { user }, error: null };
       },
     },
@@ -125,6 +137,7 @@ export function serverClientFor(options: ServerClientOptions): ServerClient {
           ds,
           uid: user?.id ?? null,
           user,
+          isBlocked: options.isBlocked,
         })) as T;
         return { data, error: null };
       } catch (err) {

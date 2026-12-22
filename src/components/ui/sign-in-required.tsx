@@ -30,8 +30,8 @@ export function SignInRequired({
           {title}
         </h1>
         <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-          {allows} CricScore is invite-only: sign in with the Google account
-          your invite was sent to.
+          {allows} Sign in with your Google account; a new one takes a few
+          seconds.
         </p>
         <Button asChild>
           <Link href={href}>Sign in</Link>

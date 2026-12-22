@@ -1,5 +1,7 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
+import { BLOCKED_MESSAGE, limitMessage } from "~/lib/firebase/rpc/allowance";
 import type { Doc } from "~/lib/firebase/datasource";
 import type { ServerClient } from "~/lib/firebase/server-client";
 import { matchesSearch, searchKey } from "~/lib/firebase/derive.mjs";
@@ -272,6 +274,9 @@ export async function createTeam(formData: FormData) {
     }
   }
 
+  const refusal = await allowanceRefusal(db, "team");
+  if (refusal) return { error: refusal };
+
   const { data, error } = await db
     .from("teams")
     .insert({
@@ -513,6 +518,8 @@ export async function setPlayerClaimEmail(
     if (!EMAIL_PATTERN.test(clean) || clean.endsWith(PLACEHOLDER_DOMAIN)) {
       return { error: "Enter a valid email address" };
     }
+    const limited = await allowanceRefusal(db, "invite");
+    if (limited) return { error: limited };
     const { data: holders } = await db
       .from("users_private")
       .select("id")
@@ -582,6 +589,8 @@ export async function createTeamQuick(name: string, shortName?: string) {
   const short = shortName?.trim() || null;
   const nameError = newTeamNameError(trimmed, short);
   if (nameError) return { data: null, error: nameError };
+  const refusal = await allowanceRefusal(db, "team");
+  if (refusal) return { data: null, error: refusal };
 
   const { data, error } = await db
     .from("teams")
@@ -650,6 +659,8 @@ export async function createPlayerQuick(
     }
 
     await ensureUserProfile(db, user);
+    const refusal = await allowanceRefusal(db, "player");
+    if (refusal) return { data: null, error: refusal };
 
     const { data, error } = await db.rpc("create_team_player", {
       p_team_id: teamId,
@@ -827,7 +838,10 @@ export async function addSquadPlayerQueued(
     const error = result.error ?? "Could not add player";
     return {
       error,
-      refused: ADD_PLAYER_ERRORS.some(([, text]) => text === error),
+      refused:
+        ADD_PLAYER_ERRORS.some(([, text]) => text === error) ||
+        error === BLOCKED_MESSAGE ||
+        error === limitMessage("player"),
     };
   }
   if (result.data.user_id !== payload.userId) return mismatch;
@@ -1159,6 +1173,8 @@ export async function updateTeamLogo(teamId: string, file: File) {
 
   const { bytes, image } = await readImageUpload(file, LOGO_RULES);
   if (!image.ok) return { data: null, error: image.error };
+  const refusal = await allowanceRefusal(db, "upload");
+  if (refusal) return { data: null, error: refusal };
   const path = `${teamId}/logo-${Date.now()}.${image.ext}`;
 
   const { error: uploadError } = await db.storage

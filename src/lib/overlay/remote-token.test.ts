@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const blocked = new Set<string>();
+vi.mock("~/lib/firebase/account-status", () => ({
+  isAccountBlocked: async (uid: string) => blocked.has(uid),
+}));
 
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { RateLimiter } from "./rate-limit";
@@ -48,6 +52,16 @@ describe("remote tokens", () => {
     expect(await verifyRemoteToken(ds, "not-a-token")).toBeNull();
     expect(await verifyRemoteToken(ds, `${id}/x.${secret}`)).toBeNull();
     expect(ds.billedReads).toBe(before);
+  });
+
+  it("stops working once whoever made it is blocked", async () => {
+    const ds = new MemoryDataSource();
+    const token = await createRemoteToken(ds, "m1", "spammer");
+    const other = await createRemoteToken(ds, "m2", "u1");
+    blocked.add("spammer");
+    expect(await verifyRemoteToken(ds, token)).toBeNull();
+    expect(await verifyRemoteToken(ds, other)).toBe("m2");
+    blocked.clear();
   });
 
   it("revokes, and regenerating replaces the old token", async () => {

@@ -75,6 +75,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "id",
     "full_name",
     "avatar_url",
+    "avatar_source",
     "location",
     "playing_role",
     "batting_hand",

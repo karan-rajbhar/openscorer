@@ -47,6 +47,11 @@ export interface UsersRow {
   id: string;
   full_name: string;
   avatar_url: string | null;
+  /**
+   * The player's own choice of photo: "upload" (one they uploaded) or
+   * "none" (removed). Absent: Google's, refreshed at sign-in.
+   */
+  avatar_source?: "upload" | "none" | null;
   location: string | null;
   /** Self-described, all optional (`~/lib/player-profile`). */
   playing_role?: string | null;
@@ -145,12 +150,12 @@ export interface ClubInvitationsRow {
   updated_at: string | null;
 }
 
-/** App-level invite: lets an email sign in with Google (invite-only app). */
+/** App-level invite: what its email is granted at the next sign-in. */
 export interface InvitationsRow {
   id: string;
   email: string;
   invited_by: string | null;
-  /** `revoked` invites no longer let the email sign in. */
+  /** `revoked` invites grant nothing. */
   status: "pending" | "accepted" | "revoked";
   accepted_by: string | null;
   /** Matches the invitee becomes a scorer for when they first sign in. */

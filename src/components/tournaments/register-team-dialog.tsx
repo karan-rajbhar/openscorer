@@ -57,8 +57,8 @@ export function teamLabels(
 interface RegisterTeamDialogProps {
   tournamentId: string;
   /**
-   * The teams the user may register. Left out for organisers, who may
-   * register any team: the dialog reads the list when it opens.
+   * The teams the user may register. Left out for organisers: the dialog
+   * reads their list when it opens.
    */
   availableTeams?: TeamOption[];
   registeredTeamIds: string[];
@@ -69,8 +69,8 @@ interface RegisterTeamDialogProps {
 }
 
 /**
- * The teams to offer: those given, or (organisers) every team, read once
- * when the dialog first opens.
+ * The teams to offer: those given, or (organisers) the ones they may add,
+ * read once when the dialog first opens.
  */
 function useRegistrableTeams(
   tournamentId: string,
@@ -178,7 +178,7 @@ export function RegisterTeamDialog({
           <DialogTitle>Register a team</DialogTitle>
           <DialogDescription>
             {isOrganiser
-              ? "The team joins the fixtures and points table straight away."
+              ? "Your own teams join straight away. For another team, send its captain this tournament's link: they register it and you confirm."
               : "The organisers confirm your request before the team joins the fixtures and points table."}
           </DialogDescription>
         </DialogHeader>
@@ -188,7 +188,7 @@ export function RegisterTeamDialog({
             <LoadStatus error={loadError} />
           ) : availableTeams.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              There are no teams to register yet.{" "}
+              You have no teams to register yet.{" "}
               <Link
                 href={`/teams/create?tournamentId=${tournamentId}`}
                 className="font-medium text-foreground underline underline-offset-4"
@@ -199,7 +199,7 @@ export function RegisterTeamDialog({
           ) : unregisteredTeams.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {isOrganiser
-                ? "Every team is already registered in this tournament."
+                ? "Your teams are already registered in this tournament."
                 : "Your teams are already registered or waiting for the organisers."}
             </p>
           ) : (

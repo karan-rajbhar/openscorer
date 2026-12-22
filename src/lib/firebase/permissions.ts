@@ -100,6 +100,63 @@ export async function canManageTeam(
   return isClubAdminOf(db, team.club_id, userId);
 }
 
+/** A team in a "Register team" list; `players` tells two of one name apart. */
+export interface TeamChoice {
+  id: string;
+  name: string;
+  short_name: string | null;
+  players: number;
+}
+
+export const teamChoiceOf = (team: Record<string, unknown>): TeamChoice => ({
+  id: String(team.id),
+  name: String(team.name),
+  short_name: (team.short_name as string | null | undefined) ?? null,
+  players: Array.isArray(team.roster) ? team.roster.length : 0,
+});
+
+/**
+ * Every team `canManageTeam` answers yes for, in name order, by indexed
+ * queries (never the whole collection).
+ */
+export async function teamsRunBy(
+  db: ServerClient,
+  userId: string,
+): Promise<TeamChoice[]> {
+  // The roster rides on the team document: no read more.
+  const COLUMNS = "id, name, short_name, roster";
+  const [memberships, owned] = await Promise.all([
+    db
+      .from("club_memberships")
+      .select("club_id")
+      .eq("user_id", userId)
+      .in("role", ["owner", "admin"])
+      .eq("status", "active"),
+    db.from("clubs").select("id").eq("owner_id", userId),
+  ]);
+  const clubIds = new Set<string>([
+    ...(memberships.data ?? []).map((m) => String(m.club_id)),
+    ...(owned.data ?? []).map((c) => String(c.id)),
+  ]);
+  const lists = await Promise.all([
+    db.from("teams").select(COLUMNS).eq("created_by", userId),
+    db.from("teams").select(COLUMNS).eq("captain_id", userId),
+    db.from("teams").select(COLUMNS).eq("vice_captain_id", userId),
+    clubIds.size
+      ? db.from("teams").select(COLUMNS).in("club_id", [...clubIds])
+      : { data: [] },
+  ]);
+  const byId = new Map<string, TeamChoice>();
+  for (const { data } of lists) {
+    for (const team of (data ?? []) as Record<string, unknown>[]) {
+      byId.set(String(team.id), teamChoiceOf(team));
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+}
+
 /**
  * Who may drive a match's overlay graphics: its admins (creator, scorers,
  * club / tournament admins) plus its streamers (`matches.match_streamers`).

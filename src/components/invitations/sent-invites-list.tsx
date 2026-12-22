@@ -41,7 +41,7 @@ function InviteRow({
   const handleRevoke = async () => {
     const ok = await ask({
       title: `Revoke the invite to ${invite.email}?`,
-      description: "They can no longer use it to sign in. You can invite them again later.",
+      description: "It will no longer give them anything when they sign in. You can invite them again later.",
       cancelLabel: "Keep invite",
       confirmLabel: "Revoke",
       destructive: true,

@@ -37,11 +37,9 @@ vi.mock("next/navigation", () => ({
 
 import {
   AuthProvider,
-  inviteOnlyMessage,
   shouldFallbackToRedirect,
   useAuth,
 } from "./auth";
-import { toAuthError } from "./firebase/auth-types";
 
 const googleUser = {
   uid: "u1",
@@ -117,7 +115,7 @@ describe("shouldFallbackToRedirect", () => {
     expect(
       shouldFallbackToRedirect({ code: "auth/popup-closed-by-user" }),
     ).toBe(false);
-    expect(shouldFallbackToRedirect({ code: "app/invite-only" })).toBe(false);
+    expect(shouldFallbackToRedirect({ code: "app/email-not-verified" })).toBe(false);
     expect(shouldFallbackToRedirect(new Error("boom"))).toBe(false);
   });
 });
@@ -293,7 +291,7 @@ describe("redirect result on load", () => {
     expect(sessionStorage.getItem("cric_google_redirect")).toBeNull();
   });
 
-  it("signs out uninvited accounts and exposes the invite-only error", async () => {
+  it("signs out refused accounts and exposes the error", async () => {
     sessionStorage.setItem("cric_google_redirect", "1");
     firebaseAuth.getRedirectResult.mockResolvedValue({ user: googleUser });
     fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
@@ -302,7 +300,25 @@ describe("redirect result on load", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("redirect-error").textContent).toBe(
-        "app/invite-only",
+        "app/email-not-verified",
+      ),
+    );
+    expect(firebaseAuth.signOut).toHaveBeenCalledWith(auth);
+    expect(screen.getByTestId("user").textContent).toBe("none");
+  });
+
+  it("signs a blocked account out and says why", async () => {
+    sessionStorage.setItem("cric_google_redirect", "1");
+    firebaseAuth.getRedirectResult.mockResolvedValue({ user: googleUser });
+    fetchMock.mockResolvedValue(
+      Response.json({ error: "account_blocked" }, { status: 403 }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderProvider();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("redirect-error").textContent).toBe(
+        "auth/user-disabled",
       ),
     );
     expect(firebaseAuth.signOut).toHaveBeenCalledWith(auth);
@@ -402,23 +418,6 @@ describe("auth bootstrap while offline", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("invite-only refusal message", () => {
-  it("names the Google account that was refused", () => {
-    const err = Object.assign(new Error(inviteOnlyMessage("wrong@gmail.com")), {
-      code: "app/invite-only",
-    });
-    const { message, code } = toAuthError(err);
-    expect(code).toBe("app/invite-only");
-    expect(message).toContain("wrong@gmail.com has no invite");
-    expect(message).toContain("the Google account your invite was for");
-    expect(message).not.toMatch(/!/);
-  });
-
-  it("still reads when the account has no email", () => {
-    expect(inviteOnlyMessage(null)).toContain("This Google account has no invite");
   });
 });
 

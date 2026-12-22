@@ -44,13 +44,13 @@ export function toAuthError(err: unknown): AuthError {
         ? err
         : "Authentication failed";
   const friendly: Record<string, string> = {
-    "app/invite-only":
-      "CricScore is invite-only. Ask someone who uses it to invite your Google email.",
+    "app/email-not-verified":
+      "Google has not verified this account's email. Verify it with Google, or use another account.",
     "auth/invalid-credential": "Invalid email or password.",
     "auth/invalid-login-credentials": "Invalid email or password.",
     "auth/wrong-password": "Invalid email or password.",
     "auth/user-not-found": "No account found with that email.",
-    "auth/user-disabled": "This account has been disabled.",
+    "auth/user-disabled": "This account has been blocked.",
     "auth/email-already-in-use": "An account with this email already exists.",
     "auth/invalid-email": "Please enter a valid email address.",
     "auth/weak-password": "Password must be at least 6 characters long.",
@@ -71,9 +71,5 @@ export function toAuthError(err: unknown): AuthError {
       "Network error. Check your connection and try again.",
     "auth/operation-not-allowed": "This sign-in method is not enabled.",
   };
-  // The invite-only refusal names the account it refused (auth.tsx).
-  if (code === "app/invite-only" && err instanceof Error && err.message) {
-    return { message: err.message, code };
-  }
   return { message: (code && friendly[code]) || fallback, code };
 }

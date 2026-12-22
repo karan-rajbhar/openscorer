@@ -114,25 +114,16 @@ async function usernameTaken(
   return rows.some((r) => r.id !== excludeUserId);
 }
 
+/**
+ * A free handle made from the player's name. Never from their email: handles
+ * are public, and the part before "@gmail.com" is most of the address.
+ */
 export async function generateUniqueUsername(
   ds: DataSource,
   fullName: string | null | undefined,
-  email?: string | null,
   userId?: string | null,
 ): Promise<string> {
-  let base: string | null = null;
-  if (
-    email &&
-    !email.endsWith("@players.local") &&
-    !email.endsWith("@example.com")
-  ) {
-    base = email.split("@")[0] ?? null;
-  }
-  if (!base || base.trim().length === 0) {
-    base = fullName ?? "player";
-  }
-
-  let clean = base.toLowerCase();
+  let clean = (fullName?.trim() || "player").toLowerCase();
   clean = clean.replace(/[^a-z0-9_]+/g, "_");
   clean = clean.replace(/^_+|_+$/g, "");
   clean = clean.replace(/_{2,}/g, "_");
@@ -361,7 +352,12 @@ function profilePatch(
   ) {
     patch.full_name = values.fullName;
   }
-  if (values.avatarUrl && values.avatarUrl !== row.avatar_url) {
+  // Google's picture, unless the player chose their own photo or none.
+  if (
+    !row.avatar_source &&
+    values.avatarUrl &&
+    values.avatarUrl !== row.avatar_url
+  ) {
     patch.avatar_url = values.avatarUrl;
   }
   if (values.username !== row.username) patch.username = values.username;
@@ -393,8 +389,7 @@ export async function ensureOwnProfile(
   const fullName =
     (typeof meta.full_name === "string" && meta.full_name) ||
     (typeof meta.name === "string" && meta.name) ||
-    email ||
-    phone ||
+    // Never an email or a phone number: names are public.
     "Player";
   const avatarUrl =
     typeof meta.avatar_url === "string" && meta.avatar_url
@@ -412,7 +407,7 @@ export async function ensureOwnProfile(
   if (existing) {
     const username =
       existing.username ??
-      (await generateUniqueUsername(ds, fullName, email, uid));
+      (await generateUniqueUsername(ds, fullName, uid));
     const patch = profilePatch(existing, { fullName, avatarUrl, username });
     if (patch) await ds.update("users", uid, { ...patch, updated_at: now });
     await upsertUserPrivate(ds, uid, contact, existingPrivate);
@@ -434,7 +429,7 @@ export async function ensureOwnProfile(
   if (match) {
     const username =
       match.username ??
-      (await generateUniqueUsername(ds, fullName, email, uid));
+      (await generateUniqueUsername(ds, fullName, uid));
     const patch = profilePatch(match, { fullName, avatarUrl, username });
     // A squad player claimed by the person signing in has an account now.
     if (match.is_placeholder) {
@@ -455,7 +450,7 @@ export async function ensureOwnProfile(
   if (!email && !phone) {
     email = `player-${uid.slice(0, 8)}@players.local`;
   }
-  const username = await generateUniqueUsername(ds, fullName, email, uid);
+  const username = await generateUniqueUsername(ds, fullName, uid);
   await ds.insert("users", [
     buildUserDoc({
       id: uid,
@@ -685,7 +680,7 @@ export async function createPlaceholderProfile(
     if (existing) return { userId: id, username: existing.username ?? "" };
   }
   const slug = fullName.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
-  const username = await generateUniqueUsername(ds, fullName, null, null);
+  const username = await generateUniqueUsername(ds, fullName, null);
   const userId = id ?? newId();
   await ds.insert("users", [
     buildUserDoc({

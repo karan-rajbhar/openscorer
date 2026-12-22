@@ -1,5 +1,8 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
+import { readImageUpload } from "~/lib/image-upload";
+import { ownPhotoPath } from "~/lib/profile-photo";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
 import { validateUsername } from "~/lib/username";
@@ -100,6 +103,8 @@ export async function updateUsername(
       error: "You must be signed in to change your username",
     };
   }
+  const refusal = await allowanceRefusal(db, "profile");
+  if (refusal) return { success: false, error: refusal };
 
   // The only write path: it claims the handle and saves the profile in one
   // transaction, so two people cannot both take it.
@@ -185,6 +190,8 @@ export async function updateProfile(input: {
       error: "You must be signed in to change your profile",
     };
   }
+  const refusal = await allowanceRefusal(db, "profile");
+  if (refusal) return { success: false, error: refusal };
 
   const { error } = await db
     .from("users")
@@ -210,6 +217,124 @@ export async function updateProfile(input: {
   revalidatePath(`/players/${user.id}`);
 
   return { success: true };
+}
+
+const PHOTO_FOLDER = "user-avatars";
+const PHOTO_RULES = {
+  maxBytes: 512 * 1024,
+  tooLarge: "That photo is too large",
+  svg: false,
+};
+
+type ServerDb = Awaited<ReturnType<typeof createServerClient>>;
+
+export interface ProfilePhotoResult {
+  url: string | null;
+  error: string | null;
+}
+
+/** Saves the photo on the profile, its copies and the account. */
+async function savePhoto(
+  db: ServerDb,
+  userId: string,
+  url: string | null,
+): Promise<ProfilePhotoResult> {
+  const { data: before } = await db
+    .from("users")
+    .select("avatar_url")
+    .eq("id", userId)
+    .maybeSingle();
+  const { error } = await db
+    .from("users")
+    .update({
+      avatar_url: url,
+      avatar_source: url ? "upload" : "none",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", userId);
+  if (error) {
+    console.error("Saving the profile photo failed:", error);
+    return { url: null, error: "Could not save the photo. Try again." };
+  }
+
+  // The replaced file goes: a photo taken down must not stay reachable.
+  const old = ownPhotoPath(before?.avatar_url, userId);
+  if (old) {
+    const { error: removeError } = await db.storage
+      .from(PHOTO_FOLDER)
+      .remove([old]);
+    if (removeError) {
+      console.error("Deleting the old profile photo failed:", removeError);
+    }
+  }
+
+  try {
+    await db.auth.updateUser({ data: { avatar_url: url } });
+  } catch (err) {
+    // The profile is right; only the header's copy waits.
+    console.error("Mirroring the profile photo failed:", err);
+  }
+
+  revalidatePath("/players");
+  revalidatePath("/dashboard");
+  revalidatePath("/search");
+  revalidatePath(`/players/${userId}`);
+  return { url, error: null };
+}
+
+/**
+ * Stores the signed-in player's own photo. The browser sends it cropped and
+ * re-encoded (`squarePhoto`), which also drops where it was taken; the type
+ * comes from its bytes (`readImageUpload`).
+ */
+export async function updateProfilePhoto(
+  file: File,
+): Promise<ProfilePhotoResult> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { url: null, error: "You must be signed in to change your photo" };
+  }
+  if (!(file instanceof Blob)) return { url: null, error: "Choose a photo" };
+
+  const { bytes, image } = await readImageUpload(file, PHOTO_RULES);
+  if (!image.ok) return { url: null, error: image.error };
+  const refusal = await allowanceRefusal(db, "upload");
+  if (refusal) return { url: null, error: refusal };
+
+  const folder = db.storage.from(PHOTO_FOLDER);
+  const path = `${user.id}/${Date.now()}.${image.ext}`;
+  const { error } = await folder.upload(path, bytes, {
+    contentType: image.contentType,
+    upsert: true,
+    // A new path per upload: the file at it never changes.
+    immutable: true,
+  });
+  if (error) {
+    console.error("Profile photo upload failed:", error);
+    return { url: null, error: "Could not upload the photo. Try again." };
+  }
+  const saved = await savePhoto(
+    db,
+    user.id,
+    folder.getPublicUrl(path).data.publicUrl,
+  );
+  if (saved.error) await folder.remove([path]);
+  return saved;
+}
+
+/** Takes the signed-in player's photo down: their initials show instead. */
+export async function removeProfilePhoto(): Promise<ProfilePhotoResult> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { url: null, error: "You must be signed in to change your photo" };
+  }
+  return savePhoto(db, user.id, null);
 }
 
 /**

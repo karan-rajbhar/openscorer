@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { MAX_SPONSOR_LOGO_BYTES } from "~/lib/overlay/sponsor-logo";
@@ -110,6 +111,8 @@ export async function uploadSponsorLogo(
     if (file.size > MAX_SPONSOR_LOGO_BYTES) {
       throw new SponsorError("Logos must be 1 MB or smaller");
     }
+    const refusal = await allowanceRefusal(c.db, "upload");
+    if (refusal) throw new SponsorError(refusal);
     return addSponsor(serverDataSource(), logoStore(c.db), c.scope, c.scopeId, {
       name: form.get("name"),
       slots: form.getAll("slots"),

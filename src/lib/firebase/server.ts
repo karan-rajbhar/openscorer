@@ -9,6 +9,7 @@
 
 import "server-only";
 import { cookies } from "next/headers";
+import { isAccountBlocked } from "./account-status";
 import { getAdminAuth, getAdminFirestore } from "./admin";
 import { AdminDataSource } from "./datasource-admin";
 import { serverClientFor, type ServerClient } from "./server-client";
@@ -28,6 +29,11 @@ function buildServerClient(sessionCookie: string | undefined): ServerClient {
     setDisplayName: async (uid, name) => {
       await getAdminAuth().updateUser(uid, { displayName: name });
     },
+    setPhotoUrl: async (uid, url) => {
+      await getAdminAuth().updateUser(uid, { photoURL: url });
+    },
+    // Asked again before anything is created: spam stops at once.
+    isBlocked: (uid) => isAccountBlocked(uid, 0),
     storage,
   });
 }

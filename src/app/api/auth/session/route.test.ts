@@ -13,6 +13,10 @@ vi.mock("~/lib/firebase/admin", () => ({
   getAdminAuth: () => ({ deleteUser: vi.fn(async () => undefined) }),
   getAdminFirestore: () => ({}),
 }));
+const isAccountBlocked = vi.fn(async (_uid: string) => false);
+vi.mock("~/lib/firebase/account-status", () => ({
+  isAccountBlocked: (uid: string) => isAccountBlocked(uid),
+}));
 vi.mock("~/lib/firebase/datasource-admin", () => ({
   AdminDataSource: class {
     getById = async () => ({ id: "u1" });
@@ -60,6 +64,15 @@ describe("POST /api/auth/session", () => {
     expect(res.status).toBe(200);
     expect(verifyIdToken).toHaveBeenCalledWith("token");
     expect(res.cookies.get("cric_session")?.value).toBe("session-cookie");
+  });
+
+  it("gives a blocked account no session, though its token still verifies", async () => {
+    isAccountBlocked.mockResolvedValueOnce(true);
+    const res = await post(JSON.stringify({ idToken: "token" }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "account_blocked" });
+    expect(res.cookies.get("cric_session")).toBeUndefined();
+    expect(isAccountBlocked).toHaveBeenCalledWith("u1");
   });
 
   it("stops reading a streamed body once it passes the cap", async () => {

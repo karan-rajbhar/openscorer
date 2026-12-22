@@ -16,6 +16,9 @@ export const LOGO_MAX_PX = 512;
 /** Longest side of a club banner (a full-width header). */
 export const BANNER_MAX_PX = 1600;
 
+/** Side of a player's square photo (the overlay shows it largest). */
+export const PHOTO_PX = 512;
+
 const JPEG_QUALITY = 0.85;
 const WEBP_QUALITY = 0.9;
 
@@ -180,6 +183,49 @@ export async function resizeImageFile(
     return smallerFile(file, type, blob) ?? file;
   } catch {
     return file;
+  } finally {
+    image?.close();
+  }
+}
+
+/**
+ * A player's photo: the middle square of `file`, at most `PHOTO_PX` a side,
+ * as a JPEG on white. Always encoded afresh, unlike `resizeImageFile`: a
+ * phone's original names the place it was taken, and photos are public.
+ * Null when the browser cannot read the picture.
+ */
+export async function squarePhoto(file: File): Promise<File | null> {
+  let image: DecodedImage | null = null;
+  try {
+    image = await decodeInBrowser(file);
+    const side = Math.min(image.width, image.height);
+    const px = Math.min(side, PHOTO_PX);
+    if (px < 1) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = px;
+    canvas.height = px;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, px, px);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      image.source,
+      (image.width - side) / 2,
+      (image.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      px,
+      px,
+    );
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+    );
+    return blob && new File([blob], "photo.jpg", { type: "image/jpeg" });
+  } catch {
+    return null;
   } finally {
     image?.close();
   }

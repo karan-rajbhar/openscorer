@@ -11,7 +11,7 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { acceptInvitations, canSignIn } from "~/lib/firebase/rpc/access";
+import { acceptInvitations } from "~/lib/firebase/rpc/access";
 import { inviteClubMember, revokeClubInvite } from "./actions";
 
 let ds: MemoryDataSource;
@@ -71,7 +71,6 @@ describe("inviteClubMember", () => {
     ).toHaveLength(1);
 
     const user = google("auth-new", "new@gmail.com");
-    expect(await canSignIn(ds, user, true)).toBe(true);
     await acceptInvitations(ds, user.email, user.id);
     const [membership] = await ds.query("club_memberships", [
       { field: "user_id", op: "==", value: "auth-new" },
@@ -114,6 +113,12 @@ describe("inviteClubMember", () => {
     expect((await revokeClubInvite("c1", invite!.id)).error).toMatch(/admins/);
     signIn("owner");
     expect(await revokeClubInvite("c1", invite!.id)).toEqual({ error: null });
-    expect(await canSignIn(ds, google("x", "new@gmail.com"), true)).toBe(false);
+    // Signing in with it later does not join the club.
+    await acceptInvitations(ds, "new@gmail.com", "x");
+    expect(
+      await ds.query("club_memberships", [
+        { field: "user_id", op: "==", value: "x" },
+      ]),
+    ).toEqual([]);
   });
 });

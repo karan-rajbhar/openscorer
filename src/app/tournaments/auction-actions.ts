@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import {
   addPoolPlayers,
@@ -40,6 +41,7 @@ import { AuctionError, type AuctionRegistration } from "~/lib/auction/types";
 import { notifySquadChanged } from "~/lib/firebase/live-sync";
 import { searchPlayers } from "~/lib/firebase/search-players";
 import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
+import type { AllowanceKind } from "~/lib/firebase/rpc/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
@@ -84,6 +86,12 @@ async function run<T>(
   }
 }
 
+/** Takes from the account's allowance for today, or refuses. */
+async function spend(db: Db, kind: AllowanceKind, count = 1) {
+  const refusal = await allowanceRefusal(db, kind, count);
+  if (refusal) throw new AuctionError(refusal);
+}
+
 /** Sets the auction up with default rules, or opens the one there is. */
 export async function setUpAuction(id: string): Promise<Result<true>> {
   return run(id, async (userId, db) => {
@@ -91,6 +99,7 @@ export async function setUpAuction(id: string): Promise<Result<true>> {
       data: { user },
     } = await db.auth.getUser();
     await ensureUserProfile(db, user);
+    await spend(db, "entry");
     await createAuction(serverDataSource(), userId, id);
     return true as const;
   });
@@ -137,9 +146,10 @@ export async function inviteAuctionOwner(
   teamId: string,
   email: string,
 ): Promise<Result<{ status: OwnerInviteStatus; name?: string | null }>> {
-  return run(null, (userId) =>
-    inviteOwner(serverDataSource(), userId, id, teamId, email),
-  );
+  return run(null, async (userId, db) => {
+    await spend(db, "invite");
+    return inviteOwner(serverDataSource(), userId, id, teamId, email);
+  });
 }
 
 export async function removeAuctionOwner(
@@ -188,9 +198,10 @@ export async function addNewAuctionPlayer(
   name: string,
   requestId: string,
 ): Promise<Result<PoolAddResult>> {
-  return run(null, (userId) =>
-    createPoolPlayer(serverDataSource(), userId, id, name, requestId),
-  );
+  return run(null, async (userId, db) => {
+    await spend(db, "player");
+    return createPoolPlayer(serverDataSource(), userId, id, name, requestId);
+  });
 }
 
 /**
@@ -204,6 +215,7 @@ export async function addNewAuctionPlayers(
   names: string[],
 ): Promise<Result<NewPlayersResult>> {
   return run(null, async (userId, db) => {
+    await spend(db, "player", names.length);
     const { data: tournament } = await db
       .from("tournaments")
       .select("club_id")
@@ -373,9 +385,16 @@ export async function approveAuctionRegistration(
   registrationId: string,
   choice: { player_id: string } | { create: true },
 ): Promise<Result<PoolAddResult>> {
-  return run(null, (userId) =>
-    approveRegistration(serverDataSource(), userId, id, registrationId, choice),
-  );
+  return run(null, async (userId, db) => {
+    if ("create" in choice) await spend(db, "player");
+    return approveRegistration(
+      serverDataSource(),
+      userId,
+      id,
+      registrationId,
+      choice,
+    );
+  });
 }
 
 export async function rejectAuctionRegistration(

@@ -59,8 +59,11 @@ const busiestPlayer = (() => {
 })();
 const player = seed.users!.find((u) => u.id === busiestPlayer)!;
 
-/** Billed reads to add a new player from the scoring screen, live. */
-const BOUND_ADD_PLAYER_LIVE = 13;
+/**
+ * Billed reads to add a new player from the scoring screen, live (one of
+ * them counts it towards the day's allowance).
+ */
+const BOUND_ADD_PLAYER_LIVE = 14;
 
 let ds: MemoryDataSource;
 

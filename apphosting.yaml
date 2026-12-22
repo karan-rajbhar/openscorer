@@ -3,7 +3,7 @@
 #
 # The Firebase web config below is public by design (every browser receives
 # it). Anything private comes from Cloud Secret Manager:
-#   npx firebase apphosting:secrets:set allowed-emails --project cricscore-prod-7411
+#   npx firebase apphosting:secrets:set vapid-private-key --project cricscore-prod-7411
 # The server uses the backend's own service account (Application Default
 # Credentials), so no service-account key is needed here.
 
@@ -46,11 +46,6 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY
     value: 6LcGQQwuAAAAAIWGLKweujX22X2qp2-oDcx9XV-I
     availability: [BUILD, RUNTIME]
-
-  # Invite-only bootstrap: Google emails that may always sign in.
-  - variable: ALLOWED_EMAILS
-    secret: allowed-emails
-    availability: [RUNTIME]
 
   # Optional: push notifications (off while these are unset). Generate a pair
   # with `node scripts/generate-vapid-keys.mjs`, store the private key with

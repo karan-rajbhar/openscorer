@@ -19,6 +19,9 @@ vi.mock("~/lib/firebase/server", () => ({
   })),
 }));
 
+// Daily limits have tests of their own (rpc/allowance.test.ts).
+const allowance = vi.fn(async (): Promise<string | null> => null);
+vi.mock("~/lib/allowance", () => ({ allowanceRefusal: () => allowance() }));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -214,6 +217,22 @@ describe("addSquadPlayerQueued (a player added on the scoring screen, sent with 
     mockRpc.mockResolvedValueOnce({ data: null, error: { message: "fetch failed" } });
     const failed = await addSquadPlayerQueued("match-1", existing, ACTION);
     expect(failed).toEqual({ error: "fetch failed", refused: false });
+  });
+
+  it("says a blocked account's new player is refused, so the queue does not wait on it", async () => {
+    const { addSquadPlayerQueued } = await import("./actions");
+    const { squadPlayerIdOf } = await import("~/lib/squad-player-id");
+    const { BLOCKED_MESSAGE } = await import("~/lib/firebase/rpc/allowance");
+    signedIn();
+    allowance.mockResolvedValueOnce(BLOCKED_MESSAGE);
+    const userId = await squadPlayerIdOf("team-1", ACTION);
+    expect(
+      await addSquadPlayerQueued(
+        "match-1",
+        { teamId: "team-1", userId, name: "Sam Lee", isNew: true },
+        ACTION,
+      ),
+    ).toEqual({ error: BLOCKED_MESSAGE, refused: true });
   });
 });
 

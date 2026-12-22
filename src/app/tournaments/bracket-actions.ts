@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
@@ -353,6 +354,8 @@ export async function createNextRound(
               group_name: null,
             };
           });
+    const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
+    if (refusal) return { data: null, error: refusal };
     const { error: insertError } = await loaded.db.from("matches").insert(rows);
     if (insertError) return { data: null, error: insertError.message };
     revalidatePath(`/tournaments/${tournamentId}`);

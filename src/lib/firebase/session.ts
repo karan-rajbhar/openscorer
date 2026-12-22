@@ -8,6 +8,7 @@
 
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
+import { isAccountBlocked } from "./account-status";
 import { getAdminAuth } from "./admin";
 import type { AppUser } from "./auth-types";
 
@@ -42,7 +43,12 @@ export function decodedTokenToUser(token: DecodedIdToken): AppUser {
       : null;
   return {
     id: token.uid,
-    email: token.email ? token.email.toLowerCase() : null,
+    // An unverified address is nobody's: profiles and invites are matched by
+    // email, so it must never reach them.
+    email:
+      token.email && token.email_verified !== false
+        ? token.email.toLowerCase()
+        : null,
     phone: token.phone_number ?? null,
     user_metadata: {
       ...(name ? { full_name: name, name } : {}),
@@ -74,9 +80,11 @@ export async function verifySessionCookie(
   }
 }
 
+/** The signed-in user; nobody when the account was blocked since. */
 export async function getUserFromSessionCookie(
   value: string | undefined,
 ): Promise<AppUser | null> {
   const decoded = await verifySessionCookie(value);
-  return decoded ? decodedTokenToUser(decoded) : null;
+  if (!decoded || (await isAccountBlocked(decoded.uid))) return null;
+  return decodedTokenToUser(decoded);
 }

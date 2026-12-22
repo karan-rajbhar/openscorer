@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
 import type { InviteStatus } from "~/lib/firebase/rpc/access";
@@ -13,7 +14,7 @@ function message(status: InviteStatus, name?: string | null): string {
     case "already_invited":
       return "That email is already invited. You can send the message again.";
     case "already_member":
-      return `${who} already ${name ? "has" : "have"} access.`;
+      return `${who} ${name ? "is" : "are"} already on CricScore.`;
     case "added_scorer":
       return `${who} can now score this match.`;
     case "already_scorer":
@@ -31,6 +32,8 @@ export async function inviteToApp(email: string, matchId?: string) {
     data: { user },
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
+  const refusal = await allowanceRefusal(db, "invite");
+  if (refusal) return { error: refusal };
 
   const { data, error } = await db.rpc("invite_email", {
     p_email: email,
@@ -49,14 +52,14 @@ export async function inviteToApp(email: string, matchId?: string) {
     success: true,
     status,
     message: message(status, name),
-    // Only people without access yet need a message to sign in.
+    // Only people not on CricScore yet need a message to sign in.
     shareEmail: needsMessage ? email.trim().toLowerCase() : null,
   };
 }
 
 /**
  * Revokes a pending invite the caller sent (or, for a scorer invite, one
- * for matches the caller scores). The email can no longer sign in with it.
+ * for matches the caller scores). It no longer grants anything.
  */
 export async function revokeInvite(invitationId: string) {
   const db = await createServerClient();

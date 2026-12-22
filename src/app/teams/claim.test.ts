@@ -16,7 +16,7 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource, type DataSource } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
-import { acceptInvitations, canSignIn } from "~/lib/firebase/rpc/access";
+import { acceptInvitations } from "~/lib/firebase/rpc/access";
 import { ensureOwnProfile } from "~/lib/firebase/rpc/profiles";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { searchScorers } from "~/app/matches/mutations";
@@ -92,11 +92,10 @@ describe("invite to claim", () => {
       shareEmail: "ravi.k@gmail.com",
     });
 
-    // The session route: the invite lets them in, the profile sync re-maps
+    // The session route: the profile sync re-maps
     // the placeholder (and its squad entry) onto their new account.
     const ravi = google("auth-ravi", "ravi.k@gmail.com", "Ravi K");
     const session: DataSource = derivedFieldsDataSource(ds);
-    expect(await canSignIn(session, ravi, true)).toBe(true);
     expect((await ensureOwnProfile(session, ravi)).action).toBe("remapped");
     await acceptInvitations(session, ravi.email, ravi.id);
 
@@ -158,9 +157,11 @@ describe("invite to claim", () => {
 
     const priv = await ds.getById("users_private", placeholder);
     expect(String(priv!.email)).toMatch(/@players\.local$/);
+    // Signing in with that email makes a new player: it takes nobody over.
     expect(
-      await canSignIn(ds, google("x", "asha.two@gmail.com", "A"), true),
-    ).toBe(false);
+      (await ensureOwnProfile(ds, google("x", "asha.two@gmail.com", "A")))
+        .action,
+    ).toBe("created");
     expect(await ds.getById("teams", "t1")).toMatchObject({
       captain_id: placeholder,
     });
@@ -179,17 +180,18 @@ describe("invite to claim", () => {
     const placeholder = await addPlaceholder("Ravi Kumar");
     await setPlayerClaimEmail("t1", placeholder, "ravi@gmail.com");
     await setPlayerClaimEmail("t1", placeholder, "ravi.kumar@gmail.com");
-    expect(await canSignIn(ds, google("x", "ravi@gmail.com", "R"), true)).toBe(
-      false,
-    );
+    expect(
+      (await ensureOwnProfile(ds, google("x", "ravi@gmail.com", "R"))).action,
+    ).toBe("created");
     expect(
       await setPlayerClaimEmail("t1", placeholder, null),
     ).toEqual({ error: null, maskedEmail: null, shareEmail: null });
     const priv = await ds.getById("users_private", placeholder);
     expect(String(priv!.email)).toMatch(/@players\.local$/);
     expect(
-      await canSignIn(ds, google("y", "ravi.kumar@gmail.com", "R"), true),
-    ).toBe(false);
+      (await ensureOwnProfile(ds, google("y", "ravi.kumar@gmail.com", "R")))
+        .action,
+    ).toBe("created");
   });
 
   it("finds the registered player past several placeholders of the same name", async () => {

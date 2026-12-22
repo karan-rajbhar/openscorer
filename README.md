@@ -30,10 +30,9 @@ start from scratch.
 
 ### Signing in
 
-Sign-in is **Google only** and **invite-only**: there is no email/password login
-and no sign-up page. An account may sign in when it already has a profile, its
-email is on the `ALLOWED_EMAILS` list (the first admins), or someone invited
-that email. Anyone else is refused and their new Auth account is deleted.
+Sign-in is **Google only** and open to anyone: the first sign-in makes the
+account, with no separate sign-up page and no email/password login. Only an
+account whose email is not verified is refused.
 
 In the emulator, click "Sign in with Google", choose **Add new account** in the
 fake account picker and enter a seeded email, e.g. `john.smith@email.com`. The
@@ -48,7 +47,7 @@ someone new invited as a scorer of that match.
 ### Against a cloud dev project
 
 Set `NEXT_PUBLIC_FIREBASE_USE_EMULATOR=false`, the `NEXT_PUBLIC_FIREBASE_*`
-values, `FIREBASE_SERVICE_ACCOUNT_JSON` and `ALLOWED_EMAILS` in `.env.local`
+values, `FIREBASE_SERVICE_ACCOUNT_JSON` in `.env.local`
 (see `.env.example`). `npm run seed -- --project=<id>` loads the demo data into
 a dev project; it refuses any project id containing "prod".
 
@@ -113,7 +112,7 @@ in `firebase.json` to drop 4000 and 9150.
 ```
 src/
 ├── app/                  # App Router pages, server actions, API routes
-│   ├── api/auth/session/ # ID token -> session cookie (invite-only check)
+│   ├── api/auth/session/ # ID token -> session cookie (verified email check)
 │   ├── api/health/       # Uptime check
 │   ├── api/client-error/ # Browser errors -> server log
 │   ├── auth/login/       # Google sign-in
@@ -161,7 +160,6 @@ public reads the app needs.
 ## Production
 
 - **Hosting.** Firebase App Hosting, configured by `apphosting.yaml`.
-  `ALLOWED_EMAILS` comes from Secret Manager.
 - **Database.** Firestore with delete protection, point-in-time recovery and
   daily backups.
 - **Deploys.** `.github/workflows/ci.yml` runs lint, typecheck, tests and build on

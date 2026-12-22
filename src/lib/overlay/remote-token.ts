@@ -11,6 +11,7 @@
 
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { isAccountBlocked } from "~/lib/firebase/account-status";
 import type { DataSource } from "~/lib/firebase/datasource";
 import type { ProducerTokensRow } from "~/lib/firebase/types";
 
@@ -89,7 +90,8 @@ export async function createRemoteToken(
 
 /**
  * The match a token controls, or null for a malformed, unknown or revoked
- * token (1 read when well-formed, none otherwise).
+ * token, or one whose maker was blocked (1 read when well-formed, none
+ * otherwise).
  */
 export async function verifyRemoteToken(
   ds: DataSource,
@@ -106,5 +108,8 @@ export async function verifyRemoteToken(
   const expected = Buffer.from(row.secret_hash, "hex");
   const actual = Buffer.from(hashSecret(secret), "hex");
   if (expected.length !== actual.length) return null;
-  return timingSafeEqual(expected, actual) ? row.match_id : null;
+  if (!timingSafeEqual(expected, actual)) return null;
+  // The token needs no session, so a block must end it here.
+  if (row.created_by && (await isAccountBlocked(row.created_by))) return null;
+  return row.match_id;
 }

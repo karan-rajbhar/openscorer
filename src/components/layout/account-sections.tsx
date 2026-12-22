@@ -65,8 +65,7 @@ export function AccountCard() {
           Score your club&apos;s matches
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          CricScore is invite-only: sign in with the Google account your invite
-          was sent to.
+          Sign in with your Google account to start.
         </p>
         <Button asChild className="mt-3 w-full">
           <Link href="/auth/login">Sign in</Link>

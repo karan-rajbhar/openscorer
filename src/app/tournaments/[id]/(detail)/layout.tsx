@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { createServerClient } from "~/lib/firebase/server";
+import { teamsRunBy } from "~/lib/firebase/permissions";
 import { cachedForMetadata } from "~/lib/metadata-cache";
 import {
   isTournamentId,
@@ -239,79 +240,11 @@ export default async function TournamentLayout({
         ).data ?? []) as Array<{ id: string; name: string }>)
       : [];
 
-  // Teams the viewer may register: every team for tournament admins,
-  // otherwise the teams they manage (created, captain, vice-captain, or run
-  // as a club admin: the server's `canManageTeam`), not teams they only
-  // play for. Indexed queries instead of reading every team; anonymous
-  // viewers need none.
-  const TEAM_COLUMNS =
-    "id, name, short_name, club_id, created_by, captain_id, vice_captain_id";
-  let allTeams: Array<{ id: string; name: string; short_name: string | null }> =
-    [];
-  const myTeamIds = new Set<string>();
-  // Organisers may register any team: their dialog reads the list when it
-  // opens (`getRegistrableTeams`), not with every view of this page.
-  if (user && !isTournamentAdmin) {
-    const [clubMemsRes, clubsRes] = await Promise.all([
-      db
-        .from("club_memberships")
-        .select("club_id")
-        .eq("user_id", user.id)
-        .in("role", ["owner", "admin"])
-        .eq("status", "active"),
-      db.from("clubs").select("id").eq("owner_id", user.id),
-    ]);
-
-    const adminClubIds = new Set<string>([
-      ...(clubMemsRes.data ?? []).map((m) => m.club_id),
-      ...(clubsRes.data ?? []).map((c) => c.id),
-    ]);
-    const stakes = await Promise.all([
-      db.from("teams").select(TEAM_COLUMNS).eq("created_by", user.id),
-      db.from("teams").select(TEAM_COLUMNS).eq("captain_id", user.id),
-      db.from("teams").select(TEAM_COLUMNS).eq("vice_captain_id", user.id),
-      adminClubIds.size
-        ? db
-            .from("teams")
-            .select(TEAM_COLUMNS)
-            .in("club_id", [...adminClubIds])
-        : Promise.resolve({ data: [] }),
-    ]);
-    const byId = new Map<string, (typeof allTeams)[number]>();
-    for (const res of stakes) {
-      for (const t of (res.data ?? []) as typeof allTeams) byId.set(t.id, t);
-    }
-    allTeams = [...byId.values()].sort((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-    );
-
-    allTeams.forEach(
-      (t: {
-        id: string;
-        club_id?: string | null;
-        created_by?: string | null;
-        captain_id?: string | null;
-        vice_captain_id?: string | null;
-      }) => {
-        if (
-          t.created_by === user.id ||
-          t.captain_id === user.id ||
-          t.vice_captain_id === user.id ||
-          (t.club_id && adminClubIds.has(t.club_id))
-        ) {
-          myTeamIds.add(t.id);
-        }
-      },
-    );
-  }
-
-  const availableTeams = allTeams.filter((t: { id: string }) =>
-    myTeamIds.has(t.id),
-  ) as Array<{
-    id: string;
-    name: string;
-    short_name: string | null;
-  }>;
+  // The teams the viewer runs, not those they only play for. An organiser's
+  // dialog reads its own list when it opens (`getRegistrableTeams`), not
+  // with every view of this page; anonymous viewers need none.
+  const availableTeams =
+    user && !isTournamentAdmin ? await teamsRunBy(db, user.id) : [];
 
   const canRegisterTeams = isTournamentAdmin || availableTeams.length > 0;
 

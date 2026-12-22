@@ -54,6 +54,8 @@ service cloud.firestore {
     // Contact details (email, phone) keyed by user id: Admin SDK only.
     match /users_private/{id}            { allow read, write: if false; }
     match /invitations/{id}              { allow read, write: if false; }
+    // What each account created today (daily limits): Admin SDK only.
+    match /account_usage/{id}            { allow read, write: if false; }
     // What each user follows (follows/{uid}), their devices' push
     // subscriptions (capability URLs) and the notifications already sent per
     // match: private, read and written only by server actions / routes.

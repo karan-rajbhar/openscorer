@@ -58,7 +58,7 @@ export async function ensureUserProfile(
     const fullName =
       (user.user_metadata?.full_name as string) ||
       (user.user_metadata?.name as string) ||
-      user.email?.split("@")[0] ||
+      // Never an email: names are public.
       "Player";
 
     await client.from("users").insert({

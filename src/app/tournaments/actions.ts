@@ -1,7 +1,14 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
-import { canManageTeam, isClubAdminOf } from "~/lib/firebase/permissions";
+import {
+  canManageTeam,
+  isClubAdminOf,
+  type TeamChoice,
+  teamChoiceOf,
+  teamsRunBy,
+} from "~/lib/firebase/permissions";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
@@ -65,6 +72,9 @@ export async function createTournament(formData: FormData) {
       }
     }
   }
+
+  const refusal = await allowanceRefusal(db, "tournament");
+  if (refusal) return { error: refusal };
 
   const { data, error } = await db
     .from("tournaments")
@@ -133,24 +143,15 @@ async function openTournament(
   };
 }
 
-/** Most teams the "Register team" dialog lists, so it cannot read them all. */
-const REGISTRABLE_TEAMS = 200;
-
 /**
- * The teams for an organiser's "Register team" dialog, in name order: read
- * when the dialog opens, not with every view of the tournament page. Anyone
- * else gets none (their own teams come with the page).
+ * The teams for an organiser's "Register team" dialog, in name order: those
+ * they run, and those that asked to play or played in this tournament
+ * before. Read when the dialog opens, not with every view of the tournament
+ * page. Anyone else gets none (their own teams come with the page).
  */
-export async function getRegistrableTeams(tournamentId: string): Promise<{
-  data: Array<{
-    id: string;
-    name: string;
-    short_name: string | null;
-    /** Squad size, which tells two teams of one name apart. */
-    players: number;
-  }>;
-  error: string | null;
-}> {
+export async function getRegistrableTeams(
+  tournamentId: string,
+): Promise<{ data: TeamChoice[]; error: string | null }> {
   const db = await createServerClient();
   const {
     data: { user },
@@ -159,25 +160,24 @@ export async function getRegistrableTeams(tournamentId: string): Promise<{
   if (!(await checkTournamentAdminAuth(db, tournamentId, user.id))) {
     return { data: [], error: null };
   }
-  // The roster rides on the team document: no read more.
-  const { data, error } = await db
-    .from("teams")
-    .select("id, name, short_name, roster")
-    .order("name_lower")
-    .limit(REGISTRABLE_TEAMS);
+  const [mine, { data: before, error }] = await Promise.all([
+    teamsRunBy(db, user.id),
+    db
+      .from("tournament_registrations")
+      .select("team_id, status, team:teams(id, name, short_name, roster)")
+      .eq("tournament_id", tournamentId)
+      .eq("status", "rejected"),
+  ]);
   if (error) return { data: [], error: error.message };
+  const teams = new Map(mine.map((team) => [team.id, team]));
+  for (const { team } of before ?? []) {
+    if (team && !Array.isArray(team)) {
+      const choice = teamChoiceOf(team as Record<string, unknown>);
+      teams.set(choice.id, choice);
+    }
+  }
   return {
-    data: (
-      (data ?? []) as Array<{
-        id: string;
-        name: string;
-        short_name: string | null;
-        roster?: unknown[] | null;
-      }>
-    ).map(({ roster, ...team }) => ({
-      ...team,
-      players: Array.isArray(roster) ? roster.length : 0,
-    })),
+    data: [...teams.values()].sort((a, b) => a.name.localeCompare(b.name)),
     error: null,
   };
 }
@@ -192,6 +192,8 @@ async function saveRegistration(
   tournamentId: string,
   teamId: string,
   fields: { registered_by: string; status: string; payment_status: string },
+  /** The caller runs the team; else it must have been registered before. */
+  runsTeam: boolean,
 ): Promise<string | null> {
   const { data: previous } = await db
     .from("tournament_registrations")
@@ -201,6 +203,11 @@ async function saveRegistration(
     .maybeSingle();
   if (previous?.status === "pending" || previous?.status === "confirmed") {
     return "This team is already registered";
+  }
+  // An organiser scores the tournament's matches, and they count in the
+  // players' figures: a team is put in by the people who run it.
+  if (!previous && !runsTeam) {
+    return "Only the people who run this team can enter it. Send its captain the tournament's link: they register the team and you confirm it";
   }
   const { error } = previous
     ? await db
@@ -251,13 +258,22 @@ export async function registerTeamForTournament(
     };
   }
 
-  // Organisers add teams directly; a team's own request waits for them.
+  const refusal = await allowanceRefusal(db, "entry");
+  if (refusal) return { error: refusal };
+
+  // Organisers add their teams directly; anyone else's request waits.
   const status = isTournAdmin ? "confirmed" : "pending";
-  const regError = await saveRegistration(db, tournamentId, teamId, {
-    registered_by: user.id,
-    status,
-    payment_status: isTournAdmin ? "paid" : "pending",
-  });
+  const regError = await saveRegistration(
+    db,
+    tournamentId,
+    teamId,
+    {
+      registered_by: user.id,
+      status,
+      payment_status: isTournAdmin ? "paid" : "pending",
+    },
+    isTeamRep,
+  );
   if (regError) return { error: regError };
 
   if (status === "confirmed") {
@@ -568,6 +584,13 @@ export async function generateTournamentFixtures(
       match_admins: [user.id],
     };
   });
+
+  const refusal = await allowanceRefusal(
+    db,
+    "fixture",
+    matchesToInsert.length,
+  );
+  if (refusal) return { error: refusal };
 
   const { error: insertError } = await db
     .from("matches")
