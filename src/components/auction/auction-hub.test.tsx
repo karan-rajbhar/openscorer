@@ -83,12 +83,18 @@ describe("the organiser's Auction tab, in parts", () => {
     // The other parts wait behind their tabs.
     expect(screen.queryByText("The pool")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Players: / }));
-    expect(selected()).toMatch(/^Players/);
-    expect(screen.getByText("The pool")).toBeTruthy();
+    // Only what is still to do: a finished step is not listed.
+    const list = screen.getByRole("list", {
+      name: "Getting the auction ready",
+    });
+    expect(list.textContent).not.toMatch(/Rules/);
+
+    tab(/^Rules/);
+    fireEvent.click(screen.getByRole("button", { name: /^Teams: / }));
+    expect(selected()).toMatch(/^Teams/);
     // Kept in the address, so a reload opens the same part.
     expect(new URL(window.location.href).searchParams.get("part")).toBe(
-      "players",
+      "teams",
     );
   });
 

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -11,7 +12,19 @@ vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 vi.mock("~/app/tournaments/auction-actions", () => ({
   saveAuctionRules: vi.fn(),
 }));
-vi.mock("~/lib/firebase/realtime", () => ({ watchDoc: () => () => undefined }));
+/** Each document the console follows, by table: a test pushes a change. */
+const watching = new Map<string, (data: unknown) => void>();
+vi.mock("~/lib/firebase/realtime", () => ({
+  watchDoc: (
+    _db: unknown,
+    table: string,
+    _id: string,
+    handlers: { next: (data: unknown) => void },
+  ) => {
+    watching.set(table, handlers.next);
+    return () => undefined;
+  },
+}));
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() },
 }));
@@ -23,6 +36,7 @@ vi.mock("./send-command", () => ({
 import {
   auctionData,
   lot,
+  player,
   sale,
   T,
   type FixtureOptions,
@@ -34,6 +48,7 @@ function show(options: FixtureOptions = {}) {
   return render(
     <AuctionConsole
       tournamentId={T}
+      title="Winter Cup"
       initial={auctionData(options)}
       serverNow={Date.now()}
     />,
@@ -44,6 +59,12 @@ function show(options: FixtureOptions = {}) {
 function sent(n = 0) {
   const [id, action, rev] = sendAuctionCommand.mock.calls[n]!;
   return { id, action, rev };
+}
+
+/** Opens the ⋯ menu, where what is needed now and then is. */
+function tools() {
+  fireEvent.click(screen.getByRole("button", { name: "Auction tools" }));
+  return within(screen.getByRole("dialog", { name: "Auction tools" }));
 }
 
 beforeEach(() => {
@@ -97,6 +118,26 @@ describe("between players", () => {
       action: { type: "next", player_id: "p2" },
       rev: 7,
     });
+  });
+
+  it("lists a screenful of a long pool, the rest and a search one tap away", () => {
+    show({
+      more: Array.from({ length: 20 }, (_, i) =>
+        player(`x${i}`, `Reserve ${String(i).padStart(2, "0")}`),
+      ),
+    });
+    const rows = () =>
+      within(
+        screen.getByRole("list", { name: "Players still to come" }),
+      ).getAllByRole("listitem");
+    expect(rows()).toHaveLength(8);
+    // The search looks through everyone, not only those listed.
+    const search = screen.getByLabelText("Find a player still to come");
+    fireEvent.change(search, { target: { value: "reserve 19" } });
+    expect(rows()).toHaveLength(1);
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show all 24 players" }));
+    expect(rows()).toHaveLength(24);
   });
 
   it("offers a draw when the order is not the auctioneer's own", async () => {
@@ -155,7 +196,7 @@ describe("a player on the block", () => {
     const undo = screen.getByRole("button", {
       name: "Undo the 200 pts bid by Lions",
     });
-    expect(undo.textContent).toBe("Undo LIO 200 pts");
+    expect(undo.textContent).toMatch(/^Undo LIO 200 pts/);
     fireEvent.click(undo);
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "undo" });
@@ -186,10 +227,8 @@ describe("a player on the block", () => {
 
   it("sells to the standing bid, and says so on the button", async () => {
     show({ lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
-    expect(screen.getByRole("button", { name: "Unsold" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    // Only what can be done: a player with a bid cannot go unsold.
+    expect(screen.queryByRole("button", { name: "Unsold" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Sold to Tigers for 300 pts" }),
     );
@@ -199,16 +238,35 @@ describe("a player on the block", () => {
 
   it("passes a player nobody bid for, or takes them off the block", async () => {
     show({ lot: lot() });
-    expect(screen.getByRole("button", { name: "Sold" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    expect(screen.queryByRole("button", { name: /^Sold/ })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Take off the block" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unsold" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "unsold" });
+  });
+
+  it("takes no tap meant for Unsold once a bid has just landed", () => {
+    vi.useFakeTimers();
+    try {
+      show({ lot: lot() });
+      const dock = () =>
+        screen.getByRole("button", { name: /^(Unsold|Sold)/ }).parentElement!
+          .parentElement!;
+      expect(dock().className).not.toMatch(/pointer-events-none/);
+      // An owner bids from their phone: Sold is now where Unsold was.
+      const { live } = auctionData({
+        lot: lot({ amount: 200, bids: 1, team_id: "ta" }),
+      });
+      act(() => watching.get("auction_live")!({ ...live!, rev: 8 }));
+      expect(screen.getByRole("button", { name: /^Sold to Lions/ })).toBeTruthy();
+      expect(dock().className).toMatch(/pointer-events-none/);
+      act(() => vi.advanceTimersByTime(700));
+      expect(dock().className).not.toMatch(/pointer-events-none/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("greys out a team that cannot bid, with the reason", () => {
@@ -227,10 +285,7 @@ describe("a player on the block", () => {
       status: "paused",
       lot: lot({ amount: 200, bids: 1, team_id: "ta" }),
     });
-    expect(screen.getByRole("button", { name: /^Tigers/ })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    expect(screen.queryByRole("button", { name: /^Tigers/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "resume" });
@@ -249,7 +304,9 @@ describe("a player on the block", () => {
 describe("the end", () => {
   it("asks before finishing", async () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Finish the auction" }));
+    fireEvent.click(tools().getByRole("button", { name: "Finish the auction" }));
+    // The menu makes way for the question.
+    expect(screen.queryByRole("dialog", { name: "Auction tools" })).toBeNull();
     expect(screen.getByText(/4 players have not come up/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
@@ -272,7 +329,7 @@ describe("the end", () => {
 describe("the rules, mid-auction", () => {
   it("change from the tools between players", () => {
     show();
-    const change = screen.getByRole("button", { name: "Change the rules" });
+    const change = tools().getByRole("button", { name: "Change the rules" });
     expect(change).toHaveProperty("disabled", false);
     fireEvent.click(change);
     expect(screen.getByRole("dialog", { name: "Auction rules" })).toBeTruthy();
@@ -280,16 +337,30 @@ describe("the rules, mid-auction", () => {
 
   it("wait for the player on the block", () => {
     show({ lot: lot() });
-    expect(
-      screen.getByRole("button", { name: "Change the rules" }),
-    ).toHaveProperty("disabled", true);
+    const menu = tools();
+    for (const name of [
+      "Change the rules",
+      "Place a player in a team",
+      "Finish the auction",
+    ]) {
+      expect(menu.getByRole("button", { name })).toHaveProperty(
+        "disabled",
+        true,
+      );
+    }
+    expect(menu.getByText(/Sell or pass the player/)).toBeTruthy();
+    // The pause and the big screen do not wait.
+    expect(menu.getByRole("button", { name: "Pause" })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
 });
 
 describe("the big screen", () => {
   it("is switched from the tools", async () => {
     show();
-    fireEvent.click(screen.getByText("Big screen"));
+    fireEvent.click(tools().getByRole("button", { name: "Big screen" }));
     fireEvent.click(screen.getByRole("radio", { name: "Purses" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "screen", screen: "purses" });

@@ -9,10 +9,19 @@ import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
+import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { ChoiceGroup, SearchField } from "~/components/ds/field";
 import { ListCard, SectionHeader } from "~/components/ds/list";
+import { ScreenBar } from "~/components/ds/screen";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { useConfirm } from "~/components/ui/confirm-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
@@ -42,8 +51,7 @@ import {
   AuctionStatusLine,
   LotCard,
   PlayerRow,
-  Squads,
-  TeamPurses,
+  TeamList,
   outcomeText,
   teamCode,
 } from "./parts";
@@ -131,6 +139,39 @@ function OrderChoice({
         onChange={(order) => void choose(order)}
       />
     </div>
+  );
+}
+
+/** Players listed before "Show all": a screenful, with the rest one tap away. */
+const SHOWN = 8;
+
+/** How long the docked buttons ignore a tap once their meaning changes. */
+const SETTLE_MS = 700;
+
+/**
+ * Whether `value` changed within the last `ms`. The dock shows only the
+ * buttons that can act, so a bid landing puts Sold where Unsold was: a tap
+ * already on its way must not do the new thing.
+ */
+function useJustChanged(value: string, ms: number): boolean {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (settled === value) return;
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, settled, ms]);
+  return settled !== value;
+}
+
+/** A keyboard's key on the button it presses; not on a touch screen. */
+function KeyHint({ children }: { children: string }) {
+  return (
+    <kbd
+      aria-hidden="true"
+      className={cn(keyCap, "hidden shrink-0 [@media(pointer:fine)]:inline")}
+    >
+      {children}
+    </kbd>
   );
 }
 
@@ -255,26 +296,40 @@ function TeamBidButtons({
   live,
   disabled,
   onBid,
+  onOther,
 }: {
   lot: LiveLot;
   auction: AuctionDoc;
   live: LiveDoc;
   disabled: boolean;
   onBid: (teamId: string, amount: number) => void;
+  /** A bid that is not the next step. */
+  onOther: () => void;
 }) {
   const { rules } = auction;
   const amount = nextBidOf(rules, lot);
   return (
     <section aria-labelledby="bid-heading" className="space-y-2">
-      <h2
-        id="bid-heading"
-        className="text-balance text-base font-semibold text-foreground"
-      >
-        Tap the team that bids{" "}
-        <span className="whitespace-nowrap font-score tabular-nums">
-          {formatAmount(amount, rules)}
-        </span>
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="bid-heading"
+          className="min-w-0 text-balance text-base font-semibold text-foreground"
+        >
+          Tap the team that bids{" "}
+          <span className="whitespace-nowrap font-score tabular-nums">
+            {formatAmount(amount, rules)}
+          </span>
+        </h2>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={disabled}
+          onClick={onOther}
+        >
+          Other <span className="sr-only">amount</span>
+        </Button>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {auction.teams.map((team, index) => {
           const total = live.teams.find((t) => t.id === team.id);
@@ -311,17 +366,7 @@ function TeamBidButtons({
                 <span className="line-clamp-2 min-w-0 flex-1 break-words">
                   {team.name}
                 </span>
-                {index < 9 && (
-                  <kbd
-                    aria-hidden="true"
-                    className={cn(
-                      keyCap,
-                      "hidden shrink-0 [@media(pointer:fine)]:inline",
-                    )}
-                  >
-                    {index + 1}
-                  </kbd>
-                )}
+                {index < 9 && <KeyHint>{String(index + 1)}</KeyHint>}
               </span>
               <span className="w-full truncate text-xs">
                 {refusal
@@ -336,6 +381,30 @@ function TeamBidButtons({
   );
 }
 
+/** Nothing moves until it resumes: said once, with the way on. */
+function PausedCard({
+  send,
+  busy,
+}: {
+  send: Send;
+  busy: AuctionAction["type"] | null;
+}) {
+  return (
+    <section className={cn(cardSurface, "flex items-center gap-3 p-4")}>
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        The auction is paused.
+      </p>
+      <Button
+        loading={busy === "resume"}
+        disabled={busy !== null}
+        onClick={() => void send({ type: "resume" })}
+      >
+        Resume
+      </Button>
+    </section>
+  );
+}
+
 /** A player is on the block: bids, then Sold or Unsold. */
 function Block({
   lot,
@@ -346,6 +415,8 @@ function Block({
   send: sendAny,
   busy,
   notice,
+  settling,
+  teamList,
 }: {
   lot: LiveLot;
   auction: AuctionDoc;
@@ -355,6 +426,10 @@ function Block({
   send: Send;
   busy: AuctionAction["type"] | null;
   notice: CommandNotice | null;
+  /** The buttons have just changed: a tap now was meant for the old ones. */
+  settling: boolean;
+  /** Every team and its squad: under the controls. */
+  teamList: React.ReactNode;
 }) {
   // What the docked buttons send is said beside them (a weak signal, a
   // refusal), where the auctioneer is looking.
@@ -408,96 +483,88 @@ function Block({
   return (
     // On a laptop the player and their figures sit beside the controls, so
     // the auctioneer can read them out while taking bids. On a phone the
-    // figures fold under the player, the team buttons follow, and Sold,
-    // Unsold and Undo stay docked at the bottom of the screen.
+    // teams to tap follow the player, and what ends the lot stays docked at
+    // the bottom of the screen.
     <div
       data-wide
-      className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0"
+      className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6"
     >
-      <div className="space-y-4 lg:row-span-3">
-        <LotCard
-          lot={lot}
-          player={summary.on_block}
-          rules={rules}
-          teams={auction.teams}
-          totals={live.teams}
-          seconds={seconds}
-          paused={paused}
-          narrow
-        />
-      </div>
-      <TeamBidButtons
+      <LotCard
         lot={lot}
-        auction={auction}
-        live={live}
-        disabled={!idle || paused}
-        onBid={(teamId, amount) => void bid(teamId, amount)}
+        player={summary.on_block}
+        rules={rules}
+        teams={auction.teams}
+        totals={live.teams}
+        seconds={seconds}
+        paused={paused}
+        narrow
       />
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur",
-          dockBleed,
-        )}
-      >
-        {notice && (
-          <div className="col-span-2">
-            <CommandNote notice={notice} />
-          </div>
-        )}
-        <Button
-          size="lg"
-          className={cn("col-span-2", wrapLabel.lg)}
-          disabled={!leader || !idle}
-          loading={busy === "sell"}
-          onClick={() => void send({ type: "sell" })}
-        >
-          {leader && lot.amount !== null
-            ? `Sold to ${leader.name} for ${formatAmount(lot.amount, rules)}`
-            : "Sold"}
-        </Button>
-        <Button
-          variant="outline"
-          className={wrapLabel.md}
-          disabled={lot.bids > 0 || !idle}
-          loading={busy === "unsold"}
-          onClick={() => void send({ type: "unsold" })}
-        >
-          Unsold
-        </Button>
-        <Button
-          variant="outline"
-          className={wrapLabel.md}
-          disabled={!idle}
-          loading={busy === "undo"}
-          onClick={() => void send({ type: "undo" })}
-          aria-label={undo?.full}
-        >
-          {undo ? undo.short : "Take off the block"}
-        </Button>
-      </div>
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="ghost"
-            className={wrapLabel.md}
-            disabled={!idle || paused}
-            onClick={() => setCustom(true)}
-          >
-            Another amount
-          </Button>
-          <Button
-            variant="ghost"
-            className={wrapLabel.md}
+      <div className="max-lg:contents lg:space-y-4">
+        {paused ? (
+          <PausedCard send={send} busy={busy} />
+        ) : (
+          <TeamBidButtons
+            lot={lot}
+            auction={auction}
+            live={live}
             disabled={!idle}
-            onClick={() => void send({ type: paused ? "resume" : "pause" })}
-          >
-            {paused ? "Resume" : "Pause"}
-          </Button>
+            onBid={(teamId, amount) => void bid(teamId, amount)}
+            onOther={() => setCustom(true)}
+          />
+        )}
+        {/* Only what can be done: with a bid standing, sell or take the
+            bid back; with none, pass the player or take them off. */}
+        <div
+          className={cn(
+            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur",
+            settling && "pointer-events-none",
+            dockBleed,
+            "lg:mx-0 lg:px-0",
+          )}
+        >
+          <CommandNote notice={notice} />
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
+            <Button
+              variant="outline"
+              size="lg"
+              className={cn(wrapLabel.lg, "h-full px-3")}
+              disabled={!idle}
+              loading={busy === "undo"}
+              onClick={() => void send({ type: "undo" })}
+              aria-label={undo?.full ?? "Take off the block"}
+            >
+              {undo ? undo.short : "Take off"}
+              <KeyHint>U</KeyHint>
+            </Button>
+            {leader && lot.amount !== null ? (
+              <Button
+                size="lg"
+                className={cn(wrapLabel.lg, "h-full")}
+                disabled={!idle}
+                loading={busy === "sell"}
+                onClick={() => void send({ type: "sell" })}
+              >
+                <span>
+                  Sold to {leader.name} for {formatAmount(lot.amount, rules)}
+                </span>
+                <KeyHint>S</KeyHint>
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="lg"
+                className={cn(wrapLabel.lg, "h-full")}
+                disabled={lot.bids > 0 || !idle}
+                loading={busy === "unsold"}
+                onClick={() => void send({ type: "unsold" })}
+              >
+                Unsold
+                <KeyHint>X</KeyHint>
+              </Button>
+            )}
+          </div>
         </div>
-        <p className="hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
-          Keys: 1 to 9 take a team&apos;s bid, S sells, X passes, U takes the
-          last thing back.
-        </p>
+        {teamList}
       </div>
       {custom && (
         <CustomBidDialog
@@ -524,6 +591,7 @@ function Between({
   send,
   busy,
   onPlace,
+  settling,
 }: {
   tournamentId: string;
   pool: PoolDoc | null;
@@ -533,8 +601,11 @@ function Between({
   send: Send;
   busy: AuctionAction["type"] | null;
   onPlace: (player: PoolPlayer) => void;
+  /** The player has just left the block: a second tap must not pick one. */
+  settling: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
   const { rules } = auction;
   const paused = live.status === "paused";
   const idle = busy === null && !paused;
@@ -546,8 +617,10 @@ function Between({
     summary.waiting.length > 0 ||
     (rules.reoffer_unsold && summary.unsold.length > 0);
   const next = (player_id?: string) => send({ type: "next", player_id });
+  const drawn = rules.order !== "manual";
+  const listed = q || all ? waiting : waiting.slice(0, SHOWN);
   const mayUndo = live.undo !== null && busy === null;
-  const mayDraw = rules.order !== "manual" && idle && anyLeft;
+  const mayDraw = drawn && idle && anyLeft;
 
   // Between players the keys go on: U takes the sale back, N brings up
   // the next player, each only where its button would.
@@ -560,6 +633,60 @@ function Between({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mayDraw, mayUndo, send]);
+
+  // Everyone still to come: the whole row brings that player up.
+  const pick = (
+    <>
+      {summary.waiting.length > SHOWN && (
+        <SearchField
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find a player"
+          aria-label="Find a player still to come"
+          autoCorrect="off"
+        />
+      )}
+      {listed.length > 0 && (
+        <ListCard
+          role="list"
+          aria-label="Players still to come"
+          className={cn(settling && "pointer-events-none")}
+        >
+          {listed.map((player) => (
+            <PlayerRow
+              key={player.id}
+              player={player}
+              rules={rules}
+              onClick={() => void next(player.id)}
+              label={`Bring up ${player.name}`}
+              disabled={!idle}
+              trailing={
+                <span className="font-score text-sm font-semibold tabular-nums text-foreground">
+                  {formatAmount(startingPrice(rules, player), rules, {
+                    compact: true,
+                  })}
+                </span>
+              }
+            />
+          ))}
+        </ListCard>
+      )}
+      {listed.length < waiting.length && (
+        <Button
+          variant="ghost"
+          className="w-full"
+          onClick={() => setAll(true)}
+        >
+          Show all {waiting.length} players
+        </Button>
+      )}
+      {q && waiting.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Nobody still to come matches “{query.trim()}”.
+        </p>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -598,93 +725,46 @@ function Between({
         </section>
       )}
 
-      {paused && (
-        <section className={cn(cardSurface, "space-y-3 p-4")}>
-          <p className="text-sm text-muted-foreground">
-            The auction is paused. Nobody can be brought up or bid until it
-            resumes.
-          </p>
-          <Button
-            loading={busy === "resume"}
-            disabled={busy !== null}
-            onClick={() => void send({ type: "resume" })}
-          >
-            Resume
-          </Button>
-        </section>
-      )}
+      {paused && <PausedCard send={send} busy={busy} />}
 
       {!anyLeft ? (
-        <Note>
-          Every player has come up. Finish the auction from the tools below.
-        </Note>
+        <Note>Every player has come up. Finish the auction from the ⋯ menu.</Note>
+      ) : drawn ? (
+        <>
+          <div className="space-y-1.5">
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={!idle}
+              loading={busy === "next"}
+              onClick={() => void next()}
+            >
+              Bring up the next player
+              <KeyHint>N</KeyHint>
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              {ORDER_HINT[rules.order]}
+            </p>
+          </div>
+          {summary.waiting.length > 0 && (
+            <Disclosure
+              title="Or pick a player"
+              aside={
+                <span className={asideFigure}>{summary.waiting.length}</span>
+              }
+            >
+              <div className="space-y-3 border-t border-border p-3">{pick}</div>
+            </Disclosure>
+          )}
+        </>
       ) : (
         <section aria-labelledby="next-heading" className="space-y-3">
           <SectionHeader
             id="next-heading"
-            title="Next player"
+            title="Tap the next player"
             count={summary.waiting.length}
           />
-          {rules.order !== "manual" && (
-            <div className="space-y-1.5">
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={!idle}
-                loading={busy === "next"}
-                onClick={() => void next()}
-              >
-                Bring up the next player
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                {ORDER_HINT[rules.order]}, or pick one below.
-                <span className="hidden [@media(pointer:fine)]:inline">
-                  {" "}
-                  Keys: N brings up the next player, U takes the last thing
-                  back.
-                </span>
-              </p>
-            </div>
-          )}
-          {summary.waiting.length > 8 && (
-            <SearchField
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a player"
-              aria-label="Find a player still to come"
-              autoCorrect="off"
-            />
-          )}
-          {waiting.length > 0 && (
-            <ListCard role="list" aria-label="Players still to come">
-              {waiting.map((player) => (
-                <PlayerRow
-                  key={player.id}
-                  player={player}
-                  rules={rules}
-                  price={formatAmount(startingPrice(rules, player), rules, {
-                    compact: true,
-                  })}
-                  trailing={
-                    <Button
-                      variant="soft"
-                      size="sm"
-                      disabled={!idle}
-                      onClick={() => void next(player.id)}
-                      aria-label={`Bring up ${player.name}`}
-                    >
-                      Bring up
-                    </Button>
-                  }
-                />
-              ))}
-            </ListCard>
-          )}
-          {q && waiting.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              Nobody still to come matches “{query.trim()}”.
-            </p>
-          )}
+          {pick}
         </section>
       )}
 
@@ -749,31 +829,20 @@ function Between({
   );
 }
 
-/** What the auctioneer needs now and then: the big screen, fixes, the end. */
-function Tools({
+/** What the projector shows, and the way to put it there. */
+function BigScreenDialog({
   tournamentId,
-  auction,
-  live,
-  summary,
+  screen,
   send,
   busy,
-  onPlace,
-  onRelease,
-  onFinish,
+  onClose,
 }: {
   tournamentId: string;
-  auction: AuctionDoc;
-  live: LiveDoc;
-  summary: AuctionSummary;
+  screen: AuctionScreen;
   send: Send;
   busy: AuctionAction["type"] | null;
-  onPlace: () => void;
-  onRelease: (player: { id: string; name: string }) => void;
-  onFinish: () => void;
+  onClose: () => void;
 }) {
-  const open = live.lot !== null;
-  const running = live.status === "live" || live.status === "paused";
-  const [editingRules, setEditingRules] = useState(false);
   const copyScreenLink = async () => {
     const link = `${window.location.origin}/overlay/auction/${tournamentId}`;
     try {
@@ -784,32 +853,26 @@ function Tools({
     }
   };
   return (
-    <section aria-label="Tools" className="space-y-3">
-      <TeamPurses
-        summary={summary}
-        rules={auction.rules}
-        leaderId={live.lot?.team_id ?? null}
-      />
-      <Disclosure
-        title="Big screen"
-        below={
-          <span className="text-xs text-muted-foreground">
-            Projector, OBS or a stream
-          </span>
-        }
-      >
-        <div className="space-y-3 px-4 pb-4">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Big screen</DialogTitle>
+          <DialogDescription>
+            For a projector, OBS or a stream.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
           <ChoiceGroup
             legend="What it shows"
             name="auction-screen"
             options={SCREENS}
-            value={live.screen}
-            onChange={(screen) => {
-              if (busy === null) void send({ type: "screen", screen });
+            value={screen}
+            onChange={(next) => {
+              if (busy === null) void send({ type: "screen", screen: next });
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" asChild>
               <a
                 href={`/overlay/auction/${tournamentId}?bg=night`}
                 target="_blank"
@@ -818,96 +881,137 @@ function Tools({
                 Open the big screen
               </a>
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void copyScreenLink()}
-            >
+            <Button variant="outline" onClick={() => void copyScreenLink()}>
               Copy its link
             </Button>
           </div>
         </div>
-      </Disclosure>
-      {/* Each team's squad is a fold of its own: never one inside another. */}
-      <SectionHeader title="Squads" count={summary.sold} className="pt-2" />
-      <Squads
-        summary={summary}
-        rules={auction.rules}
-        action={
-          running && !open
-            ? (player) => (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy !== null}
-                  onClick={() => onRelease(player)}
-                  aria-label={`Put back ${player.name} in the pool`}
-                >
-                  Put back
-                </Button>
-              )
-            : undefined
-        }
-      />
-      {running && (
-        <div className="flex flex-wrap gap-2">
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * What the auctioneer needs now and then, behind one button: the pause,
+ * the big screen, fixes and the end. While a player is on the block only
+ * the first two act, and it says why.
+ */
+function Tools({
+  tournamentId,
+  auction,
+  live,
+  send,
+  busy,
+  onPlace,
+  onFinish,
+}: {
+  tournamentId: string;
+  auction: AuctionDoc;
+  live: LiveDoc;
+  send: Send;
+  busy: AuctionAction["type"] | null;
+  onPlace: () => void;
+  onFinish: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<"screen" | "rules" | null>(null);
+  const running = live.status === "live" || live.status === "paused";
+  const blocked = live.lot !== null || busy !== null;
+  const pick = (then: () => void) => () => {
+    setOpen(false);
+    then();
+  };
+  return (
+    <>
+      <ActionsSheet
+        title="Auction tools"
+        label="Auction tools"
+        open={open}
+        onOpenChange={setOpen}
+      >
+        {running && (
           <Button
             variant="outline"
-            disabled={open || busy !== null}
-            onClick={onPlace}
+            disabled={busy !== null}
+            onClick={pick(
+              () =>
+                void send({
+                  type: live.status === "paused" ? "resume" : "pause",
+                }),
+            )}
           >
-            Place a player in a team
+            {live.status === "paused" ? "Resume" : "Pause"}
           </Button>
-          {!open && live.status === "live" && (
+        )}
+        <Button
+          variant="outline"
+          onClick={pick(() => setDialog("screen"))}
+        >
+          Big screen
+        </Button>
+        {running && (
+          <>
             <Button
               variant="outline"
-              disabled={busy !== null}
-              onClick={() => void send({ type: "pause" })}
+              disabled={blocked}
+              onClick={pick(onPlace)}
             >
-              Pause
+              Place a player in a team
             </Button>
-          )}
-          {/* Rules can change on the day, between players: the bids on a
-              player on the block were taken under the ones that stand. */}
-          <Button
-            variant="outline"
-            disabled={open || busy !== null}
-            onClick={() => setEditingRules(true)}
-          >
-            Change the rules
-          </Button>
-          <Button
-            variant="outline"
-            disabled={open || busy !== null}
-            onClick={onFinish}
-          >
-            Finish the auction
-          </Button>
-        </div>
+            {/* Rules can change on the day, between players: the bids on a
+                player on the block were taken under the ones that stand. */}
+            <Button
+              variant="outline"
+              disabled={blocked}
+              onClick={pick(() => setDialog("rules"))}
+            >
+              Change the rules
+            </Button>
+            <Button
+              variant="outline"
+              disabled={blocked}
+              onClick={pick(onFinish)}
+            >
+              Finish the auction
+            </Button>
+          </>
+        )}
+        {running && live.lot !== null && (
+          <p className="text-xs text-muted-foreground">
+            Sell or pass the player on the block first for the last three.
+          </p>
+        )}
+      </ActionsSheet>
+      {dialog === "screen" && (
+        <BigScreenDialog
+          tournamentId={tournamentId}
+          screen={live.screen}
+          send={send}
+          busy={busy}
+          onClose={() => setDialog(null)}
+        />
       )}
-      {running && open && (
-        <p className="text-xs text-muted-foreground">
-          Sell or pass the player on the block to change the rules or finish.
-        </p>
-      )}
-      {editingRules && (
+      {dialog === "rules" && (
         <RulesDialog
           tournamentId={tournamentId}
           rules={auction.rules}
           open
-          onOpenChange={setEditingRules}
+          onOpenChange={(next) => !next && setDialog(null)}
         />
       )}
-    </section>
+    </>
   );
 }
 
 export function AuctionConsole({
   tournamentId,
+  title,
   initial,
   serverNow,
 }: {
   tournamentId: string;
+  /** The tournament's name, in the screen's bar. */
+  title: string;
   initial: AuctionData;
   /** The server's clock when the page was rendered. */
   serverNow: number;
@@ -932,19 +1036,37 @@ export function AuctionConsole({
   const [ask, confirmDialog] = useConfirm();
   const [placing, setPlacing] = useState<PoolPlayer | "choose" | null>(null);
   const tab = `/tournaments/${tournamentId}?tab=auction`;
+  // Who is on the block, and whether anyone has bid: when either changes,
+  // the buttons under the thumb do something else.
+  const settling = useJustChanged(
+    `${live?.lot?.seq ?? ""}:${(live?.lot?.bids ?? 0) > 0}`,
+    SETTLE_MS,
+  );
+
+  const bar = (action?: React.ReactNode) => (
+    <ScreenBar
+      title={title}
+      backHref={tab}
+      backLabel="Back to the tournament"
+      action={action}
+    />
+  );
 
   if (!auction || !summary) {
     return (
-      <EmptyState
-        icon={Gavel}
-        title="This tournament has no auction yet"
-        description="Set one up from the tournament's Auction tab: the rules, the teams and the players to bid for."
-        action={
-          <Button asChild>
-            <Link href={tab}>Set one up</Link>
-          </Button>
-        }
-      />
+      <div className="space-y-4">
+        {bar()}
+        <EmptyState
+          icon={Gavel}
+          title="This tournament has no auction yet"
+          description="Set one up from the tournament's Auction tab: the rules, the teams and the players to bid for."
+          action={
+            <Button asChild>
+              <Link href={tab}>Set one up</Link>
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
@@ -970,10 +1092,45 @@ export function AuctionConsole({
   };
 
   const lost = snap.status === "error";
+  const teamList = (
+    <TeamList
+      summary={summary}
+      rules={auction.rules}
+      leaderId={live?.lot?.team_id ?? null}
+      action={
+        (live?.status === "live" || live?.status === "paused") && !live.lot
+          ? (player) => (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void release(player)}
+                aria-label={`Put back ${player.name} in the pool`}
+              >
+                Put back
+              </Button>
+            )
+          : undefined
+      }
+    />
+  );
   return (
     // On a laptop the player on the block takes the width; the rest keeps
     // the phone's column.
     <div className="space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
+      {bar(
+        live && auction.status !== "setup" && (
+          <Tools
+            tournamentId={tournamentId}
+            auction={auction}
+            live={live}
+            send={send}
+            busy={busy}
+            onPlace={() => setPlacing("choose")}
+            onFinish={() => void finish()}
+          />
+        ),
+      )}
       <AuctionStatusLine
         status={live?.status ?? auction.status}
         summary={summary}
@@ -1029,6 +1186,8 @@ export function AuctionConsole({
           send={send}
           busy={busy}
           notice={notice}
+          settling={settling}
+          teamList={teamList}
         />
       ) : (
         <Between
@@ -1040,22 +1199,11 @@ export function AuctionConsole({
           send={send}
           busy={busy}
           onPlace={setPlacing}
+          settling={settling}
         />
       )}
 
-      {live && auction.status !== "setup" && (
-        <Tools
-          tournamentId={tournamentId}
-          auction={auction}
-          live={live}
-          summary={summary}
-          send={send}
-          busy={busy}
-          onPlace={() => setPlacing("choose")}
-          onRelease={(player) => void release(player)}
-          onFinish={() => void finish()}
-        />
-      )}
+      {live && auction.status !== "setup" && !live.lot && teamList}
 
       {placing && (
         <PlaceDialog

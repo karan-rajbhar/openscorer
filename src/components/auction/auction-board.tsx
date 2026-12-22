@@ -53,8 +53,7 @@ import {
   CommandNote,
   LotCard,
   PlayerRow,
-  Squads,
-  TeamPurses,
+  TeamList,
   outcomeText,
 } from "./parts";
 import {
@@ -793,10 +792,9 @@ export function AuctionBoard({
             {mine.length > 0 ? null : user ? (
               // An owner on the wrong Google account learns which one this is.
               <>
-                Team owners bid from this page with the Google account the
-                organiser named. You are signed in as{" "}
+                Team owner? The organiser has not named{" "}
                 <span className="font-medium text-foreground [overflow-wrap:anywhere]">
-                  {user.email ?? "another account"}
+                  {user.email ?? "this account"}
                 </span>
                 .{" "}
                 <button
@@ -836,25 +834,13 @@ export function AuctionBoard({
         >
           Teams
         </h2>
-        <TeamPurses
+        <TeamList
           summary={summary}
           rules={rules}
           leaderId={lot?.team_id ?? null}
           mine={mine}
         />
       </section>
-
-      {summary.sold > 0 && (
-        <section aria-labelledby="squads-heading" className="space-y-2">
-          <h2
-            id="squads-heading"
-            className="text-base font-semibold text-foreground"
-          >
-            Squads
-          </h2>
-          <Squads summary={summary} rules={rules} />
-        </section>
-      )}
 
       {summary.waiting.length > 0 && (
         <Disclosure

@@ -242,8 +242,6 @@ export function teamStripRows(
         ? "squad_full"
         : null;
     const state = stripStateOf(refusal);
-    const after =
-      lot && state === "leading" ? afterSaleOf(rules, lot, [total]) : null;
     return {
       team,
       code: teamCodeOf(team),
@@ -251,12 +249,9 @@ export function teamStripRows(
       max: rules.max_squad,
       left: formatAmount(standing.left, rules, { compact: true }),
       state,
-      // The team holding the bid: what a sale now would leave it.
-      note: after
-        ? `${formatAmount(after.left, rules, { compact: true })} left if sold`
-        : refusal && state !== "open"
-          ? shortRefusal(refusal)
-          : null,
+      // Holding the bid, or why it cannot bid; what a sale now would leave
+      // the team holding it is on the player's card.
+      note: refusal && state !== "open" ? shortRefusal(refusal) : null,
     };
   });
 }
@@ -319,7 +314,7 @@ export interface StatGroup {
   empty?: string;
 }
 
-/** The most rows a discipline shows (the sheet's height allows this many). */
+/** The most figures a discipline shows (as many as its line is wide). */
 export const SHEET_ROWS = 7;
 
 /**
@@ -338,7 +333,7 @@ export function statSheetOf(
   const rate = (n: number | null | undefined) =>
     n === undefined ? null : n === null ? "–" : String(n);
   const pair = (a: number | undefined, b: number | undefined) =>
-    a === undefined || b === undefined ? null : `${a} / ${b}`;
+    a === undefined || b === undefined ? null : `${a}/${b}`;
   const group = (
     title: StatGroup["title"],
     played: boolean,
@@ -550,6 +545,21 @@ export function nameFontPx(name: string): number {
   return 56;
 }
 
+/** Width of one figure on a discipline's line (px), its gap left out. */
+const SHEET_CELL_PX = 110;
+
+/** One size for a discipline's figures: the largest that fits its longest. */
+export function sheetFontPx(
+  group: Pick<StatGroup, "rows">,
+  dense = false,
+): number {
+  const most = dense ? 34 : 46;
+  return group.rows.reduce(
+    (px, [, value]) => Math.min(px, fitFontPx(value, SHEET_CELL_PX, most)),
+    most,
+  );
+}
+
 export interface RowFit {
   /** Height of each row. */
   rowPx: number;
@@ -599,10 +609,10 @@ const FRAME_HEIGHT = STAGE.height - STAGE.top - STAGE.bottom;
 /** The purse table's measures (px). */
 export const PURSES = {
   headerPx: 96,
-  headPx: 48,
+  headPx: 56,
   padPx: 16,
   minRowPx: 36,
-  maxRowPx: 68,
+  maxRowPx: 108,
 } as const;
 
 export interface TableFit extends RowFit {
@@ -614,7 +624,7 @@ export function pursesLayout(teams: number): TableFit {
   const available =
     FRAME_HEIGHT - PURSES.headerPx - PURSES.headPx - PURSES.padPx * 2;
   const fit = fitRows(teams, available, PURSES.minRowPx, PURSES.maxRowPx);
-  return { ...fit, fontPx: Math.min(30, Math.round(fit.rowPx * 0.5)) };
+  return { ...fit, fontPx: Math.min(44, Math.round(fit.rowPx * 0.5)) };
 }
 
 /** The squads board's measures (px). */

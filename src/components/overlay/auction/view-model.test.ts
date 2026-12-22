@@ -23,6 +23,7 @@ import {
   progressLine,
   PURSES,
   pursesLayout,
+  sheetFontPx,
   safeZoneOf,
   soldLine,
   SQUADS,
@@ -158,12 +159,12 @@ describe("teamStripRows", () => {
     });
   });
 
-  it("marks the team holding the bid, with what a sale now would leave it", () => {
+  it("marks the team holding the bid", () => {
     // 21,000 left, holding at 19,000.
     expect(row("QLK")).toMatchObject({
       state: "leading",
       left: "₹21,000",
-      note: "₹2,000 left if sold",
+      note: "Holds the bid",
     });
     expect(rows.filter((r) => r.state === "leading")).toHaveLength(1);
   });
@@ -246,8 +247,8 @@ describe("statSheetOf", () => {
       ["Highest", "72*"],
       ["Average", "18.67"],
       ["Strike rate", "131.25"],
-      ["4s / 6s", "30 / 12"],
-      ["50s / 100s", "2 / 0"],
+      ["4s / 6s", "30/12"],
+      ["50s / 100s", "2/0"],
     ]);
     expect(sheet[1]!.rows).toEqual([
       ["Innings", "12"],
@@ -481,7 +482,22 @@ describe("fitting the canvas", () => {
       expect(height).toBeLessThanOrEqual(frame);
       expect(fit.rowPx).toBeGreaterThanOrEqual(PURSES.minRowPx);
     }
-    expect(pursesLayout(10).rowPx).toBe(PURSES.maxRowPx);
+    // Few teams fill the screen: large rows and type, read from far off.
+    expect(pursesLayout(4)).toMatchObject({
+      rowPx: PURSES.maxRowPx,
+      fontPx: 44,
+    });
+  });
+
+  it("gives a discipline's figures one size, that its longest fits", () => {
+    const rows = (values: string[]) => ({
+      rows: values.map((v, i): [string, string] => [`f${i}`, v]),
+    });
+    expect(sheetFontPx(rows(["9", "130"]))).toBe(46);
+    const long = sheetFontPx(rows(["9", "117.65"]));
+    expect(long).toBeLessThan(46);
+    expect(long * 0.5 * "117.65".length).toBeLessThanOrEqual(112);
+    expect(sheetFontPx(rows(["9"]), true)).toBe(34);
   });
 
   it("puts up to ten teams on one strip row, then two", () => {

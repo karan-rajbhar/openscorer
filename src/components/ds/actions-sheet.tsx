@@ -21,15 +21,20 @@ import {
 export function ActionsSheet({
   title,
   label = "More actions",
+  open,
+  onOpenChange,
   children,
 }: {
   /** What the actions are about: the screen's name. */
   title: string;
   label?: string;
+  /** To close it once an action is done; left out, it looks after itself. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: React.ReactNode;
 }) {
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button variant="surface" size="icon" aria-label={label}>
           <MoreHorizontal />

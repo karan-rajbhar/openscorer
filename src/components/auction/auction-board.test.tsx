@@ -86,9 +86,16 @@ describe("for everyone", () => {
     expect(screen.getByText(/left if sold now/).textContent).toBe(
       "9,700 pts left if sold now",
     );
-    const teams = screen.getByRole("list", { name: "Teams and purses" });
+    const teams = screen.getByRole("list", { name: "Teams" });
     expect(teams.textContent).toMatch(/Lions.*1 of 4 players.*8,800 pts/);
     expect(teams.textContent).toMatch(/Tigers.*Holds the bid.*10,000 pts/);
+    // A team is on the board once: its squad opens in its own row.
+    const lions = within(teams).getByRole("list", { name: "Lions's squad" });
+    expect(lions.closest("details")!.open).toBe(false);
+    expect(lions.textContent).toMatch(/Dev Patel.*1,200 pts/);
+    expect(
+      within(teams).queryByRole("list", { name: "Tigers's squad" }),
+    ).toBeNull();
     // Nothing to tap for someone only watching.
     expect(screen.queryByRole("button", { name: /^Bid/ })).toBeNull();
   });

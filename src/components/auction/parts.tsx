@@ -3,11 +3,10 @@ import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
 import { Chip, LiveChip } from "~/components/ds/chip";
-import { Disclosure } from "~/components/ds/disclosure";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { StatTile } from "~/components/ds/stat-tile";
 import { FigureGrid } from "~/components/players/player-profile";
-import { formatAmount, playersText } from "~/lib/auction/format";
+import { formatAmount } from "~/lib/auction/format";
 import {
   categoryOf,
   describePlayer,
@@ -88,9 +87,14 @@ export function AuctionStatusLine({
       {status === "finished" && <Chip>Finished</Chip>}
       {status === "setup" && <Chip tone="primary">Not started</Chip>}
       <span className="text-sm text-muted-foreground">
-        {summary.sold} placed · {summary.unsold.length} unsold ·{" "}
-        {summary.waiting.length}{" "}
-        {status === "finished" ? "not auctioned" : "to come"}
+        {status === "setup"
+          ? [
+              `${summary.waiting.length} ${summary.waiting.length === 1 ? "player" : "players"}`,
+              summary.sold > 0 && `${summary.sold} placed`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : `${summary.sold} placed · ${summary.unsold.length} unsold · ${summary.waiting.length} ${status === "finished" ? "not auctioned" : "to come"}`}
       </span>
     </div>
   );
@@ -113,8 +117,8 @@ function Clock({ seconds }: { seconds: number }) {
 }
 
 /**
- * The four figures a player is picked for, as the profile's tiles: two to
- * a row on the smallest phones, where four would squeeze the figures.
+ * The four figures a player is picked for, as the profile's tiles, in one
+ * row: two to a row on the smallest phones, where four would squeeze them.
  */
 function KeyFigures({
   player,
@@ -137,7 +141,7 @@ function KeyFigures({
       role="group"
       aria-label="Career figures"
       className={cn(
-        "mt-4 grid grid-cols-2 gap-2 min-[400px]:grid-cols-4",
+        "mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 min-[360px]:gap-1.5 sm:gap-2",
         narrow && "lg:grid-cols-2",
       )}
     >
@@ -164,7 +168,10 @@ export function LotCard({
   teams: AuctionTeam[];
   /** Each team's totals (`live.teams`): what a sale now would leave. */
   totals?: readonly LiveTeam[];
-  /** Half the screen from laptops up (beside the auctioneer's controls). */
+  /**
+   * The auctioneer's: half the screen from laptops up, beside the
+   * controls, and short on a phone, above them.
+   */
   narrow?: boolean;
   /** Seconds left on the clock; null when none runs. */
   seconds: number | null;
@@ -185,6 +192,13 @@ export function LotCard({
   // Where their whole record is: none for a player the pool no longer has.
   const profile =
     player && player.id === lot.player_id ? playerPath(player) : null;
+  // The auctioneer's phone keeps the room for the teams to tap.
+  const photo = cn(
+    "ring-4 ring-muted",
+    narrow
+      ? "max-lg:h-14 max-lg:w-14 max-lg:text-lg lg:h-24 lg:w-24 lg:text-2xl"
+      : "sm:h-24 sm:w-24 sm:text-2xl",
+  );
   return (
     <section
       aria-label="On the block"
@@ -199,7 +213,12 @@ export function LotCard({
             {category ? ` · ${category}` : ""}
             {lot.reoffer ? " · back from the unsold list" : ""}
           </p>
-          <h2 className="mt-1 text-balance break-words text-2xl font-semibold leading-tight tracking-tight text-foreground">
+          <h2
+            className={cn(
+              "mt-0.5 text-balance break-words text-2xl font-semibold leading-tight tracking-tight text-foreground",
+              narrow && "max-lg:text-xl",
+            )}
+          >
             {profile ? (
               // Their whole record, in a tab of its own: the board stays
               // open behind it, and so does the bidding.
@@ -220,10 +239,15 @@ export function LotCard({
               lot.name
             )}
           </h2>
-          {role && (
-            <p className="mt-2 text-sm font-medium text-foreground">{role}</p>
+          {(role || detail) && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {role && (
+                <span className="font-medium text-foreground">{role}</span>
+              )}
+              {role && detail ? " · " : ""}
+              {detail}
+            </p>
           )}
-          {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
         </div>
         {profile ? (
           // The photo opens the profile too; the name is the link read out.
@@ -239,7 +263,7 @@ export function LotCard({
               name={lot.name}
               src={player?.avatar_url}
               size="xl"
-              className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
+              className={photo}
             />
           </Link>
         ) : (
@@ -247,7 +271,7 @@ export function LotCard({
             name={lot.name}
             src={player?.avatar_url}
             size="xl"
-            className="ring-4 ring-muted sm:h-24 sm:w-24 sm:text-2xl"
+            className={photo}
           />
         )}
       </div>
@@ -258,7 +282,7 @@ export function LotCard({
       {/* The bid, who holds it and the clock share a line where there is
           room; on a narrow phone, or with a large amount, they wrap. */}
       <div
-        className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-border pt-4"
+        className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-border pt-3"
         aria-live="polite"
       >
         <div className="shrink-0">
@@ -337,7 +361,7 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
   const figures = player ? playerFigures(player) : null;
   if (!player || !figures || figures.groups.length === 0) return null;
   return (
-    <details className="group mt-3 rounded-xl bg-muted/50">
+    <details className="group mt-2 rounded-xl bg-muted/50">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           All figures{" "}
@@ -362,10 +386,6 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
             />
           </section>
         ))}
-        <p className="text-xs text-muted-foreground">
-          As they stood when {player.name} was added to the pool, or the
-          organiser last updated them. Their name above opens their profile.
-        </p>
       </div>
     </details>
   );
@@ -403,12 +423,17 @@ export function outcomeText(
   return `${last.name} sold to ${team?.name ?? "a team"} for ${formatAmount(last.price ?? 0, rules)}`;
 }
 
-/** Every team with what it has left and the most it may bid. */
-export function TeamPurses({
+/**
+ * Every team, one row each: what it has left, how many players it has and
+ * the most it may bid. A tap opens its squad in place, with what each
+ * player cost, so a team is on the screen once.
+ */
+export function TeamList({
   summary,
   rules,
   leaderId = null,
   mine = [],
+  action,
 }: {
   summary: AuctionSummary;
   rules: AuctionRules;
@@ -416,11 +441,13 @@ export function TeamPurses({
   leaderId?: string | null;
   /** Teams the viewer bids for. */
   mine?: string[];
+  /** A control beside a player (the auctioneer's "Put back"). */
+  action?: (player: { id: string; name: string }) => React.ReactNode;
 }) {
   return (
-    <ListCard role="list" aria-label="Teams and purses">
-      {summary.teams.map(({ team, standing }) => (
-        <Item key={team.id}>
+    <ListCard role="list" aria-label="Teams">
+      {summary.teams.map(({ team, players, standing }) => {
+        const row = (
           <ListRow
             selected={mine.includes(team.id)}
             leading={
@@ -432,8 +459,8 @@ export function TeamPurses({
               />
             }
             title={team.name}
-            // Under the name, and free to take a second line: what a team
-            // may still bid is never cut short.
+            // Free to take a second line: what a team may still bid is
+            // never cut short.
             subtitle={
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal">
                 {leaderId === team.id && (
@@ -445,79 +472,64 @@ export function TeamPurses({
                 <span>
                   {standing.count} of {rules.max_squad} players ·{" "}
                   {standing.slots > 0
-                    ? `may bid up to ${formatAmount(standing.max_bid, rules)}`
+                    ? `up to ${formatAmount(standing.max_bid, rules)}`
                     : "squad full"}
                 </span>
               </span>
             }
             trailing={
-              <Figure unit="left">{formatAmount(standing.left, rules)}</Figure>
+              <span className="flex items-center gap-3">
+                <span>
+                  <Figure unit="left">
+                    {formatAmount(standing.left, rules)}
+                  </Figure>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none",
+                    // Nobody to show yet: the figures stay in line.
+                    players.length === 0 && "invisible",
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
             }
           />
-        </Item>
-      ))}
+        );
+        if (players.length === 0) return <Item key={team.id}>{row}</Item>;
+        return (
+          <Item key={team.id}>
+            <details className="group">
+              <summary className="block cursor-pointer list-none transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                {row}
+              </summary>
+              <ul
+                aria-label={`${team.name}'s squad`}
+                className="divide-y divide-border border-t border-border bg-muted/40"
+              >
+                {players.map((p) => (
+                  <li key={p.id}>
+                    <ListRow
+                      title={p.name}
+                      subtitle={
+                        describePlayer(rules, p.player) ||
+                        (p.kind === "bid" ? "Won at auction" : "Placed")
+                      }
+                      trailing={
+                        <span className="flex items-center gap-2">
+                          <Figure>{formatAmount(p.price, rules)}</Figure>
+                          {action?.(p)}
+                        </span>
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </Item>
+        );
+      })}
     </ListCard>
-  );
-}
-
-/** Each team's squad with what every player cost. */
-export function Squads({
-  summary,
-  rules,
-  action,
-}: {
-  summary: AuctionSummary;
-  rules: AuctionRules;
-  /** A control beside a player (the auctioneer's "Put back"). */
-  action?: (player: { id: string; name: string }) => React.ReactNode;
-}) {
-  return (
-    <div className="space-y-3">
-      {summary.teams.map(({ team, players, standing }) => (
-        <Disclosure
-          key={team.id}
-          title={team.name}
-          aside={
-            <span className="font-score text-sm tabular-nums text-muted-foreground">
-              {players.length}
-            </span>
-          }
-          below={
-            <span className="text-xs text-muted-foreground">
-              {playersText(players.length)} ·{" "}
-              {formatAmount(standing.spent, rules)} spent ·{" "}
-              {formatAmount(standing.left, rules)} left
-            </span>
-          }
-        >
-          {players.length === 0 ? (
-            <p className="px-4 pb-4 text-sm text-muted-foreground">
-              No players yet
-            </p>
-          ) : (
-            <ul className="divide-y divide-border border-t border-border">
-              {players.map((p) => (
-                <li key={p.id}>
-                  <ListRow
-                    title={p.name}
-                    subtitle={
-                      describePlayer(rules, p.player) ||
-                      (p.kind === "bid" ? "Won at auction" : "Placed")
-                    }
-                    trailing={
-                      <span className="flex items-center gap-2">
-                        <Figure>{formatAmount(p.price, rules)}</Figure>
-                        {action?.(p)}
-                      </span>
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Disclosure>
-      ))}
-    </div>
   );
 }
 
@@ -528,6 +540,9 @@ export function PlayerRow({
   note,
   price,
   trailing,
+  onClick,
+  label,
+  disabled,
 }: {
   player: PoolPlayer;
   rules: AuctionRules;
@@ -536,6 +551,10 @@ export function PlayerRow({
   /** Where the bidding starts for them, said first on the line. */
   price?: string;
   trailing?: React.ReactNode;
+  /** The whole row is the button; `label` says what it does. */
+  onClick?: () => void;
+  label?: string;
+  disabled?: boolean;
 }) {
   const details = describePlayer(rules, player);
   const rest = [details, note ?? statsLine(player)].filter(Boolean).join(" · ");
@@ -558,6 +577,9 @@ export function PlayerRow({
           </>
         }
         trailing={trailing}
+        onClick={onClick}
+        label={label}
+        disabled={disabled}
       />
     </Item>
   );
