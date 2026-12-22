@@ -1,0 +1,189 @@
+import { Stack, useLocalSearchParams } from "expo-router";
+import { CircleAlert, Radio, Share2 } from "lucide-react-native";
+import { useEffect, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { Balls } from "@/matches/balls";
+import { matchNote, SideLine, StatusChip } from "@/matches/match-card";
+import { Scorecard } from "@/matches/scorecard";
+import { shareMatch } from "@/matches/share";
+import { OverStrip } from "@/ui/ball";
+import { Avatar } from "@/ui/avatar";
+import { Button, IconButton } from "@/ui/button";
+import { Card } from "@/ui/card";
+import { Figures } from "@/ui/figures";
+import { go } from "@/ui/go";
+import { List, Row, SectionTitle } from "@/ui/list";
+import { usePull } from "@/ui/screen";
+import { Bone, Empty } from "@/ui/states";
+import { Tabs } from "@/ui/tabs";
+import { T } from "@/ui/text";
+import { radius, useColors } from "@/ui/theme";
+import { useAuth } from "~/lib/auth";
+import { deliveryLabel, matchFormatLabel, sidesInBattingOrder, tossSentence } from "~/lib/cricket";
+import { cardDate, timeOfDay } from "~/lib/dates";
+import { useMatchAdminQuery, useMatchBallLogQuery, useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
+import type { MatchSide } from "~/lib/match-lines";
+import { performerLines } from "~/lib/match-lines";
+import { matchTabFrom, matchTabsOf, type MatchTab } from "~/lib/match-tabs";
+import { competitionNameOf, type Match } from "~/lib/match-types";
+import { playerAwardOf } from "~/lib/player-award";
+import { inSquadOrder } from "~/lib/player-order";
+
+export default function MatchPage() {
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const colors = useColors();
+  const inset = useSafeAreaInsets();
+  const queries = useQueryClient();
+  const { user } = useAuth();
+  const { data: match, isLoading, error, refetch } = useMatchDetailQuery(id, { liveScorecard: true });
+  const { data: mayScore } = useMatchAdminQuery(id, user?.id);
+  const [shown, setShown] = useState<MatchTab>(matchTabFrom(tab));
+  useEffect(() => { if (tab) setShown(matchTabFrom(tab)); }, [tab]);
+  const pull = usePull(() => Promise.all([refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]));
+
+  if (!match) {
+    return (
+      <View style={{ flex: 1, padding: 16, gap: 14, backgroundColor: colors.background }}>
+        {isLoading ? <><Bone height={180} /><Bone height={44} /><Bone height={220} /></> : (
+          <Empty icon={CircleAlert} title={error ? "The match did not open" : "This match does not exist"} note={error ? "Check your connection and try again." : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
+        )}
+      </View>
+    );
+  }
+  const sides = sidesInBattingOrder(match) as MatchSide[];
+  const live = match.status === "live" || match.status === "innings_break";
+  // The stats tab is the site's for now: charts come to the app later.
+  const tabs = matchTabsOf(match).filter((t) => t.value !== "stats");
+  const over = match.status === "completed" || match.status === "abandoned";
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => void shareMatch(match)} /> }} />
+      <ScrollView refreshControl={pull} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
+        <View style={{ padding: 16, paddingTop: 4 }}>
+          <View style={{ backgroundColor: colors.board, borderRadius: radius.lg, padding: 18, gap: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <T v="small" c="boardMuted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>
+              <StatusChip match={match} />
+            </View>
+            {sides.map((s) => <SideLine key={s.team.id} side={s} match={match} big />)}
+            <T v="label" style={{ color: live ? colors.live : colors.foreground }}>{matchNote(match, sides)}</T>
+            {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${id}/score`)} /> : null}
+          </View>
+        </View>
+        <View style={{ backgroundColor: colors.background }}>
+          <Tabs items={tabs} value={tabs.some((t) => t.value === shown) ? shown : "summary"} onChange={setShown} />
+        </View>
+        <View style={{ padding: 16, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+          {shown === "scorecard" ? <Scorecard match={match} /> : shown === "balls" ? <Balls match={match} /> : shown === "squads" ? <Squads match={match} /> : <Summary match={match} live={live} />}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Summary({ match, live }: { match: Match; live: boolean }) {
+  const award = playerAwardOf(match);
+  const teams = [match.team1, match.team2];
+  const toss = match.toss_winner_team_id ? tossSentence((match.toss_winner_team_id === match.team2_id ? match.team2 : match.team1).name, match.toss_decision) : null;
+  const details: [string, string | null | undefined][] = [
+    ["When", match.scheduled_at ? `${cardDate(match.scheduled_at)}, ${timeOfDay(match.scheduled_at)}` : null],
+    ["Ground", match.venue],
+    ["Toss", toss],
+    ["Umpires", [match.umpire1_name, match.umpire2_name].filter(Boolean).join(", ")],
+  ];
+  return (
+    <>
+      {live && <LiveNow match={match} />}
+      {award && (
+        <Card style={{ padding: 16, gap: 4 }} onPress={() => go(`/players/${award.userId}`)} label={`Player of the match: ${award.name}`}>
+          <T v="small" c="muted">Player of the match</T>
+          <T v="heading">{award.name}</T>
+          <T v="small" c="muted">{[award.batting && `${award.batting.runs}${award.batting.notOut ? "*" : ""} (${award.batting.balls})`, award.bowling && `${award.bowling.wickets}/${award.bowling.runs}`].filter(Boolean).join(" and ")}</T>
+        </Card>
+      )}
+      {!live && match.innings?.length ? teams.map((t) => {
+        const lines = performerLines(match, t.id);
+        return lines.length ? (
+          <Card key={t.id} style={{ padding: 16, gap: 6 }}>
+            <T v="strong">{t.name}</T>
+            {lines.map((l) => <T key={l.text} v="small" c="muted">{l.text}</T>)}
+          </Card>
+        ) : null;
+      }) : null}
+      <SectionTitle title="Match details" />
+      <Card style={{ padding: 16, gap: 12 }}>
+        {details.filter(([, v]) => v).map(([label, v]) => (
+          <View key={label} style={{ flexDirection: "row", gap: 12 }}>
+            <T v="small" c="muted" style={{ width: 78 }}>{label}</T>
+            <T v="small" style={{ flex: 1 }}>{v}</T>
+          </View>
+        ))}
+      </Card>
+      <List>
+        {teams.map((t) => <Row key={t.id} title={t.name} note="Team page" onPress={() => go(`/teams/${t.id}`)} />)}
+      </List>
+    </>
+  );
+}
+
+/** Who is in, who bowls, and the balls of this over. */
+function LiveNow({ match }: { match: Match }) {
+  const log = useMatchBallLogQuery(match.id);
+  const inn = match.innings?.find((i) => !i.is_completed) ?? match.innings?.at(-1);
+  if (!inn) return null;
+  const nameOf = (id: string) => [...(match.team1?.team_players ?? []), ...(match.team2?.team_players ?? [])].find((p) => p.user_id === id)?.user?.full_name ?? "Player";
+  const bat = (inn.batting_performances ?? []).filter((b) => b.is_current_batsman);
+  const bowl = (inn.bowling_performances ?? []).find((b) => b.is_current_bowler);
+  const balls = ((log.data ?? []) as unknown as { innings_id?: string; over_number?: number }[]).filter((b) => b.innings_id === inn.id);
+  const last = balls.at(-1)?.over_number;
+  const strip = balls.filter((b) => b.over_number === last).map((b) => deliveryLabel(b as never));
+  return (
+    <>
+      {bat.length > 0 && (
+        <Card style={{ padding: 16, gap: 10 }}>
+          {[...bat].sort((a, b) => Number(b.is_striker) - Number(a.is_striker)).map((b) => (
+            <View key={b.user_id} style={{ flexDirection: "row", gap: 8 }}>
+              <T v={b.is_striker ? "strong" : "body"} numberOfLines={1} style={{ flex: 1 }}>{nameOf(b.user_id)}{b.is_striker ? " *" : ""}</T>
+              <T v="strong" figures>{b.runs_scored} ({b.balls_faced})</T>
+            </View>
+          ))}
+          {bowl && (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <T c="muted" numberOfLines={1} style={{ flex: 1 }}>{nameOf(bowl.user_id)} bowling</T>
+              <T v="strong" figures>{bowl.wickets_taken}/{bowl.runs_conceded}</T>
+            </View>
+          )}
+          {strip.length > 0 && <OverStrip balls={strip} perOver={match.balls_per_over ?? 6} />}
+        </Card>
+      )}
+      <Figures rows={[["Fours", (inn.batting_performances ?? []).reduce((n, b) => n + (b.fours ?? 0), 0)], ["Sixes", (inn.batting_performances ?? []).reduce((n, b) => n + (b.sixes ?? 0), 0)], ["Extras", inn.extras_total ?? 0]]} />
+    </>
+  );
+}
+
+function Squads({ match }: { match: Match }) {
+  return (
+    <>
+      {[match.team1, match.team2].map((t) => (
+        <View key={t.id} style={{ gap: 10 }}>
+          <SectionTitle title={t.name} />
+          {t.team_players?.length ? (
+            <List>
+              {inSquadOrder(t.team_players).map((p) => (
+                <Row
+                  key={p.user_id}
+                  title={p.user?.full_name ?? "Player"}
+                  note={p.role_in_team === "captain" ? "Captain" : p.role_in_team === "vice_captain" ? "Vice-captain" : p.role_in_team === "wicket_keeper" ? "Wicket-keeper" : null}
+                  lead={<Avatar name={p.user?.full_name ?? "Player"} url={p.user?.avatar_url} size={36} />}
+                  onPress={() => go(`/players/${p.user_id}`)}
+                />
+              ))}
+            </List>
+          ) : <T c="muted">No squad yet.</T>}
+        </View>
+      ))}
+    </>
+  );
+}

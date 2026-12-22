@@ -1,0 +1,50 @@
+import type { LucideIcon } from "lucide-react-native";
+import { CloudOff } from "lucide-react-native";
+import { useEffect, useRef } from "react";
+import { Animated, View } from "react-native";
+import { Button } from "./button";
+import { Card } from "./card";
+import { T } from "./text";
+import { radius, useColors } from "./theme";
+
+export function Empty({ icon: Icon, title, note, action, onAction }: { icon: LucideIcon; title: string; note?: string; action?: string; onAction?: () => void }) {
+  const colors = useColors();
+  return (
+    <View style={{ alignItems: "center", gap: 10, paddingVertical: 36, paddingHorizontal: 24 }}>
+      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+        <Icon size={26} color={colors.onSoft} />
+      </View>
+      <T v="heading" center>{title}</T>
+      {note ? <T c="muted" center>{note}</T> : null}
+      {action && onAction ? <Button label={action} onPress={onAction} style={{ alignSelf: "center", marginTop: 4 }} /> : null}
+    </View>
+  );
+}
+
+export const CouldNotLoad = ({ what, onRetry }: { what: string; onRetry: () => void }) => (
+  <Empty icon={CloudOff} title={`Could not load ${what}`} note="Check your connection and try again." action="Try again" onAction={onRetry} />
+);
+
+/** Where something is about to be: the same size, so nothing jumps. */
+export function Bone({ height, width = "100%", round = radius.sm }: { height: number; width?: number | `${number}%`; round?: number }) {
+  const colors = useColors();
+  const glow = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(glow, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.timing(glow, { toValue: 0.5, duration: 700, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [glow]);
+  return <Animated.View style={{ height, width, borderRadius: round, backgroundColor: colors.border, opacity: glow }} />;
+}
+
+export const MatchCardBone = () => (
+  <Card style={{ padding: 16, gap: 14 }}>
+    <Bone height={14} width="45%" />
+    <Bone height={30} />
+    <Bone height={30} />
+    <Bone height={14} width="60%" />
+  </Card>
+);

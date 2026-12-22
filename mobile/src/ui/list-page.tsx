@@ -1,0 +1,57 @@
+import type { LucideIcon } from "lucide-react-native";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { FlatList, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { textHas } from "~/lib/utils";
+import { SearchField } from "./field";
+import { ScreenTitle, usePull } from "./screen";
+import { CouldNotLoad, Empty, MatchCardBone } from "./states";
+import { useColors } from "./theme";
+
+interface ListPageProps<R> {
+  /** With a title the page draws its own top (a tab); without, under a bar. */
+  title?: string;
+  actions?: ReactNode;
+  rows: R[] | undefined;
+  loading: boolean;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+  what: string;
+  icon: LucideIcon;
+  search: string;
+  textOf: (row: R) => (string | null | undefined)[];
+  keyOf: (row: R) => string;
+  render: (row: R) => ReactElement;
+}
+
+/** A searchable list of teams, clubs, players or tournaments. */
+export function ListPage<R>({ title, actions, rows, loading, error, refetch, what, icon, search, textOf, keyOf, render }: ListPageProps<R>) {
+  const colors = useColors();
+  const inset = useSafeAreaInsets();
+  const [query, setQuery] = useState("");
+  const q = query.trim();
+  const shown = (rows ?? []).filter((r) => !q || textOf(r).some((v) => textHas(v, q)));
+  const pull = usePull(refetch);
+  return (
+    <FlatList
+      data={shown}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => render(item)}
+      refreshControl={pull}
+      keyboardShouldPersistTaps="handled"
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: 16, paddingTop: title ? inset.top + 12 : 8, paddingBottom: inset.bottom + 32, gap: 12, width: "100%", maxWidth: 720, alignSelf: "center" }}
+      ListHeaderComponent={
+        <View style={{ gap: 12 }}>
+          {title ? <ScreenTitle title={title} actions={actions} /> : null}
+          <SearchField value={query} onChange={setQuery} placeholder={search} />
+        </View>
+      }
+      ListEmptyComponent={
+        loading ? <View style={{ gap: 12 }}><MatchCardBone /><MatchCardBone /></View>
+        : error ? <CouldNotLoad what={what} onRetry={() => void refetch()} />
+        : <Empty icon={icon} title={q ? `Nothing found for "${q}"` : `No ${what} yet`} />
+      }
+    />
+  );
+}

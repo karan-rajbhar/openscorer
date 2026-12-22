@@ -1,0 +1,69 @@
+import { ChevronRight, type LucideIcon } from "lucide-react-native";
+import { Children, Fragment, type ReactNode } from "react";
+import { View } from "react-native";
+import { Card, Divider } from "./card";
+import { Press } from "./press";
+import { T } from "./text";
+import { TOUCH, useColors } from "./theme";
+
+/** Rows on one card, with a line between them. */
+export function List({ children }: { children: ReactNode }) {
+  const rows = Children.toArray(children).filter(Boolean);
+  return (
+    <Card style={{ overflow: "hidden" }}>
+      {rows.map((row, i) => (
+        <Fragment key={i}>
+          {i > 0 && <Divider inset={16} />}
+          {row}
+        </Fragment>
+      ))}
+    </Card>
+  );
+}
+
+interface RowProps {
+  title: string;
+  note?: string | null;
+  lead?: ReactNode;
+  icon?: LucideIcon;
+  end?: ReactNode;
+  onPress?: () => void;
+  /** Marks what is chosen in a picker. */
+  chosen?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+  testID?: string;
+}
+
+export function Row({ title, note, lead, icon: Icon, end, onPress, chosen, disabled, danger, testID }: RowProps) {
+  const colors = useColors();
+  const inside = (
+    <View style={{ minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: chosen ? colors.soft : undefined }}>
+      {lead ?? (Icon ? <Icon size={21} color={danger ? colors.danger : colors.mutedText} /> : null)}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T v="strong" c={danger ? "danger" : "foreground"} numberOfLines={2}>{title}</T>
+        {note ? <T v="small" c="muted" numberOfLines={2}>{note}</T> : null}
+      </View>
+      {end ?? (onPress && chosen === undefined ? <ChevronRight size={18} color={colors.mutedText} /> : null)}
+    </View>
+  );
+  if (!onPress) return inside;
+  return (
+    <Press testID={testID} onPress={onPress} disabled={disabled} accessibilityState={{ selected: chosen, disabled }} accessibilityLabel={[title, note].filter(Boolean).join(", ")}>
+      {inside}
+    </Press>
+  );
+}
+
+export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 8 }}>
+      <T v="heading" accessibilityRole="header" style={{ flexShrink: 1 }}>{title}</T>
+      {action && onAction && (
+        <Press onPress={onAction} hitSlop={12} accessibilityLabel={`${action}: ${title}`} style={{ borderRadius: 8, paddingHorizontal: 4 }}>
+          <T v="label" c="onSoft">{action}</T>
+        </Press>
+      )}
+    </View>
+  );
+}

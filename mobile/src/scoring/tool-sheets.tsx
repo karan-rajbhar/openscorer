@@ -1,0 +1,173 @@
+import { Ban, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
+import { useState } from "react";
+import { Switch } from "react-native";
+import { toast } from "@/bridge/toast";
+import { Button } from "@/ui/button";
+import { Field } from "@/ui/field";
+import { go } from "@/ui/go";
+import { List, Row } from "@/ui/list";
+import { Sheet } from "@/ui/sheet";
+import { Segmented } from "@/ui/tabs";
+import { T } from "@/ui/text";
+import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { ChooseBallSheet, Tiles } from "./ball-sheets";
+
+const teamsOf = (s: LoadedScreen) => [
+  { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
+  { value: s.match.team2_id ?? "2", label: s.match.team2?.name ?? "Team 2" },
+];
+
+/** Everything that is not a ball, in one place and in plain words. */
+export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void }) {
+  const [fixing, setFixing] = useState(false);
+  const live = s.match.status === "live";
+  const then = (work: () => void) => () => {
+    onClose();
+    work();
+  };
+  return (
+    <>
+      <Sheet open={open} tall onClose={onClose} title="Match tools">
+        <List>
+          <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra or wicket" disabled={!live} onPress={then(() => setFixing(true))} />
+          <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
+          <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
+          <Row icon={UserMinus} title="A batter retires" disabled={!live || !s.strikerId} onPress={then(() => { s.setBatsmenFocus("striker"); s.setShowSelectBatsmen(true); })} />
+        </List>
+        <List>
+          <Row icon={Sun} title="Bright sunlight colours" end={<Switch accessibilityLabel="Bright sunlight colours" value={s.sunlightMode} onValueChange={() => s.toggleSunlightMode()} />} />
+          <Row icon={Volume2} title="Say each ball aloud" end={<Switch accessibilityLabel="Say each ball aloud" value={s.voiceAnnouncements} onValueChange={() => s.toggleVoiceAnnouncements()} />} />
+        </List>
+        <List>
+          <Row icon={Zap} title="Penalty or bonus runs" disabled={!live} onPress={then(() => s.setShowPenaltyBonusDialog(true))} />
+          <Row icon={Target} title="Change the target" note="After rain, or by agreement" disabled={!live || !s.currentInnings?.target_runs} onPress={then(() => s.setShowReviseTargetDialog(true))} />
+          <Row testID="tool-end" icon={CircleStop} title="End this innings" note="Declared, or everyone is out" disabled={!live || !s.currentInnings} onPress={then(() => s.setShowEndInnings(true))} />
+          <Row icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />
+        </List>
+      </Sheet>
+      <ChooseBallSheet s={s} open={fixing} onClose={() => setFixing(false)} />
+    </>
+  );
+}
+
+export function EndInningsSheet({ s }: { s: LoadedScreen }) {
+  const inn = s.currentInnings;
+  const close = () => s.setShowEndInnings(false);
+  const end = (declared?: boolean) => {
+    close();
+    void s.handleEndInnings(declared);
+  };
+  return (
+    <Sheet open={s.showEndInnings} onClose={close} title="End this innings?" note={inn ? `${s.battingTeam?.name} finish on ${inn.total_runs ?? 0}/${inn.total_wickets ?? 0}` : undefined}>
+      <Button testID="end-innings" wide label="End the innings" icon={Flag} busy={s.isProcessing} onPress={() => end()} />
+      <Button wide look="soft" label="The captain declared" disabled={s.isProcessing} onPress={() => end(true)} />
+      <Button wide look="outline" label="Keep scoring" onPress={close} />
+    </Sheet>
+  );
+}
+
+export function RetireSheet({ s }: { s: LoadedScreen }) {
+  const who = s.retireTarget;
+  const retire = (type: "retired_hurt" | "retired_out") => {
+    if (!who) return;
+    s.setRetireTarget(null);
+    void s.handleRetirePlayerConfirm({ playerId: who.playerId, type });
+  };
+  return (
+    <Sheet open={Boolean(who)} onClose={() => s.setRetireTarget(null)} title={`${who?.playerName ?? "Batter"} retires`}>
+      <Button wide label="Hurt: may bat again later" onPress={() => retire("retired_hurt")} />
+      <Button wide look="soft" label="Out: will not bat again" onPress={() => retire("retired_out")} />
+    </Sheet>
+  );
+}
+
+export function PenaltySheet({ s }: { s: LoadedScreen }) {
+  return s.showPenaltyBonusDialog ? <Penalty s={s} /> : null;
+}
+function Penalty({ s }: { s: LoadedScreen }) {
+  const [teamId, setTeam] = useState<string | null>(null);
+  const [type, setType] = useState<"penalty" | "bonus">("penalty");
+  const [runs, setRuns] = useState("5");
+  const [reason, setReason] = useState("");
+  const n = Number(runs);
+  const ok = Boolean(teamId) && Number.isInteger(n) && n > 0;
+  const close = () => s.setShowPenaltyBonusDialog(false);
+  const save = async () => {
+    if (teamId && (await s.handleAwardPenaltyConfirm({ teamId, runs: n, type, reason: reason.trim() || (type === "penalty" ? "Penalty runs" : "Bonus runs") }))) close();
+  };
+  return (
+    <Sheet open tall onClose={close} title="Penalty or bonus runs" footer={<Button wide label="Add the runs" disabled={!ok} busy={s.isProcessing} onPress={() => void save()} />}>
+      <Segmented label="Kind of runs" value={type} onChange={setType} items={[{ value: "penalty", label: "Penalty" }, { value: "bonus", label: "Bonus" }]} />
+      <T v="label" c="muted">Who gets the runs?</T>
+      <Segmented label="Who gets the runs" value={teamId} onChange={setTeam} items={teamsOf(s)} />
+      <Field label="Runs" value={runs} onChangeText={setRuns} keyboardType="number-pad" maxLength={3} />
+      <Field label="Why (optional)" value={reason} onChangeText={setReason} placeholder="Ball hit the helmet" maxLength={120} />
+    </Sheet>
+  );
+}
+
+export function TargetSheet({ s }: { s: LoadedScreen }) {
+  return s.showReviseTargetDialog ? <TargetForm s={s} /> : null;
+}
+function TargetForm({ s }: { s: LoadedScreen }) {
+  const [target, setTarget] = useState(String(s.currentInnings?.target_runs ?? ""));
+  const [overs, setOvers] = useState(String(s.match.overs_per_innings ?? ""));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const close = () => s.setShowReviseTargetDialog(false);
+  const save = async () => {
+    setSaving(true);
+    const res = await s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null });
+    setSaving(false);
+    if (res.error) setError(res.error);
+    else close();
+  };
+  return (
+    <Sheet open onClose={close} title="Change the target" footer={<Button wide label="Save the target" busy={saving} disabled={!(Number(target) > 0)} onPress={() => void save()} />}>
+      <Field label="Runs to win" value={target} onChangeText={setTarget} keyboardType="number-pad" maxLength={4} error={error} />
+      <Field label="Overs for the chase" value={overs} onChangeText={setOvers} keyboardType="number-pad" maxLength={3} />
+    </Sheet>
+  );
+}
+
+const WHY = ["Rain", "Bad light", "Ground not fit", "A side did not turn up", "Other"].map((v) => ({ value: v, label: v }));
+
+export function AbandonSheet({ s }: { s: LoadedScreen }) {
+  return s.showAbandonMatchDialog ? <Abandon s={s} /> : null;
+}
+function Abandon({ s }: { s: LoadedScreen }) {
+  const [reason, setReason] = useState<string | null>(null);
+  const [result, setResult] = useState<"no_result" | "win">("no_result");
+  const [winner, setWinner] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const close = () => s.setShowAbandonMatchDialog(false);
+  const save = async () => {
+    if (!reason) return;
+    setSaving(true);
+    const done = await s.handleAbandonMatchConfirm({ reason, resultType: result, winningTeamId: result === "win" ? winner : null });
+    setSaving(false);
+    if (done) close();
+  };
+  return (
+    <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button wide look="danger" label={!reason ? "Choose why" : result === "win" && !winner ? "Choose the winner" : "Abandon the match"} busy={saving} disabled={!reason || (result === "win" && !winner)} onPress={() => void save()} />}>
+      <Tiles items={WHY} value={reason} onChange={setReason} />
+      <T v="label" c="muted">Result</T>
+      <Segmented label="Result" value={result} onChange={setResult} items={[{ value: "no_result", label: "No result" }, { value: "win", label: "Awarded to a side" }]} />
+      {result === "win" && <Segmented label="Winner" value={winner} onChange={setWinner} items={teamsOf(s)} />}
+    </Sheet>
+  );
+}
+
+/** Changes the server refused: sent again, or let go one by one. */
+export function UnsavedSheet({ s }: { s: LoadedScreen }) {
+  return (
+    <Sheet open={s.showUnsaved} tall onClose={() => s.setShowUnsaved(false)} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
+      <List>
+        {s.unsavedItems.map((item) => (
+          <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => { void s.handleDiscardDeadLetter(item.id); }} />} />
+        ))}
+      </List>
+      <Button wide label="Send them again" onPress={() => void s.handleResendDeadLetters().then(() => toast.info("Sending again"))} />
+    </Sheet>
+  );
+}

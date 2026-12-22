@@ -1,0 +1,112 @@
+import { Stack, useLocalSearchParams } from "expo-router";
+import { CircleAlert, Ellipsis, Lock, Trophy } from "lucide-react-native";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { toast } from "@/bridge/toast";
+import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, ToolsSheet, UnsavedSheet } from "@/scoring/tool-sheets";
+import { Banners } from "@/scoring/banners";
+import { Board, Crease } from "@/scoring/board";
+import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
+import { Keypad } from "@/scoring/keypad";
+import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
+import { SaveState } from "@/scoring/save-state";
+import { shareMatch } from "@/matches/share";
+import { Button, IconButton } from "@/ui/button";
+import { go } from "@/ui/go";
+import { Bone, Empty } from "@/ui/states";
+import { useColors } from "@/ui/theme";
+import { useScoringScreen, type LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { formatMatchResult } from "~/lib/cricket";
+import { freeHitsOn } from "~/lib/free-hit";
+
+export default function ScorePage() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const colors = useColors();
+  const s = useScoringScreen();
+  if (s.match && s.isAuthorized !== false) return <Scoring s={s as LoadedScreen} />;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {s.loading || s.authLoading ? (
+        <View style={{ padding: 16, gap: 14 }}><Bone height={190} /><Bone height={150} /><Bone height={250} /></View>
+      ) : s.match ? (
+        <Empty icon={Lock} title="You cannot score this match" note="Ask the person who started it to add you as a scorer." action={s.user ? "See the match" : "Sign in"} onAction={() => go(s.user ? `/matches/${id}` : "/sign-in")} />
+      ) : (
+        <Empty icon={CircleAlert} title="The match did not open" note={s.error ?? "Check your connection and try again."} action="Try again" onAction={() => void s.syncFromDb()} />
+      )}
+    </View>
+  );
+}
+
+function Scoring({ s }: { s: LoadedScreen }) {
+  const colors = useColors();
+  const inset = useSafeAreaInsets();
+  const [tools, setTools] = useState(false);
+  const { match } = s;
+  const live = match.status === "live";
+  const over = match.status === "completed" || match.status === "abandoned";
+  const swap = () => {
+    if (s.strikerId && s.nonStrikerId) {
+      void s.handleConfirmBatsmen(s.nonStrikerId, s.strikerId).then((r) => r.error && toast.error(r.error));
+    }
+  };
+  // One reason at a time, and none the banner above already gives.
+  const waiting = s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack.Screen
+        options={{
+          title: `${match.team1?.short_name || match.team1?.name} v ${match.team2?.short_name || match.team2?.name}`,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <SaveState s={s} />
+              <IconButton icon={Ellipsis} label="Match tools" onPress={() => setTools(true)} />
+            </View>
+          ),
+        }}
+      />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
+        <Board s={s} />
+        {over ? (
+          <Empty icon={Trophy} title={formatMatchResult(match) ?? "Match over"} action="See the scorecard" onAction={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
+        ) : match.status === "scheduled" ? (
+          <Empty icon={Trophy} title="Ready to start" note="Record the toss, then choose who opens." action="Record the toss" onAction={() => s.setTossDialogDismissed(false)} />
+        ) : (
+          <>
+            <Banners s={s} />
+            {!s.atInningsBreak && <Crease s={s} />}
+            {s.undoNotice && s.isScorer ? <Button look="soft" label="Put the ball back" testID="redo" onPress={() => void s.handleRedo()} /> : null}
+          </>
+        )}
+      </ScrollView>
+      {live && s.isScorer && (
+        <View style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, paddingBottom: Math.max(inset.bottom, 10) }}>
+          <View style={{ width: "100%", maxWidth: 640, alignSelf: "center" }}>
+            <Keypad
+              onScore={(runs, extra) => void s.onScore(runs, extra)}
+              onWicket={s.openWicketDialog}
+              onUndo={() => void s.handleUndo()}
+              onSwapEnds={swap}
+              disabled={s.isScoringDisabled}
+              undoDisabled={s.undoBusy}
+              freeHitsOn={freeHitsOn(match)}
+              waiting={waiting}
+            />
+          </View>
+        </View>
+      )}
+      <TossSheet s={s} />
+      <BattersSheet s={s} />
+      <BowlerSheet s={s} />
+      <WicketSheet s={s} />
+      <EditBallSheet s={s} />
+      <EndInningsSheet s={s} />
+      <RetireSheet s={s} />
+      <PenaltySheet s={s} />
+      <TargetSheet s={s} />
+      <AbandonSheet s={s} />
+      <UnsavedSheet s={s} />
+      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => void shareMatch(match)} />
+    </View>
+  );
+}

@@ -1,0 +1,78 @@
+import { CalendarDays, Plus, UserRound } from "lucide-react-native";
+import { useMemo, useState } from "react";
+import { FlatList, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MatchCard } from "@/matches/match-card";
+import { IconButton } from "@/ui/button";
+import { SearchField } from "@/ui/field";
+import { go } from "@/ui/go";
+import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
+import { ScreenTitle, usePull } from "@/ui/screen";
+import { Segmented } from "@/ui/tabs";
+import { useColors } from "@/ui/theme";
+import { useAuth } from "~/lib/auth";
+import { useMatchesQuery, useMyMatchesQuery } from "~/lib/hooks/useMatchQueries";
+import { fitsStatus } from "~/lib/match-groups";
+import type { Match } from "~/lib/match-types";
+import { textHas } from "~/lib/utils";
+
+const STATUS = [
+  { value: "all", label: "All" },
+  { value: "live", label: "Live" },
+  { value: "scheduled", label: "Next" },
+  { value: "completed", label: "Results" },
+] as const;
+
+const has = (m: Match, q: string) => [m.title, m.team1?.name, m.team2?.name, m.venue].some((v) => textHas(v, q));
+
+export default function Matches() {
+  const colors = useColors();
+  const inset = useSafeAreaInsets();
+  const { user } = useAuth();
+  const [whose, setWhose] = useState<"all" | "mine">("all");
+  const [status, setStatus] = useState<(typeof STATUS)[number]["value"]>("all");
+  const [query, setQuery] = useState("");
+  const all = useMatchesQuery({ limit: 100 }, { enabled: whose === "all" });
+  const mine = useMyMatchesQuery(whose === "mine" ? user?.id : null);
+  const shown = whose === "mine" ? mine : all;
+  const matches = useMemo(
+    () => (shown.data ?? []).filter((m) => fitsStatus(m.status, status) && has(m, query.trim())),
+    [shown.data, status, query],
+  );
+  const pull = usePull(() => shown.refetch());
+  const signIn = whose === "mine" && !user;
+  return (
+    <FlatList
+      data={signIn ? [] : matches}
+      keyExtractor={(m) => m.id}
+      renderItem={({ item }) => <MatchCard match={item} />}
+      refreshControl={pull}
+      keyboardShouldPersistTaps="handled"
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}
+      ListHeaderComponent={
+        <View style={{ gap: 12 }}>
+          <ScreenTitle title="Matches" actions={<IconButton icon={Plus} label="New match" look="soft" onPress={() => go(user ? "/matches/create" : "/sign-in")} />} />
+          <Segmented label="Whose matches" value={whose} onChange={setWhose} items={[{ value: "all", label: "All matches" }, { value: "mine", label: "My matches" }]} />
+          <SearchField value={query} onChange={setQuery} placeholder="Team, title or ground" />
+          <Segmented label="Which matches" value={status} onChange={setStatus} items={STATUS} />
+        </View>
+      }
+      ListEmptyComponent={
+        signIn ? (
+          <Empty icon={UserRound} title="Sign in to see your matches" note="The ones you started, score or play in." action="Sign in" onAction={() => go("/sign-in")} />
+        ) : shown.isLoading ? (
+          <View style={{ gap: 14 }}><MatchCardBone /><MatchCardBone /><MatchCardBone /></View>
+        ) : shown.error ? (
+          <CouldNotLoad what="matches" onRetry={() => void shown.refetch()} />
+        ) : (
+          <Empty
+            icon={CalendarDays}
+            title={query ? `Nothing found for "${query}"` : status === "live" ? "No match is live now" : "No matches here"}
+            note={query ? "Try a shorter name." : undefined}
+          />
+        )
+      }
+    />
+  );
+}
