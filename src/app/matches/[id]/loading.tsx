@@ -13,7 +13,8 @@ export interface MatchPreview {
  */
 export default function MatchDetailLoading({
   preview,
-}: { preview?: MatchPreview | null } = {}) {
+  creatorName,
+}: { preview?: MatchPreview | null; creatorName?: string } = {}) {
   return (
     <LoadingScreen>
       <div className="-mx-4 -mt-5 min-h-screen sm:-mx-6 sm:-mt-8 lg:-mx-8">
@@ -55,6 +56,11 @@ export default function MatchDetailLoading({
                 {preview.footer && (
                   <p className="mx-auto mt-3 max-w-md text-balance text-center text-sm font-medium">
                     {preview.footer}
+                  </p>
+                )}
+                {creatorName && (
+                  <p className="mt-2 break-words text-center text-xs text-muted-foreground">
+                    Created by {creatorName}
                   </p>
                 )}
               </>

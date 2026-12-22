@@ -23,6 +23,7 @@ export type ShareMatch = Pick<
   | "venue"
   | "match_format"
   | "overs_per_innings"
+  | "created_by"
 >;
 
 export interface ShareSide {

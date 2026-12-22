@@ -6,8 +6,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+const session = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  /** Whose matches were asked for. */
+  askedFor: [] as unknown[],
+}));
 vi.mock("~/lib/auth", () => ({
-  useAuth: () => ({ user: null, loading: false }),
+  useAuth: () => ({ user: session.user, loading: false }),
 }));
 const matches = [
   makeMatch({ id: "m1", status: "completed", title: "Tigers vs Kings" }),
@@ -18,6 +23,9 @@ const matches = [
     result_description: "Match abandoned: Rain",
   }),
 ];
+const mine = [
+  makeMatch({ id: "m9", status: "completed", title: "Owls vs Bears", result_description: "Owls won by 3 runs" }),
+];
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useMatchesQuery: () => ({
     data: matches,
@@ -25,6 +33,15 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useMyMatchesQuery: (userId: unknown) => {
+    session.askedFor.push(userId);
+    return {
+      data: userId ? mine : undefined,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+  },
   useUserAdminClubIdsQuery: () => ({ data: new Set() }),
   useLiveListMatch: (m: unknown) => m,
 }));
@@ -88,5 +105,44 @@ describe("the Matches filters live in the URL (M5)", () => {
     );
     window.history.replaceState(null, "", "/");
     matches.push(...saved);
+  });
+});
+
+describe("My matches", () => {
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "My matches" }));
+
+  it("lists the signed-in person's own, and keeps the choice in the URL", () => {
+    session.user = { id: "u1" };
+    window.history.replaceState(null, "", "/matches");
+    render(<MatchesPage />);
+    // Not read until it is asked for.
+    expect(session.askedFor.every((id) => !id)).toBe(true);
+    open();
+    expect(session.askedFor.at(-1)).toBe("u1");
+    expect(screen.getByText("Owls won by 3 runs")).toBeInTheDocument();
+    expect(screen.queryByText("Match abandoned: Rain")).toBeNull();
+    expect(window.location.search).toContain("status=mine");
+  });
+
+  it("says so when there are none", () => {
+    session.user = { id: "u1" };
+    const saved = mine.splice(0);
+    window.history.replaceState(null, "", "/matches?status=mine");
+    render(<MatchesPage />);
+    expect(screen.getByText("No matches of yours yet")).toBeInTheDocument();
+    mine.push(...saved);
+  });
+
+  it("asks someone signed out to sign in, and brings them back here", () => {
+    session.user = null;
+    window.history.replaceState(null, "", "/matches");
+    render(<MatchesPage />);
+    open();
+    expect(screen.getByText("Sign in to see your matches")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/auth/login?redirect=%2Fmatches%3Fstatus%3Dmine",
+    );
+    window.history.replaceState(null, "", "/");
   });
 });

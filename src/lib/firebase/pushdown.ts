@@ -26,6 +26,8 @@ const ORDERABLE: Record<string, readonly string[]> = {
   // Builder inserts get joined_at (TIMESTAMP_DEFAULTS); the only other
   // writer, acceptClubInvitations (rpc/access.ts), sets it too.
   club_memberships: ["joined_at"],
+  // Built in one place (`emptyPlayerMatch`, scorecard.ts), always with it.
+  player_matches: ["match_date"],
 };
 
 /**

@@ -7,6 +7,7 @@ import { backLabelOf, matchTrail, parentOf } from "~/lib/navigation";
 import { setUrlParam } from "~/lib/url-state";
 import { Button } from "~/components/ui/button";
 import { PageTrail } from "~/components/ds/page-trail";
+import { PlayerLink } from "~/components/ds/player-link";
 import { ScoreLine } from "~/components/ds/score";
 import { PinnedTabs, Tabs, TabsContent } from "~/components/ds/tabs";
 import dynamic from "next/dynamic";
@@ -28,7 +29,9 @@ import {
   matchTabsOf,
   type MatchTab,
 } from "~/lib/match-tabs";
+import type { MatchCreator } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
+import { playerHref } from "~/lib/player-href";
 import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
 import { MatchHero, scoreLineSides } from "~/components/matches/match-hero";
@@ -86,11 +89,14 @@ const FIGURES_TABS = new Set<MatchTab>(["summary", "scorecard", "stats"]);
  */
 export function MatchView({
   match,
+  creator,
   isScorer,
   activeTab,
   onTabChange,
 }: {
   match: Match;
+  /** Who made it, named in the header; none when not known. */
+  creator?: MatchCreator | null;
   isScorer: boolean;
   activeTab: MatchTab;
   onTabChange: (tab: MatchTab) => void;
@@ -213,6 +219,19 @@ export function MatchView({
             {match.title}
           </h1>
           <MatchHero match={match} sides={[side1, side2]} page>
+            {/* Whose match this is: the same two sides may play two on one
+                day, each scored by someone else. A full tap around it, and
+                underlined: a phone has no hover to show it is a link. */}
+            {creator && (
+              <p className="-mt-2 mb-3 break-words text-center text-xs text-muted-foreground last:mb-0">
+                Created by{" "}
+                <PlayerLink
+                  name={creator.name}
+                  href={playerHref(creator.id)}
+                  className="-mx-2 -my-3.5 inline-block px-2 py-3.5 font-medium text-foreground underline decoration-muted-foreground/50"
+                />
+              </p>
+            )}
             {/* While live: when the score last changed, or that the live
                 connection is down (phones have no header). */}
             {match.status === "live" && canScore && (
@@ -329,8 +348,10 @@ function TabTitle({
 
 function MatchDetailsPageContent({
   preview,
+  creator,
 }: {
   preview?: MatchPreview | null;
+  creator?: MatchCreator | null;
 }) {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -362,7 +383,7 @@ function MatchDetailsPageContent({
   const { data: isScorerAdmin } = useMatchAdminQuery(matchId, user?.id);
 
   if (loading) {
-    return <MatchDetailLoading preview={preview} />;
+    return <MatchDetailLoading preview={preview} creatorName={creator?.name} />;
   }
 
   // Gone while open (deleted), or a read that failed: never the database's
@@ -405,6 +426,7 @@ function MatchDetailsPageContent({
   return (
     <MatchView
       match={match}
+      creator={creator}
       isScorer={isScorer}
       activeTab={activeTab}
       onTabChange={changeTab}
@@ -414,13 +436,19 @@ function MatchDetailsPageContent({
 
 export function MatchDetailsPage({
   preview,
+  creator,
 }: {
   /** The server's read of the match: its score in the first HTML. */
   preview?: MatchPreview | null;
+  creator?: MatchCreator | null;
 }) {
   return (
-    <Suspense fallback={<MatchDetailLoading preview={preview} />}>
-      <MatchDetailsPageContent preview={preview} />
+    <Suspense
+      fallback={
+        <MatchDetailLoading preview={preview} creatorName={creator?.name} />
+      }
+    >
+      <MatchDetailsPageContent preview={preview} creator={creator} />
     </Suspense>
   );
 }
