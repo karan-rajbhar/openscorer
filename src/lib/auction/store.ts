@@ -701,6 +701,18 @@ function poolPlayerOf(user: UsersRow, stats: Doc | undefined): PoolPlayer {
   };
 }
 
+/**
+ * The players' photos as the transaction sees them. A replaced photo's file
+ * is deleted, so a link read any earlier may be to nothing by now.
+ */
+async function photosIn(
+  t: ScoringTx,
+  ids: string[],
+): Promise<Map<string, string | null>> {
+  const users = (await t.getByIds("users", ids)) as unknown as UsersRow[];
+  return new Map(users.map((u) => [u.id, u.avatar_url ?? null]));
+}
+
 export interface PoolAddResult {
   added: number;
   skipped: Array<{ id: string; name: string; reason: string }>;
@@ -768,7 +780,15 @@ export async function addPoolPlayers(
     const fresh = ready.filter((p) => !have.has(p.id));
     if (fresh.length === 0) return 0;
     assertRoomFor(pool, fresh.length);
-    putPool(t, { ...pool, players: [...pool.players, ...fresh] }, now);
+    const current = await photosIn(
+      t,
+      fresh.map((p) => p.id),
+    );
+    const players = fresh.map((p) => ({
+      ...p,
+      avatar_url: current.get(p.id) ?? null,
+    }));
+    putPool(t, { ...pool, players: [...pool.players, ...players] }, now);
     return fresh.length;
   });
   return { added, skipped };
@@ -878,6 +898,7 @@ export async function refreshPoolFigures(
   const now = iso();
   return tx(ds, async (t) => {
     const current = await poolIn(t, id);
+    const photos = await photosIn(t, [...fresh.keys()]);
     let updated = 0;
     const players = current.players.map((player) => {
       const card = fresh.get(player.id);
@@ -886,7 +907,7 @@ export async function refreshPoolFigures(
       return {
         ...player,
         username: card.username,
-        avatar_url: card.avatar_url,
+        avatar_url: photos.get(player.id) ?? null,
         role: card.role,
         batting_hand: card.batting_hand,
         bowling_style: card.bowling_style,

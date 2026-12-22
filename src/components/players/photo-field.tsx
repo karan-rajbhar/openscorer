@@ -36,7 +36,8 @@ export function PhotoField({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Positioned | null>(null);
   const [used, setUsed] = useState<Positioned | null>(null);
-  const opened = useRef<string[]>([]);
+  /** Pictures read so far; null once this has closed. */
+  const opened = useRef<string[] | null>(null);
   const preview = change?.kind === "new" ? change.preview : null;
 
   useEffect(
@@ -45,12 +46,14 @@ export function PhotoField({
     },
     [preview],
   );
-  useEffect(
-    () => () => {
-      for (const url of opened.current.splice(0)) URL.revokeObjectURL(url);
-    },
-    [],
-  );
+  useEffect(() => {
+    const urls: string[] = [];
+    opened.current = urls;
+    return () => {
+      opened.current = null;
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, []);
 
   const shown = change ? preview : currentUrl;
   const off = disabled === true || reading;
@@ -62,6 +65,11 @@ export function PhotoField({
     setReading(false);
     if (!photo) {
       setError("That picture could not be read. Choose a JPG or PNG.");
+      return;
+    }
+    if (!opened.current) {
+      // Closed while the picture was being read.
+      URL.revokeObjectURL(photo.url);
       return;
     }
     opened.current.push(photo.url);

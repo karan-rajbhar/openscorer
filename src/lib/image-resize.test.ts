@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BANNER_MAX_PX,
+  cropPhoto,
   fitWithin,
   LOGO_MAX_PX,
+  openPhoto,
   openSizeOf,
   outputTypeOf,
+  PHOTO_PX,
   resizeImageFile,
   type DecodedImage,
   type ImageCodec,
@@ -181,5 +184,76 @@ describe("resizeImageFile passes the original through", () => {
     expect(await resizeImageFile(original, LOGO_MAX_PX, bigger.codec)).toBe(
       original,
     );
+  });
+});
+
+describe("a player's photo", () => {
+  const drawImage = vi.fn();
+  const sizes: [number, number][] = [];
+  let picture = { width: 3000, height: 4000 };
+
+  beforeEach(() => {
+    drawImage.mockClear();
+    sizes.length = 0;
+    picture = { width: 3000, height: 4000 };
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ ...picture, close: vi.fn() })),
+    );
+    URL.createObjectURL = vi.fn(() => "blob:open");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage,
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+      function (this: HTMLCanvasElement, done, type) {
+        sizes.push([this.width, this.height]);
+        done(new Blob(["drawn"], { type }));
+      },
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** Where in the picture was drawn from, and to: x, y, width, height. */
+  const drawn = () => drawImage.mock.calls[0]!.slice(1) as number[];
+
+  it("is drawn afresh, whole, never the phone's own file", async () => {
+    const original = file("image/jpeg", 100, "IMG_1234.jpg");
+    const open = await openPhoto(original);
+    expect(drawn()).toEqual([0, 0, 3000, 4000, 0, 0, 1536, 2048]);
+    expect(open).toMatchObject({ width: 1536, height: 2048, url: "blob:open" });
+    expect(open!.blob).not.toBe(original);
+    expect(await open!.blob.text()).toBe("drawn");
+  });
+
+  it("is saved as the square chosen, at most the size kept", async () => {
+    const blob = new Blob(["open"]);
+    const photo = { blob, url: "blob:open", width: 1536, height: 2048 };
+    const crop = { x: 100, y: 200, size: 900 };
+    const saved = await cropPhoto(photo, crop);
+    expect(drawn()).toEqual([100, 200, 900, 900, 0, 0, PHOTO_PX, PHOTO_PX]);
+    expect(saved).toMatchObject({ name: "photo.jpg", type: "image/jpeg" });
+    expect(await saved!.text()).toBe("drawn");
+    // Fewer pixels are not blown up.
+    await cropPhoto(photo, { ...crop, size: 180.4 });
+    expect(sizes).toEqual([
+      [PHOTO_PX, PHOTO_PX],
+      [180, 180],
+    ]);
+  });
+
+  it("is refused when the browser cannot read or draw it", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
+      done(null),
+    );
+    expect(await openPhoto(file("image/jpeg", 10))).toBeNull();
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => Promise.reject(new Error("not a picture"))),
+    );
+    expect(await openPhoto(file("image/jpeg", 10))).toBeNull();
   });
 });

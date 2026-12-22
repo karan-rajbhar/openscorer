@@ -1340,6 +1340,37 @@ describe("a player's figures", () => {
     });
   });
 
+  /** Saves a new photo for `id` right after the first read of figures. */
+  function photoChangesMidway(id: string, url: string) {
+    const read = ds.getByIds.bind(ds);
+    let done = false;
+    vi.spyOn(ds, "getByIds").mockImplementation(async (table, ids) => {
+      const rows = await read(table, ids);
+      if (table === "player_career_stats" && !done) {
+        done = true;
+        await ds.update("users", id, { avatar_url: url });
+      }
+      return rows;
+    });
+  }
+
+  it("never bring back a photo replaced while they were being read", async () => {
+    await createAuction(ds, ORG, T);
+    photoChangesMidway("p1", "https://example.org/new.jpg");
+    await addPoolPlayers(ds, ORG, T, ["p1", "p2"]);
+    const photoOf = async (id: string) =>
+      poolOf(await ds.getById(AUCTION_POOL, T))!.players.find(
+        (p) => p.id === id,
+      )!.avatar_url;
+    expect(await photoOf("p1")).toBe("https://example.org/new.jpg");
+
+    vi.restoreAllMocks();
+    photoChangesMidway("p2", "https://example.org/newer.jpg");
+    await refreshPoolFigures(ds, ORG, T);
+    expect(await photoOf("p2")).toBe("https://example.org/newer.jpg");
+    vi.restoreAllMocks();
+  });
+
   it("are kept when the profile has none to give", async () => {
     await createAuction(ds, ORG, T);
     await addPoolPlayers(ds, ORG, T, ["p1"]);
