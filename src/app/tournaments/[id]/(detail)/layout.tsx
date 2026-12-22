@@ -514,12 +514,6 @@ export default async function TournamentLayout({
       />
 
       <PinnedTitle>{tournament.name}</PinnedTitle>
-      {isTournamentAdmin && ended && (
-        <TournamentEndedNotice
-          tournamentId={tournament.id}
-          endDate={shortDate(tournament.end_date)}
-        />
-      )}
 
       <ContentSheet className="mt-4 sm:mt-8">
       <StatGrid compact>
@@ -571,6 +565,15 @@ export default async function TournamentLayout({
         className="mt-3 sm:mt-8"
       >
         <PinnedTabs label="Tournament sections" tabs={tournamentTabs} />
+
+        {/* Under the tabs, not over them: in the header it pushed them off
+            a small phone's first screen. */}
+        {isTournamentAdmin && ended && (
+          <TournamentEndedNotice
+            tournamentId={tournament.id}
+            endDate={shortDate(tournament.end_date)}
+          />
+        )}
 
         {/* TAB 1: POINTS TABLE */}
         <TabsContent value="standings" className="mt-4 space-y-4 sm:mt-6">

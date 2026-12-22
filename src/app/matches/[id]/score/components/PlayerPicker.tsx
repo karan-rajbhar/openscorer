@@ -128,7 +128,7 @@ export const PICKER_TASK = "group/task";
  * the people found and the way to add someone. Needs `PICKER_TASK` around.
  */
 export const PINNED_ACTION =
-  "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3 max-sm:group-has-[[data-typing]]/task:static";
+  "max-sm:sticky max-sm:-bottom-4 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:border-t max-sm:border-border/70 max-sm:bg-card max-sm:px-4 max-sm:pb-4 max-sm:pt-3 max-sm:group-has-[[data-typing]]/task:static";
 
 /**
  * On a phone, moves the dialog so that `box` is at its top: with the

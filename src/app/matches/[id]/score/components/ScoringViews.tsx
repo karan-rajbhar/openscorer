@@ -70,7 +70,8 @@ export function ScoringViewSwitch({
 /**
  * The state of the match in one line above Scorecard and Balls (Score has
  * the full score card): the batting side's score and overs, then the chase
- * or the run rate; the result once the match is over.
+ * or the run rate; the result once the match is over. It stays as the
+ * view scrolls: a long ball log took it away.
  */
 export function ScoringScoreLine({
   match,
@@ -84,7 +85,7 @@ export function ScoringScoreLine({
   const over = match.status === "completed" || match.status === "abandoned";
   if (over && match.result_description) {
     return (
-      <p className="rounded-xl bg-card px-3.5 py-2.5 text-sm font-semibold shadow-soft">
+      <p className="sticky top-0 z-20 rounded-xl bg-card px-3.5 py-2.5 text-sm font-semibold shadow-soft">
         {match.result_description}
       </p>
     );
@@ -100,18 +101,22 @@ export function ScoringScoreLine({
       : chaseLine(match, innings, battingName, bpo);
   const rate = balls > 0 ? (((innings.total_runs ?? 0) * bpo) / balls).toFixed(2) : null;
   return (
-    <div className="flex items-baseline justify-between gap-3 rounded-xl bg-card px-3.5 py-2.5 shadow-soft">
-      <p className="min-w-0 truncate">
-        <span className="text-sm font-semibold">{battingName}</span>{" "}
-        <span className="font-score text-lg font-bold tabular-nums">
+    // The figures are never cut: with no room for the chase beside them it
+    // takes a line of its own, and only a long team name is shortened.
+    <div className="sticky top-0 z-20 flex flex-wrap items-baseline justify-between gap-x-3 rounded-xl bg-card px-3.5 py-2.5 shadow-soft">
+      <p className="flex min-w-0 max-w-full items-baseline gap-1.5">
+        <span className="min-w-0 truncate text-sm font-semibold">
+          {battingName}
+        </span>{" "}
+        <span className="shrink-0 font-score text-lg font-bold tabular-nums">
           {innings.total_runs ?? 0}/{innings.total_wickets ?? 0}
         </span>{" "}
-        <span className="font-score text-sm tabular-nums text-muted-foreground">
+        <span className="shrink-0 font-score text-sm tabular-nums text-muted-foreground">
           ({oversFromBalls(balls, bpo)} ov)
         </span>
       </p>
       {(chase || rate) && (
-        <p className="shrink-0 text-right text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {chase ?? (
             <>
               Run rate <span className="font-score tabular-nums">{rate}</span>

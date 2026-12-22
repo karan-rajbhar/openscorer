@@ -268,6 +268,7 @@ import {
   Handshake,
 } from "lucide-react";
 import {
+  chaseLine,
   deliveryKind,
   deliveryLabel,
   economyRate,
@@ -280,7 +281,9 @@ import type { SideRules } from "./components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { PlayerDescribeContext } from "~/components/players/recent-players";
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
+import { PickerMatchState } from "./components/PickerMatchState";
 import { PlayerSearchContext } from "./components/PlayerPicker";
+import { hapticUndo } from "~/lib/haptics";
 
 import {
   matchShareMessage,
@@ -3439,6 +3442,36 @@ function ScoringDialogs({ s }: { s: LoadedScreen }) {
     editingBattingTeamId !== null &&
     Boolean(battingTeam) &&
     editingBattingTeamId !== battingTeam?.id;
+  // The pickers cover the score and the keypad's Undo, and open by
+  // themselves right after the ball that may be wrong: both come along.
+  // `afterBall`: the picker is up because of the last ball.
+  const pickerState = (afterBall: boolean, close: () => void) => {
+    if (!currentInnings || !currentInnings.total_balls) return null;
+    const bpo = match.balls_per_over ?? 6;
+    return (
+      <PickerMatchState
+        score={`${currentInnings.total_runs ?? 0}/${currentInnings.total_wickets ?? 0}`}
+        overs={oversFromBalls(currentInnings.total_balls, bpo)}
+        chase={chaseLine(
+          match,
+          currentInnings,
+          battingTeam?.short_name || battingTeam?.name || "Batting",
+          bpo,
+        )}
+        lastBall={s.lastBalls.at(-1)}
+        undoDisabled={s.undoBusy}
+        onUndo={
+          isScorer && afterBall
+            ? () => {
+                hapticUndo();
+                close();
+                void s.handleUndo();
+              }
+            : undefined
+        }
+      />
+    );
+  };
   return (
     <>
       <ScoringClubDialog
@@ -3470,6 +3503,11 @@ function ScoringDialogs({ s }: { s: LoadedScreen }) {
       />
 
       <BatsmenDialog
+        matchState={pickerState(
+          // After a wicket (or a retirement): one end is empty.
+          Boolean(strikerId) !== Boolean(nonStrikerId),
+          () => setShowSelectBatsmen(false),
+        )}
         open={showSelectBatsmen}
         onOpenChange={(open) => {
           setShowSelectBatsmen(open);
@@ -3547,6 +3585,9 @@ function ScoringDialogs({ s }: { s: LoadedScreen }) {
       />
 
       <BowlerDialog
+        matchState={pickerState(s.isOverComplete, () =>
+          setShowSelectBowler(false),
+        )}
         open={showSelectBowler}
         onOpenChange={setShowSelectBowler}
         bowlingTeamPlayers={bowlingTeamPlayers}

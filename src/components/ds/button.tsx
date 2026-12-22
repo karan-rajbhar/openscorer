@@ -27,11 +27,12 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        sm: "h-9 px-3.5 text-sm",
+        // 36px drawn, 44px to tap on phones (into the gaps around it).
+        sm: "h-9 px-3.5 text-sm max-sm:before:absolute max-sm:before:-inset-y-1 max-sm:before:inset-x-0 max-sm:before:content-['']",
         md: "h-11 px-5 text-sm",
         lg: "h-12 px-6 text-base",
         icon: "h-11 w-11 p-0",
-        "icon-sm": "h-9 w-9 p-0",
+        "icon-sm": "h-9 w-9 p-0 max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']",
       },
     },
     compoundVariants: [{ variant: "link", className: "h-auto px-0" }],

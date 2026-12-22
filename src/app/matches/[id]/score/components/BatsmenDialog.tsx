@@ -86,6 +86,8 @@ interface BatsmenDialogProps {
    * side is listed disabled with the reason; one in both squads is noted.
    */
   side?: SideRules;
+  /** The score and Undo, over the list (`PickerMatchState`). */
+  matchState?: React.ReactNode;
 }
 
 /**
@@ -142,6 +144,7 @@ export function BatsmenDialog({
   onRetire,
   onReplace,
   side,
+  matchState,
 }: BatsmenDialogProps) {
   /** The not-out batter after a wicket (their end is not to be replaced). */
   const survivor =
@@ -456,6 +459,7 @@ export function BatsmenDialog({
                       : "Tap a player to fill the highlighted end."}
           </DialogDescription>
         </DialogHeader>
+        {matchState}
         <div className={cn("space-y-3", PICKER_TASK)}>
           <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
             {slotButton("striker", "Striker", draft.striker)}

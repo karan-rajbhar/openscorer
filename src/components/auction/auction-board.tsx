@@ -8,6 +8,7 @@ import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
+import { SearchField } from "~/components/ds/field";
 import { figCell, figHead, figTable } from "~/components/ds/fig-table";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { ownedTeamIds } from "~/lib/auction/engine";
@@ -48,6 +49,7 @@ import { cn } from "~/lib/utils";
 import { asideFigure, dockBleed, wrapLabel } from "./classes";
 import { CustomBidDialog } from "./custom-bid-dialog";
 import { ShareSale } from "./share-sale";
+import { ShortlistSection, ShortlistStar } from "./shortlist";
 import {
   AuctionStatusLine,
   CommandNote,
@@ -64,6 +66,7 @@ import {
   type CommandNotice,
   type Send,
 } from "./use-auction";
+import { useShortlist, useShortlistBuzz } from "./use-shortlist";
 
 /**
  * The auction as everyone follows it on their phone: the player on the
@@ -71,6 +74,14 @@ import {
  * team's owner, signed in, also gets a Bid button for their team where
  * the rules let owners bid.
  */
+
+/** Nobody marked: for everyone who has no list of their own. */
+const NOBODY: ReadonlySet<string> = new Set();
+/**
+ * Past a screenful of players still to come, a search. One in use stays as
+ * the list gets shorter: its filter would be left on with no way to clear it.
+ */
+const SEARCH_FROM = 8;
 
 /** "6 of 15": the players a team has, of the most it may have. */
 function squadText(count: number, rules: AuctionRules): string {
@@ -143,7 +154,7 @@ function StandingTable({
             Now
           </th>
           {after && (
-            <th scope="col" className={figHead}>
+            <th scope="col" className={cn(figHead, "whitespace-nowrap")}>
               If you win
             </th>
           )}
@@ -161,9 +172,16 @@ function StandingTable({
             >
               {label}
             </th>
-            <td className={cn(figCell, "text-foreground")}>{before}</td>
+            <td className={cn(figCell, "whitespace-nowrap text-foreground")}>
+              {before}
+            </td>
             {after && (
-              <td className={cn(figCell, "font-semibold text-foreground")}>
+              <td
+                className={cn(
+                  figCell,
+                  "whitespace-nowrap font-semibold text-foreground",
+                )}
+              >
                 {then}
               </td>
             )}
@@ -366,9 +384,11 @@ function useOutbid(lot: LiveLot | null, mine: string[]): string | null {
 }
 
 /**
- * The owner's bid, always in reach while a player is on the block: the
- * team and what it has left, the clock, one large Bid at the next step
- * with another amount beside it, and what a win would leave.
+ * The owner's bid, always in reach while a player is on the block: who is
+ * up, the price and whose it is, the clock, what the team has left, one
+ * large Bid at the next step with another amount beside it, and what a win
+ * would leave. All of it here, as the player's card scrolls away while the
+ * owner reads down the teams.
  *
  * Where it sits follows how bidding and checkout screens place their one
  * action. On a phone or tablet it is a bar flush with the bottom edge of
@@ -411,6 +431,15 @@ function BidBar({
   const amount = nextBidOf(rules, lot);
   const bid = (team_id: string, value: number) =>
     send({ type: "bid", team_id, amount: value });
+  const price = (value: number) => (
+    <span className="whitespace-nowrap font-score font-semibold tabular-nums text-foreground">
+      {formatAmount(value, rules)}
+    </span>
+  );
+  const holder =
+    lot.team_id && mine.includes(lot.team_id)
+      ? "your bid"
+      : (auction.teams.find((team) => team.id === lot.team_id)?.name ?? "");
 
   return (
     <div
@@ -428,25 +457,49 @@ function BidBar({
       <section
         aria-label="Your bid"
         className={cn(
-          "space-y-3",
+          "space-y-2",
           placement === "dock"
             ? "mx-auto max-w-2xl"
             : cn(cardSurface, "p-4 shadow-float sm:p-5"),
         )}
       >
-        {rival && lot.amount !== null && (
-          <p
-            role="status"
-            className="rounded-lg bg-warning/10 px-3 py-2 text-sm font-medium text-warning"
-          >
-            Outbid by {rival.name} at{" "}
-            <span className="whitespace-nowrap font-score tabular-nums">
-              {formatAmount(lot.amount, rules)}
-            </span>
-          </p>
-        )}
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {lot.name}
+            </p>
+            {rival && lot.amount !== null ? (
+              <p role="status" className="text-sm font-medium text-warning">
+                Outbid by {rival.name} at {price(lot.amount)}
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {lot.amount === null ? (
+                  <>Base price {price(lot.base)} · no bid yet</>
+                ) : (
+                  <>
+                    {price(lot.amount)} · {holder}
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+          {seconds !== null && !paused && (
+            // The clock is read out on the card above; here it is a
+            // glance, beside the price.
+            <p
+              aria-hidden="true"
+              className={cn(
+                "shrink-0 font-score text-2xl font-semibold tabular-nums",
+                seconds <= 5 ? "text-destructive" : "text-foreground",
+              )}
+            >
+              {seconds}s
+            </p>
+          )}
+        </div>
         <CommandNote notice={notice} />
-        {teams.map((team) => {
+        {teams.map((team, i) => {
           const total = live.teams.find((t) => t.id === team.id);
           if (!total) return null;
           const refusal = bidRefusal(rules, lot, total, amount);
@@ -462,13 +515,13 @@ function BidBar({
                   size="xs"
                 />
                 {/* The name may be cut short; what is left and the most
-                    they may bid never are: on a phone they take a line of
-                    their own. */}
-                <p className="min-w-0 flex-1 text-sm text-foreground">
-                  <span className="block truncate font-medium">
+                    they may bid never are: with no room beside the name
+                    they take a line of their own. */}
+                <p className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 text-foreground">
+                  <span className="min-w-20 flex-1 truncate text-sm font-medium">
                     {team.name}
                   </span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     <span className="font-score tabular-nums">
                       {formatAmount(standingOf(rules, total).left, rules)}
                     </span>{" "}
@@ -478,19 +531,6 @@ function BidBar({
                     </span>
                   </span>
                 </p>
-                {seconds !== null && !paused && (
-                  // The clock is read out on the card above; here it is a
-                  // glance, beside the button.
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "shrink-0 font-score text-sm font-semibold tabular-nums",
-                      seconds <= 5 ? "text-destructive" : "text-foreground",
-                    )}
-                  >
-                    {seconds}s
-                  </span>
-                )}
               </div>
               {/* The one action, and the other way to bid beside it. */}
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
@@ -521,17 +561,21 @@ function BidBar({
                   </span>
                 </Button>
               </div>
-              {line && <p className="text-xs text-muted-foreground">{line}</p>}
+              <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+                {line && <p>{line}</p>}
+                {i === teams.length - 1 && (
+                  <p aria-live="polite">
+                    {paused
+                      ? "The auction is paused."
+                      : closed
+                        ? "The clock ran out for this player."
+                        : "Bids are final."}
+                  </p>
+                )}
+              </div>
             </div>
           );
         })}
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {paused
-            ? "The auction is paused."
-            : closed
-              ? "The clock ran out for this player."
-              : "A bid cannot be taken back once it is in."}
-        </p>
       </section>
       {custom && (
         <CustomBidDialog
@@ -645,6 +689,13 @@ export function AuctionBoard({
     [auction, user?.id],
   );
   const mayBid = mine.length > 0 && auction?.rules.owner_bidding === true;
+  // Whom an owner is after: their own list, on their phone alone. Theirs
+  // too where the auctioneer takes the bids.
+  const shortlist = useShortlist(tournamentId);
+  const shortlists = mine.length > 0 && auction?.status !== "finished";
+  const wanted = shortlists ? shortlist.players : NOBODY;
+  useShortlistBuzz(live?.lot ?? null, wanted);
+  const [query, setQuery] = useState("");
   useAutoClose(auction, live, seconds, send, mayBid, closeDelay);
   // An owner's phone stays awake while the bidding runs: a screen that
   // locks mid-player is a bid missed.
@@ -677,6 +728,10 @@ export function AuctionBoard({
   const { rules } = auction;
   const lot = live?.lot ?? null;
   const started = !!live && auction.status !== "setup";
+  const q = query.trim().toLowerCase();
+  const waiting = q
+    ? summary.waiting.filter((p) => p.name.toLowerCase().includes(q))
+    : summary.waiting;
   const bidding = !!live && !!lot && mayBid && live.status !== "finished";
   const bar = (placement: "dock" | "side") =>
     live &&
@@ -741,6 +796,7 @@ export function AuctionBoard({
               totals={live.teams}
               seconds={seconds}
               paused={live.status === "paused"}
+              wanted={wanted.has(lot.player_id)}
             />
             {mayBid && (
               <OwnerStanding
@@ -827,6 +883,17 @@ export function AuctionBoard({
         </p>
       )}
 
+      {shortlists && (
+        <ShortlistSection
+          summary={summary}
+          rules={rules}
+          teams={auction.teams}
+          marked={wanted}
+          mine={mine}
+          onToggle={shortlist.toggle}
+        />
+      )}
+
       <section aria-labelledby="teams-heading" className="space-y-2">
         <h2
           id="teams-heading"
@@ -846,26 +913,62 @@ export function AuctionBoard({
         <Disclosure
           title="Still to come"
           aside={<span className={asideFigure}>{summary.waiting.length}</span>}
+          below={
+            shortlists && wanted.size === 0 ? (
+              <span className="text-xs text-muted-foreground">
+                Star the players you want: only you see your shortlist.
+              </span>
+            ) : undefined
+          }
         >
+          {(summary.waiting.length > SEARCH_FROM || query !== "") && (
+            <div className="border-t border-border p-4">
+              <SearchField
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find a player"
+                aria-label="Find a player still to come"
+                autoCorrect="off"
+              />
+              {waiting.length === 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Nobody still to come matches “{query.trim()}”.
+                </p>
+              )}
+            </div>
+          )}
           <div
             role="list"
             aria-label="Players still to come"
             className="divide-y divide-border border-t border-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]"
           >
-            {summary.waiting.map((player) => (
-              <PlayerRow
-                key={player.id}
-                player={player}
-                rules={rules}
-                trailing={
-                  <span className="font-score text-sm font-semibold tabular-nums text-foreground">
-                    {formatAmount(startingPrice(rules, player), rules, {
-                      compact: true,
-                    })}
-                  </span>
-                }
-              />
-            ))}
+            {waiting.map((player) => {
+              const base = formatAmount(startingPrice(rules, player), rules, {
+                compact: true,
+              });
+              return (
+                <PlayerRow
+                  key={player.id}
+                  player={player}
+                  rules={rules}
+                  // The star takes the price's place at the end of the row.
+                  price={shortlists ? base : undefined}
+                  trailing={
+                    shortlists ? (
+                      <ShortlistStar
+                        name={player.name}
+                        on={wanted.has(player.id)}
+                        onToggle={() => shortlist.toggle(player.id)}
+                      />
+                    ) : (
+                      <span className="font-score text-sm font-semibold tabular-nums text-foreground">
+                        {base}
+                      </span>
+                    )
+                  }
+                />
+              );
+            })}
           </div>
         </Disclosure>
       )}

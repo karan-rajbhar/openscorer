@@ -64,6 +64,8 @@ interface BowlerDialogProps {
    * side is listed disabled with the reason; one in both squads is noted.
    */
   side?: SideRules;
+  /** The score and Undo, over the list (`PickerMatchState`). */
+  matchState?: React.ReactNode;
 }
 
 export function BowlerDialog({
@@ -86,6 +88,7 @@ export function BowlerDialog({
   onCreatePlayer,
   addPlayerDisabledReason,
   side,
+  matchState,
 }: BowlerDialogProps) {
   const { rows } = useMemo(
     () =>
@@ -225,6 +228,7 @@ export function BowlerDialog({
                 : "Tap who bowls this over."}
           </DialogDescription>
         </DialogHeader>
+        {matchState}
         <div className={cn("space-y-3", PICKER_TASK)}>
           {overBowling && (
             <ChoiceGroup

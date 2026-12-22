@@ -232,7 +232,17 @@ function useRegistration(auctionId: string) {
   const [sending, setSending] = useState(false);
   const [sentName, setSentName] = useState<string | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
   const startAgain = useRef(false);
+
+  // The form shows before its code has arrived (a slow phone, opened from
+  // a group chat): what was typed by then is taken over, not wiped by the
+  // first redraw from empty values.
+  useEffect(() => {
+    const name = nameField.current?.value ?? "";
+    const note = noteField.current?.value ?? "";
+    if (name || note) setValues((current) => ({ ...current, name, note }));
+  }, []);
 
   // Back from the confirmation: start at the name.
   useEffect(() => {
@@ -282,6 +292,7 @@ function useRegistration(auctionId: string) {
     sending,
     sentName,
     nameField,
+    noteField,
     submit,
     again,
   };
@@ -351,6 +362,7 @@ export function RegisterForm({
         {(control) => (
           <Textarea
             {...control}
+            ref={form.noteField}
             name="note"
             rows={3}
             maxLength={noteMax}

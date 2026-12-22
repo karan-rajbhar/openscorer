@@ -23,11 +23,12 @@ const buttonVariants = cva(
       size: {
         // At least 44px to tap on phones (N16); 40px from sm up.
         default: "h-10 px-4 py-2 max-sm:min-h-11",
-        sm: "h-9 px-3",
+        // 36px drawn, 44px to tap on phones (into the gaps around it).
+        sm: "h-9 px-3 max-sm:before:absolute max-sm:before:-inset-y-1 max-sm:before:inset-x-0 max-sm:before:content-['']",
         lg: "h-11 px-6 text-base",
         icon: "h-10 w-10 p-0",
         // The design system's small round action (ds Button "icon-sm").
-        "icon-sm": "h-9 w-9 p-0",
+        "icon-sm": "h-9 w-9 p-0 max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']",
       },
     },
     defaultVariants: {

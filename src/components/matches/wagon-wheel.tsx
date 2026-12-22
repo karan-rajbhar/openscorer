@@ -588,8 +588,9 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
             {/* Metrics: runs, balls, strike rate | off side, leg side runs */}
             <div className="rounded-2xl bg-muted p-3 sm:p-4">
               <div className="grid grid-cols-2 divide-x divide-border/60">
-                {/* Left Section: Runs, Balls, SR */}
-                <div className="grid grid-cols-3 text-center px-1 sm:px-2">
+                {/* Left Section: Runs, Balls, SR (as wide as its figure:
+                    "120.6" ran out of a third at 360 px) */}
+                <div className="grid grid-cols-[1fr_1fr_auto] text-center px-1 sm:grid-cols-3 sm:px-2">
                   <div>
                     <div className="text-xs font-medium text-muted-foreground">
                       Runs
