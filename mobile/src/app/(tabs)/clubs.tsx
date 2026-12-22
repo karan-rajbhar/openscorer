@@ -10,7 +10,7 @@ export default function Clubs() {
   return (
     <ListPage
       title="Clubs"
-      rows={q.data} loading={q.isLoading} error={q.error} refetch={q.refetch}
+      from={q}
       what="clubs" icon={Shield} search="Club or place"
       textOf={(c) => [c.name, c.short_name, c.location]}
       keyOf={(c) => c.id}

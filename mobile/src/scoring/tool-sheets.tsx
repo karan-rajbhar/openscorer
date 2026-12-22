@@ -1,11 +1,11 @@
-import { Ban, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
 import { useState } from "react";
-import { Switch } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
-import { List, Row } from "@/ui/list";
+import { useLockScreenSwitch } from "@/live/use-lock-screen";
+import { List, Row, SwitchRow } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
@@ -20,6 +20,7 @@ const teamsOf = (s: LoadedScreen) => [
 /** Everything that is not a ball, in one place and in plain words. */
 export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void }) {
   const [fixing, setFixing] = useState(false);
+  const lock = useLockScreenSwitch();
   const live = s.match.status === "live";
   const then = (work: () => void) => () => {
     onClose();
@@ -35,8 +36,9 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
           <Row icon={UserMinus} title="A batter retires" disabled={!live || !s.strikerId} onPress={then(() => { s.setBatsmenFocus("striker"); s.setShowSelectBatsmen(true); })} />
         </List>
         <List>
-          <Row icon={Sun} title="Bright sunlight colours" end={<Switch accessibilityLabel="Bright sunlight colours" value={s.sunlightMode} onValueChange={() => s.toggleSunlightMode()} />} />
-          <Row icon={Volume2} title="Say each ball aloud" end={<Switch accessibilityLabel="Say each ball aloud" value={s.voiceAnnouncements} onValueChange={() => s.toggleVoiceAnnouncements()} />} />
+          <SwitchRow testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />
+          <SwitchRow testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />
+          <SwitchRow icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />
         </List>
         <List>
           <Row icon={Zap} title="Penalty or bonus runs" disabled={!live} onPress={then(() => s.setShowPenaltyBonusDialog(true))} />

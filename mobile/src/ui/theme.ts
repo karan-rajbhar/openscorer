@@ -2,6 +2,7 @@
  * Colours, type and corners of the site's design system
  * (`../src/styles/globals.css`, the `/design` page), light and dark.
  */
+import { createContext, useContext } from "react";
 import { Platform, useColorScheme } from "react-native";
 
 const light = {
@@ -80,8 +81,32 @@ const dark: Colors = {
   scrim: "hsla(235, 60%, 2%, 0.65)",
 };
 
-export const useColors = (): Colors =>
-  useColorScheme() === "dark" ? dark : light;
+/** Black on white, for a screen read in full sun (`.sunlight-mode`). */
+const sunlight: Colors = {
+  ...light,
+  background: "hsl(0, 0%, 100%)",
+  foreground: "hsl(0, 0%, 0%)",
+  muted: "hsl(0, 0%, 92%)",
+  mutedText: "hsl(0, 0%, 12%)",
+  border: "hsl(0, 0%, 0%)",
+  input: "hsl(0, 0%, 0%)",
+  primary: "hsl(0, 0%, 0%)",
+  soft: "hsl(0, 0%, 90%)",
+  onSoft: "hsl(0, 0%, 0%)",
+  board: "hsl(0, 0%, 100%)",
+  boardLine: "hsl(0, 0%, 0%)",
+  boardMuted: "hsl(0, 0%, 12%)",
+  danger: "hsl(0, 84%, 36%)",
+};
+
+/** Everything inside is drawn for full sun, dark mode or not. */
+const Sunlight = createContext(false);
+export const SunlightColors = Sunlight.Provider;
+
+export function useColors(): Colors {
+  const dim = useColorScheme() === "dark";
+  return useContext(Sunlight) ? sunlight : dim ? dark : light;
+}
 
 export const useIsDark = (): boolean => useColorScheme() === "dark";
 

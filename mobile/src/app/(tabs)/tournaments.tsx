@@ -12,7 +12,7 @@ export default function Tournaments() {
   return (
     <ListPage
       title="Tournaments"
-      rows={q.data} loading={q.isLoading} error={q.error} refetch={q.refetch}
+      from={q}
       what="tournaments" icon={Trophy} search="Tournament or ground"
       textOf={(t) => [t.name, t.venue]}
       keyOf={(t) => t.id}

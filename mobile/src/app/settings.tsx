@@ -1,13 +1,14 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { ExternalLink, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { BellRing, ExternalLink, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
-import { Linking, Switch } from "react-native";
+import { Linking } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
+import { useLockScreenSwitch } from "@/live/use-lock-screen";
 import { Button } from "@/ui/button";
-import { List, Row, SectionTitle } from "@/ui/list";
+import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
@@ -18,6 +19,7 @@ export default function Settings() {
   const { user, signOut } = useAuth();
   const vibrate = usePreferencesStore((p) => p.hapticFeedback);
   const toggleVibrate = usePreferencesStore((p) => p.toggleHaptic);
+  const lock = useLockScreenSwitch();
   const [asking, setAsking] = useState(false);
   const leave = async (work: () => Promise<unknown>) => {
     try {
@@ -31,7 +33,8 @@ export default function Settings() {
     <Screen>
       <SectionTitle title="This phone" />
       <List>
-        <Row icon={Smartphone} title="Vibrate on each ball" end={<Switch accessibilityLabel="Vibrate on each ball" value={vibrate} onValueChange={() => toggleVibrate()} />} />
+        <SwitchRow icon={Smartphone} title="Vibrate on each ball" on={vibrate} onToggle={toggleVibrate} />
+        <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
       </List>
       {user && (
         <>

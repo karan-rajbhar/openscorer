@@ -18,7 +18,7 @@ import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
 import { PlayerPicker, regularsOf } from "./player-picker";
 
 /** Choices as tiles, two or more on a line, each a full thumb wide. */
-export function Tiles<V extends string | number>({ items, value, onChange, across = 2 }: { items: ReadonlyArray<{ value: V; label: string }>; value: V | null; onChange: (v: V) => void; across?: number }) {
+export function Tiles<V extends string | number>({ items, value, onChange, across = 2 }: { items: readonly { value: V; label: string }[]; value: V | null; onChange: (v: V) => void; across?: number }) {
   const colors = useColors();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4, rowGap: 8 }}>

@@ -19,7 +19,7 @@ export default function Players() {
   });
   return (
     <ListPage
-      rows={q.data} loading={q.isLoading} error={q.error} refetch={q.refetch}
+      from={q}
       what="players" icon={Users} search="Name or @username"
       textOf={(p) => [p.full_name, p.username ? `@${p.username}` : null]}
       keyOf={(p) => p.id}

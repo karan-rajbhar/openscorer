@@ -6,6 +6,7 @@ import { MatchCard } from "@/matches/match-card";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { SectionTitle } from "@/ui/list";
+import { loadState } from "@/ui/load-state";
 import { Empty, CouldNotLoad, MatchCardBone } from "@/ui/states";
 import { usePull } from "@/ui/screen";
 import { T } from "@/ui/text";
@@ -62,9 +63,9 @@ export default function Home() {
         </View>
       </View>
       <View style={{ padding: 16, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}>
-        {all.isLoading ? (
+        {loadState(all) === "loading" ? (
           <><MatchCardBone /><MatchCardBone /></>
-        ) : all.error && !all.data ? (
+        ) : loadState(all) === "failed" ? (
           <CouldNotLoad what="matches" onRetry={() => void all.refetch()} />
         ) : !all.data?.length ? (
           <Empty icon={CalendarPlus} title="No matches yet" note="Start one and score it ball by ball. People can follow it live." />

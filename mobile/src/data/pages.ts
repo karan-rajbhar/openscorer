@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { callAction } from "@/bridge/call-action";
 import { battingRowsOfPlayerMatch, bowlingRowsOfPlayerMatch } from "~/lib/firebase/scorecard";
-import { MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
+import { attachMatchTeams, MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
 import type { PlayerMatchesRow } from "~/lib/firebase/types";
 import { createClient } from "~/lib/firebase/client";
 import type { Match } from "~/lib/match-types";
@@ -32,6 +33,13 @@ async function read<T>(query: PromiseLike<unknown>): Promise<T | null> {
   return data;
 }
 
+/** Matches with both sides filled in (a match holds a copy of each). */
+async function readMatches(query: PromiseLike<unknown>): Promise<Match[]> {
+  const rows = (await read<Match[]>(query)) ?? [];
+  await attachMatchTeams(createClient(), rows as never);
+  return rows;
+}
+
 const newestFirst = (rows: Match[]) =>
   [...new Map(rows.map((m) => [m.id, m])).values()].sort((a, b) => String(b.scheduled_at ?? "").localeCompare(String(a.scheduled_at ?? "")));
 
@@ -49,10 +57,10 @@ export function useTeamPage(id: string) {
       const [team, squad, home, away] = await Promise.all([
         read<TeamPage["team"]>(db.from("teams").select("id, name, short_name, logo_url, description, created_by, club:clubs(id, name)").eq("id", id).maybeSingle()),
         read<TeamPage["squad"]>(db.from("team_players").select("id, user_id, role_in_team, jersey_number, batting_order, user:users(id, full_name, avatar_url, username)").eq("team_id", id)),
-        read<Match[]>(db.from("matches").select(MATCH_COLUMNS).eq("team1_id", id).order("scheduled_at", { ascending: false }).limit(20)),
-        read<Match[]>(db.from("matches").select(MATCH_COLUMNS).eq("team2_id", id).order("scheduled_at", { ascending: false }).limit(20)),
+        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("team1_id", id).order("scheduled_at", { ascending: false }).limit(20)),
+        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("team2_id", id).order("scheduled_at", { ascending: false }).limit(20)),
       ]);
-      return team && { team, squad: squad ?? [], matches: newestFirst([...(home ?? []), ...(away ?? [])]) };
+      return team && { team, squad: squad ?? [], matches: newestFirst([...home, ...away]) };
     },
   });
 }
@@ -113,7 +121,8 @@ export function usePlayerPage(raw: string) {
 
 export { seasonFigures };
 
-export interface ClubRow { id: string; name: string; short_name: string | null; location: string | null; logo_url: string | null; description?: string | null; team_count?: number | null }
+export interface ClubRow { id: string; name: string; short_name: string | null; location: string | null; logo_url: string | null; description?: string | null; team_count?: number | null; is_public?: boolean | null }
+export interface ClubMember { id: string; role: string; user: { id: string; full_name: string; avatar_url: string | null } | null }
 
 export const useClubs = () =>
   useQuery({
@@ -125,9 +134,14 @@ export const useClubs = () =>
 export interface ClubPage {
   club: ClubRow;
   teams: { id: string; name: string; short_name: string | null; logo_url: string | null }[];
-  members: { id: string; role: string; user: { id: string; full_name: string; avatar_url: string | null } | null }[];
   matches: Match[];
 }
+
+/** Read by the server: a phone may not read the memberships itself. */
+const clubMembers = callAction("clubs", "getClubMembers") as (id: string) => Promise<{ members: ClubMember[]; more: boolean } | null>;
+
+export const useClubMembers = (id: string) =>
+  useQuery({ queryKey: ["app", "club-members", id], queryFn: () => clubMembers(id) });
 
 export function useClubPage(id: string) {
   return useQuery({
@@ -136,12 +150,13 @@ export function useClubPage(id: string) {
       const db = createClient();
       const club = await read<ClubRow>(db.from("clubs").select("*").eq("id", id).maybeSingle());
       if (!club) return null;
-      const [teams, members, matches] = await Promise.all([
+      // A private club is there for its owner and members only: the server knows who they are.
+      if (club.is_public === false && !(await clubMembers(id))) return null;
+      const [teams, matches] = await Promise.all([
         read<ClubPage["teams"]>(db.from("teams").select("id, name, short_name, logo_url").eq("club_id", id).order("name").limit(60)),
-        read<ClubPage["members"]>(db.from("club_memberships").select("id, role, status, joined_at, user:users(id, full_name, avatar_url)").eq("club_id", id).eq("status", "active").limit(100)),
-        read<Match[]>(db.from("matches").select(MATCH_COLUMNS).eq("club_id", id).order("scheduled_at", { ascending: false }).limit(30)),
+        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("club_id", id).order("scheduled_at", { ascending: false }).limit(30)),
       ]);
-      return { club, teams: teams ?? [], members: members ?? [], matches: matches ?? [] };
+      return { club, teams: teams ?? [], matches };
     },
   });
 }
@@ -167,12 +182,12 @@ export function useTournamentPage(id: string) {
       if (!tournament) return null;
       const [table, matches] = await Promise.all([
         read<Standing[]>(db.from("tournament_standings").select("*, team:teams(id, name, short_name, logo_url)").eq("tournament_id", id)),
-        read<Match[]>(db.from("matches").select(MATCH_COLUMNS).eq("tournament_id", id).order("scheduled_at", { ascending: false }).limit(80)),
+        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("tournament_id", id).order("scheduled_at", { ascending: false }).limit(80)),
       ]);
       return {
         tournament,
         table: (table ?? []).sort((a, b) => b.points - a.points || (b.net_run_rate ?? 0) - (a.net_run_rate ?? 0) || b.wins - a.wins),
-        matches: matches ?? [],
+        matches,
       };
     },
   });

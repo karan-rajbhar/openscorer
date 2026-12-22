@@ -82,7 +82,7 @@ export default function SignIn() {
       {SAMPLE_DATA ? (
         <Card style={{ padding: 16, gap: 10 }}>
           <T v="label">Sample data</T>
-          <T v="small" c="muted">This build uses made-up matches on the developer's computer. Choose who to be:</T>
+          <T v="small" c="muted">This build uses made-up matches on the computer it was built on. Choose who to be:</T>
           {SAMPLES.map((s) => (
             <Button key={s.email} wide look="soft" label={s.name} busy={busy === s.email} disabled={busy !== null} testID={`as-${s.email}`} onPress={() => void run(s.email, () => signInAsSample(s.email, s.name))} />
           ))}

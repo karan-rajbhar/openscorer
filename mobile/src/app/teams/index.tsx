@@ -19,7 +19,7 @@ export default function Teams() {
   });
   return (
     <ListPage
-      rows={q.data} loading={q.isLoading} error={q.error} refetch={q.refetch}
+      from={q}
       what="teams" icon={UsersRound} search="Team or club"
       textOf={(t) => [t.name, t.short_name, t.club?.name]}
       keyOf={(t) => t.id}

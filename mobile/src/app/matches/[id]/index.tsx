@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { CircleAlert, Radio, Share2 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { Card } from "@/ui/card";
 import { Figures } from "@/ui/figures";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
+import { loadState } from "@/ui/load-state";
 import { usePull } from "@/ui/screen";
 import { Bone, Empty } from "@/ui/states";
 import { Tabs } from "@/ui/tabs";
@@ -37,17 +38,21 @@ export default function MatchPage() {
   const inset = useSafeAreaInsets();
   const queries = useQueryClient();
   const { user } = useAuth();
-  const { data: match, isLoading, error, refetch } = useMatchDetailQuery(id, { liveScorecard: true });
+  const found = useMatchDetailQuery(id, { liveScorecard: true });
+  const { data: match, refetch } = found;
   const { data: mayScore } = useMatchAdminQuery(id, user?.id);
-  const [shown, setShown] = useState<MatchTab>(matchTabFrom(tab));
-  useEffect(() => { if (tab) setShown(matchTabFrom(tab)); }, [tab]);
+  // The tab the link asked for, until another is tapped or asked for.
+  const [picked, setPicked] = useState<{ asked?: string; tab: MatchTab }>();
+  const shown = picked && picked.asked === tab ? picked.tab : matchTabFrom(tab);
+  const setShown = (next: MatchTab) => setPicked({ asked: tab, tab: next });
   const pull = usePull(() => Promise.all([refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]));
 
   if (!match) {
+    const failed = loadState(found) === "failed";
     return (
       <View style={{ flex: 1, padding: 16, gap: 14, backgroundColor: colors.background }}>
-        {isLoading ? <><Bone height={180} /><Bone height={44} /><Bone height={220} /></> : (
-          <Empty icon={CircleAlert} title={error ? "The match did not open" : "This match does not exist"} note={error ? "Check your connection and try again." : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
+        {loadState(found) === "loading" ? <><Bone height={180} /><Bone height={44} /><Bone height={220} /></> : (
+          <Empty icon={CircleAlert} title={failed ? "The match did not open" : "This match does not exist"} note={failed ? "Check your connection and try again." : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
         )}
       </View>
     );

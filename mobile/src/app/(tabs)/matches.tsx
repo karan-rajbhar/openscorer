@@ -6,6 +6,7 @@ import { MatchCard } from "@/matches/match-card";
 import { IconButton } from "@/ui/button";
 import { SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
+import { loadState } from "@/ui/load-state";
 import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
 import { ScreenTitle, usePull } from "@/ui/screen";
 import { Segmented } from "@/ui/tabs";
@@ -61,9 +62,9 @@ export default function Matches() {
       ListEmptyComponent={
         signIn ? (
           <Empty icon={UserRound} title="Sign in to see your matches" note="The ones you started, score or play in." action="Sign in" onAction={() => go("/sign-in")} />
-        ) : shown.isLoading ? (
+        ) : loadState(shown) === "loading" ? (
           <View style={{ gap: 14 }}><MatchCardBone /><MatchCardBone /><MatchCardBone /></View>
-        ) : shown.error ? (
+        ) : loadState(shown) === "failed" ? (
           <CouldNotLoad what="matches" onRetry={() => void shown.refetch()} />
         ) : (
           <Empty

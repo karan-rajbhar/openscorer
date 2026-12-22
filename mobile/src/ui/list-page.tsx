@@ -1,9 +1,11 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react-native";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textHas } from "~/lib/utils";
 import { SearchField } from "./field";
+import { loadState } from "./load-state";
 import { ScreenTitle, usePull } from "./screen";
 import { CouldNotLoad, Empty, MatchCardBone } from "./states";
 import { useColors } from "./theme";
@@ -12,10 +14,7 @@ interface ListPageProps<R> {
   /** With a title the page draws its own top (a tab); without, under a bar. */
   title?: string;
   actions?: ReactNode;
-  rows: R[] | undefined;
-  loading: boolean;
-  error: unknown;
-  refetch: () => Promise<unknown>;
+  from: Pick<UseQueryResult<R[]>, "data" | "status" | "errorUpdateCount" | "refetch">;
   what: string;
   icon: LucideIcon;
   search: string;
@@ -25,13 +24,14 @@ interface ListPageProps<R> {
 }
 
 /** A searchable list of teams, clubs, players or tournaments. */
-export function ListPage<R>({ title, actions, rows, loading, error, refetch, what, icon, search, textOf, keyOf, render }: ListPageProps<R>) {
+export function ListPage<R>({ title, actions, from, what, icon, search, textOf, keyOf, render }: ListPageProps<R>) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const q = query.trim();
-  const shown = (rows ?? []).filter((r) => !q || textOf(r).some((v) => textHas(v, q)));
-  const pull = usePull(refetch);
+  const shown = (from.data ?? []).filter((r) => !q || textOf(r).some((v) => textHas(v, q)));
+  const state = loadState(from);
+  const pull = usePull(from.refetch);
   return (
     <FlatList
       data={shown}
@@ -48,8 +48,8 @@ export function ListPage<R>({ title, actions, rows, loading, error, refetch, wha
         </View>
       }
       ListEmptyComponent={
-        loading ? <View style={{ gap: 12 }}><MatchCardBone /><MatchCardBone /></View>
-        : error ? <CouldNotLoad what={what} onRetry={() => void refetch()} />
+        state === "loading" ? <View style={{ gap: 12 }}><MatchCardBone /><MatchCardBone /></View>
+        : state === "failed" ? <CouldNotLoad what={what} onRetry={() => void from.refetch()} />
         : <Empty icon={icon} title={q ? `Nothing found for "${q}"` : `No ${what} yet`} />
       }
     />

@@ -8,6 +8,7 @@ import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, 
 import { Banners } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
+import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
@@ -15,7 +16,7 @@ import { shareMatch } from "@/matches/share";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
-import { useColors } from "@/ui/theme";
+import { SunlightColors, useColors } from "@/ui/theme";
 import { useScoringScreen, type LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { formatMatchResult } from "~/lib/cricket";
 import { freeHitsOn } from "~/lib/free-hit";
@@ -24,7 +25,7 @@ export default function ScorePage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const s = useScoringScreen();
-  if (s.match && s.isAuthorized !== false) return <Scoring s={s as LoadedScreen} />;
+  if (s.match && s.isAuthorized !== false) return <SunlightColors value={s.sunlightMode}><Scoring s={s as LoadedScreen} /></SunlightColors>;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {s.loading || s.authLoading ? (
@@ -52,6 +53,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   };
   // One reason at a time, and none the banner above already gives.
   const waiting = s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
+  useLockScreenScore(s);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen

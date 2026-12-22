@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { startLockScreen } from "@/live/use-lock-screen";
+import { retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
 import { font, useColors, useIsDark } from "@/ui/theme";
 import { AuthProvider } from "~/lib/auth";
@@ -15,9 +17,19 @@ export default function RootLayout() {
   const [client] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { staleTime: 30_000, retry: 2, gcTime: 10 * 60_000 } },
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            retry: 2,
+            gcTime: 10 * 60_000,
+            // A page that could not load tries again by itself: signal at a
+            // ground comes and goes, and nobody should have to notice.
+            refetchInterval: (query) => retryEvery(query.state),
+          },
+        },
       }),
   );
+  useEffect(startLockScreen, []);
   const colors = useColors();
   const dark = useIsDark();
   const theme = useMemo(() => {

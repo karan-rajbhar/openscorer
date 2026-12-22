@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
 import { CloudOff } from "lucide-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, View } from "react-native";
 import { Button } from "./button";
 import { Card } from "./card";
@@ -28,7 +28,7 @@ export const CouldNotLoad = ({ what, onRetry }: { what: string; onRetry: () => v
 /** Where something is about to be: the same size, so nothing jumps. */
 export function Bone({ height, width = "100%", round = radius.sm }: { height: number; width?: number | `${number}%`; round?: number }) {
   const colors = useColors();
-  const glow = useRef(new Animated.Value(0.5)).current;
+  const [glow] = useState(() => new Animated.Value(0.5));
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(glow, { toValue: 1, duration: 700, useNativeDriver: true }),
