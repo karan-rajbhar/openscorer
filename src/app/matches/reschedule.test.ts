@@ -87,4 +87,26 @@ describe("rescheduleMatch", () => {
       error: "Pick a date and time",
     });
   });
+
+  it("refuses details that are not text, or too long, and keeps the old", async () => {
+    signIn("owner");
+    for (const bad of [
+      { venue: { a: 1 } },
+      { venue: ["x"] },
+      { venue: "x".repeat(301) },
+      { umpire1Name: { a: 1 } },
+      { umpire2Name: 5 },
+      { scheduledAt: { a: 1 } },
+      { scheduledAt: 5 },
+    ]) {
+      expect(
+        await rescheduleMatch("m1", { ...input, ...bad } as never),
+        JSON.stringify(bad),
+      ).toEqual({ error: expect.any(String) });
+    }
+    expect(await ds.getById("matches", "m1")).toMatchObject({
+      venue: "Oval",
+      scheduled_at: "2026-11-01T04:30:00.000Z",
+    });
+  });
 });

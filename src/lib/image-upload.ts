@@ -6,15 +6,18 @@
  * event handler attributes, `javascript:` links, embedded HTML / frames /
  * animation of attributes, DOCTYPE / entities, and any reference (href,
  * src, CSS url / @import) other than `#fragment` or an inline raster
- * `data:image`. Plain `<style>` rules are fine. Used for sponsor logos,
- * team and club logos and club banners.
+ * `data:image`. Plain `<style>` rules are fine. A picture may be at most
+ * `MAX_IMAGE_SIDE_PX` a side: a small file can hold enough pixels to take
+ * all of a server's memory when it is opened. Used for sponsor logos, team
+ * and club logos, club banners and profile photos.
  */
 
-export type ImageUploadType =
-  | "image/png"
-  | "image/jpeg"
-  | "image/webp"
-  | "image/svg+xml";
+import { MAX_IMAGE_SIDE_PX } from "./image-limits.mjs";
+import { imageSizeOf } from "./image-size";
+
+type RasterType = "image/png" | "image/jpeg" | "image/webp";
+
+export type ImageUploadType = RasterType | "image/svg+xml";
 
 export type ImageUploadCheck =
   | { ok: true; contentType: ImageUploadType; ext: string }
@@ -36,15 +39,27 @@ function startsWith(bytes: Uint8Array, sig: number[], at = 0): boolean {
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
 
-function rasterType(bytes: Uint8Array): ImageUploadCheck | null {
+function rasterType(
+  bytes: Uint8Array,
+): { contentType: RasterType; ext: string } | null {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
-    return { ok: true, contentType: "image/png", ext: "png" };
+    return { contentType: "image/png", ext: "png" };
   }
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) {
-    return { ok: true, contentType: "image/jpeg", ext: "jpg" };
+    return { contentType: "image/jpeg", ext: "jpg" };
   }
   if (startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8)) {
-    return { ok: true, contentType: "image/webp", ext: "webp" };
+    return { contentType: "image/webp", ext: "webp" };
+  }
+  return null;
+}
+
+/** Why a PNG, JPEG or WebP is refused for its size in pixels, or null. */
+function pixelProblem(bytes: Uint8Array, type: RasterType): string | null {
+  const size = imageSizeOf(bytes, type);
+  if (!size) return "That picture could not be read. Try another file";
+  if (Math.max(size.width, size.height) > MAX_IMAGE_SIDE_PX) {
+    return `Use a picture of at most ${MAX_IMAGE_SIDE_PX} pixels a side`;
   }
   return null;
 }
@@ -89,7 +104,10 @@ export function checkImageUpload(
   if (bytes.length === 0) return { ok: false, error: "Choose an image file" };
   if (bytes.length > rules.maxBytes) return { ok: false, error: rules.tooLarge };
   const raster = rasterType(bytes);
-  if (raster) return raster;
+  if (raster) {
+    const problem = pixelProblem(bytes, raster.contentType);
+    return problem ? { ok: false, error: problem } : { ok: true, ...raster };
+  }
 
   const wrongType = rules.svg
     ? "Use a PNG, JPEG, WebP or SVG file"

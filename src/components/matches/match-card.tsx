@@ -9,6 +9,7 @@ import {
   FixtureCard,
   MatchCard as MatchCardView,
 } from "~/components/ds/match-card";
+import { CardBoundary } from "~/components/ds/card-boundary";
 import { useDisplayTimeZone } from "~/components/ds/local-date";
 import { MatchNote } from "~/components/ds/score";
 import {
@@ -81,9 +82,18 @@ export function matchCardLabel({
  * A match in a list (match centre, home, dashboard): an upcoming one as a
  * fixture (crests either side of the start time), a live or finished one
  * with both sides' scores in batting order and the chase or the result.
- * The card opens the match; a scorer also gets "Score" under it.
+ * The card opens the match; a scorer also gets "Score" under it. A match
+ * that cannot be shown says so in its place and leaves the list as it is.
  */
-export function MatchCard({
+export function MatchCard(props: MatchCardProps) {
+  return (
+    <CardBoundary resetKey={props.match}>
+      <ListedMatch {...props} />
+    </CardBoundary>
+  );
+}
+
+function ListedMatch({
   match: fetched,
   showActions = true,
   canScore = false,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CardBoundary } from "~/components/ds/card-boundary";
 import { Button } from "~/components/ui/button";
 import { sidesInBattingOrder } from "~/lib/cricket";
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
@@ -12,13 +13,20 @@ import { MatchHero } from "./match-hero";
  * card), opened by a tap anywhere on it, with "Watch live", and "Score" for its scorers. Follows the
  * match's live_state like the list cards.
  */
-export function LiveHeroCard({
-  match: fetched,
-  canScore = false,
-}: {
+export function LiveHeroCard(props: LiveHeroCardProps) {
+  return (
+    <CardBoundary resetKey={props.match}>
+      <LiveMatch {...props} />
+    </CardBoundary>
+  );
+}
+
+interface LiveHeroCardProps {
   match: Match;
   canScore?: boolean;
-}) {
+}
+
+function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
   const match = useLiveListMatch(fetched);
   const sides = sidesInBattingOrder({
     ...match,

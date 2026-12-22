@@ -260,3 +260,26 @@ describe("MatchCard live updates", () => {
     expect(watches).toHaveLength(before);
   });
 });
+
+describe("a match stored with a value that is not text", () => {
+  it("does not take the rest of the list with it", () => {
+    // React logs every error it catches.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderCard(
+      <>
+        <MatchCard
+          match={makeMatch({
+            id: "bad",
+            status: "scheduled",
+            venue: { a: 1 } as never,
+          })}
+        />
+        <MatchCard match={liveMatch} />
+      </>,
+    );
+    expect(screen.getByText("This match could not be shown")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Royal Tigers.*Coastal Kings/ }),
+    ).toHaveAttribute("href", `/matches/${liveMatch.id}`);
+  });
+});

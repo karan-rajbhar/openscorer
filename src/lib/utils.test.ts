@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cn } from "./utils";
+import { cn, textHas } from "./utils";
 
 describe("cn", () => {
   it("joins class names", () => {
@@ -65,5 +65,18 @@ describe("distinctShortName", () => {
 
   it("is empty for an empty name", () => {
     expect(distinctShortName("", ["LIO"])).toBe("");
+  });
+});
+
+describe("textHas", () => {
+  it("finds text in any case", () => {
+    expect(textHas("Park Ground", "ground")).toBe(true);
+    expect(textHas("Park Ground", "oval")).toBe(false);
+  });
+
+  it("finds nothing in a stored value that is not text", () => {
+    for (const value of [{ a: 1 }, ["ground"], 5, null, undefined]) {
+      expect(textHas(value, "ground")).toBe(false);
+    }
   });
 });

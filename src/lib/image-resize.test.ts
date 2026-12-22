@@ -146,6 +146,37 @@ describe("resizeImageFile", () => {
   });
 });
 
+describe("resizeImageFile compresses what is small in pixels already", () => {
+  it("a heavy logo, at its own size", async () => {
+    const f = fakeCodec({ width: 480, height: 300 });
+    const out = await resizeImageFile(
+      file("image/png", 900_000),
+      LOGO_MAX_PX,
+      f.codec,
+    );
+    expect(f.encode).toHaveBeenCalledWith(
+      expect.anything(),
+      480,
+      300,
+      "image/webp",
+      expect.any(Number),
+    );
+    expect(out).toMatchObject({
+      type: "image/webp",
+      name: "crest.webp",
+      size: 20_000,
+    });
+  });
+
+  it("a photo always, as the original names the place it was taken", async () => {
+    const original = file("image/jpeg", 15_000, "ground.jpg");
+    const f = fakeCodec({ width: 480, height: 300 }, { bytes: 20_000 });
+    const out = await resizeImageFile(original, LOGO_MAX_PX, f.codec);
+    expect(out).not.toBe(original);
+    expect(out).toMatchObject({ type: "image/jpeg", size: 20_000 });
+  });
+});
+
 describe("resizeImageFile passes the original through", () => {
   it("for SVG, without decoding it", async () => {
     const f = fakeCodec({ width: 4000, height: 4000 });
@@ -154,12 +185,25 @@ describe("resizeImageFile passes the original through", () => {
     expect(f.decode).not.toHaveBeenCalled();
   });
 
-  it("for an image already within the limit", async () => {
-    const f = fakeCodec({ width: 480, height: 300 });
-    const small = file("image/png");
+  it("for a small one that compressing would hardly shrink", async () => {
+    // Drawn again it only loses detail.
+    const f = fakeCodec({ width: 480, height: 300 }, { bytes: 340_000 });
+    const small = file("image/png", 400_000);
     expect(await resizeImageFile(small, LOGO_MAX_PX, f.codec)).toBe(small);
-    expect(f.encode).not.toHaveBeenCalled();
     expect(f.close).toHaveBeenCalled();
+  });
+
+  it("for a small animated one, which drawing would stop", async () => {
+    for (const [type, chunk] of [
+      ["image/webp", "RIFF\0\0\0\0WEBPVP8X\0\0\0\0ANIM"],
+      ["image/png", "\x89PNG\r\n\x1a\nIHDR\0\0\0\0acTL"],
+    ] as const) {
+      const f = fakeCodec({ width: 480, height: 300 });
+      const moving = new File([chunk, new Uint8Array(400_000)], "crest", {
+        type,
+      });
+      expect(await resizeImageFile(moving, LOGO_MAX_PX, f.codec)).toBe(moving);
+    }
   });
 
   it("when the image cannot be decoded", async () => {

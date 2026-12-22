@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { TeamCrest } from "~/components/ds/avatar";
 import { Card, CardHeader } from "~/components/ds/card";
 import { SectionHeader } from "~/components/ds/list";
+import { CardBoundary } from "~/components/ds/card-boundary";
 import { FixtureCard, MatchCard } from "~/components/ds/match-card";
 import { MatchNote } from "~/components/ds/score";
 import {
@@ -89,13 +90,14 @@ export function HeadToHead({ team1, team2, currentMatchId }: HeadToHeadProps) {
     <div className="space-y-3">
       <SectionHeader title={title} as="h3" />
       {list.map((m) => (
-        <MeetingCard
-          key={m.id}
-          match={m}
-          team1={team1}
-          team2={team2}
-          current={m.id === currentMatchId}
-        />
+        <CardBoundary key={m.id} resetKey={m}>
+          <MeetingCard
+            match={m}
+            team1={team1}
+            team2={team2}
+            current={m.id === currentMatchId}
+          />
+        </CardBoundary>
       ))}
     </div>
   );

@@ -83,6 +83,17 @@ describe("setMatchClub: who may", () => {
     return { admin, del };
   }
 
+  it("refuses a club that is no club's id, and changes nothing", async () => {
+    signIn("scorer");
+    const before = await clubOf("m1");
+    for (const club of [{ a: 1 }, ["c1"], 0, false, ""]) {
+      expect(await setMatchClub("m1", club as never, "both")).toEqual({
+        error: "Choose a club from the list",
+      });
+    }
+    expect(await clubOf("m1")).toEqual(before);
+  });
+
   it("lets the match's creator add it to their club, with the side that counts", async () => {
     signIn("scorer");
     expect(await setMatchClub("m1", "c1", "team1")).toEqual({ error: null });

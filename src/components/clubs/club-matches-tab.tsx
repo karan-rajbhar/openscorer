@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { clubSeasonOf, NO_SEASON } from "~/lib/club-seasons";
 import { fitsStatus } from "~/lib/match-groups";
+import { textHas } from "~/lib/utils";
 import type { ClubSeasonItem } from "./club-tournaments-tab";
 
 export interface ClubMatchItem {
@@ -92,18 +93,8 @@ export function ClubMatchesTab({
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const t1 = m.team1?.name?.toLowerCase() ?? "";
-        const t2 = m.team2?.name?.toLowerCase() ?? "";
-        const venue = m.venue?.toLowerCase() ?? "";
-        const title = m.title?.toLowerCase() ?? "";
-        if (
-          !t1.includes(q) &&
-          !t2.includes(q) &&
-          !venue.includes(q) &&
-          !title.includes(q)
-        ) {
-          return false;
-        }
+        const texts = [m.team1?.name, m.team2?.name, m.venue, m.title];
+        if (!texts.some((text) => textHas(text, q))) return false;
       }
       return true;
     });

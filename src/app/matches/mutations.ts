@@ -15,7 +15,6 @@ import {
 } from "~/lib/push/notify";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
-import { isClubSide } from "~/lib/firebase/derive.mjs";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import {
   closeOfPlayOf,
@@ -33,6 +32,15 @@ import { invalidateMatchCache } from "~/lib/match-cache";
 import { afterDeleteHref } from "~/lib/match-delete";
 import type { DeleteMatchResult } from "~/lib/firebase/rpc/delete-match";
 import { friendlyError } from "./errors";
+import {
+  abandonInput,
+  checked,
+  matchSettingsInput,
+  newMatchInput,
+  playActionInput,
+  playerIdInput,
+  tossDecisionInput,
+} from "./input";
 import type {
   BallEvent,
   MatchFormData,
@@ -72,7 +80,7 @@ function matchShapeOf(
   return { twoInnings, overs, days };
 }
 
-export async function createMatch(formData: MatchFormData) {
+export async function createMatch(sent: MatchFormData) {
   const db = await createServerClient();
   const {
     data: { user },
@@ -81,6 +89,9 @@ export async function createMatch(formData: MatchFormData) {
   if (authError || !user) {
     return { data: null, error: "You must be logged in to create a match" };
   }
+  const input = checked(newMatchInput, sent);
+  if ("error" in input) return { data: null, error: input.error };
+  const formData: MatchFormData = input.value;
 
   await ensureUserProfile(db, user);
 
@@ -93,25 +104,6 @@ export async function createMatch(formData: MatchFormData) {
   const shape = matchShapeOf(formData);
   if ("error" in shape) return { data: null, error: shape.error };
   const { twoInnings, overs, days } = shape;
-  if (
-    formData.ballsPerOver !== undefined &&
-    (!Number.isInteger(formData.ballsPerOver) ||
-      formData.ballsPerOver < 2 ||
-      formData.ballsPerOver > 12)
-  ) {
-    return { data: null, error: "Balls per over must be between 2 and 12" };
-  }
-  if (formData.clubSide !== undefined && !isClubSide(formData.clubSide)) {
-    return { data: null, error: "Choose which side plays for the club" };
-  }
-  if (
-    formData.wicketsPerInnings !== undefined &&
-    (!Number.isInteger(formData.wicketsPerInnings) ||
-      formData.wicketsPerInnings < 1 ||
-      formData.wicketsPerInnings > 15)
-  ) {
-    return { data: null, error: "Wickets must be between 1 and 15" };
-  }
 
   // Parallel fetch of Team 1, Team 2, and optional tournament/registration context
   const [
@@ -324,7 +316,7 @@ export async function createMatch(formData: MatchFormData) {
   const { data: match, error: matchError } = await db
     .from("matches")
     .insert({
-      title: formData.title?.trim() || `${team1.name} vs ${team2.name}`,
+      title: formData.title || `${team1.name} vs ${team2.name}`,
       match_format: formData.matchFormat,
       overs_per_innings: overs,
       // Two innings a side (a Test): the days, and play starts on day 1.
@@ -606,6 +598,8 @@ export async function startMatch(
   if (matchError || !match) {
     return { data: null, error: "Match not found" };
   }
+  const decision = checked(tossDecisionInput, tossDecision);
+  if ("error" in decision) return { data: null, error: decision.error };
   const battingTeamId = battingSideOf(match, tossWinnerId, tossDecision);
   if (typeof battingTeamId !== "string") {
     return { data: null, error: battingTeamId.error };
@@ -970,6 +964,8 @@ export async function setPlayerOfTheMatch(
       error: "Only match administrators can set the Player of the Match",
     };
   }
+  const player = checked(playerIdInput, playerId);
+  if ("error" in player) return { success: false, error: player.error };
 
   const { error } = await db
     .from("matches")
@@ -1454,6 +1450,8 @@ export async function setPlayBreak(
   action: PlayAction,
 ): Promise<{ success: boolean; error: string | null }> {
   try {
+    const input = checked(playActionInput, action);
+    if ("error" in input) return { success: false, error: input.error };
     const db = await createServerClient();
     const {
       data: { user },
@@ -1792,35 +1790,12 @@ async function planSettingsSave(
 
 export async function updateMatchSettings(
   matchId: string,
-  settings: MatchSettingsUpdate,
+  sent: MatchSettingsUpdate,
 ): Promise<{ success: boolean; error: string | null }> {
   try {
-    if (
-      settings.oversPerInnings !== undefined &&
-      settings.oversPerInnings < 1
-    ) {
-      return {
-        success: false,
-        error: "Overs per innings must be at least 1",
-      };
-    }
-
-    if (
-      settings.ballsPerOver !== undefined &&
-      (settings.ballsPerOver < 2 || settings.ballsPerOver > 12)
-    ) {
-      return {
-        success: false,
-        error: "Balls per over must be between 2 and 12",
-      };
-    }
-
-    if (settings.clubSide !== undefined && !isClubSide(settings.clubSide)) {
-      return {
-        success: false,
-        error: "Choose which side plays for the club",
-      };
-    }
+    const input = checked(matchSettingsInput, sent);
+    if ("error" in input) return { success: false, error: input.error };
+    const settings: MatchSettingsUpdate = input.value;
 
     if (settings.targetRuns != null && !isTargetRuns(settings.targetRuns)) {
       return { success: false, error: "The target must be at least 1 run" };
@@ -1905,7 +1880,7 @@ export async function updateMatchSettings(
   }
 }
 
-interface AbandonParams {
+export interface AbandonParams {
   reason: string;
   resultType?: "abandoned" | "no_result" | "win";
   winningTeamId?: string | null;
@@ -1967,9 +1942,12 @@ function awardedSide(
 
 export async function abandonMatch(
   matchId: string,
-  params: AbandonParams,
+  sent: AbandonParams,
 ): Promise<{ success: boolean; error: string | null }> {
   try {
+    const input = checked(abandonInput, sent);
+    if ("error" in input) return { success: false, error: input.error };
+    const params: AbandonParams = input.value;
     const db = await createServerClient();
     const {
       data: { user },

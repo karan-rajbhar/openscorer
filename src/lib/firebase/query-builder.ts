@@ -42,6 +42,7 @@ import {
   hasColumn,
   isTableName,
   isViewName,
+  plainColumnProblem,
 } from "./schema";
 import { parseSelect, STAR_SELECTION, type Selection } from "./select-parser";
 import type {
@@ -486,6 +487,20 @@ export class QueryBuilder<T extends SourceName, R = ResultRow<T>[]>
       throw new DbQueryError(`Cannot write to "${this.table}"`, "42P01");
     }
     return this.table;
+  }
+
+  /** The rows of this write, checked before any of them is stored. */
+  private writtenRows(table: TableName): Record<string, unknown>[] {
+    const rows = Array.isArray(this.payload)
+      ? this.payload
+      : this.payload
+        ? [this.payload]
+        : [];
+    for (const row of rows) {
+      const problem = plainColumnProblem(table, row);
+      if (problem) throw new DbQueryError(problem, "42804");
+    }
+    return rows;
   }
 
   private get pushdownEnabled(): boolean {
@@ -1152,11 +1167,7 @@ export class QueryBuilder<T extends SourceName, R = ResultRow<T>[]>
 
   private async runInsert(): Promise<DbResult<unknown>> {
     const table = this.requireTable();
-    const list = Array.isArray(this.payload)
-      ? this.payload
-      : this.payload
-        ? [this.payload]
-        : [];
+    const list = this.writtenRows(table);
     const docs: Doc[] = [];
     for (const values of list) {
       const doc = this.normalizeInsert(table, values);
@@ -1185,11 +1196,7 @@ export class QueryBuilder<T extends SourceName, R = ResultRow<T>[]>
 
   private async runUpsert(): Promise<DbResult<unknown>> {
     const table = this.requireTable();
-    const list = Array.isArray(this.payload)
-      ? this.payload
-      : this.payload
-        ? [this.payload]
-        : [];
+    const list = this.writtenRows(table);
     const conflict = this.upsertConflict ?? ["id"];
     const written: Doc[] = [];
     for (const values of list) {
@@ -1255,7 +1262,7 @@ export class QueryBuilder<T extends SourceName, R = ResultRow<T>[]>
   private async runUpdate(): Promise<DbResult<unknown>> {
     const table = this.requireTable();
     const patch: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(this.payload ?? {})) {
+    for (const [key, value] of Object.entries(this.writtenRows(table)[0] ?? {})) {
       if (value !== undefined) patch[key] = value;
     }
     if (hasColumn(table, "updated_at") && patch.updated_at === undefined) {

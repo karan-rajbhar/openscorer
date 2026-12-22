@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { checked, rescheduleInput } from "./input";
 
 export interface RescheduleInput {
   /** The new start, an ISO timestamp (the browser converts local time). */
@@ -13,8 +14,6 @@ export interface RescheduleInput {
   umpire2Name?: string | null;
 }
 
-const clean = (v?: string | null) => (v ?? "").trim() || null;
-
 /**
  * Moves a match that has not started: its date and time, venue and
  * umpires. Allowed for the match's organisers, the same people who may
@@ -23,7 +22,7 @@ const clean = (v?: string | null) => (v ?? "").trim() || null;
  */
 export async function rescheduleMatch(
   matchId: string,
-  input: RescheduleInput,
+  sent: RescheduleInput,
 ): Promise<{ error: string | null }> {
   const db = await createServerClient();
   const {
@@ -31,10 +30,9 @@ export async function rescheduleMatch(
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
 
-  const when = new Date(input.scheduledAt);
-  if (!input.scheduledAt || Number.isNaN(when.getTime())) {
-    return { error: "Pick a date and time" };
-  }
+  const input = checked(rescheduleInput, sent);
+  if ("error" in input) return { error: input.error };
+  const { scheduledAt, venue, umpire1Name, umpire2Name } = input.value;
 
   const { data: match } = await db
     .from("matches")
@@ -59,10 +57,10 @@ export async function rescheduleMatch(
   const { error } = await db
     .from("matches")
     .update({
-      scheduled_at: when.toISOString(),
-      venue: clean(input.venue),
-      umpire1_name: clean(input.umpire1Name),
-      umpire2_name: clean(input.umpire2Name),
+      scheduled_at: scheduledAt,
+      venue,
+      umpire1_name: umpire1Name,
+      umpire2_name: umpire2Name,
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);

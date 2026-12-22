@@ -12,9 +12,10 @@ import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { ensureOwnProfile } from "~/lib/firebase/rpc/profiles";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import { jpegOf } from "~/test/pictures";
 import { removeProfilePhoto, updateProfilePhoto } from "./actions";
 
-const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0, 0];
+const JPEG = [...jpegOf(512, 512)];
 const GOOGLE = "https://lh3.googleusercontent.com/a/me";
 const urlOf = (path: string) =>
   `https://files.example/v0/b/x/o/${encodeURIComponent(`user-avatars/${path}`)}?alt=media`;
