@@ -11,12 +11,19 @@ vi.mock("~/lib/firebase/server", () => ({
 
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import {
+  ACCOUNT_USAGE,
+  BLOCKED_MESSAGE,
+  DAILY_LIMITS,
+  limitMessage,
+} from "~/lib/firebase/rpc/allowance";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { createMatch } from "~/app/matches/mutations";
 import {
   createTournament,
   deleteTournament,
   generateTournamentFixtures,
+  getRegistrableTeams,
   registerTeamForTournament,
   updateRegistrationStatus,
   updateTournament,
@@ -24,10 +31,11 @@ import {
 
 let ds: MemoryDataSource;
 
-function signIn(id: string) {
+function signIn(id: string, isBlocked?: () => Promise<boolean>) {
   state.client = serverClientFor({
     ds,
     db: null,
+    isBlocked,
     getUser: async () =>
       ({ id, email: null, phone: null, user_metadata: {} }) as AppUser,
   });
@@ -50,6 +58,19 @@ beforeEach(() => {
     team_players: [{ id: "tp1", team_id: "lions", user_id: "plr" }],
   });
 });
+
+/** Puts teams in the tournament: the Lions' captain asks, the rest are the organiser's. */
+async function enter(...teams: string[]) {
+  for (const team of teams) {
+    signIn(team === "lions" ? "cap" : "org");
+    await registerTeamForTournament("tour", team);
+  }
+  signIn("org");
+  const asked = await registrationOf("lions");
+  if (asked) {
+    await updateRegistrationStatus(asked.id as string, "tour", "confirmed");
+  }
+}
 
 const registrationOf = async (teamId: string) =>
   (await ds.query("tournament_registrations", [
@@ -81,6 +102,45 @@ describe("registerTeamForTournament", () => {
     expect(res).toEqual({ success: true, status: "confirmed" });
     expect(await registrationOf("tigers")).toMatchObject({ status: "confirmed" });
     expect(await standingOf("tigers")).toBeDefined();
+  });
+
+  it("keeps an organiser from entering a team they do not run", async () => {
+    signIn("org");
+    const res = await registerTeamForTournament("tour", "lions");
+    expect(res.error).toMatch(/only the people who run this team/i);
+    expect(await registrationOf("lions")).toBeUndefined();
+    // Nor by hosting a match with it.
+    await registerTeamForTournament("tour", "tigers");
+    const match = await createMatch({
+      title: "",
+      matchFormat: "T20",
+      oversPerInnings: 20,
+      team1Id: "lions",
+      team2Id: "tigers",
+      tournamentId: "tour",
+      scheduledAt: "2026-11-01T10:00:00.000Z",
+    });
+    expect(match.error).toBe("Team 1 is not registered in this tournament.");
+    expect(await ds.query("matches", [])).toEqual([]);
+  });
+
+  it("offers an organiser their own teams and those that asked before", async () => {
+    signIn("org");
+    const names = async () =>
+      (await getRegistrableTeams("tour")).data.map((t) => t.name);
+    expect(await names()).toEqual(["Tigers"]);
+
+    await enter("lions");
+    const reg = await registrationOf("lions");
+    await updateRegistrationStatus(reg!.id as string, "tour", "rejected");
+    expect(await names()).toEqual(["Lions", "Tigers"]);
+    expect(await registerTeamForTournament("tour", "lions")).toEqual({
+      success: true,
+      status: "confirmed",
+    });
+
+    signIn("cap");
+    expect((await getRegistrableTeams("tour")).data).toEqual([]);
   });
 
   it("refuses someone who only plays for the team", async () => {
@@ -304,10 +364,7 @@ describe("generateTournamentFixtures", () => {
     await ds.insert("teams", [
       { id: "hawks", name: "Hawks", created_by: "org" },
     ]);
-    signIn("org");
-    for (const team of ["lions", "tigers", "hawks"]) {
-      await registerTeamForTournament("tour", team);
-    }
+    await enter("lions", "tigers", "hawks");
     const first = "2026-11-01T04:30:00.000Z"; // 10:00 in India
     const res = await generateTournamentFixtures("tour", first);
     expect(res).toMatchObject({ success: true, count: 3 });
@@ -328,10 +385,7 @@ describe("generateTournamentFixtures", () => {
     await ds.insert("teams", [
       { id: "hawks", name: "Hawks", created_by: "org" },
     ]);
-    signIn("org");
-    for (const team of ["lions", "tigers", "hawks"]) {
-      await registerTeamForTournament("tour", team);
-    }
+    await enter("lions", "tigers", "hawks");
     const first = "2026-11-22T04:30:00.000Z"; // a Sunday, 10:00 in India
     expect(await generateTournamentFixtures("tour", first, "week")).toMatchObject({
       success: true,
@@ -345,6 +399,25 @@ describe("generateTournamentFixtures", () => {
       .sort((a, b) => a - b);
     // Three teams: three rounds of one match, a week apart.
     expect(gaps).toEqual([0, 7, 14]);
+  });
+
+  it("makes none for a blocked account, or past the day's limit", async () => {
+    await enter("lions", "tigers");
+    const first = "2026-11-01T04:30:00.000Z";
+    signIn("org", async () => true);
+    expect(await generateTournamentFixtures("tour", first)).toEqual({
+      error: BLOCKED_MESSAGE,
+    });
+    signIn("org");
+    const day = new Date().toISOString().slice(0, 10);
+    await ds.delete(ACCOUNT_USAGE, "org");
+    await ds.insert(ACCOUNT_USAGE, [
+      { id: "org", day, counts: { fixture: DAILY_LIMITS.fixture } },
+    ]);
+    expect(await generateTournamentFixtures("tour", first)).toEqual({
+      error: limitMessage("fixture"),
+    });
+    expect(await ds.query("matches", [])).toEqual([]);
   });
 
   it("refuses an unreadable start", async () => {
@@ -362,10 +435,7 @@ describe("generateTournamentFixtures", () => {
       custom_overs: 10,
       wickets_per_innings: 8,
     });
-    signIn("org");
-    for (const team of ["lions", "tigers"]) {
-      await registerTeamForTournament("tour", team);
-    }
+    await enter("lions", "tigers");
     const first = "2026-11-01T04:30:00.000Z";
     expect(await generateTournamentFixtures("tour", first)).toMatchObject({
       success: true,
@@ -392,10 +462,7 @@ describe("generateTournamentFixtures", () => {
 describe("deleteTournament", () => {
   it("deletes the fixtures that never started and keeps the rest as standalone matches", async () => {
     await ds.insert("teams", [{ id: "hawks", name: "Hawks", created_by: "org" }]);
-    signIn("org");
-    for (const team of ["lions", "tigers", "hawks"]) {
-      await registerTeamForTournament("tour", team);
-    }
+    await enter("lions", "tigers", "hawks");
     await generateTournamentFixtures("tour", "2026-11-01T04:30:00.000Z");
     const [done, started, unplayed] = await ds.query("matches", [
       { field: "tournament_id", op: "==", value: "tour" },

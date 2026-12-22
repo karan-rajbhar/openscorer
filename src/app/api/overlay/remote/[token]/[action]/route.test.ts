@@ -2,6 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
+vi.mock("~/lib/firebase/account-status", () => ({
+  isAccountBlocked: async () => false,
+}));
 vi.mock("server-only", () => ({}));
 
 import { MemoryDataSource } from "~/lib/firebase/datasource";

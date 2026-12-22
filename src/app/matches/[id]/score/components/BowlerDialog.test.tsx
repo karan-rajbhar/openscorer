@@ -123,7 +123,7 @@ describe("BowlerDialog", () => {
       target: { value: "Jasprit Bumrah" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Add .Jasprit Bumrah. to Chennai/ }),
+      screen.getByRole("button", { name: /Add .Jasprit Bumrah. as a new player to Chennai/ }),
     );
     await waitFor(() =>
       expect(onCreatePlayer).toHaveBeenCalledWith("Jasprit Bumrah"),
@@ -202,7 +202,7 @@ describe("BowlerDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith("user-rahul");
   });
 
-  it("disables adding players with a reason while offline", () => {
+  it("offers no adding while it cannot be done, and says why", () => {
     render(
       <BowlerDialog
         open={true}
@@ -219,9 +219,7 @@ describe("BowlerDialog", () => {
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Ashwin" },
     });
-    expect(
-      screen.getByRole("button", { name: /Add .Ashwin. to Chennai/ }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Add .Ashwin./ })).toBeNull();
     expect(
       screen.getByText("Adding players needs a connection."),
     ).toBeInTheDocument();
@@ -412,5 +410,79 @@ describe("BowlerDialog", () => {
     );
 
     expect(screen.queryByText("Opposing Batsman")).not.toBeInTheDocument();
+  });
+
+  it("drops a pick whose player the server would not add to the squad", async () => {
+    const onConfirm = vi.fn();
+    const added: TeamPlayer = {
+      id: "tp-new",
+      team_id: "team-2",
+      user_id: "user-new",
+      user: { id: "user-new", full_name: "Amit Kale" },
+    };
+    const dialog = (players: TeamPlayer[]) => (
+      <BowlerDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        bowlingTeamPlayers={players}
+        bowlingTeamName="Chennai"
+        currentBowlerId={null}
+        lastOverBowlerId={null}
+        onConfirm={onConfirm}
+        isProcessing={false}
+        onCreatePlayer={vi.fn().mockResolvedValue("user-new")}
+      />
+    );
+    const { rerender } = render(dialog(mockPlayers));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Amit Kale" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Add .Amit Kale. as a new player/ }),
+    );
+    // Shown at once, chosen ...
+    rerender(dialog([...mockPlayers, added]));
+    expect(
+      await screen.findByRole("button", { name: "Confirm: Amit Kale to bowl" }),
+    ).toBeEnabled();
+    expect(screen.getByText("Amit Kale added to Chennai")).toBeInTheDocument();
+    // ... and refused: the squad is read again without them.
+    rerender(dialog(mockPlayers));
+    const confirm = screen.getByRole("button", { name: "Confirm bowler" });
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByText("Amit Kale added to Chennai")).toBeNull();
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("asks before adding a second person named like the bowler being changed", () => {
+    render(
+      <BowlerDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        bowlingTeamPlayers={mockPlayers}
+        bowlingTeamName="Chennai"
+        currentBowlerId="user-rahul"
+        lastOverBowlerId={null}
+        overBowling={{ bowlerId: "user-rahul", balls: 3 }}
+        onConfirm={vi.fn()}
+        onReassign={vi.fn()}
+        isProcessing={false}
+        onCreatePlayer={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /Wrong bowler/ }));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Rahul" },
+    });
+    expect(
+      screen.getByRole("radio", { name: "Rahul, Bowling this over" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Add .Rahul. as a new player/ }),
+    );
+    expect(
+      screen.getByRole("group", { name: "Is this Rahul?" }),
+    ).toBeInTheDocument();
   });
 });

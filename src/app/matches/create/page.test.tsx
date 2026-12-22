@@ -526,11 +526,11 @@ describe("New match form", () => {
       expect(ours).toHaveTextContent("Plays for Lions");
       fireEvent.keyDown(input, { key: "Enter" });
       expect(createPlayerQuick).not.toHaveBeenCalled();
-      // The stranger is listed apart, with a warning, and not twice.
+      // The stranger is listed apart, asking if it is them, and not twice.
       const others = await screen.findByRole("group", {
-        name: "Other players on CricScore",
+        name: "Already on CricScore",
       });
-      expect(others).toHaveTextContent(/only if you know it's the same person/);
+      expect(others).toHaveTextContent(/Same person\? Pick them/);
       expect(within(others).getAllByRole("button")).toHaveLength(1);
       expect(others).toHaveTextContent("3 matches");
     });
@@ -558,7 +558,7 @@ describe("New match form", () => {
       await screen.findByText(/Could not check whether “Rahul”/);
       expect(createPlayerQuick).not.toHaveBeenCalled();
       fireEvent.click(
-        screen.getByRole("button", { name: "Add “Rahul” as a new player" }),
+        screen.getByRole("button", { name: /^Add “Rahul” as a new player/ }),
       );
       await waitFor(() =>
         expect(createPlayerQuick).toHaveBeenCalledWith("t3", "Rahul"),
@@ -588,7 +588,7 @@ describe("New match form", () => {
       fireEvent.change(input, { target: { value: "Rahul" } });
       fireEvent.click(
         await screen.findByRole("button", {
-          name: "Add “Rahul” as a new player",
+          name: /^Add “Rahul” as a new player/,
         }),
       );
       await waitFor(() =>

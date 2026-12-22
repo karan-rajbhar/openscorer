@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useMemo, useState } from "react";
-import { Loader2, Search, UserPlus, Users } from "lucide-react";
+import { Loader2, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -14,9 +14,14 @@ import {
 import { Input } from "~/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import {
-  PlayerSearchNote,
-  SameNameNote,
-} from "~/components/players/player-search-note";
+  ExistingPlayerRow,
+  NewPlayerRow,
+  PeopleGroup,
+  PeopleHeading,
+  PlayerAddedNote,
+  SamePlayerQuestion,
+} from "~/components/players/player-choices";
+import { PlayerSearchNote } from "~/components/players/player-search-note";
 import {
   useYourPlayers,
   YourPlayers,
@@ -26,7 +31,7 @@ import { removePlayerFromTeam } from "~/app/teams/actions";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import type { TeamPlayer } from "~/lib/match-types";
 import {
-  foundPlayerHint,
+  mayBeSpeltAs,
   playerMatches,
   SUGGESTIONS_SHOWN,
   typedHandle,
@@ -108,6 +113,8 @@ function SquadPanel({
 }) {
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Who was added last, said until the next name is typed. */
+  const [addedName, setAddedName] = useState<string | null>(null);
   /** The player the scorer asked to remove (removal waits for a confirm). */
   const [removing, setRemoving] = useState<{
     userId: string;
@@ -140,16 +147,25 @@ function SquadPanel({
   const more = search.more || elsewhere.length > SUGGESTIONS_SHOWN;
 
   const q = normalize(query);
-  const sameName = useSameNameCheck(q, [
-    ...(q ? yours.map((y) => y.player) : []),
-    ...elsewhere,
-  ]);
+  const sameName = useSameNameCheck(
+    q,
+    [...(q ? yours.map((y) => y.player) : []), ...elsewhere],
+    team.players.map((p) => ({
+      id: p.user_id,
+      name: p.user?.full_name ?? "",
+      username: p.user?.username,
+    })),
+  );
+  const twin = sameName.asking ? sameName.twin : null;
   // A to Z (a player added from here joins the list in place).
   const filtered = byName(
     q
       ? team.players.filter(
           (p) =>
             foundIds.has(p.user_id) ||
+            p.user_id === sameName.twin?.id ||
+            // Spelt another way: seen before a second one is made.
+            mayBeSpeltAs(q, p.user?.full_name ?? "") ||
             playerMatches(q, {
               name: p.user?.full_name ?? "",
               username: p.user?.username,
@@ -164,17 +180,20 @@ function SquadPanel({
   const hasPlayed = (id: string) => activeIds.has(id) || usedIds.has(id);
   const played = filtered.filter((p) => hasPlayed(p.user_id));
   const yetToPlay = filtered.filter((p) => !hasPlayed(p.user_id));
-  const duplicate = q
-    ? team.players.find((p) => normalize(p.user?.full_name ?? "") === q)
-    : undefined;
 
   const addExisting = async (u: FoundPlayer) => {
     if (!canAdd) return;
     setBusyId(u.id);
     try {
-      await onCreatePlayer(side, u.name, u.id);
+      const res = (await onCreatePlayer(side, u.name, u.id)) as
+        | { data?: unknown; error?: string | null }
+        | null
+        | undefined;
+      // Refused (the screen has said why): the name stays to try again.
+      if (!res || res.error) return;
       rememberPlayer(u);
       noteMyPlayers([u], team.name);
+      setAddedName(u.name);
       setQuery("");
     } finally {
       setBusyId(null);
@@ -205,12 +224,15 @@ function SquadPanel({
     setBusyId("new");
     try {
       const res = (await onCreatePlayer(side, name)) as
-        | { data?: { user_id?: string } | null }
+        | { data?: { user_id?: string } | null; error?: string | null }
+        | null
         | undefined;
-      if (res?.data?.user_id) {
+      if (!res || res.error) return;
+      if (res.data?.user_id) {
         rememberPlayer({ id: res.data.user_id, name });
         noteMyPlayers([{ id: res.data.user_id, name }], team.name);
       }
+      setAddedName(name);
       setQuery("");
     } finally {
       setBusyId(null);
@@ -268,6 +290,18 @@ function SquadPanel({
     );
   };
 
+  const typed = query.trim().replace(/\s+/g, " ");
+  const yourPlayers = canAdd && (
+    <YourPlayers
+      rows={yours}
+      label={q ? "From your teams" : "Your players"}
+      teamName={team.name}
+      disabled={isProcessing || busyId !== null}
+      adding={busyId}
+      onPick={(p) => void addExisting(p)}
+    />
+  );
+
   return (
     <div className="space-y-3">
       <ConfirmDialog
@@ -301,9 +335,12 @@ function SquadPanel({
           name="playerSearch"
           autoComplete="off"
           aria-label={`Find or add a player for ${team.name}`}
-          placeholder="Search name or @username"
+          placeholder="Find or add a player"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setAddedName(null);
+          }}
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
@@ -318,7 +355,8 @@ function SquadPanel({
               void createNew();
             }
           }}
-          className="h-11 pl-9"
+          data-reveal="top"
+          className="h-11 scroll-mt-2 pl-9"
         />
       </div>
 
@@ -330,102 +368,8 @@ function SquadPanel({
         </p>
       )}
 
-      {canAdd && (
-        <YourPlayers
-          rows={yours}
-          label={q ? "From your teams" : "Your players"}
-          teamName={team.name}
-          disabled={isProcessing || busyId !== null}
-          adding={busyId}
-          onPick={(p) => void addExisting(p)}
-        />
-      )}
-
-      {/* Existing players before "new player": most names being typed
-          belong to someone who is already here. */}
-      {visibleResults.length > 0 && (
-        <section aria-label="Registered players" className="space-y-1">
-          <p className="text-xs font-medium text-muted-foreground">
-            On CricScore
-          </p>
-          <ul className="space-y-1 sm:max-h-40 sm:overflow-y-auto">
-            {visibleResults.map((u) => {
-              const blocked = whyNotAddable(u, team.name);
-              return (
-                <li key={u.id}>
-                  <button
-                    type="button"
-                    disabled={
-                      busyId === u.id || isProcessing || blocked !== null
-                    }
-                    onClick={() => void addExisting(u)}
-                    aria-label={
-                      blocked
-                        ? `${u.name}: ${blocked}`
-                        : `Add ${u.name} to ${team.name}`
-                    }
-                    className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-60"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {u.name}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {blocked ?? foundPlayerHint(u)}
-                      </span>
-                    </span>
-                    {busyId === u.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      !blocked && <UserPlus className="h-4 w-4 text-primary" />
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {searchable && (
-        <PlayerSearchNote
-          search={{ ...search, more }}
-          query={activeQuery}
-          listed={visibleResults.length + filtered.length}
-        />
-      )}
-
-      {q && handle === null && (
-        <div className="space-y-1">
-          {duplicate && (
-            <p className="text-xs text-warning">
-              {duplicate.user?.full_name} is already in {team.name}. Add another
-              player only if this is a different person.
-            </p>
-          )}
-          {sameName.asking && sameName.twin && (
-            <SameNameNote twin={sameName.twin} />
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full justify-start gap-2"
-            disabled={isProcessing || !canAddNew || busyId === "new"}
-            onClick={() => void createNew()}
-          >
-            {busyId === "new" ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <UserPlus className="h-4 w-4" aria-hidden />
-            )}
-            <span className="truncate">
-              {sameName.asking
-                ? `Yes, add a second “${query.trim()}”`
-                : `${duplicate ? "Add another" : "Add"} “${query.trim()}” as a new player`}
-            </span>
-          </Button>
-        </div>
-      )}
+      <PlayerAddedNote name={addedName} teamName={team.name} />
+      {!q && yourPlayers}
 
       {team.players.length === 0 ? (
         <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
@@ -463,6 +407,70 @@ function SquadPanel({
           )}
         </div>
       )}
+
+      {q && yourPlayers}
+      {visibleResults.length > 0 && (
+        <PeopleGroup
+          label="Already on CricScore"
+          note="Same person? Pick them, so all their matches stay together."
+        >
+          {visibleResults.map((u) => (
+            <ExistingPlayerRow
+              key={u.id}
+              player={u}
+              blocked={whyNotAddable(u, team.name)}
+              teamName={team.name}
+              adding={busyId === u.id}
+              disabled={isProcessing || busyId !== null}
+              onPick={(p) => void addExisting(p)}
+            />
+          ))}
+        </PeopleGroup>
+      )}
+
+      {searchable && (
+        <PlayerSearchNote
+          search={{ ...search, more }}
+          query={activeQuery}
+          listed={visibleResults.length + yours.length + filtered.length}
+        />
+      )}
+
+      {q &&
+        handle === null &&
+        (twin ? (
+          <SamePlayerQuestion
+            key={twin.id}
+            twin={twin}
+            name={typed}
+            exact={sameName.exact}
+            teamName={team.name}
+            inSquad={rosterIds.has(twin.id)}
+            blocked={
+              rosterIds.has(twin.id) ? null : whyNotAddable(twin, team.name)
+            }
+            adding={busyId}
+            // In the squad already: nothing to pick here, or to add.
+            onPick={
+              rosterIds.has(twin.id) ? undefined : () => void addExisting(twin)
+            }
+            onDismiss={() => setQuery("")}
+            onAddNew={() => void createNew()}
+          />
+        ) : (
+          <div className="space-y-1">
+            {filtered.length + yours.length + visibleResults.length > 0 && (
+              <PeopleHeading>Not one of them?</PeopleHeading>
+            )}
+            <NewPlayerRow
+              name={typed}
+              teamName={team.name}
+              adding={busyId === "new"}
+              disabled={isProcessing || !canAddNew || busyId !== null}
+              onAdd={() => void createNew()}
+            />
+          </div>
+        ))}
     </div>
   );
 }

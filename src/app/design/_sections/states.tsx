@@ -10,7 +10,6 @@ import {
   SearchX,
   Share2,
   TriangleAlert,
-  UserPlus,
 } from "lucide-react";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { BallChip, KeypadButton } from "~/components/ds/ball";
@@ -21,6 +20,12 @@ import { ChoiceGroup, Field, Input, SearchField } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { MatchCard } from "~/components/ds/match-card";
 import { MatchNote } from "~/components/ds/score";
+import {
+  ExistingPlayerRow,
+  NewPlayerRow,
+  PeopleGroup,
+  PeopleHeading,
+} from "~/components/players/player-choices";
 import { Tabs } from "~/components/ui/tabs";
 import { ScoringViewSwitch } from "~/app/matches/[id]/score/components/ScoringViews";
 import { cn } from "~/lib/utils";
@@ -281,44 +286,35 @@ function AddPlayer() {
     <Specimen
       id="spec-add-player"
       title="Adding or picking a player"
-      usage="People found come first, each with a line that tells them apart. Someone who cannot be used stays in the list with the reason. Someone in both squads is offered, and joins the side they first bat or bowl for. The search says where it stands. Creating comes last and is the quiet button. (P1, S1)"
+      usage="One order for a typed name: who is in the squad (however it is spelt), who is on CricScore already, then a new player. Someone who exists has a face or initials and Add; a new player has a dashed outline and says it is new. Someone who cannot be used stays in the list with the reason. The search says where it stands. A name like someone's is a question with an answer to tap either way. The pieces are components/players/player-choices. (P1, S1)"
     >
-      <PhoneBox>
+      <PhoneBox className="space-y-2">
         <SearchField aria-label="Search players" defaultValue="mi" />
-        <ListCard className="mt-3">
-          <ListRow
-            onClick={() => undefined}
-            leading={<Avatar name="Mike Wilson" />}
-            title="Mike Wilson"
-            subtitle="@mike_wilson · 42 matches"
-            trailing={
-              <UserPlus className="h-4 w-4 text-primary" aria-hidden="true" />
-            }
+        <PeopleGroup
+          label="Already on CricScore"
+          note="Same person? Pick them, so all their matches stay together."
+        >
+          <ExistingPlayerRow
+            player={{ id: "1", name: "Mike Wilson", username: "mike_wilson", matches: 42 }}
+            teamName="Lions"
+            onPick={() => undefined}
           />
-          <ListRow
-            onClick={() => undefined}
-            leading={<Avatar name="Chris Miller" />}
-            title="Chris Miller"
-            subtitle="Also in Strikers' squad"
-            trailing={
-              <UserPlus className="h-4 w-4 text-primary" aria-hidden="true" />
-            }
+          <ExistingPlayerRow
+            player={{ id: "2", name: "Chris Miller", teams: ["Strikers"] }}
+            teamName="Lions"
+            onPick={() => undefined}
           />
-          <ListRow
-            onClick={() => undefined}
-            disabled
-            leading={<Avatar name="Dan Milton" />}
-            title="Dan Milton"
-            subtitle="Batting for Strikers in this match"
+          <ExistingPlayerRow
+            player={{ id: "3", name: "Dan Milton" }}
+            blocked="Played for Strikers"
+            teamName="Lions"
+            onPick={() => undefined}
           />
-        </ListCard>
-        <p className="mt-2 text-xs text-muted-foreground">
-          3 people match &ldquo;mi&rdquo;. Pick only the same person.
-        </p>
-        <Button variant="outline" className="mt-3 w-full">
-          <UserPlus aria-hidden="true" />
-          Add &ldquo;mi&rdquo; as a new player
-        </Button>
+        </PeopleGroup>
+        <div className="space-y-1">
+          <PeopleHeading>Not one of them?</PeopleHeading>
+          <NewPlayerRow name="Mi" teamName="Lions" onAdd={() => undefined} />
+        </div>
       </PhoneBox>
     </Specimen>
   );

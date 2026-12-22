@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AppUser } from "../auth-types";
 import { MemoryDataSource } from "../datasource";
 import {
@@ -17,103 +17,25 @@ const member = { id: "member-1" };
 const memberPrivate = { id: "member-1", email: "member@gmail.com" };
 
 describe("canSignIn", () => {
-  afterEach(() => {
-    delete process.env.ALLOWED_EMAILS;
+  const stranger = googleUser("new", "stranger@gmail.com");
+
+  it("lets anyone in with a verified email", () => {
+    expect(canSignIn(stranger, true, false)).toBe(true);
   });
 
-  it("rejects an email nobody invited", async () => {
-    const ds = new MemoryDataSource({
-      users: [member],
-      users_private: [memberPrivate],
-    });
-    expect(
-      await canSignIn(ds, googleUser("new", "stranger@gmail.com"), true),
-    ).toBe(false);
+  it("refuses a new account whose email is unverified or missing", () => {
+    expect(canSignIn(stranger, false, false)).toBe(false);
+    expect(canSignIn({ ...stranger, email: null }, true, false)).toBe(false);
   });
 
-  it("allows an existing profile by uid or by email", async () => {
-    const ds = new MemoryDataSource({
-      users: [member],
-      users_private: [memberPrivate],
-    });
-    expect(await canSignIn(ds, googleUser("member-1", "x@y.z"), false)).toBe(
-      true,
-    );
-    expect(
-      await canSignIn(ds, googleUser("other-uid", "Member@Gmail.com"), true),
-    ).toBe(true);
+  it("refuses a new account not made with Google", () => {
+    for (const provider of ["password", "anonymous", null]) {
+      expect(canSignIn({ ...stranger, provider }, true, false)).toBe(false);
+    }
   });
 
-  it("allows a pending app invite but not an accepted one", async () => {
-    const ds = new MemoryDataSource({
-      invitations: [
-        { id: "i1", email: "new@gmail.com", status: "pending" },
-        { id: "i2", email: "used@gmail.com", status: "accepted" },
-      ],
-    });
-    expect(await canSignIn(ds, googleUser("a", "new@gmail.com"), true)).toBe(
-      true,
-    );
-    expect(await canSignIn(ds, googleUser("b", "used@gmail.com"), true)).toBe(
-      false,
-    );
-  });
-
-  it("allows a pending, unexpired club invite", async () => {
-    const ds = new MemoryDataSource({
-      club_invitations: [
-        { id: "c1", email: "fresh@gmail.com", status: "pending" },
-        {
-          id: "c2",
-          email: "stale@gmail.com",
-          status: "pending",
-          expires_at: "2020-01-01T00:00:00.000Z",
-        },
-      ],
-    });
-    expect(await canSignIn(ds, googleUser("a", "fresh@gmail.com"), true)).toBe(
-      true,
-    );
-    expect(await canSignIn(ds, googleUser("b", "stale@gmail.com"), true)).toBe(
-      false,
-    );
-  });
-
-  it("ignores email matches when the email is unverified", async () => {
-    const ds = new MemoryDataSource({
-      invitations: [{ id: "i1", email: "new@gmail.com", status: "pending" }],
-    });
-    expect(await canSignIn(ds, googleUser("a", "new@gmail.com"), false)).toBe(
-      false,
-    );
-  });
-
-  it("does not match emails left on the public profile", async () => {
-    // Pre-migration shape: the email is only on users. It must not count.
-    const ds = new MemoryDataSource({
-      users: [{ id: "old", email: "legacy@gmail.com" }],
-    });
-    expect(
-      await canSignIn(ds, googleUser("new", "legacy@gmail.com"), true),
-    ).toBe(false);
-  });
-
-  it("matches a placeholder profile by its private email", async () => {
-    const ds = new MemoryDataSource({
-      users: [{ id: "p1", full_name: "Placeholder" }],
-      users_private: [{ id: "p1", email: "seeded@email.com" }],
-    });
-    expect(
-      await canSignIn(ds, googleUser("new", "Seeded@Email.com"), true),
-    ).toBe(true);
-  });
-
-  it("allows bootstrap emails from ALLOWED_EMAILS", async () => {
-    process.env.ALLOWED_EMAILS = "Owner@Gmail.com, second@gmail.com";
-    const ds = new MemoryDataSource();
-    expect(await canSignIn(ds, googleUser("a", "owner@gmail.com"), true)).toBe(
-      true,
-    );
+  it("always lets an account with a profile in", () => {
+    expect(canSignIn({ ...stranger, email: null }, false, true)).toBe(true);
   });
 });
 
@@ -285,17 +207,14 @@ describe("revokeInvitation", () => {
       ],
     });
 
-  it("lets the inviter revoke, and the email can no longer sign in", async () => {
+  it("lets the inviter revoke, and the invite grants nothing after", async () => {
     const ds = setup();
-    const user = googleUser("new-uid", "new@gmail.com");
-    expect(await canSignIn(ds, user, true)).toBe(true);
     expect(await revokeInvitation(ds, "member-1", "i1")).toEqual({
       status: "revoked",
     });
     expect(await ds.getById("invitations", "i1")).toMatchObject({
       status: "revoked",
     });
-    expect(await canSignIn(ds, user, true)).toBe(false);
     // A revoked invite is not accepted later either.
     await acceptInvitations(ds, "new@gmail.com", "new-uid");
     const after = await ds.getById("invitations", "i1");
@@ -328,8 +247,10 @@ describe("revokeInvitation", () => {
     expect(await revokeInvitation(ds, "scorer-1", "i2")).toEqual({
       status: "revoked",
     });
-    expect(await canSignIn(ds, googleUser("s", "scorer@gmail.com"), true)).toBe(
-      false,
+    // Signing in later does not make them a scorer.
+    await acceptInvitations(ds, "scorer@gmail.com", "late");
+    expect((await ds.getById("matches", "m1"))?.match_admins).not.toContain(
+      "late",
     );
   });
 
@@ -349,9 +270,11 @@ describe("revokeInvitation", () => {
     expect(await inviteEmail(ds, "member-1", "new@gmail.com")).toEqual({
       status: "invited",
     });
-    expect(await canSignIn(ds, googleUser("n", "new@gmail.com"), true)).toBe(
-      true,
-    );
+    const pending = await ds.query("invitations", [
+      { field: "email", op: "==", value: "new@gmail.com" },
+      { field: "status", op: "==", value: "pending" },
+    ]);
+    expect(pending).toHaveLength(1);
   });
 });
 

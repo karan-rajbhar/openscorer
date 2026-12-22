@@ -112,5 +112,9 @@ describe("useSameNameCheck", () => {
     });
     rerender({ q: "amit" });
     expect(result.current.asking).toBe(false);
+    // And the first name again, from the start: a question left open would
+    // take the focus from someone still typing.
+    rerender({ q: "rahul sharma" });
+    expect(result.current.asking).toBe(false);
   });
 });

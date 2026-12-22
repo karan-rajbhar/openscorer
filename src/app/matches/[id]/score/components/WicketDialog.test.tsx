@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { WicketDialog } from "./WicketDialog";
+import { fielderIdOf, WicketDialog } from "./WicketDialog";
 
 describe("WicketDialog", () => {
   const mockFielders = [
@@ -171,7 +171,7 @@ describe("WicketDialog", () => {
       target: { value: "Sub Fielder" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Add .Sub Fielder. to India/ }),
+      screen.getByRole("button", { name: /Add .Sub Fielder. as a new player to India/ }),
     );
     await waitFor(() => expect(onFielderChange).toHaveBeenCalledWith("u-sub"));
   });
@@ -259,6 +259,27 @@ describe("WicketDialog", () => {
       ).toBeEnabled();
     });
 
+    it("takes a catch nobody saw: no guess, no made-up player", () => {
+      const onFielderChange = vi.fn();
+      const { rerender } = render(
+        <WicketDialog
+          {...base}
+          dismissalType="caught"
+          onFielderChange={onFielderChange}
+        />,
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Not sure who" }));
+      const picked = onFielderChange.mock.calls[0]![0] as string;
+      rerender(
+        <WicketDialog {...base} dismissalType="caught" fielderId={picked} />,
+      );
+      // Recorded with no fielder, and the button says so.
+      expect(fielderIdOf(picked)).toBeNull();
+      const confirm = screen.getByRole("button", { name: /^Confirm: .+ caught/ });
+      expect(confirm).toBeEnabled();
+      expect(confirm).not.toHaveTextContent("Not sure who");
+    });
+
     it("drops a dismissal the armed extra rules out instead of picking one", () => {
       const onDismissalTypeChange = vi.fn();
       render(
@@ -318,6 +339,61 @@ describe("WicketDialog", () => {
       expect(
         screen.queryByRole("radiogroup", { name: "The runs were" }),
       ).toBeNull();
+    });
+  });
+
+  describe("a fielder's name typed", () => {
+    const caught = (over: Partial<React.ComponentProps<typeof WicketDialog>>) => (
+      <WicketDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        dismissalType="caught"
+        onDismissalTypeChange={vi.fn()}
+        fielderId=""
+        onFielderChange={vi.fn()}
+        bowlingTeamPlayers={mockFielders}
+        bowlingTeamName="Chennai"
+        strikerId="s-1"
+        nonStrikerId="ns-1"
+        strikerName="Virat Kohli"
+        nonStrikerName="Rohit Sharma"
+        onCreateFielder={vi.fn()}
+        onConfirm={vi.fn()}
+        isProcessing={false}
+        {...over}
+      />
+    );
+
+    it("is never taken for \"Not sure who\"", () => {
+      const onFielderChange = vi.fn();
+      render(caught({ onFielderChange }));
+      expect(screen.getByRole("radio", { name: "Not sure who" })).toBeEnabled();
+      const box = screen.getByRole("searchbox");
+      // "su" of Suresh is also in "sure".
+      for (const typed of ["su", "sur", "no", "who"]) {
+        fireEvent.change(box, { target: { value: typed } });
+        expect(screen.queryByRole("radio", { name: "Not sure who" })).toBeNull();
+        fireEvent.keyDown(box, { key: "Enter" });
+      }
+      expect(onFielderChange).not.toHaveBeenCalledWith("unknown-fielder");
+    });
+
+    it("drops a fielder the server would not add, but not \"Not sure who\"", () => {
+      const onFielderChange = vi.fn();
+      const more = [
+        ...mockFielders,
+        { user_id: "u-new", user: { full_name: "Amit Kale" } },
+      ];
+      const { rerender } = render(
+        caught({ onFielderChange, fielderId: "u-new", bowlingTeamPlayers: more }),
+      );
+      expect(onFielderChange).not.toHaveBeenCalled();
+      rerender(caught({ onFielderChange, fielderId: "u-new" }));
+      expect(onFielderChange).toHaveBeenCalledWith("");
+      onFielderChange.mockClear();
+      rerender(caught({ onFielderChange, fielderId: "unknown-fielder", bowlingTeamPlayers: more }));
+      rerender(caught({ onFielderChange, fielderId: "unknown-fielder" }));
+      expect(onFielderChange).not.toHaveBeenCalled();
     });
   });
 });

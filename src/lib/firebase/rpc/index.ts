@@ -60,6 +60,7 @@ import {
   type ScoringContext,
   type UpdateBallArgs,
 } from "./scoring";
+import { isAllowanceKind, spendAllowance } from "./allowance";
 import { recalculateTournamentStandings } from "./standings";
 import {
   bumpLiveState,
@@ -76,6 +77,8 @@ export interface RpcContext {
   ds: DataSource;
   uid: string | null;
   user: AppUser | null;
+  /** Whether the account was disabled in Firebase Auth (server only). */
+  isBlocked?: (uid: string) => Promise<boolean>;
 }
 
 type Args = Record<string, unknown>;
@@ -286,6 +289,14 @@ export async function callRpc(
         str(args, "p_tournament_id"),
       );
       return null;
+    case "spend_allowance": {
+      if (!ctx.uid) throw new DbQueryError("Authentication required", "42501");
+      const kind = str(args, "p_kind");
+      if (!isAllowanceKind(kind)) {
+        throw new DbQueryError(`invalid_input: ${kind}`, "22000");
+      }
+      return spendAllowance(ctx, ctx.uid, kind, optNum(args, "p_count") ?? 1);
+    }
     case "ensure_own_profile":
       return ensureOwnProfile(ctx.ds, ctx.user);
     case "invite_email":

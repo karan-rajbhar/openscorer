@@ -1,7 +1,9 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { isClubAdmin } from "~/lib/firebase/rpc/auth-helpers";
 import { createServerClient } from "~/lib/firebase/server";
+import type { ServerClient } from "~/lib/firebase/server-client";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import {
   ChannelError,
@@ -22,7 +24,7 @@ import type { StreamChannel } from "~/lib/overlay/channel-link";
 type Result<T> = { data: T; error: null } | { data: null; error: string };
 
 async function run<T>(
-  work: (userId: string) => Promise<T>,
+  work: (userId: string, db: ServerClient) => Promise<T>,
 ): Promise<Result<T>> {
   try {
     const db = await createServerClient();
@@ -30,7 +32,7 @@ async function run<T>(
       data: { user },
     } = await db.auth.getUser();
     if (!user) return { data: null, error: "You must be logged in" };
-    return { data: await work(user.id), error: null };
+    return { data: await work(user.id, db), error: null };
   } catch (err) {
     if (err instanceof ChannelError) return { data: null, error: err.message };
     console.error("stream channel action failed:", err);
@@ -55,9 +57,11 @@ export async function createStreamChannel(
   clubId: string | null,
   name: string,
 ): Promise<Result<StreamChannel>> {
-  return run((userId) =>
-    createChannel(serverDataSource(), userId, { clubId, name }),
-  );
+  return run(async (userId, db) => {
+    const refusal = await allowanceRefusal(db, "entry");
+    if (refusal) throw new ChannelError(refusal);
+    return createChannel(serverDataSource(), userId, { clubId, name });
+  });
 }
 
 export async function renameStreamChannel(

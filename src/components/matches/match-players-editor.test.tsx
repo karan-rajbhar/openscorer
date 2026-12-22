@@ -124,7 +124,7 @@ describe("Players page", () => {
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Sam Khan" },
     });
-    const add = screen.getByRole("button", { name: /Add .Sam Khan. to Tigers/ });
+    const add = screen.getByRole("button", { name: /Add .Sam Khan. as a new player to Tigers/ });
     await waitFor(() => expect(add).toBeEnabled());
     fireEvent.click(add);
     await waitFor(() =>
@@ -145,7 +145,7 @@ describe("Players page", () => {
     const row = screen.getByRole("radio", { name: /Ravi Kumar/ });
     expect(row).toHaveTextContent("@ravi_k");
     // A username finds a player; it is not a new player's name.
-    await screen.findByRole("status");
+    await waitFor(() => expect(screen.queryByText(/Looking for/)).toBeNull());
     expect(screen.queryByRole("button", { name: /Add .@ravi_k./ })).toBeNull();
   });
 
@@ -178,6 +178,27 @@ describe("Players page", () => {
     expect(found).toBeDisabled();
     expect(found).toHaveTextContent("Already in this match");
     expect(addExistingPlayerQuick).not.toHaveBeenCalled();
+  });
+
+  it("asks before a second player named like one who played, with the search failed too", async () => {
+    vi.mocked(lookUpPlayers).mockRejectedValue(new Error("offline"));
+    render(<MatchPlayersEditor match={match} />);
+    fireEvent.click(screen.getByRole("button", { name: "Replace Rahul Sharma" }));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Rahul Sharma" },
+    });
+    expect(
+      screen.getByRole("radio", { name: /Rahul Sharma.*Already in this match/ }),
+    ).toBeDisabled();
+    const add = screen.getByRole("button", {
+      name: /Add .Rahul Sharma. as a new player/,
+    });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(
+      screen.getByRole("group", { name: "Is this Rahul Sharma?" }),
+    ).toBeInTheDocument();
+    expect(createPlayerQuick).not.toHaveBeenCalled();
   });
 
   const replaceWithRavi = async () => {

@@ -8,7 +8,8 @@ import {
 } from "../../../scripts/lib/stage1.mjs";
 import { MemoryDataSource, type Doc } from "./datasource";
 import { QueryBuilder } from "./query-builder";
-import { canSignIn, inviteEmail } from "./rpc/access";
+import { inviteEmail } from "./rpc/access";
+import { ensureOwnProfile } from "./rpc/profiles";
 import {
   attachMatchTeams,
   matchTeamSnapshots,
@@ -133,7 +134,7 @@ describe("stage 1 migration plan", () => {
       phone: null,
       user_metadata: {},
     };
-    expect(await canSignIn(ds, john, true)).toBe(true);
+    expect((await ensureOwnProfile(ds, john)).action).toBe("remapped");
     expect(
       await inviteEmail(ds, seed.users![1]!.id, "john.smith@email.com"),
     ).toMatchObject({ status: "already_member", name: "John Smith" });

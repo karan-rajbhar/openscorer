@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
@@ -220,11 +221,9 @@ export async function createMatch(formData: MatchFormData) {
       (tournament.created_by === user.id || isClubAdmin(tournament.club_id)),
   );
 
-  const isAuthorized =
-    isTeam1Mine ||
-    myTeamIds.has(team1.id) ||
-    isClubAdmin(team1.club_id) ||
-    isTournamentAdmin;
+  const isWithTeam1 =
+    isTeam1Mine || myTeamIds.has(team1.id) || isClubAdmin(team1.club_id);
+  const isAuthorized = isWithTeam1 || isTournamentAdmin;
 
   if (!isAuthorized) {
     return {
@@ -255,8 +254,12 @@ export async function createMatch(formData: MatchFormData) {
     }
 
     // Only organisers may bring in a host side the tournament has not
-    // confirmed: the match counts in its points table.
-    if (!isTournamentAdmin && !registeredTeamIds.has(formData.team1Id)) {
+    // confirmed (the match counts in its points table), and only their own:
+    // running a tournament gives no say over other people's teams.
+    if (
+      !(isTournamentAdmin && isWithTeam1) &&
+      !registeredTeamIds.has(formData.team1Id)
+    ) {
       return {
         data: null,
         error: "Team 1 is not registered in this tournament.",
@@ -314,6 +317,9 @@ export async function createMatch(formData: MatchFormData) {
       }
     }
   }
+
+  const refusal = await allowanceRefusal(db, "match");
+  if (refusal) return { data: null, error: refusal };
 
   const { data: match, error: matchError } = await db
     .from("matches")
@@ -2709,6 +2715,9 @@ async function findScorerCandidates(
     if (error) return { data: [], error: error.message };
     const ids = (matches ?? []).map((m: { id: string }) => m.id);
     if (ids.length === 0) return { data: [], error: null };
+    // Says whose address it is: not to be asked for a whole list of them.
+    const refusal = await allowanceRefusal(db, "email_lookup");
+    if (refusal) return { data: [], error: refusal };
     const { data, error: usersError } = await db
       .from("users")
       .select(CANDIDATE_FIELDS)

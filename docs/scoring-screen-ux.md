@@ -42,6 +42,19 @@ The help centres block automated reading, so the cricket apps' details come from
 - Tapping a player fills the end being chosen, then the dialog moves on to the other end by itself. Tapping the player already at the other end swaps them; tapping a filled end card makes it the one being chosen.
 - Nothing is preselected, and Confirm names the pair: "Start with Sandeep sir on strike and Vinayak".
 
+### C. Adding a player while scoring (22 December 2026)
+
+Walked as a first-time scorer on a phone with the keyboard up, the picker had these problems: the box only said "Search"; "Not in the list? Add a player" seemed to do nothing; a person found and a new one had the same button; typing "Navin" hid the squad's "Naveen Sir" and offered a new player; the pinned Confirm covered the choices; nothing said that someone was added. Now, in every "add a player" box (the pickers, Squads, Replace, the team page, the wizard; the pieces are `components/players/player-choices`):
+
+- The box says "Find or add a batter", and "Not in the list? Add a player" opens it with a line that says what to type.
+- A typed name is answered in one order: **In {team}** (also spelt another way, `mayBeSpeltAs`; one who cannot be picked is there with why, "Out"), **From your teams**, **Already on CricScore** (photo or initials, @username, matches, Add), then **Add "name" as a new player**, dashed and last.
+- Asked for a new player whose name is, or sounds like, someone's: "Is this Naveen Sir?" with *Yes, pick Naveen Sir* and *No, add "Navin" as a different person*. The squad's own is asked about before a stranger of that name. Changing the name drops the question.
+- While a name is typed the box keeps to the top of the dialog and Confirm is not pinned (`PINNED_ACTION`, `PICKER_TASK`), so the half screen a keyboard leaves holds the choices. A pick or an addition empties the box: the whole squad is back with the pick marked, and "Kedar Joshi added to Riverside Reds" says what happened.
+- The keyboard's Enter key always says "done". It used to change from "go" to "done" on the letter that left nobody in the squad; Chrome on Android restarts the keyboard when that label changes, and on a Samsung phone the next letter then replaced the ones already typed. Done with nothing typed puts the keyboard away and picks nobody.
+- Enter picks a squad player whose name matches. One that only sounds alike gets the focus and is not picked, and Enter never adds while anyone is listed or the search has not answered. The wait for a slow search (1.5 s) starts again with each letter; after it a tap adds, Enter still does not.
+- An addition is shown and picked at once, before the server has answered. When the server refuses it (a player of a team the scorer does not run), the pick goes too (`useDropMissing`): it could still be confirmed before, and put a bowler on who is not in the squad.
+- A wicket's fielder can be **Not sure who**: recorded with no fielder ("caught b Imran"), and Edit ball can name them later. After Caught, Stumped or Run out the dialog moves to the next question, which a small phone had below the fold.
+
 ## Built (15 November 2026)
 
 Both parts are in the real scoring screen. `/design/scoring` (dev only) is now its reference: the real score card, keypad, switch, Scorecard, Balls and batter dialog on a sample chase, in each keypad state (normal, free hit, after undo, sunlight) and save status; the 360 by 640 drawing on `/design` ("The scoring screen at 360 by 640") follows it.

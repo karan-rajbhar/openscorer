@@ -28,6 +28,11 @@ export interface PickerRow {
    * fills the pill.
    */
   mark?: { label: string; strong?: boolean } | null;
+  /**
+   * An answer that is nobody ("Not sure who"): in the list, and never found
+   * by a typed name.
+   */
+  nobody?: boolean;
 }
 
 export function roleLabel(role?: string | null): string | null {

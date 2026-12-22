@@ -22,7 +22,14 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Loader2, Pencil } from "lucide-react";
-import { updateProfile } from "~/app/players/actions";
+import {
+  removeProfilePhoto,
+  updateProfile,
+  updateProfilePhoto,
+} from "~/app/players/actions";
+import { PhotoField, type PhotoChange } from "./photo-field";
+import { useAuth } from "~/lib/auth";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
@@ -36,7 +43,7 @@ const NONE = "none";
 
 interface EditProfileDialogProps {
   currentName: string;
-  current: Partial<PlayerDetails>;
+  current: Partial<PlayerDetails> & { avatar_url?: string | null };
 }
 
 function OptionField({
@@ -117,7 +124,8 @@ function useProfileForm(currentName: string, current: Partial<PlayerDetails>) {
     values,
     set,
     reset: () => setValues(saved),
-    canSubmit: name.length >= 2 && changed,
+    valid: name.length >= 2,
+    changed,
     payload: {
       full_name: name,
       location,
@@ -138,7 +146,7 @@ function ProfileFields({
   const nameId = useId();
   const locationId = useId();
   return (
-    <div className="space-y-4 py-4">
+    <div className="space-y-4 pb-4">
       <div className="space-y-2">
         <Label htmlFor={nameId} className="text-xs font-semibold">
           Name
@@ -195,7 +203,7 @@ function ProfileFields({
   );
 }
 
-/** Name, location and how the player bats and bowls. */
+/** Photo, name, location and how the player bats and bowls. */
 export function EditProfileDialog({
   currentName,
   current,
@@ -203,26 +211,63 @@ export function EditProfileDialog({
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const { refreshUser } = useAuth();
   const form = useProfileForm(currentName, current);
+  const [photo, setPhoto] = useState<PhotoChange>(null);
+  const canSubmit = form.valid && (form.changed || photo !== null);
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) form.reset();
+    if (next) {
+      form.reset();
+      setPhoto(null);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.canSubmit) return;
+    if (!canSubmit) return;
     startTransition(async () => {
-      const res = await updateProfile(form.payload);
-      if (res.success) {
+      try {
+        const error = await save();
+        if (error) {
+          toast.error(error);
+          return;
+        }
         toast.success("Profile updated");
         setOpen(false);
+      } catch {
+        toast.error(NETWORK_ERROR_MESSAGE);
+      } finally {
         router.refresh();
-      } else {
-        toast.error(res.error || "Failed to update profile");
       }
     });
+  };
+
+  /** Saves what changed; the reason when something could not be saved. */
+  const save = async (): Promise<string | null> => {
+    let saved = false;
+    try {
+      if (photo) {
+        const res =
+          photo.kind === "new"
+            ? await updateProfilePhoto(photo.file)
+            : await removeProfilePhoto();
+        if (res.error) return res.error;
+        saved = true;
+        // Saved: trying again after a refused name must not send it twice.
+        setPhoto(null);
+      }
+      if (form.changed) {
+        const res = await updateProfile(form.payload);
+        if (!res.success) return res.error ?? "Failed to update profile";
+        saved = true;
+      }
+      return null;
+    } finally {
+      // The header shows the new photo even when the name was refused.
+      if (saved) void refreshUser();
+    }
   };
 
   return (
@@ -242,6 +287,15 @@ export function EditProfileDialog({
               your name is optional.
             </DialogDescription>
           </DialogHeader>
+          <div className="py-4">
+            <PhotoField
+              name={form.values.name}
+              currentUrl={current.avatar_url ?? null}
+              change={photo}
+              onChange={setPhoto}
+              disabled={isPending}
+            />
+          </div>
           <ProfileFields values={form.values} set={form.set} />
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
@@ -252,7 +306,7 @@ export function EditProfileDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!form.canSubmit || isPending}>
+            <Button type="submit" disabled={!canSubmit || isPending}>
               {isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

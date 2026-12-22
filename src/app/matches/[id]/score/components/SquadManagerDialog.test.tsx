@@ -108,18 +108,44 @@ describe("SquadManagerDialog", () => {
     );
   });
 
-  it("warns before adding a duplicate name", async () => {
-    renderDialog();
+  it("asks before a second player of a name in the squad", async () => {
+    const props = renderDialog();
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "bhuvneshwar" },
     });
+    // The one there is on top, not under strangers of that name.
+    expect(screen.getByText("Bhuvneshwar")).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: /Add .bhuvneshwar. as a new/ });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(props.onCreatePlayer).not.toHaveBeenCalled();
     expect(
-      screen.getByText(/Bhuvneshwar is already in Mumbai/),
-    ).toBeInTheDocument();
-    const addAnother = screen.getByRole("button", {
-      name: /Add another .bhuvneshwar./,
-    });
-    await waitFor(() => expect(addAnother).toBeEnabled());
+      screen.getByRole("group", { name: "Is this Bhuvneshwar?" }),
+    ).toHaveTextContent("Bhuvneshwar is already in Mumbai.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Yes, it is them: add nobody" }),
+    );
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(props.onCreatePlayer).not.toHaveBeenCalled();
+  });
+
+  it("says who was added, and keeps the name when it was refused", async () => {
+    const onCreatePlayer = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: "Too many" })
+      .mockResolvedValueOnce({ data: { user_id: "n" }, error: null });
+    renderDialog({ onCreatePlayer });
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Ravi" } });
+    const add = screen.getByRole("button", { name: /Add .Ravi. as a new/ });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(search).toHaveValue("Ravi");
+    expect(screen.queryByText("Ravi added to Mumbai")).toBeNull();
+    fireEvent.click(add);
+    expect(await screen.findByText("Ravi added to Mumbai")).toBeInTheDocument();
+    expect(search).toHaveValue("");
   });
 
   it("adds a player without signal (kept on the phone), but takes nobody out and does not search", async () => {
@@ -197,7 +223,7 @@ describe("SquadManagerDialog", () => {
       target: { value: "Rohit" },
     });
     fireEvent.click(
-      await screen.findByRole("button", { name: "Add Rohit Sharma to Mumbai" }),
+      await screen.findByRole("button", { name: /^Add Rohit Sharma to Mumbai/ }),
     );
     await waitFor(() =>
       expect(props.onCreatePlayer).toHaveBeenCalledWith(
@@ -220,7 +246,7 @@ describe("SquadManagerDialog", () => {
     renderDialog();
     typeName("Rohit");
     const found = await screen.findByRole("button", {
-      name: "Add Rohit Sharma to Mumbai",
+      name: /^Add Rohit Sharma to Mumbai/,
     });
     const addNew = screen.getByRole("button", { name: /as a new player/ });
     expect(
@@ -236,7 +262,7 @@ describe("SquadManagerDialog", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(screen.getByRole("button", { name: /as a new player/ })).toBeDisabled();
     expect(props.onCreatePlayer).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent(/Looking for/);
+    expect(screen.getByText(/Looking for/)).toBeInTheDocument();
   });
 
   it("does not add on Enter while existing players are listed", async () => {
@@ -246,7 +272,7 @@ describe("SquadManagerDialog", () => {
     });
     const props = renderDialog();
     typeName("Rohit");
-    await screen.findByRole("button", { name: "Add Rohit Sharma to Mumbai" });
+    await screen.findByRole("button", { name: /^Add Rohit Sharma to Mumbai/ });
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     expect(props.onCreatePlayer).not.toHaveBeenCalled();
   });
@@ -310,7 +336,7 @@ describe("SquadManagerDialog", () => {
     );
     typeName("mo");
     const free = await screen.findByRole("button", {
-      name: "Add Tushar to Mumbai",
+      name: /^Add Tushar to Mumbai/,
     });
     expect(free).toBeEnabled();
     expect(free).toHaveTextContent("Plays for Chennai");

@@ -46,6 +46,8 @@ interface AuthContextType {
    */
   signingIn: boolean;
   signOut: () => Promise<void>;
+  /** The account's name or photo changed on the server: show it here too. */
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -63,18 +65,13 @@ function hasServerSessionHint(): boolean {
     .some((c) => c.startsWith(`${SESSION_HINT_COOKIE}=`));
 }
 
-const INVITE_ONLY_CODE = "app/invite-only";
+const NOT_VERIFIED = "app/email-not-verified";
+const BLOCKED = "auth/user-disabled";
 
-/**
- * Why a Google account was refused, naming it: the usual cause is signing
- * in with another account than the one the invite was for.
- */
-export function inviteOnlyMessage(email: string | null | undefined): string {
-  const who = email ? email : "This Google account";
-  return (
-    `CricScore is invite-only, and ${who} has no invite (or its invite has expired). ` +
-    "Sign in with the Google account your invite was for, or ask someone who uses CricScore to invite this email."
-  );
+/** The server will not have this account: it is signed out here too. */
+function isRefused(err: unknown): boolean {
+  const { code } = toAuthError(err);
+  return code === NOT_VERIFIED || code === BLOCKED;
 }
 
 function isOffline(): boolean {
@@ -148,7 +145,8 @@ export function createGoogleProvider(loginHint?: string): GoogleAuthProvider {
 
 /**
  * Sends the ID token to the server so it can issue the session cookie. The
- * server refuses accounts without an invite; those are signed out here too.
+ * server refuses accounts whose email is not verified and blocked ones; those
+ * are signed out here too.
  */
 async function syncServerSession(user: FirebaseUser | null): Promise<void> {
   if (!user) {
@@ -164,9 +162,12 @@ async function syncServerSession(user: FirebaseUser | null): Promise<void> {
     body: JSON.stringify({ idToken }),
   });
   if (res.status === 403) {
+    const body = (await res.json().catch(() => null)) as {
+      error?: string;
+    } | null;
     await firebaseSignOut(getFirebaseAuth()).catch(() => undefined);
-    throw Object.assign(new Error(inviteOnlyMessage(user.email)), {
-      code: INVITE_ONLY_CODE,
+    throw Object.assign(new Error("Sign-in refused"), {
+      code: body?.error === "account_blocked" ? BLOCKED : NOT_VERIFIED,
     });
   }
   if (!res.ok) {
@@ -261,7 +262,7 @@ export function AuthProvider({
               if (!settled) {
                 syncLater(firebaseUser);
                 sync.catch((err: unknown) => {
-                  if (toAuthError(err).code === INVITE_ONLY_CODE) setUser(null);
+                  if (isRefused(err)) setUser(null);
                 });
                 return;
               }
@@ -288,8 +289,8 @@ export function AuthProvider({
         }
       } catch (err) {
         console.error("Auth session sync failed:", err);
-        const invited = toAuthError(err).code !== INVITE_ONLY_CODE;
-        if (firebaseUser && invited) {
+        const refused = isRefused(err);
+        if (firebaseUser && !refused) {
           syncLater(firebaseUser);
         } else {
           setUser(null);
@@ -304,7 +305,7 @@ export function AuthProvider({
       if (!current || resyncUidRef.current !== current.uid) return;
       syncNow(current).catch((err: unknown) => {
         console.error("Auth session resync failed:", err);
-        if (toAuthError(err).code === INVITE_ONLY_CODE) setUser(null);
+        if (isRefused(err)) setUser(null);
       });
     };
     window.addEventListener("online", onOnline);
@@ -327,7 +328,7 @@ export function AuthProvider({
   );
 
   // Back from a redirect sign-in: create the session cookie the same way the
-  // popup path does, and keep the error (e.g. invite-only) for the login page.
+  // popup path does, and keep the error for the login page.
   useEffect(() => {
     if (isOverlay || !takeRedirectPending()) return;
     void Promise.resolve()
@@ -397,6 +398,21 @@ export function AuthProvider({
     router.refresh();
   }, [router]);
 
+  const refreshUser = useCallback(async () => {
+    const current = getFirebaseAuth().currentUser;
+    if (!current) return;
+    try {
+      await current.reload();
+      // The session cookie carries the photo too (the first paint uses it).
+      await current.getIdToken(true);
+      await syncServerSession(current);
+      setUser(toAppUser(current));
+    } catch (err) {
+      // Saved already; the next page load picks it up.
+      console.error("Refreshing the signed-in user failed:", err);
+    }
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -406,6 +422,7 @@ export function AuthProvider({
         redirectError,
         signingIn,
         signOut,
+        refreshUser,
       }}
     >
       {children}

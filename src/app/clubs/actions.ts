@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { readImageUpload } from "~/lib/image-upload";
@@ -21,6 +22,9 @@ export async function createClub(formData: FormData) {
   const clubType = (formData.get("club_type") as string) || "community";
   const validTypes = ["community", "corporate", "school", "professional"];
   const safeType = validTypes.includes(clubType) ? clubType : "community";
+
+  const refusal = await allowanceRefusal(db, "club");
+  if (refusal) return { error: refusal };
 
   const { data, error } = await db
     .from("clubs")
@@ -91,6 +95,8 @@ export async function joinClub(clubId: string) {
   if (club.is_public === false) {
     return { error: "This club takes new members by invite only" };
   }
+  const refusal = await allowanceRefusal(db, "club_join");
+  if (refusal) return { error: refusal };
 
   if (existing) {
     const { error: updateError } = await db
@@ -236,6 +242,9 @@ export async function createSeason(
     return { error: "You are not authorized to manage seasons for this club" };
   }
 
+  const refusal = await allowanceRefusal(db, "entry");
+  if (refusal) return { error: refusal };
+
   if (isCurrent) {
     // Reset previous is_current flags for this club
     await db
@@ -288,6 +297,9 @@ export async function inductHallOfFame(
         "You are not authorized to induct members into this club's Hall of Fame",
     };
   }
+
+  const refusal = await allowanceRefusal(db, "entry");
+  if (refusal) return { error: refusal };
 
   const { error } = await db.from("club_hall_of_fame").insert({
     club_id: clubId,
@@ -489,6 +501,8 @@ export async function inviteClubMember(
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { error: "A valid email address is required" };
   }
+  const refusal = await allowanceRefusal(db, "invite");
+  if (refusal) return { error: refusal };
 
   // Emails live in server-only users_private (same id as the profile).
   const { data: existingUser } = await db
@@ -586,7 +600,7 @@ export async function inviteClubMember(
   };
 }
 
-/** Withdraws a club's pending invite (admins only): the email can no longer sign in with it. */
+/** Withdraws a club's pending invite (admins only): signing in with the email no longer joins the club. */
 export async function revokeClubInvite(
   clubId: string,
   inviteId: string,
@@ -708,6 +722,8 @@ export async function updateClubLogo(
 
   const { bytes, image } = await readImageUpload(file, LOGO_RULES);
   if (!image.ok) return { data: null, error: image.error };
+  const refusal = await allowanceRefusal(db, "upload");
+  if (refusal) return { data: null, error: refusal };
   const path = `${clubId}/logo-${Date.now()}.${image.ext}`;
 
   const { error: uploadError } = await db.storage
@@ -804,6 +820,8 @@ export async function updateClubBanner(
 
   const { bytes, image } = await readImageUpload(file, BANNER_RULES);
   if (!image.ok) return { data: null, error: image.error };
+  const refusal = await allowanceRefusal(db, "upload");
+  if (refusal) return { data: null, error: refusal };
   const path = `${clubId}/banner-${Date.now()}.${image.ext}`;
 
   const { error: uploadError } = await db.storage

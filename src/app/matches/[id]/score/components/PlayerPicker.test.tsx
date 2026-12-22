@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recentPlayers, rememberPlayer } from "~/lib/recent-players";
 import { PlayerDescribeContext } from "~/components/players/recent-players";
@@ -65,6 +71,49 @@ describe("PlayerPicker", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Chahal, Bowled/ }));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith("b");
+  });
+
+  it("never changes the keyboard's Enter label while a name is typed", () => {
+    // Chrome on Android restarts the keyboard when it changes, and Samsung's
+    // then types the next letter over the ones before it.
+    render(
+      <PlayerPicker
+        label="Choose"
+        rows={many}
+        selectedId={null}
+        onSelect={vi.fn()}
+        addPlayer={{ teamName: "Reds", onAdd: vi.fn() }}
+      />,
+    );
+    const box = screen.getByRole("searchbox");
+    const keyboard = () =>
+      ["enterkeyhint", "inputmode", "type", "autocapitalize"].map((a) =>
+        box.getAttribute(a),
+      );
+    const before = keyboard();
+    // "Pl" is in the squad, "Pla" + "n" is nobody, and back again.
+    for (const typed of ["P", "Pl", "Plan", "Plant", "Pl", ""]) {
+      fireEvent.change(box, { target: { value: typed } });
+      expect(keyboard()).toEqual(before);
+      expect(screen.getByRole("searchbox")).toBe(box);
+    }
+  });
+
+  it("picks nobody when Enter is pressed with nothing typed", () => {
+    const onSelect = vi.fn();
+    render(
+      <PlayerPicker
+        label="Choose"
+        rows={many}
+        selectedId={null}
+        onSelect={onSelect}
+      />,
+    );
+    const box = screen.getByRole("searchbox");
+    box.focus();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(box).not.toHaveFocus();
   });
 
   it("hides search for short lists and shows it for long ones", () => {
@@ -148,27 +197,41 @@ describe("PlayerPicker", () => {
     await waitFor(() => expect(search).toHaveValue(""));
   });
 
-  it("warns about duplicate names before adding another", () => {
+  it("asks before a second player of a name in the squad, and offers the one there", () => {
+    const onSelect = vi.fn();
+    const onAdd = vi.fn();
     render(
       <PlayerPicker
         label="Choose"
         rows={rows}
         selectedId={null}
-        onSelect={vi.fn()}
-        addPlayer={{ teamName: "Team A", onAdd: vi.fn() }}
+        onSelect={onSelect}
+        addPlayer={{ teamName: "Team A", onAdd }}
       />,
     );
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "anil kumble" },
-    });
-    expect(
-      screen.getByText(/Anil Kumble is already in Team A/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: /Add another .anil kumble. to Team A/,
-      }),
-    ).toBeEnabled();
+    const type = () =>
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "anil kumble" },
+      });
+    const addNew = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: /Add .anil kumble. as a new player/ }),
+      );
+    type();
+    addNew();
+    expect(onAdd).not.toHaveBeenCalled();
+    const question = screen.getByRole("group", { name: "Is this Anil Kumble?" });
+    expect(question).toHaveFocus();
+    expect(question).toHaveTextContent("Anil Kumble is already in Team A.");
+    fireEvent.click(screen.getByRole("button", { name: "Yes, pick Anil Kumble" }));
+    expect(onSelect).toHaveBeenCalledWith("a");
+
+    type();
+    addNew();
+    fireEvent.click(
+      screen.getByRole("button", { name: /No, add a second .anil kumble./ }),
+    );
+    expect(onAdd).toHaveBeenCalledWith("anil kumble");
   });
 
   it("keeps the typed name when adding fails", async () => {
@@ -185,7 +248,7 @@ describe("PlayerPicker", () => {
     );
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "Zaheer" } });
-    fireEvent.click(screen.getByRole("button", { name: /Add .Zaheer./ }));
+    fireEvent.click(screen.getByRole("button", { name: /Add .Zaheer. as a new player/ }));
     await waitFor(() => expect(onAdd).toHaveBeenCalled());
     expect(onSelect).not.toHaveBeenCalled();
     expect(search).toHaveValue("Zaheer");
@@ -208,32 +271,80 @@ describe("PlayerPicker", () => {
 });
 
 describe("PlayerPicker add while typing", () => {
-  it("puts Add <name> right under the search box, above the list", () => {
+  it("lists the squad, then people on CricScore, then a new player", async () => {
+    render(
+      <PlayerSearchContext.Provider
+        value={async () => ({ players: [{ id: "x", name: "Anil More" }], more: false })}
+      >
+        <PlayerPicker
+          label="Choose batter"
+          rows={[
+            { id: "a", name: "Anil Kumble" },
+            { id: "b", name: "Bhuvi Kumar" },
+          ]}
+          selectedId={null}
+          onSelect={vi.fn()}
+          addPlayer={{ teamName: "Mumbai", onAdd: vi.fn() }}
+          noun="batter"
+        />
+      </PlayerSearchContext.Provider>,
+    );
+    const box = screen.getByRole("searchbox", { name: "Search or add a batter" });
+    // The box says that it adds, too.
+    expect(box).toHaveAttribute("placeholder", "Find or add a batter");
+    fireEvent.change(box, { target: { value: "Anil" } });
+    const order = [
+      box,
+      screen.getByRole("radio", { name: /Anil Kumble/ }),
+      await screen.findByRole("button", { name: /Add Anil More to Mumbai/ }),
+      screen.getByRole("button", { name: /Add .Anil. as a new player to Mumbai/ }),
+    ];
+    for (const [i, el] of order.slice(1).entries()) {
+      expect(
+        order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("shows a squad player spelt another way at once, and Enter does not pick them", () => {
+    const onSelect = vi.fn();
     render(
       <PlayerPicker
         label="Choose batter"
         rows={[
-          { id: "a", name: "Anil Kumble" },
+          { id: "s", name: "Naveen Sir" },
           { id: "b", name: "Bhuvi Kumar" },
         ]}
         selectedId={null}
-        onSelect={vi.fn()}
+        onSelect={onSelect}
         addPlayer={{ teamName: "Mumbai", onAdd: vi.fn() }}
-        noun="batter"
       />,
     );
-    const search = screen.getByRole("searchbox", { name: "Search or add a batter" });
-    fireEvent.change(search, { target: { value: "An" } });
-    const add = screen.getByRole("button", { name: /Add .An. to Mumbai/ });
-    const firstRow = screen.getByRole("radio", { name: /Anil Kumble/ });
-    // Before the rows in the page: on a phone it stays in view with the
-    // keyboard open (the search box and it are pinned at the top).
-    expect(
-      add.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      search.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: "Navin" } });
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    const row = screen.getByRole("radio", { name: "Naveen Sir" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(row).toHaveFocus();
+  });
+
+  it("a pick ends the search: the whole squad is back", () => {
+    const onSelect = vi.fn();
+    render(
+      <PlayerPicker
+        label="Choose batter"
+        rows={rows}
+        selectedId={null}
+        onSelect={onSelect}
+        addPlayer={{ teamName: "Mumbai", onAdd: vi.fn() }}
+      />,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bhu" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Bhuvi/ }));
+    expect(onSelect).toHaveBeenCalledWith("b");
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getAllByRole("radio")).toHaveLength(rows.length);
   });
 
   it("suggests registered players and adds the one picked instead of a new one", async () => {
@@ -331,12 +442,40 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
   it("adds nobody while the search has not answered", () => {
     const onAdd = renderPicker(() => new Promise(() => {}));
     type("Virat Kohli");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Looking for “Virat Kohli” on CricScore",
-    );
-    expect(screen.getByRole("button", { name: /Add .Virat Kohli./ })).toBeDisabled();
+    expect(
+      screen.getByText("Looking for “Virat Kohli” on CricScore"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add .Virat Kohli. as a new player/ })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("times the wait for each name, and Enter adds nobody unchecked", () => {
+    vi.useFakeTimers();
+    try {
+      const onAdd = renderPicker(() => new Promise(() => {}));
+      const addNew = (name: string) =>
+        screen.getByRole("button", {
+          name: `Add “${name}” as a new player to Lions`,
+        });
+      // Typed slowly on a weak signal: no answer in all that time.
+      for (const typed of ["Vi", "Vira", "Virat", "Virat K"]) {
+        type(typed);
+        act(() => void vi.advanceTimersByTime(800));
+      }
+      expect(addNew("Virat K")).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+      expect(onAdd).not.toHaveBeenCalled();
+      // Waited for long enough: a tap may add them, Enter still does not.
+      act(() => void vi.advanceTimersByTime(800));
+      expect(addNew("Virat K")).toBeEnabled();
+      fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+      expect(onAdd).not.toHaveBeenCalled();
+      fireEvent.click(addNew("Virat K"));
+      expect(onAdd).toHaveBeenCalledWith("Virat K");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("adds a new player on Enter once the search has found nobody", async () => {
@@ -373,7 +512,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     const onAdd = renderPicker(() => Promise.reject(new Error("offline")));
     type("Virat");
     await screen.findByText(/Could not check/);
-    fireEvent.click(screen.getByRole("button", { name: /Add .Virat. to Lions/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Add .Virat. as a new player/ }));
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Virat"));
   });
 
@@ -478,59 +617,90 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     expect(screen.queryByText("@jumbo")).toBeNull();
   });
 
-  it("takes a second tap to add a second person of exactly that name", async () => {
+  /** The new-player row, once the search has answered. */
+  const newRow = async (name: RegExp) => {
+    const row = await screen.findByRole("button", { name });
+    await waitFor(() => expect(row).toBeEnabled());
+    return row;
+  };
+
+  it("asks before a second person of exactly that name", async () => {
     const onAdd = renderPicker(async () => ({
       players: [{ id: "x", name: "Rohit Sharma", username: "rohit", matches: 42 }],
       more: false,
     }));
     type("Rohit Sharma");
-    const addNew = await screen.findByRole("button", {
-      name: /Add .Rohit Sharma. as a new player/,
-    });
-    fireEvent.click(addNew);
+    await screen.findByRole("button", { name: /Add Rohit Sharma to Lions/ });
+    fireEvent.click(await newRow(/Add .Rohit Sharma. as a new player/));
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(
+      screen.getByRole("group", { name: "Is this Rohit Sharma?" }),
+    ).toHaveTextContent(
       "Rohit Sharma is already on CricScore (@rohit · 42 matches)",
     );
     fireEvent.click(
-      screen.getByRole("button", { name: /Yes, add a second .Rohit Sharma./ }),
+      screen.getByRole("button", { name: /No, add a second .Rohit Sharma./ }),
     );
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Rohit Sharma"));
   });
 
-  it("catches a spelling of someone in the squad who cannot be picked, and points to the fix", async () => {
+  it("lists a squad player who cannot be picked with why, and points to the fix", async () => {
     const onAdd = renderPicker(async () => none, {
       alsoNamed: [
-        { id: "s", name: "Sandeep sir", unavailable: "Has batted in this innings" },
+        { id: "s", name: "Naveen sir", unavailable: "Has batted in this innings" },
       ],
     });
-    type("Sandip Sir");
-    const add = await screen.findByRole("button", { name: /Add .Sandip Sir. to Lions/ });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    // Nobody disappears without a reason, but only once asked for.
+    expect(screen.queryByText("Naveen sir")).toBeNull();
+    type("Navin Sir");
+    expect(screen.getByRole("radio", { name: /Naveen sir/ })).toBeDisabled();
+    fireEvent.click(await newRow(/Add .Navin Sir. as a new player/));
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Sandeep sir is in this squad (has batted in this innings). If the names were mixed up, use Fix a mistake",
+    expect(
+      screen.getByRole("group", { name: "Is this Naveen sir?" }),
+    ).toHaveTextContent(
+      "Naveen sir is in this squad (has batted in this innings). If the names were mixed up, use Fix a mistake",
     );
+    expect(screen.queryByRole("button", { name: /Yes, pick/ })).toBeNull();
     fireEvent.click(
-      screen.getByRole("button", { name: /Add .Sandip Sir. as a different person/ }),
+      screen.getByRole("button", { name: /add .Navin Sir. as a different person/ }),
     );
-    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Sandip Sir"));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Navin Sir"));
   });
 
-  it("asks about a found player whose name sounds the same", async () => {
+  it("asks about a found player whose name sounds the same, and Yes adds them", async () => {
     const onAdd = renderPicker(async () => ({
-      players: [{ id: "x", name: "Sandeep Patil", username: "sandeep", matches: 7 }],
+      players: [{ id: "x", name: "Naveen Patil", username: "naveen", matches: 7 }],
       more: false,
     }));
-    type("Sandip Patil");
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Add .Sandip Patil. as a new player/ }),
-    );
+    type("Navin Patil");
+    await screen.findByRole("button", { name: /Add Naveen Patil to Lions/ });
+    fireEvent.click(await newRow(/Add .Navin Patil. as a new player/));
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Sandeep Patil is already on CricScore (@sandeep · 7 matches). Is this them?",
+    fireEvent.click(screen.getByRole("button", { name: "Yes, pick Naveen Patil" }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Naveen Patil", "x"));
+  });
+
+  it("asks about the one in the squad before a stranger of the same name", async () => {
+    renderPicker(
+      async () => ({ players: [{ id: "x", name: "Naveen Sir" }], more: false }),
+      { rows: [{ id: "s", name: "Naveen Sir" }] },
     );
+    type("Navin");
+    await screen.findByRole("button", { name: /Add Naveen Sir to Lions/ });
+    fireEvent.click(await newRow(/Add .Navin. as a new player/));
+    expect(
+      screen.getByRole("group", { name: "Is this Naveen Sir?" }),
+    ).toHaveTextContent("Naveen Sir is already in Lions.");
+  });
+
+  it("says who was added", async () => {
+    renderPicker(async () => none);
+    type("Virat Kohli");
+    fireEvent.click(await newRow(/Add .Virat Kohli. as a new player/));
+    expect(await screen.findByText("Virat Kohli added to Lions")).toBeInTheDocument();
+    type("R");
+    expect(screen.queryByText("Virat Kohli added to Lions")).toBeNull();
   });
 
   it("asks about the same first name only among the people on the screen", async () => {
@@ -538,11 +708,11 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       rows: [{ id: "aj", name: "Amit Jaiswal" }],
     });
     type("Amit");
-    const add = await screen.findByRole("button", { name: /Add .Amit. to Lions/ });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    fireEvent.click(await newRow(/Add .Amit. as a new player/));
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Amit Jaiswal");
+    expect(
+      screen.getByRole("group", { name: "Is this Amit Jaiswal?" }),
+    ).toBeInTheDocument();
   });
 
   it("adds a name nobody has with one tap", async () => {
@@ -551,10 +721,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       more: false,
     }));
     type("Rohit Verma");
-    const addNew = await screen.findByRole("button", {
-      name: /Add .Rohit Verma. as a new player/,
-    });
-    fireEvent.click(addNew);
+    fireEvent.click(await newRow(/Add .Rohit Verma. as a new player/));
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Rohit Verma"));
   });
 
@@ -652,10 +819,12 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       fireEvent.focus(screen.getByRole("searchbox"));
       const group = screen.getByRole("group", { name: "Your players" });
       expect(
-        Array.from(group.querySelectorAll("button")).map((b) => b.textContent),
+        Array.from(group.querySelectorAll("button")).map((b) =>
+          b.getAttribute("aria-label"),
+        ),
       ).toEqual([
-        "Add Sagar More to LionsIn 8 of your teams",
-        "Add Nilesh Jadhav to LionsPlays for Sunday A",
+        "Add Sagar More to Lions, In 8 of your teams",
+        "Add Nilesh Jadhav to Lions, Plays for Sunday A",
       ]);
       fireEvent.click(screen.getByRole("button", { name: /Add Sagar More to Lions/ }));
       await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Sagar More", "s"));
@@ -670,6 +839,8 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       );
       expect(screen.getByRole("searchbox")).toHaveFocus();
       expect(screen.getByRole("group", { name: "Your players" })).toBeInTheDocument();
+      // The tap visibly leads somewhere: what to do in the box.
+      expect(screen.getByText(/Type the player's name/)).toBeInTheDocument();
       // Said once: with the box in use it has done its work.
       expect(
         screen.queryByRole("button", { name: "Not in the list? Add a player" }),
@@ -707,13 +878,13 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
       const { onAdd } = renderWithRegulars();
       type("Sagar More");
       const addNew = await screen.findByRole("button", {
-        name: /Add .Sagar More. as a new player to Lions|Add .Sagar More. to Lions/,
+        name: /Add .Sagar More. as a new player to Lions/,
       });
       await waitFor(() => expect(addNew).toBeEnabled());
       fireEvent.click(addNew);
       expect(onAdd).not.toHaveBeenCalled();
       fireEvent.click(
-        screen.getByRole("button", { name: /Yes, add a second .Sagar More./ }),
+        screen.getByRole("button", { name: /No, add a second .Sagar More./ }),
       );
       await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Sagar More"));
     });

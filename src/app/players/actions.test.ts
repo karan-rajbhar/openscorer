@@ -21,6 +21,8 @@ vi.mock("~/lib/firebase/server", () => ({
   })),
 }));
 
+// Daily limits have tests of their own (rpc/allowance.test.ts).
+vi.mock("~/lib/allowance", () => ({ allowanceRefusal: async () => null }));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));

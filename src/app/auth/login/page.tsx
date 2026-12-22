@@ -104,8 +104,8 @@ function LoginPageInner() {
             {returnTo ? `Sign in to continue to ${returnTo}` : "Sign in to CricScore"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            CricScore is invite-only. Anyone can follow matches from a shared
-            link.
+            New here? Signing in makes your account. You can follow matches
+            without one.
           </p>
         </div>
 
@@ -123,7 +123,7 @@ function LoginPageInner() {
                   </span>
                 </>
               ) : (
-                "Use the Google account your invite was sent to"
+                "Use your Google account"
               )}
             </CardDescription>
           </CardHeader>

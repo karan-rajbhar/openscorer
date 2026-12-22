@@ -72,6 +72,20 @@ export function ReplacePlayerPanel({
     return [...squad, ...added.filter((a) => !squad.some((s) => s.id === a.id))];
   }, [team, inMatch, added]);
   const to = candidates.find((c) => c.id === toId) ?? null;
+  // The squad's others: typed all the same, they show with why, and a new
+  // player of their name is asked about.
+  const alsoNamed = useMemo(
+    () =>
+      (team.team_players ?? [])
+        .filter((tp) => inMatch.has(tp.user_id))
+        .map((tp) => ({
+          id: tp.user_id,
+          name: tp.user?.full_name ?? "Player",
+          username: tp.user?.username ?? null,
+          unavailable: "Already in this match",
+        })),
+    [team, inMatch],
+  );
 
   // Someone with a part in the match stays listed and says so: left out,
   // they would look as if not on CricScore.
@@ -136,6 +150,7 @@ export function ReplacePlayerPanel({
           <PlayerPicker
             label={question}
             rows={candidates}
+            alsoNamed={alsoNamed}
             selectedId={toId}
             onSelect={setToId}
             addPlayer={{ teamName: team.name, onAdd: addToSquad }}

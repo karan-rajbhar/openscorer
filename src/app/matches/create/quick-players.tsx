@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Loader2, Plus, UserPlus } from "lucide-react";
-import { Button as DsButton } from "~/components/ds/button";
+import { Loader2, Plus } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -12,9 +11,13 @@ import {
   createPlayerQuick,
 } from "../../teams/actions";
 import {
-  PlayerSearchNote,
-  SameNameNote,
-} from "~/components/players/player-search-note";
+  ExistingPlayerRow,
+  NewPlayerRow,
+  PeopleGroup,
+  PeopleHeading,
+  SamePlayerQuestion,
+} from "~/components/players/player-choices";
+import { PlayerSearchNote } from "~/components/players/player-search-note";
 import { RecentPlayers } from "~/components/players/recent-players";
 import { TickPlayers } from "~/components/players/tick-players";
 import { useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
@@ -27,7 +30,7 @@ import {
   type MyPlayer,
 } from "~/lib/my-players";
 import {
-  foundPlayerHint,
+  mayBeSpeltAs,
   playerMatches,
   SUGGESTIONS_SHOWN,
   typedHandle,
@@ -40,17 +43,16 @@ const SEARCH_MIN = 2;
 const SEARCH_OTHERS_MIN = 3;
 const normalize = (s: string) => s.trim().replace(/\s+/g, " ");
 
-/** Existing players named like `query`, leaving out `exclude`. */
+/** Existing players named like `query`, those in the squad too. */
 async function findExisting(
   query: string,
-  exclude: ReadonlySet<string>,
   clubId?: string | null,
 ): Promise<FoundPlayer[]> {
   const { players } = await lookUpPlayers(
     query,
     clubId ? { clubId } : undefined,
   );
-  return players.filter((u) => !exclude.has(u.id)).slice(0, SUGGESTIONS_SHOWN);
+  return players;
 }
 
 /**
@@ -116,14 +118,18 @@ export function QuickPlayers({
   const q = normalize(name);
   const lookup = open && q.length >= SEARCH_MIN ? q : "";
   const lookupOthers = q.length >= SEARCH_OTHERS_MIN ? lookup : "";
-  const excludeKey = [...existingIds, ...added.map((a) => a.id)].join(",");
+  // What the box says now, for an answer that comes after more was typed.
+  const latestQ = useRef(q);
+  useEffect(() => {
+    latestQ.current = q;
+  }, [q]);
 
   // Existing players matching what is typed (debounced).
   useEffect(() => {
     if (!lookupOthers) return;
     let cancelled = false;
     const t = setTimeout(() => {
-      findExisting(lookupOthers, new Set(excludeKey.split(",")), clubId).then(
+      findExisting(lookupOthers, clubId).then(
         (players) => {
           if (!cancelled) setFound({ q: lookupOthers, players });
         },
@@ -136,7 +142,7 @@ export function QuickPlayers({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [lookupOthers, excludeKey, attempt, clubId]);
+  }, [lookupOthers, attempt, clubId]);
   const taken = new Set([...existingIds, ...added.map((a) => a.id)]);
   // The user's own regulars who can still join this side, narrowed by what
   // is typed: ticked, then added together.
@@ -164,21 +170,50 @@ export function QuickPlayers({
         .slice(0, SUGGESTIONS_SHOWN)
     : [];
   const fromTeamIds = new Set(fromTeams.map((p) => p.id));
-  const others =
-    lookupOthers && found.q === lookupOthers
-      ? found.players.filter(
-          (p) => !fromTeamIds.has(p.id) && !tickableIds.has(p.id),
-        )
-      : [];
+  const answered =
+    lookupOthers && found.q === lookupOthers ? found.players : [];
+  const others = answered
+    .filter(
+      (p) =>
+        !taken.has(p.id) && !fromTeamIds.has(p.id) && !tickableIds.has(p.id),
+    )
+    .slice(0, SUGGESTIONS_SHOWN);
   const suggestions = [...fromTeams, ...others];
   // A regular named like what is typed may be the same person too.
   const typedRegulars = q ? tickable : [];
-  const maybeThem = suggestions.length > 0 || typedRegulars.length > 0;
+  // Those in the squad already, as far as their names are known here:
+  // typed again, they show as in it instead of going in a second time.
+  const inSquad = [...teammates, ...regulars, ...added, ...answered]
+    .filter((p, i, all) => all.findIndex((o) => o.id === p.id) === i)
+    .filter((p) => taken.has(p.id))
+    .map(({ id, name }): FoundPlayer => ({ id, name, teams: [teamName] }));
   const searchFailed = Boolean(q) && failedQ === q && found.q !== q;
-  const sameName = useSameNameCheck(q, [
-    ...typedRegulars.map(({ id, name, username }) => ({ id, name, username })),
-    ...suggestions,
-  ]);
+  const sameName = useSameNameCheck(
+    q,
+    [
+      ...typedRegulars.map(({ id, name, username }) => ({
+        id,
+        name,
+        username,
+      })),
+      ...suggestions,
+    ],
+    inSquad,
+  );
+  const twin = sameName.asking ? sameName.twin : null;
+  const already = lookup
+    ? inSquad
+        .filter(
+          (p) =>
+            playerMatches(lookup, p) ||
+            mayBeSpeltAs(lookup, p.name) ||
+            answered.some((a) => a.id === p.id) ||
+            p.id === twin?.id,
+        )
+        .slice(0, SUGGESTIONS_SHOWN)
+    : [];
+  const maybeThem =
+    already.length > 0 || suggestions.length > 0 || typedRegulars.length > 0;
   const handle = typedHandle(q);
 
   // The page adds each new player to `playerCount` (via onAdded).
@@ -225,8 +260,8 @@ export function QuickPlayers({
     rememberPlayer(player);
     noteMyPlayers([player], teamName);
     setAdded((prev) => [...prev, player]);
-    setName("");
-    setFound({ q: "", players: [] });
+    // The next name may be half typed already: only the one added goes.
+    setName((now) => (normalize(now) === q ? "" : now));
     onAdded({ id: player.id });
     inputRef.current?.focus();
   };
@@ -295,16 +330,12 @@ export function QuickPlayers({
       setError("Enter a player name");
       return;
     }
-    if (fromTeams.length || typedRegulars.length) return;
+    if (already.length || fromTeams.length || typedRegulars.length) return;
     if (q.length >= SEARCH_OTHERS_MIN && found.q !== q) {
       setSaving("search");
       let players: FoundPlayer[];
       try {
-        players = await findExisting(
-          q,
-          new Set([...existingIds, ...added.map((a) => a.id)]),
-          clubId,
-        );
+        players = await findExisting(q, clubId);
       } catch {
         // Nobody is added on a guess: the box says it could not check, and
         // adding them as new is one tap away.
@@ -313,6 +344,8 @@ export function QuickPlayers({
       } finally {
         setSaving(null);
       }
+      // Typed on meanwhile: this answer is not about the name there now.
+      if (latestQ.current !== q) return;
       setFound({ q, players });
       if (players.length) return;
     } else if (suggestions.length) {
@@ -325,6 +358,28 @@ export function QuickPlayers({
     }
     addNew();
   };
+
+  const existingRow = (p: FoundPlayer) => (
+    <ExistingPlayerRow
+      key={p.id}
+      player={p}
+      // (By id: sides made afresh each week share a name.)
+      blocked={taken.has(p.id) ? `Already in ${teamName}` : null}
+      teamName={teamName}
+      adding={saving === p.id}
+      disabled={Boolean(saving)}
+      onPick={(picked) => void addExisting(picked)}
+    />
+  );
+  const newRow = (
+    <NewPlayerRow
+      name={q}
+      teamName={teamName}
+      adding={saving === "new"}
+      disabled={Boolean(saving)}
+      onAdd={addNew}
+    />
+  );
 
   return (
     <div className="mt-2 rounded-lg border bg-muted/30 p-3">
@@ -357,19 +412,23 @@ export function QuickPlayers({
           className="min-w-0 flex-1"
           autoFocus
         />
-        <Button
-          type="button"
-          onClick={() => void add()}
-          disabled={Boolean(saving)}
-          className="h-10 shrink-0"
-        >
-          {saving === "new" || saving === "search" ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-          ) : (
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          )}
-          <span className="ml-1">Add</span>
-        </Button>
+        {/* With people listed below, each has their own Add and so has the
+            new player: this one could only do nothing, or guess. */}
+        {!maybeThem && (
+          <Button
+            type="button"
+            onClick={() => void add()}
+            disabled={Boolean(saving)}
+            className="h-10 shrink-0"
+          >
+            {saving === "new" || saving === "search" ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span className="ml-1">Add</span>
+          </Button>
+        )}
       </div>
       {(tickable.length > 0 || ticked.size > 0) && (
         <div className="mt-2">
@@ -396,46 +455,46 @@ export function QuickPlayers({
       )}
       {maybeThem && (
         <div className="mt-2 space-y-2">
-          {suggestions.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Is it one of these? Pick the same person instead of adding them
-              twice.
-            </p>
+          {already.length > 0 && (
+            <PeopleGroup label={`In ${teamName}`}>
+              {already.map(existingRow)}
+            </PeopleGroup>
           )}
-          <SuggestionGroup
-            label="From your teams"
-            players={fromTeams}
-            saving={saving}
-            onPick={(p) => void addExisting(p)}
-          />
-          <SuggestionGroup
-            label="Other players on CricScore"
-            note="Pick one only if you know it's the same person."
-            players={others}
-            saving={saving}
-            onPick={(p) => void addExisting(p)}
-          />
-          {sameName.asking && sameName.twin && (
-            <SameNameNote twin={sameName.twin} />
+          {fromTeams.length > 0 && (
+            <PeopleGroup label="From your teams">
+              {fromTeams.map(existingRow)}
+            </PeopleGroup>
           )}
-          {handle === null && (
-            <DsButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              disabled={Boolean(saving)}
-              loading={saving === "new"}
-              onClick={addNew}
+          {others.length > 0 && (
+            <PeopleGroup
+              label="Already on CricScore"
+              note="Same person? Pick them, so all their matches stay together."
             >
-              <Plus aria-hidden="true" />
-              <span className="min-w-0 truncate">
-                {sameName.asking
-                  ? `Yes, add a second “${q}”`
-                  : `Add “${q}” as a new player`}
-              </span>
-            </DsButton>
+              {others.map(existingRow)}
+            </PeopleGroup>
           )}
+          {handle === null &&
+            (twin ? (
+              <SamePlayerQuestion
+                key={twin.id}
+                twin={twin}
+                name={q}
+                exact={sameName.exact}
+                teamName={teamName}
+                inSquad={taken.has(twin.id)}
+                adding={saving}
+                onPick={
+                  taken.has(twin.id) ? undefined : () => void addExisting(twin)
+                }
+                onDismiss={() => setName("")}
+                onAddNew={addNew}
+              />
+            ) : (
+              <div className="space-y-1">
+                <PeopleHeading>Not one of them?</PeopleHeading>
+                {newRow}
+              </div>
+            ))}
         </div>
       )}
       {searchFailed && suggestions.length === 0 && (
@@ -452,22 +511,7 @@ export function QuickPlayers({
             query={q}
             listed={0}
           />
-          {handle === null && (
-            <DsButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              disabled={Boolean(saving)}
-              loading={saving === "new"}
-              onClick={addNew}
-            >
-              <Plus aria-hidden="true" />
-              <span className="min-w-0 truncate">
-                Add “{q}” as a new player
-              </span>
-            </DsButton>
-          )}
+          {handle === null && !maybeThem && newRow}
         </div>
       )}
       {error && (
@@ -478,56 +522,9 @@ export function QuickPlayers({
       <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
         {added.length > 0
           ? `Added: ${added.map((a) => a.name).join(", ")}. `
-          : "Press Enter after each name. "}
+          : "Type a name, then tap Add. "}
         {total} {total === 1 ? "player" : "players"} in the squad.
       </p>
-    </div>
-  );
-}
-
-/** One group of existing players to pick from, with who each one is. */
-function SuggestionGroup({
-  label,
-  note,
-  players,
-  saving,
-  onPick,
-}: {
-  label: string;
-  note?: string;
-  players: readonly FoundPlayer[];
-  saving: string | null;
-  onPick: (p: FoundPlayer) => void;
-}) {
-  if (!players.length) return null;
-  return (
-    <div role="group" aria-label={label} className="space-y-1.5">
-      <p className="text-xs font-medium text-foreground">
-        {label}
-        {note && (
-          <span className="font-normal text-muted-foreground"> · {note}</span>
-        )}
-      </p>
-      {players.map((p) => (
-        <DsButton
-          key={p.id}
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-11 w-full justify-start rounded-xl py-1.5"
-          disabled={Boolean(saving)}
-          loading={saving === p.id}
-          onClick={() => onPick(p)}
-        >
-          <UserPlus aria-hidden="true" />
-          <span className="min-w-0 flex-1 text-left">
-            <span className="block truncate">Add {p.name}</span>
-            <span className="block truncate text-xs font-normal tabular-nums text-muted-foreground">
-              {foundPlayerHint(p)}
-            </span>
-          </span>
-        </DsButton>
-      ))}
     </div>
   );
 }

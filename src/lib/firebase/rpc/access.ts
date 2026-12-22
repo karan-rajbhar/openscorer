@@ -1,12 +1,12 @@
 /**
- * Invite-only access. A Google account may get a session when it already has
- * a profile, its email is on the ALLOWED_EMAILS bootstrap list, or someone
- * invited that email (app invite or a pending club invite). Only pending
+ * Who may sign in (anyone with a Google account), and invites: they no
+ * longer open the door, but still make the person they name a scorer,
+ * streamer, auction owner or club member at their next sign-in. Only pending
  * invites count: accepted ones are used up and revoked ones are withdrawn.
  */
 
 import type { AppUser } from "../auth-types";
-import type { DataSource, Doc } from "../datasource";
+import type { DataSource } from "../datasource";
 import { DbQueryError, newId } from "../query-builder";
 import { derivedFieldsDataSource } from "../derived-fields";
 import type {
@@ -21,50 +21,25 @@ import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
 import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
 import { addStreamerToMatch } from "./streamers";
 
-/** Comma-separated emails that may always sign in (the first admins). */
-export function allowedEmails(): Set<string> {
-  return new Set(
-    (process.env.ALLOWED_EMAILS ?? "")
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
 /**
- * `emailVerified` must be true for email-based matches, so an unverified
- * address cannot claim someone else's invite or profile. `profile` is the
- * account's `users` document when the caller has read it already.
+ * Anyone with a Google account may sign in; an account with a profile always
+ * may. Google only, checked here too: the web key is public, so accounts can
+ * be made without the app, and Google's are the ones hard to make in bulk.
+ * The email has to be verified because a new account takes over the
+ * profile and the invites that name its email (`ensureOwnProfile`,
+ * `acceptInvitations`): an address nobody proved is theirs must not.
  */
-export async function canSignIn(
-  ds: DataSource,
+export function canSignIn(
   user: AppUser,
   emailVerified: boolean,
-  profile?: Doc | null,
-): Promise<boolean> {
-  const own =
-    profile === undefined ? await ds.getById("users", user.id) : profile;
-  if (own) return true;
-
-  const email = emailVerified ? normaliseEmail(user.email) : null;
-  if (!email) return false;
-  if (allowedEmails().has(email)) return true;
-
-  // A profile created ahead of sign-up (seeded, placeholder) with this email.
-  if ((await userIdsByEmail(ds, email)).length > 0) return true;
-
-  const byEmail = [{ field: "email", op: "==" as const, value: email }];
-  const invites = (await ds.query(
-    "invitations",
-    byEmail,
-  )) as unknown as InvitationsRow[];
-  if (invites.some((i) => i.status === "pending")) return true;
-
-  const clubInvites = (await ds.query(
-    "club_invitations",
-    byEmail,
-  )) as unknown as ClubInvitationsRow[];
-  return clubInvites.some((i) => isOpenClubInvite(i));
+  hasProfile: boolean,
+): boolean {
+  return (
+    hasProfile ||
+    (user.provider === "google.com" &&
+      emailVerified &&
+      normaliseEmail(user.email) !== null)
+  );
 }
 
 /** Adds `userId` to a match's scorers (no-op if already one). */
@@ -86,7 +61,7 @@ async function addScorer(
   });
 }
 
-/** A club invite that still lets its email in: pending and not expired. */
+/** A club invite that still counts: pending and not expired. */
 export function isOpenClubInvite(
   invite: Pick<ClubInvitationsRow, "status" | "expires_at">,
   now = Date.now(),
@@ -293,8 +268,8 @@ async function hasSayOverInvite(
 }
 
 /**
- * Withdraws a pending app invite so its email can no longer sign in with it
- * (`canSignIn` and `acceptInvitations` only honour pending invites). The
+ * Withdraws a pending app invite, so signing in with its email no longer
+ * grants what it carried (`acceptInvitations` honours pending ones). The
  * inviter may revoke it; so may a scorer of every match the invite would
  * make the invitee a scorer of. Accepted invites cannot be revoked: the
  * person already has a profile.

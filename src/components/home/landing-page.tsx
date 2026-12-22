@@ -60,8 +60,7 @@ export function LandingPage() {
         </h1>
         <p className="mt-3 text-pretty text-sm text-muted-foreground sm:text-base">
           Score matches ball by ball, follow live scorecards, and run club
-          tournaments. CricScore is invite-only: ask a club admin or match
-          scorer for an invite to start scoring.
+          tournaments. Sign in with Google to start scoring.
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           {loading ? (

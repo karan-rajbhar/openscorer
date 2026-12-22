@@ -1,5 +1,6 @@
 "use server";
 
+import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import type { StreamerInviteStatus } from "~/lib/firebase/rpc/streamers";
 import { invalidateMatchCache } from "~/lib/match-cache";
@@ -169,6 +170,8 @@ export async function inviteMatchStreamer(email: string, matchId: string) {
     data: { user },
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
+  const refusal = await allowanceRefusal(db, "invite");
+  if (refusal) return { error: refusal };
 
   const { data, error } = await db.rpc<{
     status: StreamerInviteStatus;

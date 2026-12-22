@@ -11,7 +11,7 @@ import {
 } from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Search, UserPlus, Loader2 } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import {
   addExistingPlayersQuick,
   addPlayerToTeam,
@@ -22,21 +22,24 @@ import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { matchMyPlayers, noteMyPlayers } from "~/lib/my-players";
 import {
-  PlayerSearchNote,
-  SameNameNote,
-} from "~/components/players/player-search-note";
+  ExistingPlayerRow,
+  NewPlayerRow,
+  PeopleGroup,
+  PeopleHeading,
+  SamePlayerQuestion,
+} from "~/components/players/player-choices";
+import { PlayerSearchNote } from "~/components/players/player-search-note";
 import { RecentPlayers } from "~/components/players/recent-players";
 import { toast } from "sonner";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import {
-  foundPlayerHint,
+  SUGGESTIONS_SHOWN,
   typedHandle,
   whyNotAddable,
   type FoundPlayer,
 } from "~/lib/player-search";
-import { Avatar } from "~/components/ds/avatar";
 import { rememberPlayer } from "~/lib/recent-players";
 
 interface AddPlayerDialogProps {
@@ -76,7 +79,7 @@ export function AddPlayerDialog({
   // The people the user's own teams are made of, once the box is open.
   const regulars = useMyPlayers(open ? me?.id : null);
 
-  const trimmed = query.trim();
+  const trimmed = query.trim().replace(/\s+/g, " ");
   const handle = typedHandle(trimmed);
   const searchable = (handle ?? trimmed).length >= 2;
   const find = useCallback(
@@ -95,19 +98,26 @@ export function AddPlayerDialog({
   // Those ticked who can still join (one added by name meanwhile no
   // longer counts).
   const ticked = new Set([...picked].filter((id) => !inSquad.has(id)));
-  const results = search.players
-    .filter((p) => !tickableIds.has(p.id))
-    .map((p) =>
-      inSquad.has(p.id)
-        ? { ...p, teams: [...new Set([...(p.teams ?? []), teamName])] }
-        : p,
-    );
+  // Those in the squad first: seeing them there answers the question.
+  const found = search.players.filter((p) => !tickableIds.has(p.id));
+  const results = [
+    ...found
+      .filter((p) => inSquad.has(p.id))
+      .map((p) => ({
+        ...p,
+        teams: [...new Set([...(p.teams ?? []), teamName])],
+      })),
+    ...found.filter((p) => !inSquad.has(p.id)),
+  ];
+  const shown = results.slice(0, SUGGESTIONS_SHOWN);
   const sameName = useSameNameCheck(trimmed, [
     ...(trimmed
       ? tickable.map(({ id, name, username }) => ({ id, name, username }))
       : []),
     ...results,
   ]);
+
+  const twin = sameName.asking ? sameName.twin : null;
 
   const openChange = (next: boolean) => {
     setOpen(next);
@@ -270,82 +280,75 @@ export function AddPlayerDialog({
             />
           )}
 
-          {sameName.asking && sameName.twin && (
-            <SameNameNote twin={sameName.twin} />
-          )}
-
           {searchable && (
-            <div
-              className="space-y-2 sm:max-h-[300px] sm:overflow-y-auto"
-              aria-label="Registered players"
-              role="group"
-            >
-              {results.map((user) => {
-                const blocked = whyNotAddable(user, teamName);
-                return (
-                  <Button
-                    key={user.id}
-                    type="button"
-                    variant="outline"
-                    disabled={busy !== null || blocked !== null}
-                    onClick={() => void addExisting(user)}
-                    className="h-auto min-h-14 w-full justify-start gap-3 py-2 text-left"
-                  >
-                    <Avatar name={user.name} size="sm" />
-                    {/* The name keeps its line; the hint says who they are
-                        or why they cannot be added. */}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">
-                        {user.name}
-                      </span>
-                      <span className="block truncate text-xs font-normal text-muted-foreground">
-                        {blocked ?? foundPlayerHint(user)}
-                      </span>
-                    </span>
-                    {busy === user.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      !blocked && (
-                        <UserPlus
-                          className="h-4 w-4 shrink-0 text-primary"
-                          aria-hidden="true"
-                        />
-                      )
-                    )}
-                  </Button>
-                );
-              })}
-
+            <>
+              {results.length > 0 && (
+                <PeopleGroup
+                  label="Already on CricScore"
+                  note="Same person? Pick them, so all their matches stay together."
+                >
+                  <div className="space-y-1 sm:max-h-[300px] sm:overflow-y-auto">
+                    {shown.map((user) => (
+                      <ExistingPlayerRow
+                        key={user.id}
+                        player={user}
+                        blocked={whyNotAddable(user, teamName)}
+                        teamName={teamName}
+                        adding={busy === user.id}
+                        disabled={busy !== null}
+                        onPick={(p) => void addExisting(p)}
+                      />
+                    ))}
+                  </div>
+                </PeopleGroup>
+              )}
               <PlayerSearchNote
-                search={search}
+                search={{
+                  ...search,
+                  more: search.more || results.length > shown.length,
+                }}
                 query={trimmed}
                 listed={results.length}
               />
-            </div>
+            </>
           )}
 
-          {/* Last, and the quiet button: creating is a separate choice from
-              picking, made once the search has answered (P1). */}
-          {searchable && handle === null && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 w-full justify-start gap-2"
-              onClick={() => void createNew()}
-              disabled={busy !== null || search.status === "searching"}
-            >
-              {busy === "new" ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span className="truncate">
-                {sameName.asking
-                  ? `Yes, add a second “${trimmed}”`
-                  : `Add “${trimmed}” as a new player`}
-              </span>
-            </Button>
-          )}
+          {/* Last: creating is a separate choice from picking, made once the
+              search has answered (P1). */}
+          {searchable &&
+            handle === null &&
+            (twin ? (
+              <SamePlayerQuestion
+                key={twin.id}
+                twin={twin}
+                name={trimmed}
+                exact={sameName.exact}
+                teamName={teamName}
+                inSquad={inSquad.has(twin.id)}
+                blocked={
+                  inSquad.has(twin.id) ? null : whyNotAddable(twin, teamName)
+                }
+                adding={busy}
+                onPick={
+                  inSquad.has(twin.id) ? undefined : () => void addExisting(twin)
+                }
+                onDismiss={() => setQuery("")}
+                onAddNew={() => void createNew()}
+              />
+            ) : (
+              <div className="space-y-1">
+                {results.length + tickable.length > 0 && (
+                  <PeopleHeading>Not one of them?</PeopleHeading>
+                )}
+                <NewPlayerRow
+                  name={trimmed}
+                  teamName={teamName}
+                  adding={busy === "new"}
+                  disabled={busy !== null || search.status === "searching"}
+                  onAdd={() => void createNew()}
+                />
+              </div>
+            ))}
           <div className="flex items-center gap-3">
             <p
               className="min-w-0 flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"

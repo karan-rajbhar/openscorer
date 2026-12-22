@@ -19,7 +19,7 @@ import { InviteShare, inviteMessage } from "~/components/invite-share";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /**
- * CricScore is invite-only; any signed-in user can invite an email. No email
+ * Any signed-in user can invite an email to CricScore. No email
  * is sent: the inviter shares the generated message (e.g. on WhatsApp).
  * Pass `trigger` for a custom button, or `open`/`onOpenChange` to control it
  * from a menu item (render it outside the menu so closing the menu does not

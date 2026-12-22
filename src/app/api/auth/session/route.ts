@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { isAccountBlocked } from "~/lib/firebase/account-status";
 import { getAdminAuth, getAdminFirestore } from "~/lib/firebase/admin";
 import { AdminDataSource } from "~/lib/firebase/datasource-admin";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
@@ -57,8 +58,9 @@ async function postedIdToken(
  * sure the signed-in account has a `users` profile. A readable hint cookie
  * is set alongside so the browser can detect a stale server session.
  *
- * The app is invite-only: an account nobody invited gets a 403, and the
- * Firebase Auth account that Google sign-in just created is deleted.
+ * Anyone may sign in with a Google account whose email is verified; any
+ * other gets a 403, and the Firebase Auth account it just made is deleted.
+ * A blocked account gets a 403 too.
  */
 export async function POST(request: NextRequest) {
   const idToken = await postedIdToken(request);
@@ -67,6 +69,10 @@ export async function POST(request: NextRequest) {
   try {
     const decoded = await verifyIdToken(idToken);
     const user = decodedTokenToUser(decoded);
+    // An ID token outlives a block by up to an hour.
+    if (await isAccountBlocked(user.id)) {
+      return NextResponse.json({ error: "account_blocked" }, { status: 403 });
+    }
     // Derived copies (team rosters, membership snapshots, search keys)
     // follow the profile sync: re-mapping a claimed squad player's profile
     // onto this account rewrites the rosters that name it.
@@ -76,13 +82,11 @@ export async function POST(request: NextRequest) {
     // Read once for both checks below (this runs on every full page load).
     const profile = await ds.getById("users", user.id);
 
-    if (
-      !(await canSignIn(ds, user, decoded.email_verified === true, profile))
-    ) {
+    if (!canSignIn(user, decoded.email_verified === true, profile !== null)) {
       await getAdminAuth()
         .deleteUser(user.id)
         .catch(() => undefined);
-      return NextResponse.json({ error: "invite_only" }, { status: 403 });
+      return NextResponse.json({ error: "email_not_verified" }, { status: 403 });
     }
 
     try {

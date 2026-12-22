@@ -46,7 +46,12 @@ function revealFocusedField(target: EventTarget) {
   }
   window.setTimeout(() => {
     if (document.activeElement === target) {
-      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      // A search box asks for the top: what it finds shows under it.
+      const top = target.dataset.reveal === "top";
+      target.scrollIntoView({
+        block: top ? "start" : "center",
+        behavior: "smooth",
+      });
     }
   }, 300);
 }
