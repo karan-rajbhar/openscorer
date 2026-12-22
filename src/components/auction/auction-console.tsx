@@ -450,11 +450,11 @@ function Block({
   const undo =
     last && lastTeam
       ? {
-          short: `Undo ${teamCode(lastTeam)} ${formatAmount(last.amount, rules, { compact: true })}`,
+          what: `${teamCode(lastTeam)} ${formatAmount(last.amount, rules, { compact: true })}`,
           full: `Undo the ${formatAmount(last.amount, rules)} bid by ${lastTeam.name}`,
         }
       : lot.bids > 0
-        ? { short: "Undo last bid", full: "Undo last bid" }
+        ? { what: "last bid", full: "Undo last bid" }
         : null;
 
   // Keys do what the buttons do, under the same conditions: a key for a
@@ -535,7 +535,14 @@ function Block({
               onClick={() => void send({ type: "undo" })}
               aria-label={undo?.full ?? "Undo: take them off the block"}
             >
-              {undo ? undo.short : "Undo"}
+              <span className="leading-tight">
+                Undo{" "}
+                {undo && (
+                  <span className="block text-xs font-medium text-muted-foreground lg:inline lg:text-sm">
+                    {undo.what}
+                  </span>
+                )}
+              </span>
               <KeyHint>U</KeyHint>
             </Button>
             {leader && lot.amount !== null ? (

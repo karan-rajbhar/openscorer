@@ -95,6 +95,24 @@ describe("sendAuctionCommand", () => {
     expect((await pending).ok).toBe(true);
   });
 
+  it("sends it again when the answer is cut off while it is read", async () => {
+    // A phone asleep right after the tap: the reply came, and the timer
+    // that went off on waking stopped the reading of it.
+    fetchMock
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => {
+          throw new DOMException("Aborted", "AbortError");
+        },
+      })
+      .mockResolvedValueOnce(reply(200, { ok: true, status: "duplicate" }));
+    const pending = sendAuctionCommand("t1", { type: "sell" }, 3);
+    await vi.runAllTimersAsync();
+    expect(await pending).toEqual({ ok: true, status: "duplicate" });
+    expect(sent(1).id).toBe(sent(0).id);
+  });
+
   it("does not keep trying an answer that is not the route's", async () => {
     // A proxy's page in place of the route's reply.
     fetchMock.mockResolvedValueOnce({
