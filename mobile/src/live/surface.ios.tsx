@@ -7,14 +7,15 @@ import type { LiveScore } from "./score";
 const Activity = createLiveActivity<LiveScore>("LiveScore", (p, env) => {
   "widget";
   // Runs apart from the app: nothing from outside this function is there.
-  const dark = env.colorScheme === "dark";
-  const ink = foregroundStyle(env.isStale ? (dark ? "#A6A8BD" : "#5A5D72") : dark ? "#EEEFF7" : "#12142C");
-  const quiet = foregroundStyle(dark ? "#A6A8BD" : "#5A5D72");
-  const accent = foregroundStyle(dark ? "#C2C3FF" : "#232266");
+  // Its own dark ground: a lock screen may be black while the phone says "light".
+  const ground = { $type: "activityBackgroundTint", color: "#12142C" };
+  const ink = foregroundStyle(env.isStale ? "#A6A8BD" : "#FFFFFF");
+  const quiet = foregroundStyle("#A6A8BD");
+  const accent = foregroundStyle("#C2C3FF");
   const one = [lineLimit(1), minimumScaleFactor(0.7)];
   return {
     banner: (
-      <VStack alignment="leading" spacing={4} modifiers={[padding({ all: 16 })]}>
+      <VStack alignment="leading" spacing={4} modifiers={[padding({ all: 16 }), ground]}>
         <Text modifiers={[font({ size: 13 }), quiet, ...one]}>{p.team}</Text>
         <HStack alignment="lastTextBaseline" spacing={6}>
           <Text modifiers={[font({ size: 32, weight: "heavy" }), monospacedDigit(), ink]}>{p.score}</Text>
@@ -30,17 +31,19 @@ const Activity = createLiveActivity<LiveScore>("LiveScore", (p, env) => {
         </HStack>
       </VStack>
     ),
-    // Round the camera the ground is always black.
-    compactLeading: <Text modifiers={[font({ size: 14, weight: "semibold" }), foregroundStyle("#C2C3FF"), ...one]}>{p.code}</Text>,
-    compactTrailing: <Text modifiers={[font({ size: 14, weight: "bold" }), monospacedDigit(), foregroundStyle("#FFFFFF")]}>{p.score}</Text>,
-    minimal: <Text modifiers={[font({ size: 11, weight: "bold" }), monospacedDigit(), foregroundStyle("#FFFFFF"), ...one]}>{p.score}</Text>,
-    expandedLeading: <Text modifiers={[font({ size: 28, weight: "heavy" }), monospacedDigit(), foregroundStyle("#FFFFFF"), padding({ leading: 6 })]}>{p.score}</Text>,
-    expandedTrailing: <Text modifiers={[font({ size: 15 }), monospacedDigit(), foregroundStyle("#A6A8BD"), padding({ trailing: 6, top: 8 })]}>{p.overs}</Text>,
+    compactLeading: <Text modifiers={[font({ size: 14, weight: "semibold" }), accent, ...one]}>{p.code}</Text>,
+    compactTrailing: <Text modifiers={[font({ size: 14, weight: "bold" }), monospacedDigit(), ink]}>{p.score}</Text>,
+    minimal: <Text modifiers={[font({ size: 11, weight: "bold" }), monospacedDigit(), ink, ...one]}>{p.score}</Text>,
+    expandedLeading: <Text modifiers={[font({ size: 28, weight: "heavy" }), monospacedDigit(), ink, padding({ leading: 6 })]}>{p.score}</Text>,
+    expandedTrailing: <Text modifiers={[font({ size: 15 }), monospacedDigit(), quiet, padding({ trailing: 6, top: 8 })]}>{p.overs}</Text>,
     expandedBottom: (
-      <VStack alignment="leading" spacing={4} modifiers={[padding({ horizontal: 6 })]}>
-        <Text modifiers={[font({ size: 15, weight: "semibold" }), foregroundStyle("#C2C3FF"), ...one]}>{p.line || p.match}</Text>
-        <Text modifiers={[font({ size: 14 }), monospacedDigit(), foregroundStyle("#FFFFFF"), ...one]}>{p.batters}</Text>
-      </VStack>
+      <HStack modifiers={[padding({ horizontal: 6 })]}>
+        <VStack alignment="leading" spacing={4}>
+          <Text modifiers={[font({ size: 15, weight: "semibold" }), accent, ...one]}>{p.line || p.match}</Text>
+          <Text modifiers={[font({ size: 14 }), monospacedDigit(), ink, ...one]}>{p.batters}</Text>
+        </VStack>
+        <Spacer />
+      </HStack>
     ),
   };
 });

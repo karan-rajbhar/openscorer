@@ -1,6 +1,7 @@
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { chaseLine, inningsBalls, oversFromBalls, runRate } from "~/lib/cricket";
+import { initialsOf } from "~/lib/utils";
 
 /** The score as the lock screen shows it: words only, ready to print. */
 export interface LiveScore {
@@ -30,7 +31,7 @@ export function liveScoreOf(s: LoadedScreen): LiveScore | null {
   return {
     match: `${match.team1?.name} v ${match.team2?.name}`,
     team: `${battingTeam.name} · ${inningsName(match, inn)}`,
-    code: name.slice(0, 4),
+    code: battingTeam.short_name?.trim().slice(0, 4) || initialsOf(battingTeam.name, 2),
     score: `${inn.total_runs ?? 0}/${inn.total_wickets ?? 0}`,
     overs: `${oversFromBalls(balls, bpo)}${match.overs_per_innings ? `/${match.overs_per_innings}` : ""} ov`,
     line: inn.target_runs ? (chaseLine(match, inn, name, bpo) ?? "") : balls ? `Run rate ${runRate(inn.total_runs, balls, bpo)}` : "",

@@ -22,10 +22,10 @@ function greeting(): string {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-/** Live matches first, one beside the other; then what is mine, then results. */
 /** Room for the cards' shadow, which a sideways list would cut off. */
 const SHADOW = 16;
 
+/** Live matches first, one beside the other; then what is mine, then results. */
 export default function Home() {
   const colors = useColors();
   const inset = useSafeAreaInsets();

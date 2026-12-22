@@ -5,7 +5,7 @@ import { Card } from "@/ui/card";
 import { Chip } from "@/ui/chip";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
-import { radius, useColors } from "@/ui/theme";
+import { font, radius, useColors } from "@/ui/theme";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { chaseLine, formatBowlerOvers, inningsBalls, oversFromBalls, runRate } from "~/lib/cricket";
@@ -28,7 +28,7 @@ export function Board({ s }: { s: LoadedScreen }) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 }} accessible accessibilityLabel={`${inn.total_runs} for ${inn.total_wickets}, ${oversFromBalls(balls, bpo)} overs`}>
-          <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: "Urbanist_800ExtraBold", fontSize: 46, lineHeight: 52 }}>
+          <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: 46, lineHeight: 52 }}>
             {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
           </T>
           <T v="strong" c="boardMuted" figures testID="overs">{oversFromBalls(balls, bpo)}{match.overs_per_innings ? `/${match.overs_per_innings}` : ""} ov</T>

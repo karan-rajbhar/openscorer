@@ -48,6 +48,8 @@ export default function RootLayout() {
               screenOptions={{
                 headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
                 headerShadowVisible: false,
+                // Solid: under an iPhone's glass bar every page would start behind it.
+                headerTransparent: false,
                 headerTintColor: colors.foreground,
                 headerBackButtonDisplayMode: "minimal",
                 contentStyle: { backgroundColor: colors.background },

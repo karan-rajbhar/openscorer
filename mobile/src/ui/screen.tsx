@@ -31,7 +31,7 @@ export function Screen({ children, refresh, title, actions, contentContainerStyl
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
       refreshControl={usePull(refresh)}
       {...rest}
