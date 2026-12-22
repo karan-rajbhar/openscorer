@@ -149,6 +149,53 @@ describe("between players", () => {
     expect(sent().action).toEqual({ type: "next", player_id: undefined });
   });
 
+  const from = () => screen.getByRole("region", { name: "Next player" });
+
+  it("says which category the next player comes from, and what follows", () => {
+    const view = show({
+      rules: {
+        order: "category",
+        categories: [
+          { id: "bat", name: "Batters", base_price: 100, max_per_team: null },
+          { id: "bowl", name: "Bowlers", base_price: 100, max_per_team: null },
+        ],
+      },
+      more: [
+        { ...player("x1", "Ishan"), category_id: "bowl" },
+        { ...player("x2", "Jatin"), category_id: "bowl" },
+      ],
+      unsold: ["p3"],
+    });
+    // Nobody is left in Batters: the first with players is the one named.
+    expect(from()).toHaveTextContent("Next player from Bowlers");
+    expect(from()).toHaveTextContent("2 left, one at random");
+    expect(from()).toHaveTextContent(
+      "Then No category (3), Unsold players (1)",
+    );
+    expect(
+      screen.getByRole("button", { name: "Bring up the next player" }),
+    ).toHaveAccessibleDescription(/Bowlers.*2 left/);
+    view.unmount();
+    show({ rules: { order: "random" } });
+    expect(from()).toHaveTextContent("Next player from All players");
+    expect(from()).toHaveTextContent("4 left, one at random");
+    expect(from()).not.toHaveTextContent("Then");
+  });
+
+  it("says when it is the unsold players' turn again", () => {
+    show({
+      rules: { order: "random" },
+      unsold: ["p1"],
+      sales: [
+        sale("p2", "Bala Iyer", "ta", 300),
+        sale("p3", "p3", "ta", 300),
+        sale("p4", "p4", "tb", 300),
+      ],
+    });
+    expect(from()).toHaveTextContent("Next player from Unsold players");
+    expect(from()).toHaveTextContent("1 left");
+  });
+
   it("shows the last outcome with a way to take it back", async () => {
     show({
       sales: [sale("p1", "Asha Rao", "ta", 300)],

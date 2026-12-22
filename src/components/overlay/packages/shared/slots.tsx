@@ -7,23 +7,9 @@
  * them through `className` / `style` and the inner `img` / text props.
  */
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { initialsOf, monogramOf } from "./derive";
-
-/**
- * Whether to show an image at `url`: true until it fails to load; a new
- * url is tried again. For packages drawing their own markup.
- */
-export function useImageFallback(url: string | null | undefined): {
-  show: boolean;
-  onError: () => void;
-} {
-  const [failed, setFailed] = useState<string | null>(null);
-  return {
-    show: !!url && failed !== url,
-    onError: () => setFailed(url ?? null),
-  };
-}
+import { useImageFallback } from "./use-image-fallback";
 
 interface SlotStyleProps {
   className?: string;

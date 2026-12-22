@@ -18,7 +18,10 @@ import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { updateTeamLogo } from "./actions";
 
-const upload = vi.fn(async () => ({ data: {}, error: null }));
+const upload = vi.fn(async (path: string) => ({
+  data: { publicUrl: `https://files.example/${path}` },
+  error: null,
+}));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
 
 let ds: MemoryDataSource;
@@ -34,12 +37,7 @@ beforeEach(() => {
     getUser: async () =>
       ({ id: "cap", email: null, phone: null, user_metadata: {} }) as AppUser,
     storage: {
-      from: () => ({
-        upload,
-        getPublicUrl: (path: string) => ({
-          data: { publicUrl: `https://files.example/${path}` },
-        }),
-      }),
+      from: () => ({ upload }),
     } as never,
   });
 });

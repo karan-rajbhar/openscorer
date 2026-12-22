@@ -13,7 +13,7 @@ import { MatchReportView } from "./match-report-view";
 import { PDF_LIBS } from "./report-pdf";
 
 const pdf = vi.hoisted(() => ({
-  build: vi.fn<(name: string) => Promise<File>>(),
+  build: vi.fn<(name: string, report: Element) => Promise<File>>(),
   canShare: vi.fn(() => true),
   download: vi.fn(),
 }));
@@ -232,6 +232,12 @@ describe("MatchReportView", () => {
       "Royal Tigers vs Coastal Kings – match report.pdf",
     );
     await act(() => vi.waitFor(() => expect(pdf.build).toHaveBeenCalled()));
+    // Its own report, whole: every sheet and the heading are in it.
+    const [, drawn] = pdf.build.mock.calls[0]!;
+    expect(drawn.querySelectorAll(".report-page")).toHaveLength(
+      document.querySelectorAll(".report-page").length,
+    );
+    expect(drawn.querySelector("[data-report-heading]")).not.toBeNull();
     const ready = await screen.findByRole("button", { name: "Share PDF" });
     fireEvent.click(ready);
     // The file alone: WhatsApp on iOS drops it when text comes with it.

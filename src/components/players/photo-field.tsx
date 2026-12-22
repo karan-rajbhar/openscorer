@@ -3,8 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "~/components/ds/avatar";
 import { Button } from "~/components/ui/button";
-import { openPhoto } from "~/lib/image-resize";
-import { PhotoCropDialog, type Positioned } from "./photo-crop-dialog";
+import {
+  PhotoCropDialog,
+  UNREADABLE_PHOTO,
+  useOpenPhoto,
+  type Positioned,
+} from "~/components/ds/photo-crop-dialog";
 
 /** The photo a player means to save: a new one, none, or no change. */
 export type PhotoChange =
@@ -36,8 +40,7 @@ export function PhotoField({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Positioned | null>(null);
   const [used, setUsed] = useState<Positioned | null>(null);
-  /** Pictures read so far; null once this has closed. */
-  const opened = useRef<string[] | null>(null);
+  const openPhoto = useOpenPhoto();
   const preview = change?.kind === "new" ? change.preview : null;
 
   useEffect(
@@ -46,14 +49,6 @@ export function PhotoField({
     },
     [preview],
   );
-  useEffect(() => {
-    const urls: string[] = [];
-    opened.current = urls;
-    return () => {
-      opened.current = null;
-      for (const url of urls) URL.revokeObjectURL(url);
-    };
-  }, []);
 
   const shown = change ? preview : currentUrl;
   const off = disabled === true || reading;
@@ -62,18 +57,10 @@ export function PhotoField({
     setError(null);
     setReading(true);
     const photo = await openPhoto(file);
+    if (photo === "closed") return;
     setReading(false);
-    if (!photo) {
-      setError("That picture could not be read. Choose a JPG or PNG.");
-      return;
-    }
-    if (!opened.current) {
-      // Closed while the picture was being read.
-      URL.revokeObjectURL(photo.url);
-      return;
-    }
-    opened.current.push(photo.url);
-    setEditing({ photo, crop: null });
+    if (photo) setEditing({ photo, crop: null });
+    else setError(UNREADABLE_PHOTO);
   };
 
   return (

@@ -306,21 +306,17 @@ export async function updateProfilePhoto(
 
   const folder = db.storage.from(PHOTO_FOLDER);
   const path = `${user.id}/${Date.now()}.${image.ext}`;
-  const { error } = await folder.upload(path, bytes, {
+  const { data: uploaded, error } = await folder.upload(path, bytes, {
     contentType: image.contentType,
     upsert: true,
     // A new path per upload: the file at it never changes.
     immutable: true,
   });
-  if (error) {
+  if (!uploaded) {
     console.error("Profile photo upload failed:", error);
     return { url: null, error: "Could not upload the photo. Try again." };
   }
-  const saved = await savePhoto(
-    db,
-    user.id,
-    folder.getPublicUrl(path).data.publicUrl,
-  );
+  const saved = await savePhoto(db, user.id, uploaded.publicUrl);
   if (saved.error) await folder.remove([path]);
   return saved;
 }

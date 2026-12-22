@@ -1177,7 +1177,7 @@ export async function updateTeamLogo(teamId: string, file: File) {
   if (refusal) return { data: null, error: refusal };
   const path = `${teamId}/logo-${Date.now()}.${image.ext}`;
 
-  const { error: uploadError } = await db.storage
+  const { data: uploaded, error: uploadError } = await db.storage
     .from("team-logos")
     .upload(path, bytes, {
       contentType: image.contentType,
@@ -1186,21 +1186,14 @@ export async function updateTeamLogo(teamId: string, file: File) {
       immutable: true,
     });
 
-  if (uploadError) {
+  if (!uploaded) {
     console.error("Logo upload failed:", uploadError);
-    return {
-      data: null,
-      error: "Only the team captain or creator can change the logo",
-    };
+    return { data: null, error: "Could not upload the photo. Try again." };
   }
-
-  const { data: urlData } = db.storage
-    .from("team-logos")
-    .getPublicUrl(path);
 
   const { error: updateError } = await db
     .from("teams")
-    .update({ logo_url: urlData.publicUrl })
+    .update({ logo_url: uploaded.publicUrl })
     .eq("id", teamId);
 
   if (updateError) {
@@ -1210,7 +1203,7 @@ export async function updateTeamLogo(teamId: string, file: File) {
 
   await refreshLiveMatchesFor(db, { teamId });
   revalidatePath(`/teams/${teamId}`);
-  return { data: urlData.publicUrl, error: null };
+  return { data: uploaded.publicUrl, error: null };
 }
 
 export async function removeTeamLogo(teamId: string) {

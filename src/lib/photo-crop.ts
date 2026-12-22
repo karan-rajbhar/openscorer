@@ -1,12 +1,22 @@
 /**
- * Which square of a picture a player's photo shows, and how moving and
- * zooming change it. The square is what is saved; the circle most of the
- * app shows, and the taller frame of an auction, are cut from it.
+ * Which square of a picture a player's or a team's photo shows, and how
+ * moving and zooming change it. The square is what is saved; the circle
+ * most of the app shows, and an auction's frames, are cut from it.
  */
 
 export interface Size {
   width: number;
   height: number;
+}
+
+/** A picture being positioned. */
+export interface Picture extends Size {
+  /**
+   * It may be zoomed out until all of it is inside the circle, with an
+   * empty edge: a team's wide logo must not lose its ends. A player's
+   * photo always fills the square.
+   */
+  whole?: boolean;
 }
 
 /** A square of the picture, in the picture's own pixels. */
@@ -31,13 +41,25 @@ const clamp = (value: number, min: number, max: number) =>
 
 const shortSide = (image: Size) => Math.min(image.width, image.height);
 
-/** The square kept inside the picture: a photo never has an empty edge. */
+/**
+ * The square kept inside the picture, so a photo has no empty edge; where it
+ * is larger than the picture, the picture kept inside the square instead.
+ */
 function within(image: Size, crop: Crop): Crop {
+  const along = (at: number, length: number) =>
+    clamp(at, Math.min(0, length - crop.size), Math.max(0, length - crop.size));
   return {
     size: crop.size,
-    x: clamp(crop.x, 0, image.width - crop.size),
-    y: clamp(crop.y, 0, image.height - crop.size),
+    x: along(crop.x, image.width),
+    y: along(crop.y, image.height),
   };
+}
+
+/** The least zoom: the square filled, or all of the picture in the circle. */
+export function minZoomOf(image: Picture): number {
+  return image.whole
+    ? shortSide(image) / Math.hypot(image.width, image.height)
+    : 1;
 }
 
 /** Where positioning starts: the largest square, from the middle. */
@@ -50,7 +72,17 @@ export function middleCrop(image: Size): Crop {
   };
 }
 
-/** 1 when the square is as large as the picture allows. */
+/** Where a logo starts: all of it, from edge to edge of the square. */
+export function wholeCrop(image: Size): Crop {
+  const size = Math.max(image.width, image.height);
+  return {
+    size,
+    x: (image.width - size) / 2,
+    y: (image.height - size) / 2,
+  };
+}
+
+/** 1 when the picture just fills the square. */
 export function zoomOf(image: Size, crop: Crop): number {
   return shortSide(image) / crop.size;
 }
@@ -69,12 +101,12 @@ export function movePhoto(image: Size, crop: Crop, by: Point): Crop {
  * where it is: the middle, the pointer, or between two fingers.
  */
 export function zoomPhoto(
-  image: Size,
+  image: Picture,
   crop: Crop,
   zoom: number,
   at: Point = { x: 0.5, y: 0.5 },
 ): Crop {
-  const size = shortSide(image) / clamp(zoom, 1, MAX_ZOOM);
+  const size = shortSide(image) / clamp(zoom, minZoomOf(image), MAX_ZOOM);
   return within(image, {
     size,
     x: crop.x + at.x * (crop.size - size),
@@ -103,7 +135,7 @@ const spread = (points: Point[]): number =>
  * so the picture comes back with a finger that went past its edge.
  */
 export function dragPhoto(
-  image: Size,
+  image: Picture,
   start: Crop,
   from: Point[],
   to: Point[],

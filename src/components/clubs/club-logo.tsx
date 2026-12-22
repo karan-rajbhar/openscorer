@@ -3,6 +3,7 @@ import { cn } from "~/lib/utils";
 import { deriveShortName } from "~/lib/utils";
 import { Shield } from "lucide-react";
 import { nameHue, TINT } from "~/components/ds/avatar";
+import { AvatarPhoto } from "~/components/ds/avatar-photo";
 
 interface ClubLogoProps {
   name: string;
@@ -21,25 +22,9 @@ export function ClubLogo({
   logoUrl,
   className,
 }: ClubLogoProps) {
-  if (logoUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={logoUrl}
-        alt={`${name} logo`}
-        loading="lazy"
-        decoding="async"
-        className={cn(
-          "h-12 w-12 shrink-0 rounded-full bg-card object-contain",
-          className,
-        )}
-      />
-    );
-  }
-
   const initials = deriveShortName(shortName || name);
 
-  return (
+  const emblem = (
     <div
       className={cn(
         "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full",
@@ -56,5 +41,18 @@ export function ClubLogo({
         <Shield className="h-5 w-5" />
       )}
     </div>
+  );
+  return logoUrl ? (
+    <AvatarPhoto
+      src={logoUrl}
+      alt={`${name} logo`}
+      className={cn(
+        "h-12 w-12 shrink-0 rounded-full bg-card object-contain",
+        className,
+      )}
+      fallback={emblem}
+    />
+  ) : (
+    emblem
   );
 }

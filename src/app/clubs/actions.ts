@@ -726,7 +726,7 @@ export async function updateClubLogo(
   if (refusal) return { data: null, error: refusal };
   const path = `${clubId}/logo-${Date.now()}.${image.ext}`;
 
-  const { error: uploadError } = await db.storage
+  const { data: uploaded, error: uploadError } = await db.storage
     .from("club-assets")
     .upload(path, bytes, {
       contentType: image.contentType,
@@ -735,22 +735,18 @@ export async function updateClubLogo(
       immutable: true,
     });
 
-  if (uploadError) {
+  if (!uploaded) {
     console.error("Club logo upload failed:", uploadError);
     return {
       data: null,
-      error: uploadError.message || "Failed to upload club logo",
+      error: uploadError?.message || "Failed to upload club logo",
     };
   }
-
-  const { data: urlData } = db.storage
-    .from("club-assets")
-    .getPublicUrl(path);
 
   const { error: updateError } = await db
     .from("clubs")
     .update({
-      logo_url: urlData.publicUrl,
+      logo_url: uploaded.publicUrl,
       updated_at: new Date().toISOString(),
     })
     .eq("id", clubId);
@@ -762,7 +758,7 @@ export async function updateClubLogo(
 
   revalidatePath(`/clubs/${clubId}`);
   revalidatePath("/clubs");
-  return { data: urlData.publicUrl, error: null };
+  return { data: uploaded.publicUrl, error: null };
 }
 
 export async function removeClubLogo(
@@ -824,7 +820,7 @@ export async function updateClubBanner(
   if (refusal) return { data: null, error: refusal };
   const path = `${clubId}/banner-${Date.now()}.${image.ext}`;
 
-  const { error: uploadError } = await db.storage
+  const { data: uploaded, error: uploadError } = await db.storage
     .from("club-assets")
     .upload(path, bytes, {
       contentType: image.contentType,
@@ -833,22 +829,18 @@ export async function updateClubBanner(
       immutable: true,
     });
 
-  if (uploadError) {
+  if (!uploaded) {
     console.error("Club banner upload failed:", uploadError);
     return {
       data: null,
-      error: uploadError.message || "Failed to upload club banner",
+      error: uploadError?.message || "Failed to upload club banner",
     };
   }
-
-  const { data: urlData } = db.storage
-    .from("club-assets")
-    .getPublicUrl(path);
 
   const { error: updateError } = await db
     .from("clubs")
     .update({
-      banner_url: urlData.publicUrl,
+      banner_url: uploaded.publicUrl,
       updated_at: new Date().toISOString(),
     })
     .eq("id", clubId);
@@ -860,7 +852,7 @@ export async function updateClubBanner(
 
   revalidatePath(`/clubs/${clubId}`);
   revalidatePath("/clubs");
-  return { data: urlData.publicUrl, error: null };
+  return { data: uploaded.publicUrl, error: null };
 }
 
 export async function removeClubBanner(

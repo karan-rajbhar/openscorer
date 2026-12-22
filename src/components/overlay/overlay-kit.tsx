@@ -19,6 +19,7 @@ import {
   type CustomColours,
 } from "./overlay-themes";
 import { useStageStyle } from "./packages/palette-context";
+import { useImageFallback } from "./packages/shared/use-image-fallback";
 import type { LiveMatchState } from "./types";
 
 /** Class sets reading the theme variables (kept in a .tsx for Tailwind). */
@@ -137,7 +138,7 @@ export function OverlayFrame({
   );
 }
 
-/** A team's logo, or its code when it has none. */
+/** A team's logo, or its code when it has none or it cannot be loaded. */
 export function TeamMark({
   logoUrl,
   code,
@@ -147,11 +148,13 @@ export function TeamMark({
   code: string;
   className?: string;
 }) {
-  return logoUrl ? (
+  const logo = useImageFallback(logoUrl);
+  return logo.show ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={logoUrl}
+      src={logoUrl!}
       alt=""
+      onError={logo.onError}
       className={cn("h-full w-full object-contain", className)}
     />
   ) : (

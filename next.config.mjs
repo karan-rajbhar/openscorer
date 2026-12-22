@@ -94,11 +94,19 @@ const config = {
     "*.loca.lt",
     ...(process.env.DEV_TUNNEL_HOST ? [process.env.DEV_TUNNEL_HOST] : []),
   ],
+  // Used by the reports' PDF only (`report-pdf.ts`): a canvas may not read
+  // a team's logo from another site, so it comes through this one. Said
+  // outright, as App Hosting switches the service off otherwise; and open
+  // to our own files alone, or anyone could have pictures resized here.
   images: {
+    unoptimized: false,
+    localPatterns: [],
     remotePatterns: [
-      { protocol: "https", hostname: "firebasestorage.googleapis.com" },
-      { protocol: "https", hostname: "storage.googleapis.com" },
-      { protocol: "https", hostname: "lh3.googleusercontent.com" },
+      {
+        protocol: "https",
+        hostname: "firebasestorage.googleapis.com",
+        pathname: `/v0/b/${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}/o/**`,
+      },
       { protocol: "http", hostname: "127.0.0.1", port: "9199" },
       { protocol: "http", hostname: "localhost", port: "9199" },
     ],

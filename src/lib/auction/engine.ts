@@ -21,6 +21,7 @@ import {
   MAX_AMOUNT,
   teamTotals,
 } from "./rules";
+import { drawGroups } from "./draw";
 import {
   AUCTION_SCREENS,
   AuctionRefusal,
@@ -257,21 +258,14 @@ function pickNext(
   random: () => number,
 ): PoolPlayer {
   if (rules.order === "manual") refuse("pick_player");
-  const fresh = players.filter((p) => !sold.has(p.id) && !unsold.has(p.id));
-  if (fresh.length > 0) {
-    if (rules.order === "category") {
-      for (const category of rules.categories) {
-        const group = fresh.filter((p) => p.category_id === category.id);
-        if (group.length > 0) return pickAmong(group, random);
-      }
-    }
-    return pickAmong(fresh, random);
-  }
-  const again = rules.reoffer_unsold
-    ? players.filter((p) => unsold.has(p.id))
-    : [];
-  if (again.length === 0) refuse("no_players_left");
-  return pickAmong(again, random);
+  const [group] = drawGroups(
+    rules,
+    players,
+    (id) => sold.has(id),
+    (id) => unsold.has(id),
+  );
+  if (!group) refuse("no_players_left");
+  return pickAmong(group.players, random);
 }
 
 function next(

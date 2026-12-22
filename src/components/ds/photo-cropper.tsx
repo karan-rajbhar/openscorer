@@ -5,18 +5,21 @@ import {
   centrePhoto,
   dragPhoto,
   MAX_ZOOM,
+  minZoomOf,
   movePhoto,
   SHARP_PX,
   zoomOf,
   zoomPhoto,
   type Crop,
+  type Picture,
   type Point,
-  type Size,
 } from "~/lib/photo-crop";
 import { cn } from "~/lib/utils";
 
-export interface CropImage extends Size {
+export interface CropImage extends Picture {
   url: string;
+  /** Saved on white (a JPEG): its empty edge is white, not see-through. */
+  onWhite?: boolean;
 }
 
 /** A finger that moved less than this tapped the photo. */
@@ -31,58 +34,110 @@ const ARROWS: Record<string, { by: Point; said: string }> = {
   ArrowDown: { by: { x: 0, y: KEY_STEP }, said: "Moved down" },
 };
 
+/** Whose photo it is: people meet a player's and a team's in other places. */
+export type PhotoOf = "player" | "team";
+
 /** The chosen square of the picture, filling the square box it is in. */
 function CroppedImage({ image, crop }: { image: CropImage; crop: Crop }) {
   const share = (px: number) => `${(px / crop.size) * 100}%`;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={image.url}
-      alt=""
-      draggable={false}
-      className="pointer-events-none absolute max-w-none select-none"
-      style={{
-        width: share(image.width),
-        height: share(image.height),
-        left: share(-crop.x),
-        top: share(-crop.y),
-      }}
-    />
+    <>
+      {image.onWhite && (
+        <span aria-hidden="true" className="absolute inset-0 bg-white" />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={image.url}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute max-w-none select-none"
+        style={{
+          width: share(image.width),
+          height: share(image.height),
+          left: share(-crop.x),
+          top: share(-crop.y),
+        }}
+      />
+    </>
+  );
+}
+
+function Preview({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <figure className="flex flex-col items-center gap-1.5">
+      <span className={cn("relative block overflow-hidden", className)}>
+        {children}
+      </span>
+      <figcaption className="text-center text-xs text-muted-foreground">
+        {label}
+      </figcaption>
+    </figure>
   );
 }
 
 /**
- * The photo as people will meet it: round, as `Avatar` cuts it, and in the
- * 4:5 frame of the auction's sold graphic, the narrowest an auction uses
- * (both `object-cover` the square, so the frame loses a little of its sides).
+ * The photo as people will meet it. A player's: round, as `Avatar` cuts it,
+ * and in the 4:5 frame of the auction's sold graphic, the narrowest an
+ * auction uses (both `object-cover` the square, so the frame loses a little
+ * of its sides). A team's: round on its page, in lists and on the score
+ * graphics, small as beside a score, and the whole square on an auction's
+ * big screen, whose panels are dark.
  */
 export function PhotoPreviews({
   image,
   crop,
+  of = "player",
 }: {
   image: CropImage;
   crop: Crop;
+  of?: PhotoOf;
 }) {
+  const picture = <CroppedImage image={image} crop={crop} />;
+  if (of === "team") {
+    return (
+      <div className="flex items-end justify-center gap-6">
+        <Preview
+          label="Team page"
+          className="h-20 w-20 rounded-full ring-4 ring-muted"
+        >
+          {picture}
+        </Preview>
+        <Preview
+          label="Lists, scores"
+          className="h-10 w-10 rounded-full ring-1 ring-border"
+        >
+          {picture}
+        </Preview>
+        <Preview
+          label="Auction screen"
+          className="h-20 w-20 rounded-md bg-slate-900"
+        >
+          {picture}
+        </Preview>
+      </div>
+    );
+  }
   return (
     <div className="flex items-end justify-center gap-8">
-      <figure className="flex flex-col items-center gap-1.5">
-        <span className="relative block h-20 w-20 overflow-hidden rounded-full ring-4 ring-muted">
-          <CroppedImage image={image} crop={crop} />
+      <Preview
+        label="Profile and lists"
+        className="h-20 w-20 rounded-full ring-4 ring-muted"
+      >
+        {picture}
+      </Preview>
+      <Preview label="Auction screen" className="h-[6.25rem] w-20 rounded-lg">
+        <span className="absolute left-1/2 top-0 block aspect-square h-full -translate-x-1/2">
+          {picture}
         </span>
-        <figcaption className="text-xs text-muted-foreground">
-          Profile and lists
-        </figcaption>
-      </figure>
-      <figure className="flex flex-col items-center gap-1.5">
-        <span className="relative block h-[6.25rem] w-20 overflow-hidden rounded-lg">
-          <span className="absolute left-1/2 top-0 block aspect-square h-full -translate-x-1/2">
-            <CroppedImage image={image} crop={crop} />
-          </span>
-        </span>
-        <figcaption className="text-xs text-muted-foreground">
-          Auction screen
-        </figcaption>
-      </figure>
+      </Preview>
     </div>
   );
 }
@@ -192,11 +247,14 @@ export function PhotoCropper({
   image,
   crop,
   onChange,
+  of,
   className,
 }: {
   image: CropImage;
   crop: Crop;
   onChange: (crop: Crop) => void;
+  /** Whose photo it is, for the previews. */
+  of?: PhotoOf;
   className?: string;
 }) {
   const id = useId();
@@ -263,7 +321,7 @@ export function PhotoCropper({
         <input
           id={`${id}-zoom`}
           type="range"
-          min={1}
+          min={minZoomOf(image)}
           max={MAX_ZOOM}
           step={0.01}
           value={zoom}
@@ -280,7 +338,7 @@ export function PhotoCropper({
           bigger photo.
         </p>
       )}
-      <PhotoPreviews image={image} crop={crop} />
+      <PhotoPreviews image={image} crop={crop} of={of} />
     </div>
   );
 }

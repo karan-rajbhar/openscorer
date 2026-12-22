@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
+import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { acceptInvitations, revokeInvitation } from "~/lib/firebase/rpc/access";
 import { lotId } from "./engine";
 import { auctionOf, liveOf, poolOf, resultsOf } from "./parse";
@@ -1349,6 +1350,26 @@ describe("a player's figures", () => {
     expect(pool.players.find((p) => p.id === "p5")).toMatchObject({
       name: "Player p5",
     });
+  });
+
+  it("carry a team's photo as soon as it is uploaded, changed or taken down", async () => {
+    await ready();
+    await send({ type: "start" });
+    const saves = derivedFieldsDataSource(ds);
+    const shown = async () =>
+      auctionOf(await ds.getById(AUCTIONS, T))!.teams.map((t) => t.logo_url);
+    expect(await shown()).toEqual([null, null]);
+    await saves.update("teams", "ta", { logo_url: "https://example.org/a.jpg" });
+    expect(await shown()).toEqual(["https://example.org/a.jpg", null]);
+    const before = auctionOf(await ds.getById(AUCTIONS, T))!;
+    // Nothing else of the auction moves, and an unrelated edit writes nothing.
+    expect(before.status).toBe("live");
+    await saves.update("teams", "ta", { description: "Home side" });
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.version).toBe(
+      before.version,
+    );
+    await saves.update("teams", "ta", { logo_url: null });
+    expect(await shown()).toEqual([null, null]);
   });
 
   /** Saves a new photo for `id` right after the first read of figures. */

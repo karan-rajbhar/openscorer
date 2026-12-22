@@ -28,6 +28,7 @@ import type {
 } from "~/lib/auction/types";
 import { cn, deriveShortName } from "~/lib/utils";
 import type { CommandNotice } from "./use-auction";
+import { useLoadedPhoto } from "./use-photos";
 
 /**
  * The pieces the auctioneer's screen and the public board share, so both
@@ -189,6 +190,7 @@ export function LotCard({
       })
     : "";
   const category = categoryOf(rules, lot.category_id)?.name;
+  const avatar = useLoadedPhoto(player?.avatar_url);
   // Where their whole record is: none for a player the pool no longer has.
   const profile =
     player && player.id === lot.player_id ? playerPath(player) : null;
@@ -261,7 +263,7 @@ export function LotCard({
           >
             <Avatar
               name={lot.name}
-              src={player?.avatar_url}
+              src={avatar}
               size="xl"
               className={photo}
             />
@@ -269,7 +271,7 @@ export function LotCard({
         ) : (
           <Avatar
             name={lot.name}
-            src={player?.avatar_url}
+            src={avatar}
             size="xl"
             className={photo}
           />

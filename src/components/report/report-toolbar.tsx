@@ -11,7 +11,10 @@ type PdfState = "preparing" | "share" | "download" | "failed";
  * The report as a PDF file, built ahead once the page has loaded: the
  * share sheet only opens straight from a tap, with no wait in between.
  */
-function usePdfFile(fileName: string) {
+function usePdfFile(
+  fileName: string,
+  toolbar: React.RefObject<HTMLElement | null>,
+) {
   const [state, setState] = React.useState<PdfState>("preparing");
   const file = React.useRef<File | null>(null);
 
@@ -22,7 +25,11 @@ function usePdfFile(fileName: string) {
         window.requestIdleCallback ??
         ((f: () => void) => window.setTimeout(f, 200));
       idle(() => {
-        buildReportPdf(fileName).then(
+        // Its own report: the document can hold a second copy for a moment.
+        const report = toolbar.current?.closest("[data-report]");
+        if (cancelled) return;
+        if (!report) return setState("failed");
+        buildReportPdf(fileName, report).then(
           (f) => {
             if (cancelled) return;
             file.current = f;
@@ -41,7 +48,7 @@ function usePdfFile(fileName: string) {
       cancelled = true;
       window.removeEventListener("load", start);
     };
-  }, [fileName]);
+  }, [fileName, toolbar]);
 
   const send = React.useCallback(() => {
     const f = file.current;
@@ -69,7 +76,8 @@ const PDF_LABEL: Record<Exclude<PdfState, "failed">, string> = {
 /**
  * The report's actions, on screen only (`#screen-toolbar` is left out of
  * the PDF and the print): share the PDF file, share the link, print, close.
- * If the PDF cannot be built its button goes; printing remains.
+ * If the PDF cannot be built its button goes; printing remains. It belongs
+ * inside the report's outer element, which carries `data-report`.
  */
 export function ReportToolbar({
   fileName,
@@ -83,7 +91,8 @@ export function ReportToolbar({
   title?: string;
   closeLabel?: string;
 }) {
-  const pdf = usePdfFile(fileName);
+  const toolbar = React.useRef<HTMLDivElement>(null);
+  const pdf = usePdfFile(fileName, toolbar);
   const [linkCopied, setLinkCopied] = React.useState(false);
 
   const shareLink = () => {
@@ -107,6 +116,7 @@ export function ReportToolbar({
 
   return (
     <div
+      ref={toolbar}
       id="screen-toolbar"
       className="sticky top-0 z-30 border-b border-border/60 bg-background/90 backdrop-blur print:hidden"
     >

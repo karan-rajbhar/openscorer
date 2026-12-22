@@ -51,9 +51,18 @@ function cacheControlOf(options?: UploadOptions): string {
   return options?.immutable ? IMMUTABLE_CACHE_CONTROL : "public, max-age=3600";
 }
 
-export class StorageFolder {
-  private tokens = new Map<string, string>();
+export interface StoredFile {
+  path: string;
+  fullPath: string;
+  /**
+   * The link anyone can open. It is given only here, with the upload: it
+   * carries the key the file was saved with, and without it storage
+   * refuses the file.
+   */
+  publicUrl: string;
+}
 
+export class StorageFolder {
   constructor(private readonly folder: string) {}
 
   async upload(
@@ -61,7 +70,7 @@ export class StorageFolder {
     body: File | Blob | ArrayBuffer | Uint8Array | Buffer,
     options?: UploadOptions,
   ): Promise<{
-    data: { path: string; fullPath: string } | null;
+    data: StoredFile | null;
     error: StorageError | null;
   }> {
     try {
@@ -96,8 +105,8 @@ export class StorageFolder {
           metadata: { firebaseStorageDownloadTokens: token },
         },
       });
-      this.tokens.set(fullPath, token);
-      return { data: { path, fullPath }, error: null };
+      const publicUrl = publicDownloadUrl(fullPath, token);
+      return { data: { path, fullPath, publicUrl }, error: null };
     } catch (err) {
       return {
         data: null,
@@ -106,12 +115,6 @@ export class StorageFolder {
         },
       };
     }
-  }
-
-  getPublicUrl(path: string): { data: { publicUrl: string } } {
-    const fullPath = objectPath(this.folder, path);
-    const token = this.tokens.get(fullPath) ?? "";
-    return { data: { publicUrl: publicDownloadUrl(fullPath, token) } };
   }
 
   async remove(

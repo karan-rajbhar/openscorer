@@ -510,14 +510,11 @@ describe("Clubs Server Actions", () => {
         }),
       });
 
-      const mockUpload = vi.fn().mockResolvedValueOnce({ error: null });
-      const mockGetPublicUrl = vi.fn().mockReturnValueOnce({
+      const mockUpload = vi.fn().mockResolvedValueOnce({
         data: { publicUrl: "https://example.com/club-assets/club-1/logo.png" },
+        error: null,
       });
-      mockStorageFrom.mockReturnValue({
-        upload: mockUpload,
-        getPublicUrl: mockGetPublicUrl,
-      });
+      mockStorageFrom.mockReturnValue({ upload: mockUpload });
 
       const mockUpdate = vi.fn().mockReturnValueOnce({
         eq: vi.fn().mockResolvedValueOnce({ error: null }),
@@ -573,14 +570,11 @@ describe("Clubs Server Actions", () => {
         }),
       });
 
-      const mockUpload = vi.fn().mockResolvedValueOnce({ error: null });
-      const mockGetPublicUrl = vi.fn().mockReturnValueOnce({
+      const mockUpload = vi.fn().mockResolvedValueOnce({
         data: { publicUrl: "https://example.com/club-assets/club-1/banner.jpg" },
+        error: null,
       });
-      mockStorageFrom.mockReturnValue({
-        upload: mockUpload,
-        getPublicUrl: mockGetPublicUrl,
-      });
+      mockStorageFrom.mockReturnValue({ upload: mockUpload });
 
       const mockUpdate = vi.fn().mockReturnValueOnce({
         eq: vi.fn().mockResolvedValueOnce({ error: null }),

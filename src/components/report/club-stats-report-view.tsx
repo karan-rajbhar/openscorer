@@ -326,7 +326,10 @@ function Page({
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative isolate min-h-screen bg-background text-foreground [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+    <div
+      data-report=""
+      className="relative isolate min-h-screen bg-background text-foreground [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+    >
       <style>{PRINT_CSS}</style>
       <div
         aria-hidden="true"

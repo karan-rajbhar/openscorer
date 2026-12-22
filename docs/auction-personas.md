@@ -63,7 +63,8 @@ laptop beside the projector.
   he never scrolls between them. On a phone the card is short, so the
   teams to tap (six of them on a usual phone) sit above the docked
   buttons without scrolling. The purse a sale now would leave is under the
-  team holding the bid, and each team's tile carries its colour. On a
+  team holding the bid, and each team's tile carries its colour and its
+  photo, one added during the auction too. On a
   phone the screen is his alone (no tab bar), and what ends
   the player stays docked at the bottom, only what can be done: Sold and
   Undo with a bid standing, Unsold and Undo with none (a tap within 0.7 s
@@ -73,6 +74,10 @@ laptop beside the projector.
 - Chooses on the Ready card how players come up: he picks each, at
   random, or category by category. Picking, he taps a player's row; a
   long pool shows eight, with a search and "Show all".
+- Always knows whom the button will bring up before he taps it: the card
+  names the category the next player comes from ("Next player from
+  Bowler", 4 left, one at random) and what follows it, with players in no
+  category and unsold players coming back named as such.
 - What he needs now and then is behind the ⋯ button: pause, the big
   screen, placing a player in a team, the rules, finishing. The last
   three wait while a player is on the block, and it says so.

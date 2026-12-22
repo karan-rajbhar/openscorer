@@ -223,7 +223,7 @@ describe("a player's photo", () => {
   it("is drawn afresh, whole, never the phone's own file", async () => {
     const original = file("image/jpeg", 100, "IMG_1234.jpg");
     const open = await openPhoto(original);
-    expect(drawn()).toEqual([0, 0, 3000, 4000, 0, 0, 1536, 2048]);
+    expect(drawn()).toEqual([0, 0, 1536, 2048]);
     expect(open).toMatchObject({ width: 1536, height: 2048, url: "blob:open" });
     expect(open!.blob).not.toBe(original);
     expect(await open!.blob.text()).toBe("drawn");
@@ -234,7 +234,13 @@ describe("a player's photo", () => {
     const photo = { blob, url: "blob:open", width: 1536, height: 2048 };
     const crop = { x: 100, y: 200, size: 900 };
     const saved = await cropPhoto(photo, crop);
-    expect(drawn()).toEqual([100, 200, 900, 900, 0, 0, PHOTO_PX, PHOTO_PX]);
+    // The picture so that the chosen square covers the canvas.
+    const by = PHOTO_PX / 900;
+    expect(drawn().map((n) => Math.round(n))).toEqual(
+      [-100 * by, -200 * by, picture.width * by, picture.height * by].map((n) =>
+        Math.round(n),
+      ),
+    );
     expect(saved).toMatchObject({ name: "photo.jpg", type: "image/jpeg" });
     expect(await saved!.text()).toBe("drawn");
     // Fewer pixels are not blown up.
@@ -243,6 +249,25 @@ describe("a player's photo", () => {
       [PHOTO_PX, PHOTO_PX],
       [180, 180],
     ]);
+  });
+
+  it("may be shown whole when it is a team's, see-through where it was", async () => {
+    const png = await openPhoto(file("image/png", 100), { logo: true });
+    expect(png).toMatchObject({ whole: true, onWhite: false });
+    expect(png!.blob.type).toBe("image/webp");
+    const saved = await cropPhoto(
+      { ...png!, width: 1536, height: 2048 },
+      { x: -256, y: 0, size: 2048 },
+    );
+    expect(saved).toMatchObject({ name: "photo.webp", type: "image/webp" });
+    // A JPEG has no see-through parts: its empty edge is white, and said so.
+    expect(
+      await openPhoto(file("image/jpeg", 100), { logo: true }),
+    ).toMatchObject({ whole: true, onWhite: true });
+    // A player's photo is a JPEG whatever was chosen, and fills its square.
+    const player = await openPhoto(file("image/png", 100));
+    expect(player!.blob.type).toBe("image/jpeg");
+    expect(player!.whole).toBeUndefined();
   });
 
   it("is refused when the browser cannot read or draw it", async () => {

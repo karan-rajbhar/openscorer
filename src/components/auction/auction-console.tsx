@@ -11,6 +11,7 @@ import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { ChoiceGroup, SearchField } from "~/components/ds/field";
+import { TeamCrest } from "~/components/ds/avatar";
 import { ListCard, SectionHeader } from "~/components/ds/list";
 import { ScreenBar } from "~/components/ds/screen";
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -22,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { drawGroups, type DrawGroup } from "~/lib/auction/draw";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
@@ -84,11 +86,15 @@ const SCREENS: ReadonlyArray<{ value: AuctionScreen; label: string }> = [
   { value: "squads", label: "Squads" },
 ];
 
-const ORDER_HINT: Record<AuctionDoc["rules"]["order"], string> = {
-  manual: "",
-  random: "Drawn at random from the players still to come",
-  category: "Drawn from the next category in the rules",
+/** What a group of players who can come up is called. */
+const GROUP_NAME: Record<Exclude<DrawGroup["kind"], "category">, string> = {
+  uncategorised: "No category",
+  everyone: "All players",
+  unsold: "Unsold players",
 };
+
+const groupName = (group: DrawGroup): string =>
+  group.kind === "category" ? group.name! : GROUP_NAME[group.kind];
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
@@ -172,6 +178,69 @@ function KeyHint({ children }: { children: string }) {
     >
       {children}
     </kbd>
+  );
+}
+
+/**
+ * Who the button brings up, said before it is tapped: the group the draw is
+ * made from, how many are in it, and the groups that follow.
+ */
+function NextPlayer({
+  groups,
+  disabled,
+  loading,
+  settling,
+  onNext,
+}: {
+  /** From `drawGroups`, as the engine draws; never empty. */
+  groups: DrawGroup[];
+  disabled: boolean;
+  loading: boolean;
+  settling: boolean;
+  onNext: () => void;
+}) {
+  const [group, ...later] = groups;
+  if (!group) return null;
+  const count = group.players.length;
+  return (
+    <section
+      aria-label="Next player"
+      className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}
+    >
+      <div
+        id="next-from"
+        className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1"
+      >
+        <p className="min-w-0">
+          <span className="block text-xs text-muted-foreground">
+            Next player from
+          </span>{" "}
+          <span className="block break-words text-lg font-semibold leading-snug text-foreground">
+            {groupName(group)}
+          </span>
+        </p>
+        <p className="shrink-0 text-sm tabular-nums text-muted-foreground">
+          {count === 1 ? "1 left" : `${count} left, one at random`}
+        </p>
+      </div>
+      <Button
+        size="lg"
+        className={cn("w-full", settling && "pointer-events-none")}
+        disabled={disabled}
+        loading={loading}
+        onClick={onNext}
+        aria-describedby="next-from"
+      >
+        Bring up the next player
+        <KeyHint>N</KeyHint>
+      </Button>
+      {later.length > 0 && (
+        <p className="break-words text-xs tabular-nums text-muted-foreground">
+          Then{" "}
+          {later.map((g) => `${groupName(g)} (${g.players.length})`).join(", ")}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -363,6 +432,17 @@ function TeamBidButtons({
               )}
             >
               <span className="flex w-full items-start gap-1.5 text-sm font-semibold">
+                {/* Its photo, when it has one: letters would only repeat
+                    the name beside them. */}
+                {team.logo_url && (
+                  <TeamCrest
+                    name={team.name}
+                    shortName={team.short_name}
+                    logoUrl={team.logo_url}
+                    size="xs"
+                    className="-my-0.5"
+                  />
+                )}
                 <span className="line-clamp-2 min-w-0 flex-1 break-words">
                   {team.name}
                 </span>
@@ -627,6 +707,16 @@ function Between({
     (rules.reoffer_unsold && summary.unsold.length > 0);
   const next = (player_id?: string) => send({ type: "next", player_id });
   const drawn = rules.order !== "manual";
+  const groups = useMemo(() => {
+    const unsold = summary.unsold.map((u) => u.player);
+    const out = new Set(unsold.map((p) => p.id));
+    return drawGroups(
+      rules,
+      [...summary.waiting, ...unsold],
+      () => false,
+      (id) => out.has(id),
+    );
+  }, [rules, summary]);
   const listed = q || all ? waiting : waiting.slice(0, SHOWN);
   const mayUndo = live.undo !== null && busy === null;
   const mayDraw = drawn && idle && anyLeft;
@@ -741,21 +831,13 @@ function Between({
         <Note>Every player has come up. Finish the auction from the ⋯ menu.</Note>
       ) : drawn ? (
         <>
-          <div className="space-y-1.5">
-            <Button
-              size="lg"
-              className={cn("w-full", settling && "pointer-events-none")}
-              disabled={!idle}
-              loading={busy === "next"}
-              onClick={() => void next()}
-            >
-              Bring up the next player
-              <KeyHint>N</KeyHint>
-            </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              {ORDER_HINT[rules.order]}
-            </p>
-          </div>
+          <NextPlayer
+            groups={groups}
+            disabled={!idle}
+            loading={busy === "next"}
+            settling={settling}
+            onNext={() => void next()}
+          />
           {summary.waiting.length > 0 && (
             <Disclosure
               title="Or pick a player"

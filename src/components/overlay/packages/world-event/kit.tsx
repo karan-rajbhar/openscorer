@@ -23,7 +23,7 @@ import { AnimatedNumber, MotionPreferenceContext } from "../motion";
 import type { LayoutMode, LiveMatchState } from "../../types";
 import { monogramOf, overBall, overSlotsLeft } from "../shared/derive";
 import { FULL_FRAME, lowerThirdAnchor, SAFE, SAFE_WIDTH } from "../shared/layout";
-import { useImageFallback } from "../shared/slots";
+import { useImageFallback } from "../shared/use-image-fallback";
 import { WORLD_EVENT_CSS } from "./styles";
 import { sideVars, worldEventVars } from "./theme";
 

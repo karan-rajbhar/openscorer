@@ -20,6 +20,7 @@ import {
   isFreshCue,
   lotViewOf,
   packageKindOf,
+  photosToCome,
   progressLine,
   PURSES,
   pursesLayout,
@@ -373,6 +374,64 @@ describe("lotViewOf", () => {
     expect(clockText(125)).toBe("2:05");
     expect(clockText(0)).toBe("0:00");
     expect(clockText(-3)).toBe("0:00");
+  });
+});
+
+describe("photosToCome", () => {
+  it("is everyone who may still come up, soonest first, never the sold", () => {
+    const data = auctionIn("bidding");
+    const [first, second, third, fourth, ...rest] = data.pool!.players;
+    const photo = (p: typeof first, category_id: string | null = null) => ({
+      ...p!,
+      category_id,
+      avatar_url: `https://x/${p!.id}.jpg`,
+    });
+    const url = (p: typeof first) => `https://x/${p!.id}.jpg`;
+    const given: AuctionData = {
+      ...data,
+      auction: {
+        ...data.auction,
+        rules: {
+          ...data.auction.rules,
+          order: "category",
+          reoffer_unsold: true,
+          categories: [
+            { id: "c1", name: "First", base_price: 1, max_per_team: null },
+          ],
+        },
+      },
+      pool: {
+        ...data.pool!,
+        players: [
+          photo(first),
+          photo(second, "c1"),
+          photo(third),
+          photo(fourth),
+          ...rest.map((p) => ({ ...p, avatar_url: null })),
+        ],
+      },
+      results: {
+        ...data.results,
+        sales: [{ ...data.results.sales[0]!, player_id: third!.id }],
+        unsold: [
+          { player_id: first!.id, rounds: 1 } as never,
+        ],
+      },
+    };
+    const expected = [second, fourth, first].map(url);
+    expect(photosToCome(given)).toEqual(expected);
+    // The auctioneer picks: anyone may be next, the unsold still last.
+    const manual = {
+      ...given,
+      auction: {
+        ...given.auction!,
+        rules: { ...given.auction!.rules, order: "manual" as const },
+      },
+    };
+    expect(photosToCome(manual)).toEqual(expected);
+    expect(
+      photosToCome({ ...given, live: { ...data.live, status: "finished" } }),
+    ).toEqual([]);
   });
 });
 

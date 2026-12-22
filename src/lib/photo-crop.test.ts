@@ -4,7 +4,9 @@ import {
   dragPhoto,
   MAX_ZOOM,
   middleCrop,
+  minZoomOf,
   movePhoto,
+  wholeCrop,
   zoomOf,
   zoomPhoto,
 } from "./photo-crop";
@@ -85,5 +87,33 @@ describe("a gesture", () => {
     expect(zoomed.y).toBeCloseTo(350);
     const moved = apart.map((p) => ({ ...p, x: p.x + 0.1 }));
     expect(dragPhoto(TALL, start, from, moved).x).toBeCloseTo(120);
+  });
+});
+
+describe("a team's logo, which may be shown whole", () => {
+  const WIDE = { width: 400, height: 300, whole: true };
+
+  it("starts from edge to edge, the empty part shared above and below", () => {
+    expect(wholeCrop(WIDE)).toEqual({ x: 0, y: -50, size: 400 });
+  });
+
+  it("zooms out until its corners are inside the circle, and no further", () => {
+    expect(minZoomOf(WIDE)).toBeCloseTo(0.6);
+    const out = zoomPhoto(WIDE, middleCrop(WIDE), 0.1);
+    expect(out.size).toBeCloseTo(500);
+    // Kept in the middle, all of it inside the square.
+    expect(out.x).toBeCloseTo(-50);
+    expect(out.y).toBeCloseTo(-100);
+    // A player's photo always fills the square.
+    expect(minZoomOf(TALL)).toBe(1);
+    expect(zoomPhoto(TALL, start, 0.1)).toEqual(start);
+  });
+
+  it("moves about inside the square, never out of it", () => {
+    const out = zoomPhoto(WIDE, middleCrop(WIDE), 0.6);
+    const right = movePhoto(WIDE, out, { x: 5, y: 0 });
+    expect(right.x).toBeCloseTo(-100);
+    expect(right.x + right.size).toBeCloseTo(400);
+    expect(movePhoto(WIDE, out, { x: -5, y: 0 }).x).toBeCloseTo(0);
   });
 });

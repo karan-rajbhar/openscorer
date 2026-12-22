@@ -13,6 +13,7 @@
  */
 
 import { useMemo } from "react";
+import { usePhotosAhead } from "~/components/auction/use-photos";
 import { summarise } from "~/lib/auction/summary";
 import type {
   AuctionData,
@@ -38,6 +39,7 @@ import {
   lotViewOf,
   progressLine,
   packageKindOf,
+  photosToCome,
   STAGE,
   stageViewOf,
   stripColumns,
@@ -383,6 +385,13 @@ export function AuctionStage({
   preview,
 }: AuctionStageProps) {
   const view = ready ? stageViewOf(data, cue !== null) : null;
+  const { auction, pool, results, live } = data;
+  usePhotosAhead(
+    useMemo(
+      () => photosToCome({ auction, pool, results, live }),
+      [auction, pool, results, live],
+    ),
+  );
   return (
     <FitStage backdrop={backdrop}>
       <OverlayPackageScope

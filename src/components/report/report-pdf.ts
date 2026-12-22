@@ -75,10 +75,9 @@ function load(src: string, integrity: string): Promise<void> {
  * through this site's image optimizer, or show initials (as when a team has
  * no logo) if that fails.
  */
-async function proxyLogos(): Promise<Map<string, string>> {
+async function proxyLogos(root: Element): Promise<Map<string, string>> {
   const via = new Map<string, string>();
-  const imgs =
-    document.querySelectorAll<HTMLImageElement>("img[data-initials]");
+  const imgs = root.querySelectorAll<HTMLImageElement>("img[data-initials]");
   await Promise.all(
     Array.from(imgs, (img) => {
       const src = img.getAttribute("src") ?? "";
@@ -384,16 +383,23 @@ function baselineProbeFix(): () => void {
   return () => style.remove();
 }
 
-/** The report as an A4 PDF file. */
-export async function buildReportPdf(fileName: string): Promise<File> {
+/**
+ * The report in `root` as an A4 PDF file. Only that one is drawn: while a
+ * streamed page settles, the document holds a second, hidden copy of the
+ * report, which React then removes from under whoever is drawing it.
+ */
+export async function buildReportPdf(
+  fileName: string,
+  root: Element,
+): Promise<File> {
   for (const [src, integrity] of PDF_LIBS) await load(src, integrity);
   await document.fonts?.ready;
-  const via = await proxyLogos();
+  const via = await proxyLogos(root);
   const w = window as ReportWindow;
   if (!w.html2canvas || !w.jspdf) throw new Error("PDF libraries missing");
   const undoProbeFix = baselineProbeFix();
   try {
-    return await drawPdf(w, fileName, via);
+    return await drawPdf(w, fileName, root, via);
   } finally {
     undoProbeFix();
   }
@@ -402,6 +408,7 @@ export async function buildReportPdf(fileName: string): Promise<File> {
 async function drawPdf(
   w: ReportWindow,
   fileName: string,
+  root: Element,
   via: Map<string, string>,
 ): Promise<File> {
   if (!w.html2canvas || !w.jspdf) throw new Error("PDF libraries missing");
@@ -410,7 +417,7 @@ async function drawPdf(
   const all: Sheet[] = [];
   let look: ReturnType<typeof headerLook> | null = null;
   for (const el of Array.from(
-    document.querySelectorAll<HTMLElement>(".report-page"),
+    root.querySelectorAll<HTMLElement>(".report-page"),
   )) {
     const layout: Layout = {
       box: el.getBoundingClientRect(),
@@ -436,7 +443,7 @@ async function drawPdf(
   // The heading is read now, after the page has shown its dates in the
   // viewer's time zone (`LocalDate`).
   const heading =
-    document.querySelector("[data-report-heading]")?.textContent?.trim() ?? "";
+    root.querySelector("[data-report-heading]")?.textContent?.trim() ?? "";
   all.forEach((sheet, i) => {
     if (sheet.header && look) drawHeader(sheet, heading, i + 1, all.length, look);
     if (i > 0) pdf.addPage();

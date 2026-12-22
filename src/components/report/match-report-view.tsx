@@ -173,7 +173,10 @@ export function MatchReportView({ match, report, qrDataUrl }: ReportProps) {
   const page = "report-page break-before-page space-y-6 pb-8 pt-6";
 
   return (
-    <div className="relative isolate min-h-screen bg-background text-foreground [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+    <div
+      data-report=""
+      className="relative isolate min-h-screen bg-background text-foreground [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+    >
       <style>{PRINT_CSS}</style>
       <div
         aria-hidden="true"
