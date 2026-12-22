@@ -31,7 +31,11 @@ export default function ScorePage() {
       {s.loading || s.authLoading ? (
         <View style={{ padding: 16, gap: 14 }}><Bone height={190} /><Bone height={150} /><Bone height={250} /></View>
       ) : s.match ? (
-        <Empty icon={Lock} title="You cannot score this match" note="Ask the person who started it to add you as a scorer." action={s.user ? "See the match" : "Sign in"} onAction={() => go(s.user ? `/matches/${id}` : "/sign-in")} />
+        <>
+          <Empty icon={Lock} title="You cannot score this match" note="Ask the person who started it to add you as a scorer." action={s.user ? "See the match" : "Sign in"} onAction={() => go(s.user ? `/matches/${id}` : "/sign-in")} />
+          <View style={{ alignItems: "center" }}><SaveState s={s as LoadedScreen} /></View>
+          <UnsavedSheet s={s as LoadedScreen} />
+        </>
       ) : (
         <Empty icon={CircleAlert} title="The match did not open" note={s.error ?? "Check your connection and try again."} action="Try again" onAction={() => void s.syncFromDb()} />
       )}

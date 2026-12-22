@@ -11,8 +11,11 @@ export function SaveState({ s }: { s: LoadedScreen }) {
   const colors = useColors();
   const saving = s.pendingCount > 0 || s.isSaving || s.isProcessing;
   const slow = useTakingLong(saving, 2_000);
-  if (s.match.status !== "live" || !s.isScorer) return null;
   const n = s.pendingCount;
+  // Balls that did not get there show whatever became of the match since: it
+  // may have been finished, or the scorer taken off it, from another phone.
+  const scoring = s.match.status === "live" && s.isScorer;
+  if (!scoring && n === 0 && s.deadLetterCount === 0) return null;
   const look = s.deadLetterCount > 0
     ? { icon: <CircleAlert size={16} color={colors.danger} />, text: `${s.deadLetterCount} not saved`, press: () => s.setShowUnsaved(true) }
     : s.isOffline

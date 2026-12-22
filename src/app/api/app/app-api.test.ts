@@ -2,7 +2,11 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const as = vi.hoisted(() => ({ token: null as string | null }));
+const as = vi.hoisted(() => ({
+  token: null as string | null,
+  /** Accounts with a profile already. */
+  profiles: [] as string[],
+}));
 const admin = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
   getUser: vi.fn(),
@@ -16,7 +20,13 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("~/lib/firebase/admin", () => ({
   getAdminAuth: () => admin,
-  getAdminFirestore: () => ({}),
+  getAdminFirestore: () => ({
+    collection: (name: string) => ({
+      doc: (id: string) => ({
+        get: async () => ({ exists: name === "users" && as.profiles.includes(id) }),
+      }),
+    }),
+  }),
 }));
 vi.mock("~/app/teams/actions", () => ({
   createTeam: vi.fn(async (form: FormData) => {
@@ -55,6 +65,7 @@ function call(
 
 beforeEach(() => {
   as.token = null;
+  as.profiles = [];
   admin.getUser.mockResolvedValue({ disabled: false });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -123,10 +134,16 @@ describe("who is asking", () => {
   const who = async () =>
     (await (await createServerClient()).auth.getUser()).data.user?.id ?? null;
   const signedInAt = Math.floor(Date.parse("2026-12-23T00:00:00Z") / 1000);
+  const google = {
+    auth_time: signedInAt,
+    email: "someone@example.com",
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+  };
 
   it("is the token's user, never the cookie's", async () => {
     as.token = TOKEN;
-    admin.verifyIdToken.mockResolvedValue({ uid: "u1", auth_time: signedInAt });
+    admin.verifyIdToken.mockResolvedValue({ uid: "u1", ...google });
     expect(await who()).toBe("u1");
     expect(admin.verifySessionCookie).not.toHaveBeenCalled();
   });
@@ -140,14 +157,35 @@ describe("who is asking", () => {
 
   it("is nobody once blocked, or signed out on all devices", async () => {
     as.token = TOKEN;
-    admin.verifyIdToken.mockResolvedValue({ uid: "u2", auth_time: signedInAt });
+    admin.verifyIdToken.mockResolvedValue({ uid: "u2", ...google });
     admin.getUser.mockResolvedValue({ disabled: true });
     expect(await who()).toBeNull();
-    admin.verifyIdToken.mockResolvedValue({ uid: "u3", auth_time: signedInAt });
+    admin.verifyIdToken.mockResolvedValue({ uid: "u3", ...google });
     admin.getUser.mockResolvedValue({
       disabled: false,
       tokensValidAfterTime: "Wed, 23 Dec 2026 01:00:00 GMT",
     });
     expect(await who()).toBeNull();
+  });
+
+  it("is nobody with an account the sign-in would have refused", async () => {
+    as.token = TOKEN;
+    // The web key is public: such accounts are made without the app.
+    for (const [uid, token] of [
+      ["p1", { ...google, firebase: { sign_in_provider: "password" } }],
+      ["p2", { ...google, firebase: { sign_in_provider: "anonymous" }, email: undefined }],
+      ["p3", { ...google, email_verified: false }],
+    ] as const) {
+      admin.verifyIdToken.mockResolvedValue({ uid, ...token });
+      expect(await who()).toBeNull();
+    }
+    // One with a profile is let in however it signed in, as by the sign-in.
+    as.profiles = ["p1"];
+    admin.verifyIdToken.mockResolvedValue({
+      uid: "p1",
+      ...google,
+      firebase: { sign_in_provider: "password" },
+    });
+    expect(await who()).toBe("p1");
   });
 });

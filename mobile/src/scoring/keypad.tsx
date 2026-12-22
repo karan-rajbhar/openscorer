@@ -128,14 +128,14 @@ const Key = memo(function Key({ label, caption, look = "plain", small = false, a
     <Press
       shrink
       testID={testID}
-      // On touch, not on lifting: a scorer's tap is quick and must not be
-      // lost to a finger that slides off.
-      onPressIn={disabled ? undefined : onPress}
+      // The key answers on touch, the ball counts on lifting: a swipe back
+      // that starts on a key at the edge must not record one. A quick finger
+      // that slides a little off still counts.
+      onPress={onPress}
+      pressRetentionOffset={14}
       disabled={disabled}
       accessibilityLabel={spoken}
       accessibilityState={{ disabled, selected: armed }}
-      accessibilityActions={[{ name: "activate" }]}
-      onAccessibilityAction={onPress}
       style={{ flex: 1, height, borderRadius: radius.md, backgroundColor: bg(colors), borderWidth: look === "plain" && !armed ? 1 : 0, borderColor: colors.border }}
     >
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
