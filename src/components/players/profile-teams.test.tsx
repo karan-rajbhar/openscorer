@@ -13,19 +13,19 @@ const links = () => screen.getAllByRole("link").map((a) => a.textContent);
 describe("ProfileTeams", () => {
   it("shows the latest few of a long list, the rest one tap away", () => {
     render(<ProfileTeams teams={teams(15)} />);
-    expect(links()).toHaveLength(3);
+    expect(links()).toHaveLength(2);
     expect(links()[0]).toMatch(/Team 0$/);
-    const more = screen.getByRole("button", { name: "+12 more teams" });
+    const more = screen.getByRole("button", { name: "+13 more teams" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(more);
     expect(links()).toHaveLength(15);
     fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
-    expect(links()).toHaveLength(3);
+    expect(links()).toHaveLength(2);
   });
 
   it("folds nothing when the button would take as much room", () => {
-    render(<ProfileTeams teams={teams(4)} />);
-    expect(links()).toHaveLength(4);
+    render(<ProfileTeams teams={teams(3)} />);
+    expect(links()).toHaveLength(3);
     expect(screen.queryByRole("button")).toBeNull();
   });
 

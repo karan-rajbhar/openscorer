@@ -538,6 +538,7 @@ export function PlayerRow({
   player,
   rules,
   note,
+  brief = false,
   price,
   trailing,
   onClick,
@@ -548,6 +549,8 @@ export function PlayerRow({
   rules: AuctionRules;
   /** Replaces the career line (e.g. "Came up twice"). */
   note?: string;
+  /** Role and category alone, without how they bat and bowl. */
+  brief?: boolean;
   /** Where the bidding starts for them, said first on the line. */
   price?: string;
   trailing?: React.ReactNode;
@@ -556,7 +559,10 @@ export function PlayerRow({
   label?: string;
   disabled?: boolean;
 }) {
-  const details = describePlayer(rules, player);
+  const details = describePlayer(
+    rules,
+    brief ? { ...player, batting_hand: null, bowling_style: null } : player,
+  );
   const rest = [details, note ?? statsLine(player)].filter(Boolean).join(" · ");
   return (
     <Item>

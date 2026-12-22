@@ -240,7 +240,7 @@ describe("a player on the block", () => {
     show({ lot: lot() });
     expect(screen.queryByRole("button", { name: /^Sold/ })).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Take off the block" }),
+      screen.getByRole("button", { name: "Undo: take them off the block" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unsold" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
@@ -261,11 +261,38 @@ describe("a player on the block", () => {
       });
       act(() => watching.get("auction_live")!({ ...live!, rev: 8 }));
       expect(screen.getByRole("button", { name: /^Sold to Lions/ })).toBeTruthy();
-      expect(dock().className).toMatch(/pointer-events-none/);
+      // Its buttons only: a tap let through the bar would be a bid for the
+      // team whose button is behind it.
+      expect(dock().className.split(" ")).toContain(
+        "[&_button]:pointer-events-none",
+      );
+      expect(dock().className.split(" ")).not.toContain("pointer-events-none");
       act(() => vi.advanceTimersByTime(700));
       expect(dock().className).not.toMatch(/pointer-events-none/);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("starts at the top when another player comes up, not on first sight", () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal("scrollY", 900);
+    try {
+      show();
+      expect(scrollTo).not.toHaveBeenCalled();
+      const { live } = auctionData({ lot: lot() });
+      act(() => watching.get("auction_live")!({ ...live!, rev: 8 }));
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+      // A bid on them leaves the page where it is.
+      scrollTo.mockClear();
+      const bid = auctionData({
+        lot: lot({ amount: 200, bids: 1, team_id: "ta" }),
+      });
+      act(() => watching.get("auction_live")!({ ...bid.live!, rev: 9 }));
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
@@ -307,7 +334,7 @@ describe("the end", () => {
     fireEvent.click(tools().getByRole("button", { name: "Finish the auction" }));
     // The menu makes way for the question.
     expect(screen.queryByRole("dialog", { name: "Auction tools" })).toBeNull();
-    expect(screen.getByText(/4 players have not come up/)).toBeTruthy();
+    expect(await screen.findByText(/4 players have not come up/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "finish" });
@@ -327,12 +354,14 @@ describe("the end", () => {
 });
 
 describe("the rules, mid-auction", () => {
-  it("change from the tools between players", () => {
+  it("change from the tools between players", async () => {
     show();
     const change = tools().getByRole("button", { name: "Change the rules" });
     expect(change).toHaveProperty("disabled", false);
     fireEvent.click(change);
-    expect(screen.getByRole("dialog", { name: "Auction rules" })).toBeTruthy();
+    expect(
+      await screen.findByRole("dialog", { name: "Auction rules" }),
+    ).toBeTruthy();
   });
 
   it("wait for the player on the block", () => {
@@ -348,7 +377,7 @@ describe("the rules, mid-auction", () => {
         true,
       );
     }
-    expect(menu.getByText(/Sell or pass the player/)).toBeTruthy();
+    expect(menu.getByText(/wait until this player is sold/)).toBeTruthy();
     // The pause and the big screen do not wait.
     expect(menu.getByRole("button", { name: "Pause" })).toHaveProperty(
       "disabled",
@@ -361,7 +390,13 @@ describe("the big screen", () => {
   it("is switched from the tools", async () => {
     show();
     fireEvent.click(tools().getByRole("button", { name: "Big screen" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Purses" }));
+    // The menu makes way first, so the dialog has the focus, not the ⋯
+    // button behind it.
+    const dialog = await screen.findByRole("dialog", { name: "Big screen" });
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    );
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Purses" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "screen", screen: "purses" });
   });

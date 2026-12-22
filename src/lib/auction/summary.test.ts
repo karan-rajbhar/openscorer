@@ -489,6 +489,21 @@ describe("getting an auction ready", () => {
     expect(steps.items.find((i) => i.key === "players")!.detail).toBe(
       "6 players: enough for every team's smallest squad",
     );
+    expect(steps.items.some((i) => i.short)).toBe(false);
+  });
+
+  it("points out a pool too small for the squads without holding up the start", () => {
+    const steps = setupSteps(
+      { rules: { ...rules, owner_bidding: false }, teams },
+      { players: [player("p1", "p1")] },
+    );
+    const players = steps.items.find((i) => i.key === "players")!;
+    expect(players).toMatchObject({
+      done: true,
+      short: true,
+      detail: "1 player: 6 fill every team's smallest squad",
+    });
+    expect(steps.next).toBeNull();
   });
 
   it("asks for teams first, and leaves owners out where the auctioneer bids", () => {

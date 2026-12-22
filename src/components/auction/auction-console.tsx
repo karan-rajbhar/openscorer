@@ -2,7 +2,7 @@
 
 import { Gavel, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { Button } from "~/components/ds/button";
@@ -517,7 +517,9 @@ function Block({
         <div
           className={cn(
             "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur",
-            settling && "pointer-events-none",
+            // The bar still takes the tap: let through, it would land on a
+            // team's button behind the bar and be a bid.
+            settling && "[&_button]:pointer-events-none",
             dockBleed,
             "lg:mx-0 lg:px-0",
           )}
@@ -531,9 +533,9 @@ function Block({
               disabled={!idle}
               loading={busy === "undo"}
               onClick={() => void send({ type: "undo" })}
-              aria-label={undo?.full ?? "Take off the block"}
+              aria-label={undo?.full ?? "Undo: take them off the block"}
             >
-              {undo ? undo.short : "Take off"}
+              {undo ? undo.short : "Undo"}
               <KeyHint>U</KeyHint>
             </Button>
             {leader && lot.amount !== null ? (
@@ -657,6 +659,7 @@ function Between({
               key={player.id}
               player={player}
               rules={rules}
+              brief
               onClick={() => void next(player.id)}
               label={`Bring up ${player.name}`}
               disabled={!idle}
@@ -734,7 +737,7 @@ function Between({
           <div className="space-y-1.5">
             <Button
               size="lg"
-              className="w-full"
+              className={cn("w-full", settling && "pointer-events-none")}
               disabled={!idle}
               loading={busy === "next"}
               onClick={() => void next()}
@@ -777,7 +780,10 @@ function Between({
           <div
             role="list"
             aria-label="Unsold players"
-            className="divide-y divide-border border-t border-border"
+            className={cn(
+              "divide-y divide-border border-t border-border",
+              settling && "pointer-events-none",
+            )}
           >
             {summary.unsold.map(({ player, entry }) => (
               <PlayerRow
@@ -796,7 +802,7 @@ function Between({
                 }
                 // One action a row, so the name keeps its room. With
                 // unsold players coming back that is bringing them back
-                // (placing one is in the tools below); otherwise placing.
+                // (placing one is behind the ⋯ button); otherwise placing.
                 trailing={
                   rules.reoffer_unsold ? (
                     <Button
@@ -917,9 +923,11 @@ function Tools({
   const [dialog, setDialog] = useState<"screen" | "rules" | null>(null);
   const running = live.status === "live" || live.status === "paused";
   const blocked = live.lot !== null || busy !== null;
-  const pick = (then: () => void) => () => {
+  // What was chosen opens a dialog of its own once the menu has closed.
+  const chosen = useRef<(() => void) | null>(null);
+  const pick = (then: () => void) => {
+    chosen.current = then;
     setOpen(false);
-    then();
   };
   return (
     <>
@@ -928,24 +936,29 @@ function Tools({
         label="Auction tools"
         open={open}
         onOpenChange={setOpen}
+        onClosed={() => {
+          const then = chosen.current;
+          chosen.current = null;
+          then?.();
+        }}
       >
         {running && (
           <Button
             variant="outline"
             disabled={busy !== null}
-            onClick={pick(
-              () =>
-                void send({
-                  type: live.status === "paused" ? "resume" : "pause",
-                }),
-            )}
+            onClick={() => {
+              setOpen(false);
+              void send({
+                type: live.status === "paused" ? "resume" : "pause",
+              });
+            }}
           >
             {live.status === "paused" ? "Resume" : "Pause"}
           </Button>
         )}
         <Button
           variant="outline"
-          onClick={pick(() => setDialog("screen"))}
+          onClick={() => pick(() => setDialog("screen"))}
         >
           Big screen
         </Button>
@@ -954,7 +967,7 @@ function Tools({
             <Button
               variant="outline"
               disabled={blocked}
-              onClick={pick(onPlace)}
+              onClick={() => pick(onPlace)}
             >
               Place a player in a team
             </Button>
@@ -963,14 +976,14 @@ function Tools({
             <Button
               variant="outline"
               disabled={blocked}
-              onClick={pick(() => setDialog("rules"))}
+              onClick={() => pick(() => setDialog("rules"))}
             >
               Change the rules
             </Button>
             <Button
               variant="outline"
               disabled={blocked}
-              onClick={pick(onFinish)}
+              onClick={() => pick(onFinish)}
             >
               Finish the auction
             </Button>
@@ -978,7 +991,7 @@ function Tools({
         )}
         {running && live.lot !== null && (
           <p className="text-xs text-muted-foreground">
-            Sell or pass the player on the block first for the last three.
+            The last three wait until this player is sold or passed.
           </p>
         )}
       </ActionsSheet>
@@ -1042,6 +1055,17 @@ export function AuctionConsole({
     `${live?.lot?.seq ?? ""}:${(live?.lot?.bids ?? 0) > 0}`,
     SETTLE_MS,
   );
+  // A player picked from far down the list, or sold with the squads open:
+  // the next step starts at the top, with the player and the teams to tap.
+  const onBlock = live?.lot?.seq ?? null;
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+  }, [onBlock]);
 
   const bar = (action?: React.ReactNode) => (
     <ScreenBar

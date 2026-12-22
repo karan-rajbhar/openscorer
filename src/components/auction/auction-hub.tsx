@@ -307,8 +307,9 @@ function ReadyList({
   steps: SetupStep[];
   onPick: (step: SetupStep["key"]) => void;
 }) {
-  // What is done is in the parts below; here, only what is still to do.
-  const todo = steps.filter((step) => !step.done);
+  // What is done is in the parts below; here, only what is still to do,
+  // and a pool too small for the squads: the auction may start with it.
+  const todo = steps.filter((step) => !step.done || step.short);
   if (todo.length === 0) return null;
   return (
     <ul
@@ -319,7 +320,7 @@ function ReadyList({
         <li key={step.key}>
           <ListRow
             onClick={() => onPick(step.key)}
-            label={`${step.label}: to do`}
+            label={`${step.label}: ${step.done ? step.detail : "to do"}`}
             leading={
               <Circle
                 className="h-5 w-5 text-muted-foreground"

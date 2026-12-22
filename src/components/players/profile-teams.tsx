@@ -7,8 +7,8 @@ import { formatPlayerRole } from "~/lib/cricket";
 import { cn } from "~/lib/utils";
 import type { PlayerTeamMembership } from "./player-activity-tabs";
 
-/** Teams shown before "+N more": the latest ones, about a line of them. */
-const SHOWN = 3;
+/** Teams shown before "+N more": the latest ones, a line on a phone. */
+const SHOWN = 2;
 
 // 44px to tap on phones (P10).
 const pill =
@@ -62,13 +62,16 @@ export function ProfileTeams({ teams }: { teams: PlayerTeamMembership[] }) {
           <button
             type="button"
             aria-expanded={all}
+            aria-label={
+              all ? undefined : `+${teams.length - SHOWN} more teams`
+            }
             onClick={() => setAll((open) => !open)}
             className={cn(
               pill,
               "px-3 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
-            {all ? "Show fewer" : `+${teams.length - SHOWN} more teams`}
+            {all ? "Show fewer" : `+${teams.length - SHOWN} more`}
           </button>
         </li>
       )}

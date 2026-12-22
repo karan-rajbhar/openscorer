@@ -98,6 +98,27 @@ describe("the organiser's Auction tab, in parts", () => {
     );
   });
 
+  it("still says when the pool is too small to fill the squads", () => {
+    const data = auctionData({ status: "setup" });
+    const [first] = data.pool!.players;
+    render(
+      <AuctionHub
+        tournamentId={T}
+        tournamentName="Winter Cup"
+        clubId={null}
+        isOrganiser
+        over={false}
+        initial={{ ...data, pool: { ...data.pool!, players: [first!] } }}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^Players: 1 player: \d+ fill every team's smallest squad$/,
+      }),
+    );
+    expect(selected()).toMatch(/^Players/);
+  });
+
   it("stays on its part while the steps get done under it", () => {
     // No players yet: Players opens.
     const data = auctionData({ status: "setup" });
