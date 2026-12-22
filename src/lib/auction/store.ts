@@ -15,6 +15,7 @@
 
 import { createHash } from "node:crypto";
 import { chunk, type DataSource, type Doc } from "~/lib/firebase/datasource";
+import { canonicalJson } from "~/lib/firebase/derive.mjs";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { DbQueryError, newId } from "~/lib/firebase/query-builder";
 import { isTournamentOrganiser } from "~/lib/firebase/rpc/auth-helpers";
@@ -702,6 +703,28 @@ function poolPlayerOf(user: UsersRow, stats: Doc | undefined): PoolPlayer {
 }
 
 /**
+ * `held`, the auction's card of a player, with what their profile says now.
+ * The name the auction knows them by, their category and their price stay,
+ * and so do the figures held when the profile has none to give.
+ */
+function freshCard(
+  held: PoolPlayer,
+  user: UsersRow,
+  stats: Doc | undefined,
+): PoolPlayer {
+  const card = poolPlayerOf(user, stats);
+  return {
+    ...held,
+    username: card.username,
+    avatar_url: card.avatar_url,
+    role: card.role,
+    batting_hand: card.batting_hand,
+    bowling_style: card.bowling_style,
+    stats: card.stats ?? held.stats,
+  };
+}
+
+/**
  * The players' photos as the transaction sees them. A replaced photo's file
  * is deleted, so a link read any earlier may be to nothing by now.
  */
@@ -870,9 +893,41 @@ export async function createPoolPlayer(
 /**
  * Takes every pool player's figures, photo and role again from their
  * profile, as they stand now: a pool is often made weeks before the
- * auction. The name the auction knows them by, their category and their
- * price stay; a profile that has gone keeps the card it had.
+ * auction. A profile that has gone keeps the card it had.
  */
+async function takeFreshFigures(
+  ds: DataSource,
+  id: string,
+): Promise<{ updated: number }> {
+  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+  const ids = pool?.players.map((p) => p.id) ?? [];
+  if (ids.length === 0) return { updated: 0 };
+  const [users, stats] = await Promise.all([
+    ds.getByIds("users", ids) as unknown as Promise<UsersRow[]>,
+    ds.getByIds("player_career_stats", ids),
+  ]);
+  const statsOf = new Map(stats.map((row) => [row.id, row]));
+  const userOf = new Map(users.map((user) => [user.id, user]));
+  const now = iso();
+  return tx(ds, async (t) => {
+    const current = await poolIn(t, id);
+    const photos = await photosIn(t, [...userOf.keys()]);
+    let updated = 0;
+    const players = current.players.map((player) => {
+      const user = userOf.get(player.id);
+      if (!user) return player;
+      updated += 1;
+      return {
+        ...freshCard(player, user, statsOf.get(player.id)),
+        avatar_url: photos.get(player.id) ?? null,
+      };
+    });
+    putPool(t, { ...current, players }, now);
+    return { updated };
+  });
+}
+
+/** {@link takeFreshFigures} for an organiser, before or during the auction. */
 export async function refreshPoolFigures(
   ds: DataSource,
   uid: string | null,
@@ -884,40 +939,38 @@ export async function refreshPoolFigures(
   if (auction.status === "finished") {
     throw new AuctionError("The auction has finished");
   }
-  const pool = poolOf(await ds.getById(AUCTION_POOL, id));
-  const ids = pool?.players.map((p) => p.id) ?? [];
-  if (ids.length === 0) return { updated: 0 };
-  const [users, stats] = await Promise.all([
-    ds.getByIds("users", ids) as unknown as Promise<UsersRow[]>,
-    ds.getByIds("player_career_stats", ids),
+  return takeFreshFigures(ds, id);
+}
+
+/**
+ * The card of the player coming up, brought up to date with their profile
+ * in the transaction that puts them on the block, so nobody bids on old
+ * figures. The pool, which every screen follows, is written only when
+ * something on the card changed.
+ */
+async function freshenOnBlock(
+  t: ScoringTx,
+  pool: PoolDoc,
+  playerId: string,
+  now: string,
+): Promise<void> {
+  const held = pool.players.find((p) => p.id === playerId);
+  const [user, stats] = await Promise.all([
+    t.getById("users", playerId),
+    t.getById("player_career_stats", playerId),
   ]);
-  const statsOf = new Map(stats.map((row) => [row.id, row]));
-  const fresh = new Map(
-    users.map((user) => [user.id, poolPlayerOf(user, statsOf.get(user.id))]),
+  if (!held || !user) return;
+  const card = freshCard(
+    held,
+    user as unknown as UsersRow,
+    stats ?? undefined,
   );
-  const now = iso();
-  return tx(ds, async (t) => {
-    const current = await poolIn(t, id);
-    const photos = await photosIn(t, [...fresh.keys()]);
-    let updated = 0;
-    const players = current.players.map((player) => {
-      const card = fresh.get(player.id);
-      if (!card) return player;
-      updated += 1;
-      return {
-        ...player,
-        username: card.username,
-        avatar_url: photos.get(player.id) ?? null,
-        role: card.role,
-        batting_hand: card.batting_hand,
-        bowling_style: card.bowling_style,
-        // A profile with no career figures to give keeps the ones held.
-        stats: card.stats ?? player.stats,
-      };
-    });
-    putPool(t, { ...current, players }, now);
-    return { updated };
-  });
+  if (canonicalJson(card) === canonicalJson(held)) return;
+  putPool(
+    t,
+    { ...pool, players: pool.players.map((p) => (p === held ? card : p)) },
+    now,
+  );
 }
 
 /**
@@ -1489,7 +1542,9 @@ export async function unplacePlayer(
 /**
  * Runs one command for `actor` in a transaction: what the engine needs is
  * read, one step is taken and its documents are written together. Throws
- * `AuctionRefusal` when the rules refuse it.
+ * `AuctionRefusal` when the rules refuse it. Players' figures are brought
+ * up to date on the way: everybody's at the start, and those of whoever
+ * comes up.
  */
 export async function runCommand(
   ds: DataSource,
@@ -1498,7 +1553,8 @@ export async function runCommand(
   command: AuctionCommand,
   ctx: Partial<StepContext> = {},
 ): Promise<StepResult> {
-  return tx(ds, async (t) => {
+  const now = ctx.now ?? iso();
+  const outcome = await tx(ds, async (t) => {
     const auction = auctionOf(await t.getById(AUCTIONS, id));
     if (!auction) throw new AuctionRefusal("not_started");
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
@@ -1513,7 +1569,7 @@ export async function runCommand(
             .then(lotOf),
     ]);
     const result = step({ auction, live, results, pool, lot }, command, actor, {
-      now: ctx.now ?? iso(),
+      now,
       random: ctx.random ?? Math.random,
     });
     if (result.status === "applied") {
@@ -1525,9 +1581,21 @@ export async function runCommand(
       }
       if (writes.results) t.put(AUCTION_RESULTS, id, writes.results);
       if (writes.lot) t.put(AUCTION_LOTS, writes.lot.id, writes.lot);
+      if (command.type === "next" && pool && writes.lot) {
+        await freshenOnBlock(t, pool, writes.lot.player_id, now);
+      }
     }
     return result;
   });
+  if (command.type === "start" && outcome.status === "applied") {
+    try {
+      await takeFreshFigures(ds, id);
+    } catch (err) {
+      // The auction is on: whoever comes up is brought up to date then.
+      console.error("Updating the players' figures at the start failed:", err);
+    }
+  }
+  return outcome;
 }
 
 /** The live document after a change made outside the engine. */

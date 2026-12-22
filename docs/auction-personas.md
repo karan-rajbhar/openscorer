@@ -37,8 +37,9 @@ season, on his phone, the evening before.
   in (steps 6, 8).
 - Finds that someone who registered, or whom he added by name, is on
   CricScore already, and merges the two: one player in the auction, with
-  the place, price and anything the auction did (step 9). Updates every
-  player's figures and photo before the evening (step 10).
+  the place, price and anything the auction did (step 9). Can update
+  every player's figures before the evening (step 10); the start does it
+  too, and so does bringing a player up, for that player.
 - Names each team's owner by email; for someone not on CricScore he gets
   a message to pass on (step 11).
 - Afterwards: records a trade and has it read back first, copies the

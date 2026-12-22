@@ -1093,15 +1093,26 @@ describe("what a command costs", () => {
       },
       writes: { auction_live: 1, auction_lots: 1, auction_results: 1 },
     });
-    // The next player: the pool is read once, to find them.
+    // The next player: the pool is read once, to find them, and their
+    // profile and career figures, theirs alone, to see what changed.
+    const next = {
+      auctions: 1,
+      auction_live: 1,
+      auction_pool: 1,
+      auction_results: 1,
+      users: 1,
+      player_career_stats: 1,
+    };
     expect(await costOf({ type: "next", player_id: "p2" })).toEqual({
-      reads: {
-        auctions: 1,
-        auction_live: 1,
-        auction_pool: 1,
-        auction_results: 1,
-      },
+      reads: next,
       writes: { auction_live: 1, auction_lots: 1 },
+    });
+    await send({ type: "unsold" });
+    // The pool, which every screen follows, is written only for a change.
+    await ds.insert("player_career_stats", [{ id: "p3", total_runs: 45 }]);
+    expect(await costOf({ type: "next", player_id: "p3" })).toEqual({
+      reads: next,
+      writes: { auction_live: 1, auction_lots: 1, auction_pool: 1 },
     });
     // The big screen's view: the live document alone is written.
     expect((await costOf({ type: "screen", screen: "purses" })).writes).toEqual(
@@ -1378,6 +1389,87 @@ describe("a player's figures", () => {
     await refreshPoolFigures(ds, ORG, T);
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players[0]!.stats).toMatchObject({ matches: 12, runs: 340 });
+  });
+
+  const cardOf = async (id: string) =>
+    poolOf(await ds.getById(AUCTION_POOL, T))!.players.find(
+      (p) => p.id === id,
+    )!;
+  /** A match finished: `id` has a row saying so, with this many runs. */
+  async function plays(id: string, runs: number) {
+    await ds.delete("player_career_stats", id);
+    await ds.insert("player_career_stats", [
+      { id, total_matches: 40, total_runs: runs, total_wickets: 3 },
+    ]);
+  }
+
+  it("are everybody's latest once the auction starts", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 },
+      ],
+    });
+    await updatePoolPlayer(ds, ORG, T, "p1", {
+      category_id: "m",
+      base_price: 1_500,
+    });
+    await plays("p1", 500);
+    await plays("p4", 77);
+    await ds.update("users", "p4", { playing_role: "bowler" });
+    await send({ type: "start" });
+    expect(await cardOf("p1")).toMatchObject({
+      category_id: "m",
+      base_price: 1_500,
+      stats: expect.objectContaining({ matches: 40, runs: 500 }),
+    });
+    expect(await cardOf("p4")).toMatchObject({
+      role: "bowler",
+      stats: expect.objectContaining({ runs: 77 }),
+    });
+    expect((await live()).status).toBe("live");
+  });
+
+  it("do not hold the start up when they cannot be read", async () => {
+    await ready();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ds, "getByIds").mockRejectedValue(new Error("unavailable"));
+    expect(await send({ type: "start" })).toMatchObject({ status: "applied" });
+    vi.restoreAllMocks();
+    log.mockRestore();
+    expect((await live()).status).toBe("live");
+    // Whoever comes up is brought up to date all the same.
+    await plays("p1", 500);
+    await send({ type: "next", player_id: "p1" });
+    expect((await cardOf("p1")).stats).toMatchObject({ runs: 500 });
+  });
+
+  it("are the latest of whoever comes up, and nobody else's change", async () => {
+    await ready({ order: "random" });
+    await send({ type: "start" });
+    // Matches played while the auction runs.
+    await plays("p1", 500);
+    await plays("p2", 900);
+    const other = await cardOf("p2");
+    // Named, or picked by the order: the first of the pool here.
+    await send({ type: "next" });
+    expect((await live()).lot?.player_id).toBe("p1");
+    expect((await cardOf("p1")).stats).toMatchObject({
+      matches: 40,
+      runs: 500,
+    });
+    expect(await cardOf("p2")).toEqual(other);
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toHaveLength(6);
+  });
+
+  it("stay as held when whoever comes up has no profile left", async () => {
+    await ready();
+    await send({ type: "start" });
+    const held = await cardOf("p1");
+    await ds.delete("users", "p1");
+    await ds.delete("player_career_stats", "p1");
+    await send({ type: "next", player_id: "p1" });
+    expect((await live()).lot?.player_id).toBe("p1");
+    expect(await cardOf("p1")).toEqual(held);
   });
 
   it("are the organisers' to update", async () => {
