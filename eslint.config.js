@@ -12,6 +12,8 @@ const eslintConfig = [
       "coverage/**",
       // Local agent worktrees (git-ignored copies of the repo).
       ".claude/**",
+      // The phone apps: a project of their own, with its own lint.
+      "mobile/**",
     ],
   },
   ...coreWebVitals,

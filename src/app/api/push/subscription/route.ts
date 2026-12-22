@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminDataSource } from "~/lib/admin-data-source";
-import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { isJsonRequest, isTrustedCaller, readCapped } from "~/lib/api-request";
 import { createServerClient } from "~/lib/firebase/server";
 import {
   parseSubscription,
@@ -28,7 +28,7 @@ function reply(status: number, body: Record<string, unknown>) {
 async function readJson(
   request: NextRequest,
 ): Promise<{ body: unknown } | { error: NextResponse }> {
-  if (!isSameOrigin(request)) {
+  if (!isTrustedCaller(request)) {
     return { error: reply(403, { error: "bad_origin" }) };
   }
   if (!isJsonRequest(request)) {

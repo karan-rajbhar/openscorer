@@ -8,24 +8,31 @@
  */
 
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { bearerToken } from "~/lib/bearer-token";
 import { isAccountBlocked } from "./account-status";
 import { getAdminAuth, getAdminFirestore } from "./admin";
 import { AdminDataSource } from "./datasource-admin";
 import { serverClientFor, type ServerClient } from "./server-client";
-import { getUserFromSessionCookie, sessionCookieValue } from "./session";
+import {
+  getUserFromIdToken,
+  getUserFromSessionCookie,
+  sessionCookieValue,
+} from "./session";
 import { storage } from "./storage";
 import type { AppUser } from "./auth-types";
 
 export type { ServerClient };
 
-function buildServerClient(sessionCookie: string | undefined): ServerClient {
+function buildServerClient(
+  whoIsIt: () => Promise<AppUser | null>,
+): ServerClient {
   const db = getAdminFirestore();
   let userPromise: Promise<AppUser | null> | null = null;
   return serverClientFor({
     ds: new AdminDataSource(db),
     db,
-    getUser: () => (userPromise ??= getUserFromSessionCookie(sessionCookie)),
+    getUser: () => (userPromise ??= whoIsIt()),
     setDisplayName: async (uid, name) => {
       await getAdminAuth().updateUser(uid, { displayName: name });
     },
@@ -38,10 +45,15 @@ function buildServerClient(sessionCookie: string | undefined): ServerClient {
   });
 }
 
-/** Client bound to the signed-in user of the current request (if any). */
+/**
+ * Client bound to the signed-in user of the current request (if any): a
+ * phone app's token, or else the browser's session cookie. Never both, so a
+ * request with a token cannot act for the cookie's user.
+ */
 export async function createServerClient(): Promise<ServerClient> {
+  const token = bearerToken((await headers()).get("authorization"));
+  if (token) return buildServerClient(() => getUserFromIdToken(token));
   const store = await cookies();
-  return buildServerClient(
-    sessionCookieValue((name) => store.get(name)?.value),
-  );
+  const cookie = sessionCookieValue((name) => store.get(name)?.value);
+  return buildServerClient(() => getUserFromSessionCookie(cookie));
 }

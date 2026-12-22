@@ -127,3 +127,20 @@ export async function getUserFromSessionCookie(
   if (!decoded || (await isSessionOver(decoded))) return null;
   return decodedTokenToUser(decoded);
 }
+
+/**
+ * The user a phone app's ID token names (`~/lib/bearer-token`), by the same
+ * rules as the cookie: nobody when it is not valid, the account is blocked,
+ * or they signed out on all devices since.
+ */
+export async function getUserFromIdToken(
+  idToken: string,
+): Promise<AppUser | null> {
+  let decoded: DecodedIdToken;
+  try {
+    decoded = await verifyIdToken(idToken);
+  } catch {
+    return null;
+  }
+  return (await isSessionOver(decoded)) ? null : decodedTokenToUser(decoded);
+}
