@@ -31,6 +31,12 @@ export function useLongList<Place, Part extends { next: Place | null }>(queryKey
   });
   return {
     ...query,
+    /** After a refresh that is on its way: this would end it, and its news would be lost. */
+    fetchNextPage: async () => {
+      if (query.isRefetching) await query.refetch({ cancelRefetch: false });
+      // Asked for twice meanwhile, it is read once.
+      return query.fetchNextPage({ cancelRefetch: false });
+    },
     /** From the first part on: the others would cost as much again, and who pulls the page down is at its top. */
     refetch: (options?: { cancelRefetch?: boolean }) => {
       // Nothing would come, and what was read on would be gone.
