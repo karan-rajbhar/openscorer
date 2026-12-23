@@ -33,7 +33,7 @@ export function FindKeeper({ from, onView }: MergeProps) {
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Name or @username" />
       {found.length ? <List>{found.slice(0, 20).map((p) => <FoundRow key={p.id} player={p} hint={foundPlayerHint(p)} end={<View />} onPress={() => onView({ at: "merge", from, to: { id: p.id, name: p.name } })} />)}</List> : null}
-      {isWord ? <SearchNote search={search} typed={name} found={found.length} /> : null}
+      {isWord ? <SearchNote search={search} typed={name} found={found.length} besides={found.length < search.players.length} /> : null}
     </>
   );
 }
