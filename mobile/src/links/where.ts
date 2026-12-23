@@ -45,7 +45,8 @@ export function landingOf(link: string): Landing | null {
     return null;
   }
   if (url.origin !== SITE) return null;
-  const path = url.pathname.split("/").filter(Boolean);
+  // "%40handle" is "@handle", as some apps write it.
+  const path = url.pathname.replace(/%40/g, "@").split("/").filter(Boolean);
   if (inApp(path)) return { page: `/${path.join("/")}${url.search}`, site: null };
   // Behind the browser: the nearest page above it, at the least Home.
   let above = path.slice(0, -1);

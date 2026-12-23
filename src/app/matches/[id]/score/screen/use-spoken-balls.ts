@@ -5,7 +5,7 @@ import type { DeliveryToEdit } from "../ball-correction";
 
 /** Says each ball as it comes on screen, and an undo (`~/lib/spoken-ball`). */
 export function useSpokenBalls(shown: {
-  innings: string | null | undefined;
+  innings: number | null | undefined;
   balls: readonly DeliveryToEdit[];
   undo: unknown;
   freeHits: boolean;

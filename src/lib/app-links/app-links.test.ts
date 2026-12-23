@@ -86,6 +86,8 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(`${SITE}/matches/abc123/`)?.page).toBe("/matches/abc123");
     expect(landingOf("HTTPS://OpenScorer.in/matches/abc123")?.page).toBe("/matches/abc123");
     expect(landingOf(`${SITE}/players/@sample.player`)).toEqual({ page: "/players/@sample.player", site: null });
+    // As some apps write the same link.
+    expect(landingOf(`${SITE}/players/%40sample.player`)).toEqual({ page: "/players/@sample.player", site: null });
     expect(landingOf(`${SITE}/matches/`)).toEqual({ page: "/matches", site: null });
     expect(landingOf(SITE)).toEqual({ page: "/", site: null });
   });

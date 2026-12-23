@@ -34,6 +34,7 @@ The rules, tested in `src/lib/app-sending`:
 - An open scoring page is the only one to send its match (`src/lib/queue-owner.ts`). In the background it is asked to. A page that opens during a send waits for the reply, 4 seconds at most, before it reads the match.
 - Only the person who scored a match sends its balls, and only once the sign-in is known.
 - A round ends at the second time without a reply. Everything stays, in order.
+- A read of the match names the last actions it holds (`applied` in `getScoringState`). What is still queued of those only missed its reply and leaves the queue, so no ball counts twice. A read from before a ball was saved is not shown; it is read again.
 - The confirmed state kept for opening without signal is not used once balls have left the queue behind the page's back (`noteSentElsewhere`); it is read again right after.
 - Refused balls are on the match's "not saved" list. If that happened in the background, one quiet notification says so where notifications are allowed; it never asks.
 

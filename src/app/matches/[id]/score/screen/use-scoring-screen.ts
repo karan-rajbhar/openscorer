@@ -393,7 +393,7 @@ export function useScoringScreen() {
   // on through a wide or another no-ball.
   const isFreeHit = nextIsFreeHit(rawDeliveries, freeHitsOn(match));
   useSpokenBalls({
-    innings: currentInnings?.id,
+    innings: currentInnings?.innings_number,
     balls: rawDeliveries,
     undo: undoNotice,
     freeHits: freeHitsOn(match),

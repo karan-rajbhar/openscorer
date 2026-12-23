@@ -78,6 +78,7 @@ beforeEach(() => {
           thisOverDeliveries: [],
         },
         base: null,
+        applied: [...log],
         error: null,
       }) as never,
   );
@@ -263,5 +264,167 @@ describe("useScoring: opened by somebody who may not score the match", () => {
     await waitFor(() => expect(requests).toEqual([["a1"]]));
     await act(async () => answer());
     await waitFor(() => expect(getPendingActions(M)).toEqual([]));
+  });
+});
+
+describe("useScoring: opened while it is not known whether a ball was saved", () => {
+  const shown = (r: { current: ReturnType<typeof useScoring> }) => [runs(r.current.match), r.current.pendingCount];
+
+  // The server had the ball, its reply was lost, and the page was reloaded:
+  // the score it reads holds the ball already.
+  it("does not show a ball twice that the score it reads holds", async () => {
+    ball("a1");
+    ball("a2");
+    log = ["a1"];
+    const queue = JSON.parse(localStorage.getItem(`cric_pending_actions_${M}`) ?? "null");
+    expect(queue).toHaveLength(2);
+    const { result } = renderHook(() => useScoring(M, { maySend: () => false }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(shown(result)).toEqual([1, 1]);
+    expect(getPendingActions(M).map((a) => a.queueId)).toEqual(["a2"]);
+  });
+
+  it("waits for the reply that the page before it is still waiting for", async () => {
+    const before = renderHook(() => useScoring(M));
+    await waitFor(() => expect(before.result.current.loading).toBe(false));
+    ball("a1");
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    before.unmount();
+    vi.mocked(getScoringState).mockClear();
+    const { result } = renderHook(() => useScoring(M));
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(getScoringState).not.toHaveBeenCalled();
+    await act(async () => answer());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(shown(result)).toEqual([1, 0]);
+    expect(getSavedUnread(M)).toEqual([]);
+  });
+
+  // The old page's next try got through first, and the open one never knew.
+  it("is the only one to try again, not the page closed before it", async () => {
+    const before = renderHook(() => useScoring(M));
+    await waitFor(() => expect(before.result.current.loading).toBe(false));
+    ball("a1");
+    let fail = () => undefined as void;
+    const site = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((_, no) => (fail = () => no(new TypeError("Network request failed")))));
+    void ownerOf(M)!();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    before.unmount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fail();
+    await vi.advanceTimersByTimeAsync(10);
+    vi.mocked(fetch).mockClear();
+    vi.mocked(fetch).mockImplementation(site);
+    requests = [["earlier"]];
+    renderHook(() => useScoring(M, { maySend: () => false }));
+    await vi.advanceTimersByTimeAsync(120_000);
+    vi.useRealTimers();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getPendingActions(M)).toHaveLength(1);
+  });
+
+  /** Time goes by for the page, its reads and its retries. */
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** A page that closed with "a1" on its way, the reply still to come. */
+  async function closedWhileSending() {
+    const before = renderHook(() => useScoring(M));
+    await waitFor(() => expect(before.result.current.loading).toBe(false));
+    ball("a1");
+    let lose = () => undefined as void;
+    const site = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce((...sent) => Promise.race([site(...sent), new Promise<never>((_, no) => (lose = () => no(new TypeError("Network request failed"))))]));
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    before.unmount();
+    vi.mocked(getScoringState).mockClear();
+    return { lose: () => lose() };
+  }
+  /** Reads that answer when told to, with the state of when they were asked. */
+  function holdReads() {
+    const site = vi.mocked(getScoringState).getMockImplementation()!;
+    const held: Array<() => void> = [];
+    vi.mocked(getScoringState).mockImplementation(async (...asked) => {
+      const state = await site(...asked);
+      await new Promise<void>((r) => held.push(r));
+      return state;
+    });
+    return held;
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("has its balls sent by the page before it, when it is closed again before it could", async () => {
+    const { lose } = await closedWhileSending();
+    lose();
+    await wait(10);
+    vi.mocked(getScoringState).mockImplementation(() => new Promise(() => undefined));
+    const again = renderHook(() => useScoring(M));
+    await wait(3_000);
+    expect(requests).toHaveLength(1);
+    again.unmount();
+    await wait(60_000);
+    expect(requests.slice(1)).toEqual([["a1"]]);
+    expect(getPendingActions(M)).toEqual([]);
+  });
+
+  it("waits 4 seconds in all, also when the app took over that request", async () => {
+    const stop = onQueueFree(() => void sendWaiting(phone));
+    await closedWhileSending();
+    renderHook(() => useScoring(M));
+    await wait(4_200);
+    expect(getScoringState).toHaveBeenCalledTimes(1);
+    // Nothing on its way for the next test.
+    stop();
+    answer();
+    await wait(10);
+  });
+
+  // Shown without the ball, the next one was refused as if another phone had
+  // scored.
+  it("reads again when a ball was saved while it read", async () => {
+    const reads = holdReads();
+    ball("a1");
+    const { result } = renderHook(() => useScoring(M));
+    await waitFor(() => expect(reads).toHaveLength(1));
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await act(async () => answer());
+    await waitFor(() => expect(getPendingActions(M)).toEqual([]));
+    for (let i = 0; i < 4; i += 1) await act(async () => reads[i]?.());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(shown(result)).toEqual([1, 0]);
+  });
+
+  it("reads again when the page before it heard while it read", async () => {
+    await closedWhileSending();
+    const reads = holdReads();
+    const { result } = renderHook(() => useScoring(M));
+    await wait(4_200);
+    expect(reads).toHaveLength(1);
+    await act(async () => answer());
+    await wait(10);
+    for (let i = 0; i < 4; i += 1) {
+      reads[i]?.();
+      await wait(10);
+    }
+    expect(shown(result)).toEqual([1, 0]);
+    expect(getSavedUnread(M)).toEqual([]);
+  });
+
+  it("hears of a ball sent by the page before it, and reads until it has it", async () => {
+    await closedWhileSending();
+    const { result } = renderHook(() => useScoring(M));
+    await wait(6_000);
+    expect(shown(result)).toEqual([0, 1]);
+    vi.mocked(getScoringState).mockRejectedValueOnce(new Error("No answer"));
+    await act(async () => answer());
+    await wait(10);
+    expect(getSavedUnread(M).map((a) => a.queueId)).toEqual(["a1"]);
+    await wait(30_000);
+    expect(shown(result)).toEqual([1, 0]);
+    expect(getSavedUnread(M)).toEqual([]);
+    expect(requests).toEqual([["a1"]]);
   });
 });

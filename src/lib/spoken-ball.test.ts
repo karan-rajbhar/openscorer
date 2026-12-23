@@ -45,7 +45,7 @@ describe("when it is said", () => {
   /** Follows a screen, and gives what each look at it says. */
   function follow() {
     let heard: Heard | null = null;
-    return (balls: ReturnType<typeof over>, undo: unknown = null, innings = "I1") => {
+    return (balls: ReturnType<typeof over>, undo: unknown = null, innings = 1) => {
       const next = whatToSay(heard, { innings, balls, undo });
       heard = next.heard;
       return next.say === null || next.say === "undone" ? next.say : `${next.say.over_number}.${next.say.ball_number}`;
@@ -85,6 +85,42 @@ describe("when it is said", () => {
   it("begins again with an innings: its first ball is said, an innings opened later is not", () => {
     const look = follow();
     look(over(19, 6));
-    expect([look([], null, "I2"), look(over(0, 1), null, "I2"), look(over(5, 3), null, "I3"), look(over(0, 1), null, "I4")]).toEqual([null, "0.1", null, "0.1"]);
+    expect([look([], null, 2), look(over(0, 1), null, 2), look(over(5, 3), null, 3), look(over(0, 1), null, 4)]).toEqual([null, "0.1", null, "0.1"]);
+  });
+
+  // Between overs nothing is on the strip: nothing had been undone yet, and
+  // the ball before was then said as if it had just been bowled.
+  it("waits for an undo asked for between overs, and says nothing of one refused", () => {
+    const look = follow();
+    const undo = {};
+    look(over(3, 6));
+    expect([look([]), look([], undo), look(over(3, 5), undo), look(over(3, 5), {}), look(over(3, 6))]).toEqual([null, null, "undone", null, "3.6"]);
+    const refused = follow();
+    refused(over(3, 6));
+    expect([refused([]), refused([], {}), refused([]), refused(over(4, 1))]).toEqual([null, null, null, "4.1"]);
+  });
+
+  it("is right for a page opened between overs too", () => {
+    const look = follow();
+    expect([look([]), look([], {}), look(over(3, 5), {}), look(over(3, 6))]).toEqual([null, null, "undone", "3.6"]);
+    const next = follow();
+    expect([next([]), next(over(4, 1)), next(over(4, 2))]).toEqual([null, "4.1", "4.2"]);
+    const read = follow();
+    expect([read([]), read(over(3, 5))]).toEqual([null, null]);
+  });
+
+  it("does not say a ball again when the rest of its over is read", () => {
+    const look = follow();
+    const six = over(3, 4).slice(3);
+    expect([look([]), look(six), look(over(3, 4)), look(over(3, 5))]).toEqual([null, "3.4", null, "3.5"]);
+    const second = follow();
+    expect([second([]), second(over(3, 2).slice(1)), second(over(3, 2))]).toEqual([null, "3.2", null]);
+  });
+
+  it("says an undo that goes back over the innings break", () => {
+    const look = follow();
+    const undo = {};
+    look(over(19, 6));
+    expect([look([], null, 2), look([], undo, 2), look(over(19, 5), undo, 1), look(over(19, 5), {}, 1), look(over(19, 6), null, 1)]).toEqual([null, null, "undone", null, "19.6"]);
   });
 });

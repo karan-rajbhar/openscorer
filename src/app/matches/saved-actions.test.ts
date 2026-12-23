@@ -1,0 +1,49 @@
+/**
+ * The score a scoring screen reads says which actions it holds, by the id
+ * they were sent with: a screen whose reply was lost has the ball queued
+ * still, and would show it a second time (`dropSaved`). Run on the real
+ * server code: a plain read leaves these ids out.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+const server: { client: unknown } = { client: null };
+vi.mock("~/lib/firebase/server", () => ({ createServerClient: async () => server.client }));
+
+import type { AppUser } from "~/lib/firebase/auth-types";
+import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
+import { serverClientFor } from "~/lib/firebase/server-client";
+import { recordBall } from "./mutations";
+import { getScoringState } from "./queries";
+
+it("names the ball it holds, and keeps the ids out of the match itself", async () => {
+  const seed = JSON.parse(readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8")) as Record<string, Doc[]>;
+  const match = seed.matches!.find((m) => m.status === "live")!;
+  const user = { id: match.created_by, email: null, phone: null, user_metadata: {} } as unknown as AppUser;
+  server.client = serverClientFor({ ds: new MemoryDataSource(seed), db: null, getUser: async () => user });
+
+  const read = async () => {
+    const state = await getScoringState(match.id);
+    if (!state.data) throw new Error(state.error);
+    return state;
+  };
+  const before = await read();
+  expect(before.applied ?? []).not.toContain("ball-1");
+  const { bowlerId, strikerId, nonStrikerId } = before.data;
+  const saved = await recordBall({
+    matchId: match.id,
+    bowlerId: bowlerId!,
+    batsmanId: strikerId!,
+    nonStrikerId: nonStrikerId!,
+    event: { runsScored: 1 } as never,
+    clientActionId: "ball-1",
+  });
+  expect(saved.error).toBeNull();
+
+  const after = await read();
+  expect(after.applied).toContain("ball-1");
+  expect(JSON.stringify([after.data, after.base])).not.toContain("recent_client_actions");
+});

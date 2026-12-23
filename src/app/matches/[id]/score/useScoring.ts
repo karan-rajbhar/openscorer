@@ -16,6 +16,8 @@ import {
   getPendingActions,
   getSavedUnread,
   setSavedUnread,
+  dropSaved,
+  flushInProgress,
   isQueued,
   matchesWithPendingActions,
   pruneOldDeadLetters,
@@ -46,7 +48,7 @@ import {
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
-import { isSentWhenClosed, ownQueue, sentElsewhere } from "~/lib/queue-owner";
+import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -422,6 +424,11 @@ export function useScoring(
    * newer one meanwhile.
    */
   const closedRef = useRef(false);
+  /** Closed, and the app or this match's page opened again sends the rest. */
+  const isRelieved = useCallback(
+    () => closedRef.current && (isSentWhenClosed() || ownerOf(matchId) !== undefined),
+    [matchId],
+  );
   useEffect(() => {
     closedRef.current = false;
     return () => void (closedRef.current = true);
@@ -753,12 +760,13 @@ export function useScoring(
    * (a connection that stalled while the phone switched networks).
    */
   const readFromServer = useCallback(
-    async (
+    async function read(
       /** What the device is still reading, wanted before the state shows. */
       device?: Promise<unknown>,
       /** Asked once the answer is in: may it still be shown? */
       mayShow: () => boolean = () => true,
-    ): Promise<boolean> => {
+    ): Promise<boolean> {
+    if (closedRef.current) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The screen's first read also asks who may score (`ScoringAccess`),
     // and so does a read once that answer is some minutes old: someone
@@ -767,6 +775,7 @@ export function useScoring(
     // got no answer, a server that could not say who was asking).
     const answeredAt = accessAnsweredAtRef.current;
     const shownBefore = snapshotRef.current;
+    const queued = getPendingActions(matchId);
     const ask =
       answeredAt === null || Date.now() - answeredAt > ACCESS_FRESH_MS;
     const result = await Promise.race([
@@ -789,13 +798,25 @@ export function useScoring(
     if (result.error || !result.data) return false;
     // A newer state came in while this one was read: never back to it.
     if (snapshotRef.current !== shownBefore || !mayShow() || closedRef.current) return false;
+    const applied = (result as { applied?: string[] }).applied ?? [];
+    // Saved while this was read, and not in it: it is older than that, and
+    // shown now it would lose the ball. (The server keeps no squad addition.)
+    if (
+      queued.some(
+        (a) => !applied.includes(a.queueId) && !isQueued(matchId, a.queueId) && !isSquadAddition(a),
+      )
+    ) {
+      return read(undefined, mayShow);
+    }
+    // What it holds of the queue goes first (its reply was lost).
+    if (dropSaved(matchId, applied).length > 0) refreshQueueState();
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
     );
     return true;
     },
-    [matchId, applySnapshot],
+    [matchId, applySnapshot, refreshQueueState],
   );
 
   /**
@@ -986,8 +1007,12 @@ export function useScoring(
     };
     const init = async () => {
       try {
-        // Not read while its balls are still on their way from elsewhere.
-        await sentElsewhere(matchId);
+        // Not read while its balls are still on their way, from the app or
+        // from this page as it was open before.
+        await Promise.all([
+          sentElsewhere(matchId),
+          atMost(flushInProgress(matchId) ?? Promise.resolve(), HAND_OVER_MS),
+        ]);
         // This match's copies, and those of matches with queued actions,
         // are kept; other matches' copies go when older than a day or past
         // the few saved last. Copies left in localStorage from before move
@@ -1142,7 +1167,7 @@ export function useScoring(
    * So is the state read again when that failed after a save: nothing else
    * would, and the keypad waits for it when the ball ended the innings.
    */
-  const retryIfStuck = useCallback((stuck: boolean, retry: boolean) => {
+  const retryIfStuck = useCallback(function again(stuck: boolean, retry: boolean) {
     setSyncStuck(stuck);
     const state = retryRef.current;
     if (state.timer) clearTimeout(state.timer);
@@ -1159,10 +1184,13 @@ export function useScoring(
       state.attempt += 1;
       state.timer = setTimeout(() => {
         state.timer = null;
+        // Open again, on a new page: that one sends, and this one goes on
+        // if it closes before it could.
+        if (isRelieved()) return again(getPendingCount(matchId) > 0, true);
         void flushQueueRef.current?.();
       }, delay);
     }
-  }, []);
+  }, [matchId, isRelieved]);
 
   /** Sends what is queued, once; see {@link flushQueue}. */
   const flushPass = useCallback(
@@ -1201,8 +1229,18 @@ export function useScoring(
         // change with each deploy, and this queue may predate the current build.
         // Each action carries its queue id as the idempotency key, so a replay
         // after a lost response is not applied twice.
+        // How many left the queue by it, not by a read that held them.
+        let left = 0;
         res = await flushPendingActions(matchId, postReplayBatch, {
-          onApplied: (action) => setSaved([...savedRef.current, action]),
+          onApplied: (action) => {
+            left += 1;
+            if (!closedRef.current) return setSaved([...savedRef.current, action]);
+            // For the page that opens next, or has already (it may have
+            // heard of it too).
+            const unread = getSavedUnread(matchId);
+            if (unread.some((a) => a.queueId === action.queueId)) return;
+            setSavedUnread(matchId, [...unread, action]);
+          },
         });
 
         refreshQueueState();
@@ -1210,7 +1248,7 @@ export function useScoring(
         const applied = sent.filter((a) => appliedIds.has(a.queueId));
         // Every applied action is one this pass knew of (not one queued while
         // it ran): only then can its prediction be compared.
-        const knownAll = !behind && applied.length === appliedIds.size;
+        const knownAll = !behind && applied.length === appliedIds.size && left === appliedIds.size;
         // Players put in a squad: the server has those it applied; those it
         // gave up on (refused, or failed for good) are not in the squad.
         const queuedNow = new Set(
@@ -1371,7 +1409,7 @@ export function useScoring(
   const flushQueue = useCallback(
     (options?: { manual?: boolean }): Promise<FlushResult> => {
       if (flushRef.current) return flushRef.current;
-      if (optionsRef.current?.maySend?.() === false) {
+      if (isRelieved() || optionsRef.current?.maySend?.() === false) {
         return Promise.resolve({ synced: 0, failed: getPendingCount(matchId) });
       }
       flushesRef.current += 1;
@@ -1382,7 +1420,7 @@ export function useScoring(
         while (
           getPendingCount(matchId) > 0 &&
           !isOfflineNow() &&
-          !(closedRef.current && isSentWhenClosed()) &&
+          !isRelieved() &&
           res.synced > 0 &&
           res.failed === 0 &&
           !res.errorCode &&
@@ -1395,6 +1433,7 @@ export function useScoring(
             applied: [...(res.applied ?? []), ...(more.applied ?? [])],
           };
         }
+        if (isRelieved() && !res.errorCode) retryIfStuck(getPendingCount(matchId) > 0, true);
         return res;
       })().finally(() => {
         flushRef.current = null;
@@ -1402,7 +1441,7 @@ export function useScoring(
       flushRef.current = run;
       return run;
     },
-    [matchId, flushPass],
+    [matchId, flushPass, isRelieved, retryIfStuck],
   );
   useEffect(() => {
     flushQueueRef.current = flushQueue;
@@ -1526,7 +1565,7 @@ export function useScoring(
         return { error: null, delta: null, offline: true, queueId };
       }
     },
-    [matchId, syncFromDb],
+    [matchId, syncFromDb, setSaved],
   );
 
   /**

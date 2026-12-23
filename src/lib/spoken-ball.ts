@@ -55,47 +55,67 @@ export function spokenBall(
   }
 }
 
-type Ball = DeliveryFields & { over_number?: number };
+type Ball = DeliveryFields & { over_number?: number; ball_number?: number };
 
 /** What was on screen when last looked at. */
 export interface Heard {
-  innings: string;
-  /** How far the innings is: the over, and the balls of it. */
-  place: number;
+  /** The innings' number. */
+  innings: number;
+  /** How far it is: the over, and the balls of it. Null: opened between overs. */
+  place: number | null;
+  /** The number of the first ball on the strip; null with none on it. */
+  first: number | null;
   /** The undo already spoken of. */
   undo: unknown;
 }
 
 const OVER = 1000;
-function placeOf(balls: readonly Ball[]): number | null {
+function stripOf(balls: readonly Ball[]): Pick<Heard, "place" | "first"> {
   const last = balls.at(-1);
-  if (!last) return null;
+  if (!last) return { place: null, first: null };
   const over = last.over_number ?? 0;
-  return over * OVER + balls.filter((b) => (b.over_number ?? 0) === over).length;
+  const its = balls.filter((b) => (b.over_number ?? 0) === over);
+  return { place: over * OVER + its.length, first: its[0]!.ball_number ?? 1 };
 }
 
 /**
  * What there is to say now that `balls` (this over's, or the last one's
  * between overs) are on screen. `undo` is the screen's note of an undone
- * ball, null without one. Nothing is said of what a page opens with.
+ * ball, null without one: it is there before the ball is gone, and also
+ * when the server then refuses. Nothing is said of what a page opens with,
+ * nor of a strip that was read again (more than one ball came at once).
  */
 export function whatToSay<B extends Ball>(
   before: Heard | null,
-  { innings, balls, undo }: { innings: string; balls: readonly B[]; undo: unknown },
+  { innings, balls, undo }: { innings: number; balls: readonly B[]; undo: unknown },
 ): { heard: Heard; say: B | "undone" | null } {
-  const now = placeOf(balls);
-  if (!before) return { heard: { innings, place: now ?? 0, undo }, say: null };
+  const { place: now, first } = stripOf(balls);
+  if (!before) return { heard: { innings, place: now, first, undo }, say: null };
+  const asked = Boolean(undo) && undo !== before.undo;
+  const opensOver = now !== null && now % OVER === 1;
   if (before.innings !== innings) {
-    // Its first ball is news; an innings opened further on is not.
-    const first = now === 1 ? balls[0]! : null;
-    return { heard: { innings, place: now ?? 0, undo }, say: first };
+    const back = innings < before.innings;
+    return {
+      heard: { innings, place: now, first, undo },
+      // Its first ball is news; an innings opened further on is not.
+      say: back ? (asked ? "undone" : null) : opensOver ? balls[0]! : null,
+    };
   }
-  const undone = undo && undo !== before.undo && (now ?? -1) < before.place;
+  const was = before.place;
   // The strip is also emptied when a new over begins: nothing was undone.
-  const start = Math.floor(before.place / OVER) * OVER;
-  const place = now ?? (undone ? start : before.place);
+  const wentBack =
+    now === null ? before.first !== null : was === null ? !opensOver : now < was;
+  if (asked && wentBack) {
+    const start = was === null ? null : Math.floor(was / OVER) * OVER;
+    return { heard: { innings, place: now ?? start, first, undo }, say: "undone" };
+  }
+  const isNew =
+    now !== null &&
+    (opensOver
+      ? was === null || now > was
+      : was !== null && now === was + 1 && (before.first ?? first) === first);
   return {
-    heard: { innings, place, undo: undone ? undo : before.undo },
-    say: undone ? "undone" : now !== null && now > before.place ? balls.at(-1)! : null,
+    heard: { innings, place: now ?? was, first, undo: before.undo },
+    say: isNew ? balls.at(-1)! : null,
   };
 }
