@@ -2,6 +2,7 @@ import { play } from "@/bridge/haptics";
 import { Check, UserPlus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Keyboard, View } from "react-native";
+import { FoundRow } from "@/teams/found-players";
 import { Avatar } from "@/ui/avatar";
 import { SearchField } from "@/ui/field";
 import { List, Row } from "@/ui/list";
@@ -112,16 +113,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
           <T v="label" c="muted">{typed ? "Not in this squad yet" : "Your regulars, not in this squad"}</T>
           <List>
             {people.map(({ player: p, hint, blocked }) => (
-              <Row
-                key={p.id}
-                testID={`add-${p.name}`}
-                title={p.name}
-                note={blocked ?? hint}
-                lead={<Avatar name={p.name} url={p.photo} size={36} />}
-                disabled={stopped || blocked !== null}
-                end={adding === p.id ? waits : blocked ? <View /> : <UserPlus size={20} color={colors.onSoft} />}
-                onPress={() => void add(p.name, p)}
-              />
+              <FoundRow key={p.id} player={p} hint={hint} why={blocked} disabled={stopped} end={adding === p.id ? waits : <UserPlus size={20} color={colors.onSoft} />} onPress={() => void add(p.name, p)} />
             ))}
           </List>
         </>

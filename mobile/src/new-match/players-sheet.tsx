@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { requestIds } from "@/data/one-request";
 import { useSending } from "@/data/use-sending";
+import { newPlayerWords } from "@/scoring/words";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
@@ -133,7 +134,7 @@ function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: Setup
         <List>
           <Row
             testID="add-new" icon={UserPlus} title={`Add "${typed}" as a new player`} disabled={busy !== null || looking || !m.online}
-            note={!m.online ? "Needs internet" : looking ? "Looking for them first" : same.asking ? `${same.twin?.name} is there already. Tap again if this is somebody else.` : search.status === "failed" ? "Could not look for them. Only if they are new here." : people.length > 0 ? "Only if none of the people above is them" : `They join ${team.name}`}
+            note={!m.online ? "Needs internet" : newPlayerWords({ looking, twin: same.asking ? (same.twin?.name ?? null) : null, failed: search.status === "failed", others: people.length > 0, team: team.name })}
             end={busy === "make" || looking ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void make()}
           />
         </List>
