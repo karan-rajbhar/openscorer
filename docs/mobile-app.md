@@ -77,6 +77,17 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## What is felt in the hand
+
+Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<Press>` gives a tap its feel, and gives none when what it does had one: one action, one feel.
+
+- **What the match did** (`RESULT_FEELS` in `feel/patterns.ts`: runs, a wicket, an undo, the end of an over) is a pattern of ours, so that a scorer who looks at the game can tell it apart.
+- **What only answers a finger** is on Android the phone's own feedback (`feel/system.ts`), chosen by the version of Android, as an older phone refuses a newer one. It follows the phone's own setting for touch feedback. So does everything on a phone whose motor cannot tell strengths apart. An iPhone plays our patterns for all of it.
+- The tab bar is felt when a finger on it opens another tab, not when a link or back does.
+- Who only watches a match feels a four, a six and a wicket.
+
+"Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:

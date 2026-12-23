@@ -14,7 +14,7 @@ import { Press } from "@/ui/press";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
-import { useColors } from "@/ui/theme";
+import { radius, useColors } from "@/ui/theme";
 import { defaultTitle, formatForOvers, LIMITS, type SetupTeam } from "~/app/matches/create/match-setup";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeamQuick } from "~/app/teams/actions";
@@ -113,7 +113,7 @@ function Side({ n, team, onPress }: { n: 1 | 2; team?: SetupTeam; onPress: () =>
   return (
     <View style={{ flex: 1 }}>
       <Card style={{ borderWidth: team ? 0 : 1.5, borderStyle: "dashed", borderColor: colors.input }}>
-        <Press testID={`side-${n}`} onPress={onPress} accessibilityLabel={team ? `${team.name}. Change` : `Choose team ${n}`}>
+        <Press testID={`side-${n}`} onPress={onPress} accessibilityLabel={team ? `${team.name}. Change` : `Choose team ${n}`} style={{ borderRadius: radius.lg }}>
           <View style={{ minHeight: 132, alignItems: "center", justifyContent: "center", gap: 10, padding: 12 }}>
             {team ? <Crest name={team.name} short={team.short_name} size={52} /> : <Plus size={28} color={colors.onSoft} />}
             <T v="label" center numberOfLines={2} c={team ? "foreground" : "onSoft"}>{team?.name ?? (n === 1 ? "First team" : "Second team")}</T>

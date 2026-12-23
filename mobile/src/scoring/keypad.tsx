@@ -76,8 +76,8 @@ export function Keypad({ onScore, onWicket, onUndo, onSwapEnds, disabled, undoDi
       <View style={ROW}>
         {key(4, "four")}
         {key(6, "six")}
-        <Key testID="run-more" height={heights.run} label="5+" caption="More" disabled={disabled} onPress={() => { play("tick"); setMore(true); }} spoken="Five or more runs" />
-        <Key testID="wicket" height={heights.run} label="Out" look="wicket" disabled={disabled} onPress={() => { play("tick"); onWicket(extra); arm(null); }} spoken="Wicket" />
+        <Key testID="run-more" height={heights.run} label="5+" caption="More" disabled={disabled} onPress={() => { play("key"); setMore(true); }} spoken="Five or more runs" />
+        <Key testID="wicket" height={heights.run} label="Out" look="wicket" disabled={disabled} onPress={() => { play("key"); onWicket(extra); arm(null); }} spoken="Wicket" />
       </View>
       <View style={ROW}>
         {EXTRAS.map((e) => (
@@ -126,6 +126,7 @@ const Key = memo(function Key({ label, caption, look = "plain", small = false, a
   return (
     <Press
       shrink
+      ink={colors[fg]}
       testID={testID}
       // The key answers on touch, the ball counts on lifting: a swipe back
       // that starts on a key at the edge must not record one. A quick finger

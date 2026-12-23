@@ -46,7 +46,7 @@ export function OverChart({ kind, series, overs, over, onOver, label }: {
   };
   const show = (next: number | null) => {
     if (next === over) return;
-    play("tick");
+    play("scrub");
     onOver(next);
   };
   const slide = usePanGesture({
