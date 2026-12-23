@@ -19,6 +19,9 @@ export function scoringOf(s: { match: Match | null; isAuthorized: boolean | null
   return { matchId: match.id, userId: user.id, name: `${code(match.team1)} v ${code(match.team2)}` };
 }
 
+/** What is still being scored once this match is over, or deleted. */
+export const without = (scoring: Scoring | null, matchId: string): Scoring | null => (scoring?.matchId === matchId ? null : scoring);
+
 /** Four at most, as an iPhone shows no more. Signed out: only what needs nobody. */
 export function shortcutsFor(userId: string | null | undefined, scoring: Scoring | null): Shortcut[] {
   const live: Shortcut = { id: "live", title: "Live matches", path: "/matches?status=live" };
