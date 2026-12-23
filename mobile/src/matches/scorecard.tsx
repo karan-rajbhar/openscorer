@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 import { Card } from "@/ui/card";
 import { Num } from "@/ui/num";
@@ -9,11 +10,13 @@ import { inningsChoices } from "./ball-feed";
 import { fallenOf, openInnings, standsOf, type FallenRow, type StandRow } from "./innings-card";
 import { Batters, Bowlers, InningsHead, ToPlayer, useLines } from "./innings-table";
 import { InningsTabs } from "./innings-tabs";
+import { isLive } from "./match-words";
 
 /** One innings at a time, as on paper: batting, bowling, wickets, and who batted together. `picked`: the one asked for. */
 export function Scorecard({ match, picked, onPick }: { match: Match; picked: string | null; onPick: (id: string) => void }) {
   const all = allInnings(match);
-  const shown = all.find((i) => i.id === picked) ?? openInnings(match);
+  const [watched] = useState(isLive(match));
+  const shown = all.find((i) => i.id === picked) ?? openInnings(match, watched);
   const stored = match.innings?.find((i) => i.id === shown?.id);
   if (!shown || !stored) return <T c="muted" center>No innings yet.</T>;
   const note = [all.length > 2 && shown.heading, shown.target && `Target ${shown.target}`].filter(Boolean).join(" · ");
