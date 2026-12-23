@@ -1,0 +1,58 @@
+import { displayStatusOf, formatStatus } from "~/lib/cricket";
+import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
+import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
+import type { Match } from "~/lib/match-types";
+import { bpoOf, isLive, matchNote } from "./match-words";
+
+/** A match in a line of a list (`match-rows.tsx`), in words. */
+
+/** Matches under their days, days and matches in the order given. What is on now is under "Live", whenever it began. */
+export function byDay(matches: readonly Match[], now = new Date()): { day: string; matches: Match[] }[] {
+  const near = new Map(
+    (["Yesterday", "Today", "Tomorrow"] as const).map((word, i) => [cardDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 1), now), word]),
+  );
+  const days = new Map<string, Match[]>();
+  for (const match of matches) {
+    const date = cardDate(match.scheduled_at, now);
+    const day = isLive(match) ? "Live" : near.get(date) ?? (date || "No date yet");
+    const listed = days.get(day);
+    if (listed) listed.push(match);
+    else days.set(day, [match]);
+  }
+  return [...days].map(([day, listed]) => ({ day, matches: listed }));
+}
+
+export const scoreOf = (match: Match, { innings, earlier }: MatchSide): string | null =>
+  innings ? scoreFigures(ref(innings, bpoOf(match), earlier)) : null;
+
+/** What stands at the end of the row, a line or two; `strong` is what one looks for. */
+export function endOf(match: Match): { words: string; strong: boolean }[] {
+  const strong = (words: string) => ({ words, strong: true });
+  const quiet = (words: string) => ({ words, strong: false });
+  if (isLive(match)) {
+    const batting = match.innings?.find((i) => !i.is_completed);
+    if (displayStatusOf(match) === "innings_break") return [strong("Live"), quiet("Break")];
+    return [strong("Live"), ...(batting ? [quiet(`${ref(batting, bpoOf(match)).overs} ov`)] : [])];
+  }
+  if (match.status === "scheduled") {
+    const time = timeOfDay(match.scheduled_at);
+    return [...(time ? [strong(time)] : []), ...(isLateFixture(match) ? [quiet("Not started")] : [])];
+  }
+  if (match.status !== "completed") return [strong(formatStatus(match.status))];
+  if (match.result_type === "tie") return [strong("Tied")];
+  if (match.result_type === "draw") return [strong("Drawn")];
+  if (match.result_type === "no_result") return [strong("No result")];
+  // The winner is the side in bold. "Riverside won by 12 runs (revised target)".
+  const result = match.result_description ?? "";
+  if (/\(super over\)/i.test(result)) return [quiet("Won in"), strong("Super Over")];
+  const by = /won by (an innings and )?(\d+ \w+)/i.exec(result);
+  if (by) return [quiet(by[1] ? "Innings and" : "Won by"), strong(by[2]!)];
+  return [strong(/\bwon\b/i.test(result) ? "Won" : "Finished")];
+}
+
+/** The row in one sentence, for who cannot see it. */
+export function readMatch(match: Match, sides: MatchSide[]): string {
+  const side = ({ team, innings, earlier }: MatchSide) =>
+    [team.name, innings && [...(earlier ?? []), innings].map((i) => `${i.total_runs ?? 0} for ${i.total_wickets ?? 0}`).join(" and ")].filter(Boolean).join(" ");
+  return `${isLive(match) ? "Live: " : ""}${[sides.map(side).join(" against "), matchNote(match, sides)].filter(Boolean).join(". ")}`;
+}
