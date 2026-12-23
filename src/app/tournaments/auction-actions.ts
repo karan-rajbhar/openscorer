@@ -350,9 +350,11 @@ export async function unplaceAuctionPlayer(
 export async function recordAuctionTrade(
   id: string,
   trade: TradeInput,
+  /** The same for every try of this trade. A page from before has none. */
+  requestId?: string,
 ): Promise<Result<true>> {
   return run(null, async (userId) => {
-    await recordTrade(serverDataSource(), userId, id, trade);
+    await recordTrade(serverDataSource(), userId, id, trade, requestId);
     return true as const;
   });
 }

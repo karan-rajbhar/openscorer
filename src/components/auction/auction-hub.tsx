@@ -94,7 +94,7 @@ function SetUp({
   );
 }
 
-const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * The way back from an auction set up by mistake, at the end of the set-up.
@@ -118,8 +118,8 @@ function RemoveAuction({
     const names = sent.filter((r) => r.status === "pending").length;
     const goes = [
       "Its rules",
-      players > 0 && `the list of ${some(players, "player")}`,
-      names > 0 && `${some(names, "name")} sent in`,
+      players > 0 && `the list of ${plural(players, "player")}`,
+      names > 0 && `${plural(names, "name")} sent in`,
     ]
       .filter(Boolean)
       .join(", ")
