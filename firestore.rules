@@ -56,6 +56,8 @@ service cloud.firestore {
     match /invitations/{id}              { allow read, write: if false; }
     // What each account created today (daily limits): Admin SDK only.
     match /account_usage/{id}            { allow read, write: if false; }
+    // Who is at making something now, so that nobody makes it twice: Admin SDK only.
+    match /turns/{id}                    { allow read, write: if false; }
     // What each user follows (follows/{uid}), their devices' push
     // subscriptions (capability URLs) and the notifications already sent per
     // match: private, read and written only by server actions / routes.

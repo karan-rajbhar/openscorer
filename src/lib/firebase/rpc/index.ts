@@ -66,6 +66,7 @@ import {
 } from "./scoring";
 import { isAllowanceKind, spendAllowance } from "./allowance";
 import { recalculateTournamentStandings } from "./standings";
+import { endTurn, takeTurn } from "./turns";
 import {
   bumpLiveState,
   ensureLiveState,
@@ -319,6 +320,12 @@ export async function callRpc(
       const count = args.p_count === undefined ? 1 : args.p_count;
       return spendAllowance(ctx, ctx.uid, kind, count as number);
     }
+    case "take_turn":
+      // Server-only, like end_turn: `inTurn` (`~/lib/made-once`).
+      return takeTurn({ ds: ctx.ds, db: ctx.db }, str(args, "p_what"));
+    case "end_turn":
+      await endTurn(ctx.ds, str(args, "p_what"));
+      return null;
     case "ensure_own_profile":
       return ensureOwnProfile(ctx.ds, ctx.user);
     case "invite_email":

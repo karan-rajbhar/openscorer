@@ -23,7 +23,7 @@ const SCOPE = "squad-new-player";
 export const SQUAD_REQUEST_ID = /^[\w-]{8,64}$/;
 
 /** An id worked out from what it names, shaped like any other. */
-function stableId(...parts: string[]): string {
+export function stableId(...parts: string[]): string {
   const hex = sha256(parts.join(":"));
   return [
     hex.slice(0, 8),

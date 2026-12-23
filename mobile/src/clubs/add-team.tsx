@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import type { Href } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { requestIds } from "@/data/one-request";
 import { useAct } from "@/data/use-act";
+import { tellMade } from "@/data/use-making";
 import { makeTeam } from "@/teams/make-team";
 import { Crest } from "@/ui/avatar";
 import { SearchField } from "@/ui/field";
@@ -17,15 +20,17 @@ import { distinctShortName, textHas } from "~/lib/utils";
 import { candidateNote } from "./club";
 import type { ViewProps } from "./club-sheet";
 
+/** Not in the sheet: closed after a lost answer and opened again, it asks for the same team. */
+const requests = requestIds();
+
 /**
  * A team for the club: one there is, those that played its matches first, or
  * a new one by the name typed. It stays open, as a club has several.
  */
 export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
   const colors = useColors();
-  const { act, busy } = useAct();
+  const { act, busy, what } = useAct();
   const [typed, setTyped] = useState("");
-  const [adding, setAdding] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["app", "teams-for-club", club.id],
     queryFn: async () => {
@@ -37,14 +42,24 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
   const name = typed.trim().replace(/\s+/g, " ");
   const shown = (query.data ?? []).filter((t) => !name || textHas(t.name, name));
   const taken = [...teams, ...shown].some((t) => t.name.toLowerCase() === name.toLowerCase());
-  const during = async (what: string, work: Promise<unknown>) => { setAdding(what); await work; setAdding(null); };
-  const make = () => during("new", act(async () => {
-    // "Riverside A" and "Riverside B" are not both RIV on a scoreboard.
-    const made = await makeTeam({ name, short: distinctShortName(name, teams.map((t) => t.short_name)), clubId: club.id });
-    if (made.error === undefined) { onClose(); go(made.page); }
-    return made;
-  }));
-  const end = (what: string) => (adding === what ? <ActivityIndicator color={colors.brand} /> : <Plus size={20} color={colors.onSoft} />);
+  const make = async () => {
+    const request = `${club.id} ${name}`;
+    let page = "";
+    const here = await act(async () => {
+      // "Riverside A" and "Riverside B" are not both RIV on a scoreboard.
+      const made = await makeTeam({ name, short: distinctShortName(name, teams.map((t) => t.short_name)), clubId: club.id }, requests.of(request));
+      if (made.redirect) {
+        requests.done(request);
+        page = made.redirect;
+      }
+      return made;
+    }, undefined, "new");
+    if (!page) return;
+    if (!here) return void tellMade(`${name} is in the club`, page as Href);
+    onClose();
+    go(page);
+  };
+  const end = (of: string) => (what === of ? <ActivityIndicator color={colors.brand} /> : <Plus size={20} color={colors.onSoft} />);
   return (
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Team name" />
@@ -62,7 +77,7 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
                 lead={<Crest name={t.name} short={t.short_name} url={t.logo_url} size={36} />}
                 end={t.canAdd ? end(t.id) : <View />}
                 disabled={busy || !t.canAdd}
-                onPress={() => void during(t.id, act(() => setTeamClub(t.id, club.id), `${t.name} is in the club`))}
+                onPress={() => void act(() => setTeamClub(t.id, club.id), `${t.name} is in the club`, t.id)}
               />
             ))}
           </List>

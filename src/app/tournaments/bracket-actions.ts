@@ -7,6 +7,7 @@ import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { mayOrganise } from "~/lib/firebase/who-may";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
+import { inTurn } from "~/lib/made-once";
 import {
   bracketMatches,
   byEntry,
@@ -85,9 +86,12 @@ function seedsOf(regs: RegistrationRow[]): {
   return { seeds, teams };
 }
 
-async function load(
+type Opened = Pick<Loaded, "db" | "userId" | "tournament">;
+
+/** The tournament, for those who may make its rounds. */
+async function open(
   tournamentId: string,
-): Promise<{ data: Loaded | null; error: string | null }> {
+): Promise<{ data: Opened | null; error: string | null }> {
   if (!UUID_RE.test(tournamentId)) return { data: null, error: "Tournament not found" };
   const db = await createServerClient();
   const {
@@ -109,6 +113,18 @@ async function load(
   if (!isAdmin) {
     return { data: null, error: "Only tournament organisers can create rounds" };
   }
+  return {
+    data: { db, userId: user.id, tournament: tournament as Opened["tournament"] },
+    error: null,
+  };
+}
+
+async function load({
+  db,
+  userId,
+  tournament,
+}: Opened): Promise<{ data: Loaded | null; error: string | null }> {
+  const tournamentId = tournament.id;
 
   const [
     { data: regs, error: regError },
@@ -148,8 +164,8 @@ async function load(
   return {
     data: {
       db,
-      userId: user.id,
-      tournament: tournament as Loaded["tournament"],
+      userId,
+      tournament,
       seeds,
       teams,
       matches,
@@ -238,7 +254,9 @@ export async function previewNextRound(
   options: NextRoundOptions = {},
 ): Promise<{ data: NextRoundPreview | null; error: string | null }> {
   try {
-    const { data: loaded, error } = await load(tournamentId);
+    const { data: its, error: refusal } = await open(tournamentId);
+    if (!its) return { data: null, error: refusal };
+    const { data: loaded, error } = await load(its);
     if (!loaded) return { data: null, error };
     return { data: previewOf(loaded, plan(loaded, options)), error: null };
   } catch (err) {
@@ -295,65 +313,79 @@ export async function createNextRound(
   firstMatchAt?: string,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   try {
-    const { data: loaded, error } = await load(tournamentId);
-    if (!loaded) return { data: null, error };
-    const next = plan(loaded, options);
-    if (next.kind !== "groups" && next.kind !== "knockout") {
-      return { data: null, error: previewOf(loaded, next).message };
-    }
-    const day0 = firstDay(loaded, firstMatchAt);
-    if (day0 === null) {
-      return { data: null, error: "Pick the first match's day and time" };
-    }
-    const common = commonFields(loaded);
-    const rows =
-      next.kind === "groups"
-        ? next.fixtures.map((f) => {
-            const home = nameOf(loaded, f.homeTeamId);
-            const away = nameOf(loaded, f.awayTeamId);
-            return {
-              ...common,
-              title: `${home} vs ${away} (Group ${f.group})`,
-              team1_id: f.homeTeamId,
-              team2_id: f.awayTeamId,
-              team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
-              team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
-              scheduled_at: new Date(day0 + (f.round - 1) * DAY_MS).toISOString(),
-              stage: "group",
-              round: f.round,
-              group_name: f.group,
-            };
-          })
-        : next.fixtures.map((f) => {
-            const home = nameOf(loaded, f.homeTeamId);
-            const away = nameOf(loaded, f.awayTeamId);
-            return {
-              ...common,
-              title: `${f.label}: ${home} vs ${away}`,
-              team1_id: f.homeTeamId,
-              team2_id: f.awayTeamId,
-              team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
-              team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
-              scheduled_at: new Date(day0).toISOString(),
-              stage: "knockout",
-              round: f.round,
-              group_name: null,
-            };
-          });
-    const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
-    if (refusal) return { data: null, error: refusal };
-    const { error: insertError } = await loaded.db.from("matches").insert(rows);
-    if (insertError) return { data: null, error: insertError.message };
-    revalidatePath(`/tournaments/${tournamentId}`);
-    return {
-      data: {
-        count: rows.length,
-        label: next.kind === "groups" ? "Group stage" : next.label,
-      },
-      error: null,
-    };
+    const { data: its, error } = await open(tournamentId);
+    if (!its) return { data: null, error };
+    // As a league's matches (`generateTournamentFixtures`).
+    return await inTurn(its.db, `matches-${tournamentId}`, () =>
+      makeRound(its, options, firstMatchAt),
+    );
   } catch (err) {
     console.error("createNextRound failed:", err);
     return { data: null, error: "Could not create the next round" };
   }
+}
+
+/** What `createNextRound` does when it is its turn. */
+async function makeRound(
+  its: Opened,
+  options: NextRoundOptions,
+  firstMatchAt: string | undefined,
+): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
+  const { data: loaded, error } = await load(its);
+  if (!loaded) return { data: null, error };
+  const next = plan(loaded, options);
+  if (next.kind !== "groups" && next.kind !== "knockout") {
+    return { data: null, error: previewOf(loaded, next).message };
+  }
+  const day0 = firstDay(loaded, firstMatchAt);
+  if (day0 === null) {
+    return { data: null, error: "Pick the first match's day and time" };
+  }
+  const common = commonFields(loaded);
+  const rows =
+    next.kind === "groups"
+      ? next.fixtures.map((f) => {
+          const home = nameOf(loaded, f.homeTeamId);
+          const away = nameOf(loaded, f.awayTeamId);
+          return {
+            ...common,
+            title: `${home} vs ${away} (Group ${f.group})`,
+            team1_id: f.homeTeamId,
+            team2_id: f.awayTeamId,
+            team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
+            team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
+            scheduled_at: new Date(day0 + (f.round - 1) * DAY_MS).toISOString(),
+            stage: "group",
+            round: f.round,
+            group_name: f.group,
+          };
+        })
+      : next.fixtures.map((f) => {
+          const home = nameOf(loaded, f.homeTeamId);
+          const away = nameOf(loaded, f.awayTeamId);
+          return {
+            ...common,
+            title: `${f.label}: ${home} vs ${away}`,
+            team1_id: f.homeTeamId,
+            team2_id: f.awayTeamId,
+            team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
+            team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
+            scheduled_at: new Date(day0).toISOString(),
+            stage: "knockout",
+            round: f.round,
+            group_name: null,
+          };
+        });
+  const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
+  if (refusal) return { data: null, error: refusal };
+  const { error: insertError } = await loaded.db.from("matches").insert(rows);
+  if (insertError) return { data: null, error: insertError.message };
+  revalidatePath(`/tournaments/${its.tournament.id}`);
+  return {
+    data: {
+      count: rows.length,
+      label: next.kind === "groups" ? "Group stage" : next.label,
+    },
+    error: null,
+  };
 }
