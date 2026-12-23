@@ -30,22 +30,32 @@ export const onTop = ({ sold, waiting, unsold }: Pick<AuctionSummary, "sold" | "
 
 export interface TeamKey {
   team: AuctionTeam;
-  /** `sending`: theirs, as soon as the server says so. `off`: `note` is why. */
+  /** `sending`: theirs, as soon as the server says so. `off`: `note` is why, or what they have left while no team can bid. */
   look: "go" | "holds" | "sending" | "off";
   note: string;
 }
 
 /** The teams as keys, always in the auction's own order. What each bids is `asks`. */
-export function teamKeys({ rules, teams }: Of, live: LiveDoc, { lot, asks }: Pick<Taps, "lot" | "asks">): TeamKey[] {
+export function teamKeys({ rules, teams }: Of, live: LiveDoc, { lot, asks, ends }: Pick<Taps, "lot" | "asks" | "ends">, line: Line): TeamKey[] {
   if (!lot || asks === null) return [];
   const heard = live.lot?.team_id === lot.team_id && live.lot.amount === lot.amount;
+  const locked = ends !== null || line === "none";
   return teams.flatMap((team): TeamKey[] => {
     const total = live.teams.find((t) => t.id === team.id);
     if (!total) return [];
     const why = bidRefusal(rules, lot, total, asks);
     if (why === "already_leading") return [{ team, look: heard ? "holds" : "sending", note: heard ? shortRefusal(why) : "Sending" }];
-    return [why ? { team, look: "off", note: shortRefusal(why) } : { team, look: "go", note: `${amountOf(standingOf(rules, total).left, rules)} left` }];
+    return [why ? { team, look: "off", note: shortRefusal(why) } : { team, look: locked ? "off" : "go", note: `${amountOf(standingOf(rules, total).left, rules)} left` }];
   });
+}
+
+export type EndKey = "undo" | "unsold" | "sell";
+
+/** The three keys at the bottom: what cannot be done is grey in its place. Only one of Unsold and Sold can ever be on. */
+export function endKeys({ lot, ends }: Pick<Comes, "lot" | "ends">, line: Line): Record<EndKey, "on" | "off" | "sending"> {
+  const look = (key: EndKey, can: boolean) => (ends === key ? "sending" : can && line !== "none" ? "on" : "off");
+  // A sale on its way can still be taken back.
+  return { undo: look("undo", lot !== null), unsold: look("unsold", !ends && lot?.bids === 0), sell: look("sell", !ends && !!lot?.bids) };
 }
 
 /** What it would leave the team that holds the bid. */
@@ -70,7 +80,8 @@ export function undoSaid(of: Of, { lot, ends }: Pick<Comes, "lot" | "ends">): Ke
     return { does: "Undo", what, spoken: `Undo ${what}` };
   }
   if (!lot || lot.amount === null) return { does: "Back", what: "to the list", spoken: "Back to the list" };
-  return { does: "Undo", what: `${codeOf(lot.team_id, of)} ${amountOnKey(lot.amount, of.rules)}`, spoken: `Undo ${nameOf(lot.team_id, of)}, ${amountOf(lot.amount, of.rules)}` };
+  const what = amountOf(lot.amount, of.rules);
+  return { does: `Undo ${codeOf(lot.team_id, of)}`, what, spoken: `Undo ${nameOf(lot.team_id, of)}, ${what}` };
 }
 
 export function soldSaid(of: Of, lot: LiveLot | null): KeySaid {
@@ -129,8 +140,13 @@ export interface AtRun {
   timeUp: boolean;
 }
 
+export interface Message {
+  text: string;
+  tone: "warning" | "muted";
+}
+
 /** The one line for messages: of all there is to say, what matters most. */
-export function messageOf(of: Of, { live, line, notice, taps: { taps, lost, stand, full }, weak, timeUp }: AtRun): { text: string; tone: "warning" | "muted" } | null {
+export function messageOf(of: Of, { live, line, notice, taps: { taps, lost, stand, full }, weak, timeUp }: AtRun): Message | null {
   const warning = (text: string) => ({ text, tone: "warning" as const });
   if (line === "none") {
     // On paper goes all that the server may not have.
@@ -165,12 +181,12 @@ export interface Draw {
 
 /** Whom to bring up next, and from where. `over`: nobody more can, and why. */
 export function drawOf(rules: AuctionRules, sum: Pick<AuctionSummary, "teams" | "waiting" | "unsold">, wanted: string | null): Draw | { over: string } {
-  if (sum.teams.every(({ standing }) => standing.slots === 0)) return { over: "All squads are full." };
+  if (sum.teams.every(({ standing }) => standing.slots === 0)) return { over: "All squads are full" };
   const unsold = sum.unsold.map((of) => of.player);
   const out = new Set(unsold.map((player) => player.id));
   const choices = drawChoices(rules, [...sum.waiting, ...unsold], () => false, (id) => out.has(id));
   const group = nextDraw(rules.order, choices, wanted);
-  if (!group) return { over: "Everybody has come up." };
+  if (!group) return { over: "Everybody has come up" };
   const finished = group.id !== wanted && rules.categories.find((c) => c.id === wanted)?.name;
   const from = rules.reoffer_percent === 100 ? "at their price" : `from ${rules.reoffer_percent} percent of their price`;
   return {
@@ -183,10 +199,8 @@ export function drawOf(rules: AuctionRules, sum: Pick<AuctionSummary, "teams" | 
 
 export interface Comer {
   player: PoolPlayer;
-  /** What is known of them. */
+  /** Where the bidding starts, and what is known of them. */
   note: string;
-  /** Where the bidding starts. */
-  from: string;
 }
 
 /** Whom a tap can bring up: the group the key draws from, or whoever a search finds among all of them. */
@@ -195,11 +209,10 @@ export function comersOf(rules: AuctionRules, sum: Pick<AuctionSummary, "waiting
   const out = new Set(unsold.map((player) => player.id));
   const q = query.trim();
   const all = q ? [...sum.waiting, ...(rules.reoffer_unsold ? unsold : [])].filter((p) => textHas(p.name, q)) : (group?.players ?? []);
-  return all.map((player) => ({
-    player,
-    note: [describePlayer(rules, player), out.has(player.id) && "Unsold before"].filter(Boolean).join(" · "),
-    from: amountOf(startingPrice(rules, player, out.has(player.id)), rules),
-  }));
+  return all.map((player) => {
+    const before = out.has(player.id);
+    return { player, note: [`From ${amountOf(startingPrice(rules, player, before), rules)}`, before && "Unsold before", describePlayer(rules, player)].filter(Boolean).join(" · ") };
+  });
 }
 
 /** Before the start: what there is and what is missing, and whether it can begin. */

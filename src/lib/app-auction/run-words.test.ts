@@ -5,7 +5,7 @@ import type { AuctionRules, AuctionTeam, LiveDoc, LiveLot, PoolPlayer, Sale } fr
 
 vi.mock("../../../mobile/node_modules/react", () => vi.importActual("react"));
 
-import { comersOf, drawOf, lostSaid, messageOf, onTop, soldNow, soldSaid, startOf, teamKeys, undoSaid, type AtRun } from "../../../mobile/src/auction/run-words";
+import { comersOf, drawOf, endKeys, lostSaid, messageOf, onTop, soldNow, soldSaid, startOf, teamKeys, undoSaid, type AtRun } from "../../../mobile/src/auction/run-words";
 import { comesTo, type PadAction, type Stand, type Tap } from "../../../mobile/src/auction/taps";
 
 const team = (id: string, name: string, short_name: string | null = null): AuctionTeam => ({ id, name, short_name, logo_url: null, primary_color: null, owners: [] });
@@ -46,30 +46,44 @@ describe("the pad in words", () => {
   it("has a key for each team in the same order, with what is left or why it cannot", () => {
     const sales = [{ team_id: "tigers", price: 40_000, category_id: null }, ...Array(3).fill({ team_id: "bears", price: 1_000, category_id: null })] as Sale[];
     const now = live({ lot: lot("lions", 12_000), teams: teamTotals({ sales, adjustments: {} }, teams.map((t) => t.id)) });
-    const keys = (asks: number) => teamKeys(of, now, { lot: now.lot, asks }).map(({ team, look, note }) => [team.name, look, note]);
+    const keys = (asks: number, over: Partial<Parameters<typeof teamKeys>[2]> = {}, line: Parameters<typeof teamKeys>[3] = "good") => teamKeys(of, now, { lot: now.lot, asks, ends: null, ...over }, line).map(({ team, look, note }) => [team.name, look, note]);
     expect(keys(12_500)).toEqual([["Lions", "holds", "Holds the bid"], ["Tigers", "go", "60,000\u00a0pts left"], ["Bears", "off", "Squad full"]]);
     // The jump is what they would pay, not the next step.
     expect(keys(70_000)[1]).toEqual(["Tigers", "off", "Not enough left"]);
+    // Nobody can bid once the player is being sold, nor without a line. What they have is still there to read.
+    for (const locked of [keys(12_500, { ends: "sell" }), keys(12_500, {}, "none")]) expect(locked).toEqual([["Lions", "holds", "Holds the bid"], ["Tigers", "off", "60,000\u00a0pts left"], ["Bears", "off", "Squad full"]]);
+    expect(keys(12_500, {}, "old")[1]![1]).toBe("go");
+  });
+
+  it("has three keys at the bottom that keep their places, and says of each whether it can be done", () => {
+    const bare = lot();
+    const bidFor = lot("lions", 12_000);
+    expect(endKeys({ lot: bare, ends: null }, "good")).toEqual({ undo: "on", unsold: "on", sell: "off" });
+    expect(endKeys({ lot: bidFor, ends: null }, "old")).toEqual({ undo: "on", unsold: "off", sell: "on" });
+    expect(endKeys({ lot: bidFor, ends: "sell" }, "good")).toEqual({ undo: "on", unsold: "off", sell: "sending" });
+    expect(endKeys({ lot: bare, ends: "unsold" }, "good")).toEqual({ undo: "on", unsold: "sending", sell: "off" });
+    expect(endKeys({ lot: bare, ends: "undo" }, "good")).toEqual({ undo: "sending", unsold: "off", sell: "off" });
+    expect(endKeys({ lot: bidFor, ends: null }, "none")).toEqual({ undo: "off", unsold: "off", sell: "off" });
   });
 
   it("calls a bid on its way what it is, until the server has it", () => {
     const now = live({ lot: lot("lions", 12_000) });
     const { lot: expected } = comesTo(now, { taps: [{ action: bid("tigers", 12_500) }], sent: 1 });
-    expect(teamKeys(of, now, { lot: expected, asks: 13_000 }).map((k) => k.look)).toEqual(["go", "sending", "go"]);
-    expect(teamKeys(of, live({ lot: expected }), { lot: expected, asks: 13_000 }).map((k) => k.note)[1]).toBe("Holds the bid");
-    expect(teamKeys(of, live({ lot: null }), { lot: null, asks: null })).toEqual([]);
+    expect(teamKeys(of, now, { lot: expected, asks: 13_000, ends: null }, "good").map((k) => k.look)).toEqual(["go", "sending", "go"]);
+    expect(teamKeys(of, live({ lot: expected }), { lot: expected, asks: 13_000, ends: null }, "good").map((k) => k.note)[1]).toBe("Holds the bid");
+    expect(teamKeys(of, live({ lot: null }), { lot: null, asks: null, ends: null }, "good")).toEqual([]);
   });
 
   it("says what Undo takes back and what Sold does", () => {
     const now = lot("lions", 12_000);
-    expect(undoSaid(of, { lot: now, ends: null })).toEqual({ does: "Undo", what: "LIO 12,000", spoken: "Undo Lions, 12,000\u00a0pts" });
+    expect(undoSaid(of, { lot: now, ends: null })).toEqual({ does: "Undo LIO", what: "12,000\u00a0pts", spoken: "Undo Lions, 12,000\u00a0pts" });
     expect(undoSaid(of, { lot: lot(), ends: null }).spoken).toBe("Back to the list");
     expect([undoSaid(of, { lot: now, ends: "sell" }).spoken, undoSaid(of, { lot: lot(), ends: "unsold" }).spoken]).toEqual(["Undo Sold", "Undo Unsold"]);
     expect(soldSaid(of, now)).toEqual({ does: "Sold to Lions", what: "12,000\u00a0pts", spoken: "Sold to Lions, 12,000\u00a0pts" });
     expect(soldSaid(of, lot())).toMatchObject({ does: "Sold", what: null });
-    expect([undoSaid(money, { lot: lot("lions", 9_750_000), ends: null }).what, soldSaid(money, lot("lions", 9_750_000)).what]).toEqual(["LIO ₹97.5\u00a0L", "₹97.5\u00a0L"]);
+    expect([undoSaid(money, { lot: lot("lions", 9_750_000), ends: null }).what, soldSaid(money, lot("lions", 9_750_000)).what]).toEqual(["₹97.5\u00a0L", "₹97.5\u00a0L"]);
     // Two teams of one code are told apart by their names.
-    expect(undoSaid({ rules, teams: [team("a", "Lions Red", "LIO"), team("lions", "Lions Blue", "LIO")] }, { lot: now, ends: null }).what).toBe("Lions Blue 12,000");
+    expect(undoSaid({ rules, teams: [team("a", "Lions Red", "LIO"), team("lions", "Lions Blue", "LIO")] }, { lot: now, ends: null }).does).toBe("Undo Lions Blue");
   });
 
   it("says what it would leave the team that holds the bid", () => {
@@ -180,12 +194,12 @@ describe("whom to bring up next", () => {
     const left = after(["p1", "p2"], ["p3", "p4"]);
     expect(draw({ ...grouped, reoffer_percent: 50 }, left)).toEqual({ says: "Draw an unsold player", groups: ["Unsold 2"], note: "Second round: 2 unsold, from 50 percent of their price" });
     expect(draw({ ...grouped, reoffer_percent: 100 }, left)).toMatchObject({ note: "Second round: 2 unsold, at their price" });
-    expect(draw({ ...grouped, reoffer_unsold: false }, left)).toBe("Everybody has come up.");
+    expect(draw({ ...grouped, reoffer_unsold: false }, left)).toBe("Everybody has come up");
   });
 
   it("is over with nobody left, and with all squads full", () => {
-    expect(draw(grouped, after(["p1", "p2", "p3", "p4"], []))).toBe("Everybody has come up.");
-    expect(draw(grouped, after(["p1", "p2", "p3"], [], teams.slice(0, 1)))).toBe("All squads are full.");
+    expect(draw(grouped, after(["p1", "p2", "p3", "p4"], []))).toBe("Everybody has come up");
+    expect(draw(grouped, after(["p1", "p2", "p3"], [], teams.slice(0, 1)))).toBe("All squads are full");
   });
 
   it("lists the group the key draws from, and finds anybody who can come up", () => {
@@ -193,9 +207,9 @@ describe("whom to bring up next", () => {
     const next = drawOf(grouped, now, "bat");
     const group = "group" in next ? next.group : null;
     const names = (rules: AuctionRules, query: string) => comersOf(rules, now, group, query).map((c) => c.player.name);
-    expect(comersOf(grouped, now, group, "").map(({ note, from }) => [note, from])).toEqual([["Batter · Batters", "2,000\u00a0pts"], ["Batters", "2,000\u00a0pts"]]);
+    expect(comersOf(grouped, now, group, "").map((c) => c.note)).toEqual(["From 2,000\u00a0pts · Batter · Batters", "From 2,000\u00a0pts · Batters"]);
     expect(names(grouped, " dev ")).toEqual(["Dev Nair"]);
-    expect(comersOf({ ...grouped, reoffer_percent: 50 }, now, group, "meera")[0]).toMatchObject({ note: "Bowlers · Unsold before", from: "500\u00a0pts" });
+    expect(comersOf({ ...grouped, reoffer_percent: 50 }, now, group, "meera")[0]).toMatchObject({ note: "From 500\u00a0pts · Unsold before · Bowlers" });
     expect(names({ ...grouped, reoffer_unsold: false }, "meera")).toEqual([]);
     expect(comersOf(grouped, now, null, "")).toEqual([]);
   });
