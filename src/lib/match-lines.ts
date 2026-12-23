@@ -15,6 +15,7 @@ import {
   standingLine,
 } from "~/lib/multi-innings";
 import { playerHrefOf } from "~/lib/player-href";
+import { surnameOf } from "~/lib/surname";
 
 /** "182/4", "450/7d", with any earlier innings first: "245 & 180/4". */
 export function scoreFigures(innings: InningsRef): string {
@@ -137,9 +138,8 @@ export function scoreLineSides(
   return [line(sides[0]), line(sides[1])];
 }
 
-/** "Mehta" from "Arjun Mehta": the hero has room for a surname. */
-const surname = (name?: string | null) =>
-  name?.trim().split(/\s+/).at(-1) ?? null;
+/** The hero has room for a surname. */
+const surname = (name?: string | null) => (name ? surnameOf(name) : null);
 
 /**
  * Under a side in the hero: its top scorer ("Mehta 58* (41)") and its best

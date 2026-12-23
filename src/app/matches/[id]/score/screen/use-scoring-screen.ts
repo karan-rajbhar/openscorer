@@ -30,6 +30,7 @@ import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
 import { useScoring } from "../useScoring";
+import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
 import { getMatchBallLog } from "../../../queries";
 import {
@@ -159,6 +160,7 @@ export function useScoringScreen() {
     () => ({
       onNeedsBowler: handleNeedsBowler,
       onNeedsBatsman: handleNeedsBatsman,
+      maySend: () => isScorerRef.current,
     }),
     [handleNeedsBowler, handleNeedsBatsman],
   );
@@ -188,6 +190,7 @@ export function useScoringScreen() {
     refusedHead,
     awaitingServer,
     flushOfflineQueue,
+    sendQueued,
     handleSkipHeadAction,
     handleResendDeadLetters,
     handleDiscardDeadLetter,
@@ -269,7 +272,8 @@ export function useScoringScreen() {
   useEffect(() => {
     if (!user?.id) return;
     if (isAdminData === true) rememberScorer(matchId, user.id);
-    else if (isAdminData === false && !isOffline) forgetScorer(matchId);
+    // Only their own: another person's balls may wait for that one.
+    else if (isAdminData === false && !isOffline && wasScorer(matchId, user.id)) forgetScorer(matchId);
   }, [isAdminData, isOffline, matchId, user?.id]);
   const isAuthorized = resolveScorerAccess({
     hasUser: Boolean(user),
@@ -294,7 +298,8 @@ export function useScoringScreen() {
   }, [spectator, router, matchId]);
   useEffect(() => {
     isScorerRef.current = isScorer;
-  }, [isScorer]);
+    if (isScorer) void sendQueued();
+  }, [isScorer, sendQueued]);
 
   // Load every scoring dialog while online so none of them is missing
   // offline, then ask the service worker to keep what the page loaded.
@@ -387,6 +392,13 @@ export function useScoringScreen() {
   // The ball after a no-ball, while the match plays free hits; it carries
   // on through a wide or another no-ball.
   const isFreeHit = nextIsFreeHit(rawDeliveries, freeHitsOn(match));
+  useSpokenBalls({
+    innings: currentInnings?.innings_number,
+    balls: rawDeliveries,
+    undo: undoNotice,
+    freeHits: freeHitsOn(match),
+    batters: battingTeamPlayers,
+  });
   const isChase = isChaseInnings(match, match?.current_innings);
   /** The innings the scorer started from the break card (its openers). */
   const [startedInningsId, setStartedInningsId] = useState<string | null>(null);

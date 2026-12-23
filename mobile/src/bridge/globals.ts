@@ -33,7 +33,10 @@ function setOnline(state: Partial<NetworkState>): void {
   send(now ? "online" : "offline");
 }
 addNetworkStateListener(setOnline);
-void getNetworkStateAsync().then(setOnline, () => undefined);
+/** Asks the phone: an app it had put to sleep has missed what changed. */
+export const lookAtNetwork = (): Promise<void> =>
+  getNetworkStateAsync().then(setOnline, () => undefined);
+void lookAtNetwork();
 
 AppState.addEventListener("change", (state) => {
   // "inactive" (a call, the app switcher) is still on screen.

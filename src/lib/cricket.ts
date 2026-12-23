@@ -202,7 +202,7 @@ export const requiredRunRate = (
   return ballsRem > 0 ? ((runsNeeded * bpo) / ballsRem).toFixed(2) : "—";
 };
 
-type DeliveryFields = {
+export type DeliveryFields = {
   runs_scored?: number | null;
   extras?: number | null;
   extra_type?: string | null;
@@ -732,13 +732,10 @@ export function topBowlers(
 }
 
 /** "36/1 (6.0)" style score line for a team's innings. */
-export function scoreLine(innings: Innings | undefined): string {
+export function scoreLine(innings: Innings | undefined, ballsPerOver = 6): string {
   if (!innings) return "Yet to bat";
-  const balls =
-    innings.total_balls != null && innings.total_balls > 0
-      ? innings.total_balls
-      : ballsFromOvers(innings.total_overs ?? 0);
-  return `${innings.total_runs}/${innings.total_wickets} (${oversFromBalls(balls)})`;
+  const balls = inningsBalls(innings, ballsPerOver);
+  return `${innings.total_runs}/${innings.total_wickets} (${oversFromBalls(balls, ballsPerOver)})`;
 }
 
 /** Resolve team name from match — replaces 6× duplicated ternaries. */

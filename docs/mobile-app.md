@@ -22,6 +22,24 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What is on screen now**: Zustand and React Query, as on the site.
 
+## Balls sent with their match closed
+
+A scoring page sends its own queue while it is open. With it closed, `mobile/src/sending` does, by the same code (`flushPendingActions`: same route, same ids, same "not saved" list):
+
+- **The app is open on another page**: when the connection comes back, the app comes to the front, a scoring page closes or somebody signs in; after no reply, again every 30 seconds.
+- **The app is closed or in the background**: a task (`expo-background-task`) the phone runs when it has a network. Android at the earliest every 15 minutes, an iPhone when it likes (often at night, and never after the app was swiped away). It is registered only while something waits. A woken app loads `index.js` and no screen, so nothing it needs may live in a component.
+
+The rules, tested in `src/lib/app-sending`:
+
+- An open scoring page is the only one to send its match (`src/lib/queue-owner.ts`). In the background it is asked to. A page that opens during a send waits for the reply, 4 seconds at most, before it reads the match.
+- Only the person who scored a match sends its balls, and only once the sign-in is known.
+- A round ends at the second time without a reply. Everything stays, in order.
+- A read of the match names the last actions it holds (`applied` in `getScoringState`). What is still queued of those only missed its reply and leaves the queue, so no ball counts twice. A read from before a ball was saved is not shown; it is read again.
+- The confirmed state kept for opening without signal is not used once balls have left the queue behind the page's back (`noteSentElsewhere`); it is read again right after.
+- Refused balls are on the match's "not saved" list. If that happened in the background, one quiet notification says so where notifications are allowed; it never asks.
+
+To try it on an Android phone: score with no signal, close the app, turn the signal on, then `adb shell cmd jobscheduler run -f in.openscorer.app <job id>` (the id is in `adb shell dumpsys jobscheduler | grep in.openscorer.app`). The iPhone simulator has no background tasks.
+
 ## Who is asking
 
 The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
@@ -33,6 +51,31 @@ The app signs in with Firebase and sends its ID token with every request (`Autho
 The function marked `"widget"` runs outside the app. It sees its arguments and nothing else: no constants from the file, no hooks.
 
 The Live Activity brings its own dark ground. A lock screen can be black while the phone reports light colours, and dark words were lost on it.
+
+## Links to the site
+
+On Android a link such as `https://openscorer.in/matches/<id>` opens in the app. Three things make that work:
+
+- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
+- **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (an auction, a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+
+A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
+
+To open a page of the site from the app use `openSitePage` (`mobile/src/links/site-page.ts`), not `Linking.openURL`: Android would hand our own link straight back to the app.
+
+On a phone with Android 12 or later, `adb shell pm get-app-links in.openscorer.app` says `verified` beside the site when all is well. `adb shell pm verify-app-links --re-verify in.openscorer.app` asks again.
+
+An iPhone still opens these links in Safari. Missing for it: an Apple team id, `associatedDomains` (`applinks:openscorer.in`) under `ios` in `app.json`, and `/.well-known/apple-app-site-association` on the site with `<team id>.in.openscorer.app` and the same folders. `+native-intent.ts` is ready for them.
+
+## What a phone can do that a page cannot
+
+- **Each ball said aloud** (match tools). The words and the moment are the site's (`src/lib/spoken-ball.ts`): it follows the balls on screen, so an undo that was refused is not said. The voice is the phone's own (`src/bridge/speech.ts`).
+- **A picture of the score** (`matches/score-picture.tsx`; its words: `picture-data.ts`). An ordinary view, always 360 wide and never with larger text, captured and handed to the phone's share sheet. If that fails, the link goes. Crests in it use React Native's own `Image`: `expo-image` keeps them in graphics memory on Android, and such a view cannot be captured.
+- **Press and hold on a match** opens one sheet for the whole app, `<MatchSheet />` in the root layout. Cards only call `openMatchMenu`. "Score this match" is there for who made the match or is one of its scorers: a list knows no more without extra reads.
+- **Shortcuts on the icon** (`shortcuts/`; which ones: `choose.ts`). The match being scored is remembered by the scoring page and looked up again whenever the app comes back. `plugins/with-shortcuts.js` draws Android's icons, and on an iPhone keeps the shortcut that started the app: with SDK 58 `expo-quick-actions` misses it. Its helper for `expo-router` does not fit SDK 58 either; we do without.
+
+The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
 ## Where an iPhone differs from Android
 

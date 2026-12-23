@@ -249,9 +249,11 @@ export async function getScoringState(
       .select(
         `
         *,
+        recent_client_actions,
         ${ROSTER_NAMES},
         innings(
           *,
+          recent_client_actions,
           batting_performances(*, user:users!batting_performances_user_id_fkey(id, full_name)),
           bowling_performances(*, user:users!bowling_performances_user_id_fkey(id, full_name))
         )
@@ -269,6 +271,14 @@ export async function getScoringState(
     const storedCurrent = (
       (stored?.innings ?? []) as Array<InningsRow & { id: string }>
     ).find((i) => i.innings_number === (stored?.current_innings ?? 1));
+    // The last actions this state holds, by id: a screen whose reply was
+    // lost still has one queued, and would count it a second time.
+    const memory = stored as { recent_client_actions?: string[] | null } | null;
+    const applied = [
+      ...(memory?.recent_client_actions ?? []),
+      ...(storedCurrent?.recent_client_actions ?? []),
+    ];
+    delete memory?.recent_client_actions;
     let baseInnings: (InningsRow & { id: string }) | null = null;
     if (storedCurrent) {
       const copy: Record<string, unknown> = { ...storedCurrent };
@@ -403,6 +413,7 @@ export async function getScoringState(
       base: (baseInnings && current && baseInnings.id === current.id
         ? { innings: baseInnings, overs: displayOverDoc ? [displayOverDoc] : [] }
         : null) satisfies PredictionBase | null,
+      ...(applied.length > 0 ? { applied } : {}),
       // Only when asked for and known.
       ...(access ? { access } : {}),
       error: null,

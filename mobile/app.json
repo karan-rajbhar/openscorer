@@ -23,6 +23,20 @@
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/matches/" },
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/players/" },
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/teams/" },
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/clubs/" },
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/tournaments/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -98,7 +112,12 @@
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-background-task",
+      "expo-sharing",
+      "expo-quick-actions",
+      "./plugins/with-shortcuts"
     ],
     "experiments": {
       "typedRoutes": true,

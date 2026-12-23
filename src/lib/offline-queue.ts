@@ -619,6 +619,18 @@ export function removeAction(matchId: string, queueId: string): void {
 }
 
 /**
+ * The server says which of a match's last actions it has (`ids`, read with
+ * its state): those still queued here only miss their reply. They leave the
+ * queue, or they would be shown on top of a score that holds them. Returns
+ * them.
+ */
+export function dropSaved(matchId: string, ids: readonly string[]): QueuedAction[] {
+  const saved = getPendingActions(matchId).filter((a) => ids.includes(a.queueId));
+  for (const a of saved) removeAction(matchId, a.queueId);
+  return saved;
+}
+
+/**
  * Pop the last queued action (for undo support).
  */
 export function popLastAction(matchId: string): QueuedAction | null {
@@ -960,9 +972,11 @@ export interface FlushOptions {
   /** Actions per request (at most MAX_REPLAY_ACTIONS). */
   batchSize?: number;
   /**
-   * The server has `action`, and it has just left the queue; more may be
+   * The server has `action`, and it has just left the queue (not when a
+   * read had it leave before, {@link dropSaved}); more may be
    * sent before the flush ends. Whoever shows the score as "what the server
    * had, plus the queue" keeps it until what they hold of the server has it.
+   * Also said to who asks for a flush that is running already.
    */
   onApplied?: (action: QueuedAction) => void;
 }
@@ -1088,7 +1102,11 @@ export function toReplayBatch(
 }
 
 /** Flushes in progress, by match: a second flush waits for (and shares) the first. */
-const inFlight = new Map<string, Promise<FlushResult>>();
+const inFlight = new Map<string, { run: Promise<FlushResult>; tell: Set<(action: QueuedAction) => void> }>();
+
+/** The flush of a match in progress, whoever began it. */
+export const flushInProgress = (matchId: string): Promise<unknown> | undefined =>
+  inFlight.get(matchId)?.run;
 
 /**
  * Replays all pending actions for a match, in order, through the replay
@@ -1109,11 +1127,18 @@ export function flushPendingActions(
   // Two flushes of one queue at once (the "online" event and a scorer's tap)
   // would each send every pending action.
   const running = inFlight.get(matchId);
-  if (running) return running;
-  const run = flushSequentially(matchId, send, options).finally(() => {
+  if (running) {
+    if (options?.onApplied) running.tell.add(options.onApplied);
+    return running.run;
+  }
+  const tell = new Set(options?.onApplied ? [options.onApplied] : []);
+  const run = flushSequentially(matchId, send, {
+    ...options,
+    onApplied: (action) => tell.forEach((hear) => hear(action)),
+  }).finally(() => {
     inFlight.delete(matchId);
   });
-  inFlight.set(matchId, run);
+  inFlight.set(matchId, { run, tell });
   return run;
 }
 
@@ -1300,8 +1325,9 @@ async function flushSequentially(
       // No result: not attempted (an earlier action failed).
       if (!res) break;
       if (res.status === "applied" || res.status === "duplicate") {
+        const queued = isQueued(matchId, action.queueId);
         removeAction(matchId, action.queueId);
-        options?.onApplied?.(action);
+        if (queued) options?.onApplied?.(action);
         synced++;
         applied.push(action.queueId);
         progressed = true;
