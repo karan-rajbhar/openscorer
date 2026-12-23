@@ -28,7 +28,11 @@ export function Tabs<V extends string>({ items, value, onChange }: { items: read
             hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            onLayout={(e) => at.current.set(item.value, e.nativeEvent.layout.x)}
+            onLayout={({ nativeEvent: { layout: { x } } }) => {
+              at.current.set(item.value, x);
+              // Opened with one that is further along: that one in sight, at once.
+              if (on) scroller.current?.scrollTo({ x: Math.max(0, x - 60), animated: false });
+            }}
             onPress={() => { if (!on) { triggerHaptic(); onChange(item.value); } }}
             style={{ minHeight: 42, paddingHorizontal: 16, justifyContent: "center", borderRadius: radius.full, backgroundColor: on ? colors.primary : "transparent" }}
           >
