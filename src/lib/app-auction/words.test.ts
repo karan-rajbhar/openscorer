@@ -31,6 +31,7 @@ describe("the player auction in words", () => {
     expect([amountOf(12_500, points), amountOf(2_000_000, money)]).toEqual(["12,500\u00a0pts", "₹20\u00a0L"]);
     expect([12_500, 125_000].map((n) => amountOnKey(n, points))).toEqual(["12,500", "1,25,000"]);
     expect([25_000, 9_750_000].map((n) => amountOnKey(n, money))).toEqual(["₹25,000", "₹97.5\u00a0L"]);
+    expect([12_250_000, 12_275_000].map((n) => amountOnKey(n, money))).toEqual(["₹1,22,50,000", "₹1,22,75,000"]);
   });
 });
 
@@ -52,6 +53,10 @@ describe("who is up, and what a team has", () => {
     expect(has(98_000, 15)).toEqual(["2,000\u00a0pts left · 15 of 15 players", "Squad full"]);
     // All that is left is kept for the players still needed.
     expect(has(99_000, 9)).toEqual(["1,000\u00a0pts left · 9 of 15 players", "Cannot bid any more"]);
+  });
+
+  it("says of who holds the bid how far they can go too", () => {
+    expect(reachSaid(standingOf(rules, { spent: 38_000, count: 5 }), rules, true)).toBe("Holds the bid · up to 57,000\u00a0pts");
   });
 });
 
