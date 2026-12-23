@@ -18,6 +18,7 @@ import type { FigureChange } from "~/app/matches/[id]/score/correction-preview";
 import { canGoToOtherBatter, editMissing, editPreviewOf } from "~/app/matches/[id]/score/edit-check";
 import { position } from "~/app/matches/[id]/score/fix-mistake";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave } from "~/app/matches/[id]/score/useSave";
 import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDER, wicketMissing } from "~/app/matches/[id]/score/wicket-rules";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
@@ -180,7 +181,6 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
   const [asking, setAsking] = useState<"batter" | "bowler" | "later" | null>(null);
   /** A wicket added where the batter batted on: who came in. */
   const [laterId, setLaterId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setLaterId(null);
@@ -215,15 +215,12 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
     s.setFixStart({ inningsId, ballId, mode });
     s.setShowFixMistake(true);
   };
-  const save = async (then?: () => void) => {
-    setSaving(true);
+  const { saving, save } = useSave(delivery.id, close);
+  const correct = async () => {
     // It says itself what went wrong.
     const res = await s.handleCorrectBall({ ...correction, laterBatterId: conflict ? laterId : null });
-    setSaving(false);
-    if (res.error) return;
-    close();
-    toast.success(`Ball ${at} corrected`, s.isOffline ? { description: SENT_LATER } : undefined);
-    then?.();
+    if (!res.error) toast.success(`Ball ${at} corrected`, res.queued ? { description: SENT_LATER } : undefined);
+    return !res.error;
   };
 
   if (asking) {
@@ -269,9 +266,9 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
           {conflict && !laterId && !correctionMissing(form) ? (
             <Button testID="save-ball" wide label="Choose who came in" onPress={() => setAsking("later")} />
           ) : (
-            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={saving} disabled={same || Boolean(missing)} onPress={() => void save()} />
+            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={saving} disabled={same || Boolean(missing)} onPress={() => save(correct)} />
           )}
-          {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => void save(() => fix(endsFrom.id, "ends"))} /> : null}
+          {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => save(correct, () => fix(endsFrom.id, "ends"))} /> : null}
         </>
       }
     >

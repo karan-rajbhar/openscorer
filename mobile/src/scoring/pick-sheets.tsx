@@ -13,6 +13,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { oversFromBalls } from "~/lib/cricket";
 import { hapticUndo } from "~/lib/haptics";
 import { PlayerPicker, regularsOf } from "./player-picker";
+import { SENT_LATER } from "./words";
 
 const nameIn = (players: LoadedScreen["battingTeamPlayers"], id: string | null | undefined) =>
   players.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
@@ -110,7 +111,7 @@ function Batters({ s }: { s: LoadedScreen }) {
       return;
     }
     close();
-    if (!s.currentBowlerId) s.setShowSelectBowler(true);
+    if (!s.currentBowlerId && !res.bowlerId) s.setShowSelectBowler(true);
   };
   const leavingId = both ? (s.batsmenFocus === "nonStriker" ? nonStrikerId : strikerId) : null;
   const leaving = leavingId ? nameIn(battingTeamPlayers, leavingId) : null;
@@ -131,7 +132,7 @@ function Batters({ s }: { s: LoadedScreen }) {
             toast.error(res.error);
             return;
           }
-          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`);
+          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`, res.queued ? { description: SENT_LATER } : undefined);
           close();
         });
         return;
@@ -198,6 +199,8 @@ function Batters({ s }: { s: LoadedScreen }) {
 export function BowlerSheet({ s }: { s: LoadedScreen }) {
   const { currentBowlerId, match } = s;
   const [chosen, setChosen] = useState<string | null>(null);
+  // Closed, by a tap or by itself, it starts from the list again.
+  if (chosen && !s.showSelectBowler) setChosen(null);
   const rows = useMemo(
     () =>
       buildBowlerRows({
@@ -212,10 +215,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
       }).rows,
     [s.fieldingSide, s.bowlingTeamPlayers, s.currentInnings, s.battingOnlyIds, s.strikerId, s.nonStrikerId, currentBowlerId, s.lastOverBowlerId, match.overs_per_innings],
   );
-  const close = () => {
-    setChosen(null);
-    s.setShowSelectBowler(false);
-  };
+  const close = () => s.setShowSelectBowler(false);
   const midOver = Boolean(currentBowlerId) && s.rawDeliveries.some((d) => d.over_number === (match.current_over ?? 0));
   const settle = async (work: Promise<{ error: string | null }>) => {
     const res = await work;

@@ -11,12 +11,13 @@ import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave } from "~/app/matches/[id]/score/useSave";
 import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
 import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { Ask } from "./ask";
 import { PlayerPicker, regularsOf } from "./player-picker";
 import { roleTakes, SQUAD_ROLES, squadCount, squadRows, type SquadRow } from "./squad";
-import { NO_SIGNAL } from "./words";
+import { NO_SIGNAL, SAVING_LAST } from "./words";
 
 /** Both squads during the match: somebody more, who leads and keeps wicket, who is not here after all. */
 export function SquadSheet({ s }: { s: LoadedScreen }) {
@@ -38,6 +39,8 @@ function Squads({ s }: { s: LoadedScreen }) {
     [players, batting, s.squadActiveIds, team, s.squadUsedIds, s.dismissedPlayerIds, rules],
   );
   const open = rows.find((r) => r.id === openId);
+  // Taken out, and perhaps added again: that does not open them.
+  if (openId && !open) setOpenId(null);
   const back = () => setOpenId(null);
   if (!team) return null;
   if (open) {
@@ -71,25 +74,24 @@ function Squads({ s }: { s: LoadedScreen }) {
 /** One of a squad: what they are in it, and out of it while they have not played. */
 function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: MatchTeam; players: TeamPlayer[]; row: SquadRow; onDone: () => void }) {
   const colors = useColors();
-  /** What is being saved: a role, or that they leave. */
-  const [busy, setBusy] = useState<string | null>(null);
+  const { saving, save: send } = useSave(`member:${team.id}:${row.id}`, onDone);
+  /** What was tapped here: a role, or that they leave. */
+  const [tapped, setTapped] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   const has = players.find((p) => p.user_id === row.id)?.role_in_team;
-  const save = async (what: string, work: () => Promise<{ error?: string }>, done: string) => {
-    setBusy(what);
-    const { error } = await callServer(work);
-    if (!error) await s.refreshSquads();
-    setBusy(null);
-    if (error) {
-      toast.error(error);
-      return;
-    }
-    toast.success(done);
-    onDone();
+  const save = (what: string, work: () => Promise<{ error?: string }>, done: string) => {
+    setTapped(what);
+    send(async () => {
+      const { error } = await callServer(work);
+      if (!error) await s.refreshSquads();
+      if (error) toast.error(error);
+      else toast.success(done);
+      return !error;
+    });
   };
   return (
     <>
-      {s.isOffline ? <T v="small" c="muted">{NO_SIGNAL}</T> : null}
+      {s.isOffline || (saving && !tapped) ? <T v="small" c="muted">{saving ? SAVING_LAST : NO_SIGNAL}</T> : null}
       <List>
         {SQUAD_ROLES.map(([role, label]) => {
           const is = has === role;
@@ -101,9 +103,9 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
               title={label}
               note={is ? "Tap to take it back" : roleTakes(role, row.id, players)}
               chosen={is}
-              disabled={Boolean(busy) || s.isOffline}
-              end={busy === role ? <ActivityIndicator color={colors.primary} /> : is ? <Check size={20} color={colors.onSoft} /> : <View />}
-              onPress={() => void save(role, () => updatePlayerRole(team.id, row.id, is ? "player" : role), is ? `${row.name} is no longer ${word}` : `${row.name} is ${word} of ${team.name}`)}
+              disabled={saving || s.isOffline}
+              end={saving && tapped === role ? <ActivityIndicator color={colors.primary} /> : is ? <Check size={20} color={colors.onSoft} /> : <View />}
+              onPress={() => save(role, () => updatePlayerRole(team.id, row.id, is ? "player" : role), is ? `${row.name} is no longer ${word}` : `${row.name} is ${word} of ${team.name}`)}
             />
           );
         })}
@@ -112,11 +114,11 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
         <T v="small" c="muted" center>Has played in this match, so they stay in the squad.</T>
       ) : asked ? (
         <Card style={{ padding: 16 }}>
-          <Ask id="player" title={`Remove ${row.name}?`} note={`They leave ${team.name}, for its other matches too. Their runs and wickets stay.`} yes="Remove" busy={busy === "leaves"} onKeep={() => setAsked(false)} onYes={() => void save("leaves", () => removePlayerFromTeam(team.id, row.id), `${row.name} is out of ${team.name}`)} />
+          <Ask id="player" title={`Remove ${row.name}?`} note={`They leave ${team.name}, for its other matches too. Their runs and wickets stay.`} yes="Remove" busy={saving} onKeep={() => setAsked(false)} onYes={() => save("leaves", () => removePlayerFromTeam(team.id, row.id), `${row.name} is out of ${team.name}`)} />
         </Card>
       ) : (
         <List>
-          <Row testID="remove-from-squad" danger icon={UserMinus} title={`Remove from ${team.name}`} disabled={Boolean(busy) || s.isOffline} onPress={() => setAsked(true)} />
+          <Row testID="remove-from-squad" danger icon={UserMinus} title={`Remove from ${team.name}`} disabled={saving || s.isOffline} onPress={() => setAsked(true)} />
         </List>
       )}
     </>

@@ -11,6 +11,7 @@ import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave } from "~/app/matches/[id]/score/useSave";
 import { inningsOvers } from "~/lib/cricket";
 import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
@@ -106,11 +107,12 @@ function Penalty({ s }: { s: LoadedScreen }) {
   const n = Number(runs);
   const ok = Boolean(teamId) && Number.isInteger(n) && n > 0;
   const close = () => s.setShowPenaltyBonusDialog(false);
-  const save = async () => {
-    if (teamId && (await s.handleAwardPenaltyConfirm({ teamId, runs: n, type, reason: reason.trim() || (type === "penalty" ? "Penalty runs" : "Bonus runs") }))) close();
+  const { saving, save } = useSave(`penalty:${s.matchId}`, close);
+  const send = () => {
+    if (teamId) save(() => s.handleAwardPenaltyConfirm({ teamId, runs: n, type, reason: reason.trim() || (type === "penalty" ? "Penalty runs" : "Bonus runs") }));
   };
   return (
-    <Sheet open tall onClose={close} title="Penalty or bonus runs" footer={<Button wide label="Add the runs" disabled={!ok} busy={s.isProcessing} onPress={() => void save()} />}>
+    <Sheet open tall onClose={close} title="Penalty or bonus runs" footer={<Button wide label="Add the runs" disabled={!ok} busy={saving || s.isProcessing} onPress={send} />}>
       <Segmented label="Kind of runs" value={type} onChange={setType} items={[{ value: "penalty", label: "Penalty" }, { value: "bonus", label: "Bonus" }]} />
       <T v="label" c="muted">Who gets the runs?</T>
       <Segmented label="Who gets the runs" value={teamId} onChange={setTeam} items={teamsOf(s)} />
@@ -126,19 +128,17 @@ export function TargetSheet({ s }: { s: LoadedScreen }) {
 function TargetForm({ s }: { s: LoadedScreen }) {
   const [target, setTarget] = useState(String(s.currentInnings?.target_runs ?? ""));
   const [overs, setOvers] = useState(String(inningsOvers(s.match, s.currentInnings?.innings_number ?? 2) || ""));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const close = () => s.setShowReviseTargetDialog(false);
-  const save = async () => {
-    setSaving(true);
-    const res = await s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null });
-    setSaving(false);
-    if (res.error) setError(res.error);
-    else close();
-  };
+  const { saving, save } = useSave(`target:${s.matchId}`, close);
+  const send = () =>
+    save(async () => {
+      const { error } = await s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null });
+      if (error) toast.error(error);
+      return !error;
+    });
   return (
-    <Sheet open onClose={close} title="Change the target" footer={<Button wide label="Save the target" busy={saving} disabled={!(Number(target) > 0)} onPress={() => void save()} />}>
-      <Field label="Runs to win" value={target} onChangeText={setTarget} keyboardType="number-pad" maxLength={4} error={error} />
+    <Sheet open onClose={close} title="Change the target" footer={<Button wide label="Save the target" busy={saving} disabled={!(Number(target) > 0)} onPress={send} />}>
+      <Field label="Runs to win" value={target} onChangeText={setTarget} keyboardType="number-pad" maxLength={4} />
       <Field label="Overs for the chase" value={overs} onChangeText={setOvers} keyboardType="number-pad" maxLength={3} />
     </Sheet>
   );
@@ -153,17 +153,13 @@ function Abandon({ s }: { s: LoadedScreen }) {
   const [reason, setReason] = useState<string | null>(null);
   const [result, setResult] = useState<"no_result" | "win">("no_result");
   const [winner, setWinner] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const close = () => s.setShowAbandonMatchDialog(false);
-  const save = async () => {
-    if (!reason) return;
-    setSaving(true);
-    const done = await s.handleAbandonMatchConfirm({ reason, resultType: result, winningTeamId: result === "win" ? winner : null });
-    setSaving(false);
-    if (done) close();
+  const { saving, save } = useSave(`abandon:${s.matchId}`, close);
+  const send = () => {
+    if (reason) save(() => s.handleAbandonMatchConfirm({ reason, resultType: result, winningTeamId: result === "win" ? winner : null }));
   };
   return (
-    <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button wide look="danger" label={!reason ? "Choose why" : result === "win" && !winner ? "Choose the winner" : "Abandon the match"} busy={saving} disabled={!reason || (result === "win" && !winner)} onPress={() => void save()} />}>
+    <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button wide look="danger" label={!reason ? "Choose why" : result === "win" && !winner ? "Choose the winner" : "Abandon the match"} busy={saving} disabled={!reason || (result === "win" && !winner)} onPress={send} />}>
       <Tiles items={WHY} value={reason} onChange={setReason} />
       <T v="label" c="muted">Result</T>
       <Segmented label="Result" value={result} onChange={setResult} items={[{ value: "no_result", label: "No result" }, { value: "win", label: "Awarded to a side" }]} />

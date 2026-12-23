@@ -16,12 +16,13 @@ import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { buildFielderRows } from "~/app/matches/[id]/score/components/player-rows";
 import { inningsLog, overBowlerOf, overRuns, oversToCorrect, planOverBowler, planSwap, position, swapUntils, type Until } from "~/app/matches/[id]/score/fix-mistake";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave, useSavesOnWay } from "~/app/matches/[id]/score/useSave";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel } from "~/lib/cricket";
 import { Changes, nameOfPlayer, sidesIn, useBallLog } from "./ball-sheets";
 import { firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "./fix";
 import { PlayerPicker, regularsOf } from "./player-picker";
-import { SENT_LATER } from "./words";
+import { SAVING_LAST, SENT_LATER, stillSaving } from "./words";
 
 type Step = { at: "list" } | { at: "bowler"; over: number; id: string | null } | { at: "swap"; ballId: string; wrongOut: boolean };
 
@@ -56,7 +57,18 @@ function Fix({ s }: { s: LoadedScreen }) {
     s.setFixStart(null);
   };
   const back = () => setStep({ at: "list" });
+  // What is on its way is still listed as it was: it would be done twice.
+  const onWay = useSavesOnWay();
+  const overId = (over: number) => `${inningsId}:${over}`;
+  const askBowler = (over: number) => {
+    if (onWay.includes(overId(over))) toast.info(stillSaving("over"));
+    else setStep({ at: "bowler", over, id: null });
+  };
   const correct = (ball: LoggedBall) => {
+    if (onWay.includes(ball.id)) {
+      toast.info(stillSaving("ball"));
+      return;
+    }
     close();
     s.setEditingBattingTeamId(teamId);
     s.setEditingDelivery(ball);
@@ -64,23 +76,27 @@ function Fix({ s }: { s: LoadedScreen }) {
   };
 
   // What a fix does is worked out from every ball, as they are now.
-  const ready = Boolean(saved) && !read.isPlaceholderData;
+  const all = step.at !== "list" && saved && inningsId && !read.isPlaceholderData ? inningsLog(saved, inningsId) : null;
+  const has = all && step.at === "bowler" ? overBowlerOf(all, step.over) : null;
+  // And the ball or the over it is about must be there: only this phone may have it yet.
+  const log = has || (step.at === "swap" && all?.some((b) => b.id === step.ballId)) ? all : null;
   const waiting = read.isError ? (
     <CouldNotLoad what="the balls" error={read.error} onRetry={() => void read.refetch()} />
   ) : s.isOffline ? (
     <T c="muted" center style={{ paddingVertical: 24 }}>This needs a signal: it changes more than one ball.</T>
+  ) : all ? (
+    <T c="muted" center style={{ paddingVertical: 24 }}>{stillSaving(step.at === "swap" ? "ball" : "over")}</T>
   ) : (
     <><Bone height={56} /><Bone height={56} /></>
   );
 
-  const fixing = { s, log: step.at !== "list" && ready && inningsId ? inningsLog(saved!, inningsId) : null, teamId, waiting, onDone: close };
+  const fixing = { s, log, teamId, waiting, onDone: close };
   if (step.at === "swap") return <Swap {...fixing} ballId={step.ballId} wrongOut={step.wrongOut} onBack={back} />;
   if (step.at === "bowler") {
-    const has = fixing.log && overBowlerOf(fixing.log, step.over);
     // The list's own sheet: another would slide this one away first.
     return (
       <Sheet open tall={!step.id} onClose={back} title={`Who bowled over ${step.over + 1}?`} note={has ? `The scorecard has ${nameOf(has)}` : undefined}>
-        <OverBowler {...fixing} over={step.over} has={has} picked={step.id} onPick={(id) => setStep({ ...step, id })} />
+        <OverBowler {...fixing} id={overId(step.over)} over={step.over} has={has} picked={step.id} onPick={(id) => setStep({ ...step, id })} />
       </Sheet>
     );
   }
@@ -96,11 +112,11 @@ function Fix({ s }: { s: LoadedScreen }) {
   return (
     <Sheet open tall onClose={close} title="Correct a ball" note="Tap the one that went wrong">
       {tabs.length > 3 ? <View style={{ marginHorizontal: -16 }}><Tabs items={tabs} value={inningsId ?? ""} onChange={go} /></View> : tabs.length > 1 ? <Segmented label="Innings" items={tabs} value={inningsId} onChange={go} /> : null}
-      {missing ? <T v="small" c="muted">{missing}</T> : null}
+      {missing || onWay.length > 0 ? <T v="small" c="muted" accessibilityLiveRegion="polite">{missing ?? SAVING_LAST}</T> : null}
       {overs.length > 0 ? (
         <List>
           {overs.slice(0, count).map((o) => (
-            <Over key={o.over} over={o.over} balls={o.balls} bowler={nameOf(o.balls[0]?.bowler_id)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => setStep({ at: "bowler", over: o.over, id: null })} />
+            <Over key={o.over} over={o.over} balls={o.balls} bowler={nameOf(o.balls[0]?.bowler_id)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => askBowler(o.over)} />
           ))}
         </List>
       ) : null}
@@ -154,31 +170,27 @@ function Over({ over, balls, bowler, open, onOpen, onBall, onBowler }: {
 interface FixProps { s: LoadedScreen; /** The innings' every ball; null until it is known. */ log: LoggedBall[] | null; teamId: string; waiting: React.ReactNode; onDone: () => void }
 
 /** The same for both: said when it is done, and kept on the phone when there is no signal. */
-function useFixing(onDone: () => void) {
-  const [saving, setSaving] = useState(false);
-  const run = async (work: Promise<{ error: string | null; queued: boolean }>, done: string) => {
-    setSaving(true);
-    const res = await work;
-    setSaving(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    onDone();
-    toast.success(done, res.queued ? { description: SENT_LATER } : undefined);
-  };
+function useFixing(id: string, onDone: () => void) {
+  const { saving, save } = useSave(id, onDone);
+  const run = (work: () => Promise<{ error: string | null; queued: boolean }>, done: string) =>
+    save(async () => {
+      const res = await work();
+      if (res.error) toast.error(res.error);
+      else toast.success(done, res.queued ? { description: SENT_LATER } : undefined);
+      return !res.error;
+    });
   return { saving, run };
 }
 
 /** A whole over goes to who really bowled it. */
-function OverBowler({ s, log, over, has, picked, onPick, teamId, waiting, onDone }: FixProps & { over: number; has: string | null; picked: string | null; onPick: (id: string | null) => void }) {
-  const { saving, run } = useFixing(onDone);
+function OverBowler({ s, log, id, over, has, picked, onPick, teamId, waiting, onDone }: FixProps & { id: string; over: number; has: string | null; picked: string | null; onPick: (id: string | null) => void }) {
+  const { saving, run } = useFixing(id, onDone);
   const { bowl } = sidesIn(s, teamId);
   const plan = useMemo(() => (picked && log ? planOverBowler(s.match, teamId, log, over, picked) : null), [picked, log, s.match, teamId, over]);
   const name = nameOfPlayer(s, picked);
   if (!log) return waiting;
   if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} onAdd={s.createPickedPlayer(bowl.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />;
-  const save = () => void run(s.handleCorrectOverBowler({ inningsId: log[0]!.innings_id!, overNumber: over, bowlerId: picked }), `Over ${over + 1} given to ${name}`);
+  const save = () => run(() => s.handleCorrectOverBowler({ inningsId: log[0]!.innings_id!, overNumber: over, bowlerId: picked }), `Over ${over + 1} given to ${name}`);
   return (
     <>
       <List><Row testID="chosen-bowler" chosen title={name} note="Tap to change" lead={<Avatar name={name} size={36} />} onPress={() => onPick(null)} /></List>
@@ -192,14 +204,14 @@ function OverBowler({ s, log, over, has, picked, onPick, teamId, waiting, onDone
 function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: FixProps & { ballId: string; wrongOut: boolean; onBack: () => void }) {
   const colors = useColors();
   const [until, setUntil] = useState<Until | null>(wrongOut ? "innings" : null);
-  const { saving, run } = useFixing(onDone);
+  const { saving, run } = useFixing(ballId, onDone);
   const from = log?.find((b) => b.id === ballId) ?? null;
   const plan = useMemo(() => (until && log && from ? planSwap(s.match, teamId, log, from, until) : null), [until, log, from, s.match, teamId]);
   const a = nameOfPlayer(s, from?.batsman_id);
   const b = nameOfPlayer(s, from?.non_striker_id);
   const at = from ? position(from) : "";
-  const save = () => void run(
-    s.handleSwapBatters({ inningsId: from!.innings_id!, fromBallId: ballId, toBallId: plan!.toBallId }),
+  const save = () => run(
+    () => s.handleSwapBatters({ inningsId: from!.innings_id!, fromBallId: ballId, toBallId: plan!.toBallId }),
     wrongOut ? `The wicket at ${at} is ${b}'s` : `${a} and ${b} swapped from ${at}`,
   );
   return (
@@ -211,9 +223,7 @@ function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: Fix
       note={!from ? undefined : wrongOut ? `Ball ${at}: ${b}, not ${a}` : `${a} and ${b} change places from ball ${at}`}
       footer={from ? <Button testID="save-swap" wide label={wrongOut ? `${b} was out` : until ? "Swap them" : "Choose where it ended"} busy={saving} disabled={!plan || plan.nothing || plan.blocked} onPress={save} /> : undefined}
     >
-      {!log ? waiting : !from ? (
-        <T c="muted" center style={{ paddingVertical: 24 }}>This ball is still being saved. Try again in a moment.</T>
-      ) : wrongOut ? (
+      {!log || !from ? waiting : wrongOut ? (
         <T c="muted">Only the one facing can be out this way, so {b} faced this ball. They change places from here to the end of the innings.</T>
       ) : (
         <>

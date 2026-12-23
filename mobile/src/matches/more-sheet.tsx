@@ -8,6 +8,7 @@ import { toast } from "@/bridge/toast";
 import { FollowButton } from "@/follow/follow-button";
 import { canFollowMatch } from "@/follow/follow-words";
 import { openSitePage } from "@/links/site-page";
+import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Choices } from "@/ui/choices";
@@ -30,6 +31,7 @@ import { useCanDeleteMatchQuery, useClubRecordsQuery, useMatchAdminQuery, useMat
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { closeMatchSheet, leaveMatchSheet, openMore, openShare, showStep, useMatchSheet } from "./match-sheet-store";
 import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
@@ -219,6 +221,9 @@ function Delete({ match }: { match: Match }) {
     const ofIt = ({ queryKey }: Query) => queryKey.includes(match.id);
     // Balls of it that still wait on this phone would come back as "not saved".
     clearAllPending(match.id);
+    forgetScoring(match.id);
+    // Without a signal it would open from this, and be scored on.
+    void clearMatchCache(match.id);
     // Back to where they came from, past its scoring page too: that would go on scoring a match that is gone.
     const open = pages.getRootState()?.routes[0]?.state?.routes ?? [];
     const own = pagesOnTop(match, open);

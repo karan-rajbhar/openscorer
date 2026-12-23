@@ -290,7 +290,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
           if (!res.error) {
             setShowSelectBatsmen(false);
             setBatsmenFocus(null);
-            if (!currentBowlerId) setShowSelectBowler(true);
+            if (!currentBowlerId && !res.bowlerId) setShowSelectBowler(true);
           }
         }}
         isProcessing={isProcessing}

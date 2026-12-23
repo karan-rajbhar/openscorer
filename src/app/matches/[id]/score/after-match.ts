@@ -7,12 +7,16 @@ import { oversFromBalls, rankPlayersByImpact } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
 
-/** A tie may be settled by a super over; a tied Test stays tied. */
+/**
+ * A tie may be settled by a super over; a tied Test stays tied. Told as the
+ * server tells it: the result's words can hold "tie" in a side's name.
+ */
 export function offersSuperOver(match: Match): boolean {
-  const tied =
-    match.result_type === "tie" ||
-    Boolean(match.result_description?.toLowerCase().includes("tie"));
-  return match.status === "completed" && tied && !isTwoInningsMatch(match);
+  return (
+    match.status === "completed" &&
+    match.result_type === "tie" &&
+    !isTwoInningsMatch(match)
+  );
 }
 
 /** "OMK 87/5 (12.0) · VIN 84/9 (12.0)": every innings, in order. */

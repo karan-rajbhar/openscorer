@@ -47,10 +47,10 @@ The keypad and the board are the page. All the rest is a line that comes when th
 
 - **Match tools** offers only what makes sense now, in four groups. `toolGroups` decides; a new tool goes there first, with a test for when it is not shown.
 - **A change the server refused** stops everything after it, so the page says which one and why, under the score. It can be sent again or let go. What is gone for good is always asked about in the same place and the same way (`scoring/ask.tsx`).
-- **Any ball can be corrected**, after the match too: innings, over, ball. Before it is saved the sheet says what becomes of the ball, the total and the target; the server's own rules work that out (`edit-check.ts`, `fix-mistake.ts`). Ends and the bowler of an over are worked out from every ball, so they wait until the log is there.
-- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target".
+- **Any ball can be corrected**, after the match too: innings, over, ball. Before it is saved the sheet says what becomes of the ball, the total and the target; the server's own rules work that out (`edit-check.ts`, `fix-mistake.ts`). Ends and the bowler of an over are worked out from every ball, so they wait until the log is there. A sheet may be closed before its answer (`useSave.ts`): what is on its way is not sent twice, and a late answer closes only the sheet it was sent from.
+- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target", which saves them on the way.
 - **Squads** are the teams' own. Anybody who scores may add a player. A captain, a keeper or somebody leaving changes the team for its other matches too: that is for those who run it.
-- **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board.
+- **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board. A question they answer first, who bowls or who comes in, goes by itself (`use-answered-elsewhere.ts`, the site's too).
 
 **Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, roles, a draw and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
 
