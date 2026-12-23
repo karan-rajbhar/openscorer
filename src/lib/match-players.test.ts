@@ -83,4 +83,18 @@ describe("which side a player may play for", () => {
     expect(forTigers("t9")).toBeNull();
     expect(sideRuleOf(match, "t1")("t8")).toBe("Played for Tigers");
   });
+
+  it("lets somebody on the scorecard of both sides go on for either", () => {
+    const bothSides = {
+      ...match,
+      innings: [
+        ...match.innings!,
+        // The Lions bat again, and one of the Tigers bats for them.
+        { id: "i3", match_id: "m1", innings_number: 3, team_id: "t1", batting_performances: [{ user_id: "t9" }], bowling_performances: [] },
+      ],
+    } as never;
+    expect(sideRuleOf(bothSides, "t1")("t9")).toBeNull();
+    expect(sideRuleOf(bothSides, "t2")("t9")).toBeNull();
+    expect(sideRuleOf(bothSides, "t2")("l1")).toBe("Played for Lions");
+  });
 });

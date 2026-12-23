@@ -12,6 +12,7 @@ import { buildBatterRows, buildBowlerRows } from "~/app/matches/[id]/score/compo
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { oversFromBalls } from "~/lib/cricket";
 import { hapticUndo } from "~/lib/haptics";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { joining, PlayerPicker } from "./player-picker";
 import { SENT_LATER } from "./words";
 
@@ -84,6 +85,7 @@ function Batters({ s }: { s: LoadedScreen }) {
   /** After a wicket: the batter who stays in. */
   const stays = Boolean(strikerId) !== Boolean(nonStrikerId) ? (strikerId ?? nonStrikerId) : null;
   const [first, setFirst] = useState<string | null>(null);
+  useDropMissing(battingTeamPlayers.map((p) => p.user_id), first, () => setFirst(null));
   const [correcting, setCorrecting] = useState(false);
   const close = () => {
     s.setShowSelectBatsmen(false);
@@ -197,6 +199,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
   const [chosen, setChosen] = useState<string | null>(null);
   // Closed, by a tap or by itself, it starts from the list again.
   if (chosen && !s.showSelectBowler) setChosen(null);
+  useDropMissing(s.bowlingTeamPlayers.map((p) => p.user_id), chosen, () => setChosen(null));
   const rows = useMemo(
     () =>
       buildBowlerRows({

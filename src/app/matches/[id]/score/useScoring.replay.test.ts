@@ -317,3 +317,46 @@ describe("useScoring: a capped over offline (max_balls_per_over)", () => {
     expect(storedInnings()).toEqual([[1, 4, 7, false]]);
   });
 });
+
+describe("a phone's queue that names who bats and bowls", () => {
+  beforeEach(() => seed({ overs_per_innings: 2, created_at: "2026-10-01T10:00:00.000Z" }));
+
+  let sentBefore = 0;
+  /** What the server answers to each: why it refused it, or that it is applied. */
+  const send = async (...actions: Array<[type: string, payload: object]>) => {
+    const { results } = await replayActions(
+      server.client as ServerClient,
+      "M",
+      actions.map(([type, payload]) => ({ id: `queued-${(sentBefore += 1)}`, type, payload })) as never,
+    );
+    return results.map((r) => r.error ?? r.status);
+  };
+  const firstBall = () =>
+    send(
+      ["setBatsmen", { strikerId: OPENER1, nonStrikerId: OPENER2 }],
+      ["setBowler", { bowlerId: BOWLER }],
+      ["recordBall", { matchId: "M", bowlerId: BOWLER, batsmanId: OPENER1, nonStrikerId: OPENER2, event: { runsScored: 0 } }],
+    );
+
+  it("gives an over to somebody of the bowling side only", async () => {
+    expect(await firstBall()).toEqual(["applied", "applied", "applied"]);
+    await side.ds.insert("users", [{ id: "guest", full_name: "Guest" }]);
+    const bowledBy = () => side.ds.all("overs").flatMap((o) => (o.balls as Array<{ bowler_id: string }>).map((b) => b.bowler_id));
+
+    expect(await send(["reassignOverBowler", { bowlerId: "guest" }])).toEqual(["Add the player to the team's squad first."]);
+    expect(await send(["reassignOverBowler", { bowlerId: A[8] }])).toEqual(["Selected bowler belongs to the batting team."]);
+    expect(bowledBy()).toEqual([BOWLER]);
+    expect(await send(["reassignOverBowler", { bowlerId: B[9] }])).toEqual(["applied"]);
+    expect(bowledBy()).toEqual([B[9]]);
+  });
+
+  it("is saved for somebody taken out of the squad while it waited", async () => {
+    for (const id of [A[8]!, B[9]!]) {
+      await (server.client as ServerClient).from("team_players").delete().eq("user_id", id);
+    }
+    expect(side.ds.all("team_players").map((p) => p.user_id)).not.toContain(B[9]);
+    expect(
+      await send(["setBowler", { bowlerId: B[9] }], ["setBatsmen", { strikerId: A[8], nonStrikerId: OPENER2 }]),
+    ).toEqual(["applied", "applied"]);
+  });
+});

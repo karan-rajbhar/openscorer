@@ -1070,6 +1070,55 @@ describe("useScoring: instant scoring", () => {
     });
   });
 
+  describe("who may bat and bowl", () => {
+    it("is somebody of that side's squad: nobody else is sent", async () => {
+      const { result } = await open();
+      const sent = async (work: () => Promise<{ error: string | null } | null>) => {
+        let error: string | null | undefined;
+        await act(async () => {
+          error = (await work())?.error;
+        });
+        await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+        return error ?? server.batches.at(-1)?.actions[0]?.payload;
+      };
+      expect(await sent(() => result.current.handleConfirmBatsmen("p1", "b2"))).toBe("A player of the bowling side cannot bat");
+      expect(await sent(() => result.current.handleConfirmBowler("p3"))).toBe("A player of the batting side cannot bowl");
+      const gone = "Not in the squad any more. Choose somebody else";
+      expect(await sent(() => result.current.handleConfirmBatsmen("p1", "x9"))).toBe(gone);
+      expect(await sent(() => result.current.handleConfirmBowler("x9"))).toBe(gone);
+      expect(server.batches).toHaveLength(0);
+
+      expect(await sent(() => result.current.handleConfirmBatsmen("p1", "p3"))).toEqual({ strikerId: "p1", nonStrikerId: "p3" });
+      expect(await sent(() => result.current.handleConfirmBowler("b2"))).toEqual({ bowlerId: "b2" });
+    });
+
+    it("is also who is on the scorecard already, taken out of the squad since", async () => {
+      server.innings = { ...server.innings, bowling: [bowler("b1", true), bowler("b2", false)] };
+      vi.mocked(getTeamPlayers).mockImplementation(async (team: string) => ({
+        data: team === T1 ? squad(T1, ["p1", "p3"]) : squad(T2, ["b1"]),
+        error: null,
+      }));
+      const { result } = await open();
+      await act(async () => {
+        expect((await result.current.handleConfirmBatsmen("p2", "p1")).error).toBeNull();
+        expect((await result.current.handleConfirmBowler("b2")).error).toBeNull();
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(result.current).toMatchObject({ strikerId: "p2", nonStrikerId: "p1", currentBowlerId: "b2" });
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("can still be chosen when the squads could not be read again", async () => {
+      const { result } = await open();
+      vi.mocked(getTeamPlayers).mockResolvedValue({ data: null, error: "Failed to load players" });
+      await act(async () => {
+        await result.current.loadPlayers({ ...MATCH, innings: [{ innings_number: 1, team_id: T1 }] } as never);
+      });
+      expect(result.current.battingTeamPlayers.map((p) => p.user_id)).toEqual(["p1", "p2", "p3"]);
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).toEqual(["b1", "b2"]);
+    });
+  });
+
   describe("a ball opened to correct it while it is being saved", () => {
     const six = { runsScored: 6, extras: 0, extraType: null, isWicket: false, dismissalType: null };
     const onServer = () => server.overs.map((o) => o.balls.map((b) => b.runs_scored));

@@ -1,6 +1,6 @@
 "use client";
 
-import { sideRuleOf } from "~/lib/match-players";
+import { onCardFor, sideRuleOf } from "~/lib/match-players";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
@@ -316,6 +316,9 @@ export function useScoring(
         getTeamPlayers(battingTeamId),
         getTeamPlayers(bowlingTeamId),
       ]);
+      // Not read: the squads on screen stay.
+      const failed = battingResult.error ?? bowlingResult.error;
+      if (failed) throw new Error(failed);
       // A player put in a squad on this screen whose addition is still
       // queued is not on the server yet: they stay in the list (chosen,
       // perhaps bowling), whatever is read meanwhile.
@@ -654,13 +657,16 @@ export function useScoring(
     }
     if (swapped) {
       const { batting, bowling } = playersRef.current;
-      playersRef.current = { batting: bowling, bowling: batting };
+      // (Not when the innings ended on this device: it swapped them then.)
+      if (batting[0]?.team_id !== teams.batting) {
+        playersRef.current = { batting: bowling, bowling: batting };
+        setBattingTeamPlayers(bowling);
+        setBowlingTeamPlayers(batting);
+      }
       loadedSquadTeamsRef.current = {
         batting: teams.batting,
         bowling: teams.bowling,
       };
-      setBattingTeamPlayers(bowling);
-      setBowlingTeamPlayers(batting);
       void loadPlayers(m);
     } else if (!squadsFresh) {
       await loadPlayers(m);
@@ -3015,6 +3021,33 @@ export function useScoring(
     return { data: null, error: res.error };
   };
 
+  /**
+   * Why one of them may not bat, or bowl, for the side in this innings
+   * (null: they may). As the server answers it (`isOfSide` in
+   * `rpc/scoring.ts`), so nothing is shown that it then refuses: somebody of
+   * that side's squad, or on the scorecard for it already.
+   */
+  const whyNotOfSide = (side: "batting" | "bowling", ids: string[]): string | null => {
+    const teamId = match ? resolveSquadTeamIds(match)[side] : null;
+    if (!match || !teamId) return null;
+    const [verb, other] = side === "batting" ? (["bat", "bowling"] as const) : (["bowl", "batting"] as const);
+    // As they are now: the tap that adds somebody goes on to pick them.
+    const squads = playersRef.current;
+    const isIn = (squad: Player[], id: string) => squad.some((p) => p.user_id === id);
+    const onCard = onCardFor(match, teamId);
+    const ruleOf = sideRuleOf(match, teamId);
+    for (const id of ids) {
+      if (onCard.has(id)) continue;
+      const against = ruleOf(id);
+      if (against) return `${against} in this match, so cannot ${verb} for this side`;
+      if (isIn(squads[side], id)) continue;
+      if (isIn(squads[other], id)) return `A player of the ${other} side cannot ${verb}`;
+      // (With no squad at hand the server says.)
+      if (squads[side].length > 0) return "Not in the squad any more. Choose somebody else";
+    }
+    return null;
+  };
+
   const handleConfirmBatsmen = async (
     sId: string | null,
     nsId: string | null,
@@ -3030,25 +3063,12 @@ export function useScoring(
       toast.error(err);
       return { error: err };
     }
-    // As they are now: the tap that adds somebody goes on to pick them.
+    const notOfSide = whyNotOfSide("batting", [sId, nsId]);
+    if (notOfSide) {
+      toast.error(notOfSide);
+      return { error: notOfSide };
+    }
     const squads = playersRef.current;
-    const fieldingOnly = (id: string) =>
-      squads.bowling.some((p) => p.user_id === id) &&
-      !squads.batting.some((p) => p.user_id === id);
-    const battingTeamId = match ? resolveSquadTeamIds(match).batting : null;
-    const battingRule =
-      match && battingTeamId ? sideRuleOf(match, battingTeamId) : null;
-    if (fieldingOnly(sId) || fieldingOnly(nsId)) {
-      const err = "A player of the bowling side cannot bat";
-      toast.error(err);
-      return { error: err };
-    }
-    const against = battingRule?.(sId) ?? battingRule?.(nsId);
-    if (against) {
-      const err = `${against} in this match, so cannot bat for this side`;
-      toast.error(err);
-      return { error: err };
-    }
 
     clearUndone();
     const instant = scoreInstantly("setBatsmen", {
@@ -3188,22 +3208,12 @@ export function useScoring(
       toast.error(err);
       return { error: err };
     }
-    // As the engine: not someone in the batting squad alone, and (here)
-    // not someone who has played for the batting side in this match.
-    const squads = playersRef.current;
-    const battingOnly =
-      squads.batting.some((p) => p.user_id === bowlerId) &&
-      !squads.bowling.some((p) => p.user_id === bowlerId);
-    const bowlingTeamId = match ? resolveSquadTeamIds(match).bowling : null;
-    const playedForBatting =
-      match && bowlingTeamId ? sideRuleOf(match, bowlingTeamId)(bowlerId) : null;
-    if (battingOnly || playedForBatting) {
-      const err = playedForBatting
-        ? `${playedForBatting} in this match, so cannot bowl for this side`
-        : "Cannot select a batting team player as bowler";
-      toast.error(err);
-      return { error: err };
+    const notOfSide = whyNotOfSide("bowling", [bowlerId]);
+    if (notOfSide) {
+      toast.error(notOfSide);
+      return { error: notOfSide };
     }
+    const squads = playersRef.current;
 
     clearUndone();
     const instant = scoreInstantly("setBowler", { bowlerId });

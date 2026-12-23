@@ -23,6 +23,7 @@ import { useSave } from "~/app/matches/[id]/score/useSave";
 import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDER, wicketMissing } from "~/app/matches/[id]/score/wicket-rules";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { ballNow, changeWords } from "./fix";
 import { joining, PlayerPicker } from "./player-picker";
 import { Stepper } from "./stepper";
@@ -90,6 +91,7 @@ function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScr
 /** How the batter was out; only what that dismissal needs is asked. */
 export function WicketSheet({ s }: { s: LoadedScreen }) {
   const { dismissalType: how, wicketExtraType: extra } = s;
+  useDropMissing(s.bowlingTeamPlayers.map((p) => p.user_id), s.fielderId, () => s.setFielderId(""));
   const nameOf = (id: string | null) => s.battingTeamPlayers.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
   const list = ALL_DISMISSAL_TYPES.filter((d) => {
     if (extra === "wide") return d.allowedOnWide;

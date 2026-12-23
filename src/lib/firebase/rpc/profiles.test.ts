@@ -483,7 +483,7 @@ describe("addTeamPlayer for a placeholder, by a match's co-scorer", () => {
 describe("addTeamPlayer for a placeholder in no squad", () => {
   it("adds them back for an admin of a team they played for", async () => {
     // Taken out of every squad by mistake; one batted for t1, one bowled
-    // for t1 (in t2's innings), both against t2.
+    // for t1 (in t2's innings), both against t2. A catch alone is no side's.
     const ds = new MemoryDataSource({
       teams: [
         { id: "t1", created_by: "owner", club_id: null },
@@ -494,6 +494,7 @@ describe("addTeamPlayer for a placeholder in no squad", () => {
       users: [
         { id: "bat", full_name: "Batter", is_placeholder: true },
         { id: "bowl", full_name: "Bowler", is_placeholder: true },
+        { id: "held", full_name: "Catcher", is_placeholder: true },
       ],
       matches: [{ id: "m0", team1_id: "t1", team2_id: "t2", status: "completed" }],
       innings: [
@@ -503,6 +504,7 @@ describe("addTeamPlayer for a placeholder in no squad", () => {
       player_matches: [
         { id: "m0_bat", match_id: "m0", user_id: "bat", batting: [{ innings_id: "i1" }], bowling: [] },
         { id: "m0_bowl", match_id: "m0", user_id: "bowl", batting: [], bowling: [{ innings_id: "i2" }] },
+        { id: "m0_held", match_id: "m0", user_id: "held", batting: [], bowling: [], fielding: { catches: 1, stumpings: 0, run_outs: 0 } },
       ],
     });
     const squads = async () =>
@@ -517,6 +519,7 @@ describe("addTeamPlayer for a placeholder in no squad", () => {
         /placeholder_of_other_team/,
       );
     }
+    await expect(addTeamPlayer(ds, "owner", "t1", "held")).rejects.toThrow(/placeholder_of_other_team/);
     expect(await squads()).toEqual([]);
 
     await addTeamPlayer(ds, "owner", "t1", "bat");
