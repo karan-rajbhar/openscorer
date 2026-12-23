@@ -62,6 +62,8 @@ export interface AtBar extends Known {
   sending: Pick<Sent, "seq" | "team_id" | "amount"> | null;
   /** What was set beside the key; null: the next step. */
   chosen: number | null;
+  /** Why nobody more comes up; null: somebody does. */
+  done: string | null;
 }
 
 /** Where the line has said already what they are: "1,200". */
@@ -71,6 +73,9 @@ const nameOf = (id: string | null, teams: AuctionTeam[]) => teams.find((t) => t.
 const isOne = (id: string | null, mine: readonly string[]) => id !== null && mine.includes(id);
 
 export const whole = (says: Says): string => (typeof says === "string" ? says : [says.before, says.price, says.after].filter(Boolean).join(" "));
+
+/** The same read out, with a pause where there is a dot. */
+export const spoken = (says: Says): string => whole(says).replace(/ · /g, ", ");
 
 /** How it stands with a player who is up, for whoever has `mine` (none: who only follows). */
 export function standsOf(lot: LiveLot, { rules, teams, mine }: Known): { says: Priced; tone: Tone } {
@@ -132,7 +137,7 @@ function chanceOf(one: Own, lot: LiveLot, why: string | null, rules: AuctionRule
 }
 
 /** The bar with its keys: of all that can be said at once, the first that is true. */
-export function barOf({ live, line, up, sending, chosen, ...known }: AtBar): Bar {
+export function barOf({ live, line, up, sending, chosen, done, ...known }: AtBar): Bar {
   const { rules, teams, mine } = known;
   const { lot, last } = live;
   const own = teams.flatMap((team): Own[] => {
@@ -143,7 +148,7 @@ export function barOf({ live, line, up, sending, chosen, ...known }: AtBar): Bar
   // With an old price the clock is old too: a bid since may have started it again.
   const over = up && line === "good";
   /** Nothing can be bid, for any team. */
-  const off = line === "none" ? "No signal" : live.status === "paused" ? "Paused" : lot ? null : `The ${live.lots ? "next" : "first"} player is coming`;
+  const off = line === "none" ? "No signal" : live.status === "paused" ? "Paused" : lot ? null : (done ?? `The ${live.lots ? "next" : "first"} player is coming`);
   const value = lot && (chosen ?? nextBidOf(rules, lot));
   const whyNot = (total: LiveTeam) => (lot && value !== null ? bidRefusal(rules, lot, total, value) : null);
 
