@@ -69,6 +69,12 @@ describe("the end of a match's row", () => {
     expect(words({ innings: [] })).toEqual(["Live"]);
   });
 
+  it("does not call a live one live while its score may be old", () => {
+    const live = makeMatch({ innings: [makeInnings({ total_balls: 75 })] });
+    expect(endOf(live, true, true)).toEqual([{ words: "Reconnecting", strong: false }, { words: "12.3 ov", strong: false }]);
+    expect(endOf(live)[0]).toEqual({ words: "Live", strong: true });
+  });
+
   it("is the result without the winner, who stands in bold", () => {
     expect(done("Royal Tigers won by 24 runs")).toEqual(["Won by", "24 runs"]);
     expect(done("Coastal Kings won by 1 wicket (revised target)")).toEqual(["Won by", "1 wicket"]);

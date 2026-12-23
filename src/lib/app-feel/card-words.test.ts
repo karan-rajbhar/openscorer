@@ -9,18 +9,22 @@ const inn = (team: "a" | "b", innings_number: number, runs: number, wickets: num
   id: `i${innings_number}`, team_id: team, innings_number, total_runs: runs, total_wickets: wickets, total_overs: overs, is_completed: false, ...more,
 });
 
-const said = (innings: ReturnType<typeof inn>[], note: string | null, more = {}) => {
+const said = (innings: ReturnType<typeof inn>[], note: string | null, more = {}, down = false) => {
   const match = {
     status: "live", balls_per_over: 6, team1_id: "a", team2_id: "b",
     team1: { id: "a", name: "Tigers" }, team2: { id: "b", name: "Lions" }, innings, ...more,
   } as unknown as Match;
-  return cardSaid(match, sidesInBattingOrder(match) as MatchSide[], note);
+  return cardSaid(match, sidesInBattingOrder(match) as MatchSide[], note, down);
 };
 
 describe("a match's card, read aloud by the phone", () => {
   it("says each side with its score, and that it is live", () => {
     expect(said([inn("a", 1, 145, 6, 20), inn("b", 2, 98, 4, 12.3)], "Lions need 48 runs from 45 balls"))
       .toBe("Live: Tigers 145 for 6 in 20 overs against Lions 98 for 4 in 12.3 overs. Lions need 48 runs from 45 balls");
+  });
+
+  it("does not say so while the score may be old", () => {
+    expect(said([inn("b", 1, 9, 0, 1)], null, {}, true)).toBe("Reconnecting: Lions 9 for 0 in 1 over against Tigers");
   });
 
   it("begins with who bats first, and gives a side without a score by its name", () => {

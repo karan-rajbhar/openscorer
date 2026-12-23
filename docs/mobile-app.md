@@ -159,7 +159,9 @@ Two parts the club and tournament pages share.
 - A long innings is drawn in steps as one scrolls, since the page scrolls as a whole.
 - The score after an over or a wicket is counted from the log. Where balls are missing and it cannot be known, none is shown.
 
-**Under the score** it says when the last ball was, once none came for five minutes, and "Reconnecting…" while the line is down. A pause in play is not a frozen page.
+**"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
+
+**Under the score** it says when that last changed, after five minutes: "Updated 12 min ago". Not when the last ball was: balls may be waiting on the scorer's phone. A pause in play is not a frozen page.
 
 ## A club, and a team
 

@@ -2,7 +2,7 @@ import { displayStatusOf, formatStatus } from "~/lib/cricket";
 import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
 import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
-import { bpoOf, isLive } from "./match-words";
+import { bpoOf, DOWN, isLive } from "./match-words";
 
 /** A match in a line of a list (`match-rows.tsx`), in words. */
 
@@ -32,14 +32,15 @@ export const whereOf = (match: Match): string =>
 export const scoreOf = (match: Match, { innings, earlier }: MatchSide): string | null =>
   innings ? scoreFigures(ref(innings, bpoOf(match), earlier)) : null;
 
-/** What stands at the end of the row, a line or two; `strong` is what one looks for. Of a match to come also the `ground`: its first word mostly says enough. */
-export function endOf(match: Match, ground = true): { words: string; strong: boolean }[] {
+/** What stands at the end of the row, a line or two; `strong` is what one looks for. Of a match to come also the `ground`: its first word mostly says enough. `down`: a live one's score may be old. */
+export function endOf(match: Match, ground = true, down = false): { words: string; strong: boolean }[] {
   const strong = (words: string) => ({ words, strong: true });
   const quiet = (words: string) => ({ words, strong: false });
   if (isLive(match)) {
     const batting = match.innings?.find((i) => !i.is_completed);
-    if (displayStatusOf(match) === "innings_break") return [strong("Live"), quiet("Break")];
-    return [strong("Live"), ...(batting ? [quiet(`${ref(batting, bpoOf(match)).overs} ov`)] : [])];
+    const now = down ? quiet(DOWN) : strong("Live");
+    if (displayStatusOf(match) === "innings_break") return [now, quiet("Break")];
+    return [now, ...(batting ? [quiet(`${ref(batting, bpoOf(match)).overs} ov`)] : [])];
   }
   if (match.status === "scheduled") {
     const time = timeOfDay(match.scheduled_at);

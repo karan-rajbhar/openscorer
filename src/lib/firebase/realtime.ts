@@ -41,12 +41,20 @@ export function docRef(db: Firestore, table: string, id: string) {
 }
 
 const WATCH_RETRY_MS = 30_000;
+/** A healthy line answers within this: until then it is not called down. */
+const ANSWER_MS = 3_000;
 
 export type DocWatchStatus = "connecting" | "connected" | "error" | "paused";
 
 export interface DocWatchHandlers<T> {
-  /** Every snapshot, including the first; `null` when the doc is missing. */
+  /** The first snapshot and every change; `null` when the doc is missing. */
   next: (data: T | null) => void;
+  /**
+   * "connecting": the server does not answer, and what `next` gave may be
+   * old. The SDK knows at once when the device says it is offline, half a
+   * minute after a connection broke, and after minutes when it only fell
+   * silent (the phone app asks for itself: `mobile/src/matches/line.ts`).
+   */
   status?: (status: DocWatchStatus, err?: Error) => void;
 }
 
@@ -86,6 +94,7 @@ export function watchDoc<T = DocumentData>(
   let pauseTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let staleTimer: ReturnType<typeof setTimeout> | null = null;
+  let answerTimer: ReturnType<typeof setTimeout> | null = null;
   let hiddenAt: number | null = null;
   let closed = false;
   /** Last delivered data, serialised (for the stale check). */
@@ -96,6 +105,16 @@ export function watchDoc<T = DocumentData>(
     latest = data;
     latestKey = JSON.stringify(data);
     handlers.next(data);
+  };
+
+  const say = (...told: [DocWatchStatus, Error?]) => {
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = null;
+    handlers.status?.(...told);
+  };
+  /** Down, unless the server answers in a moment. */
+  const awaitServer = () => {
+    answerTimer ??= setTimeout(() => say("connecting"), ANSWER_MS);
   };
 
   const armStaleCheck = () => {
@@ -134,21 +153,32 @@ export function watchDoc<T = DocumentData>(
 
   const attach = () => {
     if (stop || closed) return;
-    handlers.status?.("connecting");
+    if (latestKey === null) say("connecting");
+    awaitServer();
     stop = onSnapshot(
       ref,
+      // Without it nobody is told that the connection went, nor that a
+      // snapshot is only this device's copy.
+      { includeMetadataChanges: true },
       (snap) => {
-        handlers.status?.("connected");
-        deliver(snap.exists() ? ({ ...snap.data() } as T) : null);
+        const { fromCache } = snap.metadata;
+        // A page opened again shows its copy while the server is asked.
+        if (!fromCache || (latestKey === null && snap.exists())) {
+          say("connected");
+        }
+        if (fromCache) awaitServer();
+        const data = snap.exists() ? ({ ...snap.data() } as T) : null;
+        if (JSON.stringify(data) !== latestKey) deliver(data);
         armStaleCheck();
       },
       (err) => {
         console.error(`[realtime] doc listener failed (${table}/${id}):`, err);
         stop = null;
-        handlers.status?.("error", err);
+        say("error", err);
         // Listeners end on error; try again later (callers poll meanwhile).
         retryTimer ??= setTimeout(() => {
           retryTimer = null;
+          say("connecting");
           attach();
         }, WATCH_RETRY_MS);
       },
@@ -176,7 +206,7 @@ export function watchDoc<T = DocumentData>(
         pauseTimer = null;
         if (!stop) return;
         detach();
-        handlers.status?.("paused");
+        say("paused");
       }, pauseMs!);
     } else {
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
@@ -206,6 +236,7 @@ export function watchDoc<T = DocumentData>(
     if (pauseTimer) clearTimeout(pauseTimer);
     if (retryTimer) clearTimeout(retryTimer);
     if (staleTimer) clearTimeout(staleTimer);
+    if (answerTimer) clearTimeout(answerTimer);
     if (watchVisibility) {
       stopWatching?.();
       window.removeEventListener("pageshow", onPageShow);

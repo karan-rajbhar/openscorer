@@ -15,6 +15,7 @@ import { Scorecard } from "@/matches/scorecard";
 import { Squads } from "@/matches/squads";
 import { Stats } from "@/matches/stats";
 import { Summary } from "@/matches/summary";
+import { useLineDown } from "@/matches/use-line-down";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Detail } from "@/ui/detail";
@@ -74,6 +75,8 @@ function Score({ match }: { match: Match }) {
   // Beside two innings' scores, or in large letters, a whole name is cut down to a letter or two.
   const tight = useWindowDimensions().fontScale >= 1.3 || isTwoInningsMatch(match);
   const shown = (s: MatchSide): MatchSide => (tight && s.team.short_name?.trim() ? { ...s, team: { ...s.team, name: s.team.short_name } } : s);
+  // Not under the scoring screen, which says itself what it could not send.
+  const down = useLineDown(match, useIsFocused());
   return (
     <Card style={{ paddingHorizontal: 18, paddingVertical: 16, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -85,7 +88,7 @@ function Score({ match }: { match: Match }) {
             </View>
           </Press>
         ) : <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>}
-        <StatusChip match={match} />
+        <View accessible accessibilityLiveRegion="polite"><StatusChip match={match} down={down} /></View>
       </View>
       <View style={{ gap: 6 }}>
         {sides.map((s) => (
@@ -101,17 +104,16 @@ function Score({ match }: { match: Match }) {
   );
 }
 
-/** Only when no ball came for some minutes, or the line is down: a pause in play is not a frozen page. */
+/** Only when nothing new came for some minutes: a pause in play is not a frozen page. */
 function Quiet({ matchId }: { matchId: string }) {
-  const { status, loaded, lastChange } = useLiveState(matchId);
+  const { updatedAt } = useLiveState(matchId);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(tick);
   }, []);
-  const down = loaded && (status === "connecting" || status === "error");
-  const said = down ? "Reconnecting…" : quietSince(lastChange?.at, now);
-  return said ? <T v="small" c="muted" accessibilityLiveRegion={down ? "polite" : "none"}>{said}</T> : null;
+  const said = quietSince(updatedAt, now);
+  return said ? <T v="small" c="muted">{said}</T> : null;
 }
 
 interface LoggedBall { id: string; innings_id?: string; over_number?: number; runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }

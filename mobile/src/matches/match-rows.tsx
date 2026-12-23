@@ -17,6 +17,7 @@ import { cardNote, cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
 import { isLive, isQuiet } from "./match-words";
 import { byDay, endOf, ROWS_AT_ONCE, scoreOf, whereOf } from "./row-words";
+import { useLineDown } from "./use-line-down";
 
 interface MatchRowsProps {
   matches: Match[];
@@ -56,6 +57,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
   const colors = useColors();
   const { width, fontScale } = useWindowDimensions();
   const match = useLiveListMatch(stored, listen);
+  const down = useLineDown(match, listen);
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const live = isLive(match);
   const where = dated ? whereOf(match) : "";
@@ -70,7 +72,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
         onLongPress={hold}
         accessibilityActions={[{ name: "longpress", label: "Show more for this match" }]}
         onAccessibilityAction={hold}
-        accessibilityLabel={cardSaid(match, sides, cardNote(match, sides, match.status === "scheduled" ? undefined : where))}
+        accessibilityLabel={cardSaid(match, sides, cardNote(match, sides, match.status === "scheduled" ? undefined : where), down)}
         style={{ flex: 1 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, paddingRight: end ? 6 : 14, paddingVertical: 10 }}>
@@ -90,8 +92,8 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
           </View>
           {/* As wide in every row, so that the scores stand under each other. */}
           <View style={{ alignSelf: "stretch", width: 80 * grown, borderLeftWidth: 1, borderLeftColor: colors.border, alignItems: "flex-end", justifyContent: "center", gap: 3 }}>
-            {endOf(match, !dated).map(({ words, strong }) => (
-              <T key={words} v={strong ? "label" : "tiny"} c={live ? "danger" : strong ? "foreground" : "muted"} figures numberOfLines={1} maxFontSizeMultiplier={1.2} style={match.status === "scheduled" && { paddingLeft: 8 }}>{words}</T>
+            {endOf(match, !dated, down).map(({ words, strong }) => (
+              <T key={words} v={strong ? "label" : "tiny"} c={down ? "warning" : live ? "danger" : strong ? "foreground" : "muted"} figures numberOfLines={1} maxFontSizeMultiplier={1.2} style={match.status === "scheduled" && { paddingLeft: 8 }}>{words}</T>
             ))}
           </View>
         </View>

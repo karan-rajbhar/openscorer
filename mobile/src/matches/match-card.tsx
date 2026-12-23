@@ -13,11 +13,14 @@ import { ref, type MatchSide } from "~/lib/match-lines";
 import { competitionNameOf, type Match } from "~/lib/match-types";
 import { cardNote, cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
-import { bpoOf, isLive, isQuiet } from "./match-words";
+import { bpoOf, DOWN, isLive, isQuiet } from "./match-words";
+import { useLineDown } from "./use-line-down";
 
-export function StatusChip({ match, fixed }: { match: Match; fixed?: boolean }) {
+/** `down`: it is live, but what is shown of it may be old (`useLineDown`). */
+export function StatusChip({ match, fixed, down = false }: { match: Match; fixed?: boolean; down?: boolean }) {
   const status = displayStatusOf(match);
   const live = isLive(match);
+  if (down) return <Chip label={DOWN} tone="warn" />;
   return <Chip fixed={fixed} label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" ? "neutral" : "soft"} />;
 }
 
@@ -47,7 +50,9 @@ export function SideLine({ side, match, big = false }: { side: MatchSide; match:
 /** A match in a list. A live one follows its score by itself, while its page is in front. Held, it says what else there is. */
 export const MatchCard = memo(function MatchCard({ match: stored }: { match: Match }) {
   const colors = useColors();
-  const match = useLiveListMatch(stored, useIsFocused());
+  const front = useIsFocused();
+  const match = useLiveListMatch(stored, front);
+  const down = useLineDown(match, front);
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const note = cardNote(match, sides);
   const live = match.status === "live";
@@ -57,12 +62,12 @@ export const MatchCard = memo(function MatchCard({ match: stored }: { match: Mat
       onPress={() => go(`/matches/${match.id}`)}
       onHold={() => openMatchMenu(match)}
       holdLabel="Show more for this match"
-      label={cardSaid(match, sides, note)}
+      label={cardSaid(match, sides, note, down)}
       style={{ padding: 16, gap: 12 }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{above || "Match"}</T>
-        <StatusChip match={match} />
+        <StatusChip match={match} down={down} />
       </View>
       {sides.map((side) => <SideLine key={side.team.id} side={side} match={match} />)}
       {note ? (

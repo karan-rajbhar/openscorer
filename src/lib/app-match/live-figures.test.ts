@@ -188,12 +188,12 @@ describe("a live score that stands still", () => {
   const now = Date.parse("2026-10-22T12:00:00.000Z");
   const ago = (minutes: number) => quietSince(new Date(now - minutes * 60_000).toISOString(), now);
 
-  it("says so after some minutes", () => {
+  it("says since when, and not that no ball was bowled: the scorer's phone may have no signal", () => {
     expect(ago(1)).toBeNull();
     expect(ago(4.9)).toBeNull();
-    expect(ago(12)).toBe("Last ball 12 min ago");
-    expect(ago(130)).toMatch(/^Last ball at \d/);
-    expect(ago(3 * 24 * 60)).toBe("Last ball on Mon 19 Oct");
+    expect(ago(12)).toBe("Updated 12 min ago");
+    expect(ago(130)).toMatch(/^Updated at \d/);
+    expect(ago(3 * 24 * 60)).toBe("Updated on Mon 19 Oct");
     expect(quietSince(null, now)).toBeNull();
   });
 

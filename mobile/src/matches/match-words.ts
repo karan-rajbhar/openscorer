@@ -9,6 +9,9 @@ export const bpoOf = (m: Match) => (m.balls_per_over && m.balls_per_over > 0 ? m
 
 export const isLive = (m: Match) => m.status === "live" || m.status === "innings_break";
 
+/** In the place of "Live" while the score shown may be old (`line.ts`). */
+export const DOWN = "Reconnecting";
+
 /** "4.0" overs are 4. */
 export const plainOvers = (overs: string) => overs.replace(/\.0$/, "");
 
@@ -56,9 +59,9 @@ export function matchNote(match: Match, sides: MatchSide[]): string | null {
 /** Balls should be coming: not at a break, when nobody wonders why nothing moves. */
 export const isPlaying = (match: Match) => displayStatusOf(match) === "live" && !match.play_break;
 
-/** When the last ball was, once that is a while ago: whether the match stands still or the page. Null while balls come. */
-export function quietSince(lastBallAt: string | null | undefined, now: number): string | null {
-  const minutes = (now - Date.parse(lastBallAt ?? "")) / 60_000;
+/** When the score last changed, once that is a while ago: whether the match stands still or the page. Not when the last ball was: that may wait on the scorer's phone. Null while balls come. */
+export function quietSince(updatedAt: string | null | undefined, now: number): string | null {
+  const minutes = (now - Date.parse(updatedAt ?? "")) / 60_000;
   if (!(minutes >= 5)) return null;
-  return `Last ball ${minutes < 12 * 60 ? updatedAgo(lastBallAt!, now) : `on ${cardDate(lastBallAt!)}`}`;
+  return `Updated ${minutes < 12 * 60 ? updatedAgo(updatedAt!, now) : `on ${cardDate(updatedAt!)}`}`;
 }
