@@ -1,11 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { battingRowsOfPlayerMatch, bowlingRowsOfPlayerMatch } from "~/lib/firebase/scorecard";
 import { attachMatchTeams, MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
-import type { PlayerMatchesRow } from "~/lib/firebase/types";
 import { createClient } from "~/lib/firebase/client";
 import type { Match } from "~/lib/match-types";
-import { parsePlayerRef, playerLookup } from "~/lib/player-ref";
-import { seasonFigures, seasonsOf, type SeasonBatting, type SeasonBowling, type SeasonFielding } from "~/lib/season-stats";
 
 /**
  * What the app's pages read, with the site's own client and columns. The
@@ -41,62 +37,6 @@ export async function readMatches(query: PromiseLike<unknown>): Promise<Match[]>
 
 export const newestFirst = (rows: Match[]) =>
   [...new Map(rows.map((m) => [m.id, m])).values()].sort((a, b) => String(b.scheduled_at ?? "").localeCompare(String(a.scheduled_at ?? "")));
-
-export interface PlayerPage {
-  user: { id: string; full_name: string; avatar_url: string | null; username: string | null; location: string | null; playing_role: string | null; batting_hand: string | null; bowling_style: string | null };
-  teams: { id: string; name: string; short_name: string | null; logo_url: string | null }[];
-  seasons: number[];
-  batting: SeasonBatting[];
-  bowling: SeasonBowling[];
-  fielding: SeasonFielding[];
-  /** Newest first: what they did in each match. */
-  form: { matchId: string; date: string | null; bat: string | null; bowl: string | null }[];
-}
-
-export function usePlayerPage(raw: string) {
-  return useQuery({
-    queryKey: ["app", "player", raw],
-    queryFn: async (): Promise<PlayerPage | null> => {
-      const ref = parsePlayerRef(raw);
-      if (!ref) return null;
-      const db = createClient();
-      const { column, value } = playerLookup(ref);
-      const user = await read<PlayerPage["user"]>(
-        db.from("users").select("id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style").eq(column, value).maybeSingle(),
-      );
-      if (!user) return null;
-      const [memberships, stored] = await Promise.all([
-        read<{ team: PlayerPage["teams"][number] | null }[]>(
-          db.from("team_players").select("id, created_at, team:teams(id, name, short_name, logo_url)").eq("user_id", user.id).order("created_at", { ascending: false }),
-        ),
-        read<PlayerMatchesRow[]>(db.from("player_matches").select("*").eq("user_id", user.id)),
-      ]);
-      const records = [...(stored ?? [])].sort((a, b) => String(b.match_date ?? "").localeCompare(String(a.match_date ?? "")));
-      const batting = records.flatMap(battingRowsOfPlayerMatch) as unknown as SeasonBatting[];
-      const bowling = records.flatMap(bowlingRowsOfPlayerMatch) as unknown as SeasonBowling[];
-      const fielding = records.map((r) => {
-        const f = (r.fielding ?? {}) as { catches?: number; stumpings?: number; run_outs?: number };
-        return { match_id: r.match_id, created_at: r.match_date, catches: f.catches ?? 0, stumpings: f.stumpings ?? 0, run_outs: f.run_outs ?? 0 };
-      }) as unknown as SeasonFielding[];
-      return {
-        user,
-        teams: [...new Map((memberships ?? []).flatMap((m) => (m.team ? [[m.team.id, m.team] as const] : []))).values()],
-        seasons: seasonsOf(batting, bowling, fielding),
-        batting,
-        bowling,
-        fielding,
-        form: records.slice(0, 12).map((r) => ({
-          matchId: r.match_id,
-          date: r.match_date ?? null,
-          bat: battingRowsOfPlayerMatch(r).map((b) => `${b.runs_scored}${b.is_out ? "" : "*"} (${b.balls_faced})`).join(" & ") || null,
-          bowl: bowlingRowsOfPlayerMatch(r).filter((b) => (b.balls_bowled ?? 0) > 0).map((b) => `${b.wickets_taken}/${b.runs_conceded}`).join(" & ") || null,
-        })),
-      };
-    },
-  });
-}
-
-export { seasonFigures };
 
 export interface TournamentRow { id: string; name: string; status: string | null; start_date: string | null; end_date: string | null; venue: string | null; match_format: string | null; tournament_format: string | null; overs_per_innings: number | null; description?: string | null }
 

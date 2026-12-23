@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- `android:enableOnBackInvokedCallback`, put there by plugins/with-back-preview.js. -->
+  <bool name="back_preview">false</bool>
+</resources>

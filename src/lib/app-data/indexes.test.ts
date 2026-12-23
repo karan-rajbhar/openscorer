@@ -32,6 +32,7 @@ vi.mock("~/app/teams/actions", () => ({}));
 import * as club from "../../../mobile/src/data/club";
 import { matchPages } from "../../../mobile/src/data/match-pages";
 import * as pages from "../../../mobile/src/data/pages";
+import * as player from "../../../mobile/src/data/player";
 import * as team from "../../../mobile/src/data/team";
 
 type Load = { queryFn: (from: { pageParam: unknown }) => Promise<unknown> };
@@ -43,7 +44,7 @@ const PAGES: Record<string, () => unknown> = {
   team: () => team.useTeam(ID),
   "a team's matches": () => matchPages("team", ID),
   "a team's older matches": () => ({ queryFn: () => matchPages("team", ID).queryFn({ pageParam: [...AFTER, ...AFTER] }) }),
-  player: () => pages.usePlayerPage(ID),
+  player: () => player.usePlayerPage(ID),
   clubs: () => club.useClubs(""),
   "clubs by name": () => club.useClubs("riv"),
   club: () => club.useClub(ID),
@@ -86,7 +87,7 @@ describe("what the phone app's pages ask the database", () => {
       clubs: [{ id: ID, name: "Club", name_lower: "club", is_public: true }],
       tournaments: [{ id: ID, name: "Cup", start_date: null }],
       matches: [],
-      team_players: [],
+      team_players: [{ id: ID, user_id: ID, team_id: ID }],
       player_matches: [],
       tournament_standings: [],
       club_seasons: [],
