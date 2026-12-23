@@ -1,5 +1,6 @@
 import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
 import { useState } from "react";
+import { View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -173,11 +174,25 @@ function Abandon({ s }: { s: LoadedScreen }) {
 
 /** Changes the server refused: sent again, or let go one by one. */
 export function UnsavedSheet({ s }: { s: LoadedScreen }) {
+  /** The one asked about: a ball let go is gone for good. */
+  const [asked, setAsked] = useState<string | null>(null);
   return (
-    <Sheet open={s.showUnsaved} tall onClose={() => s.setShowUnsaved(false)} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
+    <Sheet open={s.showUnsaved} tall onClose={() => { setAsked(null); s.setShowUnsaved(false); }} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
       <List>
-        {s.unsavedItems.map((item) => (
-          <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => { void s.handleDiscardDeadLetter(item.id); }} />} />
+        {s.unsavedItems.map((item) => asked === item.id ? (
+          <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}>
+            <View accessible accessibilityLiveRegion="polite">
+              <T v="strong">{`Discard "${item.description}"?`}</T>
+              <T v="small" c="muted">It will not be on the scorecard, and cannot be brought back.</T>
+            </View>
+            {/* On the left, away from the "Discard" just tapped: a double tap must not answer this. */}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button testID="keep-unsaved" size="sm" look="outline" label="Keep" onPress={() => setAsked(null)} />
+              <Button testID="discard-unsaved" size="sm" look="danger" label="Discard" onPress={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
+            </View>
+          </View>
+        ) : (
+          <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
         ))}
       </List>
       <Button wide label="Send them again" onPress={() => void s.handleResendDeadLetters().then(() => toast.info("Sending again"))} />

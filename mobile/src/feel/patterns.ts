@@ -25,16 +25,25 @@ const taps = (...discretePattern: Tap[]): Pattern => ({
   continuousPattern: { amplitude: [], frequency: [] },
 });
 
+const PRESS = taps(tap(0, 0.6, 0.5));
+const TICK = taps(tap(0, 0.35, 0.6));
+
 export const PATTERNS = {
   /** Something opened: the faintest of all, as it is felt all day. */
   tap: taps(tap(0, 0.35, 0.25)),
   /** A button that does something. */
-  press: taps(tap(0, 0.6, 0.5)),
-  /** Pulled far enough to read again, and then: it is new. */
+  press: PRESS,
+  /** Pulled far enough to read again. */
   pull: taps(tap(0, 0.5, 0.35)),
-  fresh: taps(tap(0, 0.35, 0.5), tap(80, 0.5, 0.75)),
   /** Something chosen, a tab changed. */
-  tick: taps(tap(0, 0.35, 0.6)),
+  tick: TICK,
+  // Android has its own for these three (`./system`); an iPhone does not tell them apart.
+  /** A key that asks more first: 5+, Out. */
+  key: TICK,
+  /** Along a chart, over by over. */
+  scrub: TICK,
+  /** Pressed and held. */
+  held: PRESS,
   on: taps(tap(0, 0.35, 0.4), tap(70, 0.6, 0.8)),
   off: taps(tap(0, 0.5, 0.6), tap(70, 0.3, 0.2)),
 
@@ -91,6 +100,9 @@ export type Feel = keyof typeof PATTERNS;
 export const BALL_FEELS = ["dot", "one", "two", "three", "many", "four", "six", "wicket", "undo", "swap"] as const satisfies readonly Feel[];
 export const MOST_MS = 420;
 
+/** What the match did. All else only answers a finger, and on Android the phone does that itself. */
+export const RESULT_FEELS = [...BALL_FEELS, "over", "innings", "fifty", "hundred", "result"] as const satisfies readonly Feel[];
+
 /** The faintest tap still felt on Android, and where its strong one starts. */
 const FELT = 0.35;
 const STRONG = { from: 0.9, frequency: 0.8 };
@@ -133,9 +145,11 @@ export function lengthOf(feel: Feel): number {
   return Math.max(0, ...discretePattern.map((p) => p.time), ...continuousPattern.amplitude.map((p) => p.time));
 }
 
-/** A ball somebody else scored, from the match's log. */
-export const feelOfBall = (b: { runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }): Feel =>
-  b.is_wicket ? "wicket" : feelOfRuns((b.runs_scored ?? 0) + (b.extras ?? 0));
+/** A ball somebody else scored, from the match's log: only what is worth looking up for. */
+export function feelOfBall(b: { runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }): Feel | null {
+  const feel = b.is_wicket ? "wicket" : feelOfRuns((b.runs_scored ?? 0) + (b.extras ?? 0));
+  return feel === "four" || feel === "six" || feel === "wicket" ? feel : null;
+}
 
 /** What a run key feels like. */
 export function feelOfRuns(runs: number): Feel {
