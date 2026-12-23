@@ -1,11 +1,12 @@
 import { X } from "lucide-react-native";
-import { useEffect, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture, useSimultaneousGestures } from "react-native-gesture-handler";
+import Animated, { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { IconButton } from "./button";
+import { AWAY, BELOW, closes, DOWN_MS, follow, REST } from "./pull-down";
 import { T } from "./text";
 import { felt } from "@/bridge/haptics";
 import { useColors } from "./theme";
@@ -21,35 +22,53 @@ interface SheetProps {
   footer?: ReactNode;
   /** Nearly the whole height (pickers with a search box). */
   tall?: boolean;
+  /** Pulled down by its top only: what is in it is moved with a finger itself. */
+  byTop?: boolean;
 }
 
-/**
- * True two frames after `open`: what changed with it is on screen first. The
- * last ball of an over changes the score and asks for the next bowler, and
- * drawing the sheet held up the score by a third of a second.
- */
-function useAfterPaint(open: boolean): boolean {
-  const [painted, setPainted] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPainted(true));
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      setPainted(false);
-    };
-  }, [open]);
-  return open && painted;
+/** Whether the window of a sheet is up: soon after `open`, and `downMs` longer. */
+function useWindow(open: boolean, downMs: number): boolean {
+  const [there, setThere] = useState(false);
+  useEffect(() => follow(open, there, setThere, downMs), [open, there, downMs]);
+  return there;
 }
 
-/** Pulled down past this, or thrown (px a second), a sheet closes. */
-const CLOSE_PX = 90;
-const CLOSE_SPEED = 500;
-/** Longer than the phone takes to slide a sheet away. */
+/** What a sheet is of: its name and the way out, what scrolls, and what stays under it. */
+function Head({ title, note, onClose }: Pick<SheetProps, "title" | "note" | "onClose">) {
+  const colors = useColors();
+  return (
+    <View collapsable={false}>
+      <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.input, marginTop: 8 }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 8, paddingTop: 4, paddingBottom: 8 }}>
+        <View style={{ flex: 1 }}>
+          <T v="heading" accessibilityRole="header">{title}</T>
+          {note ? <T v="small" c="muted">{note}</T> : null}
+        </View>
+        <IconButton icon={X} label="Close" onPress={onClose} />
+      </View>
+    </View>
+  );
+}
+
+function Foot({ children, room }: { children: ReactNode; room: number }) {
+  const colors = useColors();
+  return (
+    <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(room, 12) + 4, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, gap: 8 }}>
+      {children}
+    </View>
+  );
+}
+
+const card = (tall: boolean, color: string) =>
+  ({ flexGrow: tall ? 1 : 0, flexShrink: 1, width: "100%", maxWidth: 640, alignSelf: "center", backgroundColor: color, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" }) as const;
+
+const inside = (footer: ReactNode, room: number) =>
+  ({ paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : room + 20, gap: 14 }) as const;
+
+/** Longer than an iPhone takes to slide a sheet away. */
 const GONE_MS = 450;
 
-/** A sheet by its top: it comes down with the finger, and closes or goes back. */
+/** An iPhone's sheet by its top: it comes down with the finger, and closes or goes back. */
 function usePullDown(onClose: () => void) {
   const y = useSharedValue(0);
   const close = () => felt("tap", onClose);
@@ -62,7 +81,7 @@ function usePullDown(onClose: () => void) {
     },
     onDeactivate: (e) => {
       "worklet";
-      const down = !e.canceled && e.velocityY > -200 && (e.translationY > CLOSE_PX || (e.translationY > 20 && e.velocityY > CLOSE_SPEED));
+      const down = !e.canceled && closes(e.translationY, e.velocityY, Infinity);
       if (down) scheduleOnRN(close);
       // Closing, it goes on from here; one that has to be answered comes back.
       y.set(down ? withDelay(GONE_MS, withTiming(0, { duration: 180 })) : withTiming(0, { duration: 180 }));
@@ -72,46 +91,26 @@ function usePullDown(onClose: () => void) {
   return { hands, style };
 }
 
-/** Comes up from the bottom, where the thumb is. Back, a tap beside it or a pull down closes it. */
-export function Sheet({ open, onClose, title, note, children, footer, tall = false }: SheetProps) {
+/** On an iPhone the window slides, and all of the sheet with it. */
+function PhoneSheet({ open, onClose, title, note, children, footer, tall = false }: SheetProps) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
-  const visible = useAfterPaint(open);
+  const there = useWindow(open, 0);
   const pull = usePullDown(onClose);
   return (
-    <Modal visible={visible} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={open && there} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
       {/* A window of its own: fingers are followed there too. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
-          <Pressable accessible={false} importantForAccessibility="no" onPress={() => felt("tap", onClose)} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.scrim }} />
-          <Animated.View
-            accessibilityViewIsModal
-            style={[{ flexGrow: tall ? 1 : 0, flexShrink: 1, width: "100%", maxWidth: 640, alignSelf: "center", backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" }, pull.style]}
-          >
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
+          <Pressable accessible={false} importantForAccessibility="no" onPress={() => felt("tap", onClose)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
+          <Animated.View accessibilityViewIsModal style={[card(tall, colors.background), pull.style]}>
             <GestureDetector gesture={pull.hands}>
-              <View collapsable={false}>
-                <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.input, marginTop: 8 }} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 8, paddingTop: 4, paddingBottom: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <T v="heading" accessibilityRole="header">{title}</T>
-                    {note ? <T v="small" c="muted">{note}</T> : null}
-                  </View>
-                  <IconButton icon={X} label="Close" onPress={onClose} />
-                </View>
-              </View>
+              <Head title={title} note={note} onClose={onClose} />
             </GestureDetector>
-            <ScrollView
-              style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : inset.bottom + 20, gap: 14 }}
-            >
+            <ScrollView style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={inside(footer, inset.bottom)}>
               {children}
             </ScrollView>
-            {footer ? (
-              <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(inset.bottom, 12) + 4, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, gap: 8 }}>
-                {footer}
-              </View>
-            ) : null}
+            {footer ? <Foot room={inset.bottom}>{footer}</Foot> : null}
           </Animated.View>
         </KeyboardAvoidingView>
         <Toaster />
@@ -119,3 +118,167 @@ export function Sheet({ open, onClose, title, note, children, footer, tall = fal
     </Modal>
   );
 }
+
+/**
+ * On Android the window stands still and the sheet moves in it, so that the
+ * page behind darkens by itself and a finger can take the sheet at any time.
+ *
+ * The window follows `open` alone, by a clock (`follow`): no animation that
+ * is cut short can leave it up, where it would eat every tap.
+ */
+function AndroidSheet({ open, onClose, ...shown }: SheetProps) {
+  const still = useReducedMotion();
+  const there = useWindow(open, still ? 0 : DOWN_MS);
+  // Mounted open, it is taken away the moment it closes, with no time to go
+  // down: then the window fades. So it does for who asked for less motion.
+  const [fades] = useState(open || still);
+  const [asked, setAsked] = useState(0);
+  const asking = useRef(false);
+  useEffect(() => {
+    asking.current = false;
+  }, [asked]);
+  const close = () => {
+    if (!open || asking.current) return;
+    asking.current = true;
+    setAsked((n) => n + 1);
+    onClose();
+  };
+  return (
+    <Modal visible={there} onRequestClose={close} transparent animationType={fades ? "fade" : "none"} statusBarTranslucent navigationBarTranslucent>
+      <Drawer {...shown} open={open} onClose={close} asked={asked} still={still} />
+    </Modal>
+  );
+}
+
+/** On its way down a sheet stays as it was last: many a title, and the height of one, changes as it closes. */
+const WhileOpen = memo(
+  function WhileOpen({ children }: { open: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, now) => !now.open,
+);
+
+/**
+ * The keyboard covers the navigation bar: no room for that is needed above it.
+ * One that was up for the page goes as the sheet comes, and does not count.
+ */
+function useKeyboardUp(): boolean {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const heard = [Keyboard.addListener("keyboardDidShow", () => setUp(true)), Keyboard.addListener("keyboardDidHide", () => setUp(false))];
+    return () => heard.forEach((h) => h.remove());
+  }, []);
+  return up;
+}
+
+function Drawer({ open, onClose, asked, still, title, note, children, footer, tall = false, byTop = false }: SheetProps & { asked: number; still: boolean }) {
+  const colors = useColors();
+  const inset = useSafeAreaInsets();
+  const { height: screen } = useWindowDimensions();
+  const typing = useKeyboardUp();
+  const room = typing ? 0 : inset.bottom;
+
+  /** How far down it is: 0 is open, 1 its whole height. */
+  const down = useSharedValue(still ? 0 : 1);
+  const height = useSharedValue(screen);
+  /** A finger has the sheet, not the list in it. */
+  const held = useSharedValue(false);
+  const list = useAnimatedRef<Animated.ScrollView>();
+  const scrolled = useSharedValue(0);
+
+  useEffect(() => {
+    // `asked` and still open: this one has to be answered, and comes back.
+    if (open || !still) down.set(withSpring(open ? 0 : BELOW, open ? REST : AWAY));
+  }, [open, asked, still, down]);
+
+  // Opened again before it was down, what is in it starts anew as well.
+  const [turn, setTurn] = useState({ open, n: 0 });
+  if (turn.open !== open) setTurn({ open, n: turn.n + (open ? 1 : 0) });
+
+  const shut = () => felt("tap", onClose);
+  const pull = (by: number) => {
+    "worklet";
+    held.set(true);
+    down.set(Math.max(0, down.get() + by / height.get()));
+  };
+  const letGo = (e: { canceled: boolean; velocityY: number }) => {
+    "worklet";
+    if (!held.get()) return;
+    held.set(false);
+    if (down.get() === 0) return;
+    const velocity = e.velocityY / height.get();
+    if (e.canceled || !closes(down.get() * height.get(), e.velocityY, height.get())) {
+      down.set(withSpring(0, { ...REST, velocity }));
+      return;
+    }
+    scheduleOnRN(shut);
+    if (!still) down.set(withSpring(BELOW, { ...AWAY, velocity }));
+  };
+  const top = usePanGesture({
+    maxPointers: 1,
+    activeOffsetY: [-6, 6],
+    onUpdate: (e) => {
+      "worklet";
+      pull(e.changeY);
+    },
+    onDeactivate: letGo,
+  });
+  const body = usePanGesture({
+    // While they type, a finger here is on its way to a word or a name.
+    enabled: !byTop && !typing,
+    maxPointers: 1,
+    activeOffsetY: 10,
+    failOffsetX: [-14, 14],
+    onUpdate: (e) => {
+      "worklet";
+      // The list first; at its top the sheet takes over, and gives back.
+      if ((held.get() && down.get() > 0) || (e.changeY > 0 && scrolled.get() <= 0)) pull(e.changeY);
+    },
+    onDeactivate: letGo,
+  });
+  // Both follow one finger, as gesture-handler's own list does.
+  const scrolls = useNativeGesture({ enabled: !byTop, disallowInterruption: true, shouldCancelWhenOutside: false });
+  const both = useSimultaneousGestures(body, scrolls);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    const { y } = e.contentOffset;
+    if (y > 0 && held.get() && down.get() > 0) scrollTo(list, 0, 0, false);
+    else scrolled.set(y);
+  });
+
+  const dark = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, 1 - down.get())) }));
+  const place = useAnimatedStyle(() => ({ transform: [{ translateY: `${down.get() * 100}%` }] }));
+  return (
+    // A window of its own: fingers are followed there too.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, dark]} />
+      {/* On its way down a second tap chooses nothing. (Android's root view above does not know `pointerEvents`.) */}
+      <KeyboardAvoidingView behavior="height" pointerEvents={open ? "auto" : "none"} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
+        <Pressable accessible={false} importantForAccessibility="no" onPress={shut} style={StyleSheet.absoluteFill} />
+        <WhileOpen open={open}>
+          <Animated.View accessibilityViewIsModal onLayout={(e) => height.set(e.nativeEvent.layout.height)} style={[card(tall, colors.background), place]}>
+            <GestureDetector gesture={top}>
+              <Head title={title} note={note} onClose={onClose} />
+            </GestureDetector>
+            <GestureDetector gesture={both}>
+              <Animated.ScrollView
+                ref={list}
+                onScroll={onScroll}
+                overScrollMode={byTop ? "auto" : "never"}
+                style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={inside(footer, room)}
+              >
+                <Fragment key={turn.n}>{children}</Fragment>
+              </Animated.ScrollView>
+            </GestureDetector>
+            {footer ? <Foot room={room}>{footer}</Foot> : null}
+          </Animated.View>
+        </WhileOpen>
+      </KeyboardAvoidingView>
+      <Toaster />
+    </GestureHandlerRootView>
+  );
+}
+
+/** Comes up from the bottom, where the thumb is. Back, a tap beside it or a pull down closes it. */
+export const Sheet = Platform.OS === "android" ? AndroidSheet : PhoneSheet;

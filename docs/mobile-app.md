@@ -77,6 +77,21 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## Sheets and moving between pages
+
+Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a match, so on Android two things are kept apart:
+
+- **Whether its window is up** follows `open` by a clock (`follow` in `ui/pull-down.ts`), whatever an animation does. It comes two frames after `open`, so the score is drawn first, and goes 200 ms after it.
+- **Where the sheet is in that window** is a spring on the phone's own thread. A finger takes it by its top, or by its body while the list there is at its top, and gives it its speed when it lets go.
+
+`onClose` is a question: a sheet whose `open` stays true comes back up (the photo sheet, while it saves). While it goes down it takes no taps and shows its last content. One that is mounted only while it is open has no time to go down; its window fades. `byTop` leaves the body to what is in it (placing a photo).
+
+An iPhone keeps the system's own slide. With less motion asked for, windows fade and pages change at once.
+
+Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`. So was Android's predictive back: React Native hears it on Android 16 and later only, and before that "back" would leave the app.
+
+Pages move as the phone's own do. A swipe between tabs starts 24 dp from the side on Android, where a finger means "back".
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
