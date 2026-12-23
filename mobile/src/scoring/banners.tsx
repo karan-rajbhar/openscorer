@@ -9,7 +9,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { oversFromBalls } from "~/lib/cricket";
 import { playBreakName } from "~/lib/multi-innings";
 import { go } from "@/ui/go";
-import { AskDiscard } from "./ask-discard";
+import { AskDiscard } from "./ask";
 import { refusedWords } from "./words";
 
 function Banner({ title, text, action, onAction, busy, second, onSecond, testID }: {
@@ -47,7 +47,7 @@ export function Refused({ s }: { s: LoadedScreen }) {
   if (asked === head.queueId) {
     return (
       <View style={{ backgroundColor: colors.soft, borderRadius: radius.lg, padding: 16 }}>
-        <AskDiscard id="refused" what={words.what} more={words.after} onKeep={() => setAsked(null)} onDiscard={() => void discard()} />
+        <AskDiscard id="refused" what={words.what} more={words.after} onKeep={() => setAsked(null)} onYes={() => void discard()} />
       </View>
     );
   }

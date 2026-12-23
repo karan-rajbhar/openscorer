@@ -26,7 +26,7 @@ export interface FixInnings {
   number: number;
   /** The batting side. */
   teamId: string;
-  /** "1st innings · Omkar 11". */
+  /** "1st innings · Lions". */
   label: string;
 }
 

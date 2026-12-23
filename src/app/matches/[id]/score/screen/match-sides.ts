@@ -5,7 +5,7 @@ import type { LoadedScreen } from "./use-scoring-screen";
 
 /**
  * Both sides with their squads, and the match's innings in order (named
- * "1st innings · Omkar 11"): for Fix a mistake and the Scorecard and Balls
+ * "1st innings · Lions"): for Fix a mistake and the Scorecard and Balls
  * views.
  */
 export function matchSidesOf(

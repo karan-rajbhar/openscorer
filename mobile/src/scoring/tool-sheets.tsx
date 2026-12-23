@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Users, Volume2, Zap } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -12,7 +12,7 @@ import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { inningsOvers } from "~/lib/cricket";
-import { AskDiscard } from "./ask-discard";
+import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
 
 const teamsOf = (s: LoadedScreen) => [
@@ -21,7 +21,7 @@ const teamsOf = (s: LoadedScreen) => [
 ];
 
 /** Everything that is not a ball, in one place and in plain words. */
-export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void }) {
+export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void; onScorers: () => void }) {
   const lock = useLockScreenSwitch();
   const live = s.match.status === "live";
   const atCrease = [
@@ -39,6 +39,7 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
           <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra, wicket or player" onPress={then(() => s.setShowFixMistake(true))} />
           <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
           <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
+          {s.isScorer ? <Row testID="tool-scorers" icon={Users} title="Scorers" note="Who may score this match" onPress={then(onScorers)} /> : null}
         </List>
         {live && atCrease.length > 0 && (
           <List>
@@ -180,7 +181,7 @@ export function UnsavedSheet({ s }: { s: LoadedScreen }) {
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
           <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onDiscard={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
+            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onYes={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
           </View>
         ) : (
           <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
