@@ -233,7 +233,9 @@ class FakeServer {
   private apply(a: ReplayBatchAction): ScoringDelta | null {
     if (a.type === "undoLastBall") {
       const prev = this.history.pop()!;
-      this.innings = prev.innings;
+      // As the engine: a ball's number is never given again.
+      const seq = this.innings.last_ball_seq;
+      this.innings = { ...prev.innings, last_ball_seq: seq };
       this.overs = prev.overs;
       this.tamper?.(this.innings);
       // Like the real route: an undo answers without its documents.
@@ -1094,6 +1096,75 @@ describe("useScoring: instant scoring", () => {
     await waitFor(() => expect(getPendingActions(M)).toHaveLength(0), { timeout: 8_000 });
     await waitFor(() => expect(result.current.awaitingServer).toBe(false), { timeout: 8_000 });
     expect(currentInnings(result.current.match)).toMatchObject({ total_wickets: 10, total_balls: 1 });
+  }, 20_000);
+
+  it("sends a ball tapped while only the score was being read again", async () => {
+    const { result } = await open();
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    // The undo is saved, and the read after it gets no answer.
+    vi.mocked(getScoringState).mockRejectedValueOnce(new Error("No answer from the server"));
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    await waitFor(() => expect(server.innings.total_balls).toBe(0));
+    // Read again by itself, slowly: nothing else is on its way.
+    let answer = () => {};
+    let reading = false;
+    vi.mocked(getScoringState).mockImplementationOnce(async () => {
+      const state = server.state();
+      reading = true;
+      await new Promise<void>((r) => (answer = r));
+      return state as never;
+    });
+    await waitFor(() => expect(reading).toBe(true), { timeout: 8_000 });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 6 });
+    });
+    expect(getPendingActions(M)).toHaveLength(1);
+    await act(async () => answer());
+    // No other tap comes to send it.
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0), { timeout: 8_000 });
+    await savedAll(result, { runs: 6, balls: 1 });
+  }, 20_000);
+
+  it("opens without signal on the score it showed, when an undo was saved and not read back", async () => {
+    const first = await open();
+    for (const runsScored of [4, 6]) {
+      await act(async () => {
+        await first.result.current.handleScore("b1", "p1", "p2", { runsScored });
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    }
+    vi.mocked(getScoringState).mockRejectedValue(new Error("No answer from the server"));
+    await act(async () => {
+      await first.result.current.handleUndo();
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(server.innings).toMatchObject({ total_runs: 4, total_balls: 1 });
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    first.unmount();
+
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const { result } = await open();
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 4, total_balls: 1 });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+    });
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 6, total_balls: 2 });
+
+    // Back in signal: taken, not refused as another phone's.
+    online.mockReturnValue(true);
+    vi.mocked(getScoringState).mockImplementation(async () => server.state() as never);
+    await act(async () => {
+      await result.current.flushOfflineQueue();
+    });
+    await savedAll(result, { runs: 6, balls: 2 });
+    expect(getDeadLetterCount(M)).toBe(0);
   }, 20_000);
 
   it("does not count a ball twice when the reply to it is lost just after an undo was saved", async () => {

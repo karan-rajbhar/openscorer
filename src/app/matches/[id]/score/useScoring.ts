@@ -14,6 +14,8 @@ import {
   getPendingCount,
   removeAction,
   getPendingActions,
+  getSavedUnread,
+  setSavedUnread,
   isQueued,
   matchesWithPendingActions,
   pruneOldDeadLetters,
@@ -385,6 +387,14 @@ export function useScoring(
    * server refused it as if another phone had scored.
    */
   const savedRef = useRef<QueuedAction[]>([]);
+  /** Kept on the device too, for a page opened again without signal. */
+  const setSaved = useCallback(
+    (actions: QueuedAction[]) => {
+      savedRef.current = actions;
+      setSavedUnread(matchId, actions);
+    },
+    [matchId],
+  );
   /** Everything the confirmed state does not hold yet, in order. */
   const notConfirmed = useCallback(
     () => [...savedRef.current, ...getPendingActions(matchId)],
@@ -688,7 +698,7 @@ export function useScoring(
       snapshotRef.current = data;
       baseRef.current = base;
       // Every caller's `data` is from after these were saved.
-      savedRef.current = [];
+      setSaved([]);
       cacheConfirmedState<ShownState>(matchId, { snapshot: data, base });
       // One ball-log entry since the last confirmed state (a ball on the
       // waiting path, a co-scorer's, a retirement): the state before it is
@@ -710,7 +720,7 @@ export function useScoring(
       const shown = await renderShown();
       if (shown) promptForNeeds(needsOf(shown), false);
     },
-    [matchId, renderShown, scheduleUndoSave, promptForNeeds],
+    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds],
   );
 
   /**
@@ -942,7 +952,7 @@ export function useScoring(
       // The confirmed state and its documents: predicting from them shows
       // what is queued exactly as online, and keeps instant scoring and
       // undo working offline (when everything queued was scored that way).
-      if (confirmed?.base && getPendingActions(matchId).every((a) => a.instant)) {
+      if (confirmed?.base && notConfirmed().every((a) => a.instant)) {
         snapshotRef.current = confirmed.snapshot;
         baseRef.current = confirmed.base;
         void renderShown();
@@ -966,6 +976,7 @@ export function useScoring(
           .then(() => pruneDeviceCopies(keep))
           .catch(() => 0);
         pruneOldDeadLetters(matchId);
+        savedRef.current = getSavedUnread(matchId);
         requestPersistentStorage();
         reportStorageFilling();
         const history = restoreUndoHistory();
@@ -1003,7 +1014,7 @@ export function useScoring(
     return () => {
       cancelled = true;
     };
-  }, [readFromServer, matchId, restoreUndoHistory, renderShown, resolveSquadTeamIds]);
+  }, [readFromServer, matchId, restoreUndoHistory, notConfirmed, renderShown, resolveSquadTeamIds]);
 
   useEffect(() => {
     if (!match) return;
@@ -1128,13 +1139,15 @@ export function useScoring(
   /** Sends what is queued, once; see {@link flushQueue}. */
   const flushPass = useCallback(
     async (manual: boolean): Promise<FlushResult> => {
-      const sent = getPendingActions(matchId);
+      let sent = getPendingActions(matchId);
       if (sent.length === 0 && savedRef.current.length > 0 && !isOfflineNow()) {
         // All of it saved, but the read after it got no answer.
         const last = snapshotRef.current;
         await readBack();
         announceChange(last, snapshotRef.current);
         retryIfStuck(false, true);
+        // Tapped while that was read: this pass is the one to send it.
+        sent = getPendingActions(matchId);
       }
       if (sent.length === 0 || isOfflineNow()) {
         return { synced: 0, failed: sent.length ? 1 : 0 };
@@ -1161,7 +1174,7 @@ export function useScoring(
         // Each action carries its queue id as the idempotency key, so a replay
         // after a lost response is not applied twice.
         res = await flushPendingActions(matchId, postReplayBatch, {
-          onApplied: (action) => savedRef.current.push(action),
+          onApplied: (action) => setSaved([...savedRef.current, action]),
         });
 
         refreshQueueState();
@@ -1219,9 +1232,7 @@ export function useScoring(
           if (applied.length > 0 && applied.every(isSquadAddition)) {
             // Only players put in a squad: the score is as it was, with
             // nothing to apply and nothing to read again.
-            savedRef.current = savedRef.current.filter(
-              (a) => !isSquadAddition(a),
-            );
+            setSaved(savedRef.current.filter((a) => !isSquadAddition(a)));
           } else if (next && res.delta) {
             if (knownAll) checkPrediction(before!, applied, next);
             await applySnapshot(
@@ -1320,6 +1331,7 @@ export function useScoring(
       retryIfStuck,
       loadPlayers,
       notConfirmed,
+      setSaved,
     ],
   );
 
@@ -1454,7 +1466,7 @@ export function useScoring(
         }
         const result = out.response.results[0];
         if (result?.status === "applied" || result?.status === "duplicate") {
-          savedRef.current.push(action);
+          setSaved([...savedRef.current, action]);
           return {
             error: null,
             delta: out.response.delta ?? null,
