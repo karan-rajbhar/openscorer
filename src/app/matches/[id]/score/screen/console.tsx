@@ -14,6 +14,7 @@ import {
   standingLine,
 } from "~/lib/multi-innings";
 import { offersSuperOver } from "../after-match";
+import { ballBehind } from "../fix-mistake";
 import { inningsOverNotice } from "../innings-notice";
 import { cn } from "~/lib/utils";
 import { Lock, Clock } from "lucide-react";
@@ -494,7 +495,7 @@ export function Console({ s }: { s: LoadedScreen }) {
             }
           }}
           onSelectBall={(idx) => {
-            const d = rawDeliveries[idx];
+            const d = ballBehind(lastBalls, rawDeliveries, idx);
             if (d) {
               setEditingDelivery(d);
               setShowEditBallDialog(true);

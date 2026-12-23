@@ -267,7 +267,8 @@ function EditBall({ s, tapped }: { s: LoadedScreen; tapped: LoggedBall }) {
     <Sheet
       open
       tall
-      onClose={() => fix(delivery.id, "ball")}
+      // Back to the overs it was picked from; tapped under the score, there is nothing behind it.
+      onClose={() => (s.editingBattingTeamId ? fix(delivery.id, "ball") : close())}
       title={`Correct ball ${at}`}
       note={`Recorded as ${readBallLabel(deliveryLabel(delivery)).spoken.toLowerCase()}, ${nameOf(delivery.bowler_id)} to ${nameOf(delivery.batsman_id)}`}
       footer={

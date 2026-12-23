@@ -442,6 +442,28 @@ describe("ScoringPanel's This over", () => {
     // 1 + (1 + 4) + 1 runs, and retired hurt is not a wicket.
     expect(screen.getByText("7r")).toBeInTheDocument();
   });
+
+  it("shows runs awarded between balls the same way, and counts them", () => {
+    render(
+      <ScoringPanel
+        onScore={vi.fn()}
+        onWicket={vi.fn()}
+        onUndo={vi.fn()}
+        onSelectBall={vi.fn()}
+        currentOver={2}
+        currentBall={2}
+        lastBalls={["1", "p5", "2"]}
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: "Balls this over" }),
+    ).toHaveTextContent("5 runs penalty, not a ball");
+    expect(screen.queryByRole("button", { name: /penalty/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^2, ball 2/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("8r")).toBeInTheDocument();
+  });
 });
 
 describe("ScoringPanel: byes off a no-ball and other prompts", () => {

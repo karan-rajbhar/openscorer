@@ -5,7 +5,7 @@
  * and the phone apps' (docs/scoring-corrections.md).
  */
 
-import { isWicketFall } from "~/lib/cricket";
+import { deliveryLabelKind, isWicketFall } from "~/lib/cricket";
 import type { TeamPlayer } from "~/lib/match-types";
 import {
   battingAfterOut,
@@ -50,6 +50,21 @@ export type FixStart =
       mode: "wrong_batter_out" | "ball" | "ends";
     }
   | { inningsId: string; over: number; mode: "bowler" };
+
+/**
+ * The ball behind a label of "This over"; null for what is logged between
+ * balls. Counted from the end: started without a signal, a phone knows the
+ * first ones by their label only, and it may show no more than the last six.
+ */
+export function ballBehind<T>(
+  labels: readonly string[],
+  balls: readonly T[],
+  index: number,
+): T | null {
+  const label = labels[index];
+  if (!label || deliveryLabelKind(label) === "event") return null;
+  return balls.at(index - labels.length) ?? null;
+}
 
 /** This innings' deliveries by over, latest over first (no events). */
 export function oversToCorrect(
