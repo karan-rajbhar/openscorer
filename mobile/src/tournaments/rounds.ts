@@ -1,21 +1,9 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
 import { isBracketFormat } from "~/app/tournaments/rules";
 import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
-import { missingFixtures, planNextRound, type BracketMatch, type NextRound } from "~/lib/tournament-scheduler";
-import { nrrFigures } from "~/lib/tournament-standings";
+import { bracketMatches, missingFixtures, planNextRound, type NextRound } from "~/lib/tournament-scheduler";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
-
-/** The matches of the groups and of the knockout, as the site's planner takes them. */
-export const bracketMatches = (matches: CupMatch[]): BracketMatch[] =>
-  matches.flatMap((m) =>
-    m.stage === "group" || m.stage === "knockout"
-      ? [{
-          id: m.id, stage: m.stage, round: m.round ?? null, group: m.group_name ?? null, team1Id: m.team1_id, team2Id: m.team2_id,
-          status: m.status, winnerId: m.winning_team_id ?? null, resultType: m.result_type ?? null, totals: nrrFigures(m, m.innings ?? []),
-        }]
-      : [],
-  );
 
 /** "Group stage", "Semi-final", "Final", as the server put it in the title. Null for a match outside the rounds. */
 export function stageOf({ stage, round, title }: Pick<CupMatch, "stage" | "round" | "title">): string | null {
@@ -32,10 +20,10 @@ export function byStage(matches: CupMatch[]): { stage: string | null; matches: C
 }
 
 /** Null in a league: it has no rounds. */
-export function nextRoundOf({ tournament, entries, matches }: TournamentPage): NextRound | null {
+export function nextRoundOf({ tournament, entries, matches, table }: TournamentPage): NextRound | null {
   if (!isBracketFormat(tournament.tournament_format)) return null;
   const seeds = entries.filter((e) => e.status === "confirmed").map((e) => e.team_id);
-  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches) });
+  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table });
 }
 
 /** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */

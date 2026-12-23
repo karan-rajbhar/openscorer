@@ -20,7 +20,7 @@ import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake } from "./rounds";
 import { useSend } from "./send";
 import { addToCalendar, shareTournament } from "./share";
-import { nameOf, tablesOf } from "./table";
+import { nameOf, NO_GROUP, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
 
@@ -49,9 +49,10 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
     const at = table?.rows.findIndex((r) => r.team_id === view.team) ?? -1;
     const row = table?.rows[at];
     if (!table || !row) return { title: "", body: null };
+    const place = table.name === NO_GROUP ? NO_GROUP : `${table.name ? `${table.name}, place` : "Place"} ${at + 1} of ${table.rows.length}`;
     return {
       title: nameOf(row),
-      note: `${table.name ? `${table.name}, place` : "Place"} ${at + 1} of ${table.rows.length} · ${row.points} ${row.points === 1 ? "point" : "points"}`,
+      note: `${place} · ${row.points} ${row.points === 1 ? "point" : "points"}`,
       body: <TeamView tournamentId={d.tournament.id} row={row} matches={d.matches} organiser={viewer.organiser} onClose={onClose} />,
     };
   }

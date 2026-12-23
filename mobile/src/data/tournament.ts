@@ -7,7 +7,7 @@ import { prefixSearch } from "~/lib/firebase/search";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { hasMissedResult } from "~/lib/table-check";
-import { byEntry } from "~/lib/tournament-scheduler";
+import { byEntry, withGroups } from "~/lib/tournament-scheduler";
 import { callAction } from "../bridge/call-action";
 import { inTableOrder } from "../tournaments/table";
 import { SLOW } from "./list-query";
@@ -99,7 +99,7 @@ export interface Entry {
 }
 
 /** A match with its place in the tournament. */
-export type CupMatch = Match & { stage?: string | null; round?: number | null; group_name?: string | null };
+export type CupMatch = Match & { stage?: string | null; round?: number | null; group_name?: string | null; created_at?: string | null };
 
 export interface TournamentPage {
   tournament: TournamentRow & {
@@ -123,6 +123,9 @@ const catchUpTable = callAction("tournaments", "catchUpTable") as (id: string) =
 /** Kept with the lists of matches: when a live one ends they are all read again, and the table with them. */
 export const tournamentKey = (id: string) => ["matches", "tournament", id] as const;
 
+/** Told each time and not when it is read: a match that is put in later (`putMatch`) comes without its group. */
+const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(d.matches) };
+
 export function useTournamentPage(id: string) {
   return useQuery({
     queryKey: tournamentKey(id),
@@ -134,7 +137,7 @@ export function useTournamentPage(id: string) {
       const [stored, entries, matches] = await Promise.all([
         readTable(),
         read<Entry[]>(db.from("tournament_registrations").select("*, team:teams(id, name, short_name, logo_url, team_players(count), captain:users!teams_captain_id_fkey(full_name))").eq("tournament_id", id)),
-        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, wickets_per_innings, dls_revision, umpire1_name, umpire2_name, actual_end_time`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
+        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, created_at, wickets_per_innings, dls_revision, umpire1_name, umpire2_name, actual_end_time`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
       ]);
       // A result whose update of the table failed: the server puts it in.
       const behind = hasMissedResult(stored ?? [], matches) && (await catchUpTable(id).catch(() => false));
@@ -145,6 +148,7 @@ export function useTournamentPage(id: string) {
         matches: matches as CupMatch[],
       };
     },
+    select: inGroups,
   });
 }
 

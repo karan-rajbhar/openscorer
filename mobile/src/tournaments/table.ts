@@ -1,7 +1,8 @@
 import type { CupMatch, Standing, TournamentPage } from "../data/tournament";
-import { evaluateQualification, remainingMatchesByTeam } from "~/lib/tournament-standings";
-import { groupsOfMatches, groupStandings } from "~/lib/tournament-scheduler";
-import { bracketMatches } from "./rounds";
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
+import { bracketMatches, groupsOfMatches, groupStandings, remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import { evaluateQualification } from "~/lib/tournament-standings";
+import { teamsIn } from "./page";
 
 /** The points table: its order, its columns and what it says. No phone code: tested in `src/lib/app-tournaments`. */
 
@@ -16,35 +17,42 @@ export interface TableOf {
   /** "Group A"; null when all play in one table. */
   name: string | null;
   rows: Standing[];
-  /** The matches that count for it. */
-  matches: CupMatch[];
+  /** Each team's matches still to come for it; null when nobody can tell, or points decide nothing (more). */
+  left: Map<string, number> | null;
 }
+
+/** Of those who came after the groups were made. */
+export const NO_GROUP = "No group";
 
 /**
  * One table, or one for each group. The stored table counts every match, the
- * knockout's too: a group's own is told from the group's matches.
+ * knockout's too: a group's own is the planner's, which says who goes on.
  */
-export function tablesOf({ table, matches }: Pick<TournamentPage, "table" | "matches">): TableOf[] {
+export function tablesOf({ tournament: { tournament_format: format }, entries, table, matches }: Pick<TournamentPage, "tournament" | "entries" | "table" | "matches">): TableOf[] {
   const bracket = bracketMatches(matches);
   const groups = groupsOfMatches(bracket);
-  if (!groups.length) return [{ name: null, rows: table, matches }];
+  const inIt = teamsIn(entries).map((e) => e.team_id);
+  if (!groups.length) return [{ name: null, rows: table, left: isBracketFormat(format) ? null : remainingMatchesByTeam(inIt, matches, meetingsOf(format)) }];
   const stored = new Map(table.map((r) => [r.team_id, r]));
-  const standings = groupStandings(groups, bracket);
-  return groups.map(({ name }) => ({
-    name: `Group ${name}`,
-    matches: matches.filter((m) => m.stage === "group" && m.group_name === name),
-    rows: inTableOrder(
-      (standings.get(name) ?? []).flatMap((s) => {
-        const row = stored.get(s.teamId);
-        return row
-          ? [{
-              ...row, matches_played: s.played, wins: s.wins, losses: s.losses, ties: s.ties, no_results: s.noResults,
-              points: s.points + (row.points_adjustment ?? 0), net_run_rate: s.netRunRate,
-            }]
-          : [];
-      }),
-    ),
-  }));
+  const standings = groupStandings(groups, bracket, table);
+  const decided = bracket.some((m) => m.stage === "knockout");
+  const none = table.filter((r) => !groups.some((g) => g.teamIds.includes(r.team_id)));
+  return [
+    ...groups.map(({ name, teamIds }) => {
+      const its = new Set(bracket.filter((m) => m.group === name).map((m) => m.id));
+      return {
+        name: `Group ${name}`,
+        left: decided ? null : remainingMatchesByTeam(teamIds.filter((t) => inIt.includes(t)), matches.filter((m) => its.has(m.id)), meetingsOf(format)),
+        rows: (standings.get(name) ?? []).flatMap((s) => {
+          const row = stored.get(s.teamId);
+          // Rounded once, as the stored table is: the website shows the same.
+          const net_run_rate = Math.round(s.netRunRate * 100) / 100;
+          return row ? [{ ...row, matches_played: s.played, wins: s.wins, losses: s.losses, ties: s.ties, draws: s.draws, no_results: s.noResults, points: s.points, net_run_rate }] : [];
+        }),
+      };
+    }),
+    ...(none.length ? [{ name: NO_GROUP, rows: none, left: null }] : []),
+  ];
 }
 
 export interface Column {
@@ -147,33 +155,36 @@ export interface Chance {
   words: string;
 }
 
-/** Who can still be among the first `spots`, and what it takes: the site's sums. What the organisers set comes first. */
-export function chancesOf({ rows, matches }: TableOf, spots: number): Chance[] {
-  const left = remainingMatchesByTeam(matches);
-  const teams = rows.map((row) => ({ teamId: row.team_id, points: row.points, remainingMatches: left.get(row.team_id) ?? 0 }));
+/** Who can still be among the first `spots`, and what it takes at least: the site's sums. What the organisers set is said as theirs. */
+export function chancesOf({ rows, left }: TableOf, spots: number): Chance[] {
+  const teams = rows.filter((r) => !isOut(r)).map((r) => ({ teamId: r.team_id, points: r.points, remainingMatches: left?.get(r.team_id) ?? 0, through: isThrough(r) }));
   const sums = evaluateQualification(teams, spots);
-  const cutoff = [...teams].sort((a, b) => b.points - a.points)[spots - 1]?.points ?? 0;
-  return rows.map((row, i) => {
-    const { points, remainingMatches: games } = teams[i]!;
-    const found = isThrough(row) || isOut(row) ? row.qualification_status : sums.get(row.team_id);
-    if (found === "qualified") return { row, state: "in", words: "Certain of a place" };
-    if (found === "eliminated") return { row, state: "out", words: "Cannot get there any more" };
-    const others = teams.filter((t) => t.teamId !== row.team_id);
+  // The others play for the places that are left beside those put through.
+  const rest = teams.filter((t) => !t.through);
+  const free = spots - (teams.length - rest.length);
+  const last = rest.map((t) => t.points).sort((a, b) => b - a)[free - 1];
+  const needs = (id: string): string => {
+    const { points, remainingMatches: games } = rest.find((t) => t.teamId === id)!;
+    const most = points + games * 2;
+    const toCome = games ? `${count(games, "match", "matches")} left` : "No matches left";
+    // Only a place that the organisers have given could still be free.
+    if (last === undefined || last > most) return toCome;
+    const others = rest.filter((t) => t.teamId !== id);
     const above = others.filter((t) => t.points > points).length;
     const level = others.filter((t) => t.points === points).length;
-    const ahead = above + level < spots;
-    const onTheLine = !ahead && above < spots;
-    const wins = Math.ceil(Math.max(0, cutoff - points) / 2);
-    const words =
-      games === 0
-        ? ahead ? "No matches left: in, unless others catch up"
-          : onTheLine ? "No matches left and level on points: net run rate decides"
-          : "No matches left: others must drop points"
-        : ahead ? `In for now, ${count(games, "match", "matches")} left`
-          : onTheLine ? `Level on points for a place, ${count(games, "match", "matches")} left`
-          : wins > games ? "Needs others to drop points too"
-          : `Needs ${count(wins, "win")} from ${count(games, "match", "matches")}`;
-    return { row, state: "open", words };
+    if (above + level < free) return games ? `In for now, ${toCome}` : `${toCome}: in, unless others catch up`;
+    // Whether one that it could still pass, or be passed by, plays on.
+    const open = others.some((t) => t.remainingMatches > 0 && t.points <= most && t.points + t.remainingMatches * 2 >= last);
+    if (above >= free) return `Needs at least ${count(last - points, "point")} from ${count(games, "match", "matches")}${open ? ", and others still play" : ""}`;
+    if (games) return `Level on points for a place, ${toCome}`;
+    return open ? `${toCome}: level on points, and others still play` : `${toCome} and level on points: net run rate decides`;
+  };
+  return rows.map((row): Chance => {
+    if (isThrough(row) || isOut(row)) return { row, state: isOut(row) ? "out" : "in", words: "Set by the organiser" };
+    const found = sums.get(row.team_id);
+    if (found === "qualified") return { row, state: "in", words: "Certain of a place" };
+    if (found === "eliminated") return { row, state: "out", words: "Cannot get there any more" };
+    return { row, state: "open", words: needs(row.team_id) };
   });
 }
 

@@ -18,7 +18,7 @@ import { askedBy, teamsIn, todosOf, winnerOf, type Todo, type TournamentTab } fr
 import { PointsTable } from "./points-table";
 import { stageOf } from "./rounds";
 import type { SheetView } from "./sheet";
-import { tablesOf } from "./table";
+import { NO_GROUP, tablesOf } from "./table";
 import { OwnRequests } from "./teams";
 
 const TODO: Record<Todo["key"], { icon: LucideIcon; tab?: TournamentTab; view?: SheetView }> = {
@@ -47,8 +47,8 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const winner = winnerOf(d);
   const champion = winner && d.entries.find((e) => e.team_id === winner.teamId)?.team;
   const has = (tab: TournamentTab) => tabs.some((x) => x.value === tab);
-  // A knockout is told by its rounds, not by points.
-  const tables = played.length > 0 && has("table") && t.tournament_format !== "knockout" ? tablesOf(d) : [];
+  // A knockout is told by its rounds, not by points; who is in no group is on the full table.
+  const tables = played.length > 0 && has("table") && t.tournament_format !== "knockout" ? tablesOf(d).filter(({ name }) => name !== NO_GROUP) : [];
   // One that should have been played by now does not stand before what does come.
   const now = new Date();
   const coming = upcoming.filter((m) => !isOverdue(m, now));

@@ -13,9 +13,9 @@ export function TableTab({ d, onView }: { d: TournamentPage; onView: (view: Shee
   const { tournament: t } = d;
   const tables = tablesOf(d);
   const played = tables.some(({ rows }) => rows.some((r) => r.matches_played > 0));
-  // Asked while it is open: on points, with matches still to play for them.
-  const undecided = played && !isTournamentOver(t.status) && t.tournament_format !== "knockout"
-    && placesToAsk(tables[0]?.rows ?? []).length > 0 && tables.some(({ matches }) => matches.some((m) => m.status === "scheduled" || m.status === "live"));
+  // Asked while it is open, and can be told: on points, with matches still to come for them.
+  const asked = tables.filter(({ left }) => left);
+  const undecided = played && !isTournamentOver(t.status) && placesToAsk(asked[0]?.rows ?? []).length > 0 && asked.some(({ left }) => [...left!.values()].some((n) => n > 0));
   return (
     <>
       {tables.map((table) => <PointsTable key={table.name ?? ""} of={table} onTeam={(team) => onView({ team })} />)}
