@@ -8,12 +8,10 @@ import { T } from "@/ui/text";
 import { alpha, radius, useColors, type Colors } from "@/ui/theme";
 import { Amounts } from "./amounts";
 import { NO_RIPPLE, useReadOut, useScale } from "./bar-parts";
-import { whole, type Bar, type Tone } from "./bid-words";
+import { spoken, type Tone } from "./bid-words";
 import { Clock } from "./clock";
 import type { Bids } from "./use-bids";
 import type { LiveAuction } from "./use-live-auction";
-
-const spoken = ({ says }: Bar) => whole(says).replaceAll(" · ", ", ");
 
 /** From the corner of an eye. The words say it too. */
 const tintOf = (tone: Tone, colors: Colors) =>
@@ -28,7 +26,7 @@ export function BidBar({ now, bids }: { now: LiveAuction; bids: Bids }) {
   const inset = useSafeAreaInsets();
   const { bar, said, chosen, choose, most } = bids;
   const lot = now.live?.lot ?? null;
-  useReadOut(spoken(bar));
+  useReadOut(spoken(bar.says));
   useReadOut(said && said.text);
   // The keyboard lies over the bar: somebody new, or a bid gone past theirs, they have to see.
   const look = lot && `${lot.seq} ${bar.tone === "warn"}`;
@@ -56,15 +54,15 @@ export function BidFoot({ now, bids }: { now: LiveAuction; bids: Bids }) {
   return (
     <>
       <View style={{ marginHorizontal: -8, marginTop: -4, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: tintOf(bids.bar.tone, colors) }}>
-        <Stands now={now} bids={bids} />
+        <Stands foot now={now} bids={bids} />
       </View>
       <Keys bids={bids} />
     </>
   );
 }
 
-/** Who is up, how it stands, and what that means for their teams. */
-function Stands({ now, bids: { bar, said, wanted } }: { now: LiveAuction; bids: Bids }) {
+/** Who is up, how it stands, and what that means for their teams. `foot`: under the figures of somebody who may be another. */
+function Stands({ now, bids: { bar, said, wanted }, foot = false }: { now: LiveAuction; bids: Bids; foot?: boolean }) {
   const colors = useColors();
   const scale = useScale();
   const { says, small, tone } = bar;
@@ -77,18 +75,18 @@ function Stands({ now, bids: { bar, said, wanted } }: { now: LiveAuction; bids: 
       {bar.player === null ? null : (
         <View style={{ height: 34 * scale, flexDirection: "row", alignItems: "center", gap: 6 }}>
           {wanted ? <Star size={17} color={colors.brand} fill={colors.brand} /> : null}
-          <T v="strong" numberOfLines={1} accessibilityLabel={wanted ? `${bar.player}, on your list` : undefined} style={{ flex: 1 }}>{bar.player}</T>
-          {now.line === "good" ? <Clock now={now} /> : <T v="label" c="muted">Reconnecting</T>}
+          <T v="strong" numberOfLines={1} accessibilityLabel={wanted ? `${bar.player}, on your list` : undefined} style={{ flex: 1 }}>{foot ? `Up now: ${bar.player}` : bar.player}</T>
+          {now.line === "old" ? <T v="label" c="muted">Reconnecting</T> : <Clock now={now} />}
         </View>
       )}
       {/* Between two players there is no name above it, and a longer sentence. */}
-      <View style={{ height: (bar.player === null ? 98 : 64) * scale, justifyContent: "center" }}>
+      <View style={{ height: (bar.player === null ? 100 : 66) * scale, justifyContent: "center" }}>
         <Swell on={typeof says === "string" ? "" : says.price}>
           {typeof says === "string" ? (
-            <T testID="stands" v="heading" c={c} numberOfLines={bar.player === null ? 4 : 2} adjustsFontSizeToFit accessibilityLiveRegion="polite" accessibilityLabel={spoken(bar)}>{says}</T>
+            <T testID="stands" v="heading" c={c} numberOfLines={bar.player === null ? 4 : 2} adjustsFontSizeToFit accessibilityLiveRegion="polite" accessibilityLabel={spoken(bar.says)}>{says}</T>
           ) : (
             // One text, which gets smaller before anything of it is cut.
-            <T testID="stands" v="heading" c={tone === "off" ? "muted" : c} numberOfLines={2} adjustsFontSizeToFit accessibilityLiveRegion="polite" accessibilityLabel={spoken(bar)} style={{ lineHeight: 32 }}>
+            <T testID="stands" v="heading" c={tone === "off" ? "muted" : c} numberOfLines={2} adjustsFontSizeToFit accessibilityLiveRegion="polite" accessibilityLabel={spoken(bar.says)} style={{ lineHeight: 32 }}>
               {says.before ? `${says.before} ` : ""}
               <T v="title" c={tone === "off" ? "muted" : c} figures style={{ lineHeight: 32 }}>{says.price}</T>
               {says.after ? ` ${says.after}` : ""}
@@ -96,7 +94,7 @@ function Stands({ now, bids: { bar, said, wanted } }: { now: LiveAuction; bids: 
           )}
         </Swell>
       </View>
-      <View style={{ height: 19 * rows * scale, justifyContent: "center" }}>
+      <View style={{ height: 20 * rows * scale, justifyContent: "center" }}>
         {said ? <T testID="tap-said" v="label" c={said.brief ? "danger" : "warning"} numberOfLines={rows} adjustsFontSizeToFit accessibilityLiveRegion="polite">{said.text}</T>
           : small.map((text, i) => <T key={i} v="small" figures numberOfLines={Math.ceil((rows - i) / small.length)} adjustsFontSizeToFit>{text}</T>)}
       </View>

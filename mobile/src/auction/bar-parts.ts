@@ -13,7 +13,12 @@ export function useReadOut(text: string | null) {
   }, [text]);
 }
 
-/** By how much text is larger here than it is written: what has a fixed height grows as much. */
+/**
+ * By how much text is larger here than it is written: what has a fixed height
+ * grows as much. For text that gets smaller to fit, count each line as 1 dp
+ * more: Android makes a line whole pixels high, and in a box a fraction lower
+ * the letters would shrink until they need a line less.
+ */
 export const useScale = () => Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.4);
 
 /** For a key that does nothing now. Not none: taken away under a finger, the key would look held from then on. */
