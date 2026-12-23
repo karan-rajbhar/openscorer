@@ -236,6 +236,11 @@ export interface AuctionCommands {
   /** The action on its way, if any: one at a time. */
   busy: AuctionAction["type"] | null;
   /**
+   * What this screen's own last tap did, for as long as nobody has changed
+   * the auction since: a price that moved by it is no surprise (`useAim`).
+   */
+  own: AuctionAction["type"] | null;
+  /**
    * With `inline`: what to say beside the buttons (`CommandNotice`): a tap
    * slow to get through, or why the last one was refused. Null otherwise.
    */
@@ -245,6 +250,8 @@ export interface AuctionCommands {
 export interface CommandNotice {
   tone: "slow" | "error";
   text: string;
+  /** Why it was refused, by its name (`errors.ts`, the route, `send-command.ts`). */
+  code?: string;
 }
 
 /** How long a tap is on its way before the screen says the signal is weak. */
@@ -275,6 +282,10 @@ export function useAuctionCommands(
   { inline = false }: { inline?: boolean } = {},
 ): AuctionCommands {
   const [busy, setBusy] = useState<AuctionAction["type"] | null>(null);
+  const [made, setMade] = useState<{
+    rev: number;
+    type: AuctionAction["type"];
+  } | null>(null);
   // Said for the player it was about: the next one up starts clean.
   const [said, setSaid] = useState<
     (CommandNotice & { lot: number | null }) | null
@@ -325,14 +336,18 @@ export function useAuctionCommands(
         if (!result.ok) {
           if (result.code === "stale") refresh?.();
           if (!quiet) {
-            if (here) setNotice({ tone: "error", text: result.message });
-            else toast.error(result.message);
+            const { code, message: text } = result;
+            if (here) setNotice({ tone: "error", text, code });
+            else toast.error(text);
           }
           return false;
         }
         if (!quiet) setNotice(null);
         // The big screen's view does not move the state.
         if (action.type !== "screen") {
+          // It was applied to the state it was sent against, so the next
+          // one is its own.
+          setMade({ rev: sentAt + 1, type: action.type });
           const until = Date.now() + ECHO_WAIT_MS;
           while (rev.current === sentAt && Date.now() < until) {
             await new Promise((resolve) => setTimeout(resolve, 40));
@@ -351,8 +366,11 @@ export function useAuctionCommands(
   );
 
   const notice =
-    said && said.lot === lotNow ? { tone: said.tone, text: said.text } : null;
-  return { send, busy, notice };
+    said && said.lot === lotNow
+      ? { tone: said.tone, text: said.text, code: said.code }
+      : null;
+  const own = made && made.rev === live?.rev ? made.type : null;
+  return { send, busy, own, notice };
 }
 
 /**

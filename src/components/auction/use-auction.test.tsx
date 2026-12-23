@@ -218,6 +218,44 @@ describe("useAuctionCommands", () => {
   });
 });
 
+describe("useAuctionCommands, whose change is on show", () => {
+  const at = (rev: number) =>
+    renderHook(({ doc }) => useAuctionCommands("t1", doc), {
+      initialProps: { doc: live(rev) },
+    });
+
+  it("knows the state its own tap made, until somebody changes it", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    sendAuctionCommand.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const { result, rerender } = at(5);
+    act(() => void result.current.send({ type: "undo" }));
+    // The change comes back before the answer: whose it is is not known yet.
+    rerender({ doc: live(6) });
+    expect(result.current.own).toBeNull();
+    await act(async () => finish({ ok: true, status: "applied" }));
+    await waitFor(() => expect(result.current.busy).toBeNull());
+    expect(result.current.own).toBe("undo");
+    rerender({ doc: live(7) });
+    expect(result.current.own).toBeNull();
+  });
+
+  it("does not take the change that beat its own tap for its own", async () => {
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    const { result, rerender } = at(5);
+    await act(async () => {
+      await result.current.send({ type: "bid", team_id: "ta", amount: 300 });
+    });
+    rerender({ doc: live(6) });
+    expect(result.current.own).toBeNull();
+  });
+});
+
 describe("useAuctionCommands, said in place", () => {
   it("says on the screen when a tap is slow to get through, then clears it", async () => {
     vi.useFakeTimers();
@@ -263,9 +301,11 @@ describe("useAuctionCommands, said in place", () => {
       await result.current.send({ type: "undo" });
     });
     expect(toastError).not.toHaveBeenCalled();
+    // With its name, so that the app can say it in words of its own.
     expect(result.current.notice).toEqual({
       tone: "error",
       text: "The auction moved on before this arrived",
+      code: "stale",
     });
     sendAuctionCommand.mockResolvedValueOnce({ ok: true, status: "applied" });
     await act(async () => {
