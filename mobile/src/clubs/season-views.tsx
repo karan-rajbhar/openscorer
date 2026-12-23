@@ -76,7 +76,7 @@ export function NewSeason({ d: { club, seasons }, onView }: ViewProps) {
   }, `${name} is added`).then((added) => added && onView({ at: "seasons" }));
   return (
     <>
-      <Field testID="season-name" label="Name" value={typed ?? name} onChangeText={(v) => set({ typed: v })} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
+      <Field testID="season-name" label="Name" value={typed ?? name} selectTextOnFocus={typed === null} onChangeText={(v) => set({ typed: v })} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
       <DateField label="First day" value={from} onChange={(v) => set({ from: v })} optional />
       <DateField label="Last day" value={to} onChange={(v) => set({ to: v })} from={from || undefined} error={backwards ? "Before the first day" : null} optional />
       <T v="small" c="muted">With its days set, matches find their season by themselves.</T>
