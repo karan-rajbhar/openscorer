@@ -151,6 +151,15 @@ const cardCopies = new Map<
   { data: Record<string, unknown>; status: LiveStatus }
 >();
 
+/**
+ * The newest live_state seen of each match. What the device has stored of the
+ * doc is older once a scorecard was followed in its place.
+ */
+const newest = new Map<string, Record<string, unknown>>();
+
+const versionOf = (doc: unknown): number =>
+  (doc as { version?: number } | null | undefined)?.version ?? -1;
+
 /** live_state's doc-only fields (not part of the scoreboard row). */
 const DOC_ONLY_FIELDS = [
   "updated_at",
@@ -314,6 +323,8 @@ function liveFieldsOf(
   data: Record<string, unknown> | null,
 ): Partial<LiveSnapshot> {
   record(matchId, data);
+  if (data) newest.set(matchId, data);
+  else newest.delete(matchId);
   return {
     state: data ? rowOf(data) : null,
     version: typeof data?.version === "number" ? data.version : null,
@@ -323,12 +334,6 @@ function liveFieldsOf(
     loaded: true,
   };
 }
-
-/** Stale-listener check for a live match's doc. */
-const LIVE_STALE_CHECK = {
-  afterMs: LIVE_STALE_CHECK_MS,
-  when: (data: Record<string, unknown> | null) => data?.status === "live",
-};
 
 /**
  * Get or start the shared live_state entry for a match. Called from
@@ -363,7 +368,16 @@ function entryFor(matchId: string, pause: boolean): LiveEntry {
         },
         {
           pauseWhenHiddenMs: pause ? SPECTATOR_PAUSE_MS : null,
-          staleCheck: LIVE_STALE_CHECK,
+          staleCheck: {
+            afterMs: LIVE_STALE_CHECK_MS,
+            when: () => entry.snap.state?.status === "live",
+          },
+          stored: (copy) => {
+            // The overlay's page came with the server's own.
+            if (!pause || entry.snap.version !== null) return undefined;
+            const seen = newest.get(matchId);
+            return seen && versionOf(seen) > versionOf(copy) ? seen : copy;
+          },
         },
       );
     },
@@ -684,19 +698,32 @@ export function liveScorecardViewOf(doc: LiveScorecardDoc): LiveScorecardView {
 /**
  * Replace a fetched match's innings with the live scorecard's (same rows
  * `getMatch` returns), keeping any other fields of the fetched innings.
+ *
+ * On a page opened again the scorecard is at first the one stored when it
+ * was last open. Its tables are the newest there are of the innings in play;
+ * the score, and an innings that ended or began since, are known better.
  */
 export function applyLiveScorecard(
   match: Match,
   doc: LiveScorecardDoc | null,
 ): Match {
   if (!doc || doc.match_id !== match.id) return match;
+  const shown = entries.get(keyOf(match.id, true))?.snap;
+  const newer =
+    shown && doc.live && versionOf(doc.live) < versionOf(shown)
+      ? shown.state
+      : null;
   const fetched = new Map((match.innings ?? []).map((i) => [i.id, i]));
-  const innings = liveScorecardViewOf(doc).innings.map(
-    (inn) =>
-      ({
-        ...(fetched.get(inn.id as string) ?? {}),
-        ...inn,
-      }) as unknown as Innings,
+  const innings = liveScorecardViewOf(doc).innings.map((inn) => {
+    const was = fetched.get(inn.id as string);
+    fetched.delete(inn.id as string);
+    return (newer && was?.is_completed
+      ? was
+      : { ...was, ...inn }) as unknown as Innings;
+  });
+  if (!newer) return { ...match, innings };
+  return applyLiveState(
+    { ...match, innings: [...innings, ...fetched.values()] },
+    newer,
   );
-  return { ...match, innings };
 }
