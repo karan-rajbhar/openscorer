@@ -2922,7 +2922,7 @@ export function useScoring(
   const handleConfirmBatsmen = async (
     sId: string | null,
     nsId: string | null,
-  ) => {
+  ): Promise<{ error: string | null; bowlerId?: string | null }> => {
     if (!sId || !nsId) return { error: "Choose both batters" };
     if (sId === nsId) {
       const err = "Striker and non-striker must be different players";
@@ -3067,7 +3067,8 @@ export function useScoring(
       await confirmChange(res.delta);
     }
     setIsProcessing(false);
-    return { error: res.error };
+    // Who bowls by now: another phone may have chosen while this was saved.
+    return { error: res.error, bowlerId: snapshotRef.current?.bowlerId };
   };
 
   const handleConfirmBowler = async (bowlerId: string | null) => {

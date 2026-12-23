@@ -30,6 +30,7 @@ import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
 import { useScoring } from "../useScoring";
+import { useAnsweredElsewhere } from "./use-answered-elsewhere";
 import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
 import { getMatchBallLog } from "../../../queries";
@@ -341,6 +342,21 @@ export function useScoringScreen() {
   const [batsmenFocus, setBatsmenFocus] = useState<
     "striker" | "nonStriker" | null
   >(null);
+  useAnsweredElsewhere({
+    open: showSelectBowler,
+    there: Boolean(currentBowlerId),
+    busy: isProcessing,
+    close: () => setShowSelectBowler(false),
+  });
+  useAnsweredElsewhere({
+    open: showSelectBatsmen,
+    there: Boolean(strikerId && nonStrikerId),
+    busy: isProcessing,
+    close: () => {
+      setShowSelectBatsmen(false);
+      setBatsmenFocus(null);
+    },
+  });
   const [showAbandonMatchDialog, setShowAbandonMatchDialog] = useState(false);
   const [showDeleteMatchDialog, setShowDeleteMatchDialog] = useState(false);
   const [showReviseTargetDialog, setShowReviseTargetDialog] = useState(false);

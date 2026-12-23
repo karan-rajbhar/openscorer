@@ -616,6 +616,22 @@ describe("useScoring", () => {
     expect(getTeamPlayers).toHaveBeenCalledTimes(4);
   });
 
+  it("says who bowls by the time the batters are saved: another phone may have chosen", async () => {
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    mockReplayRoute(() => ({ status: "applied" }));
+    const saved = async (bowlerId: string | null) => {
+      vi.mocked(getScoringState).mockResolvedValue({ base: null, data: { ...mockScoringState, bowlerId }, error: null });
+      let res: { bowlerId?: string | null } = {};
+      await act(async () => {
+        res = await result.current.handleConfirmBatsmen("u1", "u2");
+      });
+      return res.bowlerId;
+    };
+    expect(await saved(null)).toBeNull();
+    expect(await saved("u3")).toBe("u3");
+  });
+
   it("offline scoring handles wicket by clearing dismissed striker and marking them out in batting performances", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const onNeedsBatsman = vi.fn();
