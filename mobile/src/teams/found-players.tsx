@@ -13,8 +13,11 @@ export const FoundRow = ({ player, hint, why, ...row }: { player: FoundPlayer; h
   <Row {...row} title={player.name} note={why ?? hint} lead={<Avatar name={player.name} url={player.photo} size={36} />} end={why ? <View /> : row.end} disabled={row.disabled || Boolean(why)} />
 );
 
-/** Where the search stands. One that failed must not look like "nobody has that name": that is how people come to be there twice. */
-export function SearchNote({ search, typed, found }: { search: PlayerSearchState; typed: string; found: number }) {
+/**
+ * Where the search stands. One that failed must not look like "nobody has that name": that is how people come to be there twice.
+ * `besides`: somebody of that name is there, and left out.
+ */
+export function SearchNote({ search, typed, found, besides = false }: { search: PlayerSearchState; typed: string; found: number; besides?: boolean }) {
   const colors = useColors();
   const handle = typedHandle(typed);
   if (search.status === "searching") return <ActivityIndicator color={colors.brand} accessibilityLabel="Searching" />;
@@ -27,6 +30,6 @@ export function SearchNote({ search, typed, found }: { search: PlayerSearchState
     );
   }
   if (search.status !== "done") return null;
-  if (!found) return <T v="small" c="muted" center>{handle === null ? `Nobody on OpenScorer is called "${typed}".` : `Nobody has the username @${handle}.`}</T>;
+  if (!found) return <T v="small" c="muted" center>{handle === null ? `Nobody${besides ? " else" : ""} on OpenScorer is called "${typed}".` : `Nobody has the username @${handle}.`}</T>;
   return search.more ? <T v="small" c="muted" center>There are more. Type more of the name, or their @username.</T> : null;
 }

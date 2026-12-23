@@ -36,17 +36,21 @@ export function LabelBall({ label, size }: { label: string; size?: number }) {
   return <Ball kind={kind === "event" ? "dot" : kind} label={label} size={size} />;
 }
 
-/** The balls of an over, and rings for those still to come. */
+/** The balls of an over, and rings for those still to come: as many as there is room for beside them. */
 export function OverStrip({ balls, perOver = 6, title = "This over" }: { balls: readonly string[]; perOver?: number; title?: string }) {
   const colors = useColors();
   const legal = balls.filter(isLegalDeliveryLabel).length;
   const left = Math.max(0, perOver - legal);
   return (
-    <View accessible accessibilityLabel={balls.length ? `${title}: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-      {balls.map((b, i) => <LabelBall key={i} label={b} />)}
-      {Array.from({ length: left }, (_, i) => (
-        <View key={`left${i}`} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.input }} />
-      ))}
+    <View accessible accessibilityLabel={balls.length ? `${title}: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", gap: balls.length ? 7 : 0 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", flexShrink: 1, gap: 7 }}>
+        {balls.map((b, i) => <LabelBall key={i} label={b} />)}
+      </View>
+      <View style={{ flex: 1, height: 34, flexDirection: "row", flexWrap: "wrap", gap: 7, overflow: "hidden" }}>
+        {Array.from({ length: left }, (_, i) => (
+          <View key={i} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.input }} />
+        ))}
+      </View>
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Lock, Shield } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
@@ -11,6 +11,7 @@ import { LeaveGuard } from "@/clubs/leave-guard";
 import { useClub, useClubViewer, type Club } from "@/data/club";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
+import { useBackOnce } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
@@ -19,7 +20,7 @@ export default function EditClub() {
   const viewer = useClubViewer(id);
   return (
     <Detail query={useClub(id)} what="club" icon={Shield}>
-      {({ club }) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin ? <Form club={club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
+      {(d) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin && d !== "private" ? <Form club={d.club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
     </Detail>
   );
 }
@@ -37,12 +38,11 @@ function Form({ club }: { club: Club }) {
     if (problem) return void toast.error(problem);
     play("sent");
     toast.success("Saved");
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    // Its name stands in the lists of clubs one runs or is in as well, and those are kept for minutes.
+    for (const area of ["app", "userManagedClubs", "myClubs", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
     setSaved(true);
   };
-  useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
+  useBackOnce(saved);
   const ready = form.changed && form.now.name.trim().length > 1 && !Object.keys(form.problems).length;
   return (
     <>

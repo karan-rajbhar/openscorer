@@ -26,7 +26,6 @@ import {
   useYourPlayers,
   YourPlayers,
 } from "~/components/players/your-players";
-import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import { removePlayerFromTeam } from "~/app/teams/actions";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import type { TeamPlayer } from "~/lib/match-types";
@@ -134,11 +133,8 @@ function SquadPanel({
   const searchable = (handle ?? activeQuery).length >= 2 && !isOffline;
   const search = usePlayerSearch(searchable ? activeQuery : "", findPlayers);
   const foundIds = new Set(search.players.map((p) => p.id));
-  // Whether a player can be added now: always with signal; without, where
-  // the phone can work a new player's id out (the addition is queued).
-  const canAdd = !isOffline || canDeriveSquadPlayerId();
   // The scorer's own players (kept on the phone), with no request.
-  const yours = useYourPlayers(canAdd ? activeQuery : "", team.name, rosterIds);
+  const yours = useYourPlayers(activeQuery, team.name, rosterIds);
   const yourIds = new Set(yours.map((y) => y.player.id));
   const elsewhere = search.players.filter(
     (u) => !rosterIds.has(u.id) && !yourIds.has(u.id),
@@ -175,14 +171,12 @@ function SquadPanel({
     (p) => p.user?.full_name,
   );
   // A new player waits for the search, and "@name" never names one.
-  const canAddNew =
-    handle === null && canAdd && search.status !== "searching";
+  const canAddNew = handle === null && search.status !== "searching";
   const hasPlayed = (id: string) => activeIds.has(id) || usedIds.has(id);
   const played = filtered.filter((p) => hasPlayed(p.user_id));
   const yetToPlay = filtered.filter((p) => !hasPlayed(p.user_id));
 
   const addExisting = async (u: FoundPlayer) => {
-    if (!canAdd) return;
     setBusyId(u.id);
     try {
       const res = (await onCreatePlayer(side, u.name, u.id)) as
@@ -220,7 +214,7 @@ function SquadPanel({
 
   const createNew = async () => {
     const name = query.trim().replace(/\s+/g, " ");
-    if (!name || !canAdd || !sameName.allow()) return;
+    if (!name || !sameName.allow()) return;
     setBusyId("new");
     try {
       const res = (await onCreatePlayer(side, name)) as
@@ -291,7 +285,7 @@ function SquadPanel({
   };
 
   const typed = query.trim().replace(/\s+/g, " ");
-  const yourPlayers = canAdd && (
+  const yourPlayers = (
     <YourPlayers
       rows={yours}
       label={q ? "From your teams" : "Your players"}
@@ -362,9 +356,8 @@ function SquadPanel({
 
       {isOffline && (
         <p className="text-xs text-muted-foreground">
-          {canAdd
-            ? "No signal: a player you add is kept on this phone and sent when it is back. Taking one out needs a connection."
-            : "Changing squads needs a connection."}
+          No signal: a player you add is kept on this phone and sent when it is
+          back. Taking one out needs a connection.
         </p>
       )}
 

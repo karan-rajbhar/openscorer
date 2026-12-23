@@ -91,12 +91,13 @@ const membersOf = callAction("clubs", "getClubMembers") as (id: string, shown?: 
 
 const newestFirst = (a: string | null, b: string | null) => String(b ?? "").localeCompare(String(a ?? ""));
 
-export async function loadClub(id: string): Promise<ClubPage | null> {
+/** "private": it is there, for others. */
+export async function loadClub(id: string): Promise<ClubPage | "private" | null> {
   const db = createClient();
   const club = await read<Club>(db.from("clubs").select("*").eq("id", id).maybeSingle());
   if (!club) return null;
   // A private club is there for its owner and members only: the server knows who they are.
-  if (club.is_public === false && !(await viewerOf(id))) return null;
+  if (club.is_public === false && !(await viewerOf(id))) return "private";
   const matches = (status: string) => db.from("matches").select(MATCH_COLUMNS).eq("club_id", id).eq("status", status);
   // A fixture nobody ever started is not the next match.
   const soon = new Date(Date.now() - LATE_AFTER_MS).toISOString();

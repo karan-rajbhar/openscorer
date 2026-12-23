@@ -3,7 +3,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { MatchList } from "@/clubs/match-list";
-import { useMatchPages } from "@/data/match-pages";
+import { readAgain, useMatchPages } from "@/data/match-pages";
 import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
 import { FollowButton } from "@/follow/follow-button";
 import { Squad } from "@/teams/squad";
@@ -49,7 +49,7 @@ function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: T
         tabs={tabs}
         value={tab}
         onChange={onTab}
-        refresh={() => queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "app" && queryKey.includes(team.id) })}
+        refresh={() => readAgain(queries, "team", team.id)}
       >
         {tab === "squad" ? <Squad {...parts} />
           : tab === "stats" ? <TeamStats id={team.id} />

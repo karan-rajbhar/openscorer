@@ -17,6 +17,7 @@ import { scorecardMatchOf } from "~/app/matches/[id]/score/scoring-views";
 import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import { matchSidesOf } from "~/app/matches/[id]/score/screen/match-sides";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave } from "~/app/matches/[id]/score/useSave";
 import { setPlayerOfTheMatch } from "~/app/matches/mutations";
 import { formatMatchResult } from "~/lib/cricket";
 import { NO_SIGNAL } from "./words";
@@ -135,22 +136,19 @@ function Potm({ s }: { s: LoadedScreen }) {
   const colors = useColors();
   const people = usePeople(s);
   const [picked, setPicked] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const now = s.match.player_of_the_match_id;
   const chosen = people.find((p) => p.id === (picked ?? now)) ?? people.find((p) => p.suggested);
   const close = () => s.setShowPotmDialog(false);
-  const save = async () => {
+  const { saving, save } = useSave(`potm:${s.matchId}`, close);
+  const send = () => {
     if (!chosen) return;
     if (chosen.id === now) return close();
-    setSaving(true);
-    const res = await callServer(() => setPlayerOfTheMatch(s.matchId, chosen.id));
-    setSaving(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    close();
-    void s.syncFromDb();
+    save(async () => {
+      const res = await callServer(() => setPlayerOfTheMatch(s.matchId, chosen.id));
+      if (res.error) toast.error(res.error);
+      else void s.syncFromDb();
+      return !res.error;
+    });
   };
   return (
     <Sheet
@@ -158,7 +156,7 @@ function Potm({ s }: { s: LoadedScreen }) {
       tall
       onClose={close}
       title="Player of the match"
-      footer={<Button testID="save-potm" wide icon={Award} label={s.isOffline ? NO_SIGNAL : chosen ? `Name ${chosen.name}` : "Choose somebody"} disabled={!chosen || s.isOffline} busy={saving} onPress={() => void save()} />}
+      footer={<Button testID="save-potm" wide icon={Award} label={s.isOffline ? NO_SIGNAL : chosen ? `Name ${chosen.name}` : "Choose somebody"} disabled={!chosen || s.isOffline} busy={saving} onPress={send} />}
     >
       <List>
         {people.map((p) => (

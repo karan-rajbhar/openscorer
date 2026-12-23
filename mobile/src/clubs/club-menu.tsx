@@ -2,12 +2,12 @@ import { CalendarPlus, CalendarRange, FileText, LogOut, Pencil, Plus, Share2, Ta
 import { Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { useAct } from "@/data/use-act";
+import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
 import { openSitePage } from "@/links/site-page";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { leaveClub } from "~/app/clubs/actions";
-import { addToCalendar } from "./calendar";
 import { clubLinkText } from "./club";
 import type { ViewProps } from "./club-sheet";
 
@@ -38,7 +38,7 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
       ) : null}
       <List>
         {row(Share2, "Share the club", over(() => Share.share({ message: clubLinkText(club, SITE_URL) })))}
-        {open && matches > 0 ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("club", club.id)), "Its matches, kept up to date") : null}
+        {CALENDAR_FOLLOWS && open && matches > 0 ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("club", club.id)), "Its matches, kept up to date") : null}
         {open && live.length + last.length > 0 ? row(FileText, "All statistics as a file", () => onView({ at: "files" })) : null}
         {/* Its owner cannot leave it (`leaveClub`). */}
         {viewer?.isMember && !viewer.isOwner ? <Row icon={LogOut} danger title="Leave the club" onPress={() => onView({ at: "leave" })} /> : null}

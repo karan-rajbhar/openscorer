@@ -14,7 +14,7 @@ import { radius } from "@/ui/theme";
 import { clubSeasonOf } from "~/lib/club-seasons";
 import type { Match } from "~/lib/match-types";
 import { seasonChoices } from "./club";
-import { inChunks, inParts } from "./match-parts";
+import { inChunks, inParts, isBefore } from "./match-parts";
 import { SeasonPick } from "./season-pick";
 
 /** Fixtures in sight before the results; a season's whole list would push those far down. */
@@ -48,9 +48,10 @@ export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
   const shown = season ? matches.filter((m) => clubSeasonOf({ season_id: m.season_id, date: m.scheduled_at }, seasons) === season) : matches;
   const { live, coming, late, over } = inParts(shown);
 
-  // An old season: read on until something of it is there.
+  // An old season: read on until something of it is there, or could no longer be.
   const { fetchNextPage, isFetching, isError } = query;
-  const seeking = season !== "" && shown.length === 0 && !all && !isError;
+  const end = all || isBefore(matches.at(-1), seasons.find((s) => s.id === season));
+  const seeking = season !== "" && shown.length === 0 && !end && !isError;
   useEffect(() => {
     if (seeking && !isFetching) void fetchNextPage();
   }, [seeking, isFetching, fetchNextPage]);
@@ -82,7 +83,7 @@ export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
       )}
       {seeking ? <Bone height={280} round={radius.lg} />
         : isError ? <Button wide look="soft" label="Try again" onPress={() => void fetchNextPage()} />
-        : !all ? <Button testID="older-matches" wide look="soft" label="Show older matches" busy={query.isFetchingNextPage} onPress={() => void fetchNextPage()} />
+        : !end ? <Button testID="older-matches" wide look="soft" label="Show older matches" busy={query.isFetchingNextPage} onPress={() => void fetchNextPage()} />
         : shown.length === 0 ? <T c="muted" center>No matches in this season.</T> : null}
     </>
   );

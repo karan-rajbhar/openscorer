@@ -25,7 +25,7 @@ export async function createClub(formData: FormData) {
   const validTypes = ["community", "corporate", "school", "professional"];
   const safeType = validTypes.includes(clubType) ? clubType : "community";
 
-  const request = await idOfRequest("clubs", user.id, formData.get("request_id"));
+  const request = idOfRequest("clubs", user.id, formData.get("request_id"));
   if (request.error) return { error: request.error };
 
   return inTurn(db, request.id, async () => {

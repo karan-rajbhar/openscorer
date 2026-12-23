@@ -170,22 +170,6 @@ describe("SquadManagerDialog", () => {
     expect(lookUpPlayers).not.toHaveBeenCalled();
   });
 
-  it("changes nothing without signal on a phone that cannot work a new player's id out", () => {
-    vi.stubGlobal("crypto", {});
-    try {
-      renderDialog({ isOffline: true });
-      fireEvent.change(screen.getByRole("searchbox"), {
-        target: { value: "Ravi" },
-      });
-      expect(screen.getByRole("button", { name: /Add .Ravi./ })).toBeDisabled();
-      expect(
-        screen.getByText("Changing squads needs a connection."),
-      ).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
   it("asks before removing a player from the team, and says it is the team", async () => {
     const props = renderDialog();
     fireEvent.click(

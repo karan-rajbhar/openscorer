@@ -11,10 +11,16 @@ describe("after a tie", () => {
   it("offers a super over once the match is over, but not in a Test", () => {
     const tie = { status: "completed", result_type: "tie" } as const;
     expect(offersSuperOver(makeMatch(tie))).toBe(true);
-    expect(offersSuperOver(makeMatch({ status: "completed", result_description: "Match tied" }))).toBe(true);
     expect(offersSuperOver(makeMatch({ ...tie, status: "live" }))).toBe(false);
     expect(offersSuperOver(makeMatch({ ...tie, innings_per_side: 2 }))).toBe(false);
     expect(offersSuperOver(makeMatch({ status: "completed", result_type: "win", result_description: "Won by 3 runs" }))).toBe(false);
+  });
+
+  it("goes by what the result is, as the server does, not by a name in its words", () => {
+    expect(offersSuperOver(makeMatch({ status: "completed", result_type: "win", result_description: "Smart Cities won by 6 runs" }))).toBe(false);
+    expect(offersSuperOver(makeMatch({ status: "completed", result_type: "win", result_description: "Forties won by 2 wickets (super over)" }))).toBe(false);
+    // Without a type the server starts none.
+    expect(offersSuperOver(makeMatch({ status: "completed", result_description: "Match tied" }))).toBe(false);
   });
 });
 

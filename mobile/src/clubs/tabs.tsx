@@ -15,7 +15,7 @@ import { radius } from "@/ui/theme";
 import { clubSeasonOf } from "~/lib/club-seasons";
 import { cardDate } from "~/lib/dates";
 import { todayLocalDateInput } from "~/lib/local-datetime";
-import { inMemberOrder, seasonChoices, teamNote, tournamentNote } from "./club";
+import { inMemberOrder, membersAsked, seasonChoices, teamNote, tournamentNote } from "./club";
 import { ClubFigures } from "./club-figures";
 import type { ViewProps } from "./club-sheet";
 import { MemberRows } from "./member-rows";
@@ -84,8 +84,7 @@ const SEARCH_FROM = 11;
 
 export function Members({ d: { club }, viewer, onView }: TabProps) {
   const [shown, setShown] = useState(MEMBERS_SHOWN);
-  // Who does not run the club is given a hundred at first.
-  const query = useClubMembers(club.id, shown > 100 ? shown : undefined);
+  const query = useClubMembers(club.id, membersAsked(viewer, shown));
   const people = inMemberOrder(query.data?.members ?? []);
   const invites = viewer?.invites ?? [];
   const more = people.length > shown || Boolean(query.data?.more);

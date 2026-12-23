@@ -304,7 +304,7 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
     }
   }
 
-  const request = await idOfRequest("matches", user.id, requestId);
+  const request = idOfRequest("matches", user.id, requestId);
   if (request.error) return { data: null, error: request.error };
 
   return inTurn(db, request.id, async () => {

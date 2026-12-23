@@ -264,7 +264,7 @@ export async function createTeam(formData: FormData) {
     }
   }
 
-  const request = await idOfRequest("teams", user.id, formData.get("request_id"));
+  const request = idOfRequest("teams", user.id, formData.get("request_id"));
   if (request.error) return { error: request.error };
 
   return inTurn(db, request.id, async () => {
@@ -595,7 +595,7 @@ export async function createTeamQuick(
   const short = shortName?.trim() || null;
   const nameError = newTeamNameError(trimmed, short);
   if (nameError) return { data: null, error: nameError };
-  const request = await idOfRequest("teams", user.id, requestId);
+  const request = idOfRequest("teams", user.id, requestId);
   if (request.error) return { data: null, error: request.error };
 
   return inTurn(db, request.id, async () => {
@@ -844,7 +844,7 @@ export async function addSquadPlayerQueued(
   if (
     payload.isNew &&
     (!SQUAD_REQUEST_ID.test(actionId) ||
-      payload.userId !== (await squadPlayerIdOf(payload.teamId, actionId)))
+      payload.userId !== squadPlayerIdOf(payload.teamId, actionId))
   ) {
     return mismatch;
   }

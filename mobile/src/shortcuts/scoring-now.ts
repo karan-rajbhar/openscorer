@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { useScoringScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { createClient } from "~/lib/firebase/client";
-import { isOn, scoringOf, type Scoring } from "./choose";
+import { isOn, scoringOf, without, type Scoring } from "./choose";
 
 /** Kept over a restart: the shortcut on the icon is there after one too. */
 const useStore = create<{ scoring: Scoring | null }>()(
@@ -13,6 +13,11 @@ const useStore = create<{ scoring: Scoring | null }>()(
 
 export const useScoringNow = () => useStore((s) => s.scoring);
 
+/** It is over, or deleted here: neither Home nor the icon leads back to it. */
+export function forgetScoring(matchId: string): void {
+  useStore.setState(({ scoring }) => ({ scoring: without(scoring, matchId) }));
+}
+
 /** On the scoring page: this is the match being scored, until it is over. */
 export function useRememberScoring(s: ReturnType<typeof useScoringScreen>): void {
   const text = JSON.stringify(scoringOf(s));
@@ -20,7 +25,8 @@ export function useRememberScoring(s: ReturnType<typeof useScoringScreen>): void
   useEffect(() => {
     if (!text) return;
     const next = JSON.parse(text) as Scoring | null;
-    useStore.setState(({ scoring }) => ({ scoring: next ?? (scoring?.matchId === matchId ? null : scoring) }));
+    if (next) useStore.setState({ scoring: next });
+    else forgetScoring(matchId);
   }, [text, matchId]);
 }
 

@@ -13,28 +13,18 @@
  *   `~/lib/auction/store` says of the pool);
  * - the same request gives the same id, so an addition sent twice (a reply
  *   that was lost on a weak signal) is one player.
- *
- * SHA-256 through WebCrypto, which the browser has on a secure origin
- * (https, localhost) and Node has everywhere.
  */
+
+import { sha256 } from "./sha256";
 
 const SCOPE = "squad-new-player";
 
 /** A request id as the queue makes them (`newActionId`). */
 export const SQUAD_REQUEST_ID = /^[\w-]{8,64}$/;
 
-/** Whether this page can work the id out (WebCrypto needs a secure origin). */
-export function canDeriveSquadPlayerId(): boolean {
-  return typeof globalThis.crypto?.subtle?.digest === "function";
-}
-
 /** An id worked out from what it names, shaped like any other. */
-export async function stableId(...parts: string[]): Promise<string> {
-  const text = new TextEncoder().encode(parts.join(":"));
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", text);
-  const hex = Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
+export function stableId(...parts: string[]): string {
+  const hex = sha256(parts.join(":"));
   return [
     hex.slice(0, 8),
     hex.slice(8, 12),
@@ -45,10 +35,7 @@ export async function stableId(...parts: string[]): Promise<string> {
 }
 
 /** The profile id of the player a request adds to a team by name. */
-export function squadPlayerIdOf(
-  teamId: string,
-  requestId: string,
-): Promise<string> {
+export function squadPlayerIdOf(teamId: string, requestId: string): string {
   return stableId(SCOPE, teamId, requestId);
 }
 
@@ -58,9 +45,6 @@ export function squadPlayerIdOf(
  * (a phone gives up waiting and asks again) writes the same entry, never a
  * second one.
  */
-export function squadEntryIdOf(
-  teamId: string,
-  userId: string,
-): Promise<string> {
+export function squadEntryIdOf(teamId: string, userId: string): string {
   return stableId("squad-entry", teamId, userId);
 }

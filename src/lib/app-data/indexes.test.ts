@@ -23,15 +23,19 @@ vi.mock("../../../mobile/src/bridge/call-action", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: unknown) => options,
   useInfiniteQuery: (options: unknown) => options,
+  keepPreviousData: undefined,
 }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("~/app/teams/actions", () => ({}));
 
 import * as club from "../../../mobile/src/data/club";
+import * as leaders from "../../../mobile/src/data/leaders";
 import { matchPages } from "../../../mobile/src/data/match-pages";
+import * as matches from "../../../mobile/src/data/matches";
 import * as pages from "../../../mobile/src/data/pages";
 import * as cups from "../../../mobile/src/data/tournament";
 import * as player from "../../../mobile/src/data/player";
+import * as search from "../../../mobile/src/data/search";
 import * as team from "../../../mobile/src/data/team";
 
 type Load = { queryFn: (from: { pageParam: unknown }) => Promise<unknown> };
@@ -44,12 +48,22 @@ const PAGES: Record<string, () => unknown> = {
   "a team's matches": () => matchPages("team", ID),
   "a team's older matches": () => ({ queryFn: () => matchPages("team", ID).queryFn({ pageParam: [...AFTER, ...AFTER] }) }),
   player: () => player.usePlayerPage(ID),
-  clubs: () => club.useClubs(""),
-  "clubs by name": () => club.useClubs("riv"),
+  clubs: () => club.useClubs("", true),
+  "clubs by name": () => club.useClubs("riv", true),
   club: () => club.useClub(ID),
   "a club's matches": () => matchPages("club", ID),
   "a club's older matches": () => ({ queryFn: () => matchPages("club", ID).queryFn({ pageParam: AFTER }) }),
-  tournaments: () => cups.useTournaments(),
+  "who leads in a club": () => leaders.useLeaders("club", ID),
+  "who leads in a tournament": () => leaders.useLeaders("tournament", ID),
+  "the teams of a tournament's players": () => leaders.useTeamsOfPlayers("tournament", ID),
+  players: () => player.usePlayers(""),
+  "players by name": () => player.usePlayers("sol"),
+  "a match of a record": () => player.usePlayed(ID),
+  "a team's record": () => team.useTeamRecord(ID, true),
+  "names in Search": () => search.useNames("riv"),
+  "matches in Search": () => matches.useMatchSearch("riv", 5),
+  "the latest results of teams": () => matches.useTeamResults([ID], true),
+  tournaments: () => cups.useTournaments(true),
   "tournaments by name": () => cups.useTournamentSearch("cup"),
   tournament: () => cups.useTournamentPage(ID),
 };
@@ -75,8 +89,7 @@ describe("what the phone app's pages ask the database", () => {
       club_hall_of_fame: [],
     });
     ds.current = memory;
-    const query = vi.spyOn(memory, "query");
-    expect(await (PAGES[page]!() as Load).queryFn({ pageParam: null })).toBeTruthy();
-    expect(query).toHaveBeenCalled();
+    await (PAGES[page]!() as Load).queryFn({ pageParam: null });
+    expect(memory.queryCount).toBeGreaterThan(0);
   });
 });

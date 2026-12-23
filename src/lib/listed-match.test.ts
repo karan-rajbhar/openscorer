@@ -79,7 +79,7 @@ describe("a match in the lists that is over", () => {
   it("changes on the app's pages, which are read again for their tables and sums", () => {
     const CLUB = ["app", "club", "c1"];
     const CUP = ["matches", "tournament", "t"];
-    const LIST = ["app", "club-matches", "c1"];
+    const LIST = ["matches", "club", "c1"];
     const OTHER = ["app", "club", "c2"];
     const c = cache([
       [CLUB, { club: { id: "c1" }, live: [m("m", "live", 20)], last: [m("a", "completed", 1)] }],

@@ -59,7 +59,7 @@ export async function globalSearch(
       prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description", SHOWN + 1),
       prefixSearch(db, "teams", q, "id, name, short_name, logo_url", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
-      prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url", SHOWN + 1),
+      prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public", SHOWN + 1),
       prefixSearch(db, "tournaments", q, "id, name, status", SHOWN + 1),
     ]);
   const cut = <T,>(rows: unknown) => ((rows ?? []) as T[]).slice(0, SHOWN);
@@ -69,7 +69,10 @@ export async function globalSearch(
     matches: cut<GlobalSearchResult["matches"][number]>(matchesRes.data),
     teams: cut<GlobalSearchResult["teams"][number]>(teamsRes.data),
     players: cut<GlobalSearchResult["players"][number]>(playersRes.data),
-    clubs: cut<GlobalSearchResult["clubs"][number]>(clubsRes.data),
+    // A private club is for its members, who have it on their list of clubs.
+    clubs: cut<GlobalSearchResult["clubs"][number]>(
+      clubsRes.data.filter((c) => c.is_public !== false),
+    ),
     tournaments: cut<GlobalSearchResult["tournaments"][number]>(
       tournamentsRes.data,
     ),

@@ -18,16 +18,16 @@ type Table = "teams" | "clubs" | "tournaments" | "matches";
  * phone's own: who asks again finds what they made, and nobody can name what
  * somebody else made, which an insert would overwrite.
  */
-export async function idOfRequest(
+export function idOfRequest(
   table: Table,
   userId: string,
   requestId: unknown,
-): Promise<{ id: string | null; error: string | null }> {
+): { id: string | null; error: string | null } {
   if (requestId == null || requestId === "") return { id: null, error: null };
   if (typeof requestId !== "string" || !SQUAD_REQUEST_ID.test(requestId)) {
     return { id: null, error: "Something went wrong. Try again" };
   }
-  return { id: await stableId("made", table, userId, requestId), error: null };
+  return { id: stableId("made", table, userId, requestId), error: null };
 }
 
 /** What the request made when it was sent before, if it was. */

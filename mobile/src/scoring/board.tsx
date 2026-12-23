@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react-native";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated, { FadeInRight, FadeOut } from "react-native-reanimated";
 import { useMoments } from "@/feel/use-moments";
 import { OverStrip } from "@/ui/ball";
@@ -20,13 +20,15 @@ import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 export function Board({ s }: { s: LoadedScreen }) {
   const { match, currentInnings: inn, battingTeam } = s;
   const moment = useMoments(s);
+  // On a short phone the batters are to be in sight between this and the keys.
+  const short = useWindowDimensions().height < 700;
   if (!inn) return null;
   const bpo = match.balls_per_over ?? 6;
   const balls = inningsBalls(inn, bpo);
   const overs = inningsOvers(match, inn.innings_number);
   const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
   return (
-    <Card style={{ padding: 16, gap: 12, overflow: "hidden" }}>
+    <Card style={{ padding: short ? 12 : 16, gap: short ? 6 : 12, overflow: "hidden" }}>
       <Wash key={inn.id} runs={inn.total_runs ?? 0} wickets={inn.total_wickets ?? 0} balls={s.lastBalls} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <T v="label" c="muted" numberOfLines={1} style={{ flex: 1 }}>
@@ -38,7 +40,7 @@ export function Board({ s }: { s: LoadedScreen }) {
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 }} accessible accessibilityLabel={`${inn.total_runs} for ${inn.total_wickets}, ${oversFromBalls(balls, bpo)} overs`}>
           <Swell on={`${inn.total_runs}/${inn.total_wickets}`}>
-            <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: 46, lineHeight: 52 }}>
+            <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: short ? 38 : 46, lineHeight: short ? 42 : 52 }}>
               {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
             </T>
           </Swell>

@@ -23,12 +23,7 @@ import { matchesOf } from "./table";
 /** On now: a card each, or a line each when there are many. */
 export function LiveNow({ matches }: { matches: CupMatch[] }) {
   if (matches.length > 2) return <MatchRows matches={matches} />;
-  return matches.map((m) => (
-    <View key={m.id} style={{ gap: 8 }}>
-      {stageOf(m) ? <T v="label" c="muted">{stageOf(m)}</T> : null}
-      <MatchCard match={m} />
-    </View>
-  ));
+  return matches.map((m) => <MatchCard key={m.id} match={m} stage={stageOf(m)} />);
 }
 
 /** Up to here a team is found by looking. */

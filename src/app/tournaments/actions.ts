@@ -64,7 +64,7 @@ export async function createTournament(formData: FormData) {
     }
   }
 
-  const request = await idOfRequest(
+  const request = idOfRequest(
     "tournaments",
     user.id,
     formData.get("request_id"),
@@ -326,7 +326,7 @@ export async function createTournamentTeam(
   if (!user) {
     return { team: null, error: "You must be logged in to create a team" };
   }
-  const request = await idOfRequest("teams", user.id, requestId);
+  const request = idOfRequest("teams", user.id, requestId);
   if (request.error) return { team: null, error: request.error };
 
   return inTurn(db, request.id && `entry-${request.id}`, async () => {

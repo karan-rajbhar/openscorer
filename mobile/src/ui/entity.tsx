@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Card } from "./card";
 import { T } from "./text";
 
@@ -19,15 +19,36 @@ export function EntityCard({ title, note, lead, end, onPress }: { title: string;
   );
 }
 
-/** The top of a page about one of them. */
-export function EntityHead({ title, note, lead, children }: { title: string; note?: string | null; lead: ReactNode; children?: ReactNode }) {
+/** Such a name stands smaller: it takes many lines, or a word of it would be cut in two. */
+const isLong = (name: string) => name.length > 40 || /\S{14}/.test(name);
+
+interface HeadProps {
+  title: string;
+  note?: string | null;
+  /** Under the note: a way on. */
+  under?: ReactNode;
+  lead: ReactNode;
+  /** The picture lies on what is above: beside it, the name begins at its top. */
+  top?: boolean;
+  children?: ReactNode;
+}
+
+/**
+ * The top of a page about one of them, its name in full. On a narrow phone or
+ * with large text the picture stands above it: beside one there is no room
+ * for a word like "Association".
+ */
+export function EntityHead({ title, note, under, lead, top = false, children }: HeadProps) {
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width / Math.min(fontScale, 1.4) < 340;
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-        {lead}
-        <View style={{ flex: 1, gap: 2 }}>
-          <T v="title" accessibilityRole="header" numberOfLines={3}>{title}</T>
+      <View style={narrow ? { gap: 12 } : { flexDirection: "row", alignItems: top ? "flex-start" : "center", gap: 16 }}>
+        <View style={narrow && { alignSelf: "flex-start" }}>{lead}</View>
+        <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+          <T v={isLong(title) ? "heading" : "title"} accessibilityRole="header">{title}</T>
           {note ? <T v="small" c="muted">{note}</T> : null}
+          {under}
         </View>
       </View>
       {children}
