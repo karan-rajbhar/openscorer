@@ -54,14 +54,11 @@ function HonourForm({ d: { club }, person, now: { kind, title, figure, year, wor
   const yearField = useRef<FieldRef>(null);
   const wordsField = useRef<FieldRef>(null);
   const name = title ?? honourWord(kind);
-  const add = () => act(
-    () => inductHallOfFame(club.id, { playerId: person.id, category: kind, title: name.trim(), description: words.trim(), seasonOrYear: year.trim(), recordMetric: figure.trim() }),
-    `${person.full_name} is in the honours`,
-  ).then((added) => {
-    if (!added) return;
-    done();
-    onClose();
-  });
+  const add = () => act(async () => {
+    const answer = await inductHallOfFame(club.id, { playerId: person.id, category: kind, title: name.trim(), description: words.trim(), seasonOrYear: year.trim(), recordMetric: figure.trim() });
+    if (!answer.error) done();
+    return answer;
+  }, `${person.full_name} is in the honours`).then((added) => added && onClose());
   return (
     <>
       <List><Row title={person.full_name} note="Tap to choose someone else" lead={<Avatar name={person.full_name} url={person.avatar_url} size={40} />} end={<ChevronDown size={18} color={colors.mutedText} />} onPress={() => set({ person: null })} /></List>

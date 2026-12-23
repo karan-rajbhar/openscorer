@@ -69,11 +69,11 @@ export function NewSeason({ d: { club, seasons }, onView }: ViewProps) {
   const { now: { typed, from, to, current }, set, done } = useDraft(drafts, club.id, EMPTY);
   const name = (typed ?? nextSeasonName(seasons, new Date().getFullYear())).trim();
   const backwards = Boolean(from && to && to < from);
-  const add = () => act(() => createSeason(club.id, name, from || null, to || null, current), `${name} is added`).then((added) => {
-    if (!added) return;
-    done();
-    onView({ at: "seasons" });
-  });
+  const add = () => act(async () => {
+    const answer = await createSeason(club.id, name, from || null, to || null, current);
+    if (!answer.error) done();
+    return answer;
+  }, `${name} is added`).then((added) => added && onView({ at: "seasons" }));
   return (
     <>
       <Field testID="season-name" label="Name" value={typed ?? name} onChangeText={(v) => set({ typed: v })} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
