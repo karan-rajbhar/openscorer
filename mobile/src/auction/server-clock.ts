@@ -44,6 +44,9 @@ const NEAR_MS = 1_000;
 const EVERY_MS = 10 * 60_000;
 const AGAIN_MS = 1_000;
 const AGAIN_MAX_MS = 60_000;
+/** A change that comes so late is asked about, though not each of them on a slow line. */
+const LATE_CHANGE_MS = 5_000;
+const LATE_EVERY_MS = 15_000;
 
 /** When to ask next: soon while it is not known well enough, and less and less often if that does not help. */
 export const askAgainMs = (known: Ahead | null, times: number): number =>
@@ -55,6 +58,7 @@ let next: ReturnType<typeof setTimeout> | undefined;
 /** The question whose turn it is, and how many there were since the app came to the front. */
 let turn = 0;
 let asked = 0;
+let askedAt = 0;
 
 /** Null until it is known. The least of it: no phone then says that the time is up before it is. */
 export const serverAhead = (): number | null => ahead && ahead.least;
@@ -91,6 +95,7 @@ async function ask(): Promise<void> {
   if (!watchers.size || isPageHidden() || !navigator.onLine) return;
   const mine = ++turn;
   asked++;
+  askedAt = Date.now();
   const said = await question();
   if (said) learn(said);
   if (mine === turn && watchers.size) next = setTimeout(() => void ask(), askAgainMs(said && ahead, asked));
@@ -106,8 +111,12 @@ addListener("visibilitychange", begin);
 
 /** A change that has just come in. It makes what is known better, and never worse. */
 export function heardChange(stamp: string): void {
-  const at = Date.parse(stamp);
-  if (Number.isFinite(at)) learn(byChange(at, Date.now()));
+  const now = Date.now();
+  const change = byChange(Date.parse(stamp), now);
+  if (!Number.isFinite(change.least)) return;
+  learn(change);
+  // Long on its way, or the phone's clock was set forward meanwhile: that only an answer tells.
+  if (ahead && ahead.least - change.least > LATE_CHANGE_MS && now - askedAt > LATE_EVERY_MS) begin();
 }
 
 /**

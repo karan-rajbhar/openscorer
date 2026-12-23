@@ -252,7 +252,7 @@ function Finish({ now, onClose }: PageOf) {
   );
 }
 
-function Remove({ now: { id, pool, line }, onClose }: PageOf) {
+function Remove({ now: { id, pool }, onClose }: PageOf) {
   const queries = useQueryClient();
   const navigation = useNavigation();
   const { send, busy } = useSend();
@@ -265,7 +265,7 @@ function Remove({ now: { id, pool, line }, onClose }: PageOf) {
   return (
     <>
       <T c="muted">{removeSaid(pool?.players.length ?? 0)}</T>
-      <Button testID="remove-auction" wide look="danger" label={busy === "remove" ? "Removing" : "Remove it"} busy={busy === "remove"} disabled={busy !== null || line === "none"} onPress={() => void send("remove", () => removeAuction(id), gone)} />
+      <Button testID="remove-auction" wide look="danger" label={busy === null ? "Remove it" : "Removing"} busy={busy !== null} onPress={() => void send("remove", () => removeAuction(id), gone)} />
       <Button wide look="ghost" label="Keep it" onPress={onClose} />
     </>
   );

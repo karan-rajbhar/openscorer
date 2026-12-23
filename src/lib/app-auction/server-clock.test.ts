@@ -154,6 +154,30 @@ describe("asking the server for its time", () => {
     expect(asked).toHaveLength(3);
   });
 
+  it("asks when a change seems to come very late: the phone's clock may have been set forward", async () => {
+    clock.watchServerClock(changed);
+    await reply();
+    await pass(60_000);
+    // The server's clock is 5 s behind: this one was quick, and that one slow.
+    const change = (ago: number) => clock.heardChange(new Date(Date.now() - 5_000 - ago).toISOString());
+    change(80);
+    change(4_000);
+    expect(asked).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 30_000);
+    clock.heardChange(new Date(Date.now() - 35_080).toISOString());
+    expect(asked).toHaveLength(2);
+    asked[1]!.give(new Date(Date.now() - 35_000).toISOString());
+    await pass(0);
+    expect(clock.serverAhead()).toBe(-35_000);
+    // On a slow line they all come late: it is not asked about each.
+    await pass(14_000);
+    clock.heardChange(new Date(Date.now() - 42_000).toISOString());
+    expect(asked).toHaveLength(2);
+    await pass(2_000);
+    clock.heardChange(new Date(Date.now() - 42_000).toISOString());
+    expect(asked).toHaveLength(3);
+  });
+
   it("learns from each change, but not before the server has answered", async () => {
     clock.watchServerClock(changed);
     clock.heardChange(new Date(NOON - 600_000).toISOString());
