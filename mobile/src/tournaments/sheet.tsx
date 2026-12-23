@@ -1,5 +1,5 @@
 import { CalendarPlus, CircleCheckBig, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
@@ -11,17 +11,16 @@ import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
-import { completeTournament, deleteTournament, updateTournament } from "~/app/tournaments/actions";
+import { completeTournament, deleteTournament, reopenTournament } from "~/app/tournaments/actions";
 import { isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { AddTeamsView } from "./add-teams";
-import { asFormData, fieldsOf, formOfTournament } from "./form";
 import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake } from "./rounds";
 import { useSend } from "./send";
 import { shareTournament } from "./share";
-import { nameOf, tablesOf } from "./table";
+import { nameOf, NO_GROUP, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
 
@@ -50,9 +49,10 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
     const at = table?.rows.findIndex((r) => r.team_id === view.team) ?? -1;
     const row = table?.rows[at];
     if (!table || !row) return { title: "", body: null };
+    const place = table.name === NO_GROUP ? NO_GROUP : `${table.name ? `${table.name}, place` : "Place"} ${at + 1} of ${table.rows.length}`;
     return {
       title: nameOf(row),
-      note: `${table.name ? `${table.name}, place` : "Place"} ${at + 1} of ${table.rows.length} · ${row.points} ${row.points === 1 ? "point" : "points"}`,
+      note: `${place} · ${row.points} ${row.points === 1 ? "point" : "points"}`,
       body: <TeamView tournamentId={d.tournament.id} row={row} matches={d.matches} organiser={viewer.organiser} onClose={onClose} />,
     };
   }
@@ -84,8 +84,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
   // What an iPhone shows over the app stands on this sheet, and would go with it: the sheet closes after.
   const closeAfter = (work: () => Promise<unknown>) => () => void work().then(onClose, onClose);
   const row = (icon: LucideIcon, title: string, onPress: () => void, note?: string) => <Row key={title} icon={icon} title={title} note={note} onPress={onPress} />;
-  // The rest of it goes along as it is: the server saves the whole form.
-  const reopen = () => void send("reopen", () => updateTournament(t.id, asFormData({ ...fieldsOf(formOfTournament(t)), status: "ongoing" })), () => { toast.success("The tournament is open again"); onClose(); });
+  const reopen = () => void send("reopen", () => reopenTournament(t.id), (_, there) => { toast.success("The tournament is open again"); if (there) onClose(); });
   return (
     <>
       {organiser && !over ? (
@@ -120,13 +119,14 @@ function CloseView({ d: { tournament: t, matches }, onClose }: { d: TournamentPa
   return (
     <>
       <T c="muted">{left ? `${left} ${left === 1 ? "match is" : "matches are"} not finished. ` : ""}The tournament takes no more teams or new matches. Everything stays to be seen, and you can open it again.</T>
-      <Button testID="close-tournament" wide label="Close it" busy={busy !== null} onPress={() => void send("close", () => completeTournament(t.id), () => { toast.success("The tournament is closed"); onClose(); })} />
+      <Button testID="close-tournament" wide label="Close it" busy={busy !== null} onPress={() => void send("close", () => completeTournament(t.id), (_, there) => { toast.success("The tournament is closed"); if (there) onClose(); })} />
       <Button wide look="ghost" label="Not now" onPress={onClose} />
     </>
   );
 }
 
 function DeleteView({ d: { tournament: t, matches, entries }, onClose }: { d: TournamentPage; onClose: () => void }) {
+  const navigation = useNavigation();
   const { send, busy } = useSend();
   const coming = matches.filter((m) => m.status === "scheduled").length;
   const begun = matches.length - coming;
@@ -137,11 +137,14 @@ function DeleteView({ d: { tournament: t, matches, entries }, onClose }: { d: To
     coming ? `${coming} ${coming === 1 ? "match" : "matches"} not yet played` : null,
     t.auction_status ? "the auction" : null,
   ].filter((x) => x !== null);
-  const gone = () => {
-    onClose();
+  const gone = (_: unknown, there: boolean) => {
+    if (there) onClose();
     toast.success(`${t.name} is deleted`);
-    if (router.canGoBack()) router.back();
-    else router.replace("/tournaments");
+    // Who has opened another page meanwhile stays there.
+    if (navigation.isFocused()) {
+      if (router.canGoBack()) router.back();
+      else router.replace("/tournaments");
+    }
     // Read again before it has left, the page would say that there is no such tournament.
     return new Promise<void>((left) => setTimeout(left, 600));
   };

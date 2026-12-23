@@ -67,14 +67,13 @@ import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
-import {
-  POINTS_RULE_NOTE,
-  remainingMatchesByTeam,
-} from "~/lib/tournament-standings";
+import { remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import { POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
   isBracketFormat,
   isTournamentOver,
+  meetingsOf,
 } from "~/app/tournaments/rules";
 import { TournamentEndedNotice } from "~/components/tournaments/tournament-ended-notice";
 import { dateRange, shortDate } from "~/lib/dates";
@@ -290,9 +289,18 @@ export default async function TournamentLayout({
     .filter((r) => r.status === "pending" || r.status === "confirmed")
     .map((r) => r.team_id);
 
-  const remainingMatches = remainingMatchesByTeam(
-    (matches ?? []) as unknown as MatchRow[],
-  );
+  // Scheduling and following are over when the tournament is.
+  const over = isTournamentOver(tournament.status);
+
+  // Those still to be made count too, but no more are made once it is over.
+  // Null: nobody can tell how many, or (a cup) points do not decide.
+  const remainingMatches = isBracketFormat(tournament.tournament_format)
+    ? null
+    : remainingMatchesByTeam(
+        over ? [] : confirmedRegistrations.map((r) => r.team_id),
+        (matches ?? []) as unknown as MatchRow[],
+        over ? Infinity : meetingsOf(tournament.tournament_format),
+      );
   const teamsForCalculator = (standings ?? []).map((s) => {
     const teamObj = s.team as { name: string } | null;
     return {
@@ -302,7 +310,7 @@ export default async function TournamentLayout({
       points: Number(s.points ?? 0),
       netRunRate: Number(s.net_run_rate ?? 0),
       qualificationStatus: s.qualification_status ?? "in_contention",
-      remainingMatches: remainingMatches.get(s.team_id) ?? 0,
+      remainingMatches: remainingMatches?.get(s.team_id) ?? 0,
     };
   });
 
@@ -341,8 +349,6 @@ export default async function TournamentLayout({
     club: tournament.club as { id: string; name: string } | null,
   });
 
-  // Scheduling and following are over when the tournament is.
-  const over = isTournamentOver(tournament.status);
   const ended = endedByDate(tournament);
   const registerTeamWith = (variant: "primary" | "outline") => (
     <RegisterTeamDialog
@@ -611,10 +617,12 @@ export default async function TournamentLayout({
           {/* Nothing to work out or share before the first result. */}
           {teamsForCalculator.some((t) => t.matchesPlayed > 0) && (
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <QualificationCalculatorButton
-                tournamentName={tournament.name}
-                teams={teamsForCalculator}
-              />
+              {remainingMatches && (
+                <QualificationCalculatorButton
+                  tournamentName={tournament.name}
+                  teams={teamsForCalculator}
+                />
+              )}
               <PointsTableShare
                 tournamentName={tournament.name}
                 tournamentId={tournament.id}

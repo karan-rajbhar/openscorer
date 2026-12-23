@@ -4,19 +4,33 @@ import { useWindowDimensions, View } from "react-native";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
-import { List, Row } from "@/ui/list";
+import { List } from "@/ui/list";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
-import { radius, useColors } from "@/ui/theme";
+import { radius, TOUCH, useColors } from "@/ui/theme";
 import type { TournamentPage } from "@/data/tournament";
 import { factsOf } from "./page";
 import { TABLE_PICTURE_WIDTH, TablePicture } from "./points-table";
 import { shareTable, shareTournament } from "./share";
-import { chancesOf, nameOf, placesToAsk, tablesOf } from "./table";
+import { chancesOf, nameOf, placesToAsk, tablesOf, type Chance } from "./table";
+
+/** As a `Row`, which cuts what stands under its title after two lines: here that is the answer. */
+function ChanceRow({ of: { row, state, words } }: { of: Chance }) {
+  return (
+    <View style={{ minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
+      <Crest name={nameOf(row)} short={row.team?.short_name} url={row.team?.logo_url} size={36} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T v="strong" numberOfLines={2}>{nameOf(row)}</T>
+        <T v="small" c="muted">{words}</T>
+      </View>
+      {state === "open" ? <T v="small" c="muted" figures>{row.points} pts</T> : <View><Chip label={state === "in" ? "In" : "Out"} tone={state === "in" ? "good" : "neutral"} /></View>}
+    </View>
+  );
+}
 
 /** Who can still qualify, for as many places as asked. */
 export function ChancesView({ d }: { d: TournamentPage }) {
-  const tables = tablesOf(d);
+  const tables = tablesOf(d).filter(({ left }) => left);
   const places = placesToAsk(tables[0]?.rows ?? []);
   const [spots, setSpots] = useState(places.includes(2) ? 2 : 1);
   return (
@@ -25,14 +39,7 @@ export function ChancesView({ d }: { d: TournamentPage }) {
       {tables.map((table) => (
         <View key={table.name ?? ""} style={{ gap: 8 }}>
           {table.name ? <T v="strong">{table.name}</T> : null}
-          <List>
-            {chancesOf(table, spots).map(({ row, state, words }) => (
-              <Row
-                key={row.team_id} title={nameOf(row)} note={words} lead={<Crest name={nameOf(row)} short={row.team?.short_name} url={row.team?.logo_url} size={36} />}
-                end={state === "open" ? <T v="small" c="muted" figures>{row.points} pts</T> : <View><Chip label={state === "in" ? "In" : "Out"} tone={state === "in" ? "good" : "neutral"} /></View>}
-              />
-            ))}
-          </List>
+          <List>{chancesOf(table, spots).map((of) => <ChanceRow key={of.row.team_id} of={of} />)}</List>
         </View>
       ))}
       <T v="small" c="muted">Teams level on points are split by net run rate.</T>

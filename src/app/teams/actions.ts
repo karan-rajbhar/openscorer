@@ -24,6 +24,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseTeamColor } from "~/lib/team-colors";
 import { readImageUpload } from "~/lib/image-upload";
+import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { maskEmail } from "~/lib/mask-email";
 import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
@@ -263,47 +264,59 @@ export async function createTeam(formData: FormData) {
     }
   }
 
-  const refusal = await allowanceRefusal(db, "team");
-  if (refusal) return { error: refusal };
+  const request = idOfRequest("teams", user.id, formData.get("request_id"));
+  if (request.error) return { error: request.error };
 
-  const { data, error } = await db
-    .from("teams")
-    .insert({
-      name,
-      short_name,
-      description,
-      club_id,
-      team_type,
-      primary_color: primary.value,
-      secondary_color: secondary.value,
-      captain_id: joinsSquad ? user.id : null,
-      created_by: user.id,
-    })
-    .select()
-    .single();
+  return inTurn(db, request.id, async () => {
+    const before = await madeBefore(db, "teams", request.id);
+    const refusal = before ? null : await allowanceRefusal(db, "team");
+    if (refusal) return { error: refusal };
 
-  if (error) {
-    console.error("Error creating team:", error);
-    return { error: error.message };
-  }
+    const { data, error } = before
+      ? { data: before, error: null }
+      : await db
+          .from("teams")
+          .insert({
+            ...(request.id ? { id: request.id } : {}),
+            name,
+            short_name,
+            description,
+            club_id,
+            team_type,
+            primary_color: primary.value,
+            secondary_color: secondary.value,
+            captain_id: joinsSquad ? user.id : null,
+            created_by: user.id,
+          })
+          .select()
+          .single();
 
-  if (joinsSquad) {
-    // The creator plays for the team, as its captain.
-    const { error: squadError } = await db.from("team_players").insert({
-      team_id: data.id,
-      user_id: user.id,
-      role_in_team: "captain",
-      is_playing_xi: true,
-      added_by: user.id,
-    });
-    if (squadError) console.error("Error adding the creator:", squadError);
-  }
+    if (error) {
+      console.error("Error creating team:", error);
+      return { error: error.message };
+    }
 
-  revalidatePath("/teams");
-  if (club_id) {
-    revalidatePath(`/clubs/${club_id}`);
-  }
-  redirect(`/teams/${data.id}`);
+    if (data.captain_id === user.id) {
+      // The creator plays for the team, as its captain. A team made before
+      // may have them already: they are refused a second place.
+      const { error: squadError } = await db.from("team_players").insert({
+        team_id: data.id,
+        user_id: user.id,
+        role_in_team: "captain",
+        is_playing_xi: true,
+        added_by: user.id,
+      });
+      if (squadError && !before) {
+        console.error("Error adding the creator:", squadError);
+      }
+    }
+
+    revalidatePath("/teams");
+    if (club_id) {
+      revalidatePath(`/clubs/${club_id}`);
+    }
+    redirect(`/teams/${data.id}`);
+  });
 }
 
 /**
@@ -559,9 +572,13 @@ export async function setPlayerClaimEmail(
 
 /**
  * Create a team without navigating away — used by inline flows such as
- * "new team" inside the create-match wizard.
+ * "new team" inside the create-match wizard. `requestId`: see `made-once`.
  */
-export async function createTeamQuick(name: string, shortName?: string) {
+export async function createTeamQuick(
+  name: string,
+  shortName?: string,
+  requestId?: string,
+) {
   const db = await createServerClient();
 
   const {
@@ -578,28 +595,39 @@ export async function createTeamQuick(name: string, shortName?: string) {
   const short = shortName?.trim() || null;
   const nameError = newTeamNameError(trimmed, short);
   if (nameError) return { data: null, error: nameError };
-  const refusal = await allowanceRefusal(db, "team");
-  if (refusal) return { data: null, error: refusal };
+  const request = idOfRequest("teams", user.id, requestId);
+  if (request.error) return { data: null, error: request.error };
 
-  const { data, error } = await db
-    .from("teams")
-    .insert({
-      name: trimmed,
-      short_name: short,
-      created_by: user.id,
-      is_template: false,
-      team_type: "club",
-    })
-    .select("id, name, short_name, club_id")
-    .single();
+  return inTurn(db, request.id, async () => {
+    const before = await madeBefore(db, "teams", request.id);
+    if (before) {
+      const { id, name, short_name, club_id } = before;
+      return { data: { id, name, short_name, club_id }, error: null };
+    }
+    const refusal = await allowanceRefusal(db, "team");
+    if (refusal) return { data: null, error: refusal };
 
-  if (error) {
-    console.error("Error creating team:", error);
-    return { data: null, error: error.message };
-  }
+    const { data, error } = await db
+      .from("teams")
+      .insert({
+        ...(request.id ? { id: request.id } : {}),
+        name: trimmed,
+        short_name: short,
+        created_by: user.id,
+        is_template: false,
+        team_type: "club",
+      })
+      .select("id, name, short_name, club_id")
+      .single();
 
-  revalidatePath("/teams");
-  return { data, error: null };
+    if (error) {
+      console.error("Error creating team:", error);
+      return { data: null, error: error.message };
+    }
+
+    revalidatePath("/teams");
+    return { data, error: null };
+  });
 }
 
 /** The add-player rpcs' refusals in words, the first that applies. */

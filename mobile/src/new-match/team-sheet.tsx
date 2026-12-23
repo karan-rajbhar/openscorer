@@ -1,6 +1,8 @@
 import { Check, Plus } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import { ActivityIndicator, Keyboard, View } from "react-native";
+import { toast } from "@/bridge/toast";
+import { useSending } from "@/data/use-sending";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
@@ -25,7 +27,8 @@ function Teams({ m, side, onPicked }: { m: NewMatch; side: Side; onPicked: () =>
   const colors = useColors();
   const [query, setQuery] = useState("");
   const [most, setMost] = useState(30);
-  const [making, setMaking] = useState(false);
+  const { busy, there, once } = useSending("new-match-team");
+  const making = busy !== null;
   const typed = query.trim().replace(/\s+/g, " ");
   const choices = m.choices[side];
   const groups = teamsToList(choices, m.recentTeamIds, typed);
@@ -39,12 +42,12 @@ function Teams({ m, side, onPicked }: { m: NewMatch; side: Side; onPicked: () =>
     m.choose(side, id);
     onPicked();
   };
-  const make = async () => {
-    setMaking(true);
+  const make = () => once("make", async () => {
     const team = await m.makeTeam(typed);
-    setMaking(false);
-    if (team) pick(team.id);
-  };
+    if (team && there.current) pick(team.id);
+    // This sheet was closed meanwhile, and another team may be chosen by now.
+    else if (team) toast.success(`${team.name} is in your teams now`);
+  });
   return (
     <>
       <SearchField autoFocus={m.mayMake && !everyone.some((t) => t.id !== taken)} value={query} onChange={setQuery} placeholder={m.mayMake ? "Find or name a team" : "Find a team"} />
@@ -54,7 +57,7 @@ function Teams({ m, side, onPicked }: { m: NewMatch; side: Side; onPicked: () =>
           <List>
             {g.teams.map((t) => (
               <Row
-                key={t.id} testID={`team-${t.name}`} title={t.name} note={t.id === taken ? "Already the other team" : squadWords(t)} disabled={making || t.id === taken} chosen={t.id === chosen}
+                key={t.id} testID={`team-${t.name}`} title={t.name} note={t.id === taken ? "Already the other team" : squadWords(t)} disabled={t.id === taken} chosen={t.id === chosen}
                 lead={<Crest name={t.name} short={t.short_name} url={t.logo_url} size={36} />} end={t.id === chosen ? <Check size={20} color={colors.onSoft} /> : <View />} onPress={() => pick(t.id)}
               />
             ))}

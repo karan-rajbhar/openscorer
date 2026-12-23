@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
-import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, lastDay, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { inTurn } from "../../../mobile/src/tournaments/in-turn";
+import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
+import { byStage, firstDay, fixturesToMake, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
 const NOW = new Date(2026, 6, 20, 12, 0);
@@ -77,6 +79,42 @@ describe("the teams of a tournament", () => {
     expect(askedBy({ organiser: false, teams }, entries).map((e) => e.team_id)).toEqual(["a", "b"]);
     expect(askedBy({ organiser: false, teams: [] }, entries)).toEqual([]);
     expect(askedBy({ organiser: true, teams }, entries)).toEqual([]);
+  });
+});
+
+describe("teams put in one after the other", () => {
+  it("are shown at once, taken out again too, before the page is read again", () => {
+    const team = { id: "b", name: "Team b", short_name: "b", players: 9 };
+    const put = withEntry(cup({ entries: [entry("a")] }), team, { id: "new", status: "confirmed" });
+    expect(teamsIn(put.entries).map((e) => [e.id, e.team_id, e.team?.name, squadOf(e)])).toEqual([["e-a", "a", "Team a", "No players yet"], ["new", "b", "Team b", "9 players"]]);
+    const out = withEntry(put, team, { id: "new", status: "rejected" });
+    expect(out.entries.map((e) => [e.id, e.status])).toEqual([["e-a", "confirmed"], ["new", "rejected"]]);
+    // One that asked before keeps its captain and its crest.
+    const asked = { ...entry("b", "pending"), team: { ...entry("b").team!, logo_url: "crest.png" } };
+    expect(withEntry(cup({ entries: [asked] }), team, { id: asked.id, status: "confirmed" }).entries).toEqual([{ ...asked, status: "confirmed" }]);
+  });
+
+  it("are sent in turn, however fast they are tapped", async () => {
+    const sent: string[] = [];
+    const answers: (() => void)[] = [];
+    const send = (team: string) => inTurn(() => new Promise<string>((done) => { sent.push(team); answers.push(() => done(team)); }));
+    const all = ["a", "b"].map(send);
+    await Promise.resolve();
+    expect(sent).toEqual(["a"]);
+    answers[0]!();
+    expect(await all[0]).toBe("a");
+    expect(sent).toEqual(["a", "b"]);
+    answers[1]!();
+    expect(await all[1]).toBe("b");
+  });
+
+  it("are not sent behind one that got no answer; the next tap is", async () => {
+    const sent: string[] = [];
+    const [lost, behind] = [inTurn(() => Promise.reject(new Error("no signal"))), inTurn(async () => sent.push("b"))];
+    await expect(lost).rejects.toThrow("no signal");
+    await expect(behind).rejects.toThrow("no signal");
+    expect(sent).toEqual([]);
+    expect(await inTurn(async () => "c")).toBe("c");
   });
 });
 
@@ -157,7 +195,10 @@ describe("matches to be made", () => {
     expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);
     expect(fixturesToMake(["a", "b"], [match("b", "a")])).toEqual({ matches: 0, rounds: 0 });
-    expect([lastDay("2026-07-30", 3, "day"), lastDay("2026-12-27", 3, "week"), lastDay("2026-07-30", 0, "day")]).toEqual(["2026-08-01", "2027-01-10", "2026-07-30"]);
+    // One of the third round, made again: it is the only round there is.
+    const league = generateRoundRobinFixtures(["a", "b", "c", "d"]);
+    const last = league.at(-1)!;
+    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
   });
 
   it("begins on the first day, or the day after the last match, never in the past", () => {

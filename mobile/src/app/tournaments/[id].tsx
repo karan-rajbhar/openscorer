@@ -3,8 +3,10 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, Shield, Trophy } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { useKeptFresh } from "@/data/in-front";
 import { leadersKey } from "@/data/leaders";
-import { useTournamentPage, useTournamentViewer, type TournamentPage } from "@/data/tournament";
+import { LIVE_MS } from "@/data/matches";
+import { useTournamentPage, useTournamentViewer, useViewerQuery, type TournamentPage } from "@/data/tournament";
 import { FollowButton } from "@/follow/follow-button";
 import { Leaders } from "@/leaders/leaders";
 import { Auction } from "@/tournaments/auction";
@@ -26,6 +28,7 @@ import { radius, useColors } from "@/ui/theme";
 export default function Tournament() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const query = useTournamentPage(id);
+  useKeptFresh([[query, LIVE_MS], [useViewerQuery(id), LIVE_MS]]);
   return <Detail whole query={query} what="tournament" icon={Trophy}>{(d) => <Page key={d.tournament.id} d={d} asked={tab} refetch={query.refetch} />}</Detail>;
 }
 
@@ -50,7 +53,7 @@ function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetc
           : tab === "table" ? <TableTab d={d} onView={openSheet} />
           : tab === "stats" ? <Leaders scope="tournament" id={id} name={name} />
           : tab === "teams" ? <Teams d={d} viewer={viewer} onView={openSheet} />
-          : tab === "auction" ? <Auction d={d} organiser={viewer.organiser} />
+          : tab === "auction" ? <Auction d={d} organiser={viewer.organiser} refetch={refetch} />
           : <Overview d={d} viewer={viewer} tabs={tabs} onTab={openTab} onView={openSheet} />}
       </TabbedPage>
       <TournamentSheet {...sheet} onView={openSheet} onClose={() => setSheet((s) => ({ ...s, open: false }))} d={d} viewer={viewer} />
@@ -62,9 +65,11 @@ function Head({ d }: { d: TournamentPage }) {
   const colors = useColors();
   const { tournament: t } = d;
   const status = statusOf(d);
+  // Smaller, as at the top of a team: it takes many lines, or a word of it would be cut in two.
+  const long = t.name.length > 40 || /\S{14}/.test(t.name);
   return (
     <View style={{ gap: 4 }}>
-      <T v="title" accessibilityRole="header" numberOfLines={3}>{t.name}</T>
+      <T v={long ? "heading" : "title"} accessibilityRole="header">{t.name}</T>
       <T v="small" c="muted">{factsOf(t)}</T>
       {status || t.club ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>

@@ -20,12 +20,14 @@ import {
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { createMatch } from "~/app/matches/mutations";
 import {
+  completeTournament,
   createTournament,
   createTournamentTeam,
   deleteTournament,
   generateTournamentFixtures,
   getRegistrableTeams,
   registerTeamForTournament,
+  reopenTournament,
   updateRegistrationStatus,
   updateTournament,
 } from "./actions";
@@ -96,6 +98,7 @@ describe("createTournamentTeam", () => {
       error: null,
     });
     expect(await registrationOf(res.team!.id)).toMatchObject({
+      id: res.entryId,
       status: "confirmed",
     });
     expect(await standingOf(res.team!.id)).toBeDefined();
@@ -141,7 +144,8 @@ describe("registerTeamForTournament", () => {
   it("keeps a captain's request waiting, out of the points table", async () => {
     signIn("cap");
     const res = await registerTeamForTournament("tour", "lions");
-    expect(res).toEqual({ success: true, status: "pending" });
+    const { id: entryId } = (await registrationOf("lions"))!;
+    expect(res).toEqual({ success: true, status: "pending", entryId });
     expect(await registrationOf("lions")).toMatchObject({ status: "pending" });
 
     // Another team's confirmation recalculates the table: still not there.
@@ -154,7 +158,8 @@ describe("registerTeamForTournament", () => {
   it("adds an organiser's team straight away", async () => {
     signIn("org");
     const res = await registerTeamForTournament("tour", "tigers");
-    expect(res).toEqual({ success: true, status: "confirmed" });
+    const { id: entryId } = (await registrationOf("tigers"))!;
+    expect(res).toEqual({ success: true, status: "confirmed", entryId });
     expect(await registrationOf("tigers")).toMatchObject({ status: "confirmed" });
     expect(await standingOf("tigers")).toBeDefined();
   });
@@ -192,6 +197,7 @@ describe("registerTeamForTournament", () => {
     expect(await registerTeamForTournament("tour", "lions")).toEqual({
       success: true,
       status: "confirmed",
+      entryId: reg!.id,
     });
 
     signIn("cap");
@@ -292,6 +298,7 @@ describe("a rejected registration", () => {
     expect(await registerTeamForTournament("tour", "lions")).toEqual({
       success: true,
       status: "pending",
+      entryId: reg!.id,
     });
     const rows = await ds.query("tournament_registrations", [
       { field: "team_id", op: "==", value: "lions" },
@@ -317,6 +324,7 @@ describe("a rejected registration", () => {
     expect(await registerTeamForTournament("tour", "tigers")).toEqual({
       success: true,
       status: "confirmed",
+      entryId: reg!.id,
     });
     expect(await standingOf("tigers")).toBeDefined();
   });
@@ -412,6 +420,20 @@ describe("a completed tournament", () => {
       await ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]),
     ).toEqual([]);
   });
+
+  it("is opened again without undoing what somebody else changed", async () => {
+    signIn("org");
+    expect(await completeTournament("tour")).toEqual({ success: true });
+    const changed = { name: "Winter Cup", venue: "Mill Lane", end_date: "2026-12-30" };
+    await ds.update("tournaments", "tour", changed);
+
+    signIn("cap");
+    expect((await reopenTournament("tour")).error).toMatch(/only tournament organizers/i);
+    expect(await ds.getById("tournaments", "tour")).toMatchObject({ status: "completed" });
+    signIn("org");
+    expect(await reopenTournament("tour")).toEqual({ success: true });
+    expect(await ds.getById("tournaments", "tour")).toMatchObject({ ...changed, status: "ongoing" });
+  });
 });
 
 describe("generateTournamentFixtures", () => {
@@ -454,6 +476,44 @@ describe("generateTournamentFixtures", () => {
       .sort((a, b) => a - b);
     // Three teams: three rounds of one match, a week apart.
     expect(gaps).toEqual([0, 7, 14]);
+  });
+
+  describe("made again, or for a team that came late", () => {
+    const FIRST = "2026-11-01T04:30:00.000Z";
+    const AGAIN = "2026-12-06T04:30:00.000Z";
+    const day = (days: number) => new Date(Date.parse(AGAIN) + days * 86_400_000).toISOString();
+    const fixtures = () =>
+      ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]);
+    /** Their ids are in another order than they came in: the database gives them by id. */
+    async function league(...teams: string[]) {
+      await ds.insert("teams", teams.map((id) => ({ id, name: id, created_by: "org" })));
+      await ds.insert("tournament_registrations", teams.map((id, i) => ({
+        id: `r-${id}`, tournament_id: "tour", team_id: id, status: "confirmed", registered_at: `2026-10-0${i + 1}T10:00:00.000Z`,
+      })));
+      signIn("org");
+      expect(await generateTournamentFixtures("tour", FIRST)).toMatchObject({ success: true });
+    }
+
+    it("is played on the day that was chosen, whichever match it is", async () => {
+      await league("f", "b", "d", "a", "e", "c");
+      for (const { id, title } of await fixtures()) {
+        await ds.delete("matches", id);
+        expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+        const made = (await fixtures()).find((m) => m.title === title);
+        // The same round of the league, by its name.
+        expect([title, made?.scheduled_at]).toEqual([title, AGAIN]);
+        await ds.update("matches", made!.id, { scheduled_at: FIRST });
+      }
+    });
+
+    it("begins on the day that was chosen, and leaves no round free", async () => {
+      await league("f", "b", "d", "a", "e", "c");
+      await ds.insert("teams", [{ id: "late", name: "late", created_by: "org" }]);
+      await registerTeamForTournament("tour", "late");
+      expect(await generateTournamentFixtures("tour", AGAIN, "week")).toEqual({ success: true, count: 6 });
+      const its = (await fixtures()).filter((m) => [m.team1_id, m.team2_id].includes("late"));
+      expect(its.map((m) => m.scheduled_at).sort()).toEqual([0, 7, 14, 21, 28, 35].map(day));
+    });
   });
 
   it("makes none for a blocked account, or past the day's limit", async () => {

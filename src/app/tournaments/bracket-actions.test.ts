@@ -22,6 +22,9 @@ vi.mock("~/lib/firebase/server", async () => {
 });
 
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
+import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
+import { createMatch } from "~/app/matches/mutations";
+import { overridePointsTableEntry } from "./actions";
 import { createNextRound, previewNextRound } from "./bracket-actions";
 
 const seed = JSON.parse(
@@ -221,5 +224,55 @@ describe("group net run rate", () => {
       label: "Final",
       matches: [{ home: "T1", away: "T2" }],
     });
+  });
+});
+
+describe("who goes through", () => {
+  const semis = async () =>
+    (await previewNextRound(MIXED)).data?.matches.map((m) => `${m.home} v ${m.away}`);
+
+  /** Group A: t1, t4, t5 in this order; group B: t2, t3, t6. */
+  async function playedGroups() {
+    const result = await mixedCupGroups();
+    await result("t1", "t4", "t1");
+    await result("t1", "t5", "t1");
+    await result("t4", "t5", "t4");
+    await result("t2", "t3", "t2");
+    await result("t2", "t6", "t2");
+    await result("t3", "t6", "t3");
+    await recalculateTournamentStandings(ds, MIXED);
+  }
+
+  it("counts a group's match made again with New match, and waits for it", async () => {
+    await playedGroups();
+    const [old] = (await ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }])).filter(
+      (m) => m.stage === "group" && [m.team1_id, m.team2_id].includes("t4") && [m.team1_id, m.team2_id].includes("t5"),
+    );
+    await ds.delete("matches", old!.id);
+    const made = await createMatch({
+      title: "", matchFormat: "T20", oversPerInnings: 20, team1Id: "t4", team2Id: "t5", tournamentId: MIXED, scheduledAt: "2026-07-05T10:00:00.000Z",
+    });
+    expect(made.error).toBeNull();
+    expect((await previewNextRound(MIXED)).data?.kind).toBe("waiting");
+
+    await ds.update("matches", String(made.data!.id), { status: "completed", result_type: "win", winning_team_id: "t5" });
+    expect(await semis()).toEqual(["T1 v T3", "T2 v T5"]);
+  });
+
+  it("follows the points the organisers took and whom they put out or through", async () => {
+    await playedGroups();
+    expect(await semis()).toEqual(["T1 v T3", "T2 v T4"]);
+
+    expect(await overridePointsTableEntry(MIXED, "t4", -4, "An unregistered player")).toEqual({ success: true });
+    expect(await semis()).toEqual(["T1 v T3", "T2 v T5"]);
+
+    await overridePointsTableEntry(MIXED, "t4", 0, null, "in_contention");
+    await overridePointsTableEntry(MIXED, "t1", 0, "Withdrew", "eliminated");
+    expect(await semis()).toEqual(["T4 v T3", "T2 v T5"]);
+
+    // What is previewed is what is made; put out afterwards, a team stays in the round it plays.
+    expect((await createNextRound(MIXED)).error).toBeNull();
+    await overridePointsTableEntry(MIXED, "t3", 0, null, "eliminated");
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "2 matches of the current round still to finish." });
   });
 });

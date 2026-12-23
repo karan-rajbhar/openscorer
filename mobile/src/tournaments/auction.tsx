@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Gavel } from "lucide-react-native";
 import { Fragment, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import type { TournamentPage } from "@/data/tournament";
 import { openSitePage } from "@/links/site-page";
@@ -22,24 +22,32 @@ import { countsOf, lastSaid, priceOf } from "./auction-words";
 import { tournamentUrl } from "./share";
 
 /** The player auction as anybody follows it. It is set up and run on the website. */
-export function Auction({ d, organiser }: { d: TournamentPage; organiser: boolean }) {
+export function Auction({ d, organiser, refetch }: { d: TournamentPage; organiser: boolean; refetch: () => Promise<unknown> }) {
   const { id, auction_status } = d.tournament;
-  if (auction_status) return <Following id={id} organiser={organiser} />;
+  // On an iPhone the site lies over the app, which does not come back from anywhere when it closes.
+  const openSite = (url: string) => void openSitePage(url).then(() => (Platform.OS === "ios" ? refetch() : undefined));
+  if (auction_status) return <Following id={id} organiser={organiser} openSite={openSite} />;
   return (
     <Empty
       icon={Gavel} title="No auction yet" note="Every team gets the same money and bids for players. You set it up and run it on the website; everyone follows it here."
-      action="Set it up on the website" onAction={() => void openSitePage(tournamentUrl(id, "auction"))}
+      action="Set it up on the website" onAction={() => openSite(tournamentUrl(id, "auction"))}
     />
   );
 }
 
 const NOTHING = { auction: null, pool: null, results: null, live: null };
 
-function Following({ id, organiser }: { id: string; organiser: boolean }) {
-  const now = useAuction(id, NOTHING);
-  if (now.auction) return <Standing id={id} organiser={organiser} auction={now.auction} now={now} />;
-  if (now.status === "error") return <CouldNotLoad what="the auction" error={new Error("offline")} onRetry={now.refresh} />;
-  if (now.loaded) return <Empty icon={Gavel} title="No auction yet" />;
+interface FollowingOf {
+  id: string;
+  organiser: boolean;
+  openSite: (url: string) => void;
+}
+
+function Following(of: FollowingOf) {
+  const now = useAuction(of.id, NOTHING);
+  if (now.auction) return <Standing {...of} auction={now.auction} now={now} />;
+  // The tournament has one: without a signal it was the phone's own store that answered, which is empty.
+  if (now.status === "error" || now.loaded) return <CouldNotLoad what="the auction" error={new Error("offline")} onRetry={now.refresh} />;
   return <><Bone height={28} width="70%" /><Bone height={150} round={radius.lg} /><Bone height={260} round={radius.lg} /></>;
 }
 
@@ -50,7 +58,7 @@ const STATE: Record<AuctionStatus, { label: string; tone: "live" | "warn" | "neu
   finished: { label: "Finished", tone: "neutral" },
 };
 
-function Standing({ id, organiser, auction, now: { pool, results, live, status: line } }: { id: string; organiser: boolean; auction: AuctionDoc; now: AuctionSnapshot }) {
+function Standing({ id, organiser, openSite, auction, now: { pool, results, live, status: line } }: FollowingOf & { auction: AuctionDoc; now: AuctionSnapshot }) {
   const { user } = useAuth();
   const [open, setOpen] = useState<string | null>(null);
   const { rules, teams } = auction;
@@ -60,7 +68,7 @@ function Standing({ id, organiser, auction, now: { pool, results, live, status: 
   const over = status === "finished";
   const mayBid = (status === "live" || status === "paused") && rules.owner_bidding && teams.some((t) => t.owners.some((o) => o.id === user?.id));
   const runs = organiser && !over;
-  const openTab = () => void openSitePage(tournamentUrl(id, "auction"));
+  const openTab = () => openSite(tournamentUrl(id, "auction"));
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
@@ -70,7 +78,7 @@ function Standing({ id, organiser, auction, now: { pool, results, live, status: 
       {line === "error" ? <T v="small" c="warning">No connection just now: this may be a moment old.</T> : null}
       {live?.lot && !over ? <UpNow lot={live.lot} player={sum.on_block} auction={auction} />
         : live?.last && !over ? <Card style={{ padding: 16 }}><T v="strong" accessibilityLiveRegion="polite">{lastSaid(live.last, teams, rules)}</T></Card> : null}
-      {mayBid ? <Button wide icon={Gavel} label="Bid on the website" onPress={() => void openSitePage(`${SITE_URL}/tournaments/${id}/auction`)} /> : null}
+      {mayBid ? <Button wide icon={Gavel} label="Bid on the website" onPress={() => openSite(`${SITE_URL}/tournaments/${id}/auction`)} /> : null}
       {runs ? <Button wide look={mayBid ? "outline" : "primary"} label="Run it on the website" onPress={openTab} /> : null}
       <SectionTitle title="Teams" />
       <List>

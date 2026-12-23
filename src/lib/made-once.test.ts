@@ -1,0 +1,268 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// As it does for real: nothing after it runs.
+vi.mock("next/navigation", () => ({
+  redirect: (page: string) => {
+    throw new Error(page);
+  },
+}));
+vi.mock("~/lib/match-cache", () => ({ invalidateMatchCache: vi.fn() }));
+const state: { client: unknown } = { client: null };
+vi.mock("~/lib/firebase/server", () => ({
+  createServerClient: async () => state.client,
+}));
+
+import { createClub } from "~/app/clubs/actions";
+import { createMatch } from "~/app/matches/mutations";
+import { createTeam, createTeamQuick } from "~/app/teams/actions";
+import {
+  createTournament,
+  createTournamentTeam,
+  generateTournamentFixtures,
+} from "~/app/tournaments/actions";
+import { createNextRound } from "~/app/tournaments/bracket-actions";
+import type { AppUser } from "~/lib/firebase/auth-types";
+import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
+import { TURNS } from "~/lib/firebase/rpc/turns";
+import { serverClientFor } from "~/lib/firebase/server-client";
+import { serializableFirestore } from "~/test/serializable-firestore";
+
+const CUP = "850e8400-e29b-41d4-a716-446655440000";
+const REQUEST = "1766000000000_ab12cd3";
+const SIDES = ["a", "b", "c", "d", "e", "f"];
+
+let ds: MemoryDataSource;
+
+function signIn(id: string) {
+  state.client = serverClientFor({
+    ds,
+    db: null,
+    getUser: async () =>
+      ({ id, email: null, phone: null, user_metadata: {} }) as AppUser,
+  });
+}
+
+beforeEach(() => {
+  ds = new MemoryDataSource({
+    users: ["org", "other"].map((id) => ({ id, full_name: `${id} Test` })),
+    clubs: [{ id: "club", name: "Club", owner_id: "org" }],
+    club_memberships: [
+      { id: "cm", club_id: "club", user_id: "other", role: "admin", status: "active" },
+    ],
+    tournaments: [
+      { id: CUP, name: "Cup", created_by: "org", club_id: "club", status: "upcoming" },
+    ],
+    teams: SIDES.map((id) => ({ id, name: `Side ${id}`, created_by: "org", club_id: "club", roster: [] })),
+    tournament_registrations: SIDES.map((team_id) => ({
+      id: `reg-${team_id}`,
+      tournament_id: CUP,
+      team_id,
+      status: "confirmed",
+    })),
+  });
+  // Its transactions run one at a time, as Firestore's do. A write takes a
+  // moment, so that who comes second looks before the first has written.
+  Object.assign(ds, { firestore: serializableFirestore(ds) });
+  const insert = ds.insert.bind(ds);
+  ds.insert = async (...args) => {
+    await new Promise((done) => setTimeout(done, 3));
+    return insert(...args);
+  };
+  signIn("org");
+});
+
+const form = (fields: Record<string, string | undefined>) => {
+  const data = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined) data.set(k, v);
+  return data;
+};
+type Made = { id?: string; error?: string };
+/** The page an action goes on to, as the app is told it; or what it answers. */
+const pageOf = (work: Promise<unknown>): Promise<Made> =>
+  work.then(
+    (answer) => ({ error: (answer as { error?: string }).error }),
+    (page: Error) => ({ id: page.message.split(/[/?]/)[2] }),
+  );
+const idOf = (made: { data?: unknown; error?: string | null }): Made =>
+  made.error ? { error: made.error } : { id: (made.data as { id: string }).id };
+
+/** Everything that can be made, by whom it is asked for and in which request. */
+const THINGS = {
+  "a team": {
+    table: "teams",
+    counted: "team",
+    make: (request?: string) =>
+      pageOf(createTeam(form({ name: "Hawks", request_id: request }))),
+  },
+  "a team by its name": {
+    table: "teams",
+    counted: "team",
+    make: async (request?: string) => idOf(await createTeamQuick("Hawks", "HAW", request)),
+  },
+  "a tournament's team": {
+    table: "teams",
+    counted: "team",
+    make: async (request?: string) => {
+      const { team, error } = await createTournamentTeam(CUP, "Hawks", "HAW", request);
+      return idOf({ data: team, error });
+    },
+  },
+  "a club": {
+    table: "clubs",
+    counted: "club",
+    make: (request?: string) =>
+      pageOf(createClub(form({ name: "Hawks", request_id: request }))),
+  },
+  "a tournament": {
+    table: "tournaments",
+    counted: "tournament",
+    make: (request?: string) =>
+      pageOf(createTournament(form({ name: "Hawks", request_id: request }))),
+  },
+  "a match": {
+    table: "matches",
+    counted: "match",
+    make: async (request?: string) =>
+      idOf(
+        await createMatch(
+          { title: "", matchFormat: "T20", oversPerInnings: 20, team1Id: "a", team2Id: "b", clubId: "club" },
+          request,
+        ),
+      ),
+  },
+};
+
+const counts = async (who = "org") =>
+  ((await ds.getById(ACCOUNT_USAGE, who))?.counts ?? {}) as Record<string, number>;
+
+describe.each(Object.entries(THINGS))("%s", (what, { table, counted, make }) => {
+  let before: number;
+  const made = () => ds.all(table).length - before;
+  beforeEach(() => {
+    before = ds.all(table).length;
+  });
+
+  it("is made once when no answer came and it is asked for again", async () => {
+    const first = await make(REQUEST);
+    expect(first).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(await make(REQUEST)).toEqual(first);
+    expect(made()).toBe(1);
+    expect((await counts())[counted]).toBe(1);
+  });
+
+  it("is made once when the second tap comes while it is being made", async () => {
+    const [first, second] = await Promise.all([make(REQUEST), make(REQUEST)]);
+    expect(first.id).toBeTruthy();
+    expect(second).toEqual(first);
+    expect(made()).toBe(1);
+    expect((await counts())[counted]).toBe(1);
+    expect(ds.all(TURNS)).toEqual([]);
+  });
+
+  it("is not given to somebody else who sends the same request", async () => {
+    const first = await make(REQUEST);
+    signIn("other");
+    const theirs = await make(REQUEST);
+    expect(theirs).not.toEqual(first);
+    // One of this name is in the tournament already, and they are told so.
+    expect(made()).toBe(what === "a tournament's team" ? 1 : 2);
+  });
+
+  it("is made each time by a request without an id, as from the site", async () => {
+    await make();
+    if (what === "a tournament's team") return;
+    await make();
+    expect(made()).toBe(2);
+  });
+
+  it("is not made for an id that is none", async () => {
+    for (const request of ["x y", "short", "a/../../b/c/d/e", "x".repeat(65)]) {
+      expect((await make(request)).error).toMatch(/went wrong/);
+    }
+    expect(made()).toBe(0);
+    expect(await counts()).toEqual({});
+  });
+});
+
+describe("what belongs to it", () => {
+  const joined = (table: string, key: string, id: string) =>
+    ds.query(table, [{ field: key, op: "==", value: id }]);
+
+  it("is there once, and in the squad's list, when two came at once", async () => {
+    const [{ id }] = await Promise.all([THINGS["a team"].make(REQUEST), THINGS["a team"].make(REQUEST)]);
+    expect(await joined("team_players", "team_id", id!)).toHaveLength(1);
+    expect((await ds.getById("teams", id!))!.roster).toHaveLength(1);
+
+    const [club] = await Promise.all([THINGS["a club"].make(REQUEST), THINGS["a club"].make(REQUEST)]);
+    expect(await joined("club_memberships", "club_id", club.id!)).toMatchObject([
+      { user_id: "org", role: "owner" },
+    ]);
+
+    const [entered] = await Promise.all([
+      THINGS["a tournament's team"].make("1766000000000_other01"),
+      THINGS["a tournament's team"].make("1766000000000_other01"),
+    ]);
+    expect(await joined("tournament_registrations", "team_id", entered.id!)).toHaveLength(1);
+    expect((await counts()).entry).toBe(1);
+  });
+
+  it("is made good when the first try stopped half way", async () => {
+    const { id } = await THINGS["a team"].make(REQUEST);
+    for (const row of await joined("team_players", "team_id", id!)) await ds.delete("team_players", row.id);
+    await THINGS["a team"].make(REQUEST);
+    expect(await joined("team_players", "team_id", id!)).toMatchObject([
+      { user_id: "org", role_in_team: "captain" },
+    ]);
+
+    const club = await THINGS["a club"].make(REQUEST);
+    for (const row of await joined("club_memberships", "club_id", club.id!)) await ds.delete("club_memberships", row.id);
+    await THINGS["a club"].make(REQUEST);
+    expect(await joined("club_memberships", "club_id", club.id!)).toHaveLength(1);
+
+    // Made, and not yet entered.
+    const other = "1766000000000_other01";
+    const team = await createTeamQuick("Kites", "KIT", other);
+    const entered = await createTournamentTeam(CUP, "Kites", "KIT", other);
+    expect(entered).toMatchObject({ team: { id: team.data!.id }, status: "confirmed", error: null });
+  });
+});
+
+describe("a tournament's matches", () => {
+  const inCup = () => ds.query("matches", [{ field: "tournament_id", op: "==", value: CUP }]);
+
+  it("are made once when two ask at once", async () => {
+    const make = () => generateTournamentFixtures(CUP, "2027-01-02T04:30:00.000Z");
+    const [first, second] = await Promise.all([make(), make()]);
+    expect(first).toEqual({ success: true, count: 15 });
+    expect(second).toEqual({ error: "Every pair of teams already has a fixture." });
+    expect(await inCup()).toHaveLength(15);
+    expect((await counts()).fixture).toBe(15);
+  });
+
+  it("are made once by two organisers, a round too", async () => {
+    await ds.update("tournaments", CUP, { tournament_format: "knockout" });
+    const first = createNextRound(CUP, {}, "2027-01-02T04:30:00.000Z");
+    signIn("other");
+    const second = createNextRound(CUP, {}, "2027-01-02T04:30:00.000Z");
+    const answers = await Promise.all([first, second]);
+    const { count } = answers.find((a) => a.data)!.data!;
+    expect(answers.find((a) => a.error)!.error).toMatch(/still to finish/);
+    expect(await inCup()).toHaveLength(count);
+  });
+
+  it("wait for nobody whose server stopped long ago", async () => {
+    await ds.insert(TURNS, [{ id: `matches-${CUP}`, until: Date.now() - 1 }]);
+    expect(await generateTournamentFixtures(CUP)).toEqual({ success: true, count: 15 });
+    expect(ds.all(TURNS)).toEqual([]);
+  });
+
+  it("are nobody else's to hold up", async () => {
+    signIn("stranger");
+    await generateTournamentFixtures(CUP);
+    await createNextRound(CUP);
+    expect(ds.writesByTable[TURNS]).toBeUndefined();
+  });
+});

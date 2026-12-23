@@ -1,20 +1,26 @@
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
+import { Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
 import { Trophy } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Keyboard } from "react-native";
 import { toast } from "@/bridge/toast";
+import { useKeptFresh } from "@/data/in-front";
+import { LIVE_MS } from "@/data/matches";
 import { useTournamentPage, useTournamentViewer, type TournamentPage } from "@/data/tournament";
 import { asFormData, fieldsOf, formOfTournament, problemOf, type TournamentForm } from "@/tournaments/form";
 import { useSend } from "@/tournaments/send";
 import { TournamentFields } from "@/tournaments/tournament-form";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
+import { useBackOnce } from "@/ui/go";
 import { Sheet } from "@/ui/sheet";
 import { updateTournament } from "~/app/tournaments/actions";
 
 export default function EditTournament() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <Detail query={useTournamentPage(id)} what="tournament" icon={Trophy}>{(d) => <Form key={d.tournament.id} tournament={d.tournament} />}</Detail>;
+  const query = useTournamentPage(id);
+  // All of the form is saved: what others changed has to be in it.
+  useKeptFresh([[query, LIVE_MS]]);
+  return <Detail query={query} what="tournament" icon={Trophy}>{(d) => <Form key={d.tournament.id} tournament={d.tournament} />}</Detail>;
 }
 
 function Form({ tournament: t }: { tournament: TournamentPage["tournament"] }) {
@@ -30,9 +36,7 @@ function Form({ tournament: t }: { tournament: TournamentPage["tournament"] }) {
   const problem = problemOf(form);
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   usePreventRemove(changed && !saved, ({ data }) => setLeaving(() => () => navigation.dispatch(data.action)));
-  useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
+  useBackOnce(saved);
   const save = () => {
     Keyboard.dismiss();
     void send("save", () => updateTournament(t.id, asFormData(fieldsOf(form))), () => { toast.success("Saved"); setSaved(true); });

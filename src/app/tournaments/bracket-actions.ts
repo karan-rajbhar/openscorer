@@ -7,16 +7,16 @@ import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { mayOrganise } from "~/lib/firebase/who-may";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
+import { inTurn } from "~/lib/made-once";
 import {
+  bracketMatches,
+  byEntry,
   planNextRound,
   type BracketMatch,
   type NextRound,
+  type TableMark,
+  type TournamentMatch,
 } from "~/lib/tournament-scheduler";
-import {
-  nrrFigures,
-  type NrrInnings,
-  type NrrMatch,
-} from "~/lib/tournament-standings";
 import type { TournamentRulesSource } from "~/app/matches/create/match-setup";
 import { fixtureRulesOf, isTournamentOver } from "./rules";
 
@@ -25,7 +25,8 @@ import { fixtureRulesOf, isTournamentOver } from "./rules";
  * first knockout round (with byes), then each next round from the results.
  * Matches are created only between known teams (no "winner of" slots), so
  * the organiser runs this again after each round. Reads: the tournament, its
- * confirmed registrations and its matches; writes: the new matches.
+ * confirmed registrations, its matches and its points table (what the
+ * organisers set in it); writes: the new matches.
  */
 
 export interface NextRoundOptions {
@@ -57,30 +58,11 @@ interface Loaded {
   seeds: string[];
   teams: Map<string, TeamSnapshot>;
   matches: BracketMatch[];
+  table: TableMark[];
   latestScheduled: string | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
-
-/** A group / knockout match as the planner sees it; null for other matches. */
-function toBracketMatch(m: Record<string, unknown>): BracketMatch | null {
-  if (m.stage !== "group" && m.stage !== "knockout") return null;
-  return {
-    id: String(m.id),
-    stage: m.stage,
-    round: typeof m.round === "number" ? m.round : null,
-    group: str(m.group_name),
-    team1Id: String(m.team1_id),
-    team2Id: String(m.team2_id),
-    status: String(m.status),
-    winnerId: str(m.winning_team_id),
-    resultType: str(m.result_type),
-    totals: nrrFigures(
-      m as NrrMatch,
-      (m.innings_summary ?? []) as NrrInnings[],
-    ),
-  };
-}
 
 interface RegistrationRow {
   id: string;
@@ -94,11 +76,7 @@ function seedsOf(regs: RegistrationRow[]): {
   seeds: string[];
   teams: Map<string, TeamSnapshot>;
 } {
-  const ordered = [...regs].sort(
-    (a, b) =>
-      String(a.registered_at ?? "").localeCompare(String(b.registered_at ?? "")) ||
-      a.id.localeCompare(b.id),
-  );
+  const ordered = [...regs].sort(byEntry);
   const teams = new Map<string, TeamSnapshot>();
   for (const r of ordered) {
     const team = Array.isArray(r.team) ? r.team[0] : r.team;
@@ -108,9 +86,12 @@ function seedsOf(regs: RegistrationRow[]): {
   return { seeds, teams };
 }
 
-async function load(
+type Opened = Pick<Loaded, "db" | "userId" | "tournament">;
+
+/** The tournament, for those who may make its rounds. */
+async function open(
   tournamentId: string,
-): Promise<{ data: Loaded | null; error: string | null }> {
+): Promise<{ data: Opened | null; error: string | null }> {
   if (!UUID_RE.test(tournamentId)) return { data: null, error: "Tournament not found" };
   const db = await createServerClient();
   const {
@@ -132,24 +113,42 @@ async function load(
   if (!isAdmin) {
     return { data: null, error: "Only tournament organisers can create rounds" };
   }
+  return {
+    data: { db, userId: user.id, tournament: tournament as Opened["tournament"] },
+    error: null,
+  };
+}
 
-  const [{ data: regs, error: regError }, { data: rows, error: matchError }] =
-    await Promise.all([
-      db
-        .from("tournament_registrations")
-        .select("id, team_id, registered_at, team:teams(id, name, short_name, logo_url)")
-        .eq("tournament_id", tournamentId)
-        .eq("status", "confirmed"),
-      db
-        .from("matches")
-        .select(
-          "id, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, scheduled_at, balls_per_over, overs_per_innings, wickets_per_innings, dls_revision, innings_summary",
-        )
-        .eq("tournament_id", tournamentId),
-    ]);
-  if (regError || matchError) {
-    return { data: null, error: regError?.message ?? matchError?.message ?? "Could not load" };
-  }
+async function load({
+  db,
+  userId,
+  tournament,
+}: Opened): Promise<{ data: Loaded | null; error: string | null }> {
+  const tournamentId = tournament.id;
+
+  const [
+    { data: regs, error: regError },
+    { data: rows, error: matchError },
+    { data: table, error: tableError },
+  ] = await Promise.all([
+    db
+      .from("tournament_registrations")
+      .select("id, team_id, registered_at, team:teams(id, name, short_name, logo_url)")
+      .eq("tournament_id", tournamentId)
+      .eq("status", "confirmed"),
+    db
+      .from("matches")
+      .select(
+        "id, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, scheduled_at, created_at, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
+      )
+      .eq("tournament_id", tournamentId),
+    db
+      .from("tournament_standings")
+      .select("team_id, points_adjustment, qualification_status")
+      .eq("tournament_id", tournamentId),
+  ]);
+  const failed = regError ?? matchError ?? tableError;
+  if (failed) return { data: null, error: failed.message };
 
   const { seeds, teams } = seedsOf((regs ?? []) as RegistrationRow[]);
   const all = (rows ?? []) as Array<Record<string, unknown>>;
@@ -159,17 +158,18 @@ async function load(
       .filter((at): at is string => !!at)
       .sort()
       .at(-1) ?? null;
-  const matches = all
-    .map(toBracketMatch)
-    .filter((m): m is BracketMatch => m !== null);
+  const matches = bracketMatches(
+    all.map((m) => ({ ...m, innings: m.innings_summary })) as TournamentMatch[],
+  );
   return {
     data: {
       db,
-      userId: user.id,
-      tournament: tournament as Loaded["tournament"],
+      userId,
+      tournament,
       seeds,
       teams,
       matches,
+      table: (table ?? []) as TableMark[],
       latestScheduled,
     },
     error: null,
@@ -185,6 +185,7 @@ function plan(loaded: Loaded, options: NextRoundOptions): NextRound {
     format: loaded.tournament.tournament_format as string | null,
     seeds: loaded.seeds,
     matches: loaded.matches,
+    table: loaded.table,
     groupCount: options.groupCount,
     qualifiersPerGroup: options.qualifiersPerGroup,
   });
@@ -253,7 +254,9 @@ export async function previewNextRound(
   options: NextRoundOptions = {},
 ): Promise<{ data: NextRoundPreview | null; error: string | null }> {
   try {
-    const { data: loaded, error } = await load(tournamentId);
+    const { data: its, error: refusal } = await open(tournamentId);
+    if (!its) return { data: null, error: refusal };
+    const { data: loaded, error } = await load(its);
     if (!loaded) return { data: null, error };
     return { data: previewOf(loaded, plan(loaded, options)), error: null };
   } catch (err) {
@@ -310,65 +313,79 @@ export async function createNextRound(
   firstMatchAt?: string,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   try {
-    const { data: loaded, error } = await load(tournamentId);
-    if (!loaded) return { data: null, error };
-    const next = plan(loaded, options);
-    if (next.kind !== "groups" && next.kind !== "knockout") {
-      return { data: null, error: previewOf(loaded, next).message };
-    }
-    const day0 = firstDay(loaded, firstMatchAt);
-    if (day0 === null) {
-      return { data: null, error: "Pick the first match's day and time" };
-    }
-    const common = commonFields(loaded);
-    const rows =
-      next.kind === "groups"
-        ? next.fixtures.map((f) => {
-            const home = nameOf(loaded, f.homeTeamId);
-            const away = nameOf(loaded, f.awayTeamId);
-            return {
-              ...common,
-              title: `${home} vs ${away} (Group ${f.group})`,
-              team1_id: f.homeTeamId,
-              team2_id: f.awayTeamId,
-              team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
-              team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
-              scheduled_at: new Date(day0 + (f.round - 1) * DAY_MS).toISOString(),
-              stage: "group",
-              round: f.round,
-              group_name: f.group,
-            };
-          })
-        : next.fixtures.map((f) => {
-            const home = nameOf(loaded, f.homeTeamId);
-            const away = nameOf(loaded, f.awayTeamId);
-            return {
-              ...common,
-              title: `${f.label}: ${home} vs ${away}`,
-              team1_id: f.homeTeamId,
-              team2_id: f.awayTeamId,
-              team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
-              team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
-              scheduled_at: new Date(day0).toISOString(),
-              stage: "knockout",
-              round: f.round,
-              group_name: null,
-            };
-          });
-    const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
-    if (refusal) return { data: null, error: refusal };
-    const { error: insertError } = await loaded.db.from("matches").insert(rows);
-    if (insertError) return { data: null, error: insertError.message };
-    revalidatePath(`/tournaments/${tournamentId}`);
-    return {
-      data: {
-        count: rows.length,
-        label: next.kind === "groups" ? "Group stage" : next.label,
-      },
-      error: null,
-    };
+    const { data: its, error } = await open(tournamentId);
+    if (!its) return { data: null, error };
+    // As a league's matches (`generateTournamentFixtures`).
+    return await inTurn(its.db, `matches-${tournamentId}`, () =>
+      makeRound(its, options, firstMatchAt),
+    );
   } catch (err) {
     console.error("createNextRound failed:", err);
     return { data: null, error: "Could not create the next round" };
   }
+}
+
+/** What `createNextRound` does when it is its turn. */
+async function makeRound(
+  its: Opened,
+  options: NextRoundOptions,
+  firstMatchAt: string | undefined,
+): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
+  const { data: loaded, error } = await load(its);
+  if (!loaded) return { data: null, error };
+  const next = plan(loaded, options);
+  if (next.kind !== "groups" && next.kind !== "knockout") {
+    return { data: null, error: previewOf(loaded, next).message };
+  }
+  const day0 = firstDay(loaded, firstMatchAt);
+  if (day0 === null) {
+    return { data: null, error: "Pick the first match's day and time" };
+  }
+  const common = commonFields(loaded);
+  const rows =
+    next.kind === "groups"
+      ? next.fixtures.map((f) => {
+          const home = nameOf(loaded, f.homeTeamId);
+          const away = nameOf(loaded, f.awayTeamId);
+          return {
+            ...common,
+            title: `${home} vs ${away} (Group ${f.group})`,
+            team1_id: f.homeTeamId,
+            team2_id: f.awayTeamId,
+            team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
+            team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
+            scheduled_at: new Date(day0 + (f.round - 1) * DAY_MS).toISOString(),
+            stage: "group",
+            round: f.round,
+            group_name: f.group,
+          };
+        })
+      : next.fixtures.map((f) => {
+          const home = nameOf(loaded, f.homeTeamId);
+          const away = nameOf(loaded, f.awayTeamId);
+          return {
+            ...common,
+            title: `${f.label}: ${home} vs ${away}`,
+            team1_id: f.homeTeamId,
+            team2_id: f.awayTeamId,
+            team1_snapshot: loaded.teams.get(f.homeTeamId) ?? null,
+            team2_snapshot: loaded.teams.get(f.awayTeamId) ?? null,
+            scheduled_at: new Date(day0).toISOString(),
+            stage: "knockout",
+            round: f.round,
+            group_name: null,
+          };
+        });
+  const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
+  if (refusal) return { data: null, error: refusal };
+  const { error: insertError } = await loaded.db.from("matches").insert(rows);
+  if (insertError) return { data: null, error: insertError.message };
+  revalidatePath(`/tournaments/${its.tournament.id}`);
+  return {
+    data: {
+      count: rows.length,
+      label: next.kind === "groups" ? "Group stage" : next.label,
+    },
+    error: null,
+  };
 }

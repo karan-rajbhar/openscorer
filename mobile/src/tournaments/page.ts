@@ -36,6 +36,14 @@ export function askedBy({ organiser, teams }: Pick<TournamentViewer, "organiser"
   return organiser ? [] : entries.filter((e) => own.has(e.team_id) && (e.status === "pending" || e.status === "rejected"));
 }
 
+/** The page once a team is put in, asked for or taken out: shown at once, and read again later. */
+export function withEntry(d: TournamentPage, team: TournamentViewer["teams"][number], { id, status }: Pick<Entry, "id" | "status">): TournamentPage {
+  const { name, short_name, players } = team;
+  const added = { id, team_id: team.id, registered_at: new Date().toISOString(), team: { id: team.id, name, short_name, logo_url: null, team_players: [{ count: players }] } };
+  const before = d.entries.find((e) => e.id === id);
+  return { ...d, entries: [...d.entries.filter((e) => e !== before), { ...(before ?? added), status }] };
+}
+
 const someonePlayed = (d: TournamentPage) => d.table.some((r) => r.matches_played > 0);
 
 /** A tab with nothing in it is only there for the organiser who can fill it. */

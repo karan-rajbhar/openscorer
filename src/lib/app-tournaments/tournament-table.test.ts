@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CupMatch, Standing } from "../../../mobile/src/data/tournament";
+import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { fieldsOf, formOfTournament, newForm, problemOf } from "../../../mobile/src/tournaments/form";
 import { chancesOf, changesOf, columnsOf, fits, formOf, inTableOrder, nameIn, nrrText, placesToAsk, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
 import { tournamentRulesFrom, tournamentShapeFrom } from "~/app/tournaments/rules";
@@ -11,6 +11,11 @@ const row = (team: string, points = 0, more: Partial<Standing> = {}): Standing =
 });
 const match = (home: string, away: string, more: Partial<CupMatch> = {}): CupMatch => ({ ...makeMatch({ id: `${home}${away}`, team1_id: home, team2_id: away, status: "scheduled" }), ...more });
 const won = (home: string, away: string, more: Partial<CupMatch> = {}) => match(home, away, { status: "completed", result_type: "win", winning_team_id: home, ...more });
+const inGroup = (group_name: string) => ({ stage: "group", round: 1, group_name });
+const entry = (team_id: string, status = "confirmed"): Entry => ({ id: `e-${team_id}`, team_id, status, registered_at: null, team: null });
+/** The tables of a tournament of these teams. */
+const tables = (tournament_format: string, table: Standing[], matches: CupMatch[], entries = table.map((r) => entry(r.team_id))) =>
+  tablesOf({ tournament: { tournament_format } as TournamentPage["tournament"], entries, table, matches });
 
 describe("the points table", () => {
   it("is in the order of points, net run rate, wins", () => {
@@ -58,35 +63,104 @@ describe("the points table", () => {
   });
 
   it("is one for each group, without what was won in the knockout", () => {
-    const inGroup = (group_name: string) => ({ stage: "group", round: 1, group_name });
     const innings = [makeInnings({ team_id: "a", total_runs: 100, total_balls: 120 }), makeInnings({ team_id: "b", innings_number: 2, total_runs: 80, total_balls: 120, target_runs: 101 })];
     const matches = [won("a", "b", { ...inGroup("A"), innings }), won("c", "d", inGroup("B")), won("a", "c", { stage: "knockout", round: 1 })];
     const table = [row("a", 5, { points_adjustment: 1 }), row("c", 2), row("b", 0), row("d", 0)];
-    const groups = tablesOf({ table, matches });
-    expect(groups.map((g) => [g.name, g.rows.map((r) => `${r.team_id} ${r.points}`), g.matches.length])).toEqual([["Group A", ["a 3", "b 0"], 1], ["Group B", ["c 2", "d 0"], 1]]);
+    const groups = tables("mixed", table, matches);
+    expect(groups.map((g) => [g.name, g.rows.map((r) => `${r.team_id} ${r.points}`)])).toEqual([["Group A", ["a 3", "b 0"]], ["Group B", ["c 2", "d 0"]]]);
     expect(groups[0]!.rows[0]!.net_run_rate).toBe(1);
-    expect(tablesOf({ table, matches: [won("a", "b")] })).toEqual([{ name: null, rows: table, matches: [won("a", "b")] }]);
+    expect(tables("league", table, [won("a", "b")])).toMatchObject([{ name: null, rows: table }]);
+  });
+
+  it("counts a match made again by hand for its group, and has a table for who is in none", () => {
+    const at = (created_at: string) => ({ created_at });
+    const matches = [
+      won("a", "b", inGroup("A")), won("c", "a", inGroup("A")), won("x", "y", inGroup("B")),
+      // Deleted and made again with New match; a team that came late; two of one group after the knockout was made.
+      won("c", "b", at("2026-07-01T10:00:00Z")), won("late", "a", at("2026-07-02T10:00:00Z")),
+      won("a", "x", { stage: "knockout", round: 1, ...at("2026-07-03T10:00:00Z") }), { ...won("a", "c", at("2026-07-04T10:00:00Z")), id: "third" },
+    ];
+    const stored = ["a", "b", "c", "x", "y"].map((t) => row(t)).concat(row("late", 2));
+    expect(tables("mixed", stored, matches).map((g) => [g.name, g.rows.map((r) => `${r.team_id} ${r.matches_played} ${r.points}`)])).toEqual([
+      ["Group A", ["c 2 4", "a 2 2", "b 2 0"]], ["Group B", ["x 1 2", "y 1 0"]], ["No group", ["late 2 2"]],
+    ]);
+  });
+
+  it("has a drawn Test once, as a draw", () => {
+    const [group] = tables("mixed", [row("a", 1, { draws: 1 }), row("b", 1, { draws: 1 })], [match("a", "b", { ...inGroup("A"), status: "completed", result_type: "draw", innings_per_side: 2 })]);
+    expect(columnsOf(group!.rows).map((c) => [c.label, group!.rows[0]![c.key]])).toEqual([["P", 1], ["W", 0], ["L", 0], ["D", 1]]);
   });
 });
 
 describe("who can still qualify", () => {
-  const words = (rows: Standing[], matches: CupMatch[], spots: number) => chancesOf({ name: null, rows, matches }, spots).map((c) => `${c.row.team_id} ${c.state}: ${c.words}`);
+  const words = (rows: Standing[], left: Record<string, number>, spots: number) =>
+    chancesOf({ name: null, rows, left: new Map(Object.entries(left)) }, spots).map((c) => `${c.row.team_id} ${c.state}: ${c.words}`);
 
-  it("says who is in, who is out and what the others need", () => {
+  it("says who is in, who is out and what the others need at least", () => {
     const rows = [row("a", 8), row("b", 4), row("c", 2), row("d", 0)];
-    expect(words(rows, [match("b", "c"), match("c", "d")], 2)).toEqual([
-      "a in: Certain of a place", "b open: In for now, 1 match left", "c open: Needs 1 win from 2 matches", "d out: Cannot get there any more",
+    expect(words(rows, { b: 1, c: 2, d: 1 }, 2)).toEqual([
+      "a in: Certain of a place", "b open: In for now, 1 match left", "c open: Needs at least 2 points from 2 matches, and others still play", "d out: Cannot get there any more",
     ]);
   });
 
-  it("never asks for wins from a team with no match left", () => {
-    expect(words([row("a", 4), row("b", 4), row("c", 2)], [match("c", "d")], 1)).toEqual([
-      "a open: No matches left and level on points: net run rate decides", "b open: No matches left and level on points: net run rate decides", "c open: Needs 1 win from 1 match",
+  it("does not leave it to net run rate while somebody can still pass", () => {
+    const rows = [row("a", 6), row("b", 2), row("c", 2), row("d", 0)];
+    expect(words(rows, { c: 1, d: 1 }, 2)[1]).toBe("b open: No matches left: level on points, and others still play");
+    // The only one that plays on cannot reach them.
+    expect(words([row("a", 4), row("b", 4), row("c", 1), row("d", 0)], { d: 1 }, 1).slice(0, 2)).toEqual([
+      "a open: No matches left and level on points: net run rate decides", "b open: No matches left and level on points: net run rate decides",
+    ]);
+    expect(words([row("a", 4), row("b", 2)], { b: 1 }, 1)).toEqual(["a open: No matches left: in, unless others catch up", "b open: Needs at least 2 points from 1 match"]);
+  });
+
+  it("does not tell the last round of six that one win is enough", () => {
+    const rows = [row("a", 6), row("b", 6), row("c", 4), row("d", 4), row("e", 2), row("f", 0)];
+    expect(words(rows, { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1 }, 1).slice(2)).toEqual([
+      "c open: Needs at least 2 points from 1 match, and others still play", "d open: Needs at least 2 points from 1 match, and others still play",
+      "e out: Cannot get there any more", "f out: Cannot get there any more",
     ]);
   });
 
-  it("takes the organisers' word over the sums", () => {
-    expect(words([row("a", 0, { qualification_status: "qualified" }), row("b", 8, { qualification_status: "eliminated" }), row("c", 2)], [], 1).slice(0, 2)).toEqual(["a in: Certain of a place", "b out: Cannot get there any more"]);
+  it("says what the organisers set, and is sure of nobody else by it", () => {
+    const put = (team: string, points: number) => row(team, points, { qualification_status: "qualified" });
+    expect(words([row("b", 8, { qualification_status: "eliminated" }), row("c", 2), put("a", 0)], {}, 1).slice(0, 2)).toEqual(["b out: Set by the organiser", "c open: No matches left"]);
+    // Two of the four who will go on are named: that says nothing yet of the first two places.
+    const rows = [put("a", 8), put("b", 6), row("c", 6), row("d", 0)];
+    expect(words(rows, { a: 1, b: 1, c: 1, d: 1 }, 2)).toEqual(["a in: Set by the organiser", "b in: Set by the organiser", "c open: 1 match left", "d out: Cannot get there any more"]);
+    // One place is given: c and d play for the other.
+    expect(words([put("b", 2), row("c", 6), row("d", 4)], { b: 1, c: 1, d: 1 }, 2).slice(1)).toEqual(["c open: In for now, 1 match left", "d open: Needs at least 2 points from 1 match, and others still play"]);
+  });
+
+  it("counts the matches nobody has made yet", () => {
+    // Everyone meets everyone twice; the first half is nearly over, the second not made.
+    const table = [row("a", 6), row("b", 2), row("d", 2), row("c", 0)];
+    const first = [won("a", "b"), won("a", "c"), won("a", "d"), won("b", "c"), won("d", "b"), match("c", "d")];
+    const states = (format: string, matches: CupMatch[], entries?: Entry[], rows = table) => {
+      const [all] = tables(format, rows, matches, entries);
+      return all!.left && chancesOf(all!, 1).map((c) => c.state);
+    };
+    expect(states("round_robin", first)).toEqual(["open", "open", "open", "open"]);
+    expect(states("league", first)).toEqual(["in", "out", "out", "out"]);
+    // Entered week by week: after the first, nobody is out.
+    expect(states("league", [won("a", "b"), won("c", "d")], undefined, [row("a", 2), row("c", 2), row("b"), row("d")])).toEqual(["open", "open", "open", "open"]);
+    // A team that has left plays no more.
+    expect(states("league", first.filter((m) => m.status !== "scheduled"), ["a", "b", "d"].map((t) => entry(t)))).toEqual(["in", "out", "out", "out"]);
+  });
+
+  it("is not asked when nobody can tell how many matches will come", () => {
+    const table = [row("a", 6), row("b", 2), row("c", 2)];
+    const once = [won("a", "b"), won("a", "c"), won("b", "c")];
+    const asked = (format: string, matches: CupMatch[]) => tables(format, table, matches).map((t) => t.left && Object.fromEntries(t.left));
+    // A final was added, or a second half by hand.
+    expect(asked("league", [...once, match("a", "b")])).toEqual([null]);
+    // One without a result is played again: that is no second half.
+    expect(asked("league", [match("b", "a", { status: "abandoned", result_type: "abandoned" }), ...once.slice(1), match("a", "b")])).toEqual([{ a: 1, b: 1, c: 0 }]);
+    // Points do not decide there, or the groups are not made.
+    expect([asked("knockout", once), asked("mixed", once)]).toEqual([[null], [null]]);
+    const groups = [won("a", "b", inGroup("A")), match("b", "c", inGroup("A"))];
+    expect(asked("mixed", groups)).toEqual([{ a: 1, b: 1, c: 2 }]);
+    // Who went through is known once the knockout is made.
+    expect(asked("mixed", [...groups, match("a", "c", { stage: "knockout", round: 1 })])).toEqual([null]);
   });
 
   it("asks only about fewer places than teams", () => {
