@@ -38,7 +38,8 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
   const [was, setWas] = useState(open);
   if (was !== open) {
     setWas(open);
-    if (open) { setTyped(""); setTicked(NOBODY); setAdded([]); }
+    // Who is ticked stays: the sheet may have been pulled down by mistake.
+    if (open) { setTyped(""); setAdded([]); }
   }
   /** The same name asked for again, when no answer came, is the same new player. */
   const request = useRef({ name: "", id: "" });
