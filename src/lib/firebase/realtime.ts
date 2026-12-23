@@ -73,6 +73,13 @@ export interface DocWatchOptions<T = DocumentData> {
    * snapshot the listener is stale: deliver the fresh data and re-attach.
    */
   staleCheck?: { afterMs: number; when?: (data: T | null) => boolean };
+  /**
+   * What to give in place of `copy`, the doc as this device has stored it
+   * (null: not at all). That comes first, while the server is asked, and is
+   * as old as the last listener to the doc. Undefined: something newer is
+   * shown already, and only the server's answer is news.
+   */
+  stored?: (copy: T | null) => T | null | undefined;
 }
 
 /**
@@ -89,6 +96,7 @@ export function watchDoc<T = DocumentData>(
 ): Unsubscribe {
   const pauseMs = options.pauseWhenHiddenMs ?? null;
   const staleCheck = options.staleCheck ?? null;
+  const stored = options.stored ?? ((copy: T | null) => copy);
   const ref = doc(db, table, id);
   let stop: Unsubscribe | null = null;
   let pauseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -153,7 +161,8 @@ export function watchDoc<T = DocumentData>(
 
   const attach = () => {
     if (stop || closed) return;
-    if (latestKey === null) say("connecting");
+    // With something to show, the server has its moment first.
+    if (latestKey === null && stored(null) === null) say("connecting");
     awaitServer();
     stop = onSnapshot(
       ref,
@@ -162,13 +171,14 @@ export function watchDoc<T = DocumentData>(
       { includeMetadataChanges: true },
       (snap) => {
         const { fromCache } = snap.metadata;
+        const copy = snap.exists() ? ({ ...snap.data() } as T) : null;
+        const data = fromCache ? stored(copy) : copy;
         // A page opened again shows its copy while the server is asked.
-        if (!fromCache || (latestKey === null && snap.exists())) {
-          say("connected");
-        }
+        if (!fromCache || (latestKey === null && data)) say("connected");
         if (fromCache) awaitServer();
-        const data = snap.exists() ? ({ ...snap.data() } as T) : null;
-        if (JSON.stringify(data) !== latestKey) deliver(data);
+        if (data !== undefined && JSON.stringify(data) !== latestKey) {
+          deliver(data);
+        }
         armStaleCheck();
       },
       (err) => {

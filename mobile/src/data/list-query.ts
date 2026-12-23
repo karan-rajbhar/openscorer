@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey, type UseInfiniteQueryResult } from "@tanstack/react-query";
 
 /** After how long the page in front reads a list again that nobody scores in (`useKeptFresh`). */
 export const SLOW_MS = 5 * 60_000;
@@ -9,6 +9,13 @@ const isReadOn = (data?: { pages: unknown[] }): boolean => (data?.pages.length ?
 
 /** After how long one is read again. One that was read on is left alone for longer: it begins anew under the finger. */
 export const partsMs = (list: { data?: { pages: unknown[] } }): number => (isReadOn(list.data) ? 60 * 60_000 : SLOW_MS);
+
+/** The next part, after a refresh that is on its way: it would end that, and its news would be lost. */
+export async function nextPart(list: Pick<UseInfiniteQueryResult, "isRefetching" | "refetch" | "fetchNextPage">): Promise<unknown> {
+  if (list.isRefetching) await list.refetch({ cancelRefetch: false });
+  // Asked for twice meanwhile, it is read once.
+  return list.fetchNextPage({ cancelRefetch: false });
+}
 
 interface LongList {
   enabled: boolean;
@@ -31,6 +38,7 @@ export function useLongList<Place, Part extends { next: Place | null }>(queryKey
   });
   return {
     ...query,
+    fetchNextPage: () => nextPart(query),
     /** From the first part on: the others would cost as much again, and who pulls the page down is at its top. */
     refetch: (options?: { cancelRefetch?: boolean }) => {
       // Nothing would come, and what was read on would be gone.

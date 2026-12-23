@@ -11,6 +11,7 @@ vi.mock("~/lib/firebase/client", () => ({
   createClient: () => serverClientFor({ ds: ds.current as MemoryDataSource, db: null, getUser: async () => null }),
 }));
 
+import { nextPart } from "../../../mobile/src/data/list-query";
 import { matchPages, readAgain } from "../../../mobile/src/data/match-pages";
 
 const DAY = 86_400_000;
@@ -81,6 +82,18 @@ describe("a club's matches, read on", () => {
     expect(await cost(() => readAgain(client as never, "club", "c1"))).toBe(20);
     expect(shown()).toBe(20);
     expect([mine, other].map((key) => client.getQueryState(key)!.isInvalidated)).toEqual([true, false]);
+  });
+
+  it("have their news before older ones, when those are asked for meanwhile", async () => {
+    await memory.update("matches", "m0", { status: "abandoned" });
+    expect(await cost(() => {
+      void readAgain(client as never, "club", "c1");
+      const list = observer.getCurrentResult() as never;
+      expect(list).toMatchObject({ isRefetching: true });
+      return Promise.all([nextPart(list), nextPart(list)]);
+    })).toBe(40);
+    expect(shown()).toBe(40);
+    expect(observer.getCurrentResult().data!.pages[0]!.matches[0]).toMatchObject({ id: "m0", status: "abandoned" });
   });
 
   it("are read again for a match that was added", async () => {
