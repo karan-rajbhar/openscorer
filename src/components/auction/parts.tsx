@@ -391,7 +391,7 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
             <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {group.title}
             </h3>
-            <FigureGrid figures={group.figures} className="[&>div]:bg-card" />
+            <FigureGrid figures={group.figures} className="max-sm:grid-cols-2! [&>div]:bg-card" />
           </section>
         ))}
       </div>

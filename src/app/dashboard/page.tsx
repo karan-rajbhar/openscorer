@@ -24,7 +24,7 @@ import {
   useMatchesQuery,
   useUserAdminClubIdsQuery,
 } from "~/lib/hooks/useMatchQueries";
-import { MatchCardSkeleton } from "~/components/ui/skeleton";
+import { MatchCardSkeleton, Skeleton } from "~/components/ui/skeleton";
 import { EmptyState } from "~/components/ui/empty-state";
 import { GetStarted } from "~/components/dashboard/get-started";
 import { FollowingMatches } from "~/components/follow/following-matches";
@@ -126,7 +126,7 @@ export default function Dashboard() {
   });
   const { data: adminClubsSet } = useUserAdminClubIdsQuery(user?.id);
   // Your own fixtures first: the global list may not reach them.
-  const { data: myUpcomingData } = useQuery({
+  const { data: myUpcomingData, isLoading: mineLoading } = useQuery({
     queryKey: ["myUpcomingMatches", user?.id ?? "anon"],
     queryFn: async () =>
       ((await getMyUpcomingMatches()) ?? []) as unknown as Match[],
@@ -190,15 +190,25 @@ export default function Dashboard() {
       />
 
       {/* Given the width, what is on now and the results on the left, and
-          the fixtures beside them. On a phone, one after the other. The
-          fixtures' column is there only when there are any. */}
+          the fixtures beside them. On a phone, one after the other. Someone
+          signed in always has the fixtures' column (Following is in it), so
+          it is there from the start and nothing moves over for it. */}
       <div className="@container">
-        <div className="grid gap-6 sm:gap-8 @4xl:gap-x-5 @4xl:[&:has([data-fixtures]>*)]:grid-cols-[minmax(0,1fr)_20rem] @4xl:[&:has([data-fixtures]>*)]:grid-rows-[auto_1fr]">
+        <div
+          className={cn(
+            "grid gap-6 sm:gap-8 @4xl:gap-x-5",
+            user
+              ? "@4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]"
+              : "@4xl:[&:has([data-fixtures]>*)]:grid-cols-[minmax(0,1fr)_20rem] @4xl:[&:has([data-fixtures]>*)]:grid-rows-[auto_1fr]",
+          )}
+        >
           <div className="@container min-w-0 space-y-6 sm:space-y-8">
             {/* Not a landmark: the carousel is the "Live matches" section (N21). */}
             <div>
               {liveLoading && liveMatches.length === 0 ? (
-                <div className={`${cardSurface} h-72 animate-pulse`} />
+                <div
+                  className={`${cardSurface} h-72 animate-pulse @2xl:h-48`}
+                />
               ) : liveFailed && liveMatches.length === 0 ? (
                 // A failed read is not "no live matches" (/design#spec-could-not-load).
                 <CouldNotLoad
@@ -243,6 +253,12 @@ export default function Dashboard() {
             data-fixtures=""
             className="@container min-w-0 space-y-6 empty:hidden sm:space-y-8 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1"
           >
+            {mineLoading && (
+              <div className="hidden space-y-4 lg:block">
+                <Skeleton className="h-6 w-32" />
+                <MatchCardSkeleton />
+              </div>
+            )}
             {myUpcoming.length > 0 && (
               <section className="space-y-4">
                 <SectionHeader title="Your upcoming matches" />
@@ -260,7 +276,10 @@ export default function Dashboard() {
                 <UpcomingGroups matches={myLate} />
               </section>
             )}
-            <FollowingMatches />
+            {/* Beside the live match it waits for what goes above it. */}
+            <FollowingMatches
+              className={mineLoading ? "lg:hidden" : undefined}
+            />
 
             {upcoming.length > 0 && (
               <section className="space-y-4">

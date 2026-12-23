@@ -393,6 +393,8 @@ export function AuctionHub({
   // What is done is in the parts below; the checklist has only what is still
   // to do, and a pool too small for the squads: the auction may start with it.
   const todo = steps.items.filter((step) => !step.done || step.short);
+  // Named by the lead button beside the status. A pool too small has none.
+  const oneStep = todo.length === 1 && Boolean(steps.next);
   const fallback = defaultHubPart(auction.status, steps.next?.key ?? null);
   // The part a visit opens on is settled once, when the auction is there:
   // it never moves under the organiser as steps get done (a dialog open
@@ -459,7 +461,7 @@ export function AuctionHub({
       <section
         className={cn(
           cardSurface,
-          "grid gap-3 p-4 *:min-w-0 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-6",
+          "grid gap-3 p-4 *:min-w-0 sm:p-5 lg:grid-cols-[minmax(14rem,1fr)_auto] lg:items-center lg:gap-x-6",
         )}
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -469,7 +471,7 @@ export function AuctionHub({
           />
           {/* One step left: the button beside it names it, so on a wide
               screen its state is here and not in a list of one. */}
-          {isOrganiser && !started && todo.length === 1 && (
+          {isOrganiser && !started && oneStep && (
             <span className="text-sm text-muted-foreground max-lg:hidden">
               · {todo[0]!.detail}
             </span>
@@ -489,7 +491,7 @@ export function AuctionHub({
           <ReadyList
             todo={todo}
             onPick={pick}
-            className={todo.length === 1 ? "lg:hidden" : "lg:col-span-2"}
+            className={oneStep ? "lg:hidden" : "lg:col-span-2"}
           />
         )}
         <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">

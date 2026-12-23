@@ -452,7 +452,7 @@ function BidBar({
               "sticky bottom-0 z-20 border-t border-border bg-card/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur-sm",
               dockBleed,
             )
-          : "sticky top-20"
+          : "sticky top-20 z-10"
       }
     >
       <section
@@ -663,12 +663,12 @@ function YourTeamBetween({
  * beside the player, not under the page.
  */
 const WATCHING = {
-  grid: "@4xl/board:grid @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @6xl/board:grid-cols-[minmax(0,1fr)_22rem] @4xl/board:grid-rows-[auto_1fr] @4xl/board:items-start @4xl/board:gap-x-6 @4xl/board:gap-y-4 @4xl/board:space-y-0",
+  grid: "@4xl/board:grid @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @5xl/board:grid-cols-[minmax(0,1fr)_22rem] @4xl/board:grid-rows-[auto_1fr] @4xl/board:items-start @4xl/board:gap-x-6 @4xl/board:gap-y-4 @4xl/board:space-y-0",
   main: "min-w-0 space-y-4 lg:@max-4xl/board:mx-auto lg:@max-4xl/board:max-w-2xl",
   side: "@4xl/board:col-start-2 @4xl/board:row-span-2 @4xl/board:row-start-1",
 };
 const BIDDING = {
-  grid: "lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @6xl/board:grid-cols-[minmax(0,1fr)_22rem]",
+  grid: "lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @5xl/board:grid-cols-[minmax(0,1fr)_22rem]",
   main: "min-w-0 space-y-4",
   side: "lg:col-start-2 lg:row-span-2 lg:row-start-1",
 };
@@ -751,6 +751,19 @@ export function AuctionBoard({
     : summary.waiting;
   const bidding = !!live && !!lot && mayBid && live.status !== "finished";
   const at = bidding ? BIDDING : WATCHING;
+  // Beside an owner's Bid the shortlist comes after it in the page, so the
+  // keyboard reaches Bid first; it is in the same place on the screen.
+  const listLast = mayBid && wide;
+  const shortlistSection = shortlists && (
+    <ShortlistSection
+      summary={summary}
+      rules={rules}
+      teams={auction.teams}
+      marked={wanted}
+      mine={mine}
+      onToggle={shortlist.toggle}
+    />
+  );
   const bar = (placement: "dock" | "side") =>
     live &&
     lot && (
@@ -897,16 +910,7 @@ export function AuctionBoard({
             </p>
           )}
 
-          {shortlists && (
-            <ShortlistSection
-              summary={summary}
-              rules={rules}
-              teams={auction.teams}
-              marked={wanted}
-              mine={mine}
-              onToggle={shortlist.toggle}
-            />
-          )}
+          {!listLast && shortlistSection}
         </div>
         <div className={cn(at.main, at.side)}>
           {bidding && wide && bar("side")}
@@ -926,6 +930,7 @@ export function AuctionBoard({
           </section>
         </div>
         <div className={cn(at.main, "empty:hidden")}>
+          {listLast && shortlistSection}
           {summary.waiting.length > 0 && (
             <Disclosure
               title="Still to come"

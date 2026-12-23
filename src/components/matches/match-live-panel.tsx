@@ -281,7 +281,7 @@ export function MatchLivePanel({
           <dl
             className={cn(
               "grid gap-x-3 gap-y-4 @xl:grid-cols-4",
-              figures.length === 3 ? "grid-cols-2 @3xs:grid-cols-3" : "grid-cols-2",
+              figures.length === 3 ? "grid-cols-2 @xs:grid-cols-3" : "grid-cols-2",
             )}
           >
             {figures}

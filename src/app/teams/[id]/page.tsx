@@ -446,7 +446,7 @@ export default async function TeamDetailsPage({
               icon={Minus}
               label="Tied / NR"
               value={record.noWinner}
-              className="md:hidden @2xl/tiles:hidden"
+              className="md:hidden md:@2xl/tiles:hidden"
             />
           )}
           <StatTile compact

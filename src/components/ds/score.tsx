@@ -284,14 +284,17 @@ export function ScoreHero({
   /**
    * Given the width (its own, not the screen's), one low row on a card: a
    * side at each end, the score between them. A stack of centred lines took
-   * half a laptop's screen and left its sides empty.
+   * half a laptop's screen and left its sides empty. The caller wraps it in
+   * `@container/hero`, around everything that is layered with it: browsers
+   * before 2025 make a container a layer of its own, and a link stretched
+   * over the card from outside it would cover the buttons.
    */
   wide?: boolean;
   children?: React.ReactNode;
   className?: string;
 }) {
   const middle = Boolean(status || centre);
-  const hero = (
+  return (
     <section
       className={cn(
         wide &&
@@ -397,7 +400,6 @@ export function ScoreHero({
       )}
     </section>
   );
-  return wide ? <div className="@container/hero">{hero}</div> : hero;
 }
 
 export type ScoreLineSide = {

@@ -30,7 +30,7 @@ export function StatTile({
       className={cn(
         "min-w-0 rounded-xl bg-muted p-4",
         compact &&
-          "max-md:flex max-md:flex-col-reverse max-md:items-center max-md:gap-1 max-md:px-1 max-md:py-2 @2xl/tiles:grid @2xl/tiles:grid-cols-[minmax(0,1fr)_auto] @2xl/tiles:content-center @2xl/tiles:items-center @2xl/tiles:gap-x-3 @2xl/tiles:py-3",
+          "max-md:flex max-md:flex-col-reverse max-md:items-center max-md:gap-1 max-md:px-1 max-md:py-2 md:@2xl/tiles:grid md:@2xl/tiles:grid-cols-[minmax(0,1fr)_auto] md:@2xl/tiles:content-center md:@2xl/tiles:items-center md:@2xl/tiles:gap-x-3 md:@2xl/tiles:py-3",
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function StatTile({
         className={cn(
           "mt-3 font-score text-[1.75rem] font-medium tabular-nums leading-none text-foreground",
           compact &&
-            "max-md:mt-0 max-md:text-xl max-md:leading-7 @2xl/tiles:col-start-2 @2xl/tiles:row-span-2 @2xl/tiles:row-start-1 @2xl/tiles:mt-0 @2xl/tiles:text-xl @2xl/tiles:leading-none",
+            "max-md:mt-0 max-md:text-xl max-md:leading-7 md:@2xl/tiles:col-start-2 md:@2xl/tiles:row-span-2 md:@2xl/tiles:row-start-1 md:@2xl/tiles:mt-0 md:@2xl/tiles:text-xl md:@2xl/tiles:leading-none",
         )}
       >
         {value}
@@ -61,7 +61,7 @@ export function StatTile({
         <div
           className={cn(
             "mt-1.5 truncate text-xs text-muted-foreground",
-            compact && "max-md:hidden @2xl/tiles:col-start-1 @2xl/tiles:mt-0.5",
+            compact && "max-md:hidden md:@2xl/tiles:col-start-1 md:@2xl/tiles:mt-0.5",
           )}
         >
           {hint}

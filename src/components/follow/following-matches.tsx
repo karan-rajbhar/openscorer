@@ -17,6 +17,7 @@ import {
 } from "~/lib/follows/use-follows";
 import { useMatchesQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
+import { cn } from "~/lib/utils";
 
 /**
  * The dashboard's "Following": live and upcoming matches of the teams,
@@ -24,7 +25,7 @@ import type { Match } from "~/lib/match-types";
  * the dashboard's own live list (same query, no extra request); upcoming
  * ones from getFollowingFeed. Cards follow live_state like every list.
  */
-export function FollowingMatches() {
+export function FollowingMatches({ className }: { className?: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data: live } = useMatchesQuery({ status: "live" });
@@ -53,7 +54,10 @@ export function FollowingMatches() {
   ].slice(0, MAX_UPCOMING);
 
   return (
-    <section aria-labelledby="following-title" className="space-y-4">
+    <section
+      aria-labelledby="following-title"
+      className={cn("space-y-4", className)}
+    >
       <SectionHeader
         title={<span id="following-title">Following</span>}
         description={

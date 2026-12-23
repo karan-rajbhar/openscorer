@@ -42,8 +42,9 @@ function LiveMatch({
   const href = `/matches/${match.id}`;
   return (
     // The whole card opens the match, like every other match card (N9): a
-    // link stretched over it, under the buttons.
-    <div className="relative h-full">
+    // link stretched over it, under the buttons. The hero's container is out
+    // here, with the link inside it (`ScoreHero wide`).
+    <div className="@container/hero relative h-full">
       <Link
         href={href}
         aria-label={`${match.team1.name} versus ${match.team2.name}, live: open the match`}

@@ -194,12 +194,14 @@ export function MatchView({
               crumbs={trail}
               current={match.title}
               avoid={scoringPath}
+              short={pinned}
             />
             <ScoreLine
               sides={scoreLine}
               className={cn(
-                "flex-1 transition-opacity motion-reduce:transition-none",
-                !pinned && "invisible opacity-0",
+                "transition-opacity motion-reduce:transition-none",
+                // Once it shows, it is whole and the trail gives way.
+                pinned ? "flex-[1_0_auto]" : "invisible flex-1 opacity-0",
               )}
             />
             <div className="flex shrink-0 items-center gap-2">
@@ -230,31 +232,33 @@ export function MatchView({
           />
           {/* The trail in the bar shows it, and the header names both sides. */}
           <h1 className="sr-only max-md:hidden">{match.title}</h1>
-          <MatchHero match={match} sides={[side1, side2]} page>
-            {/* While live: when the score last changed, or that the live
+          <div className="@container/hero">
+            <MatchHero match={match} sides={[side1, side2]} page>
+              {/* While live: when the score last changed, or that the live
                 connection is down (phones have no header). */}
-            {match.status === "live" && (canScore || actionInBar) && (
-              <LiveFreshness
-                matchId={match.id}
-                className={actionInBar ? undefined : "-mt-2 mb-3"}
-              />
-            )}
-            {action && !actionInBar && (
-              // Someone watching gets both on one line, so the tabs (and
-              // the batters under them) start higher.
-              <div
-                className={cn(
-                  "flex items-center justify-center gap-3",
-                  match.status === "live" && !canScore && "-mt-2",
-                )}
-              >
-                {match.status === "live" && !canScore && (
-                  <LiveFreshness matchId={match.id} />
-                )}
-                {action}
-              </div>
-            )}
-          </MatchHero>
+              {match.status === "live" && (canScore || actionInBar) && (
+                <LiveFreshness
+                  matchId={match.id}
+                  className={actionInBar ? undefined : "-mt-2 mb-3"}
+                />
+              )}
+              {action && !actionInBar && (
+                // Someone watching gets both on one line, so the tabs (and
+                // the batters under them) start higher.
+                <div
+                  className={cn(
+                    "flex items-center justify-center gap-3",
+                    match.status === "live" && !canScore && "-mt-2",
+                  )}
+                >
+                  {match.status === "live" && !canScore && (
+                    <LiveFreshness matchId={match.id} />
+                  )}
+                  {action}
+                </div>
+              )}
+            </MatchHero>
+          </div>
           <div ref={heroEnd} aria-hidden="true" className="h-px" />
         </div>
       </div>

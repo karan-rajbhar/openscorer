@@ -365,12 +365,19 @@ const PHONE_MOMENTS = 5;
 function KeyMoments({
   moments,
   finished,
+  showAll,
+  onShowAll,
 }: {
   moments: Moment[];
   /** Over (a result, or abandoned): nothing more is coming. */
   finished: boolean;
+  /**
+   * Kept by the tab: the list moves to another place in it when an innings
+   * ends or the window gets wider, and would fold up again.
+   */
+  showAll: boolean;
+  onShowAll: () => void;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const cut = !showAll && moments.length > PHONE_MOMENTS;
   return (
     <section aria-labelledby="key-moments" className="space-y-3">
@@ -411,7 +418,7 @@ function KeyMoments({
           variant="soft"
           size="sm"
           className="min-h-11 w-full md:hidden"
-          onClick={() => setShowAll(true)}
+          onClick={onShowAll}
         >
           Show all {moments.length} moments
         </Button>
@@ -434,6 +441,7 @@ export function MatchSummary({
   headToHead,
 }: MatchSummaryProps) {
   const moments = useMemo(() => keyMomentsOf(match), [match]);
+  const [showAll, setShowAll] = useState(false);
   // An innings in play (not a break between innings).
   const live =
     match.status === "live" &&
@@ -450,7 +458,14 @@ export function MatchSummary({
   // nothing to say.
   const keyMoments = (match.status !== "scheduled" || moments.length > 0) && {
     id: "moments",
-    node: <KeyMoments moments={[...moments].reverse()} finished={over} />,
+    node: (
+      <KeyMoments
+        moments={[...moments].reverse()}
+        finished={over}
+        showAll={showAll}
+        onShowAll={() => setShowAll(true)}
+      />
+    ),
   };
   // Before the start they are what the page is for.
   const details = {

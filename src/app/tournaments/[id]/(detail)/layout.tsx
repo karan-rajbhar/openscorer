@@ -577,7 +577,7 @@ export default async function TournamentLayout({
             icon={Swords}
             label="Live"
             value={liveMatches.length}
-            className="md:hidden @2xl/tiles:hidden"
+            className="md:hidden md:@2xl/tiles:hidden"
           />
         )}
         <StatTile compact
