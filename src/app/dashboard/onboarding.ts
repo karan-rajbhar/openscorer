@@ -64,3 +64,15 @@ export function onboardingSteps(p: OnboardingProgress): OnboardingStep[] {
 export function onboardingComplete(p: OnboardingProgress): boolean {
   return onboardingSteps(p).every((s) => s.done || s.optional);
 }
+
+/** The phone app shows one step at a time: the next one, and how far they are. Null: nothing left to show. */
+export function nextStep(p: OnboardingProgress | null) {
+  const steps = p ? onboardingSteps(p).filter((s) => !s.optional) : [];
+  const step = steps.find((s) => !s.done);
+  return step ? { ...step, before: steps.filter((s) => s.done).length, of: steps.length } : null;
+}
+
+/** Where a device keeps that somebody is through with it, or put it away. */
+export function getStartedKey(userId: string): string {
+  return `openscorer:get-started:${userId}`;
+}

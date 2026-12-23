@@ -2,7 +2,7 @@ import { Star } from "lucide-react-native";
 import { toast } from "@/bridge/toast";
 import { closeMatchSheet } from "@/matches/match-sheet-store";
 import { go } from "@/ui/go";
-import { Row } from "@/ui/list";
+import { List, Row } from "@/ui/list";
 import { Press } from "@/ui/press";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
@@ -65,9 +65,13 @@ export function FollowButton(of: Followed) {
   );
 }
 
-/** The same as a row of a match's menu, as long as there is something to follow. */
+/** The same below a match's menu, as long as there is something to follow. A list of its own: another would keep a line for it when it is not there. */
 export function FollowRow({ match }: { match: Match }) {
   const { on, off, press } = useStar({ kind: "match", id: match.id, name: `${match.team1.name} v ${match.team2.name}` });
   if (!canFollowMatch(match.status, on)) return null;
-  return <Row testID="match-follow" lead={<Icon on={on} size={21} />} title={on ? "Stop following" : "Follow this match"} disabled={off} onPress={press} end={<></>} />;
+  return (
+    <List>
+      <Row testID="match-follow" lead={<Icon on={on} size={21} />} title={on ? "Stop following" : "Follow this match"} disabled={off} onPress={press} end={<></>} />
+    </List>
+  );
 }

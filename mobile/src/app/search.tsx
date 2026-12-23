@@ -1,41 +1,111 @@
-import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Search as SearchIcon, Trophy } from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
+import { router, useLocalSearchParams, type Href } from "expo-router";
+import { CalendarDays, Search as SearchIcon, Shield, Trophy, Users, UsersRound } from "lucide-react-native";
+import { useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import { searchState, useMatchSearch } from "@/data/matches";
+import { SHOWN, useNames } from "@/data/search";
+import { useSettled } from "@/data/use-settled";
+import { MatchRows } from "@/matches/match-rows";
+import { NotLoaded } from "@/matches/not-loaded";
+import { listPath, matchItem, type Item } from "@/search/items";
+import { forgetOpened, rememberOpened, useOpenedItems } from "@/search/opened";
 import { Avatar, Crest } from "@/ui/avatar";
 import { SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
 import { ON_DRAG } from "@/ui/keyboard-room";
 import { List, Row, SectionTitle } from "@/ui/list";
 import { Screen } from "@/ui/screen";
-import { CouldNotLoad, Empty } from "@/ui/states";
+import { Empty } from "@/ui/states";
 import { useColors } from "@/ui/theme";
-import { globalSearch } from "~/app/search/actions";
-import { formatStatus } from "~/lib/cricket";
 
+/** A list that is a tab: back down to it, not a second set of tabs on top. */
+const toTab = (path: string) => router.dismissTo(`${path}&at=${Date.now()}` as Href);
+
+/** Each kind has its list, which looks through all of them. */
+const LISTS = [
+  { list: "players", title: "Players", icon: Users, open: go },
+  { list: "teams", title: "Teams", icon: UsersRound, open: go },
+  { list: "clubs", title: "Clubs", icon: Shield, open: toTab },
+  { list: "tournaments", title: "Tournaments", icon: Trophy, open: toTab },
+] as const;
+
+/** Anybody and anything by name; before a letter is typed, what was opened from here last. */
 export default function Search() {
   const colors = useColors();
-  const [typed, setTyped] = useState("");
-  const [q, setQ] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setQ(typed.trim()), 250);
-    return () => clearTimeout(t);
-  }, [typed]);
-  const found = useQuery({ queryKey: ["app", "search", q], queryFn: () => globalSearch(q), enabled: q.length >= 2 });
-  const r = found.data;
-  const none = r && !r.players.length && !r.teams.length && !r.matches.length && !r.clubs.length && !r.tournaments.length;
+  const { q = "" } = useLocalSearchParams<{ q?: string }>();
+  const [typed, setTyped] = useState(q);
+  const asked = typed.trim();
+  const enough = asked.length >= 2;
+  const words = useSettled(enough ? asked : "");
+  const names = useNames(words);
+  const matches = useMatchSearch(words, SHOWN + 1);
+  const states = [names, matches].map(searchState);
+  const answered = words === asked && states.every((s) => s === "ready");
+  const stuck = words === asked && states.includes("failed");
+  const none = answered && !matches.data!.length && LISTS.every(({ list }) => !names.data![list].length);
+  // What was found for the words before stays in sight while these are looked for.
+  const foundNames = stuck && names.isPlaceholderData ? undefined : names.data;
+  const foundMatches = (stuck && matches.isPlaceholderData ? undefined : matches.data) ?? [];
+  const opened = useOpenedItems();
   return (
     <Screen keyboardDismissMode={ON_DRAG}>
-      <SearchField autoFocus value={typed} onChange={setTyped} placeholder="Player, team, match, club" />
-      {q.length < 2 ? <Empty icon={SearchIcon} title="Find anyone or anything" note="Type at least two letters." /> : null}
-      {found.isLoading && <ActivityIndicator color={colors.brand} />}
-      {found.error && !r ? <CouldNotLoad what="results" error={found.error} onRetry={() => void found.refetch()} /> : null}
-      {none ? <Empty icon={SearchIcon} title={`Nothing found for "${q}"`} note="Try a shorter name." /> : null}
-      {r?.players.length ? <><SectionTitle title="Players" /><List>{r.players.map((p) => <Row key={p.id} title={p.full_name} note={p.username ? `@${p.username}` : null} lead={<Avatar name={p.full_name} url={p.avatar_url} size={36} />} onPress={() => go(`/players/${p.id}`)} />)}</List></> : null}
-      {r?.teams.length ? <><SectionTitle title="Teams" /><List>{r.teams.map((t) => <Row key={t.id} title={t.name} lead={<Crest name={t.name} short={t.short_name} url={t.logo_url} size={36} />} onPress={() => go(`/teams/${t.id}`)} />)}</List></> : null}
-      {r?.matches.length ? <><SectionTitle title="Matches" /><List>{r.matches.map((m) => <Row key={m.id} icon={CalendarDays} title={m.title} note={m.result_description ?? formatStatus(m.status)} onPress={() => go(`/matches/${m.id}`)} />)}</List></> : null}
-      {r?.clubs.length ? <><SectionTitle title="Clubs" /><List>{r.clubs.map((c) => <Row key={c.id} title={c.name} note={c.location} lead={<Crest name={c.name} short={c.short_name} url={c.logo_url} size={36} />} onPress={() => go(`/clubs/${c.id}`)} />)}</List></> : null}
-      {r?.tournaments.length ? <><SectionTitle title="Tournaments" /><List>{r.tournaments.map((t) => <Row key={t.id} icon={Trophy} title={t.name} onPress={() => go(`/tournaments/${t.id}`)} />)}</List></> : null}
+      <SearchField autoFocus={!q} value={typed} onChange={setTyped} placeholder="Player, team, match, club" />
+      {!enough ? (
+        opened.length ? (
+          <>
+            <SectionTitle title="Opened lately" action="Clear" onAction={forgetOpened} />
+            <Items items={opened} />
+          </>
+        ) : <Empty icon={SearchIcon} title="Find anyone or anything" note="Type at least two letters." />
+      ) : none ? (
+        <>
+          <Empty icon={SearchIcon} title={`Nothing found for "${asked}"`} note="Try one word of the name, or only how it begins. Or look through the lists:" />
+          <List>
+            {LISTS.map(({ list, title, icon, open }) => <Row key={list} icon={icon} title={`All ${title.toLowerCase()}`} onPress={() => open(listPath(list, ""))} />)}
+          </List>
+        </>
+      ) : (
+        <>
+          {!answered && !stuck && !foundNames && !foundMatches.length ? <ActivityIndicator color={colors.brand} /> : null}
+          {stuck ? <NotLoaded what="everything" error={names.error ?? matches.error} onRetry={() => [names, matches].forEach((f) => { if (searchState(f) === "failed") void f.refetch(); })} /> : null}
+          <View style={{ gap: 14, opacity: answered || stuck ? 1 : 0.5 }}>
+            {LISTS.slice(0, 2).map((of) => <Group key={of.list} {...of} items={foundNames?.[of.list]} words={words} />)}
+            {foundMatches.length ? (
+              <>
+                <SectionTitle title="Matches" action={foundMatches.length > SHOWN ? "Show all" : undefined} onAction={() => toTab(listPath("matches", words))} />
+                <MatchRows dated matches={foundMatches.slice(0, SHOWN)} onOpen={(m) => rememberOpened(matchItem(m))} />
+              </>
+            ) : null}
+            {LISTS.slice(2).map((of) => <Group key={of.list} {...of} items={foundNames?.[of.list]} words={words} />)}
+          </View>
+        </>
+      )}
     </Screen>
   );
+}
+
+/** What was found of one kind, and the way to all of them. */
+function Group({ list, title, open, items = [], words }: Pick<(typeof LISTS)[number], "list" | "title" | "open"> & { items?: Item[]; words: string }) {
+  if (!items.length) return null;
+  return (
+    <>
+      <SectionTitle title={title} action={items.length > SHOWN ? "Show all" : undefined} onAction={() => open(listPath(list, words))} />
+      <Items items={items.slice(0, SHOWN)} />
+    </>
+  );
+}
+
+const Items = ({ items }: { items: Item[] }) => (
+  <List>
+    {items.map((item) => <Row key={item.path} title={item.title} note={item.note} lead={<Lead {...item} />} onPress={() => { rememberOpened(item); go(item.path); }} />)}
+  </List>
+);
+
+/** A face, a crest, or the sign of what has neither. */
+function Lead({ kind, title, short, image }: Item) {
+  const colors = useColors();
+  if (kind === "player") return <Avatar name={title} url={image} size={36} />;
+  if (kind === "team" || kind === "club") return <Crest name={title} short={short} url={image} size={36} />;
+  const Icon = kind === "match" ? CalendarDays : Trophy;
+  return <View style={{ width: 36, alignItems: "center" }}><Icon size={21} color={colors.mutedText} /></View>;
 }
