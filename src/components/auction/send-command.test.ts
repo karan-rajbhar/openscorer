@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onRoundTrip } from "~/lib/connection-keeper";
 import { COMMAND_TRIES, sendAuctionCommand } from "./send-command";
 
 const fetchMock = vi.fn();
@@ -84,6 +85,23 @@ describe("sendAuctionCommand", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sent(1).id).toBe(sent(0).id);
     expect(sent(1).rev).toBe(3);
+  });
+
+  it("tells who keeps the connection in use of each try that was answered", async () => {
+    const heard = vi.fn();
+    const stop = onRoundTrip(heard);
+    const began = Date.now();
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(reply(200, { ok: true, status: "applied" }));
+    const pending = sendAuctionCommand("t1", { type: "sell" }, 3);
+    await vi.runAllTimersAsync();
+    await pending;
+    stop();
+    // The second one, 0.4 s later.
+    expect(heard.mock.calls).toEqual([
+      [{ startedAt: began + 400, endedAt: began + 400 }],
+    ]);
   });
 
   it("treats a server error as unanswered", async () => {
