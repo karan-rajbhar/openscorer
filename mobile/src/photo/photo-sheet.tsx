@@ -27,7 +27,7 @@ async function askForCamera(): Promise<boolean> {
   const { granted, canAskAgain } = await ImagePicker.requestCameraPermissionsAsync();
   if (granted) return true;
   if (canAskAgain) toast.error("Allow the camera to take a photo.");
-  else toast.error("The camera is off for OpenScorer", { action: { label: "Settings", onClick: () => void Linking.openSettings() } });
+  else toast.error("The camera is off for Scorer", { action: { label: "Settings", onClick: () => void Linking.openSettings() } });
   return false;
 }
 
