@@ -229,11 +229,13 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 
 `app/tournaments/[id].tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`, `auction-words.ts`), tested in `src/lib/app-tournaments`.
 
-- **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site.
+- **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site. Each team is read once: the table's come with their entry, or with a match of theirs. Only the page in front is read again when it is older than half a minute (`useKeptFresh`).
+- **Teams put in one after the other** show at once and are sent in turn (`in-turn.ts`): for each the server works the whole table out again. The pages are read again once, when the sheet closes.
 - **Who organises it** says the server (`getTournamentViewer`, `src/app/tournaments/viewer.ts`). Until it has, when it cannot be asked and when it is older than the app, everybody is a visitor. That decides only what is shown: each action asks again.
 - **Tabs**: one with nothing in it is not there for a visitor; an organiser gets it, with the way to begin. The names in the site's links (`?tab=standings`) are in `page.ts`.
 - **One sheet** (`sheet.tsx`) whose content changes: an iPhone does not open a second while the first closes. No `MatchRows` in it: a row held there asks for the sheet of a match, which an iPhone cannot show over this one and then never shows again.
-- **Groups**: the stored table counts the knockout too, so a group's table is told from the group's own matches. What a round is called ("Semi-final") stands only in the titles of its matches.
+- **Groups**: the stored table counts the knockout too, so a group's table is the planner's (`groupStandings` in `src/lib/tournament-scheduler.ts`), which also says who plays the next round. A match made by hand between two teams of one group is that group's (`withGroups`). Teams in no group have a table below. What a round is called ("Semi-final") stands only in the titles of its matches.
+- **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
 - **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`).
