@@ -5,14 +5,18 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient, getFirebaseDb } from "~/lib/firebase/client";
 import {
   ensureLiveScorecard,
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
-import { fetchMatchList, fetchMyMatches } from "~/app/matches/match-list";
+import {
+  fetchListMatch,
+  fetchMatchList,
+  fetchMyMatches,
+} from "~/app/matches/match-list";
 import {
   clubsForMatch,
   clubWithRecords,
@@ -31,6 +35,7 @@ import { sortRows } from "~/lib/firebase/filters";
 import { readDoc } from "~/lib/firebase/realtime";
 import { OVERS_COLLECTION, type OversRow } from "~/lib/firebase/scorecard";
 import { overSummariesOf } from "~/lib/firebase/views";
+import { putMatch, rereadAround } from "~/lib/listed-match";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
   applyLiveScorecard,
@@ -441,30 +446,53 @@ export function useMyMatchesQuery(userId?: string | null) {
   });
 }
 
+/** Listed matches about to be read again. */
+const rereads = new Set<string>();
+
+/**
+ * Reads a listed match again and puts it into every list and page that has
+ * it or now should (`putMatch`): 1 read, once per burst however many cards
+ * show it.
+ */
+function rereadListed(queryClient: QueryClient, id: string) {
+  if (rereads.has(id)) return;
+  rereads.add(id);
+  setTimeout(async () => {
+    rereads.delete(id);
+    const fresh = await fetchListMatch(createClient(), id).catch(() => null);
+    if (fresh) putMatch(queryClient, fresh as unknown as Match);
+    else rereadAround(queryClient, id);
+  }, LIVE_REFETCH_DELAY_MS);
+}
+
 /**
  * A live match in a list (match cards), kept current from its
  * `live_state` doc: 1 read per change per live card, no list listener. The
- * totals are patched in place; a new innings or a finished match refetches
- * the match lists once (debounced, shared by every card).
+ * totals are patched in place; after a new innings or the end of the match
+ * that one match is read again. With `listen` off (a card on a page behind
+ * another one) nothing is read, and the score last seen stays.
  */
-export function useLiveListMatch(match: Match): Match {
+export function useLiveListMatch(match: Match, listen = true): Match {
   const queryClient = useQueryClient();
-  const listening = match.status === "live" && isMatchId(match.id);
-  const live = useLiveState(listening ? match.id : null);
-  /** live_state version the lists were last refetched for. */
-  const refetchedFor = useRef<number | null>(null);
-  const { state, version } = live;
+  const isLive = match.status === "live" && isMatchId(match.id);
+  const live = useLiveState(isLive && listen ? match.id : null);
+  const { version } = live;
+  const [seen, setSeen] = useState(live.state);
+  if (live.state && live.state !== seen) setSeen(live.state);
+  const state = live.state ?? (isLive && seen?.match_id === match.id ? seen : null);
+  /** live_state version the match was last read again for. */
+  const rereadFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!state || version === null || refetchedFor.current === version) return;
+    if (!state || version === null || rereadFor.current === version) return;
     const structural =
       (state.status != null && state.status !== match.status) ||
       (state.innings_number != null &&
         !match.innings?.some((i) => i.innings_number === state.innings_number));
     if (!structural) return;
-    refetchedFor.current = version;
-    scheduleInvalidate(queryClient, ["matches"], LIVE_REFETCH_DELAY_MS);
+    rereadFor.current = version;
+    rereadListed(queryClient, match.id);
   }, [state, version, match, queryClient]);
-  const waiting = listening && !live.loaded && live.status !== "error";
+  const waiting = isLive && !state && !live.loaded && live.status !== "error";
   return useMemo(
     () =>
       // The list's score of an innings in progress comes from the match
