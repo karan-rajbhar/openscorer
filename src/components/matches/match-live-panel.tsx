@@ -20,6 +20,7 @@ import {
   strikeRate,
   teamName,
 } from "~/lib/cricket";
+import { creaseOrder } from "~/lib/crease-order";
 import { playerHrefOf } from "~/lib/player-href";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import { winPredictorFromLive } from "~/lib/win-predictor";
@@ -77,9 +78,14 @@ export function MatchLivePanel({ match }: { match: Match }) {
   const bpo =
     match.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
 
-  const atCrease = (inn.batting_performances ?? [])
-    .filter((b) => b.is_current_batsman && !b.is_out)
-    .sort((a, b) => (a.batting_position ?? 99) - (b.batting_position ?? 99));
+  const crease = (inn.batting_performances ?? []).filter(
+    (b) => b.is_current_batsman && !b.is_out,
+  );
+  const atCrease = creaseOrder(
+    inn,
+    crease.find((b) => b.is_striker)?.user_id,
+    crease.find((b) => !b.is_striker)?.user_id,
+  ).flatMap((id) => crease.find((b) => b.user_id === id) ?? []);
   const batters: BatterFigures[] = atCrease.map((b) => ({
     name: b.user?.full_name ?? "Batter",
     href: playerHrefOf(b.user_id),

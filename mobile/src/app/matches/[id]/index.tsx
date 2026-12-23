@@ -20,10 +20,12 @@ import { loadState } from "@/ui/load-state";
 import { usePull } from "@/ui/screen";
 import { Bone, Empty } from "@/ui/states";
 import { Tabs } from "@/ui/tabs";
+import { Bat } from "@/ui/bat";
 import { T } from "@/ui/text";
-import { radius, useColors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { deliveryLabel, matchFormatLabel, sidesInBattingOrder, tossSentence } from "~/lib/cricket";
+import { creaseOrder } from "~/lib/crease-order";
 import { cardDate, timeOfDay } from "~/lib/dates";
 import { useMatchAdminQuery, useMatchBallLogQuery, useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
@@ -67,15 +69,15 @@ export default function MatchPage() {
       <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => void shareMatch(match)} /> }} />
       <ScrollView refreshControl={pull} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
         <View style={{ padding: 16, paddingTop: 4 }}>
-          <View style={{ backgroundColor: colors.board, borderRadius: radius.lg, padding: 18, gap: 14 }}>
+          <Card style={{ padding: 18, gap: 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <T v="small" c="boardMuted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>
+              <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>
               <StatusChip match={match} />
             </View>
             {sides.map((s) => <SideLine key={s.team.id} side={s} match={match} big />)}
             <T v="label" style={{ color: live ? colors.danger : colors.foreground }}>{matchNote(match, sides)}</T>
             {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${id}/score`)} /> : null}
-          </View>
+          </Card>
         </View>
         <View style={{ backgroundColor: colors.background }}>
           <Tabs items={tabs} value={tabs.some((t) => t.value === shown) ? shown : "summary"} onChange={setShown} />
@@ -135,11 +137,13 @@ function Summary({ match, live }: { match: Match; live: boolean }) {
 
 /** Who is in, who bowls, and the balls of this over. */
 function LiveNow({ match }: { match: Match }) {
+  const colors = useColors();
   const log = useMatchBallLogQuery(match.id);
   const inn = match.innings?.find((i) => !i.is_completed) ?? match.innings?.at(-1);
   if (!inn) return null;
   const nameOf = (id: string) => [...(match.team1?.team_players ?? []), ...(match.team2?.team_players ?? [])].find((p) => p.user_id === id)?.user?.full_name ?? "Player";
-  const bat = (inn.batting_performances ?? []).filter((b) => b.is_current_batsman);
+  const crease = (inn.batting_performances ?? []).filter((b) => b.is_current_batsman);
+  const bat = creaseOrder(inn, crease.find((b) => b.is_striker)?.user_id, crease.find((b) => !b.is_striker)?.user_id).flatMap((id) => crease.find((b) => b.user_id === id) ?? []);
   const bowl = (inn.bowling_performances ?? []).find((b) => b.is_current_bowler);
   const balls = ((log.data ?? []) as unknown as { innings_id?: string; over_number?: number }[]).filter((b) => b.innings_id === inn.id);
   const last = balls.at(-1)?.over_number;
@@ -148,9 +152,10 @@ function LiveNow({ match }: { match: Match }) {
     <>
       {bat.length > 0 && (
         <Card style={{ padding: 16, gap: 10 }}>
-          {[...bat].sort((a, b) => Number(b.is_striker) - Number(a.is_striker)).map((b) => (
-            <View key={b.user_id} style={{ flexDirection: "row", gap: 8 }}>
-              <T v={b.is_striker ? "strong" : "body"} numberOfLines={1} style={{ flex: 1 }}>{nameOf(b.user_id)}{b.is_striker ? " *" : ""}</T>
+          {bat.map((b) => (
+            <View key={b.user_id} accessible accessibilityLabel={`${nameOf(b.user_id)}, ${b.runs_scored} off ${b.balls_faced}${b.is_striker ? ", on strike" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Bat color={b.is_striker ? colors.link : colors.input} />
+              <T v={b.is_striker ? "strong" : "body"} numberOfLines={1} style={{ flex: 1 }}>{nameOf(b.user_id)}</T>
               <T v="strong" figures>{b.runs_scored} ({b.balls_faced})</T>
             </View>
           ))}

@@ -135,8 +135,8 @@ describe("LiveMatchHUD Component", () => {
     // One on strike, marked once.
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
     expect(within(group).getAllByText("On strike")).toHaveLength(1);
-    expect(radios[0]).toHaveTextContent("Virat Kohli *");
-    expect(radios[1]).not.toHaveTextContent("*");
+    expect(radios[0]).toHaveTextContent(/Virat Kohli.*On strike/);
+    expect(radios[1]).not.toHaveTextContent("On strike");
 
     // Tapping the other batter puts him on strike; tapping the striker does nothing.
     fireEvent.click(radios[0]!);
@@ -155,6 +155,31 @@ describe("LiveMatchHUD Component", () => {
     const after = within(screen.getByRole("radiogroup")).getAllByRole("radio");
     expect(after[0]).toHaveTextContent(/Virat Kohli/);
     expect(after.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+
+    // With the upper one out, the other keeps the lower row: whoever comes
+    // in takes the empty one.
+    const { id: out } = first;
+    rerender(
+      <LiveMatchHUD
+        {...props}
+        currentInnings={{
+          ...props.currentInnings,
+          partnerships: [{ batsman1_id: out, batsman2_id: second.id, is_current: true }],
+        }}
+        striker={{ ...second, isStriker: true }}
+        nonStriker={{ ...first, id: "next-in", name: "Next In", position: 3, isStriker: false }}
+      />,
+    );
+    const next = within(screen.getByRole("radiogroup")).getAllByRole("radio");
+    expect(next[0]).toHaveTextContent(/Next In/);
+    expect(next[1]).toHaveTextContent(/Hardik Pandya/);
+    rerender(
+      <LiveMatchHUD
+        {...props}
+        striker={{ ...second, isStriker: true }}
+        nonStriker={{ ...first, isStriker: false }}
+      />,
+    );
 
     // Each batter can be changed on his own.
     fireEvent.click(screen.getByRole("button", { name: /change virat kohli/i }));

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
+import { BatIcon } from "~/components/ds/bat-icon";
 import { PlayerLink } from "~/components/ds/player-link";
 import type { DismissalDetail } from "~/lib/dismissal-detail";
 import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
@@ -221,14 +222,18 @@ export function CreaseTable({
                   "relative max-w-0 font-sans font-medium text-foreground",
                 )}
               >
-                <span className="block truncate">
-                  <PlayerLink name={b.name} href={b.href} stretch />
-                  {b.name === strikerName && (
-                    <>
-                      <span aria-hidden="true"> *</span>
-                      <span className="sr-only"> (on strike)</span>
-                    </>
-                  )}
+                <span className="flex items-center gap-1.5">
+                  {/* The narrowest phones keep the room for the name. */}
+                  <BatIcon facing={b.name === strikerName} className="max-[359px]:hidden" />
+                  <span className="truncate">
+                    <PlayerLink name={b.name} href={b.href} stretch />
+                    {b.name === strikerName && (
+                      <>
+                        <span aria-hidden="true" className="min-[360px]:hidden"> *</span>
+                        <span className="sr-only"> (on strike)</span>
+                      </>
+                    )}
+                  </span>
                 </span>
               </th>
               <td className={cn(figCell, "font-semibold text-foreground")}>

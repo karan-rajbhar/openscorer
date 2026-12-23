@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { useColors } from "@/ui/theme";
 import { deliveryLabelKind } from "~/lib/cricket";
@@ -36,4 +36,31 @@ export function Wash({ runs, wickets, balls }: { runs: number; wickets: number; 
   }, [runs, wickets, color, opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color ?? "transparent" }, style]} />;
+}
+
+/**
+ * Two rows of one height, and the mark behind the one who is on strike. The
+ * rows stay; the mark slides, so the eye sees who faces next.
+ */
+export function StrikeMark({ row, children }: { row: 0 | 1 | null; children: ReactNode }) {
+  const colors = useColors();
+  const [height, setHeight] = useState(0);
+  const at = useSharedValue(row ?? 0);
+  const last = useRef(row);
+  useEffect(() => {
+    // From nowhere it is simply there: only from row to row does it slide.
+    if (row !== null) at.set(last.current === null ? row : withTiming(row, { duration: 220, ...calm }));
+    last.current = row;
+  }, [row, at]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (at.get() * height) / 2 }] }));
+  return (
+    <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      {row !== null && height > 0 && (
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, height: height / 2, backgroundColor: colors.soft }, style]}>
+          <View style={{ width: 4, height: "100%", backgroundColor: colors.brand }} />
+        </Animated.View>
+      )}
+      {children}
+    </View>
+  );
 }
