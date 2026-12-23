@@ -199,6 +199,15 @@ describe("what comes by itself", () => {
     expect(felt).toEqual([]);
   });
 
+  it("says on the key when nobody more comes up", () => {
+    const sales = ["p1", "p2", "p3"].map((id) => sale(id, id, "tb", 200));
+    const last = (reoffer_unsold: boolean) => nowOf({ sales, unsold: ["p4"], rules: { reoffer_unsold } });
+    const page = open(last(false));
+    expect(page.bids.bar.keys[0]!.says).toBe("Everybody has come up");
+    page.hear(last(true));
+    expect(page.bids.bar.keys[0]!.says).toBe("The first player is coming");
+  });
+
   it("no bar before the start and after the end", () => {
     for (const status of ["setup", "finished"] as const) expect(open(nowOf({ status })).none).toBe(true);
   });

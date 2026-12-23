@@ -20,8 +20,8 @@ export const asksOwner = ({ auction: { rules }, status, mine }: Of, organiser: b
   rules.owner_bidding && status !== "finished" && mine.length === 0 && organiser === false;
 
 /**
- * From the top. What is short comes before the lists, as nobody gets past 400
- * players: before the start, when one is open by itself, they are the last.
+ * From the top. Before the start all players lie open, and nobody gets past 400
+ * of them: what is short comes first.
  * `wished`: how many are on an owner's list. Those they want to see before all
  * the teams; while there are none, how to put them there belongs by the stars.
  */
@@ -80,13 +80,14 @@ export function doneSaid(of: Pick<Of, "auction" | "live" | "sum">): string | nul
   return "over" in draw ? bare(draw.over) : null;
 }
 
-/** Between two players: from which group the next one comes, where it is not all of them. */
-export function comingSaid(of: Of): string {
+/** Between two players: from which group the next one comes, where it is not all of them. `list`: whom an owner wants. */
+export function comingSaid(of: Of, list: ReadonlySet<string>): string {
   const draw = drawn(of);
   if ("over" in draw) return bare(draw.over);
   const { kind, name, players } = draw.group;
   if (kind === "everyone") return of.status === "paused" ? "It goes on when the auctioneer says so" : `The ${of.live?.lots ? "next" : "first"} player is coming`;
-  return `Next from ${kind === "category" ? name : kind === "unsold" ? "the unsold players" : "the players with no category"}: ${players.length} to come`;
+  const wished = players.filter((player) => list.has(player.id)).length;
+  return `Next from ${kind === "category" ? name : kind === "unsold" ? "the unsold players" : "the players with no category"}: ${players.length} to come${wished ? `, ${wished} on your list` : ""}`;
 }
 
 /** A player in a list, and what stands by them. */
@@ -117,12 +118,21 @@ export function linesOf({ auction: { rules }, sum, live, status }: Of, list: Rea
   return { to_come, unsold, list: [...up, ...to_come, ...unsold.map((line) => ({ ...line, note: about(line.player, "Unsold so far") })), ...sold].filter(wanted) };
 }
 
-/** Up to so many players need no search, and are shown without being asked for. */
+/** Up to so many need no search, and a list of their own no tap to be seen. */
 export const FEW = 8;
 
-/** Until somebody opens or closes it. Before the start there is little else to see than whom one may want. */
-export const opensItself = (fold: Fold, status: AuctionStatus, count: number): boolean =>
-  status === "setup" ? fold === "to_come" : count <= FEW;
+export type Folds = Partial<Record<Fold, boolean>>;
+
+/**
+ * As the page opens. From then on a list opens and closes by a tap alone, or
+ * it would go from under who reads it: the auction may start while somebody
+ * still marks whom they want.
+ */
+export const foldsAtFirst = (status: AuctionStatus): Folds => ({ to_come: status === "setup" });
+
+/** Whom they want is shown while it runs. Before that they lie below, each with their star. */
+const isOpen = (fold: Fold, open: Folds, status: AuctionStatus, count: number): boolean =>
+  open[fold] ?? (fold === "list" && status !== "setup" && count <= FEW);
 
 export type Item =
   | { key: string; part: Exclude<Part, Fold> }
@@ -136,18 +146,19 @@ const titleOf = (fold: Fold, status: AuctionStatus): string =>
 /**
  * The page as one list. All of it, not only the players: a list keeps its
  * place by the first row in sight, so a price that changes above moves
- * nothing for who reads below. `open`: what somebody opened or closed.
+ * nothing for who reads below.
  */
-export function itemsOf(parts: readonly Part[], lines: Record<Fold, PlayerLine[]>, status: AuctionStatus, open: Partial<Record<Fold, boolean>>, query: string): Item[] {
+export function itemsOf(parts: readonly Part[], lines: Record<Fold, PlayerLine[]>, status: AuctionStatus, open: Folds, query: string): Item[] {
   return parts.flatMap((part): Item[] => {
     if (part !== "list" && part !== "to_come" && part !== "unsold") return [{ key: part, part }];
     const all = lines[part];
     const count = all.length;
-    const shown = open[part] ?? opensItself(part, status, count);
-    const search = shown && part === "to_come" && count > FEW;
+    const shown = isOpen(part, open, status, count);
+    const q = part === "to_come" ? query.trim() : "";
+    // Not taken from who has typed something as one of nine is called.
+    const search = shown && part === "to_come" && (count > FEW || q !== "");
     const head: Item = { key: part, fold: part, title: titleOf(part, status), count, open: shown, search };
     if (!shown) return [head];
-    const q = search ? query.trim() : "";
     const found = q ? all.filter(({ player, note }) => textHas(player.name, q) || textHas(note, q)) : all;
     if (q && found.length === 0) return [head, { key: "nobody", nobody: `Nobody to come for "${q}"` }];
     return [head, ...found.map((line, i): Item => ({ key: `${part} ${line.player.id}`, line, first: i === 0, last: i === found.length - 1 }))];

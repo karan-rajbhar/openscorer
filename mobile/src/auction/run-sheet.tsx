@@ -67,7 +67,7 @@ function Menu({ now, onView, onClose }: PageOf) {
         <List>
           {status === "live" ? sends("pause", Pause, "Pause", "Nobody can bid until you go on")
             : status === "paused" ? sends("resume", Play, "Go on")
-            : sends("reopen", RotateCcw, "Open it again", "It is paused then: put something right, or go on")}
+            : sends("reopen", RotateCcw, "Open it again", "It is paused until you go on")}
         </List>
       )}
       <List>
