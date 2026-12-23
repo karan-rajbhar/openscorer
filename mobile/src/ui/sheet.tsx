@@ -45,7 +45,7 @@ function useAfterPaint(open: boolean): boolean {
 
 /** Pulled down past this, or thrown (px a second), a sheet closes. */
 const CLOSE_PX = 90;
-const CLOSE_SPEED = 900;
+const CLOSE_SPEED = 500;
 /** Longer than the phone takes to slide a sheet away. */
 const GONE_MS = 450;
 

@@ -82,9 +82,11 @@ export function useSwipe<V extends string>({ items, value, onChange }: SwipeOf<V
 /** The page under a row of tabs. */
 export function Swipe<V extends string>({ children, style, ...of }: SwipeOf<V> & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const swipe = useSwipe(of);
+  const { height } = useWindowDimensions();
   return (
     <GestureDetector gesture={swipe.hands}>
-      <Animated.View style={[style, swipe.style]}>{children}</Animated.View>
+      {/* A tab with little on it can be swiped under it too. */}
+      <Animated.View style={[{ minHeight: height * 0.6 }, style, swipe.style]}>{children}</Animated.View>
     </GestureDetector>
   );
 }
