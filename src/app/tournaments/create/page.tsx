@@ -19,7 +19,10 @@ import { ScreenBar } from "~/components/ds/screen";
 import { useFieldErrors } from "~/lib/hooks/useFieldErrors";
 import { createTournament } from "../actions";
 import { useAuth } from "~/lib/auth";
-import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
+import {
+  useForgetMine,
+  useUserManagedClubsQuery,
+} from "~/lib/hooks/useMatchQueries";
 import { Loader2, Shield } from "lucide-react";
 import { PageContainer } from "~/components/layout/page";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -36,6 +39,7 @@ function CreateTournamentForm() {
   const prefilledClubId = searchParams.get("clubId") ?? "";
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
+  const forgetMine = useForgetMine();
   const { errors, show, clear } = useFieldErrors<
     "name" | "overs" | "end_date"
   >();
@@ -119,6 +123,9 @@ function CreateTournamentForm() {
       unstable_rethrow(err);
       show(form, { form: NETWORK_ERROR_MESSAGE });
       setSaving(false);
+    } finally {
+      // Also when the browser is sent on: that comes as an error too.
+      forgetMine();
     }
   };
 
