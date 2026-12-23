@@ -1,5 +1,5 @@
-import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, SlidersHorizontal, Sun, Table2, Target, UserMinus, Users, UsersRound, Volume2, Zap } from "lucide-react-native";
-import { useState } from "react";
+import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
@@ -14,6 +14,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { inningsOvers } from "~/lib/cricket";
 import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
+import { endTitle, toolGroups, type Tool } from "./tools";
 
 const teamsOf = (s: LoadedScreen) => [
   { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
@@ -23,7 +24,7 @@ const teamsOf = (s: LoadedScreen) => [
 /** Everything that is not a ball, in one place and in plain words. */
 export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void; onScorers: () => void }) {
   const lock = useLockScreenSwitch();
-  const live = s.match.status === "live";
+  const { match, isScorer } = s;
   const atCrease = [
     { playerId: s.strikerId, playerName: s.strikerDisplay?.name },
     { playerId: s.nonStrikerId, playerName: s.nonStrikerDisplay?.name },
@@ -32,37 +33,32 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     onClose();
     work();
   };
+  const rows: Record<Tool, ReactNode> = {
+    fix: <Row key="fix" testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra, wicket or player" onPress={then(() => s.setShowFixMistake(true))} />,
+    penalty: <Row key="penalty" icon={Zap} title="Penalty or bonus runs" onPress={then(() => s.setShowPenaltyBonusDialog(true))} />,
+    retire: atCrease.map((b) => <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />),
+    end: <Row key="end" testID="tool-end" icon={CircleStop} title={endTitle(match)} note="Declared, or everyone is out" onPress={then(() => s.setShowEndInnings(true))} />,
+    target: <Row key="target" icon={Target} title="Change the target" note="After rain, or by agreement" onPress={then(() => s.setShowReviseTargetDialog(true))} />,
+    superOver: <Row key="superOver" testID="tool-super-over" icon={Swords} title="Super over" note="The match ended as a tie" onPress={then(() => s.setConfirmSuperOver(true))} />,
+    scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
+    share: <Row key="share" icon={Share2} title="Share the match" onPress={then(onShare)} />,
+    squads: <Row key="squads" testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} />,
+    settings: <Row key="settings" testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} />,
+    scorers: <Row key="scorers" testID="tool-scorers" icon={UserPen} title="Scorers" note="Who may score this match" onPress={then(onScorers)} />,
+    abandon: <Row key="abandon" testID="tool-abandon" icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />,
+    sunlight: <SwitchRow key="sunlight" testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />,
+    voice: <SwitchRow key="voice" icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />,
+    lockScreen: <SwitchRow key="lockScreen" testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />,
+  };
   return (
-    <>
-      <Sheet open={open} tall onClose={onClose} title="Match tools">
-        <List>
-          <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra, wicket or player" onPress={then(() => s.setShowFixMistake(true))} />
-          <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
-          <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
-          {s.isScorer ? <Row testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} /> : null}
-          {s.isScorer ? <Row testID="tool-scorers" icon={Users} title="Scorers" note="Who may score this match" onPress={then(onScorers)} /> : null}
-          {s.isScorer ? <Row testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} /> : null}
-        </List>
-        {live && atCrease.length > 0 && (
-          <List>
-            {atCrease.map((b) => (
-              <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />
-            ))}
-          </List>
-        )}
-        <List>
-          <SwitchRow testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />
-          <SwitchRow testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />
-          <SwitchRow icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />
-        </List>
-        <List>
-          <Row icon={Zap} title="Penalty or bonus runs" disabled={!live} onPress={then(() => s.setShowPenaltyBonusDialog(true))} />
-          <Row icon={Target} title="Change the target" note="After rain, or by agreement" disabled={!live || !s.currentInnings?.target_runs} onPress={then(() => s.setShowReviseTargetDialog(true))} />
-          <Row testID="tool-end" icon={CircleStop} title="End this innings" note="Declared, or everyone is out" disabled={!live || !s.currentInnings} onPress={then(() => s.setShowEndInnings(true))} />
-          <Row icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />
-        </List>
-      </Sheet>
-    </>
+    <Sheet open={open} tall onClose={onClose} title="Match tools">
+      {toolGroups({ match, isScorer, inningsOver: s.isInningsComplete }).map((group) => (
+        <View key={group.title} style={{ gap: 6 }}>
+          <T v="label" c="muted" accessibilityRole="header">{group.title}</T>
+          <List>{group.tools.map((tool) => rows[tool])}</List>
+        </View>
+      ))}
+    </Sheet>
   );
 }
 
