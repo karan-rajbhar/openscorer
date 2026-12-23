@@ -10,6 +10,7 @@ import { displayStatusOf, formatStatus, matchFormatLabel, sidesInBattingOrder } 
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import { ref, type MatchSide } from "~/lib/match-lines";
 import { competitionNameOf, type Match } from "~/lib/match-types";
+import { cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
 import { bpoOf, isLive, isQuiet, matchNote } from "./match-words";
 
@@ -52,7 +53,7 @@ export const MatchCard = memo(function MatchCard({ match: stored }: { match: Mat
       onPress={() => go(`/matches/${match.id}`)}
       onHold={() => openMatchMenu(match)}
       holdLabel="Show more for this match"
-      label={`${sides[0]?.team.name} against ${sides[1]?.team.name}. ${note ?? ""}`}
+      label={cardSaid(match, sides, note)}
       style={{ padding: 16, gap: 12 }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
