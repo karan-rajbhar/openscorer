@@ -29,6 +29,7 @@ import { describeQueuedAction, namesWith } from "../describe-action";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
+import { scoreBasisOf } from "~/lib/score-basis";
 import { useScoring } from "../useScoring";
 import { withCorrections } from "../saving/corrections";
 import { useAnsweredElsewhere } from "./use-answered-elsewhere";
@@ -241,11 +242,14 @@ export function useScoringScreen() {
     isAdminData === true,
   );
 
+  const currentInnings = match?.innings?.find(
+    (i) => i.innings_number === match?.current_innings,
+  );
   // Spectators who opened this link and co-scorers follow live changes.
   const remoteSync = useCallback(async () => {
     remoteSyncRef.current = true;
     try {
-      await syncFromDb();
+      return await syncFromDb();
     } finally {
       remoteSyncRef.current = false;
     }
@@ -264,6 +268,7 @@ export function useScoringScreen() {
   useLiveResync({
     matchId,
     busy: isProcessing || pendingCount > 0,
+    shown: loading ? null : scoreBasisOf(currentInnings),
     sync: remoteSync,
     syncLive: remoteSyncLive,
   });
@@ -399,9 +404,6 @@ export function useScoringScreen() {
   /** What a run out's completed runs were (the wicket dialog's toggle). */
   const [wicketRunsKind, setWicketRunsKind] = useState<RunsKind>("bat");
 
-  const currentInnings = match?.innings?.find(
-    (i) => i.innings_number === match?.current_innings,
-  );
   // This over's balls, without retirements (logged between balls): the
   // last of them decides a free hit and is the one "Edit last ball" edits.
   const overBalls = rawDeliveries.filter(

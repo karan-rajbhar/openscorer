@@ -9,7 +9,12 @@ import {
   useOnLiveChange,
 } from "~/lib/hooks/useLiveState";
 import { sentFromHere } from "~/lib/offline-queue";
+import { sameScoreBasis, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
 import type { LiveChanges } from "~/lib/scoring-delta";
+
+/** A read without an answer is tried again after this, then less and less often. */
+const AGAIN_MS = 10_000;
+const AT_LEAST_EVERY_MS = 5 * 60_000;
 
 /**
  * Keeps the scoring screen current with changes made elsewhere: spectators
@@ -31,12 +36,16 @@ import type { LiveChanges } from "~/lib/scoring-delta";
 export function useLiveResync({
   matchId,
   busy,
+  shown = null,
   sync,
   syncLive,
 }: {
   matchId: string;
   /** Scoring in flight or actions queued offline. */
   busy: boolean;
+  /** The score on the screen, once its own first read is over. */
+  shown?: ScoreBasis | null;
+  /** Resolves to false when the state could not be read. */
   sync: () => Promise<unknown>;
   /** Apply `changes` from the documents they name; false: re-read instead. */
   syncLive?: (changes: LiveChanges) => Promise<boolean>;
@@ -53,6 +62,10 @@ export function useLiveResync({
   const ownActions = useRef(0);
   const dirty = useRef(false);
   const running = useRef(false);
+  const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Reads without an answer, one after the other. */
+  const failed = useRef(0);
+  useEffect(() => () => clearTimeout(again.current), []);
 
   useEffect(() => {
     // The first one seen is where the screen began, not a change.
@@ -63,7 +76,7 @@ export function useLiveResync({
 
   /**
    * Catch up with the latest live_state version: from the changed docs,
-   * else (or when `full`) a re-read.
+   * else (or when `full`) a re-read. False when that got no answer.
    */
   const catchUp = useCallback(
     async (full: boolean) => {
@@ -83,28 +96,29 @@ export function useLiveResync({
           }
         }
       }
-      if (!done) await syncRef.current();
+      if (!done && (await syncRef.current()) === false) return false;
       synced.current = to;
+      return true;
     },
     [matchId],
   );
 
-  const run = useCallback(async () => {
+  const run = useCallback(async function follow() {
     if (busyRef.current || running.current) {
       dirty.current = true;
       return;
     }
+    clearTimeout(again.current);
     running.current = true;
+    let read = true;
     try {
       let full = false;
       do {
         dirty.current = false;
         const before = ownActions.current;
-        try {
-          await catchUp(full);
-        } catch {
-          // Keep what is shown; the next change tries again.
-        }
+        // Without an answer what is shown stays, and it is asked again: after
+        // the last ball of a match no other change comes.
+        read = await catchUp(full).catch(() => false);
         // An own action started while this read was in flight: its reply
         // may have been overwritten by the older read, so read it all once
         // more (its own live_state change is an echo, not a change to follow).
@@ -114,7 +128,21 @@ export function useLiveResync({
     } finally {
       running.current = false;
     }
+    failed.current = read ? 0 : failed.current + 1;
+    if (read) return;
+    const wait = Math.min(AGAIN_MS * 2 ** (failed.current - 1), AT_LEAST_EVERY_MS);
+    again.current = setTimeout(() => void follow(), wait);
   }, [catchUp]);
+
+  // The first score heard: the screen may have begun with this device's
+  // copy, or with a read that a ball overtook.
+  const compared = useRef(false);
+  useEffect(() => {
+    const now = live.status === "connected" ? scoreBasisOf(live.state) : null;
+    if (compared.current || busy || !shown || !now) return;
+    compared.current = true;
+    if (!sameScoreBasis(shown, now)) void run();
+  });
 
   useEffect(() => {
     busyRef.current = busy;
