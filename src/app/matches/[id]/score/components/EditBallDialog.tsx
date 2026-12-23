@@ -304,7 +304,7 @@ function WicketFields({
               <button
                 type="button"
                 onClick={onWrongBatterOut}
-                className="mt-1.5 min-h-11 font-semibold text-primary underline-offset-4 hover:underline"
+                className="mt-1.5 min-h-11 font-semibold text-link underline-offset-4 hover:underline"
               >
                 {nameOf(battingTeamPlayers, nonStriker) ?? "The other batter"}{" "}
                 was out, not{" "}

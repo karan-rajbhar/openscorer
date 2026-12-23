@@ -44,7 +44,7 @@ export const TEAM_COLOR_SWATCHES: readonly { name: string; hex: string }[] = [
   { name: "Black", hex: "#111827" },
 ];
 
-/** The app's navy text colour (`--primary`, hsl(241 50% 27%)). */
+/** Dark text for a light team colour. */
 export const NAVY_TEXT = "#242267";
 export const WHITE_TEXT = "#ffffff";
 

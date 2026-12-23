@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { FeelPlayer } from "@/feel/player";
 import { startLockScreen } from "@/live/use-lock-screen";
 import { retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
@@ -65,12 +66,14 @@ export default function RootLayout() {
               <Stack.Screen name="teams/[id]" options={{ title: "Team" }} />
               <Stack.Screen name="players/index" options={{ title: "Players" }} />
               <Stack.Screen name="players/[id]" options={{ title: "Player" }} />
+              <Stack.Screen name="players/edit" options={{ title: "Edit profile" }} />
               <Stack.Screen name="clubs/[id]" options={{ title: "Club" }} />
               <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
             <Toaster />
+            <FeelPlayer />
             <StatusBar style="auto" />
           </ThemeProvider>
         </AuthProvider>

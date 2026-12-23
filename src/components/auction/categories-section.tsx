@@ -291,7 +291,7 @@ function PlayerPicker({
                   title={player.name}
                   subtitle={now ? `In ${now.name} now` : "In no category"}
                   trailing={
-                    <Plus className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <Plus className="h-4 w-4 text-link" aria-hidden="true" />
                   }
                 />
               </div>

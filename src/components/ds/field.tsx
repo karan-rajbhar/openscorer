@@ -207,7 +207,7 @@ function ChoiceGroup<T extends string>({
   );
 }
 
-/** Checkbox with its label; the box uses the navy accent. */
+/** Checkbox with its label; the box uses the primary colour. */
 function Checkbox({
   label,
   description,

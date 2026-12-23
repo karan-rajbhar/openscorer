@@ -296,7 +296,7 @@ export function PointsTableShare({
         <div className="flex flex-col items-center justify-center p-2">
           {generating ? (
             <div className="flex h-64 flex-col items-center justify-center gap-3">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <Loader2 className="h-8 w-8 animate-spin text-link" />
               <p className="text-sm text-muted-foreground">
                 Rendering graphics...
               </p>

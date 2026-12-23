@@ -8,10 +8,10 @@ const Activity = createLiveActivity<LiveScore>("LiveScore", (p, env) => {
   "widget";
   // Runs apart from the app: nothing from outside this function is there.
   // Its own dark ground: a lock screen may be black while the phone says "light".
-  const ground = { $type: "activityBackgroundTint", color: "#12142C" };
-  const ink = foregroundStyle(env.isStale ? "#A6A8BD" : "#FFFFFF");
-  const quiet = foregroundStyle("#A6A8BD");
-  const accent = foregroundStyle("#C2C3FF");
+  const ground = { $type: "activityBackgroundTint", color: "#1D1D1D" };
+  const ink = foregroundStyle(env.isStale ? "#9F9F9F" : "#FFFFFF");
+  const quiet = foregroundStyle("#9F9F9F");
+  const accent = foregroundStyle("#61DF6E");
   const one = [lineLimit(1), minimumScaleFactor(0.7)];
   return {
     banner: (

@@ -694,7 +694,7 @@ export default async function TournamentLayout({
               Add at least two teams on the{" "}
               <Link
                 href={`/tournaments/${tournament.id}?tab=teams`}
-                className="font-medium text-primary underline underline-offset-2"
+                className="font-medium text-link underline underline-offset-2"
               >
                 Teams tab
               </Link>{" "}

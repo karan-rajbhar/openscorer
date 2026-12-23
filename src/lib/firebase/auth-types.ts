@@ -53,6 +53,10 @@ export function toAuthError(err: unknown): AuthError {
     "auth/user-disabled": "This account has been blocked.",
     "app/signed-out-everywhere":
       "You were signed out on all devices. Sign in again.",
+    // The phone app's: its server gave no answer, or not one it knows.
+    "app/unreachable":
+      "OpenScorer cannot be reached right now. Check your connection and try again in a moment.",
+    "app/try-again": "Sign-in didn't finish. Please try again.",
     "auth/email-already-in-use": "An account with this email already exists.",
     "auth/invalid-email": "Please enter a valid email address.",
     "auth/weak-password": "Password must be at least 6 characters long.",

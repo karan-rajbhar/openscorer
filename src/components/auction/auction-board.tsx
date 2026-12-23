@@ -855,7 +855,7 @@ export function AuctionBoard({
                 .{" "}
                 <button
                   type="button"
-                  className="font-medium text-primary underline"
+                  className="font-medium text-link underline"
                   onClick={() =>
                     void signOut().then(() => window.location.assign(signIn))
                   }
@@ -868,7 +868,7 @@ export function AuctionBoard({
                 Team owners:{" "}
                 <Link
                   href={signIn}
-                  className="font-medium text-primary underline"
+                  className="font-medium text-link underline"
                 >
                   sign in
                 </Link>{" "}

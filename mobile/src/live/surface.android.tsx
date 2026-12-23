@@ -9,9 +9,9 @@ const Notice = createCustomNotification<LiveScore>("LiveScore", (p, env) => {
   "widget";
   // Runs apart from the app: nothing from outside this function is there.
   const dark = env.colorScheme === "dark";
-  const ink = dark ? "#EEEFF7" : "#12142C";
-  const quiet = dark ? "#A6A8BD" : "#5A5D72";
-  const accent = dark ? "#C2C3FF" : "#232266";
+  const ink = dark ? "#FFFFFF" : "#222222";
+  const quiet = dark ? "#9F9F9F" : "#6B6B6B";
+  const accent = dark ? "#61DF6E" : "#007546";
   const top = (
     <Row verticalAlignment="center" modifiers={[fillMaxWidth()]}>
       <Text color={ink} maxLines={1} style={{ fontSize: 22, fontWeight: "800" }}>{p.score}</Text>

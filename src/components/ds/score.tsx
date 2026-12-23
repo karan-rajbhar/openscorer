@@ -127,7 +127,7 @@ export function HeroScore({ innings }: { innings: InningsRef }) {
   );
 }
 
-/** Centre of an upcoming header: the start time in navy. */
+/** Centre of an upcoming header: the start time. */
 export function HeroTime({
   time,
   label = "Upcoming",
@@ -137,7 +137,7 @@ export function HeroTime({
 }) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <span className="whitespace-nowrap font-score text-2xl font-semibold tabular-nums text-primary">
+      <span className="whitespace-nowrap font-score text-2xl font-semibold tabular-nums text-foreground">
         {time}
       </span>
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -227,7 +227,7 @@ export function ScoreHero({
   competition?: React.ReactNode;
   /** Beside the competition: Trophy (tournament, default) or Shield (club). */
   competitionIcon?: LucideIcon;
-  /** Right of the competition, in navy: "Match 12", "Final". */
+  /** Right of the competition, quiet: "Match 12", "Final". */
   stage?: React.ReactNode;
   /** The chip in the middle; none when the note already says it. */
   status?: string;
@@ -252,7 +252,7 @@ export function ScoreHero({
       )}
     >
       {/* Plain (the top of the match page, on the wash): a white disc for
-          the icon (lavender would vanish into the wash), and from md one
+          the icon (soft green is for a choice), and from md one
           centred line in one type size, "Club · T20 · 20 overs", rather
           than two ends of a wide row. */}
       {(competition || stage) && (
@@ -269,7 +269,7 @@ export function ScoreHero({
                 className={cn(
                   "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
                   plain
-                    ? "bg-card text-primary shadow-soft"
+                    ? "bg-card text-link shadow-soft"
                     : "bg-primary-soft text-primary-soft-foreground",
                 )}
               >
@@ -281,7 +281,7 @@ export function ScoreHero({
           {stage && (
             <span
               className={cn(
-                "shrink-0 text-xs font-semibold text-primary",
+                "shrink-0 text-xs font-semibold text-muted-foreground",
                 plain && "md:text-sm md:font-medium md:text-muted-foreground",
                 plain &&
                   competition &&

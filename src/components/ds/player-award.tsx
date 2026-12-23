@@ -90,7 +90,7 @@ export function PlayerAwardRow({
         </span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium text-primary">
+        <span className="block text-xs font-medium text-link">
           Player of the match
         </span>
         <span className="line-clamp-2 wrap-break-word text-sm font-semibold leading-snug text-foreground">
@@ -141,7 +141,7 @@ export function PlayerAwardCard({
           </span>
         </span>
         <span className="min-w-0">
-          <span className="block text-xs font-medium text-primary">
+          <span className="block text-xs font-medium text-link">
             Player of the match
           </span>
           <span className="block text-balance wrap-break-word text-lg font-semibold leading-snug text-foreground">

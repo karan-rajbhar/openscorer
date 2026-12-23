@@ -848,7 +848,7 @@ export function ScoringPanel({
                     ? "border-2 border-black bg-black text-white shadow-none"
                     : "border-2 border-black bg-white text-black shadow-none hover:bg-neutral-100"
                   : showMoreRuns
-                    ? "border-primary bg-primary/15 text-primary"
+                    ? "border-primary bg-primary/15 text-link"
                     : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >

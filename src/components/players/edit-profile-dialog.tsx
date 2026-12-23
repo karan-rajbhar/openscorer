@@ -274,7 +274,7 @@ export function EditProfileDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          <Pencil className="h-3.5 w-3.5 text-primary" />
+          <Pencil className="h-3.5 w-3.5 text-link" />
           <span>Edit profile</span>
         </Button>
       </DialogTrigger>

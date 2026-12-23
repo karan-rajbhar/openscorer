@@ -70,7 +70,7 @@ export function PrinciplesSection() {
                 href={source.href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1.5 font-medium text-link underline-offset-4 hover:underline"
               >
                 {source.label}
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

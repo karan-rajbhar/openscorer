@@ -65,7 +65,7 @@ function ScreenTop() {
   return (
     <Specimen
       title="Top of a screen"
-      usage="The wash behind the top of the screen, fading into the page. Home opens with a greeting and round actions; other screens with a back button, the title and one action. The sheet rises over the wash to hold tabs and content."
+      usage="Home opens with a greeting and round actions; other screens with a back button, the title and one action. The sheet rises over the wash to hold tabs and content."
       bodyClassName="grid gap-6 lg:grid-cols-2"
     >
       <ScreenWash className="overflow-hidden rounded-xl px-4 pb-8 pt-4">
@@ -106,7 +106,7 @@ function Navigation() {
   return (
     <Specimen
       title="Navigation"
-      usage="Phones: a floating tab bar at the bottom, where the thumb is. Every tab is a place with a URL, the current one is a navy circle, and every tab keeps its label. Tablets and desktop: the sidebar, where the current page is lavender. See Principles."
+      usage="Phones: a floating tab bar at the bottom, where the thumb is. Every tab is a place with a URL, the current one is a black circle, and every tab keeps its label. Tablets and desktop: the sidebar, where the current page is soft green. See Principles."
       bodyClassName="grid gap-8 lg:grid-cols-[minmax(0,24rem)_1fr] lg:items-start"
     >
       <TabBar items={TAB_BAR_ITEMS} />
@@ -231,7 +231,7 @@ function ListSpecimen() {
   return (
     <Specimen
       title="List rows"
-      usage="One card with hairline rows: crest or avatar, title, subtitle, a trailing figure or chevron. A selected row is lavender. Rows are at least 56 px tall."
+      usage="One card with hairline rows: crest or avatar, title, subtitle, a trailing figure or chevron. A selected row is soft green. Rows are at least 56 px tall."
     >
       <ListCard className="max-w-xl">
         <ListRow

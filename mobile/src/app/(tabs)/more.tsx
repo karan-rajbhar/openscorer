@@ -24,7 +24,7 @@ export default function More() {
         <Row icon={Search} title="Search everything" onPress={() => go("/search")} />
       </List>
       <List>
-        {user ? <Row icon={UserRound} title="Your player page" onPress={() => go(`/players/${user.id}`)} /> : <Row icon={LogIn} title="Sign in" onPress={() => go("/sign-in")} />}
+        {user ? <Row icon={UserRound} title="Edit your profile" note="Photo, name, how you bat and bowl" onPress={() => go("/players/edit")} /> : <Row icon={LogIn} title="Sign in" onPress={() => go("/sign-in")} />}
         <Row icon={Settings} title="Settings" onPress={() => go("/settings")} />
       </List>
     </ScrollView>

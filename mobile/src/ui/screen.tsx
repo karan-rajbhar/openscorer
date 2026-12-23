@@ -13,7 +13,7 @@ export function usePull(refresh?: () => Promise<unknown>) {
     try { await refresh?.(); } finally { setPulling(false); }
   }, [refresh]);
   return refresh ? (
-    <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.brand]} progressBackgroundColor={colors.card} />
+    <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={colors.brand} colors={[colors.brand]} progressBackgroundColor={colors.card} />
   ) : undefined;
 }
 

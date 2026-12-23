@@ -77,7 +77,7 @@ function balancedLines(
 
 const card = paintCard;
 
-/** A round lavender crest with the team's short code. */
+/** A round soft green crest with the team's short code. */
 function crest(
   ctx: CanvasRenderingContext2D,
   cx: number,

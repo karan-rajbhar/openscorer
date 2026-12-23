@@ -231,7 +231,7 @@ export function LotCard({
             {wanted && (
               <>
                 {" · "}
-                <span className="whitespace-nowrap font-medium text-primary">
+                <span className="whitespace-nowrap font-medium text-link">
                   <Star
                     className="mr-1 inline h-3 w-3 fill-current align-[-0.1em]"
                     aria-hidden="true"

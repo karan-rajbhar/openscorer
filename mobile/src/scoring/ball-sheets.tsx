@@ -1,3 +1,4 @@
+import { play } from "@/bridge/haptics";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -87,7 +88,7 @@ export function WicketSheet({ s }: { s: LoadedScreen }) {
       onClose={() => s.setShowWicketDialog(false)}
       title={extra === "wide" ? "Out on a wide" : extra === "no_ball" ? "Out on a no-ball" : "How were they out?"}
       note={s.isFreeHit ? "Free hit: only the ways out that count are shown" : `Facing: ${nameOf(s.strikerId)}`}
-      footer={<Button testID="confirm-wicket" wide look="danger" label={missing ?? (isRetirementType(how) ? "Record the retirement" : "Record the wicket")} busy={s.isProcessing} disabled={Boolean(missing)} onPress={() => void s.onWicketConfirm()} />}
+      footer={<Button testID="confirm-wicket" wide look="danger" label={missing ?? (isRetirementType(how) ? "Record the retirement" : "Record the wicket")} busy={s.isProcessing} disabled={Boolean(missing)} onPress={() => { play(isRetirementType(how) ? "tick" : "wicket"); void s.onWicketConfirm(); }} />}
     >
       {fielding ? (
         // Chosen: out of the way of the fielders, one tap from changing.

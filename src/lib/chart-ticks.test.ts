@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overTicks } from "./charts";
+import { overTicks } from "~/lib/chart-ticks";
 
 describe("overTicks", () => {
   it("thins the labels by length of innings without a slot width", () => {

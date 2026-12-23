@@ -1066,7 +1066,7 @@ function CreateMatchGate() {
   if (loading || (user && !inBrowser)) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center" role="status">
-        <Loader2 className="h-8 w-8 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        <Loader2 className="h-8 w-8 shrink-0 animate-spin text-link" aria-hidden="true" />
         <span className="sr-only">Loading</span>
       </div>
     );
@@ -1093,7 +1093,7 @@ export default function CreateMatchPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[50vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 shrink-0 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 shrink-0 animate-spin text-link" />
         </div>
       }
     >

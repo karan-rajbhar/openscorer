@@ -260,7 +260,7 @@ function SquadPanel({
           )}
         </span>
         {active && (
-          <span className="shrink-0 text-xs text-primary">
+          <span className="shrink-0 text-xs text-link">
             {side === "batting" ? "Batting" : "Bowling"}
           </span>
         )}

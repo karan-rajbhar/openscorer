@@ -14,7 +14,7 @@ function Total({ total }: { total: TeamTotal }) {
     <Link
       href={`/matches/${total.matchId}`}
       prefetch={false}
-      className="hover:text-primary hover:underline"
+      className="hover:text-link hover:underline"
     >
       <span className="font-score tabular-nums">
         {total.runs}/{total.wickets}
@@ -50,7 +50,7 @@ export function TeamStatsView({
         key="r"
         href={`/matches/${stats.biggestByRuns.matchId}`}
         prefetch={false}
-        className="hover:text-primary hover:underline"
+        className="hover:text-link hover:underline"
       >
         <span className="font-score tabular-nums">{stats.biggestByRuns.margin}</span>{" "}
         runs v {stats.biggestByRuns.opponent}
@@ -62,7 +62,7 @@ export function TeamStatsView({
         key="w"
         href={`/matches/${stats.biggestByWickets.matchId}`}
         prefetch={false}
-        className="hover:text-primary hover:underline"
+        className="hover:text-link hover:underline"
       >
         <span className="font-score tabular-nums">{stats.biggestByWickets.margin}</span>{" "}
         wickets v {stats.biggestByWickets.opponent}

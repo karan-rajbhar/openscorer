@@ -112,7 +112,7 @@ function Headers() {
   return (
     <Specimen
       title="Match header"
-      usage="Scoreline's match card for cricket: crests either side with one short line under each name; in the middle the status chip over the one figure that matters now (the batting side's score, or the start time). A white card on the wash. Live matches swipe sideways; the dots show how many."
+      usage="Scoreline's match card for cricket: crests either side with one short line under each name; in the middle the status chip over the one figure that matters now (the batting side's score, or the start time). A white card at the top of the page. Live matches swipe sideways; the dots show how many."
       bodyClassName="grid gap-6 p-0 sm:p-0 xl:grid-cols-2"
     >
       <ScreenWash className="overflow-hidden rounded-xl p-4">
@@ -130,7 +130,7 @@ function MatchPage() {
   return (
     <Specimen
       title="Match page top"
-      usage="The match page opens on the wash: back, the match's own title, Share and ⋯; the header without its card, with each side's top performers under it (as Scoreline lists scorers), and one action at most. Everything else lives in Share, the ⋯ menu or a tab, so the tabs start high on the screen. The sheet rises over it with the tabs, which then stay on screen as it scrolls."
+      usage="The match page opens with back, the match's own title, Share and ⋯; the header without its card, with each side's top performers under it (as Scoreline lists scorers), and one action at most. Everything else lives in Share, the ⋯ menu or a tab, so the tabs start high on the screen. The sheet rises over it with the tabs, which then stay on screen as it scrolls."
       bodyClassName="p-0 sm:p-0"
     >
       <div className="mx-auto max-w-md overflow-hidden rounded-xl">
@@ -259,7 +259,7 @@ function Crease() {
   return (
     <Specimen
       title="At the crease"
-      usage="The two batters in batting order (striker marked *) and the bowler, then this over."
+      usage="A batter keeps their row for as long as they are in, and a new one takes the row of whoever left. Only the mark of the strike moves: the bat in green, on the scoring screen a soft green row as well. Then the bowler and this over."
     >
       <Card className="overflow-hidden">
         <CreaseTable
@@ -549,7 +549,7 @@ function Standings() {
   return (
     <Specimen
       title="Points table and leaderboard"
-      usage="Qualifying places get a navy rank and a line under the last of them. Leaderboards rank by one figure; no medals."
+      usage="Qualifying places get a green rank and a line under the last of them. Leaderboards rank by one figure; no medals."
       bodyClassName="grid gap-4 xl:grid-cols-2"
     >
       <PointsTable title="Summer League 2026" rows={STANDINGS} qualify={4} />
@@ -562,7 +562,7 @@ function Profile() {
   return (
     <Specimen
       title="Player profile"
-      usage="Scoreline's player page: given name light, family name large, on the wash; the sheet holds the tabs, the career tiles (an icon per label) and the batting profile as bars."
+      usage="Scoreline's player page: given name light, family name large at the top; the sheet holds the tabs, the career tiles (an icon per label) and the batting profile as bars."
       bodyClassName="p-0 sm:p-0"
     >
       <div className="mx-auto max-w-md overflow-hidden rounded-xl">

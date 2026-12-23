@@ -371,7 +371,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={wideCountsAsBallFaced}
               onChange={(e) => setWideCountsAsBallFaced(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
 
@@ -393,7 +393,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={noBallCountsAsBallFaced}
               onChange={(e) => setNoBallCountsAsBallFaced(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
 
@@ -414,7 +414,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={wideRunsToBatsman}
               onChange={(e) => setWideRunsToBatsman(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
 
@@ -435,7 +435,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={noballExtrasToBatsman}
               onChange={(e) => setNoballExtrasToBatsman(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
         </div>
@@ -463,7 +463,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={lastManStands}
               onChange={(e) => setLastManStands(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
 
@@ -484,7 +484,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={goldenBall}
               onChange={(e) => setGoldenBall(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
 
@@ -507,7 +507,7 @@ function MatchSettingsForm({
               type="checkbox"
               checked={freeHit}
               onChange={(e) => setFreeHit(e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border text-link focus:ring-primary"
             />
           </div>
         </div>

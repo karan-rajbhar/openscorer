@@ -53,6 +53,7 @@
   --color-hero: hsl(var(--hero));
   --color-hero-foreground: hsl(var(--hero-foreground));
 
+  --color-link: hsl(var(--link));
   --color-brand: hsl(var(--brand));
   --color-brand-foreground: hsl(var(--brand-foreground));
 
@@ -224,6 +225,14 @@
   --primary-foreground: 0 0% 100%;
   --primary-soft: 0 0% 90%;
   --primary-soft-foreground: 0 0% 0%;
+  --link: 0 0% 0%;
+  --brand: 0 0% 0%;
+  --ring: 0 0% 0%;
+  --input: 0 0% 0%;
+  --accent: 0 0% 90%;
+  --accent-foreground: 0 0% 0%;
+  --success: 156.4 100% 20%;
+  --warning: 26 90% 28%;
   --secondary: 0 0% 90%;
   --secondary-foreground: 0 0% 0%;
   --destructive: 0 84% 42%;
@@ -339,66 +348,70 @@
 
 @layer base {
   /*
-   * Light theme, after Scoreline: white cards floating on a near-white page,
-   * a soft pink-to-lavender wash behind the top of each screen (bg-wash),
-   * one deep navy for actions and selection, lavender for quiet emphasis,
-   * colour otherwise only for state. /design shows every token.
+   * The colours of FotMob (the owner's choice, 23 December 2026): neutral
+   * greys carry the page, black (white in the dark) is what is pressed or
+   * selected, one green marks what matters, colour otherwise only for state.
+   * Two are a shade deeper than FotMob's, so that small text on them can be
+   * read (4.5:1): green text and quiet grey. src/styles/colours.test.ts
+   * holds them to that, and to the app's copy (mobile/src/ui/theme.ts).
+   * /design shows every token.
    */
   :root {
     /* Surfaces */
-    --background: 230 40% 98.5%;
-    --foreground: 236 45% 12%;
+    --background: 0 0% 98%;
+    --foreground: 0 0% 13.3%;
     --card: 0 0% 100%;
-    --card-foreground: 236 45% 12%;
+    --card-foreground: 0 0% 13.3%;
     --popover: 0 0% 100%;
-    --popover-foreground: 236 45% 12%;
-    /* Flat lavender tint (small bands, selected surfaces) */
-    --hero: 236 80% 96.5%;
-    --hero-foreground: 236 45% 12%;
-    /* The wash: pink top-left to lavender to periwinkle (bg-wash) */
-    --wash-1: 342 78% 95%;
-    --wash-2: 246 80% 95.5%;
-    --wash-3: 228 92% 94.5%;
+    --popover-foreground: 0 0% 13.3%;
+    /* Flat grey (small bands) */
+    --hero: 0 0% 94.1%;
+    --hero-foreground: 0 0% 13.3%;
+    /* Behind the top of a screen (bg-wash): the page itself, no tint */
+    --wash-1: 0 0% 98%;
+    --wash-2: 0 0% 98%;
+    --wash-3: 0 0% 98%;
 
-    /* Navy: primary actions, the selected tab, the active nav item */
-    --primary: 241 50% 27%;
+    /* Black: primary actions, the selected tab */
+    --primary: 0 0% 13.3%;
     --primary-foreground: 0 0% 100%;
-    /* Lavender: selected rows, soft buttons */
-    --primary-soft: 238 85% 95%;
-    --primary-soft-foreground: 241 50% 27%;
-    /* Royal blue: the brand mark only */
-    --brand: 228 55% 40%;
+    /* Soft green: selected rows, soft buttons, who is on strike */
+    --primary-soft: 151.8 43.6% 92.4%;
+    --primary-soft-foreground: 156.4 100% 22.9%;
+    /* Green: links and small green text; the brand green for marks */
+    --link: 156.4 100% 22.9%;
+    --brand: 157.5 100% 29.8%;
     --brand-foreground: 0 0% 100%;
 
-    --secondary: 230 30% 95%;
-    --secondary-foreground: 236 45% 12%;
-    --muted: 230 33% 96%;
-    --muted-foreground: 233 12% 44%;
-    --accent: 230 30% 94.5%;
-    --accent-foreground: 236 45% 12%;
+    --secondary: 0 0% 94.1%;
+    --secondary-foreground: 0 0% 13.3%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 0 0% 94.1%;
+    --accent-foreground: 0 0% 13.3%;
 
-    --border: 230 25% 91%;
-    --input: 230 20% 85%;
-    --ring: 241 60% 45%;
+    --border: 0 0% 91%;
+    --input: 0 0% 82%;
+    --ring: 157.5 100% 29.8%;
 
-    /* Elevation: soft and wide, tinted navy so it reads as depth, not grime */
-    --shadow-color: 236 45% 25%;
+    /* Elevation: soft and wide */
+    --shadow-color: 0 0% 0%;
     --elevation-soft:
       0 1px 2px hsl(var(--shadow-color) / 0.04),
       0 8px 24px -8px hsl(var(--shadow-color) / 0.12);
     --elevation-float:
       0 2px 6px hsl(var(--shadow-color) / 0.06),
       0 18px 40px -10px hsl(var(--shadow-color) / 0.22);
-    --elevation-primary: 0 10px 22px -10px hsl(var(--primary) / 0.7);
+    --elevation-primary: 0 8px 18px -10px hsl(var(--shadow-color) / 0.45);
 
     /* State */
     --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
-    --live: 0 72% 51%;
+    --live: 0 71.1% 53.7%;
     --live-foreground: 0 0% 100%;
     /* Text on its own 10% tint (chips) needs 4.5:1 too: these three were
        4.1 to 4.4 (X1). */
-    --success: 142 72% 25%;
+    --success: 156.4 100% 22.9%;
     --success-foreground: 0 0% 100%;
     --warning: 26 90% 32%;
     --warning-foreground: 0 0% 100%;
@@ -409,7 +422,7 @@
     --four-foreground: 0 0% 100%;
     --six: 262 69% 50%;
     --six-foreground: 0 0% 100%;
-    --wicket: 0 72% 51%;
+    --wicket: 0 71.1% 53.7%;
     --wicket-foreground: 0 0% 100%;
     --extra: 26 90% 32%;
     --extra-foreground: 0 0% 100%;
@@ -420,59 +433,58 @@
     --gold: var(--warning);
     --gold-foreground: var(--warning-foreground);
 
-    /* Scoreboard panel (.scoreboard): in light mode the hero's pale lavender
-       with dark figures, like every other score in the app (a navy slab was
-       the one dark surface of the light theme, and glares outdoors); the
-       dark theme keeps its navy. Contrast on it: text 16:1, muted 6.3:1. */
-    --board: 236 80% 96.5%;
-    --board-foreground: 236 45% 12%;
-    --board-muted: 233 14% 38%;
-    --board-line: 236 45% 86%;
+    /* Scoreboard panel (.scoreboard): a card like the others, so the score
+       is black on white (white on grey in the dark). */
+    --board: 0 0% 100%;
+    --board-foreground: 0 0% 13.3%;
+    --board-muted: 0 0% 42%;
+    --board-line: 0 0% 91%;
     /* Chart series: the two teams (validated pair, CVD-safe) */
     --series-1: 241 51% 47.6%;
     --series-2: 17 82% 56.3%;
     /* Accents on the board: ahead (green) and behind (amber), dark enough
        for the light board (5.6:1; 4.5:1 on their own 15% tint) */
-    --board-good: 142 72% 25%;
+    --board-good: 156.4 100% 22.9%;
     --board-warn: 26 90% 32%;
 
     --radius: 0.875rem;
   }
 
   .dark {
-    --background: 235 38% 7%;
-    --foreground: 230 40% 95%;
-    --card: 235 30% 11%;
-    --card-foreground: 230 40% 95%;
-    --popover: 235 30% 13%;
-    --popover-foreground: 230 40% 95%;
-    --hero: 237 35% 14%;
-    --hero-foreground: 230 40% 95%;
-    --wash-1: 330 30% 14%;
-    --wash-2: 250 32% 15%;
-    --wash-3: 228 40% 15%;
+    --background: 0 0% 0%;
+    --foreground: 0 0% 100%;
+    --card: 0 0% 11.4%;
+    --card-foreground: 0 0% 100%;
+    --popover: 0 0% 14.9%;
+    --popover-foreground: 0 0% 100%;
+    --hero: 0 0% 11.4%;
+    --hero-foreground: 0 0% 100%;
+    --wash-1: 0 0% 0%;
+    --wash-2: 0 0% 0%;
+    --wash-3: 0 0% 0%;
 
-    --primary: 238 90% 82%;
-    --primary-foreground: 241 55% 14%;
-    --primary-soft: 238 40% 20%;
-    --primary-soft-foreground: 238 90% 86%;
-    --brand: 228 60% 62%;
-    --brand-foreground: 241 55% 10%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 0 0% 13.3%;
+    --primary-soft: 126 20% 19%;
+    --primary-soft-foreground: 126.2 66.3% 62.7%;
+    --link: 126.2 66.3% 62.7%;
+    --brand: 126.2 66.3% 62.7%;
+    --brand-foreground: 0 0% 8%;
 
-    --secondary: 235 25% 16%;
-    --secondary-foreground: 230 40% 95%;
-    --muted: 235 25% 15%;
-    --muted-foreground: 232 16% 68%;
-    --accent: 235 25% 18%;
-    --accent-foreground: 230 40% 95%;
+    --secondary: 0 0% 20%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 0 0% 16.9%;
+    --muted-foreground: 0 0% 62.4%;
+    --accent: 0 0% 20%;
+    --accent-foreground: 0 0% 100%;
 
-    --border: 235 22% 19%;
-    --input: 235 20% 25%;
-    --ring: 238 90% 78%;
+    --border: 0 0% 20%;
+    --input: 0 0% 32%;
+    --ring: 126.2 66.3% 62.7%;
 
     /* Shadows barely show on dark surfaces; cards add a hairline instead.
        No coloured glow under the primary button. */
-    --shadow-color: 235 60% 2%;
+    --shadow-color: 0 0% 0%;
     --elevation-soft:
       0 1px 2px hsl(var(--shadow-color) / 0.4),
       0 8px 24px -8px hsl(var(--shadow-color) / 0.6);
@@ -483,9 +495,9 @@
 
     --destructive: 0 80% 66%;
     --destructive-foreground: 0 60% 10%;
-    --live: 0 72% 51%;
+    --live: 0 71.1% 53.7%;
     --live-foreground: 0 0% 100%;
-    --success: 142 60% 52%;
+    --success: 126.2 66.3% 62.7%;
     --success-foreground: 142 70% 8%;
     --warning: 38 92% 58%;
     --warning-foreground: 30 90% 10%;
@@ -505,13 +517,13 @@
     --gold: var(--warning);
     --gold-foreground: var(--warning-foreground);
 
-    --board: 237 35% 14%;
-    --board-foreground: 230 40% 97%;
-    --board-muted: 232 16% 68%;
-    --board-line: 235 22% 22%;
+    --board: 0 0% 11.4%;
+    --board-foreground: 0 0% 100%;
+    --board-muted: 0 0% 62.4%;
+    --board-line: 0 0% 20%;
     --series-1: 242 64% 66.1%;
     --series-2: 18 69% 51.6%;
-    --board-good: 150 60% 66%;
+    --board-good: 126.2 66.3% 62.7%;
     --board-warn: 40 92% 66%;
   }
 }
@@ -549,7 +561,7 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary;
+    @apply bg-background text-foreground antialiased selection:bg-brand/20;
   }
 
   /* Modern Web Typography: balanced headings and clean paragraph wrapping */

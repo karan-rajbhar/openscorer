@@ -20,7 +20,9 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { admit, Refused } from "./admit";
 import { GOOGLE } from "./env";
+import { describeError, reportClientError } from "./report-error";
 
 type Result = Promise<{ error: AuthError | null }>;
 
@@ -35,27 +37,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-/** The server's reasons to refuse an account, as Firebase names them. */
-const REFUSALS: Record<string, string> = {
-  account_blocked: "auth/user-disabled",
-  signed_out_everywhere: "app/signed-out-everywhere",
-  email_not_verified: "app/email-not-verified",
-};
-
-class Refused extends Error {
-  constructor(readonly code: string) {
-    super(code);
-  }
-}
-
-/** The server lets the account in and makes its profile (or refuses it). */
-async function admit(): Promise<void> {
-  const res = await fetch("/api/app/session", { method: "POST" });
-  if (res.ok) return;
-  const { error } = (await res.json().catch(() => ({}))) as { error?: string };
-  throw new Refused(REFUSALS[error ?? ""] ?? "app/try-again");
-}
 
 async function signInWith(credential: AuthCredential): Result {
   const auth = getFirebaseAuth();
@@ -94,7 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) {
         return { error: null };
       }
-      return { error: toAuthError(err) };
+      // Google's sheet words its errors for developers ("DEVELOPER_ERROR").
+      const { message, stack } = describeError(err);
+      const code = isErrorWithCode(err) ? ` (${err.code})` : "";
+      reportClientError({ kind: "error", message: `Google sign-in: ${message}${code}`, stack });
+      return { error: toAuthError(new Refused("app/try-again")) };
     }
   }, []);
 

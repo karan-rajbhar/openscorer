@@ -14,7 +14,7 @@ export function Card({ children, style, onPress, label }: {
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: dark ? colors.border : "transparent",
-    boxShadow: dark ? undefined : `0 1px 2px hsla(236, 45%, 25%, 0.05), 0 8px 24px -8px hsla(236, 45%, 25%, 0.14)`,
+    boxShadow: dark ? undefined : `0 1px 2px hsla(0, 0%, 0%, 0.04), 0 8px 24px -8px hsla(0, 0%, 0%, 0.10)`,
   };
   if (!onPress) return <View style={[look, style]}>{children}</View>;
   return (

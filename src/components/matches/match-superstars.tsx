@@ -55,7 +55,7 @@ function figuresOf(p: SuperstarPlayer): string {
   return parts.join(" · ");
 }
 
-/** The leader: their picture, figures and rating on the lavender panel. */
+/** The leader: their picture, figures and rating on the soft panel. */
 function LeaderCard({
   player,
   onOpen,
@@ -71,7 +71,7 @@ function LeaderCard({
     >
       <Avatar name={player.playerName} src={player.avatarUrl} size="lg" />
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium text-primary">
+        <span className="block text-xs font-medium text-link">
           Most impact
         </span>
         <span className="block truncate text-lg font-semibold leading-snug text-foreground">

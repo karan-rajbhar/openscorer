@@ -228,7 +228,7 @@ export function ConsoleBanners({ s }: { s: LoadedScreen }) {
 
       {/* Choose the bowler: the opening one, or after an over */}
       {isOverComplete && !atInningsBreak && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-primary dark:bg-primary/20 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-link dark:bg-primary/20 sm:p-4">
           <div className="space-y-0.5">
             <p className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
               {inningsStart
@@ -411,7 +411,7 @@ export function Console({ s }: { s: LoadedScreen }) {
                                   </span>
                                 ) : null}
                                 {d.shot_zone ? (
-                                  <span className="capitalize text-primary">
+                                  <span className="capitalize text-link">
                                     Shot: {d.shot_zone.replace("_", " ")}
                                   </span>
                                 ) : null}

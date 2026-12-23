@@ -572,7 +572,7 @@ export function PlayerActivityTabs({
                 figure={`${bp.wickets_taken}/${bp.runs_conceded}`}
                 aside={`(${Number(bp.overs_bowled).toFixed(1)} ov)`}
                 figureClassName={
-                  bp.wickets_taken >= 3 ? "text-primary" : undefined
+                  bp.wickets_taken >= 3 ? "text-link" : undefined
                 }
                 details={[
                   bp.maidens > 0 &&
@@ -628,7 +628,7 @@ export function PlayerActivityTabs({
                           <span
                             className={`tabular-nums text-base font-semibold ${
                               bp.wickets_taken >= 3
-                                ? "text-primary"
+                                ? "text-link"
                                 : "text-foreground"
                             }`}
                           >

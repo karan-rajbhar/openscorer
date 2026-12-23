@@ -45,10 +45,10 @@ export default function Home() {
   const cardWidth = Math.min(width - 32 - (groups.live.length > 1 ? 24 : 0), 460);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} refreshControl={pull} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
-      <View style={{ experimental_backgroundImage: `linear-gradient(135deg, ${colors.wash1}, ${colors.wash2}, ${colors.wash3})`, paddingTop: inset.top + 12, paddingBottom: 20, gap: 16, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+      <View style={{ paddingTop: inset.top + 12, paddingBottom: 20, gap: 16 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
           <View style={{ flex: 1 }}>
-            <T v="small" c="boardMuted">{greeting()}</T>
+            <T v="small" c="muted">{greeting()}</T>
             <T v="title" numberOfLines={1} accessibilityRole="header">{first ?? "OpenScorer"}</T>
           </View>
           <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />

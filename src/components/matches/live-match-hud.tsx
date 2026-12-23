@@ -38,7 +38,10 @@ import {
   sideInningsLabel,
   standingLine,
 } from "~/lib/multi-innings";
+import { BatIcon } from "~/components/ds/bat-icon";
+import { strikerIsFirst } from "~/lib/crease-order";
 import { cn } from "~/lib/utils";
+import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
 
 export interface BatsmanDisplay {
@@ -277,16 +280,14 @@ export function LiveMatchHUD({
   // Phones drop the card headers to save height and show the bowler's
   // control inline instead.
   const isPhone = useMediaQuery("(max-width: 639px)");
-  // Rows in the order the two came in (batting position); the striker's
-  // end is whichever row holds the striker.
+  // Each batter keeps their row while they are in; the striker's end is
+  // whichever row holds the striker.
   const batterRows = [
     { end: "striker" as const, batter: striker, onStrike: true },
     { end: "nonStriker" as const, batter: nonStriker, onStrike: false },
-  ].sort((a, b) => {
-    const pa = a.batter?.position ?? Number.MAX_SAFE_INTEGER;
-    const pb = b.batter?.position ?? Number.MAX_SAFE_INTEGER;
-    return pa - pb;
-  });
+  ];
+  const seats = useCreaseOrder(currentInnings, striker?.id, nonStriker?.id, rawDeliveries);
+  if (!strikerIsFirst(seats, striker?.id, nonStriker?.id)) batterRows.reverse();
 
   // Strike can be picked when both batters are in (and this screen scores).
   const canPickStrike = Boolean(onSwapStriker && striker && nonStriker);
@@ -732,9 +733,9 @@ export function LiveMatchHUD({
 
             {/* Who is on strike: one choice of two (a radio group). Tap a
                 batter to put them on strike; the striker alone is marked
-                (highlight, "*", "On strike"). The rows keep the order the
-                two came in, so only the highlight moves. Change replaces
-                that batter. */}
+                (highlight, bat, "On strike"). A batter keeps their row while
+                they are in, so only the mark moves. Change replaces that
+                batter. */}
             <div
               role="radiogroup"
               aria-label="Batter on strike"
@@ -776,7 +777,8 @@ export function LiveMatchHUD({
                   );
                 }
                 return (
-                  <div key={end} className="flex items-stretch gap-1.5">
+                  // By the batter: focus stays on the one it was on.
+                  <div key={batter.id} className="flex items-stretch gap-1.5">
                     <button
                       type="button"
                       role="radio"
@@ -794,7 +796,7 @@ export function LiveMatchHUD({
                         onStrike
                           ? sunlightMode
                             ? "border-2 border-black bg-neutral-100 font-bold"
-                            : "border-primary/40 bg-primary-soft"
+                            : "border-brand/50 bg-primary-soft"
                           : sunlightMode
                             ? "border-black/40 bg-white"
                             : "border-border/60 bg-muted/25 enabled:hover:bg-muted/50",
@@ -802,13 +804,7 @@ export function LiveMatchHUD({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "flex h-2 w-2 shrink-0 rounded-full",
-                              onStrike ? "bg-primary" : "bg-muted-foreground/30",
-                            )}
-                            aria-hidden="true"
-                          />
+                          <BatIcon facing={onStrike} />
                           <span
                             className={cn(
                               "truncate text-sm",
@@ -818,7 +814,6 @@ export function LiveMatchHUD({
                             )}
                           >
                             {batter.name}
-                            {onStrike ? " *" : ""}
                           </span>
                           {onStrike && (
                             <span className="inline-flex shrink-0 items-center rounded-full border border-primary/30 px-1.5 py-0.5 text-xs font-medium leading-none text-primary-soft-foreground">
@@ -826,7 +821,7 @@ export function LiveMatchHUD({
                             </span>
                           )}
                         </span>
-                        <span className="hidden pl-3.5 text-xs text-muted-foreground sm:block">
+                        <span className="hidden pl-5.5 text-xs text-muted-foreground sm:block">
                           SR:{" "}
                           <strong className="font-semibold tabular-nums text-foreground">
                             {strikeRate(batter.runs, batter.balls)}

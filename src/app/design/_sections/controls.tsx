@@ -31,7 +31,7 @@ function Buttons() {
   return (
     <Specimen
       title="Buttons"
-      usage="Pills. One primary action per view (navy, with a soft navy shadow), soft for the next most likely, outline or ghost for the rest. Surface buttons are the round white ones on the wash. Phones: a view's main action spans the width."
+      usage="Pills. One primary action per view (black, white in the dark), soft for the next most likely, outline or ghost for the rest. Surface buttons are the round white ones at the top of a screen. Phones: a view's main action spans the width."
       bodyClassName="space-y-6"
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -159,7 +159,7 @@ function TabsAndFilters() {
   return (
     <Specimen
       title="Tabs and filters"
-      usage="Pill tabs switch panels: the selected one is navy with a soft shadow, the rest white with a hairline. Segmented buttons filter one list. Both scroll sideways on phones rather than wrap."
+      usage="Pill tabs switch panels: the selected one is black with a soft shadow, the rest white with a hairline. Segmented buttons filter one list. Both scroll sideways on phones rather than wrap."
       bodyClassName="space-y-6"
     >
       <Tabs defaultValue="summary">

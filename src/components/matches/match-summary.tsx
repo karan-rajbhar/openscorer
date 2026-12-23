@@ -112,7 +112,7 @@ function keyMomentsOf(match: Match): Moment[] {
             label: `${bp.wickets_taken} wickets`,
             title: `${bp.user?.full_name ?? "Bowler"} ${bp.wickets_taken}/${bp.runs_conceded}`,
             description: `in ${formatDecimalOvers(bp.overs_bowled)} overs`,
-            icon: <Target className="h-4 w-4 text-primary" />,
+            icon: <Target className="h-4 w-4 text-link" />,
           });
         }
       });
@@ -162,7 +162,7 @@ function FigureColumn({ title, rows }: { title: string; rows: Figure[] }) {
               <span
                 className={cn(
                   "font-score text-base font-semibold tabular-nums",
-                  r.strong ? "text-primary" : "text-foreground",
+                  r.strong ? "text-link" : "text-foreground",
                 )}
               >
                 {r.fig}

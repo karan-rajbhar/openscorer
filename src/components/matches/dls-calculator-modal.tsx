@@ -154,7 +154,7 @@ export function DlsCalculatorModal({
               variant="outline"
               size="sm"
             >
-              <CloudRain className="h-4 w-4 shrink-0 text-primary" />
+              <CloudRain className="h-4 w-4 shrink-0 text-link" />
               <span className="hidden sm:inline">DLS calculator</span>
               <span className="sm:hidden">DLS</span>
             </Button>
@@ -267,7 +267,7 @@ export function DlsCalculatorModal({
               <Label htmlFor="dls-t2-overs" className="text-xs font-semibold">
                 Second innings overs
               </Label>
-              <span className="text-xs font-medium tabular-nums text-primary">
+              <span className="text-xs font-medium tabular-nums text-link">
                 {t2Overs} overs
               </span>
             </div>
@@ -283,7 +283,7 @@ export function DlsCalculatorModal({
           </div>
 
           <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 text-center">
-            <p className="text-xs font-medium text-primary">Revised target</p>
+            <p className="text-xs font-medium text-link">Revised target</p>
             <div className="mt-1 flex items-baseline justify-center gap-2">
               <span className="font-score text-4xl font-semibold tabular-nums text-foreground">
                 {calculation.targetRuns}

@@ -13,23 +13,23 @@ export const CANVAS = {
 
 /** The design system's palette for share images (globals.css tokens as hex). */
 export const COLORS = {
-  wash: ["#fce8ee", "#eceafd", "#e4e9fe"],
-  bg: "#fafafd",
+  wash: ["#fafafa", "#fafafa", "#fafafa"],
+  bg: "#fafafa",
   card: "#ffffff",
-  border: "#e2e4ee",
-  muted: "#f1f3f8",
-  row: "rgba(36, 34, 103, 0.04)",
-  primary: "#242267",
+  border: "#e8e8e8",
+  muted: "#f5f5f5",
+  row: "rgba(0, 0, 0, 0.03)",
+  primary: "#222222",
   /** --brand: the logo's tile. */
-  brand: "#2e449e",
-  board: "#181745",
-  soft: "#e7e8fd",
-  text: "#11132c",
-  dim: "#63667e",
-  faint: "#9b9db3",
-  success: "#15803d",
-  wicket: "#dc2828",
-  shadow: "rgba(36, 34, 103, 0.14)",
+  brand: "#00985f",
+  board: "#222222",
+  soft: "#e3f4ec",
+  text: "#222222",
+  dim: "#6b6b6b",
+  faint: "#9f9f9f",
+  success: "#007546",
+  wicket: "#dd3535",
+  shadow: "rgba(0, 0, 0, 0.10)",
 } as const;
 
 /** The app's faces (loaded by the root layout under these names). */
@@ -38,7 +38,7 @@ export const FONT = {
   fig: "Outfit, -apple-system, 'Segoe UI', Roboto, sans-serif",
 } as const;
 
-/** The pink-to-lavender wash over the top of the image, fading into the page. */
+/** The wash over the top of the image, fading into the page. */
 export function paintWash(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillStyle = COLORS.bg;
   ctx.fillRect(0, 0, w, h);
