@@ -134,6 +134,11 @@ export function isBracketFormat(format: string | null | undefined): boolean {
   return format === "knockout" || format === "mixed";
 }
 
+/** How often every two teams meet in a league of that format, or in a group. */
+export function meetingsOf(format: string | null | undefined): number {
+  return format === "round_robin" ? 2 : 1;
+}
+
 /** The formats the tournament forms offer. */
 const TOURNAMENT_FORMATS: ReadonlySet<string> = new Set([
   "league",

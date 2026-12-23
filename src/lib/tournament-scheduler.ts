@@ -4,7 +4,13 @@
  * Guarantees each pair of teams meets exactly once.
  */
 
-import type { NrrFigure } from "./tournament-standings";
+import { resultsOf } from "./table-check";
+import {
+  nrrFigures,
+  type NrrFigure,
+  type NrrInnings,
+  type NrrMatch,
+} from "./tournament-standings";
 
 export interface ScheduledFixture {
   round: number;
@@ -98,6 +104,45 @@ export const roundAt = (
   new Date(
     new Date(first).getTime() + (turn - 1) * (every === "week" ? 7 : 1) * DAY_MS,
   ).toISOString();
+
+/**
+ * Each team's matches still to come: those there are, and those of
+ * `teamIds` nobody has made yet, as every two of them meet `meetings` times.
+ * Null when it cannot be told: two have met more often than that (one
+ * without a winner may be played again), so more may come for the others.
+ */
+export function remainingMatchesByTeam(
+  teamIds: readonly string[],
+  matches: readonly {
+    team1_id: string | null;
+    team2_id: string | null;
+    status: string | null;
+    winning_team_id?: string | null;
+  }[],
+  meetings: number,
+): Map<string, number> | null {
+  const left = new Map(teamIds.map((t) => [t, 0]));
+  const met = new Map<string, number>();
+  const settled = new Map<string, number>();
+  const add = (to: Map<string, number>, key: string, n = 1) =>
+    to.set(key, (to.get(key) ?? 0) + n);
+  for (const m of matches) {
+    if (!m.team1_id || !m.team2_id) continue;
+    const pair = pairKey(m.team1_id, m.team2_id);
+    const toCome = m.status === "scheduled" || m.status === "live";
+    add(met, pair);
+    if (toCome || m.winning_team_id) add(settled, pair);
+    if (toCome) for (const t of [m.team1_id, m.team2_id]) add(left, t);
+  }
+  if ([...settled.values()].some((n) => n > meetings)) return null;
+  teamIds.forEach((a, i) => {
+    for (const b of teamIds.slice(i + 1)) {
+      const missing = Math.max(0, meetings - (met.get(pairKey(a, b)) ?? 0));
+      for (const t of [a, b]) add(left, t, missing);
+    }
+  });
+  return left;
+}
 
 // ---------------------------------------------------------------------------
 // Groups and knockouts
@@ -213,10 +258,100 @@ export function knockoutFirstRound(seeds: string[]): {
   };
 }
 
+/** A match of a tournament as it is stored, with its innings. */
+export interface TournamentMatch extends NrrMatch {
+  id: string;
+  status: string;
+  team1_id: string;
+  team2_id: string;
+  stage?: string | null;
+  round?: number | null;
+  group_name?: string | null;
+  winning_team_id?: string | null;
+  result_type?: string | null;
+  created_at?: string | null;
+  innings?: readonly NrrInnings[] | null;
+}
+
+const HAS_RESULT = new Set<string | null | undefined>(["win", "tie", "draw"]);
+
+/**
+ * The matches, those made by hand with the group they count for. New match
+ * asks for none: between two teams of one group it is that group's, as the
+ * points table has it. Once the knockout has begun (with the first match
+ * between two groups, whoever made it), it is only when the group lacks it:
+ * its own was deleted, or had no result.
+ */
+export function withGroups<
+  M extends Pick<
+    TournamentMatch,
+    | "stage"
+    | "group_name"
+    | "team1_id"
+    | "team2_id"
+    | "result_type"
+    | "created_at"
+  >,
+>(matches: readonly M[]): M[] {
+  const groupOf = new Map<string, string>();
+  for (const m of matches) {
+    if (m.stage !== "group" || !m.group_name) continue;
+    groupOf.set(m.team1_id, m.group_name);
+    groupOf.set(m.team2_id, m.group_name);
+  }
+  const made = (m: M) => m.created_at ?? "";
+  const begun = matches
+    .filter((m) => {
+      const [a, b] = [groupOf.get(m.team1_id), groupOf.get(m.team2_id)];
+      return m.stage === "knockout" || (!m.stage && a && b && a !== b);
+    })
+    .map(made)
+    .sort()[0];
+  const settled = (m: M) =>
+    matches.some(
+      (o) =>
+        o.stage !== "knockout" &&
+        made(o) < made(m) &&
+        pairKey(o.team1_id, o.team2_id) === pairKey(m.team1_id, m.team2_id) &&
+        HAS_RESULT.has(o.result_type),
+    );
+  return matches.map((m) => {
+    const group = groupOf.get(m.team1_id);
+    if (m.stage || !group || group !== groupOf.get(m.team2_id)) return m;
+    if (begun && made(m) > begun && settled(m)) return m;
+    return { ...m, stage: "group", group_name: group };
+  });
+}
+
+/** The matches of the groups and of the knockout, as the planner takes them. */
+export function bracketMatches(
+  matches: readonly TournamentMatch[],
+): BracketMatch[] {
+  return withGroups(matches).flatMap((m) =>
+    m.stage === "group" || m.stage === "knockout"
+      ? [
+          {
+            id: m.id,
+            stage: m.stage,
+            round: m.round ?? null,
+            group: m.group_name ?? null,
+            team1Id: m.team1_id,
+            team2Id: m.team2_id,
+            status: m.status,
+            winnerId: m.winning_team_id ?? null,
+            resultType: m.result_type ?? null,
+            totals: nrrFigures(m, m.innings ?? []),
+          },
+        ]
+      : [],
+  );
+}
+
 /** A tournament match as the planner sees it. */
 export interface BracketMatch {
   id: string;
   stage: "group" | "knockout";
+  /** Null for a group's match made by hand. */
   round: number | null;
   group: string | null;
   team1Id: string;
@@ -224,10 +359,18 @@ export interface BracketMatch {
   /** "scheduled", "live", "completed", "abandoned". */
   status: string;
   winnerId: string | null;
-  /** "win", "tie", "no_result", "abandoned". */
+  /** "win", "tie", "draw", "no_result", "abandoned". */
   resultType: string | null;
   /** Each innings' runs and overs (`nrrFigures`), for group net run rate. */
   totals?: NrrFigure[];
+}
+
+/** What the organisers set for a team in the points table (a row of it). */
+export interface TableMark {
+  team_id: string | null;
+  points_adjustment?: number | null;
+  /** "qualified": it goes through; "eliminated": it is out. */
+  qualification_status?: string | null;
 }
 
 export interface GroupStanding {
@@ -237,109 +380,94 @@ export interface GroupStanding {
   wins: number;
   losses: number;
   ties: number;
+  draws: number;
   noResults: number;
+  /** With what the organisers added or took. */
   points: number;
+  /** Not rounded. */
   netRunRate: number;
+  /** What the organisers set (`TableMark.qualification_status`). */
+  status: string | null;
 }
 
-type StandingRow = GroupStanding & {
-  /** Runs for / overs faced, runs against / overs bowled (net run rate). */
-  rf: number;
-  of: number;
-  ra: number;
-  ob: number;
-};
-
-function emptyRow(teamId: string, group: string): StandingRow {
-  return {
-    teamId,
-    group,
-    played: 0,
-    wins: 0,
-    losses: 0,
-    ties: 0,
-    noResults: 0,
-    points: 0,
-    netRunRate: 0,
-    rf: 0,
-    of: 0,
-    ra: 0,
-    ob: 0,
-  };
-}
-
-/** Win, tie or no result; true when the runs count towards net run rate. */
-function recordResult(a: StandingRow, b: StandingRow, m: BracketMatch): boolean {
-  a.played += 1;
-  b.played += 1;
-  if (m.winnerId === a.teamId || m.winnerId === b.teamId) {
-    const [w, l] = m.winnerId === a.teamId ? [a, b] : [b, a];
-    w.wins += 1;
-    l.losses += 1;
-    return true;
+/** Runs an over scored less runs an over conceded, in the matches played out. */
+function netRunRateOf(teamId: string, matches: BracketMatch[]): number {
+  let [scored, faced, conceded, bowled] = [0, 0, 0, 0];
+  for (const m of matches) {
+    if (m.status !== "completed") continue;
+    if (m.team1Id !== teamId && m.team2Id !== teamId) continue;
+    for (const t of m.totals ?? []) {
+      if (t.teamId === teamId) {
+        scored += t.runs;
+        faced += t.overs;
+      } else {
+        conceded += t.runs;
+        bowled += t.overs;
+      }
+    }
   }
-  if (m.resultType === "tie") {
-    a.ties += 1;
-    b.ties += 1;
-    return true;
-  }
-  a.noResults += 1;
-  b.noResults += 1;
-  return false;
+  return faced > 0 && bowled > 0 ? scored / faced - conceded / bowled : 0;
 }
 
-/** Each innings' runs and the overs `nrrFigures` charged for them. */
-function addRuns(a: StandingRow, b: StandingRow, m: BracketMatch): void {
-  for (const t of m.totals ?? []) {
-    const [batting, bowling] =
-      t.teamId === a.teamId ? [a, b] : t.teamId === b.teamId ? [b, a] : [];
-    if (!batting || !bowling) continue;
-    batting.rf += t.runs;
-    batting.of += t.overs;
-    bowling.ra += t.runs;
-    bowling.ob += t.overs;
-  }
-}
-
-function finish(row: StandingRow): GroupStanding {
-  const { rf, of, ra, ob, ...rest } = row;
-  return {
-    ...rest,
-    points: rest.wins * 2 + rest.ties + rest.noResults,
-    netRunRate:
-      of > 0 && ob > 0 ? Math.round((rf / of - ra / ob) * 1000) / 1000 : 0,
-  };
-}
+/** Closer than this, two rates are the same. */
+const rateRank = (row: GroupStanding) => Math.round(row.netRunRate * 1000);
 
 /**
- * Standings of each group from its finished matches: 2 points a win, 1 a
- * tie or no result; then net run rate (an all-out side is charged its full
- * overs), then wins.
+ * Standings of each group from its finished matches, counted as the stored
+ * table counts all of them (`resultsOf`), with what the organisers added or
+ * took (`table`): points, then net run rate, then wins.
  */
 export function groupStandings(
   groups: { name: string; teamIds: string[] }[],
   matches: BracketMatch[],
+  table: readonly TableMark[] = [],
 ): Map<string, GroupStanding[]> {
+  const marks = new Map(table.map((t) => [t.team_id, t]));
   const out = new Map<string, GroupStanding[]>();
-  for (const g of groups) {
-    const rows = new Map(g.teamIds.map((t) => [t, emptyRow(t, g.name)]));
-    for (const m of matches) {
-      if (m.stage !== "group" || m.group !== g.name || !isFinished(m)) continue;
-      const a = rows.get(m.team1Id);
-      const b = rows.get(m.team2Id);
-      if (a && b && recordResult(a, b, m)) addRuns(a, b, m);
-    }
-    const table = [...rows.values()].map(finish);
-    table.sort(
+  for (const { name, teamIds } of groups) {
+    const its = matches.filter((m) => m.stage === "group" && m.group === name);
+    const results = its.map((m) => ({
+      status: m.status,
+      team1_id: m.team1Id,
+      team2_id: m.team2Id,
+      winning_team_id: m.winnerId,
+      result_type: m.resultType,
+    }));
+    const rows = teamIds.map((teamId): GroupStanding => {
+      const mark = marks.get(teamId);
+      const { points, ...counted } = resultsOf(teamId, results);
+      return {
+        teamId,
+        group: name,
+        ...counted,
+        points: points + (mark?.points_adjustment ?? 0),
+        netRunRate: netRunRateOf(teamId, its),
+        status: mark?.qualification_status ?? null,
+      };
+    });
+    rows.sort(
       (x, y) =>
         y.points - x.points ||
-        y.netRunRate - x.netRunRate ||
+        rateRank(y) - rateRank(x) ||
         y.wins - x.wins ||
-        g.teamIds.indexOf(x.teamId) - g.teamIds.indexOf(y.teamId),
+        teamIds.indexOf(x.teamId) - teamIds.indexOf(y.teamId),
     );
-    out.set(g.name, table);
+    out.set(name, rows);
   }
   return out;
+}
+
+const playsOn = (row: GroupStanding) => row.status !== "eliminated";
+
+/**
+ * Who goes through from a group, in the table's order: those the organisers
+ * put through, then the best of the rest that are not out.
+ */
+function throughFrom(rows: GroupStanding[], places: number): GroupStanding[] {
+  const inIt = rows.filter(playsOn);
+  const put = (row: GroupStanding) => Number(row.status === "qualified");
+  const first = [...inIt].sort((x, y) => put(y) - put(x)).slice(0, places);
+  return inIt.filter((row) => first.includes(row));
 }
 
 /**
@@ -352,10 +480,12 @@ export function qualifiersFromGroups(
   perGroup: number,
 ): string[] {
   const seeds: string[] = [];
-  const names = [...standings.keys()].sort();
+  const groups = [...standings.keys()]
+    .sort()
+    .map((name) => throughFrom(standings.get(name) ?? [], perGroup));
   for (let rank = 0; rank < perGroup; rank += 1) {
-    for (const name of names) {
-      const row = standings.get(name)?.[rank];
+    for (const group of groups) {
+      const row = group[rank];
       if (row) seeds.push(row.teamId);
     }
   }
@@ -403,6 +533,8 @@ export interface PlanInput {
   /** Confirmed teams, best seed first. */
   seeds: string[];
   matches: BracketMatch[];
+  /** The points table: what the organisers set in it decides who goes on. */
+  table?: readonly TableMark[];
   /** Mixed: groups to create (default 2). */
   groupCount?: number;
   /** Mixed: teams from each group into the knockout (default 2). */
@@ -412,7 +544,10 @@ export interface PlanInput {
 const isFinished = (m: BracketMatch) =>
   m.status === "completed" || m.status === "abandoned";
 
-/** Whether these entrants produce exactly the first round already played. */
+/**
+ * Whether these entrants produce exactly the first round there is, and all
+ * who play in a later one are among them.
+ */
 function matchesFirstRound(entrants: string[], knockout: BracketMatch[]): boolean {
   const played = new Set(
     knockout
@@ -422,7 +557,10 @@ function matchesFirstRound(entrants: string[], knockout: BracketMatch[]): boolea
   const planned = knockoutFirstRound(entrants).fixtures;
   return (
     planned.length === played.size &&
-    planned.every((f) => played.has(pairKey(f.homeTeamId, f.awayTeamId)))
+    planned.every((f) => played.has(pairKey(f.homeTeamId, f.awayTeamId))) &&
+    knockout.every(
+      (m) => entrants.includes(m.team1Id) && entrants.includes(m.team2Id),
+    )
   );
 }
 
@@ -481,15 +619,35 @@ function nextKnockoutRound(
   };
 }
 
+/** The next round of a knockout for the first of `fields` that gives its first. */
+function carryOn(fields: string[][], knockout: BracketMatch[]): NextRound {
+  const entrants = fields.find((f) => matchesFirstRound(f, knockout));
+  return entrants
+    ? nextKnockoutRound(entrants, knockout)
+    : { kind: "invalid", reason: CHANGED };
+}
+
 /** What "Create next round" creates for a knockout or mixed tournament. */
 export function planNextRound(input: PlanInput): NextRound {
   const groupMatches = input.matches.filter((m) => m.stage === "group");
   const knockout = input.matches.filter((m) => m.stage === "knockout");
+  // Whoever plays in the knockout went through, whatever was set since.
+  const inIt = new Set<string | null>(
+    knockout.flatMap((m) => [m.team1Id, m.team2Id]),
+  );
+  const table = (input.table ?? []).map((t) =>
+    inIt.has(t.team_id) ? { ...t, qualification_status: "qualified" } : t,
+  );
+  const out = new Set(
+    table
+      .filter((t) => t.qualification_status === "eliminated")
+      .map((t) => t.team_id),
+  );
+  const seeds = input.seeds.filter((t) => !out.has(t));
   if (input.format === "knockout") {
-    if (knockout.length > 0 && !matchesFirstRound(input.seeds, knockout)) {
-      return { kind: "invalid", reason: CHANGED };
-    }
-    return nextKnockoutRound(input.seeds, knockout);
+    return knockout.length > 0
+      ? carryOn([seeds, input.seeds], knockout)
+      : nextKnockoutRound(seeds, knockout);
   }
   if (input.format !== "mixed") {
     return {
@@ -502,37 +660,52 @@ export function planNextRound(input: PlanInput): NextRound {
     if (groupCount < 2 || groupCount > MAX_GROUPS) {
       return { kind: "invalid", reason: `Choose 2 to ${MAX_GROUPS} groups` };
     }
-    if (input.seeds.length < groupCount * 2) {
+    if (seeds.length < groupCount * 2) {
       return {
         kind: "invalid",
         reason: `${groupCount} groups need at least ${groupCount * 2} confirmed teams`,
       };
     }
-    const groups = splitIntoGroups(input.seeds, groupCount);
+    const groups = splitIntoGroups(seeds, groupCount);
     return { kind: "groups", groups, fixtures: generateGroupFixtures(groups) };
   }
-  const unfinished = groupMatches.filter((m) => !isFinished(m));
+  const planned = groupMatches.filter((m) => m.round !== null);
+  // One made by hand holds up the knockout only until it is made.
+  const unfinished = (knockout.length > 0 ? planned : groupMatches).filter(
+    (m) => !isFinished(m),
+  );
   if (unfinished.length > 0) {
     return { kind: "waiting", matchIds: unfinished.map((m) => m.id) };
   }
   const groups = groupsOfMatches(groupMatches);
-  const standings = groupStandings(groups, groupMatches);
-  const smallest = Math.min(...groups.map((g) => g.teamIds.length));
+  const standings = groupStandings(groups, groupMatches, table);
   if (knockout.length > 0) {
-    // How many went through is whatever produced the first round.
-    for (let k = 1; k <= smallest; k += 1) {
-      const seeds = qualifiersFromGroups(standings, k);
-      if (matchesFirstRound(seeds, knockout)) {
-        return nextKnockoutRound(seeds, knockout);
-      }
-    }
-    return { kind: "invalid", reason: CHANGED };
+    // It stays as it was made: by this table, or by one without what the
+    // organisers set, or without the matches made by hand (neither counted
+    // at first). How many went through is whatever produced the first round.
+    const smallest = Math.min(...groups.map((g) => g.teamIds.length));
+    const fields = [
+      standings,
+      groupStandings(groups, groupMatches),
+      groupStandings(groups, planned),
+    ].flatMap((rows) =>
+      Array.from({ length: smallest }, (_, i) =>
+        qualifiersFromGroups(rows, i + 1),
+      ),
+    );
+    return carryOn(fields, knockout);
   }
   const perGroup = input.qualifiersPerGroup ?? 2;
-  if (perGroup < 1 || perGroup > smallest) {
+  const most = Math.min(
+    ...[...standings.values()].map((rows) => rows.filter(playsOn).length),
+  );
+  if (most === 0) {
+    return { kind: "invalid", reason: "All teams of a group are out" };
+  }
+  if (perGroup < 1 || perGroup > most) {
     return {
       kind: "invalid",
-      reason: `Choose 1 to ${smallest} teams through from each group`,
+      reason: `Choose ${most === 1 ? "1 team" : `1 to ${most} teams`} through from each group`,
     };
   }
   if (perGroup * groups.length < 2) {
