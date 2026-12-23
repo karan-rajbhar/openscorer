@@ -167,7 +167,7 @@ Two parts the club and tournament pages share.
 
 An action is given up after 30 seconds, and what it asked for may be there all the same. Nobody can delete a second team or club. So:
 
-- **One request makes one thing.** A new team, club, tournament, match or player goes with a request id (`data/one-request.ts`), and with the same one when it is asked for again after a lost answer. The server knows it (`src/lib/made-once.ts`).
+- **One request makes one thing.** A new team, club, tournament, match or player goes with a request id (`data/one-request.ts`), and with the same one when it is asked for again after a lost answer. The server knows it (`src/lib/made-once.ts`). A season and an honour go without one: the server refuses the same one again, and says that it is there.
 - **What is changed between two tries**: a form for a team, a club or a tournament stays one request, and what the first try may have made gets the new words (`data/use-making.ts`). In a sheet each name is a request of its own. A match with something changed is another match: one too many can be deleted.
 - **What is being sent is kept with the page, not in its sheet** (`data/under-way.ts`). Closed and opened again, the button is still busy and a second tap does nothing. `useAct` (clubs, teams) and `useSend` (tournaments) do that for whoever uses them.
 - **A late answer moves nobody.** A sheet closes, and a page opens, only for who is still there (`act` is true, `send` tells `done`). Who has gone on is told, with "Open" when there is a page.
