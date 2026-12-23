@@ -1315,7 +1315,11 @@ export async function removePoolPlayer(
   });
 }
 
-/** A player's category and own base price (null: the category's). */
+/**
+ * A player's category and own base price (null: the category's). The
+ * category stays for a player in a team or on the block, as in
+ * {@link setPlayersCategory}.
+ */
 export async function updatePoolPlayer(
   ds: DataSource,
   uid: string | null,
@@ -1338,6 +1342,20 @@ export async function updatePoolPlayer(
         !auction.rules.categories.some((c) => c.id === category)
       ) {
         throw new AuctionError("The rules have no such category");
+      }
+      if (category !== player.category_id) {
+        const results = await resultsIn(t, id);
+        const live = liveOf(await t.getById(AUCTION_LIVE, id));
+        const where = results.sales.some((sale) => sale.player_id === playerId)
+          ? "already in a team"
+          : live?.lot?.player_id === playerId
+            ? "on the block"
+            : null;
+        if (where) {
+          throw new AuctionError(
+            `${player.name} is ${where}, so their category stays`,
+          );
+        }
       }
       next.category_id = category;
     }
@@ -1634,21 +1652,30 @@ function liveAfter(
   };
 }
 
-/** Records a trade between two teams, once the block is clear. */
+/**
+ * Records a trade between two teams, once the block is clear. `requestId` is
+ * the screen's id for this one trade: sent again after a lost answer it is
+ * known by it, as nothing else tells two equal payments apart.
+ */
 export async function recordTrade(
   ds: DataSource,
   uid: string | null,
   id: string,
   input: TradeInput,
+  requestId: string = newId(),
 ): Promise<ResultsDoc> {
   const by = await assertOrganiser(ds, id, uid);
+  if (!/^[\w-]{8,64}$/.test(requestId)) {
+    throw new AuctionError("Could not record the trade. Try again");
+  }
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
     if (!live) throw new AuctionError(auctionMessage("not_started"));
-    if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     const results = await resultsIn(t, id);
+    if (results.trades.some((trade) => trade.id === requestId)) return results;
+    if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     let traded: ResultsDoc;
     try {
       traded = applyTrade(
@@ -1656,7 +1683,7 @@ export async function recordTrade(
         auction.teams.map((team) => team.id),
         results,
         input,
-        { id: newId(), by, at: now },
+        { id: requestId, by, at: now },
       );
     } catch (err) {
       if (err instanceof AuctionRefusal) {

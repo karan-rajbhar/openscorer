@@ -321,6 +321,37 @@ describe("the pool", () => {
     expect(pool.players[0]!.category_id).toBeNull();
   });
 
+  it("leaves the category of a player in a team or on the block", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 },
+      ],
+    });
+    const change = (player: string, to: object) =>
+      updatePoolPlayer(ds, ORG, T, player, to);
+    await placePlayer(ds, ORG, T, "p1", "ta", 300);
+    // The Lions' one Marquee would not have been counted.
+    await expect(change("p1", { category_id: "m" })).rejects.toThrow(
+      "Player p1 is already in a team, so their category stays",
+    );
+    // The dialog sends both: a price of their own is no change of category.
+    await change("p1", { category_id: null, base_price: 400 });
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p2" });
+    await expect(change("p2", { category_id: "m" })).rejects.toThrow(
+      "Player p2 is on the block, so their category stays",
+    );
+    await send({ type: "unsold" });
+    await change("p2", { category_id: "m" });
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(
+      pool.players.slice(0, 2).map((p) => [p.category_id, p.base_price]),
+    ).toEqual([
+      [null, 400],
+      ["m", null],
+    ]);
+  });
+
   it("offers a team's squad in one go, without those already in", async () => {
     await createAuction(ds, ORG, T);
     await addPoolPlayers(ds, ORG, T, ["p1"]);
@@ -557,6 +588,34 @@ describe("trades", () => {
       // Tigers: p1 (400) - 100 received.
       { id: "tb", spent: 300, count: 1, cats: {} },
     ]);
+  });
+
+  it("count once when the same one is sent again", async () => {
+    await finished();
+    const pay = (request?: string) =>
+      recordTrade(
+        ds,
+        ORG,
+        T,
+        {
+          a: { team_id: "ta", player_ids: [] },
+          b: { team_id: "tb", player_ids: [] },
+          a_pays_b: 100,
+        },
+        request,
+      );
+    await pay("request-1");
+    // The answer was lost on a weak signal, and the button pressed again.
+    await pay("request-1");
+    expect((await results()).trades).toHaveLength(1);
+    expect((await results()).adjustments).toEqual({ ta: 100, tb: -100 });
+    // Two payments of the same amount are two trades, and so they are for a
+    // page that was open before trades had an id of their own.
+    await pay("request-2");
+    await pay();
+    await pay();
+    expect((await results()).adjustments).toEqual({ ta: 400, tb: -400 });
+    await expect(pay("no id")).rejects.toThrow(/Try again/);
   });
 
   it("are refused for a player who is not in that team", async () => {
