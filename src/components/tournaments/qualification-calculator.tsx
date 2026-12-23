@@ -48,67 +48,72 @@ export function QualificationCalculator({
     const data = teams.map((t) => ({
       ...t,
       maxPoints: t.points + t.remainingMatches * 2,
+      /** What the organisers set, if they did. */
+      set:
+        t.qualificationStatus && t.qualificationStatus !== "in_contention"
+          ? t.qualificationStatus
+          : null,
     }));
+    // A team they put out takes no place. The others play for those that are
+    // left beside the ones they put through.
+    const inIt = data.filter((t) => t.set !== "eliminated");
+    const rest = inIt.filter((t) => t.set !== "qualified");
+    const free = qualSpots - (inIt.length - rest.length);
+    const cutoff = rest.map((t) => t.points).sort((a, b) => b - a)[free - 1];
 
     // Evaluate mathematical status
     const evalMap = evaluateQualification(
-      data.map((d) => ({
+      inIt.map((d) => ({
         teamId: d.teamId,
         points: d.points,
         remainingMatches: d.remainingMatches,
+        through: d.set === "qualified",
       })),
       qualSpots,
     );
 
     return data.map((t) => {
-      const mathStatus = evalMap.get(t.teamId) ?? "in_contention";
-      // If admin explicitly set status, respect it, otherwise use math
-      const effectiveStatus =
-        t.qualificationStatus && t.qualificationStatus !== "in_contention"
-          ? t.qualificationStatus
-          : mathStatus;
+      const status = t.set ?? evalMap.get(t.teamId) ?? "in_contention";
 
       // What it needs, from the games it has left: never something it
       // cannot do (T4: a side with none left was told it "needs 1 win").
       const games = (n: number) => `${n} game${n === 1 ? "" : "s"}`;
       const wins = (n: number) => `${n} win${n === 1 ? "" : "s"}`;
+      const left = t.remainingMatches;
       let conditionText = "";
-      if (effectiveStatus === "qualified") {
+      if (t.set) {
+        conditionText = "Set by the organiser.";
+      } else if (status === "qualified") {
         conditionText = `Top ${qualSpots} is certain.`;
-      } else if (effectiveStatus === "eliminated") {
+      } else if (status === "eliminated") {
         conditionText = `Cannot reach the top ${qualSpots}.`;
+      } else if (cutoff === undefined || cutoff > t.maxPoints) {
+        // Only a place that the organisers have given could still be free.
+        conditionText = left === 0 ? "No games left." : `${games(left)} left.`;
       } else {
-        const cutoff =
-          [...data].sort((a, b) => b.points - a.points)[qualSpots - 1]
-            ?.points ?? 0;
         // In the top N only when every team on its points fits there: three
         // sides on 0 points are not all "in the top 2".
-        const others = data.filter((o) => o.teamId !== t.teamId);
+        const others = rest.filter((o) => o.teamId !== t.teamId);
         const above = others.filter((o) => o.points > t.points).length;
         const level = others.filter((o) => o.points === t.points).length;
-        const clearlyIn = above + level < qualSpots;
-        const levelAtCut = !clearlyIn && above < qualSpots;
+        const clearlyIn = above + level < free;
+        const levelAtCut = !clearlyIn && above < free;
         const winsNeeded = Math.ceil(Math.max(0, cutoff - t.points) / 2);
-        const left = t.remainingMatches;
         conditionText =
           left === 0
             ? clearlyIn
               ? `No games left: in the top ${qualSpots} now, unless others catch up.`
-              : levelAtCut
-                ? "No games left and level on points with the cut: net run rate decides, unless others drop points."
-                : "No games left: needs others to drop points."
+              : "No games left and level on points with the cut: net run rate decides, unless others drop points."
             : clearlyIn
               ? `In the top ${qualSpots} now, with ${games(left)} left to stay there; net run rate may decide.`
               : levelAtCut
                 ? `Level on points with others for the top ${qualSpots}, with ${games(left)} left; net run rate may decide.`
-                : winsNeeded > left
-                  ? `Cannot get there on wins alone: needs others to drop points too.`
-                  : `Needs ${wins(winsNeeded)} from ${games(left)}; net run rate may decide.`;
+                : `Needs ${wins(winsNeeded)} from ${games(left)}; net run rate may decide.`;
       }
 
       return {
         ...t,
-        status: effectiveStatus,
+        status,
         conditionText,
       };
     });
