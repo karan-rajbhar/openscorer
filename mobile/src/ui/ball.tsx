@@ -21,7 +21,7 @@ export function Ball({ kind, label, size = 34 }: { kind: BallKind; label: string
   const long = label.length > 2;
   return (
     <View
-      style={{ minWidth: size, height: size, paddingHorizontal: long ? 8 : 0, borderRadius: size / 2, backgroundColor: colors[bg], alignItems: "center", justifyContent: "center" }}
+      style={{ minWidth: size, height: size, paddingHorizontal: long ? (size > 30 ? 8 : 5) : 0, borderRadius: size / 2, backgroundColor: colors[bg], alignItems: "center", justifyContent: "center" }}
     >
       <T v="tiny" c={fg} figures maxFontSizeMultiplier={1.1} style={{ fontSize: size > 30 ? 14 : 12 }}>
         {label === "0" ? "•" : label}
