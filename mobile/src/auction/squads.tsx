@@ -57,23 +57,22 @@ function Squad({ of: { team, players, standing }, rules, mine, holds, going, ope
   const colors = useColors();
   const Arrow = open ? ChevronUp : ChevronDown;
   const purse = purseSaid(standing, rules);
-  const reach = going ? reachSaid(standing, rules) : null;
+  const reach = going ? reachSaid(standing, rules, holds) : null;
   return (
     <>
       <Press
         testID={`squad-${team.name}`} unstable_pressDelay={SCROLL_DELAY} onPress={onToggle} accessibilityState={{ expanded: open }}
-        accessibilityLabel={[team.name, mine && "Yours", holds && "Holds the bid", purse, reach].filter(Boolean).join(", ")}
+        accessibilityLabel={[team.name, mine && "Yours", purse, reach].filter(Boolean).join(", ")}
       >
         <View style={{ minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: holds ? colors.soft : undefined }}>
           <Crest name={team.name} short={team.short_name} url={team.logo_url} size={40} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2 }}>
               <T v="strong" numberOfLines={2} style={{ flexShrink: 1 }}>{team.name}</T>
-              {holds ? <Chip tone="good" label="Holds the bid" /> : null}
               {mine ? <Chip label="Yours" /> : null}
             </View>
             <T v="small" c="muted" figures>{purse}</T>
-            {reach ? <T v="small" c="muted" figures>{reach}</T> : null}
+            {reach ? <T v={holds ? "label" : "small"} c={holds ? "onSoft" : "muted"} figures>{reach}</T> : null}
           </View>
           <Arrow size={20} color={colors.mutedText} />
         </View>

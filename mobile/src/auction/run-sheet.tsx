@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { Eye, Flag, Gavel, MonitorPlay, Pause, Play, RotateCcw, ScrollText, Share2, Trash2, Undo2, UserPlus } from "lucide-react-native";
+import { Eye, Flag, Gavel, MonitorPlay, Pause, Play, RotateCcw, ScrollText, Share2, Trash2, Undo2, UserPlus, type LucideIcon } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Share } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -51,20 +51,23 @@ export function RunSheet({ open, view, ...of }: PageOf & { open: boolean; view: 
 function Menu({ now, onView, onClose }: PageOf) {
   const { status } = now;
   const site = useAuctionSite(now.id);
+  const { ask, said } = useAsk(now, onClose);
   const bid = status === "finished" ? null : bidFor(now.auction, now.mine);
   const waits = waitsFor(now);
   const off = now.busy !== null || now.line === "none";
   // An iPhone's share sheet stands on this one, and would go with it.
   const sendLink = () => Share.share({ message: `${now.auction.name}, the player auction\n${auctionUrl(now.id)}` });
-  // What becomes of it is said on the page, beside its keys.
-  const sends = (type: "pause" | "resume" | "reopen") => () => { onClose(); void now.send({ type }); };
+  const sends = (type: "pause" | "resume" | "reopen", icon: LucideIcon, title: string, note?: string) => (
+    <Row testID={`auction-${type}`} icon={icon} title={title} note={now.busy === type ? "Sending" : note} disabled={off} onPress={() => ask({ type })} />
+  );
   return (
     <>
+      <Said of={said} />
       {status === "setup" ? null : (
         <List>
-          {status === "live" ? <Row testID="auction-pause" icon={Pause} title="Pause" note="Nobody can bid until you go on" disabled={off} onPress={sends("pause")} />
-            : status === "paused" ? <Row testID="auction-resume" icon={Play} title="Go on" disabled={off} onPress={sends("resume")} />
-            : <Row testID="auction-reopen" icon={RotateCcw} title="Open it again" note="It is paused then: put something right, or go on" disabled={off} onPress={sends("reopen")} />}
+          {status === "live" ? sends("pause", Pause, "Pause", "Nobody can bid until you go on")
+            : status === "paused" ? sends("resume", Play, "Go on")
+            : sends("reopen", RotateCcw, "Open it again", "It is paused then: put something right, or go on")}
         </List>
       )}
       <List>
@@ -88,7 +91,7 @@ function Menu({ now, onView, onClose }: PageOf) {
   );
 }
 
-/** Sends what a page of the sheet asks for: `done` once the server has said yes, a no is `said` there. */
+/** Sends what is asked for here: `done` once the server has said yes, a no is `said` here. */
 function useAsk(now: LiveAuction, done?: () => void) {
   const there = useRef(false);
   const [asked, setAsked] = useState(false);
@@ -102,6 +105,9 @@ function useAsk(now: LiveAuction, done?: () => void) {
   };
   return { ask: (action: AuctionAction) => void ask(action), said: asked ? now.notice : null };
 }
+
+const Said = ({ of }: { of: LiveAuction["notice"] }) =>
+  of && <T v="small" c={of.tone === "error" ? "danger" : "muted"} accessibilityLiveRegion="polite">{of.text}</T>;
 
 interface KeyOf {
   now: LiveAuction;
@@ -117,10 +123,9 @@ interface KeyOf {
 function Key({ now, label, doing, sends, said, disabled = false, onPress }: KeyOf) {
   const waits = waitsFor(now);
   const busy = now.busy === sends;
-  const why = busy ? said?.text : (waits ?? said?.text);
   return (
     <>
-      {why ? <T v="small" c={!waits && said?.tone === "error" ? "danger" : "muted"} accessibilityLiveRegion="polite">{why}</T> : null}
+      <Said of={waits && !busy ? { tone: "slow", text: waits } : said} />
       <Button testID={`do-${sends}`} wide label={busy ? doing : label} busy={busy} disabled={disabled || waits !== null || now.busy !== null} onPress={onPress} />
     </>
   );
@@ -234,7 +239,7 @@ function BigScreen({ now }: PageOf) {
           <List>
             {SCREENS.map(([screen, title]) => <Row key={screen} testID={`screen-${screen}`} title={title} chosen={live.screen === screen} disabled={busy !== null || line === "none"} onPress={() => ask({ type: "screen", screen })} />)}
           </List>
-          {said ? <T v="small" c={said.tone === "error" ? "danger" : "muted"} accessibilityLiveRegion="polite">{said.text}</T> : null}
+          <Said of={said} />
         </>
       ) : null}
     </>
