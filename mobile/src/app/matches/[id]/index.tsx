@@ -91,7 +91,7 @@ function Quiet({ matchId }: { matchId: string }) {
 
 interface LoggedBall { id: string; innings_id?: string; over_number?: number; runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }
 
-/** Following a match, each new ball is felt as the scorer felt it. */
+/** Following a match, a new four, six or wicket is felt as the scorer felt it. */
 function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
   // Not under the scoring screen, which has its own.
   const watching = useIsFocused();
@@ -101,7 +101,8 @@ function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
     if (!ready) return;
     const before = seen.current;
     seen.current = balls.length;
-    if (watching && last && before !== null && balls.length === before + 1) play(feelOfBall(last));
+    const feel = last && feelOfBall(last);
+    if (watching && feel && before !== null && balls.length === before + 1) play(feel);
   }, [ready, watching, balls.length, last]);
 }
 

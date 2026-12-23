@@ -1,11 +1,23 @@
 import { Search, X } from "lucide-react-native";
-import { useState } from "react";
-import { TextInput, View, type TextInputProps } from "react-native";
+import { useContext, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
+import { Platform, TextInput, View, type TextInputProps } from "react-native";
 import { IconButton } from "./button";
+import { UnderKeyboard } from "./keyboard-room";
 import { T } from "./text";
-import { font, radius, TOUCH, useColors } from "./theme";
+import { alpha, font, radius, TOUCH, useColors, type Colors } from "./theme";
+
+/** Android's own are teal. An iPhone draws the cursor in `selectionColor` too: there they stay its own. */
+const inkOf = (colors: Colors) => ({
+  cursorColor: colors.brand,
+  selectionHandleColor: colors.brand,
+  selectionColor: Platform.OS === "android" ? alpha(colors.brand, 0.3) : undefined,
+});
+
+/** A field to go to from the one before it. */
+export type FieldRef = ComponentRef<typeof TextInput>;
 
 interface FieldProps extends TextInputProps {
+  ref?: Ref<FieldRef>;
   label: string;
   hint?: string;
   error?: string | null;
@@ -14,12 +26,21 @@ interface FieldProps extends TextInputProps {
 export function Field({ label, hint, error, style, ...rest }: FieldProps) {
   const colors = useColors();
   const [focused, setFocused] = useState(false);
+  const { room, reveal } = useContext(UnderKeyboard);
+  const box = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!focused || !room) return;
+    // A frame later the page has its new room to scroll in.
+    const frame = requestAnimationFrame(() => box.current && reveal(box.current));
+    return () => cancelAnimationFrame(frame);
+  }, [focused, room, reveal]);
   return (
-    <View style={{ gap: 6 }}>
+    <View ref={box} style={{ gap: 6 }}>
       <T v="label">{label}</T>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.mutedText}
+        {...inkOf(colors)}
         maxFontSizeMultiplier={1.4}
         {...rest}
         onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
@@ -51,6 +72,7 @@ export function SearchField({ value, onChange, placeholder, autoFocus }: { value
         autoFocus={autoFocus}
         placeholder={placeholder}
         placeholderTextColor={colors.mutedText}
+        {...inkOf(colors)}
         accessibilityLabel={placeholder}
         autoCorrect={false}
         autoCapitalize="words"

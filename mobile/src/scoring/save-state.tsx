@@ -40,7 +40,7 @@ export function SaveState({ s }: { s: LoadedScreen }) {
           ? { icon: <ActivityIndicator size="small" color={colors.mutedText} />, text: "Saving", press: undefined }
           : { icon: <Check size={16} color={colors.mutedText} />, text: "Saved", press: undefined };
   return (
-    <Press onPress={look.press} disabled={!look.press} accessibilityLabel={look.text} testID="save-state" hitSlop={8}>
+    <Press onPress={look.press} disabled={!look.press} accessibilityLabel={look.text} testID="save-state" hitSlop={8} style={{ borderRadius: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
         {look.icon}
         <T v="small" c="muted" maxFontSizeMultiplier={1.2}>{look.text}</T>

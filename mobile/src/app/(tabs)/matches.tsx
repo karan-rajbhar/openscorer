@@ -1,18 +1,18 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useScrollToTop } from "expo-router";
 import { CalendarDays, Plus, UserRound } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MatchCard } from "@/matches/match-card";
 import { filterFrom } from "@/shortcuts/choose";
 import { IconButton } from "@/ui/button";
 import { SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
+import { ON_DRAG, useKeyboardRoom } from "@/ui/keyboard-room";
 import { loadState } from "@/ui/load-state";
 import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
-import { ScreenTitle, usePull } from "@/ui/screen";
+import { ScreenTitle, usePull, useTabInsets } from "@/ui/screen";
 import { useSwipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { useColors } from "@/ui/theme";
@@ -33,7 +33,10 @@ const has = (m: Match, q: string) => [m.title, m.team1?.name, m.team2?.name, m.v
 
 export default function Matches() {
   const colors = useColors();
-  const inset = useSafeAreaInsets();
+  const inset = useTabInsets();
+  const list = useRef<FlatList<Match>>(null);
+  const { room } = useKeyboardRoom(list);
+  useScrollToTop(list);
   const { user, loading } = useAuth();
   const [whose, setWhose] = useState<"all" | "mine">("all");
   const [status, setStatus] = useState<(typeof STATUS)[number]["value"]>("all");
@@ -63,13 +66,15 @@ export default function Matches() {
     <GestureDetector gesture={swipe.hands}>
       <View style={{ flex: 1 }}>
         <FlatList
+          ref={list}
           data={signIn ? [] : matches}
           keyExtractor={(m) => m.id}
           renderItem={({ item }) => <Animated.View style={swipe.style}><MatchCard match={item} /></Animated.View>}
           refreshControl={pull}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={ON_DRAG}
           style={{ flex: 1, backgroundColor: colors.background }}
-          contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}
+          contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: Math.max(inset.bottom, room) + 32, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}
           ListHeaderComponent={
             <View style={{ gap: 12 }}>
               <ScreenTitle title="Matches" actions={<IconButton icon={Plus} label="New match" look="soft" onPress={() => go(user ? "/matches/create" : "/sign-in")} />} />
