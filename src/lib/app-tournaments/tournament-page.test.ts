@@ -3,7 +3,7 @@ import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
 import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
@@ -225,6 +225,14 @@ describe("the rounds of a cup", () => {
 });
 
 describe("matches to be made", () => {
+  it("names the pairs that have none yet, once some are made", () => {
+    const teams = ["a", "b", "c", "d"].map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
+    expect(stillToMeet(teams, [])).toBeNull();
+    expect(stillToMeet(teams.slice(0, 2), [match("b", "a")])).toBeNull();
+    expect(stillToMeet(teams.slice(0, 3), [match("b", "a"), match("a", "c")])).toMatch(/^No match yet: Team (B v Team C|C v Team B)$/);
+    expect(stillToMeet(teams, [match("b", "a")])).toBe("No match yet: 5 pairs of teams");
+  });
+
   it("counts the pairs without one, as the server makes them", () => {
     expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);

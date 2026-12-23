@@ -17,7 +17,7 @@ import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { AddTeamsView } from "./add-teams";
 import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
-import { fixturesToMake } from "./rounds";
+import { fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
 import { shareTournament, tournamentUrl } from "./share";
 import { nameOf, NO_GROUP, tablesOf } from "./table";
@@ -91,7 +91,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
         <List>
           {row(Plus, "New match", leave(() => go(`/matches/create?tournamentId=${t.id}`)))}
           {row(UserPlus, "Add teams", () => onView("add"))}
-          {toMake ? row(Swords, bracket ? roundTitle(d) : "Make the matches", () => onView(bracket ? "round" : "fixtures"), bracket ? undefined : "Every team against every other") : null}
+          {toMake ? row(Swords, bracket ? roundTitle(d) : "Make the matches", () => onView(bracket ? "round" : "fixtures"), bracket ? undefined : (stillToMeet(teamsIn(d.entries), matches) ?? "Every team against every other")) : null}
           {t.auction_status ? null : row(Gavel, "Hold a player auction", closeAfter(() => openSitePage(tournamentUrl(t.id, "auction"))), "Teams bid for players. Set up on the website")}
         </List>
       ) : null}

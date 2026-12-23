@@ -18,7 +18,7 @@ import { localDateTimeToIso, todayLocalDateInput, toLocalDateTimeInput } from "~
 import { roundAt } from "~/lib/tournament-scheduler";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
 import { teamsIn } from "./page";
-import { firstDay, fixturesToMake } from "./rounds";
+import { firstDay, fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
 
 const matchesOf = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
@@ -39,7 +39,9 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const { busy, send } = useSend();
   const [when, setWhen] = useState(() => firstDay(d));
   const [every, setEvery] = useState<"day" | "week">("day");
-  const { matches: n, rounds } = fixturesToMake(teamsIn(d.entries).map((e) => e.team_id), d.matches);
+  const teams = teamsIn(d.entries);
+  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches);
+  const left = stillToMeet(teams, d.matches);
   const at = localDateTimeToIso(when.day, when.time);
   const make = () => {
     if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
@@ -48,7 +50,7 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   return (
     <>
       <T>
-        {matchesOf(n)}: every team against every other{d.tournament.tournament_format === "round_robin" ? ", once. Add the second meetings with New match" : ""}.
+        {left ?? `${matchesOf(n)}: every team against every other${d.tournament.tournament_format === "round_robin" ? ", once. Add the second meetings with New match" : ""}`}.
       </T>
       <WhenFields value={when} onChange={setWhen} />
       {rounds > 1 ? <Segmented label="A round" items={[{ value: "day", label: "A round a day" }, { value: "week", label: "A round a week" }]} value={every} onChange={setEvery} /> : null}
