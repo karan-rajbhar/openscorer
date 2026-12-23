@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FeelPlayer } from "@/feel/player";
+import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
 import { startLockScreen } from "@/live/use-lock-screen";
 import { MatchSheet } from "@/matches/match-sheet";
@@ -97,6 +98,7 @@ export default function RootLayout() {
             <Toaster />
             <FeelPlayer />
             <Shortcuts />
+            <BackPreview />
             <StatusBar style="auto" />
           </ThemeProvider>
         </AuthProvider>

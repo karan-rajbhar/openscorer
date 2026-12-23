@@ -38,6 +38,7 @@ yarn-error.*
 
 example
 
-# generated native folders
+# generated native folders, and what a build leaves in our own module
 /ios
 /android
+/modules/*/android/build
