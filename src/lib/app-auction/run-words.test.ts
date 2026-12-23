@@ -155,7 +155,7 @@ describe("the one line for messages", () => {
 describe("whom to bring up next", () => {
   const player = (id: string, name: string, category_id: string | null = null, role: string | null = null) => ({ id, name, category_id, role, base_price: null, batting_hand: null, bowling_style: null, stats: null }) as unknown as PoolPlayer;
   const pool = [player("p1", "Asha Rao", "bat", "batter"), player("p2", "Kiran Das", "bat"), player("p3", "Meera Iyer", "bowl"), player("p4", "Dev Nair")];
-  const grouped: AuctionRules = { ...rules, categories: [{ id: "bat", name: "Batters", base_price: 2_000, max_per_team: null }, { id: "bowl", name: "Bowlers", base_price: null, max_per_team: null }] };
+  const grouped: AuctionRules = { ...rules, categories: [{ id: "bat", name: "Batters", base_price: 2_000, max_per_team: null }, { id: "bowl", name: "Bowlers", base_price: 1_000, max_per_team: null }] };
   const sale = (player_id: string) => ({ player_id, name: "", team_id: "lions", price: 1_000, lot: 1, kind: "bid", category_id: null, at: "" }) as Sale;
   const passed = (player_id: string) => ({ player_id, name: "", lot: 1, rounds: 1, at: "" });
   const after = (sold: string[], unsold: string[], among = teams) => summarise({ teams: among, rules: grouped }, { players: pool }, { sales: sold.map(sale), unsold: unsold.map(passed), adjustments: {} }, null);
