@@ -7,7 +7,7 @@ import type { LiveLast, LiveLot } from "~/lib/auction/types";
 /** Lions ("ta") are theirs. Each team has 10,000 pts for 2 to 4 players, from 200 pts on, in steps of 100. */
 const at = (options: FixtureOptions = {}, over: Partial<AtBar> = {}): AtBar => {
   const { auction, live } = auctionData({ ...options, rules: { owner_bidding: true, ...options.rules } });
-  return { rules: auction!.rules, teams: auction!.teams, live: live!, mine: ["ta"], line: "good", up: false, sending: null, chosen: null, ...over };
+  return { rules: auction!.rules, teams: auction!.teams, live: live!, mine: ["ta"], line: "good", up: false, sending: null, chosen: null, done: null, ...over };
 };
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
 /** What stands there: the large line with its tone, the small one, and what is on the key. */
@@ -56,6 +56,7 @@ describe("the owner's bar, state by state", () => {
     expect(read()).toEqual(["The bidding has begun", null, PURSE, "The first player is coming"]);
     const started = at();
     expect(barOf({ ...started, live: { ...started.live, lots: 3 } }).keys[0]).toMatchObject({ says: "The next player is coming", bid: null });
+    expect(read({}, { done: "Everybody has come up" })[3]).toBe("Everybody has come up");
   });
 
   it("on its way", () => {

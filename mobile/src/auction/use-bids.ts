@@ -5,6 +5,7 @@ import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { nextBidOf, standingOf } from "~/lib/auction/rules";
 import type { LiveDoc } from "~/lib/auction/types";
 import { barOf, counted, feltOf, stillChosen, tapSaid, type Bar, type BidKey, type Chosen, type Sent } from "./bid-words";
+import { doneSaid } from "./board-words";
 import type { LiveAuction } from "./use-live-auction";
 
 /** How long a refusal stands in the small line's place: then what is left counts more again. */
@@ -57,7 +58,7 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   const next = lot && nextBidOf(rules, lot);
   const value = chosen ?? next;
   const sending = busy === "bid" ? sent : null;
-  const bar = live && owns && (live.status === "live" || live.status === "paused") ? barOf({ rules, teams, mine, live, line, up, chosen, sending }) : null;
+  const bar = live && owns && (live.status === "live" || live.status === "paused") ? barOf({ rules, teams, mine, live, line, up, chosen, sending, done: lot ? null : doneSaid(now) }) : null;
 
   // One for all the keys, as they change together. It outlives every player.
   const what = lot && bar?.keys.some((key) => key.bid !== null) ? `${lot.seq}:${value}` : "";
