@@ -1,0 +1,84 @@
+import { ArrowUpRight, Image as ImageIcon, Link2, Radio, Share2, Table2 } from "lucide-react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { useWindowDimensions, View } from "react-native";
+import { Button } from "@/ui/button";
+import { go } from "@/ui/go";
+import { List, Row } from "@/ui/list";
+import { loadState } from "@/ui/load-state";
+import { Sheet } from "@/ui/sheet";
+import { Bone } from "@/ui/states";
+import { T } from "@/ui/text";
+import { radius, useColors } from "@/ui/theme";
+import { useAuth } from "~/lib/auth";
+import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
+import type { Match } from "~/lib/match-types";
+import { matchShareMessage } from "~/lib/share-match";
+import { menuOf, type MenuItem } from "./match-menu";
+import { closeMatchSheet, openShare, useMatchSheet } from "./match-sheet-store";
+import { isWhole } from "./picture-data";
+import { PICTURE_WIDTH, ScorePicture } from "./score-picture";
+import { shareMatch, sharePicture } from "./share";
+
+/** What a held match offers, and its picture to send: one sheet, for all the cards of all the pages. */
+export function MatchSheet() {
+  const { open, match, view } = useMatchSheet();
+  if (!match) return null;
+  const teams = `${match.team1.name} v ${match.team2.name}`;
+  return (
+    <Sheet open={open} onClose={closeMatchSheet} title={view === "menu" ? teams : "Share the match"}>
+      {view === "menu" ? <Menu match={match} /> : <Picture key={match.id} listed={match} />}
+    </Sheet>
+  );
+}
+
+const ICON = { open: ArrowUpRight, scorecard: Table2, score: Radio, share: Share2 };
+
+function Menu({ match }: { match: Match }) {
+  const { user } = useAuth();
+  const choose = ({ path }: MenuItem) => {
+    if (!path) return openShare(match);
+    closeMatchSheet();
+    go(path);
+  };
+  return (
+    <List>
+      {menuOf(match, user?.id).map((item) => <Row key={item.key} testID={`match-${item.key}`} icon={ICON[item.key]} title={item.title} onPress={() => choose(item)} />)}
+    </List>
+  );
+}
+
+function Picture({ listed }: { listed: Match }) {
+  const colors = useColors();
+  const { width, height } = useWindowDimensions();
+  const picture = useRef<ComponentRef<typeof View>>(null);
+  const [tall, setTall] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const found = useMatchDetailQuery(isWhole(listed) ? null : listed.id, { liveScorecard: true });
+  const match = isWhole(listed) ? listed : found.data;
+  const failed = !match && loadState(found) !== "loading";
+  // All of it in sight, with the buttons below.
+  const scale = Math.min(1, (Math.min(width, 640) - 32) / PICTURE_WIDTH, tall ? (height * 0.55) / tall : 1);
+  // Closed only when it is sent: an iPhone's share sheet stands on this one.
+  const send = (work: Promise<void>) => {
+    setBusy(true);
+    void work.catch(() => undefined).then(() => {
+      setBusy(false);
+      closeMatchSheet();
+    });
+  };
+  return (
+    <>
+      {match ? (
+        <View accessible accessibilityRole="image" accessibilityLabel={matchShareMessage(match)} style={{ alignSelf: "center", width: PICTURE_WIDTH * scale + 2, height: tall * scale + 2, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }}>
+          <View style={{ position: "absolute", top: 0, left: 0, width: PICTURE_WIDTH, transformOrigin: "top left", transform: [{ scale }] }}>
+            <ScorePicture ref={picture} match={match} onLayout={(e) => setTall(e.nativeEvent.layout.height)} />
+          </View>
+        </View>
+      ) : failed ? (
+        <T c="muted" center>The picture could not be made. You can still share the link.</T>
+      ) : <Bone height={height * 0.45} round={radius.md} />}
+      {failed ? null : <Button testID="share-picture" wide icon={ImageIcon} label="Share the picture" busy={busy} disabled={!match} onPress={() => match && send(sharePicture(picture, match))} />}
+      <Button testID="share-link" wide look={failed ? "primary" : "outline"} icon={Link2} label="Share the link" disabled={busy} onPress={() => send(shareMatch(match ?? listed))} />
+    </>
+  );
+}

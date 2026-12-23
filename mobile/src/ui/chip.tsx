@@ -4,7 +4,8 @@ import { alpha, radius, useColors, type Colors } from "./theme";
 
 type Tone = "neutral" | "live" | "good" | "warn" | "soft";
 
-export function Chip({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
+/** `fixed`: the same size whatever the phone's text size, for a picture. */
+export function Chip({ label, tone = "neutral", fixed = false }: { label: string; tone?: Tone; fixed?: boolean }) {
   const colors = useColors();
   const LOOK: Record<Tone, { bg: string; fg: keyof Colors }> = {
     neutral: { bg: colors.muted, fg: "mutedText" },
@@ -17,7 +18,7 @@ export function Chip({ label, tone = "neutral" }: { label: string; tone?: Tone }
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: bg, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 }}>
       {tone === "live" && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors[fg] }} />}
-      <T v="tiny" c={fg} numberOfLines={1}>{label}</T>
+      <T v="tiny" c={fg} numberOfLines={1} allowFontScaling={!fixed}>{label}</T>
     </View>
   );
 }

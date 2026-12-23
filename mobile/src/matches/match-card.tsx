@@ -6,41 +6,22 @@ import { Chip } from "@/ui/chip";
 import { go } from "@/ui/go";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
-import { displayStatusOf, formatMatchResult, formatStatus, matchFormatLabel, sidesInBattingOrder } from "~/lib/cricket";
-import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
+import { displayStatusOf, formatStatus, matchFormatLabel, sidesInBattingOrder } from "~/lib/cricket";
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
-import { liveLine, ref, type MatchSide } from "~/lib/match-lines";
+import { ref, type MatchSide } from "~/lib/match-lines";
 import { competitionNameOf, type Match } from "~/lib/match-types";
+import { bpoOf, isLive, isQuiet, matchNote } from "./match-words";
 
-const bpoOf = (m: Match) => (m.balls_per_over && m.balls_per_over > 0 ? m.balls_per_over : 6);
-
-/** The sentence under the scores: the chase, the result, or when it starts. */
-export function matchNote(match: Match, sides: MatchSide[]): string | null {
+export function StatusChip({ match, fixed }: { match: Match; fixed?: boolean }) {
   const status = displayStatusOf(match);
-  if (status === "scheduled") {
-    if (!match.scheduled_at) return "Time not set";
-    if (isLateFixture(match)) return "Not started yet";
-    return `${cardDate(match.scheduled_at)}, ${timeOfDay(match.scheduled_at)}`;
-  }
-  if (match.status === "live" || match.status === "innings_break") {
-    const batting = sides.find((s) => s.innings && !s.innings.is_completed) ?? sides.at(-1);
-    return batting ? liveLine(match, batting, bpoOf(match)) : null;
-  }
-  return formatMatchResult(match);
-}
-
-export function StatusChip({ match }: { match: Match }) {
-  const status = displayStatusOf(match);
-  const live = match.status === "live" || match.status === "innings_break";
-  return <Chip label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" ? "neutral" : "soft"} />;
+  const live = isLive(match);
+  return <Chip fixed={fixed} label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" ? "neutral" : "soft"} />;
 }
 
 export function SideLine({ side, match, big = false }: { side: MatchSide; match: Match; big?: boolean }) {
   const inn = side.innings;
   const score = inn ? ref(inn, bpoOf(match), side.earlier) : null;
-  const live = match.status === "live" || match.status === "innings_break";
-  // Quiet: the side not batting, or the one that lost.
-  const quiet = live ? !inn || inn.is_completed : Boolean(match.winning_team_id) && match.winning_team_id !== side.team.id;
+  const quiet = isQuiet(match, side);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <Crest name={side.team.name} short={side.team.short_name} url={side.team.logo_url} size={big ? 40 : 32} />
@@ -68,6 +49,10 @@ export const MatchCard = memo(function MatchCard({ match: stored }: { match: Mat
   return (
     <Card
       onPress={() => go(`/matches/${match.id}`)}
+ openMatchMenu(match)}
+      holdLabel="Show more for this match"
+=>=> openMatchMenu(match)}
+      holdLabel="Show more for this match"
       label={`${sides[0]?.team.name} against ${sides[1]?.team.name}. ${note ?? ""}`}
       style={{ padding: 16, gap: 12 }}
     >

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FeelPlayer } from "@/feel/player";
 import { startLockScreen } from "@/live/use-lock-screen";
+import { MatchSheet } from "@/matches/match-sheet";
 import { isOurFault, retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
 import { font, useColors, useIsDark } from "@/ui/theme";
@@ -85,6 +86,7 @@ export default function RootLayout() {
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
+            <MatchSheet />
             <Toaster />
             <FeelPlayer />
             <StatusBar style="auto" />

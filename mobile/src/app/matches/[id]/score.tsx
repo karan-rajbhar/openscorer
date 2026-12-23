@@ -12,7 +12,7 @@ import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
-import { shareMatch } from "@/matches/share";
+import { openShare } from "@/matches/match-sheet-store";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
@@ -114,7 +114,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <TargetSheet s={s} />
       <AbandonSheet s={s} />
       <UnsavedSheet s={s} />
-      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => void shareMatch(match)} />
+      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} />
     </View>
   );
 }

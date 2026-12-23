@@ -7,9 +7,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { play } from "@/bridge/haptics";
 import { feelOfBall } from "@/feel/patterns";
 import { Balls } from "@/matches/balls";
-import { matchNote, SideLine, StatusChip } from "@/matches/match-card";
+import { SideLine, StatusChip } from "@/matches/match-card";
+import { openShare } from "@/matches/match-sheet-store";
+import { matchNote } from "@/matches/match-words";
 import { Scorecard } from "@/matches/scorecard";
-import { shareMatch } from "@/matches/share";
 import { Stats } from "@/matches/stats";
 import { OverStrip } from "@/ui/ball";
 import { Avatar } from "@/ui/avatar";
@@ -77,7 +78,7 @@ export default function MatchPage() {
   const open = tabs.some((t) => t.value === shown) ? shown : "summary";
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => void shareMatch(match)} /> }} />
+      <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} /> }} />
       <ScrollView
         ref={page}
         refreshControl={pull}
