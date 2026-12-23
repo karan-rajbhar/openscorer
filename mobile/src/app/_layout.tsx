@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FeelPlayer } from "@/feel/player";
+import { startSitePages } from "@/links/site-page";
 import { startLockScreen } from "@/live/use-lock-screen";
 import { isOurFault, retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
@@ -44,6 +45,7 @@ export default function RootLayout() {
       }),
   );
   useEffect(startLockScreen, []);
+  useEffect(startSitePages, []);
   const colors = useColors();
   const dark = useIsDark();
   const theme = useMemo(() => {
