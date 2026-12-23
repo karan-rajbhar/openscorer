@@ -30,7 +30,6 @@ import {
   hapticUndo,
 } from "~/lib/haptics";
 
-import { announceDelivery, announceUndo } from "~/lib/speech";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { readBallLabel } from "~/lib/ball-label";
 import {
@@ -257,10 +256,6 @@ export function ScoringPanel({
         setIsWagonWheelModalOpen(true);
       } else {
         onScore(effectiveRuns, extra, selectedZone ?? undefined);
-        announceDelivery({
-          runs: effectiveRuns,
-          extraType: selectedExtra,
-        });
         setSelectedExtra(null);
         setSelectedZone(null);
       }
@@ -302,7 +297,6 @@ export function ScoringPanel({
         if (undoDisabled ?? disabled) return;
         e.preventDefault();
         hapticUndo();
-        announceUndo();
         onUndo?.();
         return;
       }
@@ -323,7 +317,6 @@ export function ScoringPanel({
       } else if (key === "w") {
         e.preventDefault();
         hapticWicket();
-        // Wicket dialog may still be cancelled — no voice announcement yet.
         onWicket(selectedExtra);
         setSelectedExtra(null);
         setSelectedZone(null);
@@ -368,10 +361,6 @@ export function ScoringPanel({
   const handleConfirmScoreWithZone = (zone?: string | null) => {
     if (!pendingScore) return;
     onScore(pendingScore.runs, pendingScore.extra, zone ?? undefined);
-    announceDelivery({
-      runs: pendingScore.runs,
-      extraType: pendingScore.extraType,
-    });
     setPendingScore(null);
     setIsWagonWheelModalOpen(false);
     setSelectedExtra(null);

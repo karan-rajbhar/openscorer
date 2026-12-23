@@ -30,6 +30,7 @@ import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
 import { useScoring } from "../useScoring";
+import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
 import { getMatchBallLog } from "../../../queries";
 import {
@@ -387,6 +388,13 @@ export function useScoringScreen() {
   // The ball after a no-ball, while the match plays free hits; it carries
   // on through a wide or another no-ball.
   const isFreeHit = nextIsFreeHit(rawDeliveries, freeHitsOn(match));
+  useSpokenBalls({
+    innings: currentInnings?.id,
+    balls: rawDeliveries,
+    undo: undoNotice,
+    freeHits: freeHitsOn(match),
+    batters: battingTeamPlayers,
+  });
   const isChase = isChaseInnings(match, match?.current_innings);
   /** The innings the scorer started from the break card (its openers). */
   const [startedInningsId, setStartedInningsId] = useState<string | null>(null);

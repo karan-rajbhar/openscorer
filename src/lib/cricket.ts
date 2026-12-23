@@ -202,7 +202,7 @@ export const requiredRunRate = (
   return ballsRem > 0 ? ((runsNeeded * bpo) / ballsRem).toFixed(2) : "—";
 };
 
-type DeliveryFields = {
+export type DeliveryFields = {
   runs_scored?: number | null;
   extras?: number | null;
   extra_type?: string | null;
