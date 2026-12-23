@@ -77,6 +77,30 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## What is felt in the hand
+
+Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<Press>` gives a tap its feel, and gives none when what it does had one: one action, one feel.
+
+- **What the match did** (`RESULT_FEELS` in `feel/patterns.ts`: runs, a wicket, an undo, the end of an over) is a pattern of ours, so that a scorer who looks at the game can tell it apart.
+- **What only answers a finger** is on Android the phone's own feedback (`feel/system.ts`), chosen by the version of Android, as an older phone refuses a newer one. It follows the phone's own setting for touch feedback. So does everything on a phone whose motor cannot tell strengths apart. An iPhone plays our patterns for all of it.
+- The tab bar is felt when a finger on it opens another tab, not when a link or back does.
+- Who only watches a match feels a four, a six and a wicket.
+
+"Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
+
+## Who leads, and long lists of matches
+
+Two parts the club and tournament pages share.
+
+**`mobile/src/leaders`**: a card per question ("Most runs"), the full list at `/leaders/{club|tournament}/{id}?by=runs`, and three lines for an Overview. Which questions, in which words: `rankings.ts`. The figures and their order are the site's (`src/lib/leaderboard.ts`).
+
+- The phone runs the site's `loadScopeLeaderboard` with its own client: 8 stored documents, however many matches, and the innings in play. No server request. The rules already let anybody read them; for a private club the app still asks the server first (`getClubMembers`) and shows nothing to others.
+- That loader takes a read that failed for an empty board, so `data/leaders.ts` hands it a client whose failed reads are errors.
+- The same figure is the same place. A rate (strike rate, economy, an average) asks for enough balls, overs or innings: the highest step that ten players clear, else the lowest. The others follow under their own heading, without a place.
+- A page that is pulled down refreshes `leadersKey(scope, id)` with its own data.
+
+**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
@@ -85,6 +109,19 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
+
+## Android's own bars and keyboard
+
+A page is drawn behind the clock and the phone's own bar, and Android no longer makes the window smaller for the keyboard. So:
+
+- **The keyboard** lies over the page. `useKeyboardRoom` (`ui/keyboard-room.ts`; its sums: `keyboard-sums.ts`) says how much of it is covered. `Screen`, `ListPage` and the Matches tab add that at their end, and a `Field` in a `Screen` comes up above it with its hint. A new page that scrolls and has a field needs one of these. Sheets have their own way (`ui/sheet.tsx`), an iPhone does it by itself.
+- **The end of a page.** A page adds `useSafeAreaInsets().bottom`. A tab's page takes `useTabInsets` (`ui/screen.tsx`): on Android it ends above the tab bar already, and the room would be there twice.
+- **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
+- **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
+- **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
+- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+
+New match takes `?tournamentId=`, as the site's page does, and uses the site's rules for who may play (`src/app/matches/create/match-setup.ts`).
 
 ## Running it
 

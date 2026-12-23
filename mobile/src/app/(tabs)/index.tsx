@@ -1,14 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useScrollToTop } from "expo-router";
 import { CalendarPlus, Plus, Search } from "lucide-react-native";
+import { useRef, type ComponentRef } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MatchCard } from "@/matches/match-card";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { SectionTitle } from "@/ui/list";
 import { loadState } from "@/ui/load-state";
 import { Empty, CouldNotLoad, MatchCardBone } from "@/ui/states";
-import { usePull } from "@/ui/screen";
+import { usePull, useTabInsets } from "@/ui/screen";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { getMyUpcomingMatches } from "~/app/dashboard/actions";
@@ -28,7 +29,9 @@ const SHADOW = 16;
 /** Live matches first, one beside the other; then what is mine, then results. */
 export default function Home() {
   const colors = useColors();
-  const inset = useSafeAreaInsets();
+  const inset = useTabInsets();
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(page);
   const { width } = useWindowDimensions();
   const { user } = useAuth();
   const queries = useQueryClient();
@@ -44,7 +47,7 @@ export default function Home() {
   const first = user?.user_metadata.full_name?.split(" ")[0];
   const cardWidth = Math.min(width - 32 - (groups.live.length > 1 ? 24 : 0), 460);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} refreshControl={pull} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: colors.background }} refreshControl={pull} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
       <View style={{ paddingTop: inset.top + 12, paddingBottom: 20, gap: 16 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
           <View style={{ flex: 1 }}>

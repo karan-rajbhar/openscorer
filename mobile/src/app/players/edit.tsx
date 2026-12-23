@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useNavigation, usePreventRemove } from "expo-router";
 import { LogIn, UserRound } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
@@ -10,7 +10,7 @@ import { MyPhoto } from "@/photo/my-photo";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Detail } from "@/ui/detail";
-import { Field } from "@/ui/field";
+import { Field, type FieldRef } from "@/ui/field";
 import { go } from "@/ui/go";
 import { Sheet } from "@/ui/sheet";
 import { Empty } from "@/ui/states";
@@ -54,6 +54,8 @@ function Form({ user }: { user: PlayerPage["user"] }) {
   const check = useHandleCheck(handle, newHandle);
   const handleProblem = refusedHandle?.handle === handle ? refusedHandle.why : check.problem;
   const nameProblem = name.length < 2 ? "At least 2 letters" : null;
+  const handleField = useRef<FieldRef>(null);
+  const placeField = useRef<FieldRef>(null);
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   usePreventRemove(changed && !saved, ({ data }) => setLeaving(() => () => navigation.dispatch(data.action)));
 
@@ -91,12 +93,13 @@ function Form({ user }: { user: PlayerPage["user"] }) {
       {/* In the bar, so that it is in sight whatever was changed. */}
       <Stack.Screen options={{ headerRight: () => <Button testID="save-profile" size="sm" label="Save" busy={saving} disabled={!changed || Boolean(nameProblem || handleProblem)} onPress={() => { Keyboard.dismiss(); void save(); }} /> }} />
       <MyPhoto name={name || before.name} url={user.avatar_url} size={112} />
-      <Field testID="edit-name" label="Name" value={now.name} onChangeText={set("name")} error={nameProblem} maxLength={60} autoComplete="name" autoCapitalize="words" autoCorrect={false} />
+      <Field testID="edit-name" label="Name" value={now.name} onChangeText={set("name")} error={nameProblem} maxLength={60} autoComplete="name" autoCapitalize="words" autoCorrect={false} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => handleField.current?.focus()} />
       <Field
-        testID="edit-handle" label="Username" value={now.handle} onChangeText={set("handle")} maxLength={USERNAME_MAX_LENGTH + 1}
+        ref={handleField} testID="edit-handle" label="Username" value={now.handle} onChangeText={set("handle")} maxLength={USERNAME_MAX_LENGTH + 1}
+        returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => placeField.current?.focus()}
         autoCapitalize="none" autoCorrect={false} autoComplete="off" placeholder="yourname" error={handleProblem} hint={check.hint ?? "People can find you by it."}
       />
-      <Field testID="edit-location" label="Location" value={now.location} onChangeText={set("location")} maxLength={LOCATION_MAX} placeholder="City or town" autoCapitalize="words" autoCorrect={false} />
+      <Field ref={placeField} testID="edit-location" label="Location" value={now.location} onChangeText={set("location")} maxLength={LOCATION_MAX} placeholder="City or town" autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
       <Choices label="Main role" items={PLAYING_ROLES} value={now.role} onChange={set("role")} />
       <Choices label="Batting" items={BATTING_HANDS} value={now.hand} onChange={set("hand")} />
       <Choices label="Bowling" items={BOWLING_STYLES} value={now.style} onChange={set("style")} />
