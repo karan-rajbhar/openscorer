@@ -7,11 +7,11 @@ import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { ClubFields, saveClub, useClubForm } from "@/clubs/club-form";
 import { CrestPhoto } from "@/clubs/crest-photo";
-import { LeaveGuard } from "@/clubs/leave-guard";
 import { useClub, useClubViewer, type Club } from "@/data/club";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { useBackOnce } from "@/ui/go";
+import { LeaveGuard } from "@/ui/leave-guard";
 import { Bone, Empty } from "@/ui/states";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 

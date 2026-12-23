@@ -1,10 +1,10 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { LeaveGuard } from "@/clubs/leave-guard";
 import { useMaking } from "@/data/use-making";
 import { newForm, problemOf, asFormData, fieldsOf, type TournamentForm } from "@/tournaments/form";
 import { TournamentFields } from "@/tournaments/tournament-form";
 import { Button } from "@/ui/button";
+import { LeaveGuard } from "@/ui/leave-guard";
 import { Screen } from "@/ui/screen";
 import { T } from "@/ui/text";
 import { createTournament, updateTournament } from "~/app/tournaments/actions";
