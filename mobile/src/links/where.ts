@@ -17,6 +17,7 @@ const APP_PAGES = [
   "/clubs",
   "/clubs/[id]",
   "/tournaments",
+  "/tournaments/create",
   "/tournaments/[id]",
 ].map((page) => page.split("/").filter(Boolean));
 

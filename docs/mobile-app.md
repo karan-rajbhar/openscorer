@@ -162,6 +162,19 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
 
+## A tournament
+
+`app/tournaments/[id].tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`, `auction-words.ts`), tested in `src/lib/app-tournaments`.
+
+- **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site.
+- **Who organises it** says the server (`getTournamentViewer`, `src/app/tournaments/viewer.ts`). Until it has, when it cannot be asked and when it is older than the app, everybody is a visitor. That decides only what is shown: each action asks again.
+- **Tabs**: one with nothing in it is not there for a visitor; an organiser gets it, with the way to begin. The names in the site's links (`?tab=standings`) are in `page.ts`.
+- **One sheet** (`sheet.tsx`) whose content changes: an iPhone does not open a second while the first closes. No `MatchRows` in it: a row held there asks for the sheet of a match, which an iPhone cannot show over this one and then never shows again.
+- **Groups**: the stored table counts the knockout too, so a group's table is told from the group's own matches. What a round is called ("Semi-final") stands only in the titles of its matches.
+- **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
+- **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
+- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`).
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:

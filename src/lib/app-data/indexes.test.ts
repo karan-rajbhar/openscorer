@@ -27,6 +27,7 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 import * as pages from "../../../mobile/src/data/pages";
+import * as cups from "../../../mobile/src/data/tournament";
 import * as player from "../../../mobile/src/data/player";
 
 type Load = { queryFn: () => Promise<unknown> };
@@ -35,8 +36,9 @@ const PAGES: Record<string, () => unknown> = {
   player: () => player.usePlayerPage(ID),
   clubs: () => pages.useClubs(),
   club: () => pages.useClubPage(ID),
-  tournaments: () => pages.useTournaments(),
-  tournament: () => pages.useTournamentPage(ID),
+  tournaments: () => cups.useTournaments(),
+  "tournaments by name": () => cups.useTournamentSearch("cup"),
+  tournament: () => cups.useTournamentPage(ID),
 };
 
 /**
@@ -75,6 +77,7 @@ describe("what the phone app's pages ask the database", () => {
       team_players: [{ id: ID, user_id: ID, team_id: ID }],
       player_matches: [],
       tournament_standings: [],
+      tournament_registrations: [],
     });
     ds.current = memory;
     const query = vi.spyOn(memory, "query");

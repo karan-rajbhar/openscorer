@@ -1,70 +1,83 @@
-import { useLocalSearchParams } from "expo-router";
-import { Trophy } from "lucide-react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { Ellipsis, Shield, Trophy } from "lucide-react-native";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
-import { useTournamentPage, type Standing, type TournamentPage } from "@/data/pages";
-import { MatchCard } from "@/matches/match-card";
-import { Card } from "@/ui/card";
-import { span } from "@/ui/dates";
+import { View } from "react-native";
+import { leadersKey } from "@/data/leaders";
+import { useTournamentPage, useTournamentViewer, type TournamentPage } from "@/data/tournament";
+import { Leaders } from "@/leaders/leaders";
+import { Auction } from "@/tournaments/auction";
+import { Matches } from "@/tournaments/matches";
+import { Overview } from "@/tournaments/overview";
+import { factsOf, statusOf, tabFrom, tabsOf, type TournamentTab } from "@/tournaments/page";
+import { TournamentSheet, type SheetView } from "@/tournaments/sheet";
+import { TableTab } from "@/tournaments/table-tab";
+import { Teams } from "@/tournaments/teams";
+import { IconButton } from "@/ui/button";
+import { Chip } from "@/ui/chip";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
 import { Press } from "@/ui/press";
-import { Swipe } from "@/ui/swipe";
-import { Segmented } from "@/ui/tabs";
-import { Num } from "@/ui/num";
+import { TabbedPage } from "@/ui/tabbed-page";
 import { T } from "@/ui/text";
-import { useColors } from "@/ui/theme";
-import { matchFormatLabel } from "~/lib/cricket";
+import { radius, useColors } from "@/ui/theme";
 
 export default function Tournament() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <Detail query={useTournamentPage(id)} what="tournament" icon={Trophy}>{(d) => <Page {...d} />}</Detail>;
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const query = useTournamentPage(id);
+  return <Detail whole query={query} what="tournament" icon={Trophy}>{(d) => <Page key={d.tournament.id} d={d} asked={tab} refetch={query.refetch} />}</Detail>;
 }
 
-const TABS = [{ value: "matches", label: "Matches" }, { value: "table", label: "Points table" }] as const;
-
-function Page({ tournament: t, table, matches }: TournamentPage) {
-  const [tab, setTab] = useState<"matches" | "table">("matches");
-  const facts = [span(t.start_date, t.end_date), t.venue, matchFormatLabel(t as never)].filter(Boolean).join(" · ");
+function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetch: () => Promise<unknown> }) {
+  const { id, name } = d.tournament;
+  const queries = useQueryClient();
+  const viewer = useTournamentViewer(id);
+  const [picked, setPicked] = useState<{ asked?: string; tab: TournamentTab }>();
+  const [sheet, setSheet] = useState<{ open: boolean; view: SheetView }>({ open: false, view: "menu" });
+  const tabs = tabsOf(d, viewer.organiser);
+  // The tab the link asked for, until another is tapped or asked for. It may be there only once the server has said who is looking.
+  const wanted = picked && picked.asked === asked ? picked.tab : tabFrom(asked);
+  const tab = tabs.some((x) => x.value === wanted) ? wanted : "overview";
+  const openTab = (next: TournamentTab) => setPicked({ asked, tab: next });
+  const openSheet = (view: SheetView) => setSheet({ open: true, view });
+  const refresh = () => Promise.all([refetch(), ...[leadersKey("tournament", id), ["app", "tournament-viewer", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))]);
   return (
     <>
-      <View style={{ gap: 4 }}>
-        <T v="title" accessibilityRole="header">{t.name}</T>
-        <T v="small" c="muted">{facts}</T>
-      </View>
-      {table.length > 0 && <Segmented label="What to show" value={tab} onChange={setTab} items={TABS} />}
-      <Swipe items={table.length > 0 ? TABS : []} value={tab} onChange={setTab} style={{ gap: 14 }}>
-        {tab === "table" ? <Table rows={table} /> : matches.length ? matches.map((m) => <MatchCard key={m.id} match={m} />) : <T c="muted" center>No matches yet.</T>}
-      </Swipe>
+      <Stack.Screen options={{ headerRight: () => <IconButton icon={Ellipsis} label="More for this tournament" onPress={() => openSheet("menu")} /> }} />
+      <TabbedPage head={<Head d={d} />} tabs={tabs} value={tab} onChange={openTab} refresh={refresh}>
+        {tab === "matches" ? <Matches d={d} organiser={viewer.organiser} onView={openSheet} />
+          : tab === "table" ? <TableTab d={d} onView={openSheet} />
+          : tab === "stats" ? <Leaders scope="tournament" id={id} name={name} />
+          : tab === "teams" ? <Teams d={d} viewer={viewer} onView={openSheet} />
+          : tab === "auction" ? <Auction d={d} organiser={viewer.organiser} />
+          : <Overview d={d} viewer={viewer} tabs={tabs} onTab={openTab} onView={openSheet} />}
+      </TabbedPage>
+      <TournamentSheet {...sheet} onView={openSheet} onClose={() => setSheet((s) => ({ ...s, open: false }))} d={d} viewer={viewer} />
     </>
   );
 }
 
-
-function Table({ rows }: { rows: Standing[] }) {
-  const { width, fontScale } = useWindowDimensions();
-  // Too narrow for "Metropolitan" beside six figures: the short name.
-  const tight = width / Math.min(fontScale, 1.4) < 340;
+function Head({ d }: { d: TournamentPage }) {
   const colors = useColors();
+  const { tournament: t } = d;
+  const status = statusOf(d);
   return (
-    <Card style={{ overflow: "hidden" }}>
-      <View style={{ flexDirection: "row", gap: 4, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.muted }}>
-        <T v="tiny" c="muted" style={{ flex: 1 }}>Team</T>
-        {["P", "W", "L"].map((h) => <Num w={26} key={h} v="tiny" c="muted">{h}</Num>)}
-        <Num w={54} v="tiny" c="muted">NRR</Num>
-        <Num w={26} v="tiny" c="muted">Pts</Num>
-      </View>
-      {rows.map((r, i) => (
-        <Press key={r.id} onPress={() => go(`/teams/${r.team_id}`)} accessibilityLabel={`${i + 1}. ${r.team?.name}, ${r.points} points from ${r.matches_played} matches`}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, minHeight: 52, borderTopWidth: 1, borderTopColor: colors.border }}>
-            <T v="small" c="muted" figures style={{ width: 22 }}>{i + 1}</T>
-            <T v="label" numberOfLines={2} style={{ flex: 1 }}>{(tight ? r.team?.short_name : null) || r.team?.name || "Team"}</T>
-            <Num w={26} v="small">{r.matches_played}</Num><Num w={26} v="small">{r.wins}</Num><Num w={26} v="small">{r.losses}</Num>
-            <Num w={54} v="small" c="muted">{r.net_run_rate === null ? "–" : `${r.net_run_rate > 0 ? "+" : ""}${Number(r.net_run_rate).toFixed(2)}`}</Num>
-            <Num w={26} v="strong">{r.points}</Num>
-          </View>
-        </Press>
-      ))}
-    </Card>
+    <View style={{ gap: 4 }}>
+      <T v="title" accessibilityRole="header" numberOfLines={3}>{t.name}</T>
+      <T v="small" c="muted">{factsOf(t)}</T>
+      {status || t.club ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
+          {status ? <View><Chip {...status} /></View> : null}
+          {t.club ? (
+            <Press onPress={() => go(`/clubs/${t.club!.id}`)} hitSlop={4} accessibilityLabel={`Club: ${t.club.name}`} style={{ flexShrink: 1, borderRadius: radius.sm }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40 }}>
+                <Shield size={16} color={colors.link} />
+                <T v="label" c="link" numberOfLines={1} style={{ flexShrink: 1 }}>{t.club.name}</T>
+              </View>
+            </Press>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   );
 }
