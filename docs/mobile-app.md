@@ -108,7 +108,7 @@ Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a ma
 - **Whether its window is up** follows `open` by a clock (`follow` in `ui/pull-down.ts`), whatever an animation does. It comes two frames after `open`, so the score is drawn first, and goes 200 ms after it.
 - **Where the sheet is in that window** is a spring on the phone's own thread. A finger takes it by its top, or by its body if the list there was at its top when the finger came down, and gives it its speed when it lets go.
 
-`onClose` is a question: a sheet whose `open` stays true comes back up (the photo sheet, while it saves). While it goes down it takes no taps and shows its last content. One that is mounted only while it is open has no time to go down; its window fades. `byTop` leaves the body to what is in it (placing a photo).
+`onClose` is a question: a sheet whose `open` stays true comes back up (the photo sheet, while it saves). While it goes down it takes no taps and shows its last content. On a slow phone a second tap can come before the phone's own views know that, and reach the button again: the sheet refuses it in JavaScript as well (`onStartShouldSetResponderCapture`). Without that a batter who retired was out twice. One that is mounted only while it is open has no time to go down; its window fades. `byTop` leaves the body to what is in it (placing a photo).
 
 An iPhone keeps the system's own slide. With less motion asked for, windows fade and pages change at once.
 

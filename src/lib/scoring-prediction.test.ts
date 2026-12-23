@@ -260,6 +260,19 @@ describe("instant scoring predictions", () => {
     });
   });
 
+  it("retires a batter once, as the engine does", () => {
+    const retire = (n: number): QueuedAction => ({
+      queueId: `r${n}`,
+      matchId: M,
+      type: "retireBatter",
+      enqueuedAt: 0,
+      payload: { playerId: "p1", type: "retired_out" },
+    });
+    expect(
+      foldPending(stateOf(), [ball(0), retire(1), retire(2)], NAMES),
+    ).toMatchObject({ applied: 2, reason: "player_already_out" });
+  });
+
   it("refuses to change a batter the ball log names, as the engine does", () => {
     const change = (strikerId: string, nonStrikerId: string): QueuedAction => ({
       queueId: `c-${strikerId}-${nonStrikerId}`,

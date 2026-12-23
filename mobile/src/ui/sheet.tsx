@@ -102,7 +102,8 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
     <Modal visible={open && there} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
       {/* A window of its own: fingers are followed there too. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
+        {/* A second tap that came before the sheet was told to go chooses nothing (`Drawer`). */}
+        <KeyboardAvoidingView behavior="padding" onStartShouldSetResponderCapture={() => !open} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
           <Pressable accessible={false} importantForAccessibility="no" onPress={() => felt("tap", onClose)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
           <Animated.View accessibilityViewIsModal style={[card(tall, colors.background), pull.style]}>
             <GestureDetector gesture={pull.hands}>
@@ -270,8 +271,11 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
     <GestureHandlerRootView style={{ flex: 1 }}>
       {BackFinger && <BackFinger onBackProgress={leans} onBackCancel={stands} onBack={onClose} />}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, dark]} />
-      {/* On its way down a second tap chooses nothing. (Android's root view above does not know `pointerEvents`.) */}
-      <KeyboardAvoidingView behavior="height" pointerEvents={open ? "auto" : "none"} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
+      {/*
+        On its way down a second tap chooses nothing. (Android's root view above does not know `pointerEvents`.)
+        A slow phone hands on one that came before the sheet was told: a batter was out twice. It is refused here.
+      */}
+      <KeyboardAvoidingView behavior="height" pointerEvents={open ? "auto" : "none"} onStartShouldSetResponderCapture={() => !open} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>
         <Pressable accessible={false} importantForAccessibility="no" onPress={shut} style={StyleSheet.absoluteFill} />
         <WhileOpen open={open}>
           <Animated.View accessibilityViewIsModal onLayout={(e) => height.set(e.nativeEvent.layout.height)} style={[card(tall, colors.background), place]}>

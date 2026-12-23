@@ -560,6 +560,13 @@ function creaseOf(innings: InningsRow) {
   };
 }
 
+/** Out in this innings: they cannot bat on, nor retire. */
+export const isOut = (
+  batting: InningsRow["batting"] | null | undefined,
+  playerId: string,
+): boolean =>
+  (batting ?? []).some((b) => b.user_id === playerId && b.is_out === true);
+
 /**
  * The log entry of a retirement. At a full crease it names both batters
  * (who retired is `dismissed_player_id`), so the partner stays at their
