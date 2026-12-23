@@ -58,6 +58,8 @@ service cloud.firestore {
     match /account_usage/{id}            { allow read, write: if false; }
     // Who is at making something now, so that nobody makes it twice: Admin SDK only.
     match /turns/{id}                    { allow read, write: if false; }
+    // Who left a squad, and when (`squad-leavers.ts`): Admin SDK only.
+    match /squad_leavers/{id}            { allow read, write: if false; }
     // What each user follows (follows/{uid}), their devices' push
     // subscriptions (capability URLs) and the notifications already sent per
     // match: private, read and written only by server actions / routes.

@@ -1,0 +1,33 @@
+/**
+ * Who left a squad, and when: `squad_leavers/{teamId}_{userId}` (server
+ * only). A scorer's phone without a signal still has them in its squad, and
+ * what it sends later was right when it was entered: whoever left since the
+ * match was made may be named in it (`isOfSide`, rpc/scoring.ts). Written
+ * as a squad's row is deleted (`DerivedFieldsDataSource`).
+ */
+
+import type { DataSource, Doc } from "./datasource";
+
+export const SQUAD_LEAVERS = "squad_leavers";
+
+export interface SquadLeaver {
+  team_id: string;
+  user_id: string;
+  left_at: string;
+}
+
+export const squadLeaverId = (teamId: string, userId: string) =>
+  `${teamId}_${userId}`;
+
+/** Notes that who `row` (of `team_players`) names is leaving that squad. */
+export async function noteLeaver(ds: DataSource, row: Doc | null): Promise<void> {
+  if (typeof row?.team_id !== "string" || typeof row.user_id !== "string") return;
+  const left: SquadLeaver = {
+    team_id: row.team_id,
+    user_id: row.user_id,
+    left_at: new Date().toISOString(),
+  };
+  await ds.insert(SQUAD_LEAVERS, [
+    { id: squadLeaverId(left.team_id, left.user_id), ...left },
+  ]);
+}

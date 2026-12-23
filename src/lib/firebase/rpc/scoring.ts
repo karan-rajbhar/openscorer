@@ -71,6 +71,7 @@ import {
   type LiveStateDoc,
   type LiveStateLastChange,
 } from "../live-state";
+import { SQUAD_LEAVERS, squadLeaverId, type SquadLeaver } from "../squad-leavers";
 import { DbQueryError, newId } from "../query-builder";
 import { matchPositionOf, positionOf } from "~/lib/match-position";
 import { sameScoreBasis, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
@@ -1559,20 +1560,25 @@ export async function recordBall(
         await guardClientAction(t, ctx, match, innings);
         if (match.status !== "live")
           throw new DbQueryError("match_not_live", "22000");
+        const named = fielderOf(checked.dismissalType, args.p_fielder_id);
+        const ball =
+          named && innings
+            ? { ...args, p_fielder_id: await fielderOfBall(t, match, innings, named) }
+            : args;
 
         if (ctx.incremental !== false) {
           const fast = await recordBallIncremental(
             t,
             match,
             innings,
-            args,
+            ball,
             checked,
             now,
             lastChange,
           );
           if (fast) return fast;
         }
-        return recordBallFull(t, match, args, checked, now);
+        return recordBallFull(t, match, ball, checked, now);
       }),
     async () => null,
   );
@@ -1851,8 +1857,11 @@ export async function updateBall(
     });
     const innings = await t.doc<InningsRow>("innings", over.innings_id);
     if (!innings) throw new DbQueryError("ball_not_found", "22000");
-    for (const id of [args.p_batsman_id, args.p_bowler_id].filter(isId))
-      await requireKnown(t, innings, id);
+    // Whoever was on the ball stays, in the squad or not.
+    const changed = PLAYERS_OF_A_BALL.filter((k) => ball[k] !== found[k]);
+    await requireSquadsHold(t, match, innings, [
+      { ball_id: ball.id, ...Object.fromEntries(changed.map((k) => [k, ball[k]])) },
+    ]);
     const bundle = matchOvers
       ? bundleOf(
           match,
@@ -1863,7 +1872,14 @@ export async function updateBall(
 
     let balls = bundle.balls.map((b) => (b.id === ball.id ? ball : b));
     if (args.p_later_batter_id) {
-      balls = await withLaterBatter(t, innings, balls, ball, args.p_later_batter_id);
+      balls = await withLaterBatter(
+        t,
+        match,
+        innings,
+        balls,
+        ball,
+        args.p_later_batter_id,
+      );
     }
     // Never a batter at the crease after they were out (a wicket added on
     // a ball the batter batted on after, without saying who came in).
@@ -1920,8 +1936,8 @@ interface CorrectionPlan {
  * recomputed from the corrected log as after Edit ball (records, statistics
  * and live documents follow, and a finished match is settled again). When
  * batters change, the batting order follows the log (each batter's first
- * ball, the openers keeping theirs). Refused: a player outside the squad
- * of the side they played for, a batter at both ends, a striker-only
+ * ball, the openers keeping theirs). Refused: a player who is not of the
+ * side they played for (`isOfSide`), a batter at both ends, a striker-only
  * dismissal given to the non-striker, and a batter named after they were
  * out (unless the log already had that). A replayed client action is not
  * applied twice.
@@ -2133,13 +2149,14 @@ function correctedBall(ball: BallByBallRow, fix: BallPlayersFix): BallByBallRow 
 
 /**
  * A wicket added after the batter batted on: the later entries were the
- * batter who came in, `laterId` (in the batting squad, and someone who can
+ * batter who came in, `laterId` (of the batting side, and someone who can
  * have come in: not the partner at the other end, nor out, nor a bowler of
  * this innings, `laterBatterProblem`).
  */
 async function withLaterBatter(
   t: ScoringTx,
-  innings: InningsRow,
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
   balls: BallByBallRow[],
   ball: BallByBallRow,
   laterId: string,
@@ -2147,66 +2164,135 @@ async function withLaterBatter(
   const sorted = sortBySeq(balls);
   const on = battedOnAfter(sorted, ball);
   if (!on) throw new DbQueryError("invalid_input", "22000");
-  await requireInSquad(t, innings.team_id, new Set([laterId]));
+  await requireOfSide(t, match, innings, "batter", [laterId]);
   const problem = laterBatterProblem(sorted, ball.id, on.outId, laterId);
   if (problem) throw new DbQueryError(problem, "22000");
   return laterBallsTo(sorted, ball.id, on.outId, laterId);
 }
 
-/** The players a correction names are in the squads they played for. */
+const PLAYERS_OF_A_BALL = [
+  "batsman_id",
+  "non_striker_id",
+  "dismissed_player_id",
+  "bowler_id",
+  "fielder_id",
+] as const;
+
+/** The players a correction names are of the sides they played for. */
 async function requireSquadsHold(
   t: ScoringTx,
-  match: MatchesRow,
-  innings: InningsRow,
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
   fixes: readonly BallPlayersFix[],
 ): Promise<void> {
-  const fieldingTeam =
-    innings.team_id === match.team1_id ? match.team2_id : match.team1_id;
-  const named = (keys: (keyof BallPlayersFix)[]) =>
-    new Set(fixes.flatMap((f) => keys.map((k) => f[k]).filter(isId)));
-  await requireInSquad(
-    t,
-    innings.team_id,
-    named(["batsman_id", "non_striker_id", "dismissed_player_id"]),
-  );
-  await requireInSquad(t, fieldingTeam, named(["bowler_id", "fielder_id"]));
+  const named = (...keys: (keyof BallPlayersFix)[]) =>
+    fixes.flatMap((f) => keys.map((k) => f[k]));
+  const batters = named("batsman_id", "non_striker_id", "dismissed_player_id");
+  await requireOfSide(t, match, innings, "batter", batters);
+  await requireOfSide(t, match, innings, "bowler", named("bowler_id"));
+  await requireOfSide(t, match, innings, "fielder", named("fielder_id"));
 }
 
 function isId(v: unknown): v is string {
   return typeof v === "string" && v !== "";
 }
 
-async function requireInSquad(
+type Part = "batter" | "bowler" | "fielder";
+
+async function requireOfSide(
   t: ScoringTx,
-  teamId: string | null | undefined,
-  ids: Set<string>,
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
+  as: Part,
+  ids: readonly unknown[],
+  code = "player_not_in_team",
 ): Promise<void> {
-  if (ids.size === 0) return;
-  if (!teamId) throw new DbQueryError("player_not_in_team", "22000");
-  const roster = await t.where<TeamPlayersRow>("team_players", [
+  const told = await Promise.all(
+    [...new Set(ids.filter(isId))].map((id) => isOfSide(t, match, innings, as, id)),
+  );
+  if (told.includes(false)) throw new DbQueryError(code, "22000");
+}
+
+/** One player put together with another (`player_merges/{the id they had}`). */
+interface PlayerMerge {
+  to: string;
+  /** The matches that have moved. */
+  matches?: string[];
+  /** Their squad rows, written down once every match has, before these move. */
+  squads?: { team_id?: unknown }[] | null;
+  done_at?: string | null;
+}
+
+/** Whom a player has become in this match; null while nothing of theirs has moved. */
+const movedTo = (merge: PlayerMerge | null, matchId: string): string | null =>
+  merge && (merge.squads || merge.matches?.includes(matchId)) ? merge.to : null;
+
+/**
+ * Whether a player is of the side that bats in `innings` (`batter`), or of
+ * the one that fields: in its squad, or on this match's scorecard for it
+ * already, so that nobody taken out of a squad during a match stops the
+ * scorer. (A fielder may be anybody on the scorecard.) A phone without a
+ * signal goes by the squad as it was: who has left it since the match was
+ * made counts too. Somebody put together with another player is that one,
+ * also while their squad row is on its way; nobody has the old id any more.
+ * No read for somebody in this innings, one for who comes in; only before a
+ * refusal does it look further.
+ */
+async function isOfSide(
+  t: ScoringTx,
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
+  as: Part,
+  userId: string,
+): Promise<boolean> {
+  const fieldingTeam =
+    innings.team_id === match.team1_id ? match.team2_id : match.team1_id;
+  const teamId = as === "batter" ? innings.team_id : fieldingTeam;
+  const onCard = (inn: InningsRow) => {
+    const rows =
+      as === "fielder"
+        ? [inn.batting, inn.bowling]
+        : [inn.team_id === teamId ? inn.batting : inn.bowling];
+    return rows.some((list) => list?.some((p) => p.user_id === userId));
+  };
+  if (onCard(innings)) return true;
+  const inSquad = await t.where<TeamPlayersRow>("team_players", [
     ["team_id", "==", teamId],
+    ["user_id", "==", userId],
   ]);
-  const squad = new Set(roster.map((r) => r.user_id));
-  if ([...ids].some((id) => !squad.has(id)))
-    throw new DbQueryError("player_not_in_team", "22000");
+  if (inSquad.length > 0) return true;
+
+  const [all, left, profile, merged, joining] = await Promise.all([
+    t.where<InningsRow>("innings", [["match_id", "==", match.id]]),
+    t.doc<SquadLeaver>(SQUAD_LEAVERS, squadLeaverId(teamId, userId)),
+    t.getById("users", userId),
+    t.doc<PlayerMerge>("player_merges", userId),
+    t.where<PlayerMerge>("player_merges", [["to", "==", userId]]),
+  ]);
+  if (all.some(onCard)) return true;
+  if (!profile || movedTo(merged, match.id)) return false;
+  return (
+    (left !== null && left.left_at >= (match.created_at ?? "")) ||
+    joining.some((m) => !m.done_at && m.squads?.some((s) => s.team_id === teamId))
+  );
 }
 
 /**
- * Refuses somebody nobody knows: a new player given up with a ball before
- * them can still be in the squad on that phone, and what they bowl there
- * would be nobody's. Whoever was put together with another player since
- * (`player_merges`) is known.
+ * The fielder of a new ball as it is stored. A ball is never refused for
+ * its fielder, as every ball scored after it waits behind it: one of
+ * neither the side nor the scorecard is nobody, like "Not sure who".
  */
-async function requireKnown(
+async function fielderOfBall(
   t: ScoringTx,
-  innings: InningsRow,
-  userId: string,
-): Promise<void> {
-  const played = [...(innings.batting ?? []), ...(innings.bowling ?? [])];
-  if (played.some((p) => p.user_id === userId)) return;
-  for (const table of ["users", "player_merges"])
-    if (await t.getById(table, userId)) return;
-  throw new DbQueryError("player_not_in_team", "22000");
+  match: WithId<MatchesRow>,
+  innings: WithId<InningsRow>,
+  fielderId: string,
+): Promise<string | null> {
+  const isOne = (id: string) => isOfSide(t, match, innings, "fielder", id);
+  if (await isOne(fielderId)) return fielderId;
+  // (Read just now.) The catch of a player who is another by now is theirs.
+  const now = movedTo(t.known<PlayerMerge>("player_merges", fielderId), match.id);
+  return now && (await isOne(now)) ? now : null;
 }
 
 /**
@@ -2548,15 +2634,16 @@ async function editCurrentInnings(
   ctx: ScoringContext,
   matchId: string,
   edit: (input: {
+    t: ScoringTx;
     match: WithId<MatchesRow>;
     innings: WithId<InningsRow>;
     bundle: InningsBundle;
     now: string;
-  }) => {
+  }) => Promise<{
     balls: BallByBallRow[];
     /** The seq assigned to an appended event (the new counter). */
     seq?: number;
-  },
+  }>,
 ): Promise<null> {
   const now = new Date().toISOString();
   const tracked = await runOnce(ctx, async (t) => {
@@ -2570,7 +2657,7 @@ async function editCurrentInnings(
     await guardClientAction(t, ctx, match, innings);
     if (!innings) throw new DbQueryError("no_open_innings", "22000");
     const bundle = await loadInningsBundle(t, match, innings);
-    const { balls, seq } = edit({ match, innings, bundle, now });
+    const { balls, seq } = await edit({ t, match, innings, bundle, now });
     const out = runRecompute(bundle, balls, now);
     const after = writeRecompute(
       t,
@@ -2750,7 +2837,7 @@ export async function awardPenaltyRuns(
   return editCurrentInnings(
     ctx,
     args.p_match_id,
-    ({ match, innings, bundle, now }) => {
+    async ({ match, innings, bundle, now }) => {
       // At the current crease (the entry `ball-docs` builds, which the
       // scoring screen predicts).
       const ball = eventBall(
@@ -2785,9 +2872,10 @@ export async function retireBatter(
   return editCurrentInnings(
     ctx,
     args.p_match_id,
-    ({ match, innings, bundle, now }) => {
+    async ({ t, match, innings, bundle, now }) => {
       if (isOut(bundle.batting, args.p_player_id))
         throw new DbQueryError("player_already_out", "22000");
+      await requireOfSide(t, match, innings, "batter", [args.p_player_id]);
       const ball = eventBall(
         match,
         innings,
@@ -2812,7 +2900,8 @@ export async function reassignOverBowler(
   return editCurrentInnings(
     ctx,
     args.p_match_id,
-    ({ match, innings, bundle }) => {
+    async ({ t, match, innings, bundle }) => {
+      await requireOfSide(t, match, innings, "bowler", [args.p_bowler_id]);
       const { current_over } = matchPositionOf(match, innings);
       const from = overBowlingOf(bundle.balls, current_over)?.bowlerId;
       return {
@@ -2830,7 +2919,7 @@ export async function reassignOverBowler(
  * The wrong player was recorded as batting: credit everything the log has
  * for `from` in the current innings (balls faced, runs, the crease, a
  * retirement) to `to`, who takes their place in the batting order. Not a
- * substitution: `from` never batted, so their row goes. `to` must be in the
+ * substitution: `from` never batted, so their row goes. `to` must be of the
  * batting side and not have batted in this innings.
  */
 export async function replaceBatter(
@@ -2857,15 +2946,8 @@ export async function replaceBatter(
     if (innings.is_completed)
       throw new DbQueryError("innings_already_completed", "22000");
     requireScorecard(innings);
-    const [bundle, roster] = await Promise.all([
-      loadInningsBundle(t, match, innings),
-      t.where<TeamPlayersRow>("team_players", [
-        ["team_id", "==", innings.team_id],
-        ["user_id", "==", to],
-      ]),
-    ]);
-    if (roster.length === 0)
-      throw new DbQueryError("player_not_in_batting_team", "22000");
+    const bundle = await loadInningsBundle(t, match, innings);
+    await requireOfSide(t, match, innings, "batter", [to], "player_not_in_batting_team");
 
     const names = (b: BallByBallRow, id: string) =>
       b.batsman_id === id ||
@@ -3103,15 +3185,15 @@ export async function setCurrentBatsmen(
       throw new DbQueryError("innings_already_completed", "22000");
     requireScorecard(current);
 
-    const roster = await t.where<TeamPlayersRow>("team_players", [
-      ["team_id", "==", current.team_id],
-      ["user_id", "in", [strikerId, nonStrikerId]],
-    ]);
     const batting = current.batting ?? [];
-    const rosterIds = new Set(roster.map((r) => r.user_id));
-    if (!rosterIds.has(strikerId) || !rosterIds.has(nonStrikerId)) {
-      throw new DbQueryError("player_not_in_batting_team", "22000");
-    }
+    await requireOfSide(
+      t,
+      match,
+      current,
+      "batter",
+      [strikerId, nonStrikerId],
+      "player_not_in_batting_team",
+    );
     if (
       batting.some(
         (b) =>
@@ -3170,8 +3252,8 @@ export async function setCurrentBowler(
     requireScorecard(current);
 
     const currentOver = matchPositionOf(match, current).current_over;
-    const [bowlerTeams, previousOver] = await Promise.all([
-      t.where<TeamPlayersRow>("team_players", [["user_id", "==", bowlerId]]),
+    const [bowlsForThem, previousOver] = await Promise.all([
+      isOfSide(t, match, current, "bowler", bowlerId),
       currentOver > 0
         ? loadOverBalls(t, current.id, currentOver - 1)
         : Promise.resolve([] as BallByBallRow[]),
@@ -3184,19 +3266,17 @@ export async function setCurrentBowler(
     ) {
       throw new DbQueryError("bowler_is_current_batsman", "22000");
     }
-    const battingTeam = current.team_id;
-    const bowlingTeam =
-      battingTeam === match.team1_id ? match.team2_id : match.team1_id;
-    const inBattingTeam = bowlerTeams.some((tp) => tp.team_id === battingTeam);
-    const inBowlingTeam = bowlerTeams.some((tp) => tp.team_id === bowlingTeam);
-    if (inBattingTeam && !inBowlingTeam) {
-      throw new DbQueryError("bowler_in_batting_team", "22000");
+    if (!bowlsForThem) {
+      const bats = await isOfSide(t, match, current, "batter", bowlerId);
+      throw new DbQueryError(
+        bats ? "bowler_in_batting_team" : "player_not_in_team",
+        "22000",
+      );
     }
 
     if (previousOver.some((b) => b.bowler_id === bowlerId)) {
       throw new DbQueryError("same_bowler_next_over", "22000");
     }
-    if (bowlerTeams.length === 0) await requireKnown(t, current, bowlerId);
 
     const next = bowlingWithBowler(current.bowling ?? [], bowlerId);
     if (!next) return;
