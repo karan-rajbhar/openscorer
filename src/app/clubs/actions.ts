@@ -5,6 +5,7 @@ import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { readImageUpload } from "~/lib/image-upload";
+import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -24,45 +25,55 @@ export async function createClub(formData: FormData) {
   const validTypes = ["community", "corporate", "school", "professional"];
   const safeType = validTypes.includes(clubType) ? clubType : "community";
 
-  const refusal = await allowanceRefusal(db, "club");
-  if (refusal) return { error: refusal };
+  const request = await idOfRequest("clubs", user.id, formData.get("request_id"));
+  if (request.error) return { error: request.error };
 
-  const { data, error } = await db
-    .from("clubs")
-    .insert({
-      name,
-      short_name: (formData.get("short_name") as string) || null,
-      location: (formData.get("location") as string) || null,
-      description: (formData.get("description") as string) || null,
-      contact_email: (formData.get("contact_email") as string) || null,
-      contact_phone: (formData.get("contact_phone") as string) || null,
-      website_url: (formData.get("website_url") as string) || null,
-      club_type: safeType,
-      is_public: true,
-      owner_id: user.id,
-    })
-    .select("id")
-    .single();
+  return inTurn(db, request.id, async () => {
+    const before = await madeBefore(db, "clubs", request.id);
+    const refusal = before ? null : await allowanceRefusal(db, "club");
+    if (refusal) return { error: refusal };
 
-  if (error) {
-    console.error("createClub:", error);
-    return { error: error.message };
-  }
+    const { data, error } = before
+      ? { data: before, error: null }
+      : await db
+          .from("clubs")
+          .insert({
+            ...(request.id ? { id: request.id } : {}),
+            name,
+            short_name: (formData.get("short_name") as string) || null,
+            location: (formData.get("location") as string) || null,
+            description: (formData.get("description") as string) || null,
+            contact_email: (formData.get("contact_email") as string) || null,
+            contact_phone: (formData.get("contact_phone") as string) || null,
+            website_url: (formData.get("website_url") as string) || null,
+            club_type: safeType,
+            is_public: true,
+            owner_id: user.id,
+          })
+          .select("id")
+          .single();
 
-  // Auto-add creator as owner member
-  const { error: memError } = await db.from("club_memberships").insert({
-    club_id: data.id,
-    user_id: user.id,
-    role: "owner",
-    status: "active",
+    if (error) {
+      console.error("createClub:", error);
+      return { error: error.message };
+    }
+
+    // Auto-add creator as owner member. A club made before may have them
+    // already: they are refused a second place.
+    const { error: memError } = await db.from("club_memberships").insert({
+      club_id: data.id,
+      user_id: user.id,
+      role: "owner",
+      status: "active",
+    });
+
+    if (memError && !before) {
+      console.warn("createClub member insertion warning:", memError.message);
+    }
+
+    revalidatePath("/clubs");
+    redirect(`/clubs/${data.id}`);
   });
-
-  if (memError) {
-    console.warn("createClub member insertion warning:", memError.message);
-  }
-
-  revalidatePath("/clubs");
-  redirect(`/clubs/${data.id}`);
 }
 
 export async function joinClub(clubId: string) {

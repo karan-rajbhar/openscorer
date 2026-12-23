@@ -23,6 +23,7 @@ import {
 } from "~/lib/multi-innings";
 import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
+import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { afterDeleteHref } from "~/lib/match-delete";
 import type { DeleteMatchResult } from "~/lib/firebase/rpc/delete-match";
@@ -80,7 +81,8 @@ function matchShapeOf(
   return { twoInnings, overs, days };
 }
 
-export async function createMatch(sent: MatchFormData) {
+/** `requestId`: see `~/lib/made-once`. */
+export async function createMatch(sent: MatchFormData, requestId?: string) {
   const db = await createServerClient();
   const {
     data: { user },
@@ -302,64 +304,72 @@ export async function createMatch(sent: MatchFormData) {
     }
   }
 
-  const refusal = await allowanceRefusal(db, "match");
-  if (refusal) return { data: null, error: refusal };
+  const request = await idOfRequest("matches", user.id, requestId);
+  if (request.error) return { data: null, error: request.error };
 
-  const { data: match, error: matchError } = await db
-    .from("matches")
-    .insert({
-      title: formData.title || `${team1.name} vs ${team2.name}`,
-      match_format: formData.matchFormat,
-      overs_per_innings: overs,
-      // Two innings a side (a Test): the days, and play starts on day 1.
-      innings_per_side: twoInnings ? 2 : null,
-      days,
-      current_day: twoInnings ? 1 : null,
-      balls_per_over: formData.ballsPerOver ?? 6,
-      max_balls_per_over: formData.maxBallsPerOver ?? null,
-      wide_counts_as_ball_faced: formData.wideCountsAsBallFaced ?? false,
-      wide_runs_to_batsman: formData.wideRunsToBatsman ?? false,
-      noball_extras_to_batsman: formData.noballExtrasToBatsman ?? false,
-      team1_id: formData.team1Id,
-      team2_id: formData.team2Id,
-      team1_snapshot: teamSnapshot(team1),
-      team2_snapshot: teamSnapshot(team2),
-      venue: formData.venue,
-      scheduled_at: formData.scheduledAt,
-      umpire1_name: formData.umpire1Name,
-      umpire2_name: formData.umpire2Name,
-      club_id: clubId,
-      // Only a club match has sides that count for a club; "both" is the
-      // default, so it is not stored.
-      club_side:
-        clubId && formData.clubSide && formData.clubSide !== "both"
-          ? formData.clubSide
-          : null,
-      tournament_id: formData.tournamentId,
-      wickets_per_innings: formData.wicketsPerInnings ?? 10,
-      ...(tournament
-        ? {
-            season_id: tournament.season_id ?? null,
-            last_man_stands: tournament.last_man_stands ?? false,
-            golden_ball: tournament.golden_ball ?? false,
-          }
-        : {
-            season_id: formData.seasonId,
-            last_man_stands: formData.lastManStands ?? false,
-            golden_ball: formData.goldenBall ?? false,
-          }),
-      created_by: user.id,
-      match_admins: [user.id],
-      status: "scheduled",
-    })
-    .select()
-    .single();
-  if (matchError) {
-    console.error("Error creating match:", matchError);
-    return { data: null, error: matchError.message };
-  }
-  revalidatePath("/matches");
-  return { data: match, error: null };
+  return inTurn(db, request.id, async () => {
+    const before = await madeBefore(db, "matches", request.id);
+    if (before) return { data: before, error: null };
+    const refusal = await allowanceRefusal(db, "match");
+    if (refusal) return { data: null, error: refusal };
+
+    const { data: match, error: matchError } = await db
+      .from("matches")
+      .insert({
+        ...(request.id ? { id: request.id } : {}),
+        title: formData.title || `${team1.name} vs ${team2.name}`,
+        match_format: formData.matchFormat,
+        overs_per_innings: overs,
+        // Two innings a side (a Test): the days, and play starts on day 1.
+        innings_per_side: twoInnings ? 2 : null,
+        days,
+        current_day: twoInnings ? 1 : null,
+        balls_per_over: formData.ballsPerOver ?? 6,
+        max_balls_per_over: formData.maxBallsPerOver ?? null,
+        wide_counts_as_ball_faced: formData.wideCountsAsBallFaced ?? false,
+        wide_runs_to_batsman: formData.wideRunsToBatsman ?? false,
+        noball_extras_to_batsman: formData.noballExtrasToBatsman ?? false,
+        team1_id: formData.team1Id,
+        team2_id: formData.team2Id,
+        team1_snapshot: teamSnapshot(team1),
+        team2_snapshot: teamSnapshot(team2),
+        venue: formData.venue,
+        scheduled_at: formData.scheduledAt,
+        umpire1_name: formData.umpire1Name,
+        umpire2_name: formData.umpire2Name,
+        club_id: clubId,
+        // Only a club match has sides that count for a club; "both" is the
+        // default, so it is not stored.
+        club_side:
+          clubId && formData.clubSide && formData.clubSide !== "both"
+            ? formData.clubSide
+            : null,
+        tournament_id: formData.tournamentId,
+        wickets_per_innings: formData.wicketsPerInnings ?? 10,
+        ...(tournament
+          ? {
+              season_id: tournament.season_id ?? null,
+              last_man_stands: tournament.last_man_stands ?? false,
+              golden_ball: tournament.golden_ball ?? false,
+            }
+          : {
+              season_id: formData.seasonId,
+              last_man_stands: formData.lastManStands ?? false,
+              golden_ball: formData.goldenBall ?? false,
+            }),
+        created_by: user.id,
+        match_admins: [user.id],
+        status: "scheduled",
+      })
+      .select()
+      .single();
+    if (matchError) {
+      console.error("Error creating match:", matchError);
+      return { data: null, error: matchError.message };
+    }
+    revalidatePath("/matches");
+    return { data: match, error: null };
+  });
 }
 
 /**

@@ -29,7 +29,7 @@ export function canDeriveSquadPlayerId(): boolean {
 }
 
 /** An id worked out from what it names, shaped like any other. */
-async function stableId(...parts: string[]): Promise<string> {
+export async function stableId(...parts: string[]): Promise<string> {
   const text = new TextEncoder().encode(parts.join(":"));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", text);
   const hex = Array.from(new Uint8Array(digest), (b) =>
