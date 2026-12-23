@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -57,31 +55,11 @@ const PAGES: Record<string, () => unknown> = {
 };
 
 /**
- * Firestore refuses a query that filters by one field and orders by another
- * unless that pair, in that direction, has an index. Neither the emulator
- * nor MemoryDataSource does: the app's tournament page worked everywhere
- * but on a phone, where it said "Check your connection".
+ * The tests' database refuses a question that has no index, as Firestore
+ * does (`src/test/needs-index.ts`): the app's tournament page worked
+ * everywhere but on a phone, where it said "Check your connection".
  */
 describe("what the phone app's pages ask the database", () => {
-  const { indexes } = JSON.parse(
-    readFileSync(join(process.cwd(), "firestore.indexes.json"), "utf8"),
-  ) as {
-    indexes: {
-      collectionGroup: string;
-      fields: { fieldPath: string; order?: string; arrayConfig?: string }[];
-    }[];
-  };
-  // Fields that must equal something may stand in any order, before the one
-  // the list is ordered by.
-  const named = (table: string, fields: string[]) =>
-    `${table}: ${[...fields.slice(0, -1).sort(), fields.at(-1)].join(", ")}`;
-  const have = indexes.map((i) =>
-    named(
-      i.collectionGroup,
-      i.fields.map((f) => `${f.fieldPath} ${f.order ?? f.arrayConfig}`),
-    ),
-  );
-
   it.each(Object.keys(PAGES))("has an index for all of it: %s", async (page) => {
     const memory = new MemoryDataSource({
       teams: [{ id: ID, name: "Team", club_id: ID }],
@@ -100,20 +78,5 @@ describe("what the phone app's pages ask the database", () => {
     const query = vi.spyOn(memory, "query");
     expect(await (PAGES[page]!() as Load).queryFn({ pageParam: null })).toBeTruthy();
     expect(query).toHaveBeenCalled();
-    for (const [table, filters, options] of query.mock.calls) {
-      const [order] = options?.orderBy ?? [];
-      const same = filters.filter((f) => f.field !== order?.field);
-      // One field alone needs no index of its own.
-      if (!order || same.length === 0) continue;
-      expect(have).toContain(
-        named(table, [
-          ...same.map(
-            (f) =>
-              `${f.field} ${f.op === "array-contains" ? "CONTAINS" : "ASCENDING"}`,
-          ),
-          `${order.field} ${order.direction === "desc" ? "DESCENDING" : "ASCENDING"}`,
-        ]),
-      );
-    }
   });
 });

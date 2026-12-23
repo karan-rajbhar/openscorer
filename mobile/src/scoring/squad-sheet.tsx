@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { Check, UserMinus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { useTeamViewer } from "@/data/team";
 import { Card } from "@/ui/card";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
@@ -12,8 +12,6 @@ import { useColors } from "@/ui/theme";
 import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
-import { createClient } from "~/lib/firebase/client";
-import { leadsTeam } from "~/lib/firebase/who-may";
 import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { Ask } from "./ask";
 import { PlayerPicker, regularsOf } from "./player-picker";
@@ -25,19 +23,6 @@ export function SquadSheet({ s }: { s: LoadedScreen }) {
   return s.showAddPlayerDialog ? <Squads s={s} /> : null;
 }
 
-/** Its creator, captains and who runs its club: the server asks the same before a squad changes for good. */
-function useRunsTeam(s: LoadedScreen, team: MatchTeam | null | undefined): boolean {
-  const uid = s.user?.id;
-  const leads = Boolean(uid && leadsTeam(team, uid));
-  const clubId = team?.club_id;
-  const club = useQuery({
-    queryKey: ["app", "runsClub", clubId, uid],
-    queryFn: async () => (await createClient().rpc<boolean>("is_club_admin", { p_club_id: clubId })).data === true,
-    enabled: !leads && Boolean(uid && clubId) && !s.isOffline,
-  });
-  return leads || club.data === true;
-}
-
 function Squads({ s }: { s: LoadedScreen }) {
   const { battingTeam, bowlingTeam } = s;
   const [teamId, setTeamId] = useState<string | null>(battingTeam?.id ?? null);
@@ -46,7 +31,8 @@ function Squads({ s }: { s: LoadedScreen }) {
   const team = batting ? battingTeam : bowlingTeam;
   const players = batting ? s.battingTeamPlayers : s.bowlingTeamPlayers;
   const rules = batting ? s.battingSide : s.fieldingSide;
-  const runs = useRunsTeam(s, team);
+  // A match brings its teams' names and colours, not who runs them: the server knows that.
+  const manages = useTeamViewer(team?.id ?? "")?.manages;
   const rows = useMemo(
     () => squadRows({ players, batting, active: s.squadActiveIds, used: team ? s.squadUsedIds.get(team.id) : undefined, out: s.dismissedPlayerIds, rules }),
     [players, batting, s.squadActiveIds, team, s.squadUsedIds, s.dismissedPlayerIds, rules],
@@ -69,7 +55,7 @@ function Squads({ s }: { s: LoadedScreen }) {
       <PlayerPicker
         key={team.id}
         rows={rows}
-        onOpen={runs ? setOpenId : undefined}
+        onOpen={manages ? setOpenId : undefined}
         onAdd={s.createPickedPlayer(batting ? "batting" : "bowling")}
         onAdded={(name) => toast.success(`${name} is in ${team.name} now`)}
         addDisabled={s.addPlayerDisabledReason}
@@ -77,7 +63,7 @@ function Squads({ s }: { s: LoadedScreen }) {
         regulars={regularsOf(s)}
         busy={s.isProcessing}
       />
-      {!runs && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
+      {manages === false && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
     </Sheet>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { askWithoutIndexes } from "~/test/needs-index";
 import {
   MemoryDataSource,
   type Doc,
@@ -7,6 +8,8 @@ import {
 } from "./datasource";
 import { QueryBuilder } from "./query-builder";
 import type { SourceName } from "./types";
+
+askWithoutIndexes();
 
 /** MemoryDataSource that records every native call. */
 class RecordingDataSource extends MemoryDataSource {

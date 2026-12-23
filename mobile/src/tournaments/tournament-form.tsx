@@ -1,4 +1,4 @@
-import { CalendarRange } from "lucide-react-native";
+import { CalendarRange, ChevronDown } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Button } from "@/ui/button";
@@ -56,7 +56,7 @@ export function TournamentFields({ form, onChange, problem, clubs = [], seasons 
           {form.test ? <><T v="label">Days a match</T><Tiles across={5} items={DAYS} value={form.days} onChange={(days) => onChange({ days })} /></> : null}
           <Field ref={about} label="About" value={form.about} onChangeText={(text) => onChange({ about: text })} placeholder="Prizes, rules, whom to call" maxLength={2000} multiline style={{ minHeight: 96, textAlignVertical: "top" }} />
         </>
-      ) : <Button look="ghost" label={clubs.length ? "Club, ground and more" : "Ground and more"} onPress={() => setMore(true)} />}
+      ) : <Button look="ghost" icon={ChevronDown} label={clubs.length ? "Club, ground and more" : "Ground and more"} onPress={() => setMore(true)} />}
     </>
   );
 }

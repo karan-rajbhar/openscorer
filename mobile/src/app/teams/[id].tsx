@@ -37,7 +37,9 @@ function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: T
   const [sheet, setSheet] = useState<{ open: boolean; view: TeamView }>({ open: false, view: { at: "menu" } });
   const onView = (view: TeamView) => setSheet({ open: true, view });
   const tabs = teamTabs(matches.some((m) => m.status === "completed"));
-  const tab = openTab(asked, tabs, viewer.manages && !squad.length);
+  // Who begins with an empty squad stays with it while they fill it.
+  const [filling] = useState(!squad.length);
+  const tab = openTab(asked, tabs, viewer.manages && filling);
   const parts = { d, viewer, onView };
   return (
     <>
