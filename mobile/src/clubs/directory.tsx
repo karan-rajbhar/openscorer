@@ -78,7 +78,7 @@ export function Directory<R extends Named>({ title, actions, what, icon, look, f
   const { isPlaceholderData: earlier, errorUpdateCount } = from;
   // What was shown before stays in sight meanwhile, but it is no answer to this.
   const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount } : from);
-  const own = mine.filter((r) => !words || textHas(r.name, words.toLowerCase()));
+  const own = mine.filter((r) => !words || textHas(r.name, words));
   // Of what was found, one's own are said once: on top.
   const said = new Set(words ? own.map((r) => r.id) : []);
   const rows = state === "failed" ? [] : (from.data?.pages.flatMap((p) => p.rows) ?? []).filter((r) => !said.has(r.id));

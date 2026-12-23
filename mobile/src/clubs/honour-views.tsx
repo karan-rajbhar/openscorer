@@ -30,7 +30,7 @@ function PickMember({ d: { club }, onPick }: ViewProps & { onPick: (person: Pers
   const query = useClubMembers(club.id);
   const [typed, setTyped] = useState("");
   const q = typed.trim();
-  const people = byName((query.data?.members ?? []).flatMap((m) => m.user ?? []).filter((u) => !q || textHas(u.full_name, q.toLowerCase())), (u) => u.full_name);
+  const people = byName((query.data?.members ?? []).flatMap((m) => m.user ?? []).filter((u) => !q || textHas(u.full_name, q)), (u) => u.full_name);
   return (
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Whose honour?" />

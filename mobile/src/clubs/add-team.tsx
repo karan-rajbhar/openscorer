@@ -35,7 +35,7 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
     },
   });
   const name = typed.trim().replace(/\s+/g, " ");
-  const shown = (query.data ?? []).filter((t) => !name || textHas(t.name, name.toLowerCase()));
+  const shown = (query.data ?? []).filter((t) => !name || textHas(t.name, name));
   const taken = [...teams, ...shown].some((t) => t.name.toLowerCase() === name.toLowerCase());
   const during = async (what: string, work: Promise<unknown>) => { setAdding(what); await work; setAdding(null); };
   const make = () => during("new", act(async () => {

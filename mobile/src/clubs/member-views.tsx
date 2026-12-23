@@ -78,7 +78,7 @@ export function FindMember({ d: { club }, viewer, onView, onClose }: ViewProps) 
   const query = useClubMembers(club.id, 1000);
   const [typed, setTyped] = useState("");
   const q = typed.trim();
-  const people = inMemberOrder(query.data?.members ?? []).filter((m) => !q || textHas(m.user?.full_name, q.toLowerCase()));
+  const people = inMemberOrder(query.data?.members ?? []).filter((m) => !q || textHas(m.user?.full_name, q));
   return (
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Name" autoFocus />
