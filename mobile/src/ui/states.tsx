@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Animated, View } from "react-native";
 import { Button } from "./button";
 import { Card } from "./card";
+import { whyFailed } from "./load-state";
 import { T } from "./text";
 import { radius, useColors } from "./theme";
 
@@ -21,8 +22,8 @@ export function Empty({ icon: Icon, title, note, action, onAction }: { icon: Luc
   );
 }
 
-export const CouldNotLoad = ({ what, onRetry }: { what: string; onRetry: () => void }) => (
-  <Empty icon={CloudOff} title={`Could not load ${what}`} note="Check your connection and try again." action="Try again" onAction={onRetry} />
+export const CouldNotLoad = ({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) => (
+  <Empty icon={CloudOff} title={`Could not load ${what}`} note={whyFailed(error)} action="Try again" onAction={onRetry} />
 );
 
 /** Where something is about to be: the same size, so nothing jumps. */

@@ -36,6 +36,7 @@ export function Button({
   return (
     <Press
       shrink
+      feel={look === "ghost" ? "tap" : "press"}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityLabel={label}

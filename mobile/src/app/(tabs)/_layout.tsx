@@ -1,5 +1,8 @@
+import { useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
+import { play } from "@/bridge/haptics";
 import { font, useColors } from "@/ui/theme";
 
 /**
@@ -9,9 +12,21 @@ import { font, useColors } from "@/ui/theme";
  */
 const OWN_ROOM = Platform.OS === "ios";
 
+/** The phone's tab bar says nothing to the hand itself. */
+function useTabFeel() {
+  const [group, tab = "index"] = useSegments() as string[];
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (group !== "(tabs)") return;
+    if (last.current !== null && last.current !== tab) play("tick");
+    last.current = tab;
+  }, [group, tab]);
+}
+
 /** The phone's own tab bar, with the website's five places. */
 export default function TabsLayout() {
   const colors = useColors();
+  useTabFeel();
   return (
     <NativeTabs
       tintColor={colors.link}

@@ -1,6 +1,8 @@
 import { CalendarDays, Plus, UserRound } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MatchCard } from "@/matches/match-card";
 import { IconButton } from "@/ui/button";
@@ -9,6 +11,7 @@ import { go } from "@/ui/go";
 import { loadState } from "@/ui/load-state";
 import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
 import { ScreenTitle, usePull } from "@/ui/screen";
+import { useSwipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
@@ -42,38 +45,43 @@ export default function Matches() {
   );
   const pull = usePull(() => shown.refetch());
   const signIn = whose === "mine" && !user;
+  const swipe = useSwipe({ items: STATUS, value: status, onChange: setStatus });
   return (
-    <FlatList
-      data={signIn ? [] : matches}
-      keyExtractor={(m) => m.id}
-      renderItem={({ item }) => <MatchCard match={item} />}
-      refreshControl={pull}
-      keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}
-      ListHeaderComponent={
-        <View style={{ gap: 12 }}>
-          <ScreenTitle title="Matches" actions={<IconButton icon={Plus} label="New match" look="soft" onPress={() => go(user ? "/matches/create" : "/sign-in")} />} />
-          <Segmented label="Whose matches" value={whose} onChange={setWhose} items={[{ value: "all", label: "All matches" }, { value: "mine", label: "My matches" }]} />
-          <SearchField value={query} onChange={setQuery} placeholder="Team, title or ground" />
-          <Segmented label="Which matches" value={status} onChange={setStatus} items={STATUS} />
-        </View>
-      }
-      ListEmptyComponent={
-        signIn ? (
-          <Empty icon={UserRound} title="Sign in to see your matches" note="The ones you started, score or play in." action="Sign in" onAction={() => go("/sign-in")} />
-        ) : loadState(shown) === "loading" ? (
-          <View style={{ gap: 14 }}><MatchCardBone /><MatchCardBone /><MatchCardBone /></View>
-        ) : loadState(shown) === "failed" ? (
-          <CouldNotLoad what="matches" onRetry={() => void shown.refetch()} />
-        ) : (
-          <Empty
-            icon={CalendarDays}
-            title={query ? `Nothing found for "${query}"` : status === "live" ? "No match is live now" : "No matches here"}
-            note={query ? "Try a shorter name." : undefined}
-          />
-        )
-      }
-    />
+    <GestureDetector gesture={swipe.hands}>
+      <View style={{ flex: 1 }}>
+        <FlatList
+          data={signIn ? [] : matches}
+          keyExtractor={(m) => m.id}
+          renderItem={({ item }) => <Animated.View style={swipe.style}><MatchCard match={item} /></Animated.View>}
+          refreshControl={pull}
+          keyboardShouldPersistTaps="handled"
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}
+          ListHeaderComponent={
+            <View style={{ gap: 12 }}>
+              <ScreenTitle title="Matches" actions={<IconButton icon={Plus} label="New match" look="soft" onPress={() => go(user ? "/matches/create" : "/sign-in")} />} />
+              <Segmented label="Whose matches" value={whose} onChange={setWhose} items={[{ value: "all", label: "All matches" }, { value: "mine", label: "My matches" }]} />
+              <SearchField value={query} onChange={setQuery} placeholder="Team, title or ground" />
+              <Segmented label="Which matches" value={status} onChange={setStatus} items={STATUS} />
+            </View>
+          }
+          ListEmptyComponent={
+            signIn ? (
+              <Empty icon={UserRound} title="Sign in to see your matches" note="The ones you started, score or play in." action="Sign in" onAction={() => go("/sign-in")} />
+            ) : loadState(shown) === "loading" ? (
+              <View style={{ gap: 14 }}><MatchCardBone /><MatchCardBone /><MatchCardBone /></View>
+            ) : loadState(shown) === "failed" ? (
+              <CouldNotLoad what="matches" error={shown.error} onRetry={() => void shown.refetch()} />
+            ) : (
+              <Empty
+                icon={CalendarDays}
+                title={query ? `Nothing found for "${query}"` : status === "live" ? "No match is live now" : "No matches here"}
+                note={query ? "Try a shorter name." : undefined}
+              />
+            )
+          }
+        />
+      </View>
+    </GestureDetector>
   );
 }

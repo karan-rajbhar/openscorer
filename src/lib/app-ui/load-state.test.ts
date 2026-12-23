@@ -1,0 +1,43 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isOurFault, loadState, retryEvery, whyFailed } from "../../../mobile/src/ui/load-state";
+
+const failed = (error: unknown) => ({ data: undefined, status: "error" as const, errorUpdateCount: 1, error });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("what a page of the phone app says when it has nothing to show", () => {
+  it("blames the connection only when it was the connection", () => {
+    for (const error of [
+      new TypeError("Network request failed"),
+      new Error("Aborted"),
+      Object.assign(new Error("Failed to get document because the client is offline."), { code: "unavailable" }),
+    ]) {
+      expect(whyFailed(error), error.message).toMatch(/connection/i);
+      expect(isOurFault(error), error.message).toBe(false);
+    }
+  });
+
+  it("owns up to what is wrong on our side", () => {
+    // What a tournament said to everyone while its index was missing.
+    const error = new Error("The query requires an index. You can create it here: https://example.test");
+    expect(whyFailed(error)).toBe("This is a mistake on our side, not your connection. Try again in a while.");
+    expect(isOurFault(error)).toBe(true);
+    expect(isOurFault(new Error("clubs/getClubMembers: HTTP 500"))).toBe(true);
+  });
+
+  it("without signal it is the connection, whatever the error says", () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(whyFailed(new Error("internal"))).toMatch(/connection/i);
+    expect(isOurFault(new Error("internal"))).toBe(false);
+  });
+
+  it("says that a deleted match does not exist, and stops asking for it", () => {
+    for (const words of ["Match not found", "Invalid match ID", "JSON object requested, multiple (or no) rows returned"]) {
+      expect(loadState(failed(new Error(words))), words).toBe("missing");
+      expect(retryEvery(failed(new Error(words))), words).toBe(false);
+      expect(isOurFault(new Error(words)), words).toBe(false);
+    }
+    expect(loadState(failed(new Error("HTTP 500")))).toBe("failed");
+    expect(retryEvery(failed(new Error("HTTP 500")))).toBe(5_000);
+  });
+});

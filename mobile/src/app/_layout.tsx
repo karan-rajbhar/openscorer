@@ -1,23 +1,36 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FeelPlayer } from "@/feel/player";
 import { startLockScreen } from "@/live/use-lock-screen";
-import { retryEvery } from "@/ui/load-state";
+import { isOurFault, retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
 import { font, useColors, useIsDark } from "@/ui/theme";
 import { AuthProvider } from "~/lib/auth";
+import { describeError, reportClientError } from "~/lib/report-error";
 
 export { ErrorBoundary } from "@/ui/error-screen";
 
 export const unstable_settings = { anchor: "(tabs)" };
 
+/** A page whose tabs are swiped: an iPhone goes back from its edge only, not from anywhere. */
+const EDGE_BACK = { fullScreenGestureEnabled: false } as const;
+
 export default function RootLayout() {
   const [client] = useState(
     () =>
       new QueryClient({
+        // A page that fails for everyone is in our error log, not only on
+        // their screens.
+        queryCache: new QueryCache({
+          onError: (error, query) => {
+            if (!isOurFault(error)) return;
+            const { message, stack } = describeError(error);
+            reportClientError({ kind: "error", message: `${String(query.queryKey.slice(0, 2).join(" "))}: ${message}`, stack });
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
@@ -60,15 +73,15 @@ export default function RootLayout() {
               <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in" }} />
               <Stack.Screen name="search" options={{ title: "Search" }} />
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
-              <Stack.Screen name="matches/[id]/index" options={{ title: "Match" }} />
+              <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
               <Stack.Screen name="teams/index" options={{ title: "Teams" }} />
               <Stack.Screen name="teams/[id]" options={{ title: "Team" }} />
               <Stack.Screen name="players/index" options={{ title: "Players" }} />
               <Stack.Screen name="players/[id]" options={{ title: "Player" }} />
               <Stack.Screen name="players/edit" options={{ title: "Edit profile" }} />
-              <Stack.Screen name="clubs/[id]" options={{ title: "Club" }} />
-              <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament" }} />
+              <Stack.Screen name="clubs/[id]" options={{ title: "Club", ...EDGE_BACK }} />
+              <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament", ...EDGE_BACK }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>

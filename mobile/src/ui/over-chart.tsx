@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { View, type GestureResponderEvent } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
 import { play } from "@/bridge/haptics";
 import { niceTicks, overTicks } from "~/lib/chart-ticks";
@@ -12,8 +13,12 @@ export interface OverSeries {
 }
 
 const HEIGHT = 220;
-/** Less is a finger that is not quite still. */
+/**
+ * Less is a finger that is not quite still. Under what turns the page
+ * (`START_PX` in `./swipe-to`): along a chart, the chart has it first.
+ */
 const SLIDE_PX = 6;
+const DOWN_PX = 10;
 const EDGE = { left: 36, right: 10, top: 12, bottom: 26 };
 
 /**
@@ -35,9 +40,8 @@ export function OverChart({ kind, series, overs, over, onOver, label }: {
   const slot = w / Math.max(1, overs);
   const x = (o: number) => EDGE.left + (kind === "lines" ? o : o - 0.5) * slot;
   const y = (v: number) => EDGE.top + h - (v / top) * h;
-  const touch = useRef({ x: 0, y: 0, sliding: false });
-  const overAt = (e: GestureResponderEvent) => {
-    const at = (e.nativeEvent.locationX - EDGE.left) / slot;
+  const overAt = (px: number) => {
+    const at = (px - EDGE.left) / slot;
     return Math.min(overs, Math.max(1, kind === "lines" ? Math.round(at) : Math.ceil(at)));
   };
   const show = (next: number | null) => {
@@ -45,54 +49,54 @@ export function OverChart({ kind, series, overs, over, onOver, label }: {
     play("tick");
     onOver(next);
   };
-  const down = ({ nativeEvent: e }: GestureResponderEvent) => { touch.current = { x: e.pageX, y: e.pageY, sliding: false }; };
-  const move = (e: GestureResponderEvent) => {
-    const t = touch.current;
-    const [dx, dy] = [Math.abs(e.nativeEvent.pageX - t.x), Math.abs(e.nativeEvent.pageY - t.y)];
-    if (dx > SLIDE_PX && dx > dy) t.sliding = true;
-    if (t.sliding) show(overAt(e));
-  };
-  const up = (e: GestureResponderEvent) => {
-    if (touch.current.sliding) return;
-    const at = overAt(e);
-    show(at === over ? null : at);
-  };
+  const slide = usePanGesture({
+    runOnJS: true,
+    maxPointers: 1,
+    activeOffsetX: [-SLIDE_PX, SLIDE_PX],
+    failOffsetY: [-DOWN_PX, DOWN_PX],
+    onUpdate: (e) => show(overAt(e.x)),
+  });
+  const tap = useTapGesture({
+    runOnJS: true,
+    onActivate: (e) => {
+      const at = overAt(e.x);
+      show(at === over ? null : at);
+    },
+  });
+  const hands = useExclusiveGestures(slide, tap);
   const step = (by: number) => onOver(Math.min(overs, Math.max(1, (over ?? 0) + by)));
   const text = { fill: colors.mutedText, fontSize: 11, fontFamily: font.semibold } as const;
   return (
-    <View
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      accessibilityValue={{ text: over ? `Over ${over}` : "All overs" }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={(e) => step(e.nativeEvent.actionName === "increment" ? 1 : -1)}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => false}
-      onResponderGrant={down}
-      onResponderMove={move}
-      onResponderRelease={up}
-      style={{ height: HEIGHT }}
-    >
-      {width > 0 && (
-        <View pointerEvents="none">
-          <Svg width={width} height={HEIGHT}>
-            {ticks.map((t) => (
-              <G key={t}>
-                <Line x1={EDGE.left} x2={EDGE.left + w} y1={y(t)} y2={y(t)} stroke={colors.border} />
-                <SvgText x={EDGE.left - 8} y={y(t) + 4} textAnchor="end" {...text}>{t}</SvgText>
-              </G>
-            ))}
-            {overTicks(overs, kind === "bars" ? slot : undefined).map((o) => <SvgText key={o} x={x(o)} y={HEIGHT - 8} textAnchor="middle" {...text}>{o}</SvgText>)}
-            {over !== null && <Line x1={x(over)} x2={x(over)} y1={EDGE.top} y2={EDGE.top + h} stroke={kind === "lines" ? colors.mutedText : colors.muted} strokeWidth={kind === "lines" ? 1 : slot} strokeDasharray={kind === "lines" ? "3 3" : undefined} />}
-            {series.map((s, i) => (kind === "lines"
-              ? <Run key={s.key} s={s} x={x} y={y} color={paint[i % 2]!} hole={colors.card} over={over} />
-              : <Bars key={s.key} s={s} x={x} y={y} slot={slot} at={i} of={series.length} color={paint[i % 2]!} red={colors.wicket} />))}
-          </Svg>
-        </View>
-      )}
-    </View>
+    <GestureDetector gesture={hands}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: over ? `Over ${over}` : "All overs" }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(e) => step(e.nativeEvent.actionName === "increment" ? 1 : -1)}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={{ height: HEIGHT }}
+      >
+        {width > 0 && (
+          <View pointerEvents="none">
+            <Svg width={width} height={HEIGHT}>
+              {ticks.map((t) => (
+                <G key={t}>
+                  <Line x1={EDGE.left} x2={EDGE.left + w} y1={y(t)} y2={y(t)} stroke={colors.border} />
+                  <SvgText x={EDGE.left - 8} y={y(t) + 4} textAnchor="end" {...text}>{t}</SvgText>
+                </G>
+              ))}
+              {overTicks(overs, kind === "bars" ? slot : undefined).map((o) => <SvgText key={o} x={x(o)} y={HEIGHT - 8} textAnchor="middle" {...text}>{o}</SvgText>)}
+              {over !== null && <Line x1={x(over)} x2={x(over)} y1={EDGE.top} y2={EDGE.top + h} stroke={kind === "lines" ? colors.mutedText : colors.muted} strokeWidth={kind === "lines" ? 1 : slot} strokeDasharray={kind === "lines" ? "3 3" : undefined} />}
+              {series.map((s, i) => (kind === "lines"
+                ? <Run key={s.key} s={s} x={x} y={y} color={paint[i % 2]!} hole={colors.card} over={over} />
+                : <Bars key={s.key} s={s} x={x} y={y} slot={slot} at={i} of={series.length} color={paint[i % 2]!} red={colors.wicket} />))}
+            </Svg>
+          </View>
+        )}
+      </View>
+    </GestureDetector>
   );
 }
 

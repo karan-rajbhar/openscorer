@@ -5,7 +5,7 @@ import { loadState } from "./load-state";
 import { Screen, usePull } from "./screen";
 import { Bone, CouldNotLoad, Empty } from "./states";
 
-type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "errorUpdateCount" | "refetch">;
+type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "errorUpdateCount" | "refetch">;
 
 /** A page about one thing: loading, missing, failed, or there. */
 export function Detail<D>({ query, what, icon, children }: { query: Query<D>; what: string; icon: LucideIcon; children: (data: D) => ReactNode }) {
@@ -15,7 +15,7 @@ export function Detail<D>({ query, what, icon, children }: { query: Query<D>; wh
     <Screen refreshControl={pull}>
       {query.data ? children(query.data)
         : state === "loading" ? <><Bone height={76} /><Bone height={150} /><Bone height={150} /></>
-        : state === "failed" ? <CouldNotLoad what={what} onRetry={() => void query.refetch()} />
+        : state === "failed" ? <CouldNotLoad what={what} error={query.error} onRetry={() => void query.refetch()} />
         : <Empty icon={icon} title={`This ${what} does not exist`} note="It may have been removed." />}
     </Screen>
   );
