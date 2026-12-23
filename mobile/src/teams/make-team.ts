@@ -1,5 +1,5 @@
 import { setTeamClub } from "~/app/clubs/club-teams";
-import { createTeam, updateTeam } from "~/app/teams/actions";
+import { addPlayerToTeam, createTeam, removePlayerFromTeam, updateTeam } from "~/app/teams/actions";
 import { deriveShortName } from "~/lib/utils";
 
 interface NewTeam {
@@ -27,8 +27,12 @@ export async function makeTeam(team: NewTeam, requestId: string): Promise<{ erro
   return answer?.redirect ? answer : { error: answer?.error ?? "The team could not be made. Try again." };
 }
 
-/** A team that an earlier try made with other words gets these: what could not be saved, or null. */
-export async function correctTeam(id: string, team: NewTeam): Promise<string | null> {
+/** A team that an earlier try made with other words gets these, and `me` in its squad or out of it: what could not be saved, or null. */
+export async function correctTeam(id: string, team: NewTeam, me: string): Promise<string | null> {
   const { error } = await updateTeam(id, { name: team.name, shortName: shortOf(team) });
-  return error ?? (await setTeamClub(id, team.clubId ?? null)).error;
+  const problem = error ?? (await setTeamClub(id, team.clubId ?? null)).error;
+  if (problem) return problem;
+  const squad = await (team.playing ? addPlayerToTeam(id, me, "captain") : removePlayerFromTeam(id, me));
+  // Its captain already, when it was this try that made the team.
+  return squad.error === "Player is already in this team" ? null : (squad.error ?? null);
 }

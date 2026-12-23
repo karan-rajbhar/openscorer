@@ -48,7 +48,7 @@ function Form({ uid }: { uid: string }) {
       ask: (requestId) => makeTeam(team, requestId),
       finish: async (id, corrected) => {
         play("sent");
-        return corrected ? correctTeam(id, team) : null;
+        return corrected ? correctTeam(id, team, uid) : null;
       },
       // Who plays comes next.
       tab: "squad",
