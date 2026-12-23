@@ -27,7 +27,8 @@ import { fixtureRulesOf, isTournamentOver } from "./rules";
  * the organiser runs this again after each round. Reads: the tournament, its
  * confirmed registrations, its matches and its points table (what the
  * organisers set in it); writes: the new matches, and with the first knockout
- * round its teams (`knockout_seeds`), which the rounds after it go by.
+ * round its teams (`knockout_seeds`), which the rounds after it go by. A
+ * match of the knockout that was deleted is made again before anything else.
  */
 
 export interface NextRoundOptions {
@@ -41,7 +42,7 @@ export interface NextRoundPreview {
   label: string | null;
   matches: { label: string; home: string; away: string }[];
   byes: string[];
-  /** Why nothing can be created yet, or who won. */
+  /** Why nothing can be created yet, who won, or what was deleted. */
   message: string | null;
   /** Inputs this step needs (mixed tournaments). */
   needsGroupCount: boolean;
@@ -103,7 +104,7 @@ async function open(
   const { data: tournament } = await db
     .from("tournaments")
     .select(
-      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, season_id, wickets_per_innings, last_man_stands, golden_ball, created_by, knockout_seeds",
+      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, season_id, wickets_per_innings, last_man_stands, golden_ball, created_by, knockout_seeds, knockout_made_at",
     )
     .eq("id", tournamentId)
     .maybeSingle();
@@ -188,6 +189,7 @@ function plan(loaded: Loaded, options: NextRoundOptions): NextRound {
     matches: loaded.matches,
     table: loaded.table,
     knockoutSeeds: loaded.tournament.knockout_seeds as string[] | null,
+    knockoutMadeAt: str(loaded.tournament.knockout_made_at),
     groupCount: options.groupCount,
     qualifiersPerGroup: options.qualifiersPerGroup,
   });
@@ -208,7 +210,12 @@ function previewOf(loaded: Loaded, next: NextRound): NextRoundPreview {
     byes: [],
     message: null,
     needsGroupCount: format === "mixed" && !groupStage,
-    needsQualifiers: format === "mixed" && groupStage && !knockout,
+    // Not when one of its matches was made by hand, and the others are missing.
+    needsQualifiers:
+      format === "mixed" &&
+      groupStage &&
+      !knockout &&
+      (next.kind !== "knockout" || !!next.seeds),
     teamCount: loaded.seeds.length,
   };
   switch (next.kind) {
@@ -232,6 +239,7 @@ function previewOf(loaded: Loaded, next: NextRound): NextRoundPreview {
           away: nameOf(loaded, f.awayTeamId),
         })),
         byes: next.byes.map((t) => nameOf(loaded, t)),
+        message: next.again ?? null,
       };
     case "waiting":
       return {
@@ -336,10 +344,13 @@ async function keepSeeds(
   { db, tournament }: Loaded,
   next: NextRound,
 ): Promise<string | null> {
-  if (next.kind !== "knockout" || next.round > 1) return null;
+  if (next.kind !== "knockout" || !next.seeds) return null;
   const { error } = await db
     .from("tournaments")
-    .update({ knockout_seeds: next.seeds })
+    .update({
+      knockout_seeds: next.seeds,
+      knockout_made_at: new Date().toISOString(),
+    })
     .eq("id", tournament.id);
   return error?.message ?? null;
 }

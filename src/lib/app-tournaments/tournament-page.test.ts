@@ -147,6 +147,10 @@ describe("what waits for the organiser", () => {
     const over = knockout([won("a", "d", semi), won("b", "c", semi), won("a", "b", { stage: "knockout", round: 2 })]);
     expect(todosOf(over, NOW)).toEqual([{ key: "close", title: "Close the tournament", note: "The final is played" }]);
     expect(winnerOf(over)).toEqual({ teamId: "a", words: "Winners" });
+    // One of the quarter-finals is there, the others were deleted.
+    const eight = [..."abcdefgh"];
+    const wet = cup({ entries: eight.map((t) => entry(t)), matches: [won("c", "f", semi)], tournament: { tournament_format: "knockout", knockout_seeds: eight } });
+    expect(todosOf(wet, NOW)[0]).toEqual({ key: "round", title: "Make 3 matches again", note: "Quarter-final 1, 2 and 4 were deleted" });
   });
 
   it("wants enough teams for two groups first", () => {
@@ -189,8 +193,15 @@ describe("what waits for the organiser", () => {
     const corrected = groups.map((m) => (m.id === "a1a2" ? { ...m, winning_team_id: "a2" } : m));
     expect([todos(knockout([...corrected, ...six])), todosOf(knockout([...corrected, ...six], teams), NOW)]).toEqual([[], semis]);
     // The other was washed out, and deleted to be played again.
-    const half = knockout([...groups, first("a1", "b2", "Semi-final 1")]);
-    expect([winnerOf(half), todos(half)]).toEqual([null, []]);
+    const half = [...groups, { ...first("a1", "b2", "Semi-final 1"), created_at: "2026-07-10T10:00:00.000Z" }];
+    const gone = { key: "round", title: "Make a match again", note: "Semi-final 2 was deleted" };
+    expect([winnerOf(knockout(half)), todosOf(knockout(half), NOW)]).toEqual([null, [gone]]);
+    // Made with New match it is waited for, and it counts.
+    const replay = won("a2", "b1", { created_at: "2026-07-11T10:00:00.000Z" });
+    expect(todos(knockout([...half, { ...replay, status: "live", result_type: null, winning_team_id: null }]))).toEqual([]);
+    expect(todosOf(knockout([...half, replay]), NOW)).toEqual([{ key: "round", title: "Make the next round", note: "Final: everything before it is played" }]);
+    const final = won("a2", "a1", { created_at: "2026-07-12T10:00:00.000Z" });
+    expect([winnerOf(knockout([...half, replay, final])), todos(knockout([...half, replay, final]))]).toEqual([{ teamId: "a2", words: "Winners" }, ["close"]]);
   });
 });
 

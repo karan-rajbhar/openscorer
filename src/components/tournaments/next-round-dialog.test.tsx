@@ -105,6 +105,18 @@ describe("NextRoundDialog", () => {
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
   });
 
+  it("says what was deleted, and makes it again", async () => {
+    vi.mocked(previewNextRound).mockResolvedValue({
+      data: { ...knockoutPreview, matches: knockoutPreview.matches.slice(1), message: "Semi-final 2 was deleted" },
+      error: null,
+    });
+    render(<NextRoundDialog tournamentId="r1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    expect(await screen.findByText("Semi-final 2 was deleted")).toBeInTheDocument();
+    expect(screen.getByText("Warriors vs Thunder")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create 1 match" })).toBeEnabled();
+  });
+
   it("asks how many groups for a mixed tournament", async () => {
     vi.mocked(previewNextRound).mockResolvedValue({
       data: {

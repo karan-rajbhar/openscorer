@@ -12,6 +12,8 @@ import {
   splitIntoGroups,
   type BracketMatch,
   type KnockoutFixture,
+  type NextRound,
+  type PlanInput,
   type TableMark,
   type TournamentMatch,
 } from "./tournament-scheduler";
@@ -310,8 +312,8 @@ describe("bracketMatches", () => {
   it("counts a match made by hand for the group both teams are in", () => {
     // Deleted and made again with New match, which asks for no group.
     expect(placeOf([...groups, row("a3", "a1")], "a3a1")).toEqual(["group", "A"]);
-    expect(placeOf([...groups, row("a3", "b1")], "a3b1")).toBeUndefined();
-    expect(placeOf([...groups, row("a3", "late")], "a3late")).toBeUndefined();
+    expect(placeOf([...groups, row("a3", "b1")], "a3b1")).toEqual([null, null]);
+    expect(placeOf([...groups, row("a3", "late")], "a3late")).toEqual([null, null]);
   });
 
   it("takes one made after the knockout for its group only when the group still lacks it", () => {
@@ -320,7 +322,7 @@ describe("bracketMatches", () => {
     expect(at("2026-07-19T10:00:00.000Z")).toEqual(["group", "A"]);
     // Later: a match for third place, or a final.
     const late = { created_at: "2026-07-21T10:00:00.000Z" };
-    expect(at(late.created_at)).toBeUndefined();
+    expect(at(late.created_at)).toEqual([null, null]);
     // Deleted after the semi-finals were made and made again; or washed out, and played now.
     expect(placeOf([...groups, semi, row("a3", "a1", late)], "a3a1")).toEqual(["group", "A"]);
     const washedOut = row("a1", "a3", { ...inGroup("A"), status: "abandoned", result_type: "abandoned", winning_team_id: null });
@@ -330,7 +332,7 @@ describe("bracketMatches", () => {
   it("does not take a final drawn by hand for a match of the group both are from", () => {
     const byHand = [row("a1", "b2", { created_at: "2026-07-20T10:00:00.000Z" }), row("b1", "a2", { created_at: "2026-07-20T10:00:00.000Z", winning_team_id: "a2" })];
     const final = row("a2", "a1", { created_at: "2026-07-21T10:00:00.000Z" });
-    expect(bracketMatches([...groups, ...byHand, final]).map((m) => m.id)).toEqual(groups.map((m) => m.id));
+    expect(bracketMatches([...groups, ...byHand, final]).filter((m) => m.stage).map((m) => m.id)).toEqual(groups.map((m) => m.id));
   });
 
   it("lets a cup be played to its end whichever group match was made again by hand, and whoever won it", () => {
@@ -346,7 +348,7 @@ describe("bracketMatches", () => {
         // Made after the semi-finals: until then the planner's own was there.
         const next = () => planNextRound({ format: "mixed", seeds: teams(n), matches: bracketMatches([...(knockout.length ? byHand : again === "before" ? base : planned), ...knockout]) });
         let plan = next();
-        while (plan.kind === "knockout") {
+        while (plan.kind === "knockout" && knockout.length < n) {
           knockout.push(...plan.fixtures.map((f) => row(f.homeTeamId, f.awayTeamId, { id: `k${knockout.length}${f.slot}`, stage: "knockout", round: f.round, created_at: "2026-07-20T10:00:00.000Z" })));
           plan = next();
         }
@@ -458,6 +460,135 @@ describe("planNextRound: knockout", () => {
     expect(
       planNextRound({ format: "league", seeds, matches: [] }),
     ).toMatchObject({ kind: "invalid" });
+  });
+});
+
+describe("planNextRound: a match of the knockout that is gone", () => {
+  /** So many minutes after the knockout was made. */
+  const at = (minute: number) => new Date(Date.UTC(2026, 6, 10) + minute * 60_000).toISOString();
+  /** A round as it was made in that minute, won by the better seeds. */
+  const made = (fixtures: KnockoutFixture[], minute: number) =>
+    playRound(fixtures).map((m, i) => ({ ...m, madeAt: at(minute), title: `${fixtures[i]!.label}: ${m.team1Id} vs ${m.team2Id}` }));
+  const byHand = (a: string, b: string, minute: number, winnerId: string | null = a, more: Partial<BracketMatch> = {}) =>
+    ({ ...played("knockout", a, b, winnerId), stage: null, round: null, madeAt: at(minute), ...more });
+  const toPlay = { status: "scheduled", winnerId: null, resultType: null };
+  const washedOut = { status: "abandoned", winnerId: null, resultType: "no_result" };
+  const next = (n: number, matches: BracketMatch[], more: Partial<PlanInput> = {}) =>
+    planNextRound({ format: "knockout", seeds: teams(n), knockoutSeeds: teams(n), knockoutMadeAt: at(0), matches, ...more });
+  const [semi1, semi2] = made(knockoutFirstRound(teams(4)).fixtures, 0);
+  const quarters = made(knockoutFirstRound(teams(8)).fixtures, 0);
+  const semis = made(knockoutFirstRound(teams(4)).fixtures, 10).map((m) => ({ ...m, round: 2 }));
+  const changed = { kind: "invalid", reason: "The teams no longer match the first round; schedule the next match by hand" };
+
+  it("is offered again as it was, while others of its round are still to be played too", () => {
+    const again = {
+      kind: "knockout", round: 1, label: "Semi-final", byes: [], again: "Semi-final 2 was deleted",
+      fixtures: [{ round: 1, slot: 2, label: "Semi-final 2", homeTeamId: "t2", awayTeamId: "t3" }],
+    };
+    expect(next(4, [semi1!])).toEqual(again);
+    expect(next(4, [{ ...semi1!, ...toPlay }])).toEqual(again);
+    expect(next(4, [{ ...semi1!, ...washedOut }])).toEqual(again);
+    // Not those who had a bye: nothing is to be made for them.
+    expect(next(6, made(knockoutFirstRound(teams(6)).fixtures, 0).slice(1))).toMatchObject({ label: "First round", byes: [], again: "First round 1 was deleted" });
+  });
+
+  it("is named with the others that are gone", () => {
+    const gone = (...left: number[]) => next(8, left.map((i) => quarters[i - 1]!)) as { again?: string };
+    expect(gone(2, 4).again).toBe("Quarter-final 1 and 3 were deleted");
+    expect(gone(3).again).toBe("Quarter-final 1, 2 and 4 were deleted");
+    // Whatever somebody called those that are left.
+    expect(next(4, [{ ...semi1!, title: "The big one" }])).toMatchObject({ again: "Semi-final 2 was deleted" });
+    expect(next(4, [{ ...semi2!, title: "The big one" }])).toMatchObject({ again: "Semi-final 1 was deleted" });
+    // All of a round: it is the next one, as if it was never made.
+    expect(next(8, quarters)).toMatchObject({ round: 2, label: "Semi-final", fixtures: [{}, {}] });
+    expect(next(8, quarters)).toHaveProperty("again", undefined);
+  });
+
+  it("is played by those who are left over when a result was put right since", () => {
+    const semi = (n: number, home: string, away: string) => ({ ...semis[0]!, title: `Semi-final ${n}: ${home} vs ${away}`, team1Id: home, team2Id: away, winnerId: home });
+    const other = (...of: BracketMatch[]) => next(8, of) as Extract<NextRound, { kind: "knockout" }>;
+    // t8 had won its quarter-final, and the semi-final it was to play in is deleted.
+    const one = other(...quarters, semi(2, "t3", "t4"));
+    expect([one.again, pairs(one.fixtures)]).toEqual(["Semi-final 1 was deleted", ["t1-t2"]]);
+    // Now it is t8 that goes on, and not t1.
+    const two = other({ ...quarters[0]!, winnerId: "t8" }, ...quarters.slice(1), semi(2, "t2", "t3"));
+    expect([two.again, pairs(two.fixtures)]).toEqual(["Semi-final 1 was deleted", ["t4-t8"]]);
+    // Two of sixteen: each match has a name of its own all the same.
+    const lost = (m: BracketMatch) => ({ ...m, winnerId: m.team2Id });
+    const [first, second, ...rest] = made(knockoutFirstRound(teams(16)).fixtures, 0);
+    const quarter = { ...quarters[2]!, round: 2, madeAt: at(10) };
+    expect(next(16, [lost(first!), lost(second!), ...rest, quarter])).toMatchObject({
+      again: "Quarter-final 1, 2 and 4 were deleted",
+      fixtures: [{ slot: 1, homeTeamId: "t4", awayTeamId: "t16" }, { slot: 2, homeTeamId: "t5", awayTeamId: "t15" }, { slot: 4, homeTeamId: "t7", awayTeamId: "t8" }],
+    });
+  });
+
+  it("is not wanted once the round after it is there, and that round stays as it was made", () => {
+    const final = { ...played("knockout", "t1", "t2", "t2"), round: 3, madeAt: at(20) };
+    const over = { kind: "complete", championId: "t2" };
+    expect(next(8, [...quarters.slice(1), semis[1]!, final])).toEqual(over);
+    expect(next(8, [...quarters, { ...semis[0]!, winnerId: "t4" }, semis[1]!, final])).toEqual(over);
+    // Nobody can tell any more who won it.
+    expect(next(8, [...quarters.slice(1), semis[1]!])).toEqual(changed);
+    // All four of a semi-final play once more: two of them for the third place.
+    const [first, third] = [["t3", "t1"], ["t4", "t2"]].map(([a, b]) => ({ ...played("knockout", a!, b!, a!), round: 2 }));
+    expect(next(4, [semi1!, { ...semi2!, winnerId: "t3" }, first!, third!])).toEqual({ kind: "complete", championId: "t3" });
+    // One of them was made twice, and each side won once.
+    expect(next(4, [semi1!, { ...semi1!, id: "twice", winnerId: "t4" }, semi2!])).toEqual(changed);
+  });
+
+  it("is not made for a team that was taken out", () => {
+    expect(next(4, [semi1!], { seeds: ["t1", "t2", "t4"] })).toEqual(changed);
+    expect(next(4, [semi1!], { seeds: ["t2", "t3"] })).toMatchObject({ again: "Semi-final 2 was deleted" });
+  });
+
+  it("is the one made by hand between the same two since the knockout was made", () => {
+    const final = (home: string, away: string) => ({ kind: "knockout", round: 2, label: "Final", byes: [], fixtures: [{ round: 2, slot: 1, label: "Final", homeTeamId: home, awayTeamId: away }] });
+    const replay = byHand("t3", "t2", 5);
+    expect(next(4, [semi1!, { ...replay, ...toPlay }])).toEqual({ kind: "waiting", matchIds: [replay.id] });
+    expect(next(4, [semi1!, replay])).toEqual(final("t1", "t3"));
+    expect(next(4, [semi1!, { ...replay, ...washedOut }])).toEqual({ kind: "undecided", matchIds: [replay.id] });
+    // One they played before, or that others play.
+    for (const other of [byHand("t3", "t2", -5), byHand("t3", "t2", 0), byHand("t3", "t4", 5), byHand("t3", "t2", 5, "t3", { madeAt: null })]) {
+      expect(next(4, [semi1!, other])).toMatchObject({ again: "Semi-final 2 was deleted" });
+    }
+  });
+
+  it("is the one with a round when there are both, unless that ended without a winner", () => {
+    const replay = byHand("t2", "t3", 5, "t3");
+    expect(next(4, [semi1!, { ...semi2!, madeAt: at(9), ...toPlay }, replay])).toEqual({ kind: "waiting", matchIds: [semi2!.id] });
+    expect(next(4, [replay, semi1!, { ...semi2!, madeAt: at(9) }])).toMatchObject({ label: "Final", fixtures: [{ homeTeamId: "t1", awayTeamId: "t2" }] });
+    expect(next(4, [semi1!, { ...semi2!, ...washedOut }])).toEqual({ kind: "undecided", matchIds: [semi2!.id] });
+    expect(next(4, [semi1!, { ...semi2!, ...washedOut }, replay])).toMatchObject({ label: "Final", fixtures: [{ homeTeamId: "t1", awayTeamId: "t3" }] });
+    // Of those made by hand, the last one.
+    const last = byHand("t2", "t3", 7, "t2");
+    for (const both of [[replay, last], [last, replay]]) {
+      expect(next(4, [semi1!, ...both])).toMatchObject({ fixtures: [{ homeTeamId: "t1", awayTeamId: "t2" }] });
+      expect(next(4, [semi1!, ...both.map((m) => (m === last ? { ...m, ...washedOut } : m))])).toMatchObject({ fixtures: [{ homeTeamId: "t1", awayTeamId: "t3" }] });
+    }
+  });
+
+  it("can be the final, made by hand after the round before", () => {
+    const others = byHand("t3", "t4", 12);
+    expect(next(4, [semi1!, semi2!, others])).toMatchObject({ kind: "knockout", label: "Final" });
+    expect(next(4, [semi1!, semi2!, others, byHand("t2", "t1", 12)])).toEqual({ kind: "complete", championId: "t2" });
+    // They met before the semi-finals were made: that was no final.
+    expect(next(8, [...quarters, ...semis, byHand("t2", "t1", 5)])).toMatchObject({ kind: "knockout", label: "Final" });
+    // It can be all that is left of a knockout; then it has begun as long as somebody plays it.
+    expect(next(2, [byHand("t2", "t1", 5)])).toEqual({ kind: "complete", championId: "t2" });
+    expect(next(2, [byHand("t2", "t1", 5)], { knockoutMadeAt: null })).toMatchObject({ kind: "knockout", label: "Final", seeds: ["t1", "t2"] });
+    expect(next(4, [byHand("t2", "t3", 5)])).toMatchObject({ label: "Semi-final", fixtures: [{ label: "Semi-final 1" }] });
+  });
+
+  it("is offered in a knockout whose teams were not kept only when the titles left tell which it was", () => {
+    const older = { knockoutSeeds: null, knockoutMadeAt: null };
+    expect(next(4, [semi1!], older)).toMatchObject({ again: "Semi-final 2 was deleted", fixtures: [{ homeTeamId: "t2", awayTeamId: "t3" }] });
+    expect(next(4, [semi1!, byHand("t3", "t2", 5)], older)).toMatchObject({ label: "Final", fixtures: [{ homeTeamId: "t1", awayTeamId: "t3" }] });
+    expect(next(4, [semi1!, byHand("t3", "t2", -5)], older)).toMatchObject({ again: "Semi-final 2 was deleted" });
+    expect(next(4, [semi1!, byHand("t3", "t2", 5)], { knockoutMadeAt: null })).toMatchObject({ label: "Final" });
+    expect(next(4, [{ ...semi1!, title: "The big one" }], older)).toEqual(changed);
+    // A team came late: with it, the first round would have had one match more.
+    expect(next(7, made(knockoutFirstRound(teams(6)).fixtures, 0), older)).toEqual(changed);
   });
 });
 

@@ -230,6 +230,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "sponsors",
     "auction_status",
     "knockout_seeds",
+    "knockout_made_at",
     "name_lower",
     "search_prefixes",
     "created_at",
