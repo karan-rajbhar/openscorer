@@ -1,21 +1,24 @@
+import { useScrollToTop } from "expo-router";
 import { LogIn, Search, Settings, Users, UserRound, UsersRound } from "lucide-react-native";
+import { useRef, type ComponentRef } from "react";
 import { ScrollView } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/ui/avatar";
 import { EntityCard } from "@/ui/entity";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
-import { ScreenTitle } from "@/ui/screen";
+import { ScreenTitle, useTabInsets } from "@/ui/screen";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 
 export default function More() {
   const colors = useColors();
-  const inset = useSafeAreaInsets();
+  const inset = useTabInsets();
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(page);
   const { user } = useAuth();
   const name = user?.user_metadata.full_name ?? "You";
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
       <ScreenTitle title="More" />
       {user && <EntityCard title={name} note="Your player page" lead={<Avatar name={name} url={user.user_metadata.avatar_url} size={52} />} onPress={() => go(`/players/${user.id}`)} />}
       <List>

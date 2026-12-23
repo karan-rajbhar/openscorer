@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
-import { Press } from "./press";
+import { Press, SCROLL_DELAY } from "./press";
 import { radius, useColors, useIsDark } from "./theme";
 
 /** The app's surface: white, round, with a soft shadow (a line in the dark). */
@@ -26,6 +26,7 @@ export function Card({ children, style, onPress, onHold, holdLabel, label }: {
       accessibilityActions={onHold && [{ name: "longpress", label: holdLabel }]}
       onAccessibilityAction={onHold}
       shrink
+      unstable_pressDelay={SCROLL_DELAY}
       accessibilityLabel={label}
       style={[look, style]}
     >

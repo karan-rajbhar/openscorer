@@ -17,15 +17,22 @@ export function Tabs<V extends string>({ items, value, onChange }: { items: read
     if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - 60), animated: true });
   }, [value]);
   return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 16 }}>
+    // A finger needs 48; a scroller cuts off what is touched outside it, so the 3 above and below are inside.
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: -3 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, paddingVertical: 3 }}>
       {items.map((item) => {
         const on = item.value === value;
         return (
           <Press
             key={item.value}
+            ink={on ? colors.onPrimary : colors.mutedText}
+            hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            onLayout={(e) => at.current.set(item.value, e.nativeEvent.layout.x)}
+            onLayout={({ nativeEvent: { layout: { x } } }) => {
+              at.current.set(item.value, x);
+              // Opened with one that is further along: that one in sight, at once.
+              if (on) scroller.current?.scrollTo({ x: Math.max(0, x - 60), animated: false });
+            }}
             onPress={() => { if (!on) { triggerHaptic(); onChange(item.value); } }}
             style={{ minHeight: 42, paddingHorizontal: 16, justifyContent: "center", borderRadius: radius.full, backgroundColor: on ? colors.primary : "transparent" }}
           >
@@ -47,6 +54,8 @@ export function Segmented<V extends string>({ items, value, onChange, label }: {
         return (
           <Press
             key={item.value}
+            ink={on ? colors.onPrimary : colors.foreground}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             accessibilityRole="radio"
             accessibilityLabel={item.label}
             accessibilityState={{ checked: on }}

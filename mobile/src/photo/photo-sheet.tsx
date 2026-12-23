@@ -1,12 +1,13 @@
 import * as ImagePicker from "expo-image-picker";
 import { Camera, Images, Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ActivityIndicator, Linking, useWindowDimensions, View } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
+import { useColors } from "@/ui/theme";
 import { middleCrop, type Crop } from "~/lib/photo-crop";
 import { Cropper } from "./cropper";
 import { cutPicture, openPicture, type Cut, type Opened } from "./picture";
@@ -21,6 +22,8 @@ interface PhotoSheetProps {
   onRemove: () => Promise<string | null>;
 }
 
+const NOT_OPENED = "That picture could not be opened. Try another one.";
+
 const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1, exif: false };
 
 async function askForCamera(): Promise<boolean> {
@@ -33,6 +36,7 @@ async function askForCamera(): Promise<boolean> {
 
 /** Take or choose a photo, put it in its circle, save it: one sheet from start to end. */
 export function PhotoSheet({ open, onClose, title, hasPhoto, onSave, onRemove }: PhotoSheetProps) {
+  const colors = useColors();
   const { width } = useWindowDimensions();
   const [placed, setPlaced] = useState<{ picture: Opened; crop: Crop } | null>(null);
   const [busy, setBusy] = useState<null | "opening" | "saving" | "removing">(null);
@@ -48,15 +52,27 @@ export function PhotoSheet({ open, onClose, title, hasPhoto, onSave, onRemove }:
     if (problem) toast.error(problem);
     return !problem;
   };
+  const place = async (chosen: ImagePicker.ImagePickerAsset) => {
+    const picture = await openPicture(chosen.uri, chosen);
+    setPlaced({ picture, crop: middleCrop(picture) });
+    return null;
+  };
+  // Android may close the app for the memory its camera needs. The photo then
+  // waits to be asked for, once. It does not say what it was for: only your
+  // own photo is taken in this app, so it is that.
+  const placeLost = useEffectEvent((lost: Awaited<ReturnType<typeof ImagePicker.getPendingResultAsync>>) => {
+    const photo = lost && "assets" in lost ? lost.assets?.[0] : null;
+    if (photo) void during("opening", NOT_OPENED, () => place(photo));
+  });
+  useEffect(() => {
+    if (open) ImagePicker.getPendingResultAsync().then((lost) => placeLost(lost), () => undefined);
+  }, [open]);
   const pick = (from: "camera" | "gallery") =>
-    during("opening", "That picture could not be opened. Try another one.", async () => {
+    during("opening", NOT_OPENED, async () => {
       if (from === "camera" && !(await askForCamera())) return null;
       const answer = await (from === "camera" ? ImagePicker.launchCameraAsync(PICK) : ImagePicker.launchImageLibraryAsync(PICK));
       const chosen = answer.assets?.[0];
-      if (!chosen) return null;
-      const picture = await openPicture(chosen.uri, chosen);
-      setPlaced({ picture, crop: middleCrop(picture) });
-      return null;
+      return chosen ? place(chosen) : null;
     });
   const done = (said: string) => {
     play("sent");
@@ -92,8 +108,8 @@ export function PhotoSheet({ open, onClose, title, hasPhoto, onSave, onRemove }:
       ) : (
         <List>
           <Row testID="photo-camera" icon={Camera} title="Take a photo" disabled={busy !== null} onPress={() => void pick("camera")} />
-          <Row testID="photo-gallery" icon={Images} title="Choose from your photos" disabled={busy !== null} end={busy === "opening" ? <ActivityIndicator /> : undefined} onPress={() => void pick("gallery")} />
-          {hasPhoto ? <Row testID="photo-remove" danger icon={Trash2} title="Remove the photo" disabled={busy !== null} end={busy === "removing" ? <ActivityIndicator /> : <View />} onPress={() => void remove()} /> : null}
+          <Row testID="photo-gallery" icon={Images} title="Choose from your photos" disabled={busy !== null} end={busy === "opening" ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void pick("gallery")} />
+          {hasPhoto ? <Row testID="photo-remove" danger icon={Trash2} title="Remove the photo" disabled={busy !== null} end={busy === "removing" ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void remove()} /> : null}
         </List>
       )}
     </Sheet>

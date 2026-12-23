@@ -27,7 +27,7 @@ export function Tiles<V extends string | number>({ items, value, onChange, acros
         const on = i.value === value;
         return (
           <View key={i.value} style={{ width: `${100 / across}%`, paddingHorizontal: 4 }}>
-            <Press testID={`tile-${i.value}`} onPress={() => onChange(i.value)} accessibilityLabel={i.label} accessibilityState={{ selected: on }} style={{ minHeight: 48, borderRadius: radius.md, backgroundColor: on ? colors.primary : colors.muted }}>
+            <Press testID={`tile-${i.value}`} feel="tick" ink={on ? colors.onPrimary : colors.foreground} onPress={() => onChange(i.value)} accessibilityLabel={i.label} accessibilityState={{ selected: on }} style={{ minHeight: 48, borderRadius: radius.md, backgroundColor: on ? colors.primary : colors.muted }}>
               <View style={{ flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
                 <T v="label" center c={on ? "onPrimary" : "foreground"} numberOfLines={2}>{i.label}</T>
               </View>
@@ -187,7 +187,7 @@ export function ChooseBallSheet({ s, open, onClose }: { s: LoadedScreen; open: b
           <T v="label" c="muted">Over {over + 1}</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             {balls.map((b) => (
-              <Press key={b.id} accessibilityLabel={`Correct ${deliveryLabel(b as never)}`} onPress={() => { onClose(); s.setEditingDelivery(b as never); s.setShowEditBallDialog(true); }}>
+              <Press key={b.id} accessibilityLabel={`Correct ${deliveryLabel(b as never)}`} onPress={() => { onClose(); s.setEditingDelivery(b as never); s.setShowEditBallDialog(true); }} style={{ borderRadius: radius.full }}>
                 <LabelBall label={deliveryLabel(b as never)} size={46} />
               </Press>
             ))}

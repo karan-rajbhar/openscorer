@@ -7,10 +7,11 @@ import { Bone, CouldNotLoad, Empty } from "./states";
 
 type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "errorUpdateCount" | "refetch">;
 
-/** A page about one thing: loading, missing, failed, or there. */
-export function Detail<D>({ query, what, icon, children }: { query: Query<D>; what: string; icon: LucideIcon; children: (data: D) => ReactNode }) {
+/** A page about one thing: loading, missing, failed, or there. `whole`: what is there is a page of its own (`TabbedPage`). */
+export function Detail<D>({ query, what, icon, whole = false, children }: { query: Query<D>; what: string; icon: LucideIcon; whole?: boolean; children: (data: D) => ReactNode }) {
   const pull = usePull(query.refetch);
   const state = loadState(query);
+  if (whole && query.data) return children(query.data);
   return (
     <Screen refreshControl={pull}>
       {query.data ? children(query.data)

@@ -17,6 +17,8 @@ export function Choices({ label, items, value, onChange }: { label: string; item
             <Press
               key={v}
               testID={`choice-${v}`}
+              ink={on ? colors.onPrimary : colors.foreground}
+              hitSlop={4}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               accessibilityLabel={text}

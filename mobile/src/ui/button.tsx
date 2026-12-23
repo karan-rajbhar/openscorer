@@ -36,6 +36,7 @@ export function Button({
   return (
     <Press
       shrink
+      ink={colors[fg]}
       feel={look === "ghost" ? "tap" : "press"}
       onPress={onPress}
       disabled={disabled || busy}
@@ -47,6 +48,7 @@ export function Button({
         {
           minHeight: small ? 40 : TOUCH + 2,
           paddingHorizontal: small ? 14 : 20,
+          paddingVertical: wide ? 8 : 0,
           borderRadius: radius.full,
           backgroundColor: bg,
           borderWidth: line ? 1 : 0,
@@ -63,7 +65,8 @@ export function Button({
         ) : (
           Icon && <Icon size={small ? 16 : 18} color={colors[fg]} />
         )}
-        <T v={small ? "label" : "strong"} c={fg} numberOfLines={1} style={{ flexShrink: 1 }}>
+        {/* Two choices that differ only in the end of a name must not look the same. */}
+        <T v={small ? "label" : "strong"} c={fg} center numberOfLines={wide ? 2 : 1} style={{ flexShrink: 1 }}>
           {label}
         </T>
       </View>
@@ -79,6 +82,7 @@ export function IconButton({ icon: Icon, label, onPress, look = "ghost", size = 
   const { bg, fg, line } = LOOK[look]!(colors);
   return (
     <Press
+      ink={colors[fg]}
       onPress={onPress}
       accessibilityLabel={label}
       disabled={disabled}
