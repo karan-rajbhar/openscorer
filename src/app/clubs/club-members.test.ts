@@ -79,6 +79,23 @@ describe("a club's members, for the phone apps", () => {
     expect(await names(PRIVATE)).toEqual(["Batter"]);
   });
 
+  it("gives its admins everyone, anybody else a page and more on request", async () => {
+    await ds.insert(
+      "club_memberships",
+      Array.from({ length: 120 }, (_, i) => member(`x${i}`, OPEN, `user${i}`)),
+    );
+    const got = async (shown?: number) => {
+      const page = await getClubMembers(OPEN, shown);
+      return [page?.members.length, page?.more];
+    };
+    look(null);
+    expect(await got()).toEqual([100, true]);
+    expect(await got(200)).toEqual([121, false]);
+    expect(await got("many" as never)).toEqual([100, true]);
+    look("sec");
+    expect(await got()).toEqual([121, false]);
+  });
+
   it("carries no contact details", async () => {
     look("sec");
     expect(JSON.stringify(await getClubMembers(OPEN))).not.toContain("@");

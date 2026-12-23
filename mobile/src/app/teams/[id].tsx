@@ -1,45 +1,58 @@
-import { useLocalSearchParams } from "expo-router";
-import { UsersRound } from "lucide-react-native";
-import { useTeamPage } from "@/data/pages";
-import { MatchCard } from "@/matches/match-card";
-import { Avatar, Crest } from "@/ui/avatar";
+import { useQueryClient } from "@tanstack/react-query";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { Ellipsis, UsersRound } from "lucide-react-native";
+import { useState } from "react";
+import { MatchList } from "@/clubs/match-list";
+import { useMatchPages } from "@/data/match-pages";
+import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
+import { Squad } from "@/teams/squad";
+import { openTab, teamTabs, type TeamTab } from "@/teams/team";
+import { TeamHead } from "@/teams/team-head";
+import { TeamRecord } from "@/teams/team-record";
+import { TeamSheet, type TeamView } from "@/teams/team-sheet";
+import { TeamStats } from "@/teams/team-stats";
+import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
-import { EntityHead } from "@/ui/entity";
-import { Figures } from "@/ui/figures";
-import { go } from "@/ui/go";
-import { List, Row, SectionTitle } from "@/ui/list";
-import { T } from "@/ui/text";
-import { inSquadOrder } from "~/lib/player-order";
-
-const ROLE: Record<string, string> = { captain: "Captain", vice_captain: "Vice-captain", wicket_keeper: "Wicket-keeper" };
+import { TabbedPage } from "@/ui/tabbed-page";
 
 export default function Team() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  // The tab a link asked for, until another is tapped or asked for.
+  const [picked, setPicked] = useState<{ asked?: string; tab: string }>();
+  // Together with the team, not after it: a manager without players is led to the squad.
+  useTeamViewer(id);
   return (
-    <Detail query={useTeamPage(id)} what="team" icon={UsersRound}>
-      {({ team, squad, matches }) => {
-        const over = matches.filter((m) => m.status === "completed");
-        const won = over.filter((m) => m.winning_team_id === team.id).length;
-        const lost = over.filter((m) => m.winning_team_id && m.winning_team_id !== team.id).length;
-        return (
-          <>
-            <EntityHead title={team.name} note={team.club?.name} lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={72} />}>
-              {team.description ? <T c="muted">{team.description}</T> : null}
-            </EntityHead>
-            {over.length > 0 && <Figures big title={over.length >= 20 ? "Latest matches" : undefined} rows={[["Played", over.length], ["Won", won], ["Lost", lost], ["Other", over.length - won - lost]]} />}
-            <SectionTitle title={`Squad (${squad.length})`} />
-            {squad.length ? (
-              <List>
-                {inSquadOrder(squad).map((p) => (
-                  <Row key={p.id} title={p.user?.full_name ?? "Player"} note={ROLE[p.role_in_team ?? ""] ?? null} lead={<Avatar name={p.user?.full_name ?? "Player"} url={p.user?.avatar_url} size={36} />} onPress={() => go(`/players/${p.user_id}`)} />
-                ))}
-              </List>
-            ) : <T c="muted">Nobody is in this squad yet.</T>}
-            {matches.length > 0 && <SectionTitle title="Matches" />}
-            {matches.slice(0, 12).map((m) => <MatchCard key={m.id} match={m} />)}
-          </>
-        );
-      }}
+    <Detail whole query={useTeam(id)} what="team" icon={UsersRound}>
+      {(d) => <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}
     </Detail>
+  );
+}
+
+function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: TeamTab) => void }) {
+  const { team, squad } = d;
+  const queries = useQueryClient();
+  const viewer = useTeamViewer(team.id) ?? VISITOR;
+  const { matches, all } = useMatchPages("team", team.id);
+  const [sheet, setSheet] = useState<{ open: boolean; view: TeamView }>({ open: false, view: { at: "menu" } });
+  const onView = (view: TeamView) => setSheet({ open: true, view });
+  const tabs = teamTabs(matches.some((m) => m.status === "completed"));
+  const tab = openTab(asked, tabs, viewer.manages && !squad.length);
+  const parts = { d, viewer, onView };
+  return (
+    <>
+      <Stack.Screen options={{ headerRight: () => <IconButton icon={Ellipsis} label="More for this team" onPress={() => onView({ at: "menu" })} /> }} />
+      <TabbedPage
+        head={<TeamHead team={team} />}
+        tabs={tabs}
+        value={tab}
+        onChange={onTab}
+        refresh={() => queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "app" && queryKey.includes(team.id) })}
+      >
+        {tab === "squad" ? <Squad {...parts} />
+          : tab === "stats" ? <TeamStats id={team.id} />
+          : <><TeamRecord id={team.id} matches={matches} all={all} /><MatchList of="team" id={team.id} /></>}
+      </TabbedPage>
+      <TeamSheet {...parts} {...sheet} onClose={() => setSheet((s) => ({ ...s, open: false }))} />
+    </>
   );
 }

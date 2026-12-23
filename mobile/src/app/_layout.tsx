@@ -100,10 +100,14 @@ export default function RootLayout() {
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
               <Stack.Screen name="teams/index" options={{ title: "Teams" }} />
-              <Stack.Screen name="teams/[id]" options={{ title: "Team" }} />
+              <Stack.Screen name="teams/create" options={{ title: "New team" }} />
+              <Stack.Screen name="teams/edit" options={{ title: "Edit team" }} />
+              <Stack.Screen name="teams/[id]" options={{ title: "Team", ...EDGE_BACK }} />
               <Stack.Screen name="players/index" options={{ title: "Players" }} />
               <Stack.Screen name="players/[id]" options={{ title: "Player" }} />
               <Stack.Screen name="players/edit" options={{ title: "Edit profile" }} />
+              <Stack.Screen name="clubs/create" options={{ title: "New club" }} />
+              <Stack.Screen name="clubs/edit" options={{ title: "Edit club" }} />
               <Stack.Screen name="clubs/[id]" options={{ title: "Club", ...EDGE_BACK }} />
               <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament", ...EDGE_BACK }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />

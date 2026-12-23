@@ -147,6 +147,22 @@ Two parts the club and tournament pages share.
 
 **Under the score** it says when the last ball was, once none came for five minutes, and "Reconnecting…" while the line is down. A pause in play is not a frozen page.
 
+## A club, and a team
+
+The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `mobile/src/teams`. What they show to whom, and in which words, is in `clubs/club.ts`, `clubs/match-parts.ts` and `teams/team.ts`, without phone code: tests in `src/lib/app-clubs` and `src/lib/app-teams`.
+
+- **Who may do what**: `getClubViewer(id)` and `getTeamViewer(id)`, one question a page, answered with the site's own checks. Without an answer (no signal, an older site) it is a visitor's page. The app only hides; the server checks again whatever is asked of it.
+- **A private club**: the rules let anybody read a club, so the app asks the server first and shows it to its members only.
+- **Tabs** are there when something is in them. Who runs the club gets the empty ones too, each with the way to begin. They have the names of the site's links (`?tab=hall-of-fame`).
+- **One sheet a page** (`club-sheet.tsx`, `team-sheet.tsx`). What it shows changes: `onView({ at: "member", member })`. A phone will not open a second sheet while the first one closes. What an iPhone shows over the app (its share sheet, the browser) stands on ours and would go with it, so ours closes afterwards.
+- **Matches** (`data/match-pages.ts`, for clubs and teams): a team is on either side of a match and no query asks for both. Each side is read by itself, and what is older than the side read least far waits. The first page reads on until five matches are over, for the form. A fixture hours past its time stands with the results.
+- **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
+- **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
+- **A new club** needs a name. `createClub` takes no year, links or "who sees it": those are saved right after.
+- **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two.
+
+On the website only: a club's banner (our cutter makes circles and squares), its live stream settings, a team's colours. A season is made current, and a club closed or opened to all, only in the app.
+
 ## Sheets and moving between pages
 
 Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a match, so on Android two things are kept apart:
@@ -214,7 +230,7 @@ A page is drawn behind the clock and the phone's own bar, and Android no longer 
 - **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
 - **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
 - **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
-- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for: a crest lost this way comes up in whichever photo sheet opens next, one's own too. What it was for has to be remembered before the camera opens; still to do.
 - **Light, dark or as the phone is** (`setLook` in `ui/theme.ts`) is the phone's own switch for one app, so its bars, keyboard and pickers follow. It is set again each time the app comes to the front: with every new window `expo-system-ui` goes back to how the phone is. The splash screen always follows the phone.
 
 ## New match

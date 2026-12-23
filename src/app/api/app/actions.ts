@@ -1,6 +1,7 @@
 import * as clubs from "~/app/clubs/actions";
 import { getClubMembers } from "~/app/clubs/club-members";
 import * as clubTeams from "~/app/clubs/club-teams";
+import * as clubViewer from "~/app/clubs/club-viewer";
 import * as dashboard from "~/app/dashboard/actions";
 import * as follows from "~/app/follows/actions";
 import * as invitations from "~/app/invitations/actions";
@@ -11,6 +12,7 @@ import * as reschedule from "~/app/matches/reschedule";
 import * as players from "~/app/players/actions";
 import * as search from "~/app/search/actions";
 import * as teams from "~/app/teams/actions";
+import { getTeamViewer } from "~/app/teams/team-viewer";
 import * as tournaments from "~/app/tournaments/actions";
 import * as brackets from "~/app/tournaments/bracket-actions";
 import * as tournamentViewer from "~/app/tournaments/viewer";
@@ -25,14 +27,14 @@ import * as tournamentViewer from "~/app/tournaments/viewer";
  * or change what it takes, while such an app is in use.
  */
 export const APP_ACTIONS = {
-  clubs: { ...clubs, ...clubTeams, getClubMembers },
+  clubs: { ...clubs, ...clubTeams, ...clubViewer, getClubMembers },
   dashboard,
   follows,
   invitations,
   matches: { ...queries, ...mutations, ...reschedule, ...matchClub },
   players,
   search,
-  teams,
+  teams: { ...teams, getTeamViewer },
   tournaments: { ...tournaments, ...brackets, ...tournamentViewer },
 };
 
