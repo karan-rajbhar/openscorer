@@ -103,6 +103,8 @@ function Filter({ value, onChange }: { value: FeedFilter; onChange: (value: Feed
           <Press
             key={v}
             testID={`balls-${v}`}
+            feel="tick"
+            ink={on ? colors.onPrimary : undefined}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             accessibilityLabel={label}

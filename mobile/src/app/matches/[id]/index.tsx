@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
-import { CircleAlert, Radio, Share2 } from "lucide-react-native";
+import { ChevronRight, CircleAlert, Radio, Share2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { play } from "@/bridge/haptics";
 import { feelOfBall } from "@/feel/patterns";
 import { Balls } from "@/matches/balls";
+import { sideSaid } from "@/matches/card-words";
+import { competitionOf } from "@/matches/details";
 import { SideLine, StatusChip } from "@/matches/match-card";
 import { openShare } from "@/matches/match-sheet-store";
 import { inningsInPlayOf, isLive, isPlaying, matchNote, quietSince } from "@/matches/match-words";
@@ -17,16 +19,17 @@ import { Button, IconButton } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
+import { Press } from "@/ui/press";
 import { TabbedPage } from "@/ui/tabbed-page";
 import { T } from "@/ui/text";
-import { useColors } from "@/ui/theme";
+import { radius, useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { matchFormatLabel, sidesInBattingOrder } from "~/lib/cricket";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import { useMatchAdminQuery, useMatchBallLogQuery, useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
 import { matchTabFrom, matchTabsOf, type MatchTab } from "~/lib/match-tabs";
-import { competitionNameOf, type Match } from "~/lib/match-types";
+import type { Match } from "~/lib/match-types";
 
 export default function MatchPage() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
@@ -43,7 +46,7 @@ export default function MatchPage() {
         const open = tabs.some((t) => t.value === shown) ? shown : "summary";
         return (
           <>
-            <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} /> }} />
+            <Stack.Screen options={{ title: [match.team1, match.team2].map((t) => t.short_name?.trim() || t.name).join(" v "), headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} /> }} />
             {isLive(match) && <Follow match={match} />}
             <TabbedPage head={<Score match={match} />} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
               {open === "scorecard" ? <Scorecard match={match} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} />}
@@ -55,20 +58,34 @@ export default function MatchPage() {
   );
 }
 
-/** Both sides with their score, how it stands, and the way to score it for who may. */
+/** Where it is played, both sides with their score, how it stands, and the way to score it for who may. */
 function Score({ match }: { match: Match }) {
   const colors = useColors();
   const { user } = useAuth();
   const { data: mayScore } = useMatchAdminQuery(match.id, user?.id);
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const over = match.status === "completed" || match.status === "abandoned";
+  const competition = competitionOf(match);
   return (
-    <Card style={{ padding: 18, gap: 14 }}>
+    <Card style={{ paddingHorizontal: 18, paddingVertical: 16, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>
+        {competition ? (
+          <Press onPress={() => go(competition.path)} hitSlop={{ top: 14, bottom: 8, left: 18 }} accessibilityLabel={competition.name} style={{ flex: 1, borderRadius: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+              <T v="label" c="link" numberOfLines={1} style={{ flexShrink: 1 }}>{competition.name}</T>
+              <ChevronRight size={16} color={colors.link} />
+            </View>
+          </Press>
+        ) : <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>}
         <StatusChip match={match} />
       </View>
-      {sides.map((s) => <SideLine key={s.team.id} side={s} match={match} big />)}
+      <View style={{ gap: 6 }}>
+        {sides.map((s) => (
+          <Press key={s.team.id} onPress={() => go(`/teams/${s.team.id}`)} accessibilityLabel={sideSaid(match, s)} style={{ marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.md }}>
+            <SideLine side={s} match={match} big />
+          </Press>
+        ))}
+      </View>
       <T v="label" style={{ color: isLive(match) ? colors.danger : colors.foreground }}>{matchNote(match, sides)}</T>
       {isPlaying(match) && <Quiet matchId={match.id} />}
       {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${match.id}/score`)} /> : null}

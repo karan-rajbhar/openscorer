@@ -5,11 +5,11 @@ import { Avatar, Crest } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
-import { Press } from "@/ui/press";
+import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T, type TProps } from "@/ui/text";
 import { alpha, radius, useColors } from "@/ui/theme";
 import type { Match } from "~/lib/match-types";
-import { awardMatch, awardOf, type Award, type AwardFigures } from "./award-words";
+import { awardMatch, type Award, type AwardFigures } from "./award-words";
 import { openAward } from "./match-sheet-store";
 import { P, PICTURE_WIDTH, PictureFace } from "./score-picture";
 
@@ -48,10 +48,8 @@ function FiguresLine({ of, Text = T }: { of: AwardFigures; Text?: (props: TProps
 }
 
 /** The player of the match, on top of a finished match. It leads to them; the button beside it sends it as a picture. */
-export function AwardCard({ match }: { match: Match }) {
+export function AwardCard({ match, award }: { match: Match; award: Award }) {
   const colors = useColors();
-  const award = awardOf(match);
-  if (!award) return null;
   const { side } = award;
   const ground: ViewStyle = {
     backgroundColor: colors.card,
@@ -64,6 +62,7 @@ export function AwardCard({ match }: { match: Match }) {
       </View>
       <Press
         testID="award"
+        unstable_pressDelay={SCROLL_DELAY}
         onPress={() => go(`/players/${award.userId}`)}
         accessibilityLabel={["Player of the match", award.name, award.team, award.spoken].filter(Boolean).join(", ")}
         style={{ padding: 16, gap: 16 }}

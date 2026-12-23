@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
 import { Num } from "@/ui/num";
-import { Press } from "@/ui/press";
+import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, useColors } from "@/ui/theme";
 import { allInnings, type ReportInnings } from "~/lib/match-report";
@@ -38,7 +38,7 @@ const useLines = () => {
 
 /** A row that leads to its player, unless nobody knows who that is. */
 function ToPlayer({ id, said, children }: { id: string | null; said: string; children: ReactNode }) {
-  return id ? <Press onPress={() => go(`/players/${id}`)} accessibilityLabel={said}>{children}</Press> : <View accessible accessibilityLabel={said}>{children}</View>;
+  return id ? <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${id}`)} accessibilityLabel={said}>{children}</Press> : <View accessible accessibilityLabel={said}>{children}</View>;
 }
 
 function Batting({ inn, pace }: { inn: ReportInnings; pace: string }) {

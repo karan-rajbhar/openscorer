@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Card, Divider } from "@/ui/card";
 import { go } from "@/ui/go";
-import { Press } from "@/ui/press";
+import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { TOUCH, useColors } from "@/ui/theme";
 import type { BestRow, BestSide } from "./best";
@@ -16,7 +16,7 @@ function Side({ side: { team, score, rows } }: { side: BestSide }) {
   const colors = useColors();
   return (
     <Card style={{ overflow: "hidden" }}>
-      <Press onPress={() => go(`/teams/${team.id}`)} accessibilityLabel={[team.name, score?.replaceAll("/", " for ")].filter(Boolean).join(", ")}>
+      <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/teams/${team.id}`)} accessibilityLabel={[team.name, score?.replaceAll("/", " for ")].filter(Boolean).join(", ")}>
         <View style={{ minHeight: TOUCH, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.muted }}>
           <Crest name={team.name} short={team.short_name} url={team.logo_url} size={28} />
           <T v="strong" numberOfLines={2} style={{ flex: 1 }}>{team.name}</T>
@@ -24,7 +24,7 @@ function Side({ side: { team, score, rows } }: { side: BestSide }) {
         </View>
       </Press>
       {rows.map((r, i) => (
-        <View key={r.id + r.under}>
+        <View key={r.by}>
           {i > 0 && <Divider inset={64} />}
           <Best row={r} />
         </View>
@@ -35,7 +35,7 @@ function Side({ side: { team, score, rows } }: { side: BestSide }) {
 
 function Best({ row }: { row: BestRow }) {
   return (
-    <Press onPress={() => go(`/players/${row.id}`)} accessibilityLabel={`${row.name}, ${row.spoken}`}>
+    <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${row.id}`)} accessibilityLabel={`${row.name}, ${row.spoken}`}>
       <View style={{ minHeight: TOUCH + 6, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
         <Avatar name={row.name} url={row.url} size={36} />
         <T v="body" numberOfLines={2} style={{ flex: 1 }}>{row.name}</T>

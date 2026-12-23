@@ -5,23 +5,21 @@ import { OverStrip } from "@/ui/ball";
 import { Bat } from "@/ui/bat";
 import { Card, Divider } from "@/ui/card";
 import { go } from "@/ui/go";
-import { Press } from "@/ui/press";
+import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, TOUCH, useColors } from "@/ui/theme";
 import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
 import type { BallEvent, Match } from "~/lib/match-types";
-import { bestOf } from "./best";
-import { BestSides } from "./best-sides";
 import { liveFiguresOf, waitingFor, type LiveFigures, type Waiting } from "./live-figures";
 import { bpoOf } from "./match-words";
 
-/** The play itself: who is in, who bowls, this over, and what it takes. At a break: what comes, and who stood out so far. */
+/** The play itself: who is in, who bowls, this over, and what it takes. At a break: what comes. */
 export function LiveNow({ match }: { match: Match }) {
   const log = useMatchBallLogQuery(match.id).data as BallEvent[] | undefined;
   const waiting = waitingFor(match);
-  const now = waiting ? null : liveFiguresOf(match, log);
-  if (now) return <><Middle now={now} perOver={bpoOf(match)} /><Course now={now} /></>;
-  return <>{waiting && <Next of={waiting} />}<BestSides sides={bestOf(match)} /></>;
+  if (waiting) return <Next of={waiting} />;
+  const now = liveFiguresOf(match, log);
+  return now && <><Middle now={now} perOver={bpoOf(match)} /><Course now={now} /></>;
 }
 
 function Next({ of: { title, line, note } }: { of: Waiting }) {
@@ -70,7 +68,7 @@ function Middle({ now: { batters, bowler, over }, perOver }: { now: LiveFigures;
 /** One line of what matters and a quiet one; it leads to the player. */
 function Person({ id, name, more, spoken, strong = false, icon, children }: { id: string; name: string; more: string; spoken: string; strong?: boolean; icon: ReactNode; children: ReactNode }) {
   return (
-    <Press onPress={() => go(`/players/${id}`)} accessibilityLabel={spoken}>
+    <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${id}`)} accessibilityLabel={spoken}>
       <View style={{ minHeight: TOUCH + 4, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 7 }}>
         {icon}
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -104,7 +102,7 @@ function Course({ now: { rates, chance, lastWicket } }: { now: LiveFigures }) {
       {lastWicket && (
         <>
           {rates.length > 0 && <Divider />}
-          <Press onPress={() => go(`/players/${lastWicket.id}`)} accessibilityLabel={lastWicket.spoken}>
+          <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${lastWicket.id}`)} accessibilityLabel={lastWicket.spoken}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T v="small" c="muted">Last wicket</T>
