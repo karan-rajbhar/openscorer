@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settingsOf } from "~/app/matches/[id]/score/match-settings";
-import { settingsChange } from "~/lib/match-changes";
+import { settingsChange, type SettingsInnings } from "~/lib/match-changes";
 import type { MatchesRow } from "~/lib/firebase/types";
 import type { Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
@@ -14,7 +14,7 @@ const room = (match: Match) => roomFor(match, settingsOf(match));
 
 /** What the server says to this one change. */
 const server = (match: Match, sent: Parameters<typeof settingsChange>[2]) => {
-  const change = settingsChange(match as unknown as MatchesRow, match.innings ?? [], sent);
+  const change = settingsChange(match as unknown as MatchesRow, (match.innings ?? []) as SettingsInnings[], sent);
   return "error" in change ? change.error : null;
 };
 

@@ -88,7 +88,7 @@ function Settings({ s }: { s: LoadedScreen }) {
             {rules(SELDOM)}
             {room.ballsPerOver ? <Stepper testID="set-balls" title="Balls in an over" one="ball" value={now.ballsPerOver} min={LIMITS.ballsPerOver.min} max={LIMITS.ballsPerOver.max} onChange={(ballsPerOver) => set({ ballsPerOver })} /> : null}
           </List>
-          <Choices label="An over ends at the latest after" value={String(now.maxBallsPerOver ?? "")} onChange={(v) => set({ maxBallsPerOver: v ? Number(v) : null })} items={[["", "No limit"], ...most.map((n) => [String(n), `${n} balls`] as const)]} />
+          <Choices label="Most balls in an over, wides and no-balls included" value={String(now.maxBallsPerOver ?? "")} onChange={(v) => set({ maxBallsPerOver: v ? Number(v) : null })} items={[["", "No limit"], ...most.map((n) => [String(n), `${n} balls`] as const)]} />
           {match.club_id ? <Choices label={`Whose stats count for ${match.club?.name ?? "the club"}?`} value={now.clubSide} onChange={(v) => v && set({ clubSide: v as MatchSettings["clubSide"] })} items={clubSideOptions(match.team1?.name ?? "Team 1", match.team2?.name ?? "Team 2").map((o) => [o.value, o.label] as const)} /> : null}
           <Field label="Match name" value={now.title} onChangeText={(title) => set({ title })} maxLength={300} autoCapitalize="words" returnKeyType="done" />
         </>

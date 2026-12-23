@@ -61,7 +61,7 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
   return (
     <>
       <View style={{ alignItems: "center", gap: 6, paddingTop: 10, paddingBottom: 6 }}>
-        <Trophy size={26} color={colors.onSoft} />
+        {played ? <Trophy size={26} color={colors.onSoft} /> : null}
         <T v="heading" center accessibilityRole="header">{formatMatchResult(match) || "Match over"}</T>
         <T v="small" c="muted" center figures>{totalsLine(match)}</T>
       </View>
@@ -102,7 +102,7 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
             onPress={() => void s.handleUndo()}
           />
         ) : null}
-        {played && isScorer ? <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" onPress={() => s.setShowFixMistake(true)} /> : null}
+        {played && isScorer ? <Row testID="after-fix" icon={PencilLine} title="Correct a ball" onPress={() => s.setShowFixMistake(true)} /> : null}
       </List>
     </>
   );
