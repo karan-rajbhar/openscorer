@@ -378,6 +378,22 @@ export function useScoring(
   const deviceConfirmedRef = useRef<Snapshot | null>(null);
   const baseRef = useRef<PredictionBase | null>(null);
   /**
+   * What the server has saved and the confirmed state does not hold yet, in
+   * order: the next save is already on its way, or the state is being read
+   * again. Gone from the queue, yet still part of the score on screen. A ball
+   * tapped in between was entered against a score without them, and the
+   * server refused it as if another phone had scored.
+   */
+  const savedRef = useRef<QueuedAction[]>([]);
+  /** Everything the confirmed state does not hold yet, in order. */
+  const notConfirmed = useCallback(
+    () => [...savedRef.current, ...getPendingActions(matchId)],
+    [matchId],
+  );
+  /** The flush in progress, and how many there have been. */
+  const flushRef = useRef<Promise<FlushResult> | null>(null);
+  const flushesRef = useRef(0);
+  /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
    * innings or the result is the server's to decide).
@@ -635,7 +651,7 @@ export function useScoring(
   const renderShown = useCallback(async (): Promise<Snapshot | null> => {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
-    const pending = getPendingActions(matchId);
+    const pending = notConfirmed();
     if (
       !INSTANT_SCORING ||
       pending.length === 0 ||
@@ -655,7 +671,7 @@ export function useScoring(
     setAwaiting(awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
     return folded.state.snapshot;
-  }, [matchId, renderSnapshot, squadNames]);
+  }, [notConfirmed, renderSnapshot, squadNames]);
 
   /** A new confirmed state from the server, shown with what is still queued. */
   const applySnapshot = useCallback(
@@ -665,6 +681,8 @@ export function useScoring(
         : null;
       snapshotRef.current = data;
       baseRef.current = base;
+      // Every caller's `data` is from after these were saved.
+      savedRef.current = [];
       cacheConfirmedState<ShownState>(matchId, { snapshot: data, base });
       // One ball-log entry since the last confirmed state (a ball on the
       // waiting path, a co-scorer's, a retirement): the state before it is
@@ -698,6 +716,8 @@ export function useScoring(
     async (
       /** What the device is still reading, wanted before the state shows. */
       device?: Promise<unknown>,
+      /** Asked once the answer is in: may it still be shown? */
+      mayShow: () => boolean = () => true,
     ): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The screen's first read also asks who may score (`ScoringAccess`),
@@ -706,6 +726,7 @@ export function useScoring(
     // ball is refused. Asked again too until it is answered (a read that
     // got no answer, a server that could not say who was asking).
     const answeredAt = accessAnsweredAtRef.current;
+    const shownBefore = snapshotRef.current;
     const ask =
       answeredAt === null || Date.now() - answeredAt > ACCESS_FRESH_MS;
     const result = await Promise.race([
@@ -726,6 +747,8 @@ export function useScoring(
       setAccess(access);
     }
     if (result.error || !result.data) return false;
+    // A newer state came in while this one was read: never back to it.
+    if (snapshotRef.current !== shownBefore || !mayShow()) return false;
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
@@ -746,6 +769,24 @@ export function useScoring(
     () => readFromServer().catch(() => false),
     [readFromServer],
   );
+
+  /**
+   * {@link syncFromDb} for a change made outside the queue (another phone, a
+   * dialog of its own): with nothing of this screen's on its way meanwhile,
+   * as such a read may or may not hold it, and a ball would count twice or
+   * not at all. Read again when something was sent while it ran.
+   */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    for (let tries = 0; tries < 5; tries += 1) {
+      await flushRef.current;
+      const flushes = flushesRef.current;
+      const alone = () =>
+        !flushRef.current && flushesRef.current === flushes;
+      const read = await readFromServer(undefined, alone).catch(() => null);
+      if (read !== false || alone()) return read === true;
+    }
+    return false;
+  }, [readFromServer]);
 
   /**
    * After a mutation that answered with the documents it committed: the
@@ -773,7 +814,8 @@ export function useScoring(
     async (changes: LiveChanges): Promise<boolean> => {
       const prev = snapshotRef.current;
       const reads = prev ? liveResyncReads(prev, changes) : null;
-      if (!prev || !reads) return false;
+      if (!prev || !reads || flushRef.current) return false;
+      const flushes = flushesRef.current;
       const db = getFirebaseDb();
       const [innings, overs] = await Promise.all([
         Promise.all(
@@ -792,7 +834,13 @@ export function useScoring(
         squadNames(),
       );
       // The screen moved on (an own action) while these were read.
-      if (!next || snapshotRef.current !== prev) return false;
+      if (
+        !next ||
+        snapshotRef.current !== prev ||
+        flushesRef.current !== flushes
+      ) {
+        return false;
+      }
       await applySnapshot(
         next,
         baseWithDocs(
@@ -976,7 +1024,6 @@ export function useScoring(
   const [isSaving, setIsSaving] = useState(false);
   /** The last attempt left actions queued (no connection, or refused). */
   const [syncStuck, setSyncStuck] = useState(false);
-  const flushRef = useRef<Promise<FlushResult> | null>(null);
   const retryRef = useRef<{
     timer: ReturnType<typeof setTimeout> | null;
     attempt: number;
@@ -1082,6 +1129,9 @@ export function useScoring(
       const before = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
+      // An earlier save is still to be read back (that read failed): this
+      // one's documents alone do not bring the state up to date.
+      const behind = savedRef.current.length > 0;
       let res: FlushResult = { synced: 0, failed: 1 };
       // Whatever happens below, the save status settles: a reply the
       // screen could not show left it on "Saving" for good.
@@ -1090,14 +1140,16 @@ export function useScoring(
         // change with each deploy, and this queue may predate the current build.
         // Each action carries its queue id as the idempotency key, so a replay
         // after a lost response is not applied twice.
-        res = await flushPendingActions(matchId, postReplayBatch);
+        res = await flushPendingActions(matchId, postReplayBatch, {
+          onApplied: (action) => savedRef.current.push(action),
+        });
 
         refreshQueueState();
         const appliedIds = new Set(res.applied ?? []);
         const applied = sent.filter((a) => appliedIds.has(a.queueId));
         // Every applied action is one this pass knew of (not one queued while
         // it ran): only then can its prediction be compared.
-        const knownAll = applied.length === appliedIds.size;
+        const knownAll = !behind && applied.length === appliedIds.size;
         // Players put in a squad: the server has those it applied; those it
         // gave up on (refused, or failed for good) are not in the squad.
         const queuedNow = new Set(
@@ -1119,8 +1171,8 @@ export function useScoring(
           const error = res.rejected.error.replace(/\.?\s*$/, ".");
           toast.error(
             dependents > 0
-              ? `Not saved: ${error} The ${dependents} later action(s) were not sent either. The score shows what was saved.`
-              : `Not saved: ${error} The score shows what was saved.`,
+              ? `Not saved: ${error} What you entered after it was not saved either.`
+              : `Not saved: ${error}`,
           );
           // Refused: perhaps this scorer no longer may. Asked with the read.
           accessAnsweredAtRef.current = null;
@@ -1138,12 +1190,18 @@ export function useScoring(
             );
           }
           const next =
-            before && res.delta && snapshotRef.current === before.snapshot
+            before &&
+            res.delta &&
+            !behind &&
+            snapshotRef.current === before.snapshot
               ? applyScoringDelta(before.snapshot, res.delta, squadNames())
               : null;
           if (applied.length > 0 && applied.every(isSquadAddition)) {
             // Only players put in a squad: the score is as it was, with
             // nothing to apply and nothing to read again.
+            savedRef.current = savedRef.current.filter(
+              (a) => !isSquadAddition(a),
+            );
           } else if (next && res.delta) {
             if (knownAll) checkPrediction(before!, applied, next);
             await applySnapshot(
@@ -1199,7 +1257,7 @@ export function useScoring(
         }
 
         // Undo states of actions no longer queued are not needed.
-        const queued = new Set(getPendingActions(matchId).map((a) => a.queueId));
+        const queued = new Set(notConfirmed().map((a) => a.queueId));
         for (const id of undoTargetsRef.current.keys()) {
           if (!queued.has(id)) undoTargetsRef.current.delete(id);
         }
@@ -1252,6 +1310,7 @@ export function useScoring(
   const flushQueue = useCallback(
     (options?: { manual?: boolean }): Promise<FlushResult> => {
       if (flushRef.current) return flushRef.current;
+      flushesRef.current += 1;
       const run = (async () => {
         let res = await flushPass(options?.manual ?? false);
         // Actions queued while the reply was being applied (a pass that
@@ -1323,7 +1382,8 @@ export function useScoring(
    * queues its action behind the others instead.
    */
   const drainQueue = useCallback(async (): Promise<boolean> => {
-    if (getPendingCount(matchId) === 0) return true;
+    // The last of it saved but not read back yet: the flush sees to it.
+    if (getPendingCount(matchId) === 0 && !flushRef.current) return true;
     await flushQueue();
     return getPendingCount(matchId) === 0;
   }, [matchId, flushQueue]);
@@ -1347,8 +1407,9 @@ export function useScoring(
     }> => {
       const action = withBasis(
         { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction,
-        // Sent once the queue is empty: the screen shows the confirmed state.
-        snapshotRef.current,
+        // Sent once the queue is empty: the screen shows the confirmed
+        // state, and what was saved since should a read of it have failed.
+        shownForSaveRef.current()?.snapshot,
       );
       try {
         const out = await postReplayBatch(toReplayBatch(matchId, [action]));
@@ -1709,7 +1770,7 @@ export function useScoring(
     const confirmed = snapshotRef.current;
     const base = baseRef.current;
     if (!confirmed || !base) return null;
-    const pending = getPendingActions(matchId);
+    const pending = notConfirmed();
     if (pending.some((a) => !a.instant)) return null;
     const queueId = newActionId();
     const action = {
@@ -2050,10 +2111,11 @@ export function useScoring(
     return null;
   };
 
-  /** The screen state with everything queued applied, when all of it is shown. */
-  const shownNow = (pending: QueuedAction[]): ShownState | null => {
+  /** The screen state with everything saved since and queued applied, when all of it is shown. */
+  const shownNow = (): ShownState | null => {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
+    const pending = notConfirmed();
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
@@ -2081,7 +2143,7 @@ export function useScoring(
   // the save timer read them later.
   useEffect(() => {
     shownForSaveRef.current = () =>
-      shownNow(getPendingActions(matchId)) ??
+      shownNow() ??
       (snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null);
@@ -2105,9 +2167,9 @@ export function useScoring(
    * it and queue the undo (the server's undo restores that same state).
    * False when the screen cannot vouch for that state (see `takeUndo`).
    */
-  const undoInstantly = async (pending: QueuedAction[]): Promise<boolean> => {
+  const undoInstantly = async (): Promise<boolean> => {
     if (!INSTANT_SCORING) return false;
-    const shown = shownNow(pending);
+    const shown = shownNow();
     if (!shown) return false;
     const { entry, stack } = takeUndo(undoStackRef.current, shown);
     undoStackRef.current = stack;
@@ -2239,7 +2301,7 @@ export function useScoring(
       // that was sent (on its way, or with no reply) may be on the server:
       // it stays queued, with the undo behind it.
       if (last?.type === "recordBall" && !last.sentAt) {
-        const shown = shownNow(pending);
+        const shown = shownNow();
         const { entry, stack } = shown
           ? takeUndo(undoStackRef.current, shown)
           : { entry: null, stack: undoStackRef.current };
@@ -2256,13 +2318,13 @@ export function useScoring(
         await renderShown();
         return { data: null, error: null };
       }
-      if (await undoInstantly(pending)) return { data: null, error: null };
+      if (await undoInstantly()) return { data: null, error: null };
       // Otherwise the server gets everything first, then undoes its last
       // ball as usual.
     }
 
     // Say at once what is being undone, while the server does it.
-    const shownBefore = shownNow(pending);
+    const shownBefore = shownNow();
     const lastBall =
       shownBefore && undoableSeq(shownBefore)?.sameInnings
         ? (shownBefore.base?.innings.last_ball ?? null)
@@ -3386,7 +3448,7 @@ export function useScoring(
     setCurrentBowlerId,
     setMatch,
     loadPlayers,
-    syncFromDb,
+    syncFromDb: refresh,
     syncFromLive,
     handleStartMatch,
     handleScore,

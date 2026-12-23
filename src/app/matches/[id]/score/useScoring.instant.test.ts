@@ -1001,6 +1001,115 @@ describe("useScoring: instant scoring", () => {
     expect(reportClientError).not.toHaveBeenCalled();
   });
 
+  /** Nothing refused, nothing put aside, and the screen as the server has it. */
+  async function savedAll(
+    result: { current: ReturnType<typeof useScoring> },
+    score: { runs: number; balls: number },
+  ) {
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    await waitFor(() => expect(result.current.isSaving).toBe(false));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(getDeadLetterCount(M)).toBe(0);
+    expect(server.innings).toMatchObject({
+      total_runs: score.runs,
+      total_balls: score.balls,
+    });
+    expect(currentInnings(result.current.match)).toMatchObject({
+      total_runs: score.runs,
+      total_balls: score.balls,
+    });
+  }
+
+  it("takes a ball tapped while the second of two saves is on its way (it said another phone had scored)", async () => {
+    const { result } = await open();
+    server.hold = true;
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+    });
+    // The first is saved; the second is sent, and not answered yet.
+    await act(async () => server.release());
+    await waitFor(() => expect(server.batches).toHaveLength(2));
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 6, total_balls: 2 });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 6 });
+    });
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 12, total_balls: 3 });
+    server.hold = false;
+    await act(async () => server.release());
+    await savedAll(result, { runs: 12, balls: 3 });
+  });
+
+  it("takes a ball tapped just after an undo was saved, before the score was read again", async () => {
+    const { result } = await open();
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    // An undo is answered without its documents: the screen reads them.
+    let answer = () => undefined as void;
+    vi.mocked(getScoringState).mockImplementationOnce(async () => {
+      const state = server.state();
+      await new Promise<void>((r) => (answer = r));
+      return state as never;
+    });
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    await waitFor(() => expect(getScoringState).toHaveBeenCalledTimes(2));
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 0, total_balls: 0 });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+    });
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 2, total_balls: 1 });
+    await act(async () => answer());
+    await savedAll(result, { runs: 2, balls: 1 });
+  });
+
+  it.each(
+    Array.from({ length: Number(process.env.THUMBS ?? 3) }, (_, i) => i + 1),
+  )("takes everything a quick thumb does while earlier taps are being saved and the score is read again (%i)", async (thumb) => {
+    const { result } = await open();
+    const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+    const post = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const res = await post(url, init);
+      await new Promise((r) => setTimeout(r, 30));
+      return res;
+    });
+    vi.mocked(getScoringState).mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      const state = server.state();
+      await new Promise((r) => setTimeout(r, 15));
+      return state as never;
+    });
+    let runs: number[] = [];
+    let seed = thumb * 7919;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 60; i += 1) {
+      await waitFor(() => expect(result.current.isProcessing).toBe(false));
+      const { strikerId, nonStrikerId } = result.current;
+      if (next(3) === 0 && runs.length) {
+        await act(async () => void (await result.current.handleUndo()));
+        runs = runs.slice(0, -1);
+      } else if (runs.length < 5) {
+        const run = [0, 1, 2, 4, 6][next(5)]!;
+        await act(async () => void (await result.current.handleScore("b1", strikerId!, nonStrikerId!, { runsScored: run })));
+        runs = [...runs, run];
+      }
+      expect(currentInnings(result.current.match)).toMatchObject({
+        total_runs: runs.reduce((a, b) => a + b, 0),
+        total_balls: runs.length,
+      });
+      // As after a dialog's own save, or to follow another phone.
+      if (next(6) === 0) void result.current.syncFromDb();
+      await wait(next(45));
+    }
+    await savedAll(result, { runs: runs.reduce((a, b) => a + b, 0), balls: runs.length });
+  }, 20_000);
+
   it("asks for the next batsman and bowler straight from the prediction", async () => {
     const onNeedsBatsman = vi.fn();
     const onNeedsBowler = vi.fn();

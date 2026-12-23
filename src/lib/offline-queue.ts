@@ -931,6 +931,12 @@ export interface FlushOptions {
   maxRetries?: number;
   /** Actions per request (at most MAX_REPLAY_ACTIONS). */
   batchSize?: number;
+  /**
+   * The server has `action`, and it has just left the queue; more may be
+   * sent before the flush ends. Whoever shows the score as "what the server
+   * had, plus the queue" keeps it until what they hold of the server has it.
+   */
+  onApplied?: (action: QueuedAction) => void;
 }
 
 export interface FlushResult {
@@ -1267,6 +1273,7 @@ async function flushSequentially(
       if (!res) break;
       if (res.status === "applied" || res.status === "duplicate") {
         removeAction(matchId, action.queueId);
+        options?.onApplied?.(action);
         synced++;
         applied.push(action.queueId);
         progressed = true;
