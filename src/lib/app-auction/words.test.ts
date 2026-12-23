@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { amountOf, amountOnKey, countsOf, lastSaid, noticeOf, offered, priceOf, typedWrong } from "../../../mobile/src/auction/words";
-import { defaultRules } from "~/lib/auction/rules";
+import { amountOf, amountOnKey, countsOf, lastSaid, noticeOf, offered, priceOf, purseSaid, reachSaid, typedWrong, upNote } from "../../../mobile/src/auction/words";
+import { defaultRules, standingOf } from "~/lib/auction/rules";
 import type { AuctionSummary } from "~/lib/auction/summary";
-import type { LiveLot } from "~/lib/auction/types";
+import type { LiveLot, PoolPlayer } from "~/lib/auction/types";
 
 const points = { unit: "points", currency: "" } as const;
 const money = { unit: "money", currency: "₹" } as const;
@@ -31,6 +31,27 @@ describe("the player auction in words", () => {
     expect([amountOf(12_500, points), amountOf(2_000_000, money)]).toEqual(["12,500\u00a0pts", "₹20\u00a0L"]);
     expect([12_500, 125_000].map((n) => amountOnKey(n, points))).toEqual(["12,500", "1,25,000"]);
     expect([25_000, 9_750_000].map((n) => amountOnKey(n, money))).toEqual(["₹25,000", "₹97.5\u00a0L"]);
+  });
+});
+
+describe("who is up, and what a team has", () => {
+  const rules = { ...defaultRules(), categories: [{ id: "m", name: "Marquee", base_price: 5_000, max_per_team: 2 }] };
+
+  it("says what a player is, by the group they came up in", () => {
+    const player = { role: "all_rounder", batting_hand: null, bowling_style: null, category_id: null } as PoolPlayer;
+    expect(upNote({ reoffer: false, category_id: "m" }, player, rules)).toBe("All-rounder · Marquee");
+    expect(upNote({ reoffer: true, category_id: null }, player, rules)).toBe("All-rounder · Unsold before");
+    // No longer in the list.
+    expect(upNote({ reoffer: false, category_id: "m" }, null, rules)).toBe("Marquee");
+    expect(upNote({ reoffer: false, category_id: null }, null, rules)).toBe("");
+  });
+
+  it("says what is left and what a team can go to", () => {
+    const has = (spent: number, count: number) => { const s = standingOf(rules, { spent, count }); return [purseSaid(s, rules), reachSaid(s, rules)]; };
+    expect(has(38_000, 5)).toEqual(["62,000\u00a0pts left · 5 of 15 players", "Up to 57,000\u00a0pts for one player"]);
+    expect(has(98_000, 15)).toEqual(["2,000\u00a0pts left · 15 of 15 players", "Squad full"]);
+    // All that is left is kept for the players still needed.
+    expect(has(99_000, 9)).toEqual(["1,000\u00a0pts left · 9 of 15 players", "Cannot bid any more"]);
   });
 });
 
