@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { memo } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View, type ViewStyle } from "react-native";
 import { Crest } from "@/ui/avatar";
 import { Card } from "@/ui/card";
 import { Chip } from "@/ui/chip";
@@ -11,9 +11,10 @@ import { displayStatusOf, formatStatus, matchFormatLabel, sidesInBattingOrder } 
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import { ref, type MatchSide } from "~/lib/match-lines";
 import { competitionNameOf, type Match } from "~/lib/match-types";
+import { isTwoInningsMatch } from "~/lib/multi-innings";
 import { cardNote, cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
-import { bpoOf, DOWN, isLive, isQuiet } from "./match-words";
+import { bpoOf, DOWN, isLive, isQuiet, onTwoLines } from "./match-words";
 import { useLineDown } from "./use-line-down";
 
 /** `down`: it is live, but what is shown of it may be old (`useLineDown`). */
@@ -24,25 +25,33 @@ export function StatusChip({ match, fixed, down = false }: { match: Match; fixed
   return <Chip fixed={fixed} label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" ? "neutral" : "soft"} />;
 }
 
+/** One beside the other; what does not fit goes below, at the right. */
+export const BESIDE: ViewStyle = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" };
+/** Wide enough for most: a letter of `strong` is 16 high, and about half as wide. */
+const LETTER = 9.6;
+
+/** A side with its score, below its name where they do not fit side by side: names are whole. */
 export function SideLine({ side, match, big = false }: { side: MatchSide; match: Match; big?: boolean }) {
   const inn = side.innings;
   const score = inn ? ref(inn, bpoOf(match), side.earlier) : null;
   const quiet = isQuiet(match, side);
-  // On a narrow phone or in large letters the overs go below: the name needs the room.
-  const { width, fontScale } = useWindowDimensions();
-  const below = width / fontScale < 330;
+  const { fontScale } = useWindowDimensions();
+  // Then a side has two scores: smaller ones, and the other side's too.
+  const twice = isTwoInningsMatch(match) && match.innings?.some((i) => i.innings_number > 2);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <Crest name={side.team.name} short={side.team.short_name} url={side.team.logo_url} size={big ? 40 : 32} />
-      <T v="strong" c={quiet ? "muted" : "foreground"} numberOfLines={2} style={{ flex: 1 }}>{side.team.name}</T>
-      {score ? (
-        <View style={below ? { alignItems: "flex-end" } : { flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-          <T v="heading" figures c={quiet ? "muted" : "foreground"} style={big ? { fontSize: 26, lineHeight: 32 } : { fontSize: 20 }}>
-            {score.earlier ? `${score.earlier} & ` : ""}{score.runs}/{score.wickets}{score.declared ? "d" : ""}
-          </T>
-          <T v="small" c="muted" figures>{score.overs} ov</T>
-        </View>
-      ) : null}
+      <View style={{ ...BESIDE, flex: 1, columnGap: 10 }}>
+        <T v="strong" c={quiet ? "muted" : "foreground"} numberOfLines={3} style={{ flexGrow: 1, flexShrink: 1, flexBasis: onTwoLines(side.team.name) * LETTER * Math.min(fontScale, 1.4) }}>{side.team.name}</T>
+        {score ? (
+          <View style={{ ...BESIDE, flexShrink: 1, columnGap: 6, alignItems: "baseline" }}>
+            <T v="heading" figures c={quiet ? "muted" : "foreground"} style={[{ flexShrink: 1, textAlign: "right" }, big && !twice ? { fontSize: 26, lineHeight: 32 } : { fontSize: 20 }]}>
+              {score.earlier ? `${score.earlier} & ` : ""}{score.runs}/{score.wickets}{score.declared ? "d" : ""}
+            </T>
+            <T v="small" c="muted" figures>{score.overs} ov</T>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }

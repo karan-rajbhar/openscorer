@@ -14,6 +14,7 @@ import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
 import { cardNote, cardSaid } from "./card-words";
+import { BESIDE } from "./match-card";
 import { openMatchMenu } from "./match-sheet-store";
 import { isLive, isQuiet } from "./match-words";
 import { byDay, endOf, ROWS_AT_ONCE, scoreOf, whereOf } from "./row-words";
@@ -83,8 +84,11 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
               return (
                 <View key={side.team.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <Crest name={side.team.name} short={side.team.short_name} url={side.team.logo_url} size={22} />
-                  <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : "foreground"} numberOfLines={1} style={{ flex: 1 }}>{(tight && side.team.short_name?.trim()) || side.team.name}</T>
-                  {score ? <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : live ? "danger" : "foreground"} figures>{score}</T> : null}
+                  {/* Two innings' scores go below a name that would not be whole beside them. */}
+                  <View style={{ ...BESIDE, flex: 1, columnGap: 8 }}>
+                    <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : "foreground"} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: side.earlier?.length ? "auto" : 0 }}>{(tight && side.team.short_name?.trim()) || side.team.name}</T>
+                    {score ? <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : live ? "danger" : "foreground"} figures style={{ flexShrink: 1, textAlign: "right" }}>{score}</T> : null}
+                  </View>
                 </View>
               );
             })}

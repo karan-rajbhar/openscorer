@@ -26,6 +26,12 @@ export const nameOf = (match: Match, id: string, known?: UserRef | null): string
 export const isQuiet = (m: Match, { team, innings }: MatchSide) =>
   isLive(m) ? !innings || innings.is_completed : Boolean(m.winning_team_id) && m.winning_team_id !== team.id;
 
+/** How many letters wide a name is on two lines, broken where that is least. */
+export function onTwoLines(name: string): number {
+  const words = name.split(" ");
+  return Math.min(...words.map((_, i) => Math.max(words.slice(0, i).join(" ").length, words.slice(i).join(" ").length)));
+}
+
 /** The one being played, or waiting for its first ball; else the last. */
 export const inningsInPlayOf = (match: Match): Innings | undefined => {
   const all = [...(match.innings ?? [])].sort((a, b) => a.innings_number - b.innings_number);
