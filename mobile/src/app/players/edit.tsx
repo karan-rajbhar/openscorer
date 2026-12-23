@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, useNavigation, usePreventRemove } from "expo-router";
+import { router, Stack, useNavigation, usePreventRemove } from "expo-router";
 import { LogIn, UserRound } from "lucide-react-native";
 import { useEffect, useState } from "react";
+import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { usePlayerPage, type PlayerPage } from "@/data/pages";
@@ -32,16 +33,18 @@ function Form({ user }: { user: PlayerPage["user"] }) {
   const queries = useQueryClient();
   const { refreshUser } = useAuth();
   const navigation = useNavigation();
-  // As it was when the page opened: a refresh must not undo what is typed.
-  const [before] = useState({
+  const before = {
     name: user.full_name, handle: user.username ?? "", location: user.location ?? "",
     role: user.playing_role ?? "", hand: user.batting_hand ?? "", style: user.bowling_style ?? "",
-  });
-  const [now, setNow] = useState(before);
+  };
+  // Only what was changed here: all of it is saved, and the rest must be as
+  // it is by then, not as it was when the page opened.
+  const [typed, setTyped] = useState<Partial<typeof before>>({});
+  const now = { ...before, ...typed };
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [refusedHandle, setRefusedHandle] = useState<{ handle: string; why: string } | null>(null);
-  const set = (key: keyof typeof now) => (value: string) => setNow((v) => ({ ...v, [key]: value }));
+  const set = (key: keyof typeof before) => (value: string) => setTyped((v) => ({ ...v, [key]: value }));
 
   const name = squash(now.name);
   const handle = cleanHandle(now.handle);
@@ -85,6 +88,8 @@ function Form({ user }: { user: PlayerPage["user"] }) {
 
   return (
     <>
+      {/* In the bar, so that it is in sight whatever was changed. */}
+      <Stack.Screen options={{ headerRight: () => <Button testID="save-profile" size="sm" label="Save" busy={saving} disabled={!changed || Boolean(nameProblem || handleProblem)} onPress={() => { Keyboard.dismiss(); void save(); }} /> }} />
       <MyPhoto name={name || before.name} url={user.avatar_url} size={112} />
       <Field testID="edit-name" label="Name" value={now.name} onChangeText={set("name")} error={nameProblem} maxLength={60} autoComplete="name" autoCapitalize="words" autoCorrect={false} />
       <Field
@@ -95,7 +100,6 @@ function Form({ user }: { user: PlayerPage["user"] }) {
       <Choices label="Main role" items={PLAYING_ROLES} value={now.role} onChange={set("role")} />
       <Choices label="Batting" items={BATTING_HANDS} value={now.hand} onChange={set("hand")} />
       <Choices label="Bowling" items={BOWLING_STYLES} value={now.style} onChange={set("style")} />
-      <Button testID="save-profile" wide label={changed ? "Save" : "Nothing to save yet"} busy={saving} disabled={!changed || Boolean(nameProblem || handleProblem)} onPress={() => void save()} />
       <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="Leave without saving?" note="What you changed here will be lost.">
         <Button wide label="Keep editing" onPress={() => setLeaving(null)} />
         <Button wide look="danger" label="Leave" onPress={() => { const leave = leaving; setLeaving(null); leave?.(); }} />

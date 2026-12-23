@@ -38,6 +38,8 @@ const light = {
   onWicket: "hsl(0, 0%, 100%)",
   extra: "hsl(26, 90%, 32%)",
   onExtra: "hsl(0, 0%, 100%)",
+  series1: "hsl(241, 51%, 47.6%)",
+  series2: "hsl(17, 82%, 56.3%)",
   shadow: "hsl(236, 45%, 25%)",
   scrim: "hsla(236, 45%, 8%, 0.45)",
 };
@@ -77,6 +79,8 @@ const dark: Colors = {
   onWicket: "hsl(0, 70%, 10%)",
   extra: "hsl(38, 92%, 58%)",
   onExtra: "hsl(30, 90%, 10%)",
+  series1: "hsl(242, 64%, 66.1%)",
+  series2: "hsl(18, 69%, 51.6%)",
   shadow: "hsl(235, 60%, 2%)",
   scrim: "hsla(235, 60%, 2%, 0.65)",
 };

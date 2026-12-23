@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo } from "react-native";
 import { playNext } from "@/bridge/haptics";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { inningsBalls } from "~/lib/cricket";
-import { momentBetween, type Seen } from "./moments";
+import { momentBetween, wentBack, type Seen } from "./moments";
 
 const SHOWN_MS = 4_000;
 
 function seenOn(s: LoadedScreen): Seen {
   const inn = s.currentInnings;
+  const perOver = s.match.balls_per_over ?? 6;
   const batters: Record<string, number> = {};
   if (s.strikerId && s.strikerDisplay) batters[s.strikerId] = s.strikerDisplay.runs;
   if (s.nonStrikerId && s.nonStrikerDisplay) batters[s.nonStrikerId] = s.nonStrikerDisplay.runs;
@@ -15,9 +17,10 @@ function seenOn(s: LoadedScreen): Seen {
     status: s.match.status ?? "",
     innings: inn?.innings_number ?? 0,
     runs: inn?.total_runs ?? 0,
-    balls: inn ? inningsBalls(inn, s.match.balls_per_over ?? 6) : 0,
-    overDone: s.isOverComplete,
+    balls: inn ? inningsBalls(inn, perOver) : 0,
+    perOver,
     inningsDone: Boolean(s.isInningsComplete),
+    chase: Boolean(s.isChase),
     batters,
   };
 }
@@ -33,10 +36,14 @@ export function useMoments(s: LoadedScreen): string | null {
   useEffect(() => {
     const { seen, names } = JSON.parse(key) as { seen: Seen; names: Record<string, string> };
     const moment = momentBetween(before.current, seen);
+    if (wentBack(before.current, seen)) setWords(null);
     before.current = seen;
     if (!moment || !isScorer) return;
     playNext(moment.kind);
-    if ("player" in moment) setWords(`${moment.runs} for ${names[moment.player] ?? "the batter"}`);
+    if (!("player" in moment)) return;
+    const said = `${moment.runs} for ${names[moment.player] ?? "the batter"}`;
+    setWords(said);
+    AccessibilityInfo.announceForAccessibility(said);
   }, [key, isScorer]);
 
   useEffect(() => {

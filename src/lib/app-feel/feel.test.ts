@@ -9,7 +9,7 @@ import {
   type Feel,
   type Pattern,
 } from "../../../mobile/src/feel/patterns";
-import { momentBetween, type Seen } from "../../../mobile/src/feel/moments";
+import { momentBetween, wentBack, type Seen } from "../../../mobile/src/feel/moments";
 import { takeTurns } from "../../../mobile/src/feel/turns";
 
 const FEELS = Object.keys(PATTERNS) as Feel[];
@@ -78,30 +78,38 @@ describe("what a ball brought besides its runs", () => {
     innings: 1,
     runs: 60,
     balls: 29,
-    overDone: false,
+    perOver: 6,
     inningsDone: false,
+    chase: false,
     batters: { a: 46, b: 12 },
     ...over,
   });
 
   it("nothing for an ordinary ball, or when the screen opens", () => {
-    expect(momentBetween(null, at({ overDone: true }))).toBeNull();
-    expect(momentBetween(at(), at({ runs: 61, batters: { a: 47, b: 12 } }))).toBeNull();
+    expect(momentBetween(null, at({ balls: 30 }))).toBeNull();
+    expect(momentBetween(at({ balls: 27 }), at({ balls: 28, runs: 61, batters: { a: 47, b: 12 } }))).toBeNull();
   });
 
   it("the end of an over, once", () => {
-    const done = at({ balls: 30, overDone: true });
+    const done = at({ balls: 30 });
     expect(momentBetween(at(), done)).toEqual({ kind: "over" });
     expect(momentBetween(done, done)).toBeNull();
+    // A wide before the next over's first ball.
+    expect(momentBetween(done, at({ balls: 30, runs: 61 }))).toBeNull();
+    expect(momentBetween(at({ balls: 9, perOver: 5 }), at({ balls: 10, perOver: 5 }))).toEqual({ kind: "over" });
   });
 
-  it("not the start of an innings, which waits for a bowler too", () => {
-    const start = at({ innings: 2, runs: 0, balls: 0, overDone: true, batters: {} });
-    expect(momentBetween(at(), start)).toBeNull();
+  it("the end of an over whose last ball was a wicket", () => {
+    expect(momentBetween(at(), at({ balls: 30, batters: { b: 12 } }))).toEqual({ kind: "over" });
+  });
+
+  it("not the start of an innings", () => {
+    expect(momentBetween(at(), at({ innings: 2, runs: 0, balls: 0, batters: {} }))).toBeNull();
+    expect(momentBetween(at({ balls: 0, runs: 0 }), at({ balls: 0, runs: 1 }))).toBeNull();
   });
 
   it("a fifty before the over it came with, and a hundred", () => {
-    expect(momentBetween(at(), at({ runs: 64, balls: 30, overDone: true, batters: { a: 50, b: 12 } }))).toEqual({
+    expect(momentBetween(at(), at({ runs: 64, balls: 30, batters: { a: 50, b: 12 } }))).toEqual({
       kind: "fifty",
       player: "a",
       runs: 50,
@@ -118,18 +126,28 @@ describe("what a ball brought besides its runs", () => {
     expect(momentBetween(at(), at({ batters: { b: 12, c: 61 } }))).toBeNull();
   });
 
-  it("nothing for a ball taken back", () => {
-    const fifty = at({ runs: 64, balls: 30, overDone: true, batters: { a: 50, b: 12 } });
+  it("nothing for a ball taken back, which is told apart", () => {
+    const fifty = at({ runs: 64, balls: 30, batters: { a: 50, b: 12 } });
     expect(momentBetween(fifty, at())).toBeNull();
+    expect(wentBack(fifty, at())).toBe(true);
+    expect(wentBack(at(), fifty)).toBe(false);
+    expect(wentBack(null, at())).toBe(false);
     // The ball before it ended the over, too.
-    expect(momentBetween(at({ balls: 31 }), at({ balls: 30, overDone: true }))).toBeNull();
+    expect(momentBetween(at({ balls: 31 }), at({ balls: 30 }))).toBeNull();
   });
 
-  it("the end of the innings and of the match, before all else", () => {
-    const last = at({ runs: 64, balls: 30, overDone: true, inningsDone: true, batters: { a: 50, b: 12 } });
+  it("the end of the innings before all else", () => {
+    const last = at({ runs: 64, balls: 30, inningsDone: true, batters: { a: 50, b: 12 } });
     expect(momentBetween(at(), last)).toEqual({ kind: "innings" });
-    expect(momentBetween(last, { ...last, status: "completed" })).toEqual({ kind: "result" });
     expect(momentBetween(at(), at({ status: "abandoned" }))).toBeNull();
+  });
+
+  // The server's word on the result may take a second: two endings, felt one
+  // after the other, for one ball.
+  it("the result alone when the chase is over, however late it comes", () => {
+    const won = at({ innings: 2, chase: true, runs: 66, inningsDone: true });
+    expect(momentBetween(at({ innings: 2, chase: true }), won)).toBeNull();
+    expect(momentBetween(won, { ...won, status: "completed" })).toEqual({ kind: "result" });
   });
 });
 

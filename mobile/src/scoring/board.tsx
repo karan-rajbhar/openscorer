@@ -30,7 +30,7 @@ export function Board({ s }: { s: LoadedScreen }) {
         <T v="label" c="boardMuted" numberOfLines={1} style={{ flex: 1 }}>
           {battingTeam?.name} · {inningsName(match, inn)}
         </T>
-        {moment ? <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOut.duration(180)} accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}><Chip label={moment} tone="good" /></Animated.View> : null}
+        {moment ? <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOut.duration(180)} style={{ flexShrink: 1 }}><Chip label={moment} tone="good" /></Animated.View> : null}
         {s.isFreeHit && <Chip label="Free hit" tone="warn" />}
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>

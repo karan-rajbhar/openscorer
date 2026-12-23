@@ -47,7 +47,8 @@ export function Cropper({ picture, crop, side, onChange }: { picture: Opened; cr
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={begin}
+        // True: the sheet around it must not scroll away with the photo.
+        onResponderGrant={(e) => { begin(e); return true; }}
         onResponderStart={begin}
         onResponderEnd={begin}
         onResponderMove={move}

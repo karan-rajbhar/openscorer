@@ -16,22 +16,25 @@ export function MyPhoto({ name, url, size = 84 }: { name: string; url: string | 
   const queries = useQueryClient();
   const { refreshUser } = useAuth();
   const [open, setOpen] = useState(false);
-  /** Shown at once: the page's own copy follows. */
-  const [just, setJust] = useState<{ after: string | null; uri: string | null } | null>(null);
-  const shown = just && just.after === url ? just.uri : url;
+  /** Just saved from here: shown from the phone, with nothing to download. */
+  const [just, setJust] = useState<{ uri: string | null } | null>(null);
+  const shown = just ? just.uri : url;
   const saved = (uri: string | null) => {
-    setJust({ after: url, uri });
+    setJust({ uri });
     void refreshUser();
     void queries.invalidateQueries({ queryKey: ["app"] });
   };
   return (
     <>
-      <Press testID="my-photo" shrink onPress={() => setOpen(true)} accessibilityLabel={shown ? "Change your photo" : "Add a photo of you"} style={{ borderRadius: size / 2, alignSelf: "center" }}>
-        <Avatar name={name} url={shown} size={size} />
-        <View style={{ position: "absolute", right: 0, bottom: 0, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.background }}>
+      <View style={{ alignSelf: "center" }}>
+        <Press testID="my-photo" shrink onPress={() => setOpen(true)} accessibilityLabel={shown ? "Change your photo" : "Add a photo of you"} style={{ borderRadius: size / 2 }}>
+          <Avatar name={name} url={shown} size={size} />
+        </Press>
+        {/* Beside the button, not in it: Android cuts what is in it to its round shape. */}
+        <View pointerEvents="none" style={{ position: "absolute", right: 0, bottom: 0, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.background }}>
           <Camera size={15} color={colors.onPrimary} />
         </View>
-      </Press>
+      </View>
       <PhotoSheet
         open={open}
         onClose={() => setOpen(false)}

@@ -8,6 +8,7 @@ import { Balls } from "@/matches/balls";
 import { matchNote, SideLine, StatusChip } from "@/matches/match-card";
 import { Scorecard } from "@/matches/scorecard";
 import { shareMatch } from "@/matches/share";
+import { Stats } from "@/matches/stats";
 import { OverStrip } from "@/ui/ball";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -59,8 +60,7 @@ export default function MatchPage() {
   }
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const live = match.status === "live" || match.status === "innings_break";
-  // The stats tab is the site's for now: charts come to the app later.
-  const tabs = matchTabsOf(match).filter((t) => t.value !== "stats");
+  const tabs = matchTabsOf(match);
   const over = match.status === "completed" || match.status === "abandoned";
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -81,7 +81,7 @@ export default function MatchPage() {
           <Tabs items={tabs} value={tabs.some((t) => t.value === shown) ? shown : "summary"} onChange={setShown} />
         </View>
         <View style={{ padding: 16, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}>
-          {shown === "scorecard" ? <Scorecard match={match} /> : shown === "balls" ? <Balls match={match} /> : shown === "squads" ? <Squads match={match} /> : <Summary match={match} live={live} />}
+          {shown === "scorecard" ? <Scorecard match={match} /> : shown === "balls" ? <Balls match={match} /> : shown === "stats" ? <Stats match={match} /> : shown === "squads" ? <Squads match={match} /> : <Summary match={match} live={live} />}
         </View>
       </ScrollView>
     </View>
