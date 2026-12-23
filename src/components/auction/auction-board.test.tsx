@@ -14,14 +14,20 @@ const watching = new Map<
   string,
   (data: Record<string, unknown> | null) => void
 >();
+/** Tells the board how its line to the server is. */
+let line: (status: string) => void = () => undefined;
 vi.mock("~/lib/firebase/realtime", () => ({
   watchDoc: (
     _db: unknown,
     table: string,
     _id: string,
-    handlers: { next: (data: Record<string, unknown> | null) => void },
+    handlers: {
+      next: (data: Record<string, unknown> | null) => void;
+      status?: typeof line;
+    },
   ) => {
     watching.set(table, handlers.next);
+    if (handlers.status) line = handlers.status;
     return () => undefined;
   },
 }));
@@ -127,6 +133,18 @@ describe("for everyone", () => {
     const card = screen.getByRole("region", { name: "On the block" });
     expect(within(card).getByText("No matches on OpenScorer yet")).toBeTruthy();
     expect(within(card).queryByText("All figures")).toBeNull();
+  });
+
+  it("says so while the line is down, as the price may be old by then", () => {
+    show({ lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    const note = () => screen.queryByText(/^Reconnecting to the auction/);
+    expect(note()).toBeNull();
+    act(() => line("connecting"));
+    expect(note()?.closest("[role=status]")).toBeTruthy();
+    act(() => line("connected"));
+    expect(note()).toBeNull();
+    act(() => line("error"));
+    expect(note()).toBeTruthy();
   });
 
   it("says so before the auction starts", () => {

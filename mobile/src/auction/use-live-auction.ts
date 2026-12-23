@@ -95,7 +95,8 @@ export function useLiveAuction(id: string, { runs = false }: { runs?: boolean } 
 /** Whether whoever is signed in runs the tournament; undefined until the server has said. */
 export function useOrganiser(id: string): boolean | undefined {
   const { user, loading } = useAuth();
-  const viewer = useViewerQuery(id);
-  if (loading) return undefined;
-  return user ? viewer.data?.organiser : false;
+  const { data } = useViewerQuery(id);
+  if (loading || (user && data === undefined)) return undefined;
+  // Null: the server knows neither them nor the tournament.
+  return Boolean(user && data?.organiser);
 }

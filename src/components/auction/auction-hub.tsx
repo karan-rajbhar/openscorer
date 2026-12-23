@@ -7,6 +7,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   copyAuctionSquads,
+  getAuctionRegistrations,
+  removeAuction,
   resetAuctionBidding,
   setUpAuction,
 } from "~/app/tournaments/auction-actions";
@@ -89,6 +91,65 @@ function SetUp({
         Set up the auction
       </Button>
     </section>
+  );
+}
+
+const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * The way back from an auction set up by mistake, at the end of the set-up.
+ * With it gone, the tournament's page is as it was before.
+ */
+function RemoveAuction({
+  tournamentId,
+  players,
+}: {
+  tournamentId: string;
+  players: number;
+}) {
+  const [ask, confirmDialog] = useConfirm();
+  const [busy, setBusy] = useState<"asking" | "removing" | null>(null);
+
+  const remove = async () => {
+    setBusy("asking");
+    const sent = await attempt(() => getAuctionRegistrations(tournamentId));
+    setBusy(null);
+    if (!sent) return;
+    const names = sent.filter((r) => r.status === "pending").length;
+    const goes = [
+      "Its rules",
+      players > 0 && `the list of ${some(players, "player")}`,
+      names > 0 && `${some(names, "name")} sent in`,
+    ]
+      .filter(Boolean)
+      .join(", ")
+      .replace(/, ([^,]+)$/, " and $1");
+    const ok = await ask({
+      title: "Remove the auction?",
+      description: `${goes} go with it. The teams and the players' own pages stay.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy("removing");
+    const done = await attempt(() => removeAuction(tournamentId));
+    if (done) toast.success("The auction is removed");
+    setBusy(null);
+  };
+
+  return (
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="text-destructive"
+        loading={busy !== null}
+        onClick={() => void remove()}
+      >
+        {busy === "removing" ? "Removing" : "Remove the auction"}
+      </Button>
+      {confirmDialog}
+    </div>
   );
 }
 
@@ -610,6 +671,13 @@ export function AuctionHub({
             <OwnSquadCopy tournamentId={tournamentId} />
           )}
         </>
+      )}
+
+      {isOrganiser && !started && (
+        <RemoveAuction
+          tournamentId={tournamentId}
+          players={pool?.players.length ?? 0}
+        />
       )}
 
       {editing && (

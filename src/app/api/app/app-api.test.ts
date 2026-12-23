@@ -102,6 +102,13 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has one of the auction's own actions, not all of them", () => {
+    // Its name stays for good, so each is a decision of its own.
+    expect(APP_ACTIONS.tournaments).toHaveProperty("removeAuction");
+    expect(APP_ACTIONS.tournaments).not.toHaveProperty("setUpAuction");
+    expect(APP_ACTIONS.tournaments).not.toHaveProperty("resetAuctionBidding");
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);
