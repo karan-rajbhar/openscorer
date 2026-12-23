@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOT_KEPT_ON_PHONE } from "./saving/queueing";
+import { ballBehind } from "./fix-mistake";
 import { useScoring } from "./useScoring";
 import { getCachedMatchData } from "~/lib/offline-match-cache";
 import { getScoringState, getTeamPlayers } from "../../queries";
@@ -2516,5 +2517,71 @@ describe("useScoring: instant scoring", () => {
     expect(server.batches[0]!.actions[0]!.type).toBe("recordBall");
     expect(recordBall).not.toHaveBeenCalled();
     expect(server.innings.total_runs).toBe(4);
+  });
+
+  describe("the balls under the score, tapped to correct them", () => {
+    const elsewhere = (runsScored: number) =>
+      server.recordElsewhere({
+        matchId: M,
+        bowlerId: "b1",
+        batsmanId: "p1",
+        nonStrikerId: "p2",
+        event: { runsScored },
+      });
+    /** What is under the score, and the ball each opens. */
+    const opens = ({ lastBalls, rawDeliveries }: ReturnType<typeof useScoring>) =>
+      lastBalls.map((label, i) => [label, String(ballBehind(lastBalls, rawDeliveries, i)?.runs_scored)]);
+    const same = (labels: string[]) => labels.map((label) => [label, label]);
+
+    it("open themselves while an undo has had no answer", async () => {
+      for (const runs of [2, 4, 6, 0]) elsewhere(runs);
+      const { result } = await open();
+      expect(opens(result.current)).toEqual(same(["2", "4", "6", "0"]));
+      vi.stubGlobal("fetch", async () => {
+        throw new TypeError("Network request failed");
+      });
+      await act(async () => {
+        await result.current.handleUndo();
+      });
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+      expect(opens(result.current)).toEqual(same(["2", "4", "6"]));
+    });
+
+    it("open themselves while the score after an undo cannot be read", async () => {
+      for (const runs of [2, 4, 6, 0]) elsewhere(runs);
+      const { result } = await open();
+      vi.mocked(getScoringState).mockRejectedValue(new Error("No answer from the server"));
+      await act(async () => {
+        await result.current.handleUndo();
+      });
+      expect(getPendingActions(M)).toHaveLength(0);
+      expect(opens(result.current)).toEqual(same(["2", "4", "6"]));
+    });
+
+    it("open themselves after the ball that ended the innings, in offline mode", async () => {
+      MATCH.overs_per_innings = 1;
+      try {
+        const { result } = await open();
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.mocked(getScoringState).mockRejectedValue(new Error("Network request failed"));
+        act(() => {
+          window.dispatchEvent(new Event("offline"));
+        });
+        const score = (runsScored: number) =>
+          act(async () => {
+            await result.current.handleScore("b1", "p1", "p2", { runsScored });
+          });
+        for (const runs of [2, 4, 6]) await score(runs);
+        // From here on this phone cannot tell the score as the server will.
+        await act(async () => {
+          await result.current.handleAwardPenalty({ teamId: T2, runs: 5, reason: "Damaging the pitch", type: "penalty" });
+        });
+        for (const runs of [0, 4, 2]) await score(runs);
+        expect(currentInnings(result.current.match)?.total_balls).toBe(6);
+        expect(opens(result.current)).toEqual(same(["2", "4", "6", "0", "4", "2"]));
+      } finally {
+        MATCH.overs_per_innings = 20;
+      }
+    });
   });
 });

@@ -1914,17 +1914,6 @@ export function useScoring(
       };
     });
 
-    if (state.match_completed) {
-      toast.info(state.result_description ?? "Match completed");
-      void loadMatch();
-      return;
-    }
-    if (state.innings_break) {
-      toast.info("Innings break: choose the openers and the bowler");
-      void catchUp();
-      return;
-    }
-
     const delivery = state as unknown as {
       runs_scored?: number;
       extras?: number;
@@ -1939,6 +1928,17 @@ export function useScoring(
       setLastBalls((prev) =>
         [...prev, deliveryLabel(delivery)].slice(-6),
       );
+    }
+
+    if (state.match_completed) {
+      toast.info(state.result_description ?? "Match completed");
+      void loadMatch();
+      return;
+    }
+    if (state.innings_break) {
+      toast.info("Innings break: choose the openers and the bowler");
+      void catchUp();
+      return;
     }
 
     if (!state.innings_completed && !state.match_completed) {
@@ -3682,6 +3682,8 @@ export function useScoring(
   // (`handleEndInnings`, as in offline mode), so nothing waits for it.
   const waitsForServer =
     awaitingServer && !(awaiting === "innings_end" && isOffline);
+  // A ball undone goes with its label: `ballBehind` counts both from the end.
+  const undone = rawDeliveries.length - shownDeliveries.length;
 
   return {
     match,
@@ -3694,7 +3696,7 @@ export function useScoring(
     nonStrikerId,
     currentBowlerId,
     lastOverBowlerId,
-    lastBalls,
+    lastBalls: undone ? lastBalls.slice(0, -undone) : lastBalls,
     rawDeliveries: shownDeliveries,
     corrections,
     // Waiting for the server (an action it must decide) blocks scoring too.
