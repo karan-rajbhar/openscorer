@@ -28,7 +28,7 @@ vi.mock("~/app/matches/match-list", () => ({
   fetchMatchList: (...a: unknown[]) => fetchMatchList(...a),
 }));
 
-import { useLiveListMatch } from "./useMatchQueries";
+import { useLiveListMatch, useMatchesQuery } from "./useMatchQueries";
 import { LIVE_REFETCH_DELAY_MS } from "./useLiveState";
 
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -142,5 +142,27 @@ describe("a live match in a list", () => {
     expect(watches).toHaveLength(0);
     // The stored score is behind the real one: it waits for that.
     expect(result.current.innings).toEqual([]);
+  });
+});
+
+describe("the live matches, read again", () => {
+  it("put one that has gone from them among the results, for one read", async () => {
+    const DONE = ["matches", "finished", 5, undefined];
+    const other = makeMatch({ id: "other" });
+    const queries = new QueryClient();
+    queries.setQueryData(DONE, []);
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queries}>{children}</QueryClientProvider>;
+    fetchMatchList.mockResolvedValueOnce([stored, other]).mockResolvedValue([other]);
+    fetchListMatch.mockResolvedValue({ ...stored, status: "completed" });
+    const { result } = renderHook(() => useMatchesQuery({ status: "live" }), { wrapper });
+    await wait(LIVE_REFETCH_DELAY_MS + 10);
+    expect(fetchListMatch).not.toHaveBeenCalled();
+    // Ended on the scoring page, with no card of it on the screen.
+    await act(() => result.current.refetch());
+    await wait(LIVE_REFETCH_DELAY_MS + 10);
+    expect(fetchListMatch).toHaveBeenCalledTimes(1);
+    expect(fetchListMatch).toHaveBeenCalledWith(expect.anything(), ID);
+    expect(queries.getQueryData<Match[]>(LIVE)!.map((m) => m.id)).toEqual(["other"]);
+    expect(queries.getQueryData(DONE)).toMatchObject([{ id: ID, status: "completed" }]);
   });
 });

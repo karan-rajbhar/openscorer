@@ -419,8 +419,20 @@ export function useMatchesQuery(
     queryKey: ["matches", filters?.status, filters?.limit, filters?.clubId],
     // Straight from Firestore (public read): the same reads as the
     // `getMatches` server action, without a server request.
-    queryFn: async () =>
-      (await fetchMatchList(createClient(), filters)) as unknown as Match[],
+    queryFn: async ({ client, queryKey }) => {
+      const fresh = (await fetchMatchList(
+        createClient(),
+        filters,
+      )) as unknown as Match[];
+      // No longer among the live ones: over, and to be put with the results.
+      if (filters?.status === "live") {
+        const live = new Set(fresh.map((m) => m.id));
+        for (const { id } of client.getQueryData<Match[]>(queryKey) ?? []) {
+          if (!live.has(id)) rereadListed(client, id);
+        }
+      }
+      return fresh;
+    },
     staleTime: 30 * 1000, // 30 seconds
     // No listeners here: a live-matches query listener would bill a read
     // for every ball of every live match. Refetch on return instead.
