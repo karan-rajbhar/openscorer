@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { Card } from "@/ui/card";
 import { Figures } from "@/ui/figures";
 import { Num } from "@/ui/num";
-import { Press } from "@/ui/press";
+import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { battingFigures, bowlingFigures, careerOf, fieldingFigures, inYear, waysOut, yearsOf, type Career, type Played } from "./figures";
@@ -91,7 +91,7 @@ function Seasons({ records, onYear, head, wide, rowOf }: Pick<TabProps, "records
         {head.map((h, i) => <Num key={h} w={wide[i]} v="tiny" c="muted">{h}</Num>)}
       </View>
       {rows.map(({ year, row }, i) => (
-        <Press key={year} onPress={() => onYear(year)} accessibilityLabel={`${year}: ${row.map((v, n) => `${head[n]} ${v}`).join(", ")}`}>
+        <Press key={year} unstable_pressDelay={SCROLL_DELAY} feel="tick" onPress={() => onYear(year)} accessibilityLabel={`${year}: ${row.map((v, n) => `${head[n]} ${v}`).join(", ")}`}>
           <View style={{ ...line, minHeight: 48, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>
             <T v="label" figures style={{ flex: 1 }}>{year}</T>
             {row.map((v, n) => <Num key={head[n]} w={wide[n]} v="small">{v}</Num>)}

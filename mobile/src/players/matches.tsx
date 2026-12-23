@@ -2,21 +2,18 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { List, SectionTitle } from "@/ui/list";
 import { Bone } from "@/ui/states";
-import type { Match } from "~/lib/match-types";
 import { byMonth, type Played } from "./figures";
 import { PlayedLine } from "./match-line";
-import { Next } from "./overview";
 
 /** Shown, and read, at a time. */
 const STEP = 20;
 
 /** Every match they did something in, under its month; more as the end comes near. */
-export function Matches({ records, next, teamIds }: { records: readonly Played[]; next: Match[]; teamIds: ReadonlySet<string> }) {
+export function Matches({ records, teamIds }: { records: readonly Played[]; teamIds: ReadonlySet<string> }) {
   const [steps, setSteps] = useState(1);
   const shown = records.slice(0, steps * STEP);
   return (
     <>
-      {next.length > 0 && <Next matches={next} teamIds={teamIds} />}
       {byMonth(shown).map((m) => (
         <View key={m.month} style={{ gap: 10 }}>
           <SectionTitle title={m.month} />

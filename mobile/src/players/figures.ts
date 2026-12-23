@@ -129,10 +129,18 @@ const spells = ({ bowling = [] }: Played) => bowling.filter((b) => (b.balls_bowl
 
 const HANDS = [["catches", "ct", "catch", "catches"], ["stumpings", "st", "stumping", "stumpings"], ["run_outs", "ro", "run out", "run outs"]] as const;
 
+/** `good`: a fifty or three wickets, which the form of a player marks too. */
+export interface Did { text: string; good: boolean }
+
 /** What they did, the bat first: "34* (20)", "2/18", "2 ct". */
-export function didOf(record: Played): string[] {
+export function didOf(record: Played): Did[] {
+  const bowled = spells(record);
   const hands = HANDS.flatMap(([key, short]) => (record.fielding?.[key] ? [`${record.fielding[key]} ${short}`] : []));
-  return [batText(record), spells(record).map((b) => `${b.wickets_taken ?? 0}/${b.runs_conceded ?? 0}`).join(" & "), hands.join(", ")].filter((t) => !!t) as string[];
+  return [
+    { text: batText(record) ?? "", good: (record.batting ?? []).some((b) => (b.runs_scored ?? 0) >= 50) },
+    { text: bowled.map((b) => `${b.wickets_taken ?? 0}/${b.runs_conceded ?? 0}`).join(" & "), good: bowled.some((b) => (b.wickets_taken ?? 0) >= 3) },
+    { text: hands.join(", "), good: false },
+  ].filter((d) => d.text);
 }
 
 /** The same for who listens: "34 not out off 20, 2 for 18, 2 catches". */

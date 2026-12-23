@@ -77,12 +77,16 @@ describe("a player's figures in the app", () => {
 describe("one match of a player in the app", () => {
   it("says what they did, the bat first", () => {
     const all = played({ batting: [bat(34, 20, { is_out: false })], bowling: [bowl(2, 18, 24)], fielding: { catches: 2, stumpings: 1, run_outs: 0 } });
-    expect(didOf(all)).toEqual(["34* (20)", "2/18", "2 ct, 1 st"]);
+    const texts = (record: Played) => didOf(record).map((d) => d.text);
+    expect(texts(all)).toEqual(["34* (20)", "2/18", "2 ct, 1 st"]);
     expect(didAloud(all)).toBe("34 not out off 20, 2 for 18, 2 catches, 1 stumping");
-    expect(didOf(played({ fielding: { catches: 0, stumpings: 0, run_outs: 1 } }))).toEqual(["1 ro"]);
+    expect(texts(played({ fielding: { catches: 0, stumpings: 0, run_outs: 1 } }))).toEqual(["1 ro"]);
     // A Test: both innings, and a spell never bowled is none.
-    expect(didOf(played({ batting: [bat(34, 60), bat(12, 9, { is_out: false })], bowling: [bowl(0, 0, 0)] }))).toEqual(["34 & 12*"]);
+    expect(texts(played({ batting: [bat(34, 60), bat(12, 9, { is_out: false })], bowling: [bowl(0, 0, 0)] }))).toEqual(["34 & 12*"]);
     expect(didOf(played())).toEqual([]);
+    // A bowler's day is marked, whatever they made with the bat.
+    expect(didOf(played({ batting: [bat(1, 3)], bowling: [bowl(5, 23, 24)] })).map((d) => d.good)).toEqual([false, true]);
+    expect(didOf(played({ batting: [bat(12, 9), bat(50, 41)] }))).toEqual([{ text: "12 & 50", good: true }]);
   });
 
   it("says how they got out, and nothing for not out", () => {

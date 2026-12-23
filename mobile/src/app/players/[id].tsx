@@ -37,7 +37,7 @@ export default function Player() {
 }
 
 function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; refresh: () => Promise<unknown> }) {
-  const { user, teams, records, next } = page;
+  const { user, teams, records } = page;
   const queries = useQueryClient();
   const mine = useAuth().user?.id === user.id;
   /** Null: all time. It rules every tab. */
@@ -51,7 +51,7 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
   const all = useMemo(() => careerOf(records), [records]);
   const shown = useMemo(() => (year === null ? records : inYear(records, year)), [records, year]);
   const career = useMemo(() => (year === null ? all : careerOf(shown)), [all, shown, year]);
-  const tabs = playerTabs(all, { matches: records.length + next.length > 0, teams: teams.length > 0 });
+  const tabs = playerTabs(all, { matches: records.length > 0, teams: teams.length > 0 });
   const tab: PlayerTab = tabs.find((t) => t.value === picked)?.value ?? "overview";
   const share = () => {
     const message = [user.full_name, inAll(all.figures), `${SITE_URL}${playerPath(user)}`].filter(Boolean).join("\n");
@@ -78,7 +78,7 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
           </EntityHead>
         }
       >
-        {tab === "matches" ? <Matches key={year} records={shown} next={year === null ? next : []} teamIds={teamIds} />
+        {tab === "matches" ? <Matches key={year} records={shown} teamIds={teamIds} />
           : tab === "batting" ? <><Batting {...figures} />{all.bowled ? null : <Fielding career={career} />}</>
           : tab === "bowling" ? <Bowling {...figures} />
           : tab === "teams" ? <Teams teams={teams} />

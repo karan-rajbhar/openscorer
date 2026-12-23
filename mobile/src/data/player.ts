@@ -102,30 +102,44 @@ export const usePlayed = (id: string) => useQuery({ queryKey: ["app", "played", 
 
 export interface PlayerRow { id: string; full_name: string; avatar_url: string | null; username: string | null; name_lower?: string }
 
+interface PlayersFound {
+  rows: PlayerRow[];
+  next: string | null;
+  /** A search gives the first of many: there are more. */
+  cut?: boolean;
+}
+
 const PLAYER_COLUMNS = "id, full_name, avatar_url, username";
 
 /** Everybody by name, a page at a time: one read a player shown. */
-export async function readPlayers(after: string | null) {
+export async function readPlayers(after: string | null): Promise<PlayersFound> {
   const rows = await read<PlayerRow[]>(createClient().from("users").select(`${PLAYER_COLUMNS}, name_lower`).order("name_lower").keyset(parseCursor(after)).limit(PAGE_SIZE + 1));
   return keysetPage(rows ?? [], (p) => p.name_lower ?? "");
 }
 
-export const usePlayers = () =>
-  useInfiniteQuery({ queryKey: ["app", "players"], queryFn: ({ pageParam }) => readPlayers(pageParam), initialPageParam: null as string | null, getNextPageParam: (page) => page.next });
-
 /** Among everybody, as the site's page does; the one with exactly that @username first. */
-export async function findPlayers(query: string): Promise<{ rows: PlayerRow[]; cut: boolean }> {
+export async function findPlayers(words: string): Promise<PlayersFound> {
   const db = createClient();
-  const handle = typedHandle(query);
+  const handle = typedHandle(words);
   const [{ data, error }, exact] = await Promise.all([
-    prefixSearch(db, "users", query.replace(/^@/, ""), PLAYER_COLUMNS, PAGE_SIZE),
+    prefixSearch(db, "users", words.replace(/^@/, ""), PLAYER_COLUMNS, PAGE_SIZE),
     handle ? read<PlayerRow[]>(db.from("users").select(PLAYER_COLUMNS).eq("username", handle).limit(1)) : null,
   ]);
   if (error) throw new Error(error);
   const rows = [...(exact ?? []), ...(data as unknown as PlayerRow[])];
-  return { rows: [...new Map(rows.map((p) => [p.id, p])).values()], cut: data.length >= PAGE_SIZE };
+  return { rows: [...new Map(rows.map((p) => [p.id, p])).values()], next: null, cut: data.length >= PAGE_SIZE };
 }
 
-/** The last answer stays until the next is there. */
-export const useFoundPlayers = (query: string) =>
-  useQuery({ queryKey: ["app", "players-found", query], queryFn: () => findPlayers(query), enabled: query.replace(/^@/, "").length >= 2, placeholderData: keepPreviousData });
+/** Enough letters to search by. */
+export const isWord = (typed: string) => typed.trim().replace(/^@/, "").length >= 2;
+
+/** Everybody, or who has these words in their name. What was shown stays until the answer is there. */
+export const usePlayers = (words: string) =>
+  useInfiniteQuery({
+    queryKey: ["app", "players", words],
+    queryFn: ({ pageParam }) => (words ? findPlayers(words) : readPlayers(pageParam)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });

@@ -2,14 +2,13 @@ import { ChartNoAxesColumn, Flag } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import type { PlayerPage } from "@/data/player";
 import { MatchCard } from "@/matches/match-card";
+import { MatchRows } from "@/matches/match-rows";
 import { bpoOf } from "@/matches/match-words";
-import { Crest } from "@/ui/avatar";
 import { Figures } from "@/ui/figures";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
 import { Empty } from "@/ui/states";
 import { formatBowlerOvers, hasBowled } from "~/lib/cricket";
-import { cardDate, timeOfDay } from "~/lib/dates";
 import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { playerMilestones, type BestFigure, type Milestone } from "~/lib/milestones";
@@ -31,7 +30,7 @@ export function Overview({ page, records, career, teamIds, allTime, mine }: Over
   const of = ({ matchId, figure, detail }: BestFigure | Milestone) => ({ record: byMatch.get(matchId)!, teamIds, figure, detail: detail.replace(/[()]/g, "") });
   return (
     <>
-      {live.slice(0, LIVE_SHOWN).map((m) => <OnNow key={m.id} match={m} userId={user.id} />)}
+      {allTime && live.slice(0, LIVE_SHOWN).map((m) => <OnNow key={m.id} match={m} userId={user.id} />)}
       {records.length > 0 ? (
         <>
           <Figures big rows={[["Matches", f.matches], ["Runs", f.runs], ["Wickets", f.wickets], ["Catches", f.catches]]} />
@@ -52,7 +51,7 @@ export function Overview({ page, records, career, teamIds, allTime, mine }: Over
           onAction={mine ? () => go("/matches/create") : undefined}
         />
       )}
-      {allTime && next[0] ? <Next matches={next.slice(0, 1)} teamIds={teamIds} /> : null}
+      {allTime && next.length > 0 ? <><SectionTitle title={next.length > 1 ? "Next matches" : "Next match"} /><MatchRows matches={next} /></> : null}
       <Milestones near={allTime ? nearMarks(f) : []} reached={best.milestones} lineOf={of} />
     </>
   );
@@ -73,30 +72,6 @@ function OnNow({ match, userId }: { match: Match; userId: string }) {
           ...(bowl ? [["Bowling", `${bowl.wickets_taken}/${bowl.runs_conceded}`], ["Overs", formatBowlerOvers(bowl, bpoOf(match))]] as const : []),
         ]} />
       ) : null}
-    </>
-  );
-}
-
-/** Their teams' next matches, the soonest first. */
-export function Next({ matches, teamIds }: { matches: Match[]; teamIds: ReadonlySet<string> }) {
-  return (
-    <>
-      <SectionTitle title={matches.length > 1 ? "Next matches" : "Next match"} />
-      <List>
-        {matches.map((m) => {
-          const both = teamIds.has(m.team1?.id) && teamIds.has(m.team2?.id);
-          const other = teamIds.has(m.team1?.id) ? m.team2 : m.team1;
-          return (
-            <Row
-              key={m.id}
-              title={both || !other ? `${m.team1?.name} v ${m.team2?.name}` : `v ${other.name}`}
-              note={[m.scheduled_at && `${cardDate(m.scheduled_at)}, ${timeOfDay(m.scheduled_at)}`, m.venue].filter(Boolean).join(" · ")}
-              lead={<Crest name={other?.name ?? "?"} short={other?.short_name} url={other?.logo_url} size={36} />}
-              onPress={() => go(`/matches/${m.id}`)}
-            />
-          );
-        })}
-      </List>
     </>
   );
 }

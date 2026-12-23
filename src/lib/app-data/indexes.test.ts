@@ -27,12 +27,12 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 import * as pages from "../../../mobile/src/data/pages";
-import { usePlayerPage } from "../../../mobile/src/data/player";
+import * as player from "../../../mobile/src/data/player";
 
 type Load = { queryFn: () => Promise<unknown> };
 const PAGES: Record<string, () => unknown> = {
   team: () => pages.useTeamPage(ID),
-  player: () => usePlayerPage(ID),
+  player: () => player.usePlayerPage(ID),
   clubs: () => pages.useClubs(),
   club: () => pages.useClubPage(ID),
   tournaments: () => pages.useTournaments(),

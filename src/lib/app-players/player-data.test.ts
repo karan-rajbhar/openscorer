@@ -16,9 +16,10 @@ vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: () => asy
 // A hook here only hands back what it would load.
 vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => options, keepPreviousData: null }));
 
-import { findPlayers, readPlayed, readPlayers, usePlayerPage, type PlayerPage } from "../../../mobile/src/data/player";
+import * as player from "../../../mobile/src/data/player";
 
-const load = (raw: string) => (usePlayerPage(raw) as unknown as { queryFn: () => Promise<PlayerPage | null> }).queryFn();
+const { findPlayers, isWord, readPlayed, readPlayers } = player;
+const load = (raw: string) => (player.usePlayerPage(raw) as unknown as { queryFn: () => Promise<player.PlayerPage | null> }).queryFn();
 const memory = (data: Record<string, Doc[]>) => {
   const made = new MemoryDataSource(data);
   ds.current = made;
@@ -48,7 +49,9 @@ describe("the players list of the app", () => {
     memory({ users: CROWD });
     expect(await findPlayers("zoya")).toMatchObject({ rows: [{ id: "zoya" }], cut: false });
     expect((await findPlayers("asha")).cut).toBe(true);
-    expect(await findPlayers("nobody here")).toEqual({ rows: [], cut: false });
+    expect(await findPlayers("nobody here")).toEqual({ rows: [], next: null, cut: false });
+    expect(["a", "@a", " "].map(isWord)).toEqual([false, false, false]);
+    expect(["as", "@as"].map(isWord)).toEqual([true, true]);
   });
 
   it("puts the exact @username before everybody of that name", async () => {
