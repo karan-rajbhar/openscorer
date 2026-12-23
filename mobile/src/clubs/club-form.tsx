@@ -1,17 +1,12 @@
 import { ChevronDown } from "lucide-react-native";
 import { useRef, useState, type ComponentProps } from "react";
-import { callAction } from "@/bridge/call-action";
 import type { Club } from "@/data/club";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Field, type FieldRef } from "@/ui/field";
-import { List, SwitchRow } from "@/ui/list";
 import { updateClub, updateClubSocialLinks } from "~/app/clubs/actions";
-import type { setClubVisibility } from "~/app/clubs/club-viewer";
 import { deriveShortName } from "~/lib/utils";
 import { CLUB_KINDS, clubChanges, clubFields, clubFormOf, clubProblems, clubSocials, type ClubForm } from "./club";
-
-const setVisibility = callAction("clubs", "setClubVisibility") as typeof setClubVisibility;
 
 export function formDataOf(fields: Record<string, string>): FormData {
   const form = new FormData();
@@ -33,7 +28,7 @@ export function useClubForm(club?: Club) {
     now,
     set: <K extends keyof ClubForm>(key: K) => (value: ClubForm[K]) => setTyped((v) => ({ ...v, [key]: value })),
     problems: clubProblems(now, new Date().getFullYear()),
-    changed: changes.fields || changes.socials || changes.open,
+    changed: changes.fields || changes.socials,
     changes,
   };
 }
@@ -50,10 +45,10 @@ export async function saveClub(id: string, { now, changes }: Pick<ClubFormState,
     const { error } = await updateClubSocialLinks(id, clubSocials(now, links));
     if (error) return error;
   }
-  return changes.open ? (await setVisibility(id, now.open)).error : null;
+  return null;
 }
 
-type Of = Exclude<keyof ClubForm, "open">;
+type Of = keyof ClubForm;
 interface LineProps extends Omit<ComponentProps<typeof Field>, "ref"> {
   form: ClubFormState;
   of: Of;
@@ -108,9 +103,8 @@ export function ClubFields({ form, more: open = false, focus = false }: { form: 
           <Line {...line} of="instagram" next="youtube" label="Instagram" maxLength={300} placeholder="@name or a link" autoCapitalize="none" />
           <Line {...line} of="youtube" next="twitter" label="YouTube" maxLength={300} placeholder="@name or a link" autoCapitalize="none" />
           <Line {...line} of="twitter" label="X" maxLength={300} placeholder="@name or a link" autoCapitalize="none" />
-          <List><SwitchRow testID="club-open" title="Everybody can see it" note="Off: only its members, who come by invitation" on={now.open} onToggle={() => set("open")(!now.open)} /></List>
         </>
-      ) : <Button testID="club-more" look="ghost" icon={ChevronDown} label="More" accessibilityHint="Contact, links, and who sees it" onPress={() => setMore(true)} />}
+      ) : <Button testID="club-more" look="ghost" icon={ChevronDown} label="More" accessibilityHint="Contact and links" onPress={() => setMore(true)} />}
     </>
   );
 }

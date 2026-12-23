@@ -6,11 +6,11 @@ import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { emptyAcc, shardId, shardOf } from "~/lib/firebase/stats.mjs";
 
-const mocks = vi.hoisted(() => ({ ds: null as unknown, members: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ds: null as unknown, server: vi.fn() }));
 vi.mock("~/lib/firebase/client", () => ({
   createClient: () => serverClientFor({ ds: mocks.ds as MemoryDataSource, db: null, getUser: async () => null }),
 }));
-vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: () => mocks.members }));
+vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: (area: string, name: string) => (id: string) => mocks.server(area, name, id) }));
 // A hook here only hands back what it would load.
 vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => options }));
 
@@ -30,7 +30,7 @@ const shard = (scope: Scope, id: string, user: string, r: number) => ({
 
 let memory: MemoryDataSource;
 beforeEach(() => {
-  mocks.members.mockReset().mockResolvedValue(null);
+  mocks.server.mockReset().mockResolvedValue(null);
   memory = new MemoryDataSource({
     clubs: [{ id: "open", name: "Open CC", is_public: true }, { id: "quiet", name: "Quiet CC", is_public: false }],
     tournaments: [{ id: "cup", name: "Winter Cup", end_date: null }, { id: "old", name: "Last Winter Cup", end_date: "2025-12-20" }],
@@ -66,13 +66,14 @@ describe("the figures behind the app's Stats", () => {
 
   it("asks the server who may see a private club, and nobody about an open one", async () => {
     expect(await load("club", "open")).toMatchObject({ name: "Open CC", open: true, board: { batting: [{ runs: 50 }] } });
-    expect(mocks.members).not.toHaveBeenCalled();
+    expect(mocks.server).not.toHaveBeenCalled();
     const query = vi.spyOn(memory, "getByIds");
     expect(await load("club", "quiet")).toBeNull();
     expect(query).not.toHaveBeenCalledWith("leaderboards", expect.anything());
-    mocks.members.mockResolvedValue({ members: [], more: false });
+    mocks.server.mockResolvedValue({ isMember: true });
     expect(await load("club", "quiet")).toMatchObject({ open: false, board: { batting: [{ runs: 70 }] } });
-    expect(mocks.members).toHaveBeenLastCalledWith("quiet");
+    // Who they are, not everybody who is in it: an admin would be given them all.
+    expect(mocks.server).toHaveBeenLastCalledWith("clubs", "getClubViewer", "quiet");
   });
 
   it("is nothing for what is not there, or not one of the two", async () => {

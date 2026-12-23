@@ -84,6 +84,12 @@ describe("a search by name", () => {
     expect(found.teams![0]).toMatchObject({ kind: "team", path: "/teams/t0", title: "Team t0" });
   });
 
+  it("leaves out a private club, which only its members see", async () => {
+    const club = (id: string, name: string, is_public: boolean): Doc => ({ id, name, short_name: null, location: null, logo_url: null, is_public, ...searchFieldsOf("clubs", { name }) });
+    ds.current = new MemoryDataSource({ ...area(), clubs: [club("open", "Riverside CC", true), club("quiet", "Riverside Juniors", false)] });
+    expect(((await load(useNames("riverside"))) as { clubs: { title: string }[] }).clubs.map((c) => c.title)).toEqual(["Riverside CC"]);
+  });
+
   it("fails when one kind could not be read: that is not nothing found", async () => {
     const source = ds.current as MemoryDataSource;
     const query = source.query.bind(source);

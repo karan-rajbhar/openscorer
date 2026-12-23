@@ -19,7 +19,7 @@ export default function EditClub() {
   const viewer = useClubViewer(id);
   return (
     <Detail query={useClub(id)} what="club" icon={Shield}>
-      {({ club }) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin ? <Form club={club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
+      {(d) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin && d !== "private" ? <Form club={d.club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
     </Detail>
   );
 }

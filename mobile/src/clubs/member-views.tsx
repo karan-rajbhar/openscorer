@@ -16,7 +16,7 @@ import { inviteClubMember, removeMember, revokeClubInvite, updateMemberRole } fr
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
 import { useAuth } from "~/lib/auth";
 import { textHas } from "~/lib/utils";
-import { clubLinkText, inMemberOrder, inviteText, memberActs } from "./club";
+import { clubLinkText, inMemberOrder, inviteText, memberActs, membersAsked } from "./club";
 import type { ViewProps } from "./club-sheet";
 import { MemberRows } from "./member-rows";
 
@@ -75,7 +75,7 @@ export function Invitation({ d: { club }, invite, onClose }: ViewProps & { invit
 
 /** More people than one reads through: looked for by name. Who runs the club is given everybody, others the first few hundred. */
 export function FindMember({ d: { club }, viewer, onView, onClose }: ViewProps) {
-  const query = useClubMembers(club.id, 1000);
+  const query = useClubMembers(club.id, membersAsked(viewer, 1000));
   const [typed, setTyped] = useState("");
   const q = typed.trim();
   const people = inMemberOrder(query.data?.members ?? []).filter((m) => !q || textHas(m.user?.full_name, q));
