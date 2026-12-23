@@ -19,8 +19,8 @@ const FEEL: NativeTabsProps["screenListeners"] = ({ navigation }) => ({
   tabPress: () => { if (!navigation.isFocused()) play("tick"); },
 });
 
-/** The longest name, "Tournaments", takes 5.7 times the size of its letters. */
-const LONGEST = 5.7;
+/** The longest name, "Tournaments", is this many times as wide as its letters are high (Urbanist, bold, with the room Android puts between letters). */
+const LONGEST = 6.55;
 
 /** The phone's own tab bar, with the website's five places. */
 export default function TabsLayout() {
@@ -28,7 +28,7 @@ export default function TabsLayout() {
   const { width, fontScale } = useWindowDimensions();
   // On Android the names grow with the phone's text until none of them would
   // fit. An iPhone keeps them small, and shows one in large when it is held.
-  const fits = Platform.OS === "android" ? { fontSize: Math.min(12, (width / 5 - 4) / LONGEST / fontScale) } : null;
+  const fits = Platform.OS === "android" ? { fontSize: Math.min(12, (width / 5 - 1) / LONGEST / fontScale) } : null;
   return (
     <NativeTabs
       screenListeners={FEEL}
