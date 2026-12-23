@@ -8,13 +8,18 @@ const never = () => () => undefined;
 /**
  * The seconds left for the player who is up. A part of its own, so that the
  * page around it is not drawn again each second; nothing where no clock runs,
- * while it is paused, and until the server's time is known.
+ * while it is paused, until the server's time is known, and without a line,
+ * when nobody knows what has been bid since.
  */
 export function Clock({ now, v = "title" }: { now: LiveAuction; v?: "heading" | "title" }) {
-  const running = now.offset !== null && now.status === "live" ? now.live?.lot?.deadline : null;
+  const running = now.offset !== null && now.status === "live" && now.line !== "none" ? now.live?.lot?.deadline : null;
   const seconds = useCountdown(running, now.offset ?? 0);
   if (seconds === null) return null;
-  return <T v={v} figures c={seconds <= 5 ? "danger" : "foreground"}>{seconds}s</T>;
+  return (
+    <T v={v} figures accessibilityRole="timer" accessibilityLabel={`${seconds} seconds left`} c={now.line === "old" ? "muted" : seconds <= 5 ? "danger" : "foreground"}>
+      {seconds}s
+    </T>
+  );
 }
 
 /** Whether the clock has run out, for a page that says something else then. Drawn again only as that changes. */
