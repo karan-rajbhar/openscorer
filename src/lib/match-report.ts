@@ -108,6 +108,7 @@ export function buildExportSummary(
 ): MatchExportSummary {
   // In batting order: the side that batted first is shown first.
   const [first, second] = sidesInBattingOrder(match);
+  const bpo = match.balls_per_over || 6;
   const inningsStats = (
     { team, innings: latest, earlier }: typeof first,
     bowling: typeof first,
@@ -137,7 +138,7 @@ export function buildExportSummary(
     scoreLine: [
       ...earlier.map((i) => `${inningsScoreText(i)} & `),
       // "450/7d (98.2)" for a declaration.
-      scoreLine(latest).replace(/^(\d+\/\d+)/, (s) =>
+      scoreLine(latest, bpo).replace(/^(\d+\/\d+)/, (s) =>
         latest?.declared && !isForfeited(latest) ? `${s}d` : s,
       ),
     ].join(""),
@@ -152,10 +153,10 @@ export function buildExportSummary(
     bowlers: topBowlers(innings).map((b) => ({
       name: b.user?.full_name ?? "—",
       userId: b.user_id ?? null,
-      overs: formatBowlerOvers(b),
+      overs: formatBowlerOvers(b, bpo),
       runs: b.runs_conceded ?? 0,
       wickets: b.wickets_taken ?? 0,
-      econ: bowlerEconomy(b),
+      econ: bowlerEconomy(b, bpo),
     })),
     bowlingSide: bowling.team.name,
     };
