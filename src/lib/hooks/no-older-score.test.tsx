@@ -40,6 +40,8 @@ vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}), createClien
 const getMatch = vi.fn();
 vi.mock("~/app/matches/queries", () => ({ getMatch: (...a: unknown[]) => getMatch(...a) }));
 
+import { useStageMatch } from "~/components/overlay/overlay-data";
+import { useOverlayStateDoc } from "~/components/overlay/use-overlay-state";
 import { useLiveListMatch, useMatchDetailQuery } from "./useMatchQueries";
 import { useLiveState } from "./useLiveState";
 
@@ -229,5 +231,41 @@ describe("on the overlay", () => {
     expect(result.current).toBeUndefined();
     await wait(100);
     expect(result.current).toBe(152);
+  });
+
+  it("a scorecard shown again is the newest, also where the video runs behind", async () => {
+    score(40, 23);
+    const page = matchAt(20);
+    const { rerender } = renderHook(({ card }) => {
+      const match = useStageMatch(id, page, { view: null, card }, 20_000);
+      if (card) show(runsOf(match));
+    }, { initialProps: { card: "scorecard" as string | null } });
+    await wait(500);
+    expect(shown).toEqual(["20", "23"]);
+    rerender({ card: null });
+    await wait(60_000);
+    score(90, 152);
+    shown = [];
+    rerender({ card: "scorecard" });
+    await wait(500);
+    expect(shown).toEqual(["20", "152"]);
+  });
+
+  it("the producer's card of the last time does not come back with the match", async () => {
+    put("overlay_state", { match_id: id, version: 1, at: 1, scene: { card: "toss" } });
+    const onAir = () => renderHook(() => {
+      const { doc, loaded } = useOverlayStateDoc(id, true);
+      show(loaded ? String(doc?.scene.card) : "waits");
+    });
+    const { unmount } = onAir();
+    await wait(500);
+    expect(shown).toEqual(["waits", "toss"]);
+    unmount();
+    await wait(5_000);
+    put("overlay_state", { match_id: id, version: 2, at: 2, scene: { card: "result" } });
+    shown = [];
+    onAir();
+    await wait(500);
+    expect(shown).toEqual(["waits", "result"]);
   });
 });

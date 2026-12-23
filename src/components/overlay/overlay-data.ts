@@ -271,7 +271,8 @@ export function useDelayed<T>(value: T, delayMs: number): T {
  * The page's match with the live scorecard applied while a scorecard
  * graphic is on air (the overlay and the control room's preview alike).
  * With `delayMs` (`?delay=`) each change of the scorecard is held that
- * long, like the score; the first one read shows at once.
+ * long, like the score; the first one read shows at once, so it must be the
+ * server's and not the one of the last graphic.
  */
 export function useStageMatch(
   matchId: string,
@@ -281,6 +282,7 @@ export function useStageMatch(
 ): Match | null {
   const scorecard = useLiveScorecard(matchId, {
     enabled: isLiveMatchId(matchId) && showsScorecard(onAir.view, onAir.card),
+    stored: false,
   });
   const doc = useDelayed(scorecard.doc, delayMs);
   return useMemo(

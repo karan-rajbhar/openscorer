@@ -276,7 +276,10 @@ function startEntry<S>(
   pause: boolean,
   onData: (data: Record<string, unknown> | null) => Partial<S>,
   statusOf: (snap: S) => LiveStatus,
-  staleCheck?: DocWatchOptions<Record<string, unknown>>["staleCheck"],
+  options: Pick<
+    DocWatchOptions<Record<string, unknown>>,
+    "staleCheck" | "stored"
+  > = {},
   hooks: {
     onStatus?: (status: LiveStatus) => void;
     onStop?: () => void;
@@ -307,7 +310,7 @@ function startEntry<S>(
         hooks.onStatus?.(status);
       },
     },
-    { pauseWhenHiddenMs: pause ? SPECTATOR_PAUSE_MS : null, staleCheck },
+    { pauseWhenHiddenMs: pause ? SPECTATOR_PAUSE_MS : null, ...options },
   );
   entry.stop = () => {
     stop();
@@ -509,12 +512,15 @@ const scorecards = new Map<string, Entry<LiveScorecardSnapshot>>();
 /**
  * Subscribe to `live_scorecard/{matchId}` (1 read + 1 per change, ~4 KB).
  * Shared between components; paused in hidden tabs like spectator pages.
+ * `stored: false`: nothing until the server answers, rather than the one this
+ * device has from the last time.
  */
 export function useLiveScorecard(
   matchId: string | null | undefined,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; stored?: boolean } = {},
 ): LiveScorecardSnapshot {
   const id = (options.enabled ?? true) && matchId ? matchId : null;
+  const onlyServer = options.stored === false;
   return useSyncExternalStore(
     useCallback(
       (listener: () => void) =>
@@ -536,10 +542,13 @@ export function useLiveScorecard(
                 },
                 (snap) => snap.status,
                 {
-                  afterMs: LIVE_STALE_CHECK_MS,
-                  when: (data) =>
-                    (data?.live as { status?: unknown } | undefined)
-                      ?.status === "live",
+                  staleCheck: {
+                    afterMs: LIVE_STALE_CHECK_MS,
+                    when: (data) =>
+                      (data?.live as { status?: unknown } | undefined)
+                        ?.status === "live",
+                  },
+                  ...(onlyServer && { stored: () => undefined }),
                 },
                 {
                   // The entry it feeds shows its status too.
@@ -557,7 +566,7 @@ export function useLiveScorecard(
               listener,
             )
           : () => {},
-      [id],
+      [id, onlyServer],
     ),
     () => (id ? (scorecards.get(id)?.snap ?? SCORECARD_CONNECTING) : SCORECARD_IDLE),
     () => SCORECARD_IDLE,
