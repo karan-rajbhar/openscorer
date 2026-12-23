@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Ellipsis, Shield } from "lucide-react-native";
-import { useState } from "react";
+import { Ellipsis, Lock, Shield } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import { clubTabs, type ClubTab } from "@/clubs/club";
 import { ClubHead } from "@/clubs/club-head";
 import { ClubSheet, type ClubView } from "@/clubs/club-sheet";
@@ -10,21 +10,41 @@ import { MatchList } from "@/clubs/match-list";
 import { Overview } from "@/clubs/overview";
 import { Members, Stats, Teams, Tournaments } from "@/clubs/tabs";
 import { useClub, useClubViewer, type ClubPage } from "@/data/club";
+import { readAgain } from "@/data/match-pages";
 import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
+import { Screen } from "@/ui/screen";
+import { Bone, Empty } from "@/ui/states";
 import { TabbedPage } from "@/ui/tabbed-page";
+import { useAuth } from "~/lib/auth";
 
 export default function Club() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   // The tab a link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: string }>();
+  const club = useClub(id);
   // Together with the club, not after it: who looks decides what its head offers.
   useClubViewer(id);
   return (
-    <Detail whole query={useClub(id)} what="club" icon={Shield}>
-      {(d) => <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}
+    <Detail whole query={club} what="club" icon={Shield}>
+      {(d) => (d === "private" ? <MembersOnly id={id} query={club} /> : <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />)}
     </Detail>
+  );
+}
+
+/** A private club, for who is not in it. Members come here too: they sign in now, or the phone did not know them yet as it asked. */
+function MembersOnly({ id, query: { refetch, isFetching } }: { id: string; query: ReturnType<typeof useClub> }) {
+  const { user } = useAuth();
+  const viewer = useClubViewer(id);
+  useEffect(() => {
+    if (viewer) void refetch();
+  }, [viewer, refetch]);
+  return (
+    <Screen refresh={refetch}>
+      {viewer === undefined || (viewer && isFetching) ? <Bone height={150} />
+        : <Empty icon={Lock} title="Only its members can see this club" action={user ? undefined : "Sign in"} onAction={() => go("/sign-in")} />}
+    </Screen>
   );
 }
 
@@ -51,8 +71,7 @@ function Page({ d, asked, onTab }: { d: ClubPage; asked?: string; onTab: (tab: C
         tabs={tabs}
         value={tab}
         onChange={onTab}
-        // All that was asked about this club, who leads in it too.
-        refresh={() => queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "app" && queryKey.includes(club.id) })}
+        refresh={() => readAgain(queries, "club", club.id)}
       >
         {tab === "matches" ? <MatchList of="club" id={club.id} seasons={d.seasons} onNew={viewer?.isAdmin ? () => go(`/matches/create?clubId=${club.id}`) : undefined} />
           : tab === "teams" ? <Teams {...parts} />

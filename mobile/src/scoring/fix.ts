@@ -43,6 +43,10 @@ export function withThisOver(log: readonly LoggedBall[], shown: readonly LoggedB
   ];
 }
 
+/** Who bowled an over: two where the second had to finish it. */
+export const bowlersOf = (balls: readonly LoggedBall[], nameOf: (id: string | null | undefined) => string): string =>
+  [...new Set(balls.map((b) => b.bowler_id))].map(nameOf).join(", ");
+
 /** The over that is open and how many are listed: the last one, or back from a ball its own, however early it was. */
 export function listFrom(overs: readonly { over: number; balls: readonly LoggedBall[] }[], start: FixStart | null, many: number): { over: number | undefined; count: number } {
   const at = start && start.mode !== "bowler" ? overs.findIndex((o) => o.balls.some((b) => b.id === start.ballId)) : -1;

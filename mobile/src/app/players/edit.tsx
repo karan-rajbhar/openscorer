@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useNavigation, usePreventRemove } from "expo-router";
+import { Stack, useNavigation, usePreventRemove } from "expo-router";
 import { LogIn, UserRound } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
@@ -11,7 +11,7 @@ import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Detail } from "@/ui/detail";
 import { Field, type FieldRef } from "@/ui/field";
-import { go } from "@/ui/go";
+import { go, useBackOnce } from "@/ui/go";
 import { Sheet } from "@/ui/sheet";
 import { Empty } from "@/ui/states";
 import { checkUsernameAvailability, updateProfile, updateUsername } from "~/app/players/actions";
@@ -84,9 +84,7 @@ function Form({ user }: { user: PlayerPage["user"] }) {
     void refreshUser();
     void queries.invalidateQueries({ queryKey: ["app"] });
   };
-  useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
+  useBackOnce(saved);
 
   return (
     <>

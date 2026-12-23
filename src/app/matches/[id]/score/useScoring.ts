@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { canDeriveSquadPlayerId, squadPlayerIdOf } from "~/lib/squad-player-id";
+import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import { startMatch } from "../../mutations";
 import {
   enqueuePendingBall,
@@ -418,6 +418,8 @@ export function useScoring(
   const flushRef = useRef<Promise<FlushResult> | null>(null);
   const flushQueueRef = useRef<(() => Promise<FlushResult>) | null>(null);
   const flushesRef = useRef(0);
+  /** Swaps of the batters on their way, by what was asked. */
+  const swapsRef = useRef(new Map<string, Promise<{ error: string | null; queued: boolean }>>());
   /**
    * The screen is closed. What it still hears is not kept: the device's copy
    * with what was saved since is right, and the phone app may have read a
@@ -2536,7 +2538,7 @@ export function useScoring(
     noBallRuns?: NoBallRuns | null;
     batsmanId?: string | null;
     bowlerId?: string | null;
-  }) => {
+  }): Promise<{ data: null; error: string | null; queued?: boolean }> => {
     clearUndone();
     // Still being saved (instant scoring): wait for it, then edit the saved
     // ball at the same place in the over.
@@ -2594,7 +2596,7 @@ export function useScoring(
                 fielder_id: params.isWicket ? (params.fielderId ?? null) : null,
                 no_ball_runs: params.noBallRuns ?? null,
                 dismissed_player_id: params.isWicket
-                  ? (params.dismissedPlayerId ?? d.dismissed_player_id ?? null)
+                  ? (params.dismissedPlayerId ?? params.batsmanId ?? d.batsman_id)
                   : null,
                 batsman_id: params.batsmanId ?? d.batsman_id,
                 bowler_id: params.bowlerId ?? d.bowler_id,
@@ -2603,7 +2605,7 @@ export function useScoring(
         ),
       );
       setIsProcessing(false);
-      return { data: null, error: null };
+      return { data: null, error: null, queued: true };
     };
     if (isOfflineNow() || !(await drainQueue())) return queueIt();
     const res = await sendNow("updateBall", params);
@@ -2749,12 +2751,24 @@ export function useScoring(
   /**
    * The batters were at the wrong ends from one ball to another (any
    * innings, during or after the match): the server swaps them on every
-   * ball between and the screen shows what it committed.
+   * ball between and the screen shows what it committed. Twice would put
+   * them back: asked for again while the first is on its way, or kept
+   * here, it is that one.
    */
-  const handleSwapBatters = (payload: SwapBattersPayload) =>
-    runOrQueue("swapBatters", payload, (id, options) => {
+  const handleSwapBatters = (payload: SwapBattersPayload) => {
+    const key = JSON.stringify(payload);
+    const sent = swapsRef.current.get(key);
+    if (sent) return sent;
+    const isKept = getPendingActions(matchId).some(
+      (a) => a.type === "swapBatters" && JSON.stringify(a.payload) === key,
+    );
+    if (isKept) return Promise.resolve({ error: null, queued: true });
+    const run = runOrQueue("swapBatters", payload, (id, options) => {
       return Boolean(queueAction(matchId, "swapBatters", payload, id, options));
-    });
+    }).finally(() => swapsRef.current.delete(key));
+    swapsRef.current.set(key, run);
+    return run;
+  };
 
   /** Someone else bowled a whole over (any innings, during or after). */
   const handleCorrectOverBowler = (payload: CorrectOverBowlerPayload) =>
@@ -2908,7 +2922,7 @@ export function useScoring(
   const handleConfirmBatsmen = async (
     sId: string | null,
     nsId: string | null,
-  ) => {
+  ): Promise<{ error: string | null; bowlerId?: string | null }> => {
     if (!sId || !nsId) return { error: "Choose both batters" };
     if (sId === nsId) {
       const err = "Striker and non-striker must be different players";
@@ -3053,7 +3067,8 @@ export function useScoring(
       await confirmChange(res.delta);
     }
     setIsProcessing(false);
-    return { error: res.error };
+    // Who bowls by now: another phone may have chosen while this was saved.
+    return { error: res.error, bowlerId: snapshotRef.current?.bowlerId };
   };
 
   const handleConfirmBowler = async (bowlerId: string | null) => {
@@ -3283,47 +3298,43 @@ export function useScoring(
     // without signal). The request's id is what a new player's profile id
     // is worked out from, the same here and on the server.
     const requestId = newActionId();
-    if (existingUserId || canDeriveSquadPlayerId()) {
-      const userId =
-        existingUserId ?? (await squadPlayerIdOf(targetTeamId, requestId));
-      const pending = getPendingActions(matchId);
-      const queued = queueAction(
-        matchId,
-        "addSquadPlayer",
-        {
-          teamId: targetTeamId,
-          userId,
-          name: fullName,
-          isNew: !existingUserId,
+    const userId = existingUserId ?? squadPlayerIdOf(targetTeamId, requestId);
+    const pending = getPendingActions(matchId);
+    const queued = queueAction(
+      matchId,
+      "addSquadPlayer",
+      {
+        teamId: targetTeamId,
+        userId,
+        name: fullName,
+        isNew: !existingUserId,
+      },
+      requestId,
+      {
+        // Among actions shown at once it is one of them (it changes
+        // nothing on the score); otherwise it waits its turn like the rest.
+        instant:
+          INSTANT_SCORING &&
+          Boolean(snapshotRef.current && baseRef.current) &&
+          pending.every((a) => a.instant),
+      },
+    );
+    if (queued) {
+      showInSquad(userId, fullName);
+      addedHereRef.current.set(userId, {
+        player: {
+          id: userId,
+          team_id: targetTeamId,
+          user_id: userId,
+          user: { id: userId, full_name: fullName },
         },
-        requestId,
-        {
-          // Among actions shown at once it is one of them (it changes
-          // nothing on the score); otherwise it waits its turn like the rest.
-          instant:
-            INSTANT_SCORING &&
-            Boolean(snapshotRef.current && baseRef.current) &&
-            pending.every((a) => a.instant),
-        },
-      );
-      if (queued) {
-        showInSquad(userId, fullName);
-        addedHereRef.current.set(userId, {
-          player: {
-            id: userId,
-            team_id: targetTeamId,
-            user_id: userId,
-            user: { id: userId, full_name: fullName },
-          },
-          confirmedAt: null,
-        });
-        setPendingCount(getPendingCount(matchId));
-        if (!isOfflineNow()) void flushQueue();
-        return { data: { user_id: userId, full_name: fullName }, error: null };
-      }
-      // Not kept on this phone (its storage is full): asked of the server
-      // directly, below.
+        confirmedAt: null,
+      });
+      setPendingCount(getPendingCount(matchId));
+      if (!isOfflineNow()) void flushQueue();
+      return { data: { user_id: userId, full_name: fullName }, error: null };
     }
+    // Not kept on this phone (its storage is full): asked of the server.
     if (isOfflineNow()) {
       toast.error(
         "Adding players needs a connection on this phone. Use the squad you have or reconnect.",

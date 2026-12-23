@@ -816,7 +816,7 @@ export async function addSquadPlayerQueued(
   if (
     payload.isNew &&
     (!SQUAD_REQUEST_ID.test(actionId) ||
-      payload.userId !== (await squadPlayerIdOf(payload.teamId, actionId)))
+      payload.userId !== squadPlayerIdOf(payload.teamId, actionId))
   ) {
     return mismatch;
   }

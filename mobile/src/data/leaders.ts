@@ -18,7 +18,7 @@ export interface LeadersPage {
 export const leadersKey = (scope: Scope, id: string) => ["app", "leaders", scope, id] as const;
 
 /** Null for a club this person may not see. */
-const clubMembers = callAction("clubs", "getClubMembers");
+const viewerOf = callAction("clubs", "getClubViewer");
 
 /**
  * The site's client, except that a read that failed is an error. The site's
@@ -60,7 +60,7 @@ export const useLeaders = (scope: Scope, id: string) =>
       if (!about) return null;
       const open = (about as { is_public?: boolean | null }).is_public !== false;
       // A private club is there for its owner and members only, as on its page.
-      if (!open && !(await clubMembers(id))) return null;
+      if (!open && !(await viewerOf(id))) return null;
       const { data: live } = await db
         .from("matches")
         .select("id, team1_id, team2_id, status, club_side, innings(id, is_completed)")

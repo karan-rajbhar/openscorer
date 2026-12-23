@@ -31,6 +31,12 @@ export function refusedWords(named: string | null, why: string | null | undefine
 /** Done without a signal, by what the phone keeps and sends by itself. */
 export const SENT_LATER = "Kept on this phone, and sent when there is a signal.";
 
+/** Beside what was closed before the answer. */
+export const SAVING_LAST = "Still saving the last change.";
+
+/** The server does not have it yet, or not as it was just corrected. */
+export const stillSaving = (what: "ball" | "over") => `This ${what} is still being saved. Try again in a moment.`;
+
 /** On the button of what only the server can do. */
 export const NO_SIGNAL = "Needs a signal: try again later";
 

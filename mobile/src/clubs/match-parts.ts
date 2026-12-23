@@ -1,3 +1,4 @@
+import { clubSeasonOf, NO_SEASON, type SeasonSpan } from "~/lib/club-seasons";
 import { cardDate } from "~/lib/dates";
 import type { Match } from "~/lib/match-types";
 import { isOverdue } from "../matches/list-parts";
@@ -16,6 +17,14 @@ export function inParts(newest: readonly Match[], now = new Date()) {
     over: newest.filter((m) => !isLive(m) && m.status !== "scheduled"),
   };
 }
+
+/**
+ * Whether the oldest match read so far is from before a season, so that
+ * nothing older is of it. Not while it says itself that it is: a cup of the
+ * season may have begun before its first day.
+ */
+export const isBefore = (oldest: Match | undefined, season: SeasonSpan | undefined): boolean =>
+  Boolean(oldest && season?.start_date) && clubSeasonOf({ season_id: oldest!.season_id, date: oldest!.scheduled_at }, [{ id: season!.id, start_date: season!.start_date }]) === NO_SEASON;
 
 /** As many as `MatchRows` draws before it asks to go on. */
 const CHUNK = 20;

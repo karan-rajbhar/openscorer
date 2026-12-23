@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterFrom, scoringOf, shortcutsFor } from "../../../mobile/src/shortcuts/choose";
+import { filterFrom, scoringOf, shortcutsFor, without } from "../../../mobile/src/shortcuts/choose";
 import { makeMatch } from "~/test/factories";
 
 const scoring = { matchId: "m1", userId: "me", name: "RTG v CKS" };
@@ -26,6 +26,12 @@ describe("the shortcuts on the app's icon", () => {
     // Still loading: what was there stays.
     expect(scoringOf({ ...page, isAuthorized: null })).toBeUndefined();
     expect(scoringOf({ ...page, match: null })).toBeUndefined();
+  });
+
+  it("forgets a match that is over or deleted, and no other", () => {
+    expect(without(scoring, "m1")).toBeNull();
+    expect(without(scoring, "m2")).toBe(scoring);
+    expect(without(null, "m1")).toBeNull();
   });
 
   it("names a side without a short name in full", () => {

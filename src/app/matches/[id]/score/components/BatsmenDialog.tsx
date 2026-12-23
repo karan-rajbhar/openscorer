@@ -60,8 +60,6 @@ interface BatsmenDialogProps {
   isProcessing: boolean;
   /** Adds a player to the batting side; resolves to their id. */
   onCreatePlayer?: PickerAddPlayer["onAdd"];
-  /** Set while adding is impossible (e.g. offline). */
-  addPlayerDisabledReason?: string | null;
   /**
    * Ends the innings: offered when a wicket leaves nobody to come in (a
    * short squad all out), next to adding a player.
@@ -139,7 +137,6 @@ export function BatsmenDialog({
   onConfirm,
   isProcessing,
   onCreatePlayer,
-  addPlayerDisabledReason,
   onEndInnings,
   onRetire,
   onReplace,
@@ -525,7 +522,6 @@ export function BatsmenDialog({
                     ? {
                         teamName: battingTeamName ?? "the batting side",
                         onAdd: onCreatePlayer,
-                        disabledReason: addPlayerDisabledReason,
                       }
                     : undefined
                 }
@@ -611,7 +607,6 @@ export function BatsmenDialog({
                   ? {
                       teamName: battingTeamName ?? "the batting side",
                       onAdd: onCreatePlayer,
-                      disabledReason: addPlayerDisabledReason,
                     }
                   : undefined
               }

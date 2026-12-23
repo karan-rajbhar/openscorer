@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, UserX } from "lucide-react-native";
 import { play } from "@/bridge/haptics";
 import { useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import type { FigureChange } from "~/app/matches/[id]/score/correction-preview";
 import { canGoToOtherBatter, editMissing, editPreviewOf } from "~/app/matches/[id]/score/edit-check";
 import { position } from "~/app/matches/[id]/score/fix-mistake";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { useSave } from "~/app/matches/[id]/score/useSave";
 import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDER, wicketMissing } from "~/app/matches/[id]/score/wicket-rules";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
@@ -80,7 +81,7 @@ function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScr
   return (
     <>
       <Button wide testID="unknown-fielder" look={value === UNKNOWN_FIELDER ? "primary" : "soft"} label={stumping ? "Not sure who kept" : "Not sure who"} onPress={() => pick(UNKNOWN_FIELDER)} />
-      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
     </>
   );
 }
@@ -142,8 +143,13 @@ export function WicketSheet({ s }: { s: LoadedScreen }) {
 }
 
 /** Every ball of the match, one read per change of it (shared with the site's own views of it). */
-export const useBallLog = (s: LoadedScreen) =>
-  useQuery({ queryKey: s.ballLogKey, queryFn: s.fetchBallLog, enabled: !s.isOffline, staleTime: Infinity, placeholderData: keepPreviousData });
+export function useBallLog(s: LoadedScreen) {
+  const queries = useQueryClient();
+  // Until they are read again: as they were last read, also by a sheet closed since.
+  const before = (kept: LoggedBall[] | undefined) =>
+    kept ?? (queries.getQueryCache().findAll({ queryKey: s.ballLogKey.slice(0, 2) }).filter((q) => q.state.data).sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as LoggedBall[] | undefined);
+  return useQuery({ queryKey: s.ballLogKey, queryFn: s.fetchBallLog as () => Promise<LoggedBall[]>, enabled: !s.isOffline, staleTime: Infinity, placeholderData: before });
+}
 
 /** Each player's line as it is and as it will be. */
 export function Changes({ s, changes }: { s: LoadedScreen; changes: FigureChange[] | null | undefined }) {
@@ -180,7 +186,6 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
   const [asking, setAsking] = useState<"batter" | "bowler" | "later" | null>(null);
   /** A wicket added where the batter batted on: who came in. */
   const [laterId, setLaterId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setLaterId(null);
@@ -191,7 +196,8 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
   const at = position(delivery);
   const inningsId = delivery.innings_id ?? s.currentInnings?.id;
 
-  const log = useBallLog(s).data as LoggedBall[] | undefined;
+  const read = useBallLog(s);
+  const log = read.isPlaceholderData ? undefined : read.data;
   const checked = useMemo(
     () => editPreviewOf({ rules: match, teamId, finished: match.status === "completed", nameOf: String }, log, delivery, correctionOf(delivery, form), laterId),
     [match, teamId, log, delivery, form, laterId],
@@ -215,15 +221,12 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
     s.setFixStart({ inningsId, ballId, mode });
     s.setShowFixMistake(true);
   };
-  const save = async (then?: () => void) => {
-    setSaving(true);
+  const { saving, save } = useSave(delivery.id, close);
+  const correct = async () => {
     // It says itself what went wrong.
     const res = await s.handleCorrectBall({ ...correction, laterBatterId: conflict ? laterId : null });
-    setSaving(false);
-    if (res.error) return;
-    close();
-    toast.success(`Ball ${at} corrected`, s.isOffline ? { description: SENT_LATER } : undefined);
-    then?.();
+    if (!res.error) toast.success(`Ball ${at} corrected`, res.queued ? { description: SENT_LATER } : undefined);
+    return !res.error;
   };
 
   if (asking) {
@@ -244,7 +247,6 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
           chosen={asking === "later" ? laterId : bowling ? form.bowlerId : form.batsmanId}
           onPick={pick}
           onAdd={s.createPickedPlayer(side.side)}
-          addDisabled={s.addPlayerDisabledReason}
           find={s.findPlayers}
           regulars={regularsOf(s)}
           busy={s.isProcessing}
@@ -269,9 +271,9 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
           {conflict && !laterId && !correctionMissing(form) ? (
             <Button testID="save-ball" wide label="Choose who came in" onPress={() => setAsking("later")} />
           ) : (
-            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={saving} disabled={same || Boolean(missing)} onPress={() => void save()} />
+            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={saving} disabled={same || Boolean(missing)} onPress={() => save(correct)} />
           )}
-          {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => void save(() => fix(endsFrom.id, "ends"))} /> : null}
+          {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => save(correct, () => fix(endsFrom.id, "ends"))} /> : null}
         </>
       }
     >

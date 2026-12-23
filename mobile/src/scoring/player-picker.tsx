@@ -22,7 +22,6 @@ interface PickerProps {
   onAdd: (name: string, existingId?: string) => Promise<string | null>;
   /** Once they are in; without it they are picked. */
   onAdded?: (name: string) => void;
-  addDisabled: string | null;
   find: (query: string) => Promise<PlayerSearchResult>;
   /** The scorer's regulars, offered before anything is typed. */
   regulars: readonly FoundPlayer[];
@@ -40,7 +39,7 @@ export const regularsOf = (s: Pick<LoadedScreen, "myPlayers" | "describePlayer">
  * people already on OpenScorer come up before a new name is offered, so a
  * regular's figures stay with one person.
  */
-export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, onAdd, onAdded, addDisabled, find, regulars, busy, empty = "Nobody is in this squad yet. Type a name to add them." }: PickerProps) {
+export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, onAdd, onAdded, find, regulars, busy, empty = "Nobody is in this squad yet. Type a name to add them." }: PickerProps) {
   const colors = useColors();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
@@ -84,7 +83,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, onAdd, onAd
           ))}
         </List>
       )}
-      {known.length > 0 && !addDisabled && (
+      {known.length > 0 && (
         <>
           <T v="label" c="muted">{typed ? "On OpenScorer" : "Your regulars, not in this squad"}</T>
           <List>
@@ -104,11 +103,9 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, onAdd, onAd
       )}
       {found.looking && <ActivityIndicator color={colors.primary} />}
       {typed.length > 1 && !exact && (
-        addDisabled ? <T v="small" c="muted">{addDisabled}</T> : (
-          <List>
-            <Row testID="add-new" title={`Add "${typed}" as a new player`} note={known.length ? "Only if none of the people above is them" : "They join this squad"} icon={UserPlus} end={adding ? <ActivityIndicator color={colors.primary} /> : <View />} disabled={stopped} onPress={() => void add(typed)} />
-          </List>
-        )
+        <List>
+          <Row testID="add-new" title={`Add "${typed}" as a new player`} note={known.length ? "Only if none of the people above is them" : "They join this squad"} icon={UserPlus} end={adding ? <ActivityIndicator color={colors.primary} /> : <View />} disabled={stopped} onPress={() => void add(typed)} />
+        </List>
       )}
       {!typed && rows.length === 0 && <T c="muted" center>{empty}</T>}
     </View>

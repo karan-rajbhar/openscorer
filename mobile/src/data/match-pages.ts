@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { createClient } from "~/lib/firebase/client";
 import type { KeysetCursor } from "~/lib/keyset";
 import type { Match } from "~/lib/match-types";
@@ -55,12 +55,21 @@ export function matchesSoFar(pages: readonly MatchPage[]): Match[] {
 export const matchPages = (of: "club" | "team", id: string) => {
   const sides = of === "club" ? ["club_id"] : ["team1_id", "team2_id"];
   return {
-    queryKey: ["app", `${of}-matches`, id],
+    // Not under "app", which is read again for every member, player or season that changes: none of them changes a match.
+    queryKey: ["matches", of, id],
     queryFn: ({ pageParam }: { pageParam: From[] | null }) => (pageParam ? readPage(sides, id, pageParam) : readFirst(sides, id)),
     initialPageParam: null as From[] | null,
     getNextPageParam: (page: MatchPage) => page.next,
+    /** One that was read on is left alone (as by `partsMs`): all its pages would be read again whenever the app comes back. */
+    staleTime: ({ state: { data } }: { state: { data?: { pages: unknown[] } } }) => ((data?.pages.length ?? 0) > 1 ? Infinity : 30_000),
   };
 };
+
+/** Pulled down: all about this club or team anew. Its matches from the first page on: the others would cost as much again, and who pulls is at the top. */
+export function readAgain(queries: QueryClient, of: "club" | "team", id: string): Promise<void> {
+  queries.setQueryData<InfiniteData<MatchPage>>(matchPages(of, id).queryKey, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) });
+  return queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(id) });
+}
 
 /** All matches of a club or team, the newest first and older ones on request. */
 export function useMatchPages(of: "club" | "team", id: string) {

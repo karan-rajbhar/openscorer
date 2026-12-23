@@ -30,6 +30,7 @@ import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
 import { useScoring } from "../useScoring";
+import { useAnsweredElsewhere } from "./use-answered-elsewhere";
 import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
 import { getMatchBallLog } from "../../../queries";
@@ -54,7 +55,6 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
-import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import {
   abandonMatch,
   setPlayBreak,
@@ -341,6 +341,21 @@ export function useScoringScreen() {
   const [batsmenFocus, setBatsmenFocus] = useState<
     "striker" | "nonStriker" | null
   >(null);
+  useAnsweredElsewhere({
+    open: showSelectBowler,
+    there: Boolean(currentBowlerId),
+    busy: isProcessing,
+    close: () => setShowSelectBowler(false),
+  });
+  useAnsweredElsewhere({
+    open: showSelectBatsmen,
+    there: Boolean(strikerId && nonStrikerId),
+    busy: isProcessing,
+    close: () => {
+      setShowSelectBatsmen(false);
+      setBatsmenFocus(null);
+    },
+  });
   const [showAbandonMatchDialog, setShowAbandonMatchDialog] = useState(false);
   const [showDeleteMatchDialog, setShowDeleteMatchDialog] = useState(false);
   const [showReviseTargetDialog, setShowReviseTargetDialog] = useState(false);
@@ -947,19 +962,14 @@ export function useScoringScreen() {
   ) => handleAddPlayerInline(side, name, match, existingId);
 
   // Pickers add a player (a new one, or a registered one by id) and select
-  // them in the slot being filled.
+  // them in the slot being filled. Without signal too: they are shown at once
+  // and sent with the queue.
   const createPickedPlayer =
     (side: "batting" | "bowling") =>
     async (name: string, existingId?: string) => {
       const res = await handleAddPlayerInline(side, name, match, existingId);
       return res?.data?.user_id ?? null;
     };
-  // Without signal a player is still added by name (shown at once, sent
-  // with the queue); only a phone that cannot work their id out has to wait.
-  const addPlayerDisabledReason =
-    isOffline && !canDeriveSquadPlayerId()
-      ? "Adding players needs a connection. Use the squad you have or reconnect."
-      : null;
 
   const refreshSquads = async () => {
     if (match) await loadPlayers(match);
@@ -1088,8 +1098,8 @@ export function useScoringScreen() {
 
   /** Correct a ball (any over); the error is shown in the dialog. */
   const handleCorrectBall = async (params: BallCorrection) => {
-    const res = await handleUpdateBall(params);
-    return { error: res?.error ?? null };
+    const { error, queued = false } = await handleUpdateBall(params);
+    return { error, queued };
   };
 
   // The match's ball log: one read per change of it (`ballLogStampOf`),
@@ -1148,7 +1158,6 @@ export function useScoringScreen() {
 
   return {
     actionsMenuOpen,
-    addPlayerDisabledReason,
     awaitingServer,
     confirmSkip,
     confirmSuperOver,

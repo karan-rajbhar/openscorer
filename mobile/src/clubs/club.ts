@@ -106,6 +106,9 @@ const rank = (m: Pick<MemberRow, "role">) => (m.role === "owner" ? 0 : m.role ==
 export const inMemberOrder = <M extends Pick<MemberRow, "role" | "user">>(members: readonly M[]): M[] =>
   [...members].sort((a, b) => rank(a) - rank(b) || compareNames(a.user?.full_name, b.user?.full_name));
 
+/** How many to ask for, to show `shown`: a hundred come unasked, and who runs the club is given everybody. */
+export const membersAsked = (viewer: Pick<ClubViewerInfo, "isAdmin"> | null, shown: number): number | undefined => (viewer?.isAdmin || shown <= 100 ? undefined : shown);
+
 /** "Admin", "Coach"; nothing for a member, whom everybody else is. */
 export const roleWord = (role: string | null | undefined): string | null =>
   !role || role === "member" ? null : `${role.charAt(0).toUpperCase()}${role.slice(1).replace(/_/g, " ")}`;
@@ -208,10 +211,9 @@ export interface ClubForm {
   instagram: string;
   youtube: string;
   twitter: string;
-  open: boolean;
 }
 
-interface Stored extends Reachable { name?: string; short_name?: string | null; club_type?: string | null; description?: string | null; founded_year?: number | null; is_public?: boolean | null }
+interface Stored extends Reachable { name?: string; short_name?: string | null; club_type?: string | null; description?: string | null; founded_year?: number | null }
 
 export const clubFormOf = (club: Stored = {}): ClubForm => ({
   name: club.name ?? "",
@@ -226,7 +228,6 @@ export const clubFormOf = (club: Stored = {}): ClubForm => ({
   instagram: club.social_links?.instagram ?? "",
   youtube: club.social_links?.youtube ?? "",
   twitter: club.social_links?.twitter ?? "",
-  open: club.is_public !== false,
 });
 
 /** What is wrong, by field. A name still to be typed is not said to be wrong. */
@@ -258,13 +259,12 @@ export function clubSocials(form: ClubForm, before: Record<string, string> | nul
   return Object.fromEntries(Object.entries(all).filter(([, link]) => link));
 }
 
-/** Which of the three things the server saves apart are not as they were. */
-export function clubChanges(before: ClubForm, now: ClubForm): { fields: boolean; socials: boolean; open: boolean } {
-  const differs = (keys: readonly (keyof ClubForm)[]) => keys.some((k) => (typeof now[k] === "string" ? now[k].trim() : now[k]) !== before[k]);
+/** Which of the two things the server saves apart are not as they were. */
+export function clubChanges(before: ClubForm, now: ClubForm): { fields: boolean; socials: boolean } {
+  const differs = (keys: readonly (keyof ClubForm)[]) => keys.some((k) => now[k].trim() !== before[k]);
   return {
     fields: differs(["name", "short", "place", "kind", "about", "founded", "email", "phone", "website"]),
     socials: differs(["instagram", "youtube", "twitter"]),
-    open: differs(["open"]),
   };
 }
 

@@ -103,8 +103,13 @@ export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<st
   };
 }
 
+/** What merging two players would do, or why the server will not do it. */
+export type Compared = { matches: number; together: number } | { refused: string };
+
 /** What merging `from` into `to` would do, or why they cannot be one person. */
-export function mergeWords(from: string, to: string, { matches, together }: { matches: number; together: number }): { can: boolean; words: string } {
+export function mergeWords(from: string, to: string, compared: Compared): { can: boolean; words: string } {
+  if ("refused" in compared) return { can: false, words: compared.refused };
+  const { matches, together } = compared;
   if (together > 0) return { can: false, words: `${from} and ${to} played in the same match, so they are two people.` };
   return {
     can: true,
