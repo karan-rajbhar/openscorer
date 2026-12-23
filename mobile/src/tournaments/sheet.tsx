@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import type { TournamentPage } from "@/data/tournament";
+import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
 import { openSitePage } from "@/links/site-page";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
@@ -19,7 +20,7 @@ import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake } from "./rounds";
 import { useSend } from "./send";
-import { addToCalendar, shareTournament } from "./share";
+import { shareTournament } from "./share";
 import { nameOf, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
@@ -97,7 +98,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
       <List>
         {!organiser && !over && viewer.teams.length > 0 ? row(UserPlus, "Register a team", () => onView("add")) : null}
         {row(Share2, "Share", closeAfter(() => shareTournament(t)))}
-        {matches.length > 0 ? row(CalendarPlus, "Add to my calendar", leave(() => addToCalendar(t.id)), "Its matches, kept up to date") : null}
+        {CALENDAR_FOLLOWS && matches.length > 0 ? row(CalendarPlus, "Add to my calendar", leave(() => addToCalendar("tournament", t.id)), "Its matches, kept up to date") : null}
       </List>
       {organiser ? (
         <List>

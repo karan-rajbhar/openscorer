@@ -237,6 +237,7 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
 - **A calendar or a clock** has a day or a time chosen from the start, and says nothing when that one is tapped. So `ui/date-field.tsx` takes it as chosen when it opens. Android asks for an OK.
+- **"Add to my calendar"** (`links/calendar.ts`) is there on an iPhone only: its calendar follows an address. Google's app on Android opens with it and adds nothing.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
 
 ## Android's own bars and keyboard

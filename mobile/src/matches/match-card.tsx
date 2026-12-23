@@ -44,14 +44,17 @@ export function SideLine({ side, match, big = false }: { side: MatchSide; match:
   );
 }
 
-/** A match in a list. A live one follows its score by itself, while its page is in front. Held, it says what else there is. */
-export const MatchCard = memo(function MatchCard({ match: stored }: { match: Match }) {
+/**
+ * A match in a list. A live one follows its score by itself, while its page is in front. Held, it says what else there is.
+ * `stage`: on a tournament's own page, in the place of the tournament's name.
+ */
+export const MatchCard = memo(function MatchCard({ match: stored, stage }: { match: Match; stage?: string | null }) {
   const colors = useColors();
   const match = useLiveListMatch(stored, useIsFocused());
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const note = cardNote(match, sides);
   const live = match.status === "live";
-  const above = [competitionNameOf(match), matchFormatLabel(match)].filter(Boolean).join(" · ");
+  const above = [stage === undefined ? competitionNameOf(match) : stage, matchFormatLabel(match)].filter(Boolean).join(" · ");
   return (
     <Card
       onPress={() => go(`/matches/${match.id}`)}
