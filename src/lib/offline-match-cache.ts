@@ -128,9 +128,47 @@ export function cacheConfirmedState<S>(matchId: string, state: S): void {
   void saveCopy('confirmed', matchId, state, Date.now());
 }
 
-/** {@link cacheConfirmedState}'s state, unless missing or older than a day. */
+/**
+ * {@link cacheConfirmedState}'s state, unless missing, older than a day, or
+ * from before the queue was sent without the scoring screen
+ * ({@link noteSentElsewhere}).
+ */
 export function getConfirmedState<S>(matchId: string): Promise<S | null> {
-  return readCopy<S>('confirmed', matchId);
+  return readCopy<S>('confirmed', matchId, COPY_MAX_AGE_MS, sentElsewhereAt()[matchId]);
+}
+
+const SENT_ELSEWHERE_KEY = 'cric_sent_elsewhere';
+
+/** When each match's queue was last sent without its screen, by match. */
+function sentElsewhereAt(): Record<string, number> {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(SENT_ELSEWHERE_KEY) ?? '{}') as unknown;
+    return kept && typeof kept === 'object' ? (kept as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The server has applied queued actions of a match whose scoring screen is
+ * not open (the phone app sends in the background: `mobile/src/sending`).
+ * They are about to leave the queue, so the confirmed state kept until now
+ * plus the queue is no longer the score: opened without signal, the screen
+ * would show the match without those balls. Written before they leave, and
+ * at once, so that it holds however the app ends.
+ */
+export function noteSentElsewhere(matchId: string, now: number = Date.now()): void {
+  // One from more than a day ago has no copy left to speak of.
+  const recent = Object.entries(sentElsewhereAt()).filter(([, at]) => now - at <= COPY_MAX_AGE_MS);
+  try {
+    window.localStorage.setItem(
+      SENT_ELSEWHERE_KEY,
+      JSON.stringify({ ...Object.fromEntries(recent), [matchId]: now }),
+    );
+  } catch {
+    // Storage full: the copy itself goes instead.
+    void deleteCopy('confirmed', matchId);
+  }
 }
 
 /** Saves a match's instant-undo history (`useScoring`). */
@@ -191,6 +229,8 @@ async function readCopy<T>(
   kind: CopyKind,
   matchId: string,
   maxAgeMs = COPY_MAX_AGE_MS,
+  /** Never one saved before this (ms since the epoch). */
+  since = 0,
 ): Promise<T | null> {
   const stored = (await deviceStoreReady())
     ? await getDatedCopy<T>(kind, matchId, maxAgeMs)
@@ -204,8 +244,9 @@ async function readCopy<T>(
   } catch {
     local = null;
   }
+  if (local && local.savedAt < since) local = null;
   if (local && (!stored || local.savedAt > stored.savedAt)) return local.value as T;
-  return stored?.value ?? null;
+  return stored && stored.savedAt >= since ? stored.value : null;
 }
 
 /**
