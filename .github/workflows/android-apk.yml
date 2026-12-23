@@ -1,0 +1,115 @@
+name: Android app
+
+# Every change on main that reaches the app becomes an APK on the Releases
+# page: open it on a phone, download, install. It is signed with the same key
+# every time, so a new one installs over the old one and Google sign-in
+# (tied to that key) works. "Run workflow" on main does the same by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "src/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+# Only the newest matters: a later merge stops the build of an older one.
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs the code of many packages, so it is given no key and no write access.
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The app runs the site's own code, so both sets of packages.
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix mobile
+
+      - name: Number this version
+        working-directory: mobile
+        run: |
+          jq --argjson n "$GITHUB_RUN_NUMBER" \
+            '.expo.version = "1.0.\($n)" | .expo.android.versionCode = (100 + $n)' app.json > app.next.json
+          mv app.next.json app.json
+
+      - name: Build the APK
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          NODE_ENV: production
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  # Holds the signing key; runs nothing but Android's own tools and gh.
+  release:
+    name: Sign and release
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+
+      - name: Sign with OpenScorer's key
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          # Of the certificate, which is public: another key would lock out
+          # every phone that has the app.
+          CERTIFICATE_SHA1: d209db34dc7c79fa1130d311178538f684f48726
+        run: |
+          KEY="$RUNNER_TEMP/signing.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$KEY"
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/zipalign" -P 16 -f 4 app-release.apk aligned.apk
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias openscorer \
+            --ks-pass env:SIGNING_PASSWORD --out OpenScorer.apk aligned.apk
+          "$TOOLS/apksigner" verify --print-certs OpenScorer.apk | grep -i "$CERTIFICATE_SHA1"
+
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: v1.0.${{ github.run_number }}
+        run: |
+          gh release create "$VERSION" OpenScorer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "OpenScorer for Android $VERSION" --generate-notes --latest \
+            --notes "Download **OpenScorer.apk** below on an Android phone and open it to install."

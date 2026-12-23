@@ -74,9 +74,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      # Some tests run the app's own code, whose settings come with Expo.
+      - name: Install the app's packages
+        if: startsWith(matrix.check.name, 'Test')
+        run: npm ci --prefix mobile
 
       - name: Restore Next.js build cache
         if: matrix.check.name == 'Build'
