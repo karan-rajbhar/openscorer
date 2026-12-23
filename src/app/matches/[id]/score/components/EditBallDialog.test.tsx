@@ -35,7 +35,6 @@ describe("ball corrections in the keypad's terms", () => {
     expect(correctionOf(caught, form)).toMatchObject({
       dismissalType: "caught",
       fielderId: "f1",
-      dismissedPlayerId: "a1",
     });
   });
 

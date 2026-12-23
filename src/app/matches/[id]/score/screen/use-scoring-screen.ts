@@ -1088,8 +1088,8 @@ export function useScoringScreen() {
 
   /** Correct a ball (any over); the error is shown in the dialog. */
   const handleCorrectBall = async (params: BallCorrection) => {
-    const res = await handleUpdateBall(params);
-    return { error: res?.error ?? null };
+    const { error, queued = false } = await handleUpdateBall(params);
+    return { error, queued };
   };
 
   // The match's ball log: one read per change of it (`ballLogStampOf`),

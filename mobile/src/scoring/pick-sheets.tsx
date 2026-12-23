@@ -13,6 +13,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { oversFromBalls } from "~/lib/cricket";
 import { hapticUndo } from "~/lib/haptics";
 import { PlayerPicker, regularsOf } from "./player-picker";
+import { SENT_LATER } from "./words";
 
 const nameIn = (players: LoadedScreen["battingTeamPlayers"], id: string | null | undefined) =>
   players.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
@@ -131,7 +132,7 @@ function Batters({ s }: { s: LoadedScreen }) {
             toast.error(res.error);
             return;
           }
-          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`);
+          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`, res.queued ? { description: SENT_LATER } : undefined);
           close();
         });
         return;

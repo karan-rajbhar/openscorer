@@ -1056,6 +1056,67 @@ describe("useScoring", () => {
       "retireBatter",
     ]);
   });
+
+  /** Opened with a signal; `lose` takes away every reply from then on. */
+  async function openOnline() {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const lose = () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+    return { result, lose };
+  }
+
+  it("tells a corrected ball that is only kept here from one that is saved", async () => {
+    const { result, lose } = await openOnline();
+    const one = { ballId: "b1", runsScored: 1, extras: 0, extraType: null, isWicket: false, dismissalType: null };
+    mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      const saved = await result.current.handleUpdateBall(one);
+      expect(saved).toMatchObject({ error: null });
+      expect(saved.queued).toBeFalsy();
+    });
+
+    // Online as far as the phone knows, but the reply never comes.
+    lose();
+    await act(async () => {
+      expect(await result.current.handleUpdateBall(one)).toMatchObject({ error: null, queued: true });
+    });
+    expect(getPendingActions(matchId).map((a) => a.type)).toEqual(["updateBall"]);
+  });
+
+  it("swaps the batters once, however often it is asked for meanwhile", async () => {
+    const { result, lose } = await openOnline();
+    const swap = { inningsId: "i1", fromBallId: "b1", toBallId: "b3" };
+    const batches = mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      // Both while the first is on its way: twice would be not at all.
+      const both = await Promise.all([result.current.handleSwapBatters(swap), result.current.handleSwapBatters({ ...swap })]);
+      expect(both).toEqual([{ error: null, queued: false }, { error: null, queued: false }]);
+    });
+    expect(batches.flatMap((b) => b.actions).map((a) => a.type)).toEqual(["swapBatters"]);
+
+    // Saved, it can be asked for again: that is how one is taken back.
+    await act(async () => {
+      await result.current.handleSwapBatters(swap);
+    });
+    expect(batches).toHaveLength(2);
+
+    // Nor when the first is kept here, for want of a reply.
+    lose();
+    await act(async () => {
+      expect(await result.current.handleSwapBatters(swap)).toEqual({ error: null, queued: true });
+      expect(await result.current.handleSwapBatters(swap)).toEqual({ error: null, queued: true });
+      // From the same ball, but to another: not the same.
+      expect(await result.current.handleSwapBatters({ ...swap, toBallId: null })).toEqual({ error: null, queued: true });
+    });
+    expect(getPendingActions(matchId).map((a) => a.payload)).toEqual([swap, { ...swap, toBallId: null }]);
+  });
 });
 
 describe("useScoring offline reload", () => {
