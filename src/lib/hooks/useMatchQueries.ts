@@ -623,15 +623,25 @@ export interface HistoricalMatchSummary {
   result_description: string | null;
   team1_id: string;
   team2_id: string;
+  overs_per_innings?: number | null;
+  innings_per_side?: number | null;
+  balls_per_over?: number | null;
   innings?: Array<{
+    id?: string;
     team_id: string;
     innings_number?: number | null;
     total_runs: number;
     total_wickets: number;
+    total_balls?: number | null;
     total_overs: number;
+    target_runs?: number | null;
+    is_completed?: boolean | null;
+    declared?: boolean | null;
+    follow_on?: boolean | null;
   }>;
 }
 
+/** The innings as each match carries them (`innings_summary`): any other column would cost a read for each innings. */
 const HEAD_TO_HEAD_SELECT = `
   id,
   title,
@@ -644,7 +654,10 @@ const HEAD_TO_HEAD_SELECT = `
   result_description,
   team1_id,
   team2_id,
-  innings(team_id, innings_number, total_runs, total_wickets, total_overs)
+  overs_per_innings,
+  innings_per_side,
+  balls_per_over,
+  innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, target_runs, is_completed, declared, follow_on)
 `;
 
 /**
