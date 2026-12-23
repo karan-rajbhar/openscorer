@@ -1,5 +1,7 @@
 import { View } from "react-native";
+import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
+import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { inningsOverNotice } from "~/app/matches/[id]/score/innings-notice";
@@ -7,6 +9,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { oversFromBalls } from "~/lib/cricket";
 import { playBreakName } from "~/lib/multi-innings";
 import { go } from "@/ui/go";
+import { discardWords, refusedWords } from "./words";
 
 function Banner({ title, text, action, onAction, busy, second, onSecond, testID }: {
   title: string; text?: string | null; action?: string | null; onAction?: () => void; busy?: boolean; second?: string; onSecond?: () => void; testID?: string;
@@ -21,6 +24,40 @@ function Banner({ title, text, action, onAction, busy, second, onSecond, testID 
       {action ? <Button testID={testID} wide label={action} busy={busy} onPress={() => onAction?.()} /> : null}
       {second ? <Button wide look="outline" label={second} onPress={() => onSecond?.()} /> : null}
     </View>
+  );
+}
+
+/** The server said no to one change, and all that came after waits behind it. */
+export function Refused({ s }: { s: LoadedScreen }) {
+  // Without signal nothing can be sent anyway: the status says so.
+  if (!s.refusedHead || s.isOffline) return null;
+  const words = refusedWords(s.refusedHeadText, s.refusedHead.lastError, s.pendingCount);
+  return <Banner testID="refused-retry" title={words.title} text={words.text} action="Try again" busy={s.isSaving || s.isProcessing} onAction={() => void s.flushOfflineQueue()} second="Discard it" onSecond={() => s.setConfirmSkip(true)} />;
+}
+
+/** Asked once, with the change named; then it is gone from the phone too. */
+export function DiscardSheet({ s }: { s: LoadedScreen }) {
+  const close = () => s.setConfirmSkip(false);
+  const discard = async () => {
+    close();
+    const gone = await s.handleSkipHeadAction();
+    if (gone) s.handleDiscardDeadLetter(gone.queueId);
+    else toast.error("It could not be discarded. Try again.");
+  };
+  return (
+    <Sheet
+      open={s.confirmSkip && Boolean(s.refusedHead)}
+      onClose={close}
+      title={`Discard “${s.refusedHeadText ?? "this change"}”?`}
+      footer={
+        <>
+          <Button testID="refused-discard" wide look="danger" label="Discard it" busy={s.isProcessing} onPress={() => void discard()} />
+          <Button wide look="outline" label="Keep it" onPress={close} />
+        </>
+      }
+    >
+      <T c="muted">{discardWords(s.pendingCount)}</T>
+    </Sheet>
   );
 }
 

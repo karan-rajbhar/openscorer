@@ -5,7 +5,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
 import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, ToolsSheet, UnsavedSheet } from "@/scoring/tool-sheets";
-import { Banners } from "@/scoring/banners";
+import { Banners, DiscardSheet, Refused } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
@@ -77,6 +77,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
         <Board s={s} />
+        <Refused s={s} />
         {over ? (
           <Empty icon={Trophy} title={formatMatchResult(match) ?? "Match over"} action="See the scorecard" onAction={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
         ) : match.status === "scheduled" ? (
@@ -116,6 +117,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <TargetSheet s={s} />
       <AbandonSheet s={s} />
       <UnsavedSheet s={s} />
+      <DiscardSheet s={s} />
       <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} />
     </View>
   );
