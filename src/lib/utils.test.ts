@@ -72,6 +72,8 @@ describe("textHas", () => {
   it("finds text in any case", () => {
     expect(textHas("Park Ground", "ground")).toBe(true);
     expect(textHas("Park Ground", "oval")).toBe(false);
+    // A phone's keyboard begins each word with a capital.
+    expect(textHas("park ground", "Park G")).toBe(true);
   });
 
   it("finds nothing in a stored value that is not text", () => {

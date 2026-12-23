@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BALL_FEELS,
+  feelOfBall,
   feelOfRuns,
   forAndroid,
   lengthOf,
   MOST_MS,
   PATTERNS,
+  RESULT_FEELS,
   type Feel,
   type Pattern,
 } from "../../../mobile/src/feel/patterns";
 import { momentBetween, wentBack, type Seen } from "../../../mobile/src/feel/moments";
+import { systemFeel, type SystemFeel } from "../../../mobile/src/feel/system";
 import { takeTurns } from "../../../mobile/src/feel/turns";
 
 const FEELS = Object.keys(PATTERNS) as Feel[];
@@ -42,15 +45,29 @@ describe("how the phone app feels", () => {
 
   it("gives no two results the same feel, on either kind of phone", () => {
     for (const kind of [(p: Pattern) => p, forAndroid]) {
-      const seen = new Set(FEELS.map((f) => JSON.stringify(kind(PATTERNS[f]))));
-      expect(seen.size).toBe(FEELS.length);
+      const seen = new Set(RESULT_FEELS.map((f) => JSON.stringify(kind(PATTERNS[f]))));
+      expect(seen.size).toBe(RESULT_FEELS.length);
     }
+  });
+
+  // Made for Android's own feedback: an iPhone feels as it did before them.
+  it("tells no more apart on an iPhone than it did", () => {
+    expect([PATTERNS.key, PATTERNS.scrub, PATTERNS.held]).toEqual([PATTERNS.tick, PATTERNS.tick, PATTERNS.press]);
+    const others = FEELS.filter((f) => !["key", "scrub", "held"].includes(f));
+    expect(new Set(others.map((f) => JSON.stringify(PATTERNS[f]))).size).toBe(others.length);
+  });
+
+  it("is felt by who only watches for a four, a six and a wicket", () => {
+    const felt = [0, 1, 3, 4, 5, 6].map((runs_scored) => feelOfBall({ runs_scored, extras: 0, is_wicket: false }));
+    expect(felt).toEqual([null, null, null, "four", null, "six"]);
+    expect(feelOfBall({ runs_scored: 0, extras: 1 })).toBeNull();
+    expect(feelOfBall({ runs_scored: 1, is_wicket: true })).toBe("wicket");
   });
 
   // Android mixes a smooth part with taps in steps of 76 ms: a six lost its
   // landing. And its one strong tap is the sharp one.
   it("is all taps on Android, and the heavy ones are strong", () => {
-    for (const feel of FEELS) {
+    for (const feel of RESULT_FEELS) {
       const { discretePattern, continuousPattern } = forAndroid(PATTERNS[feel]);
       expect(continuousPattern, feel).toEqual({ amplitude: [], frequency: [] });
       for (const p of discretePattern) {
@@ -69,6 +86,49 @@ describe("how the phone app feels", () => {
     expect(up.length).toBeGreaterThanOrEqual(3);
     expect(up.map((p) => p.amplitude)).toEqual(up.map((p) => p.amplitude).sort((a, b) => a - b));
     expect(taps[landing]!.time - up.at(-1)!.time).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe("Android's own feedback", () => {
+  const VERSIONS = [24, 29, 30, 33, 34, 36];
+  const done: SystemFeel[] = ["Virtual_Key", "Virtual_Key", "Confirm", "Confirm", "Confirm", "Confirm"];
+  const refused: SystemFeel[] = ["Long_Press", "Long_Press", "Reject", "Reject", "Reject", "Reject"];
+  const key: SystemFeel[] = ["Virtual_Key", "Virtual_Key", "Virtual_Key", "Virtual_Key", "Virtual_Key", "Virtual_Key"];
+  const WHAT: Record<Feel, SystemFeel[]> = {
+    tap: ["Context_Click", "Context_Click", "Context_Click", "Context_Click", "Context_Click", "Context_Click"],
+    press: key,
+    key,
+    pull: key,
+    tick: ["Clock_Tick", "Clock_Tick", "Clock_Tick", "Clock_Tick", "Segment_Tick", "Segment_Tick"],
+    scrub: ["Clock_Tick", "Clock_Tick", "Clock_Tick", "Clock_Tick", "Segment_Frequent_Tick", "Segment_Frequent_Tick"],
+    on: ["Virtual_Key", "Virtual_Key", "Virtual_Key", "Virtual_Key", "Toggle_On", "Toggle_On"],
+    off: ["Clock_Tick", "Clock_Tick", "Clock_Tick", "Clock_Tick", "Toggle_Off", "Toggle_Off"],
+    held: ["Long_Press", "Long_Press", "Long_Press", "Long_Press", "Long_Press", "Long_Press"],
+    sent: done,
+    refused,
+    // Where the motor cannot tell our patterns apart.
+    dot: key, one: key, two: key, three: key, many: key, undo: key, swap: key, over: key,
+    four: done, six: done, innings: done, fifty: done, hundred: done, result: done,
+    wicket: refused,
+  };
+
+  it.each(FEELS)("%s, from Android 7 to 16", (feel) => {
+    expect(VERSIONS.map((v) => systemFeel(feel, v))).toEqual(WHAT[feel]);
+  });
+
+  // `HapticType.addedInSdk` in expo-haptics: asked for sooner, it throws and nothing is felt.
+  it("never one the phone does not know yet", () => {
+    const SINCE: Partial<Record<SystemFeel, number>> = {
+      Confirm: 30, Reject: 30, Segment_Tick: 34, Segment_Frequent_Tick: 34, Toggle_On: 34, Toggle_Off: 34,
+    };
+    for (const feel of FEELS) {
+      for (let v = 24; v <= 37; v += 1) expect(SINCE[systemFeel(feel, v)] ?? 0, `${feel} on ${v}`).toBeLessThanOrEqual(v);
+    }
+  });
+
+  it("is what answers a finger: only what the match did keeps patterns of ours", () => {
+    const touches = FEELS.filter((f) => !(RESULT_FEELS as readonly Feel[]).includes(f));
+    expect(touches.sort()).toEqual(["held", "key", "off", "on", "press", "pull", "refused", "scrub", "sent", "tap", "tick"]);
   });
 });
 

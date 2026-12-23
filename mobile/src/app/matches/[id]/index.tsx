@@ -19,9 +19,9 @@ import { Card } from "@/ui/card";
 import { Figures } from "@/ui/figures";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
-import { loadState, whyFailed } from "@/ui/load-state";
+import { loadState } from "@/ui/load-state";
 import { usePull } from "@/ui/screen";
-import { Bone, Empty } from "@/ui/states";
+import { Bone, Empty, useWhy } from "@/ui/states";
 import { Swipe } from "@/ui/swipe";
 import { Tabs } from "@/ui/tabs";
 import { Bat } from "@/ui/bat";
@@ -61,12 +61,13 @@ export default function MatchPage() {
   };
   const pull = usePull(() => Promise.all([refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]));
 
+  const why = useWhy(found.error);
   if (!match) {
     const failed = loadState(found) === "failed";
     return (
       <View style={{ flex: 1, padding: 16, gap: 14, backgroundColor: colors.background }}>
         {loadState(found) === "loading" ? <><Bone height={180} /><Bone height={44} /><Bone height={220} /></> : (
-          <Empty icon={CircleAlert} title={failed ? "The match did not open" : "This match does not exist"} note={failed ? whyFailed(found.error) : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
+          <Empty icon={CircleAlert} title={failed ? "The match did not open" : "This match does not exist"} note={failed ? why : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
         )}
       </View>
     );
@@ -158,7 +159,7 @@ function Summary({ match, live }: { match: Match; live: boolean }) {
 
 interface LoggedBall { id: string; innings_id?: string; over_number?: number; runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }
 
-/** Following a match, each new ball is felt as the scorer felt it. */
+/** Following a match, a new four, six or wicket is felt as the scorer felt it. */
 function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
   // Not under the scoring screen, which has its own.
   const watching = useIsFocused();
@@ -168,7 +169,8 @@ function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
     if (!ready) return;
     const before = seen.current;
     seen.current = balls.length;
-    if (watching && last && before !== null && balls.length === before + 1) play(feelOfBall(last));
+    const feel = last && feelOfBall(last);
+    if (watching && feel && before !== null && balls.length === before + 1) play(feel);
   }, [ready, watching, balls.length, last]);
 }
 

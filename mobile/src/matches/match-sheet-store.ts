@@ -16,6 +16,6 @@ export const openShare = (match: Match): void => useMatchSheet.setState({ open: 
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
 
 export function openMatchMenu(match: Match): void {
-  play("press");
+  play("held");
   useMatchSheet.setState({ open: true, match, view: "menu" });
 }

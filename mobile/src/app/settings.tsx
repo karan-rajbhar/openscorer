@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import { BellRing, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
+import { Platform } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
@@ -16,6 +17,9 @@ import { T } from "@/ui/text";
 import { useAuth } from "~/lib/auth";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
+
+/** Android takes a short pattern of ours for a touch too: both follow the switch in the phone's settings. */
+const VIBRATES = Platform.OS === "android" ? "Balls and touches, if touch vibration is on in your phone's settings" : "Taps, swipes and every ball, felt in the hand";
 
 export default function Settings() {
   const { user, signOut } = useAuth();
@@ -37,7 +41,7 @@ export default function Settings() {
     <Screen>
       <SectionTitle title="This phone" />
       <List>
-        <SwitchRow icon={Smartphone} title="Vibration" note="Taps, swipes and every ball, felt in the hand" on={vibrate} onToggle={toggleVibrate} />
+        <SwitchRow icon={Smartphone} title="Vibration" note={VIBRATES} on={vibrate} onToggle={toggleVibrate} />
         {vibrate ? <Row testID="try-feel" icon={Hand} title="Feel the difference" note="What a run, a four, a six and a wicket feel like" onPress={() => setTrying(true)} /> : null}
         <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
       </List>

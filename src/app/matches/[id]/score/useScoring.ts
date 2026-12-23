@@ -2653,6 +2653,17 @@ export function useScoring(
   const handleRetireBatter = async (
     payload: RetireBatterPayload,
   ): Promise<{ error: string | null; queued: boolean }> => {
+    // A second tap on the button: what was asked for has happened.
+    const row = shownNow()?.base?.innings.batting?.find(
+      (b) => b.user_id === payload.playerId,
+    );
+    if (
+      row &&
+      (row.is_out ||
+        (row.dismissal_type === payload.type && !row.is_current_batsman))
+    ) {
+      return { error: null, queued: false };
+    }
     clearUndone();
     // Shown at once and sent in the background when it can be predicted.
     if (scoreInstantly("retireBatter", payload)) {

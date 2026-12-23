@@ -77,6 +77,65 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## What is felt in the hand
+
+Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<Press>` gives a tap its feel, and gives none when what it does had one: one action, one feel.
+
+- **What the match did** (`RESULT_FEELS` in `feel/patterns.ts`: runs, a wicket, an undo, the end of an over) is a pattern of ours, so that a scorer who looks at the game can tell it apart.
+- **What only answers a finger** is on Android the phone's own feedback (`feel/system.ts`), chosen by the version of Android, as an older phone refuses a newer one. It follows the phone's own setting for touch feedback. So does everything on a phone whose motor cannot tell strengths apart. An iPhone plays our patterns for all of it.
+- The tab bar is felt when a finger on it opens another tab, not when a link or back does.
+- Who only watches a match feels a four, a six and a wicket.
+
+"Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
+
+## Who leads, and long lists of matches
+
+Two parts the club and tournament pages share.
+
+**`mobile/src/leaders`**: a card per question ("Most runs"), the full list at `/leaders/{club|tournament}/{id}?by=runs`, and three lines for an Overview. Which questions, in which words: `rankings.ts`. The figures and their order are the site's (`src/lib/leaderboard.ts`).
+
+- The phone runs the site's `loadScopeLeaderboard` with its own client: 8 stored documents, however many matches, and the innings in play. No server request. The rules already let anybody read them; for a private club the app still asks the server first (`getClubMembers`) and shows nothing to others.
+- That loader takes a read that failed for an empty board, so `data/leaders.ts` hands it a client whose failed reads are errors.
+- The same figure is the same place. A rate (strike rate, economy, an average) asks for enough balls, overs or innings: the highest step that ten players clear, else the lowest. The others follow under their own heading, without a place.
+- A page that is pulled down refreshes `leadersKey(scope, id)` with its own data.
+
+**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
+
+## Sheets and moving between pages
+
+Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a match, so on Android two things are kept apart:
+
+- **Whether its window is up** follows `open` by a clock (`follow` in `ui/pull-down.ts`), whatever an animation does. It comes two frames after `open`, so the score is drawn first, and goes 200 ms after it.
+- **Where the sheet is in that window** is a spring on the phone's own thread. A finger takes it by its top, or by its body if the list there was at its top when the finger came down, and gives it its speed when it lets go.
+
+`onClose` is a question: a sheet whose `open` stays true comes back up (the photo sheet, while it saves). While it goes down it takes no taps and shows its last content. On a slow phone a second tap can come before the phone's own views know that, and reach the button again: the sheet refuses it in JavaScript as well (`onStartShouldSetResponderCapture`). Without that a batter who retired was out twice. One that is mounted only while it is open has no time to go down; its window fades. `byTop` leaves the body to what is in it (placing a photo).
+
+An iPhone keeps the system's own slide. With less motion asked for, windows fade and pages change at once.
+
+Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`.
+
+Pages move as the phone's own do. A swipe between tabs starts 24 dp from the side on Android, where a finger means "back".
+
+### What is seen while a finger goes back (Android 16)
+
+Our own module, `mobile/modules/back-preview`, with `plugins/with-back-preview.js`:
+
+- **On the first page** the home screen shows behind the app. Android does that itself, but only when nothing in the app waits for "back", and React Native always waits. `BackGate` stands between the two: it passes on what waits as long as there is a page to go back to (`useCanGoBack`), and holds it on the first one. It goes in on `ON_CREATE`, after AndroidX has put the phone's own there and before the first that waits registers.
+- **In a sheet** `BackFinger` hears the finger all along its way, and the sheet leans with it.
+- **Between two pages** nothing is shown before the finger lets go: react-native-screens cannot show the page below without its new stack, which has no header buttons and no modal pages yet.
+
+Before Android 16 all of it is off, by a resource with a value for each version (`values-v36/bools.xml`) and `BackGate.SINCE`: React Native does not answer Android's new "back" there, and it would close the app. Change both together, and try "back" everywhere on that version first.
+
+## A player's page, and the list of players
+
+`mobile/src/players`; what it reads is in `data/player.ts`, its sums and words in `players/figures.ts` (tests: `src/lib/app-players`).
+
+- **`player_matches` has one record a match**: what they did in the innings that are over, and the day. Against whom, and who won, only the match knows. A row asks for its match when it is first shown (`usePlayed`); the rows that ask together are read together, and a match is kept for ten minutes. Opening the page reads all the records, as the figures need them, but their matches only as they are shown: 20 at a time in the Matches tab, as one scrolls.
+- **Whose side they were on** comes from the innings they batted or bowled in (`sidesOf`). Squads change, a scorecard does not.
+- **The season rules every tab**, and a tab is there if any season has something for it, so tabs do not come and go. The seasons stand above the tabs and not in one: a row that slides sideways and `Swipe` would want the same finger.
+- **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
+- **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
@@ -85,6 +144,19 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
+
+## Android's own bars and keyboard
+
+A page is drawn behind the clock and the phone's own bar, and Android no longer makes the window smaller for the keyboard. So:
+
+- **The keyboard** lies over the page. `useKeyboardRoom` (`ui/keyboard-room.ts`; its sums: `keyboard-sums.ts`) says how much of it is covered. `Screen`, `ListPage` and the Matches tab add that at their end, and a `Field` in a `Screen` comes up above it with its hint. A new page that scrolls and has a field needs one of these. Sheets have their own way (`ui/sheet.tsx`), an iPhone does it by itself.
+- **The end of a page.** A page adds `useSafeAreaInsets().bottom`. A tab's page takes `useTabInsets` (`ui/screen.tsx`): on Android it ends above the tab bar already, and the room would be there twice.
+- **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
+- **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
+- **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
+- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+
+New match takes `?tournamentId=`, as the site's page does, and uses the site's rules for who may play (`src/app/matches/create/match-setup.ts`).
 
 ## Running it
 
