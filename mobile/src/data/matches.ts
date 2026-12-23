@@ -125,9 +125,5 @@ export function useMatchSearch(words: string, length: number) {
   });
 }
 
-/** As `loadState`. Without a network a query waits for one, for ever and without a word: that has failed too. */
-export const stateOf = (q: Pick<UseQueryResult, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus">) =>
-  q.data === undefined && q.fetchStatus === "paused" ? "failed" : loadState(q);
-
-/** The same of a search. What was found for the words before is no answer to these. */
-export const searchState = (q: UseQueryResult) => stateOf(q.isPlaceholderData ? { ...q, data: undefined, status: "pending" } : q);
+/** Whether a search has its answer. What was found for the words before is none to these. */
+export const searchState = (q: UseQueryResult) => loadState(q.isPlaceholderData ? { ...q, data: undefined, status: "pending" } : q);

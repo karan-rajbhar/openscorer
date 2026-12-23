@@ -16,7 +16,7 @@ interface ListPageProps<R> {
   /** With a title the page draws its own top (a tab); without, under a bar. */
   title?: string;
   actions?: ReactNode;
-  from: Pick<UseQueryResult<R[]>, "data" | "status" | "error" | "errorUpdateCount" | "refetch">;
+  from: Pick<UseQueryResult<R[]>, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus" | "refetch">;
   what: string;
   icon: LucideIcon;
   search: string;

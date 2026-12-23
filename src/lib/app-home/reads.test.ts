@@ -16,7 +16,7 @@ vi.mock("~/app/follows/actions", () => ({}));
 // A hook here only hands back what it would load.
 vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => options, keepPreviousData: undefined }));
 
-import { searchState, stateOf, useLatest, useLive, useMatchSearch, useSoon } from "../../../mobile/src/data/matches";
+import { searchState, useLatest, useLive, useMatchSearch, useSoon } from "../../../mobile/src/data/matches";
 import { useNames } from "../../../mobile/src/data/search";
 
 const HOUR = 3_600_000;
@@ -91,21 +91,11 @@ describe("a search by name", () => {
     await expect(load(useNames("team"))).rejects.toThrow("offline");
     await expect(load(useMatchSearch("team", 6))).resolves.toHaveLength(6);
   });
-});
 
-describe("a list that is waited for", () => {
-  const waiting = { data: undefined, status: "pending", error: null, errorUpdateCount: 0, fetchStatus: "fetching" } as const;
-
-  it("says so without a network, instead of loading for ever", () => {
-    expect(stateOf(waiting)).toBe("loading");
-    expect(stateOf({ ...waiting, fetchStatus: "paused" })).toBe("failed");
-    // What was there before stays in sight.
-    expect(stateOf({ ...waiting, data: [], status: "success", fetchStatus: "paused" })).toBe("ready");
-  });
-
-  it("does not take what was found for the words before as the answer", () => {
-    const found = { ...waiting, data: [], status: "success", isPlaceholderData: true };
+  it("has no answer yet while it shows what was found for the words before", () => {
+    const found = { data: [], status: "success", error: null, errorUpdateCount: 0, fetchStatus: "fetching", isPlaceholderData: true };
     expect(searchState(found as never)).toBe("loading");
+    // Without a network it waits, and says so.
     expect(searchState({ ...found, fetchStatus: "paused" } as never)).toBe("failed");
     expect(searchState({ ...found, isPlaceholderData: false } as never)).toBe("ready");
   });

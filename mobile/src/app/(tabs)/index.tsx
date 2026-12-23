@@ -4,7 +4,7 @@ import { CalendarPlus, Plus, Radio, Search, Star } from "lucide-react-native";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
 import { useKeptFresh, useOpened } from "@/data/in-front";
-import { LIVE_MS, partsMs, SLOW_MS, stateOf, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
+import { LIVE_MS, partsMs, SLOW_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
 import { FirstSteps } from "@/home/first-steps";
 import { actOf, homeParts } from "@/home/home-parts";
 import { MatchCard } from "@/matches/match-card";
@@ -14,6 +14,7 @@ import { useScoringNow } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
+import { loadState } from "@/ui/load-state";
 import { usePull, useTabInsets } from "@/ui/screen";
 import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
 import { T } from "@/ui/text";
@@ -56,7 +57,7 @@ export default function Home() {
   }, now);
   const act = actOf(user?.id, scoring, parts.live, mine.matches, now);
   const make = () => go(user ? "/matches/create" : "/sign-in");
-  const everybodys = [live, soon, latest].map(stateOf);
+  const everybodys = [live, soon, latest].map(loadState);
   const nothing = everybodys.every((s) => s === "ready") && !live.data!.length && !soon.data!.length && !latest.data!.length;
   return (
     <ScrollView ref={page} style={{ flex: 1, backgroundColor: colors.background }} refreshControl={pull} contentContainerStyle={{ paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 16 }}>
@@ -146,7 +147,7 @@ function Section({ title, what = "", from, onAll, children }: {
   title: string; what?: string; onAll?: () => void; children: ReactNode;
   from?: Pick<UseQueryResult, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus" | "refetch">;
 }) {
-  const state = from ? stateOf(from) : "ready";
+  const state = from ? loadState(from) : "ready";
   const bare = [children].flat().every((c) => !c);
   if (bare && state !== "loading" && state !== "failed") return null;
   return (

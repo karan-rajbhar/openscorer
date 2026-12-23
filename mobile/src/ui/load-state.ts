@@ -1,4 +1,4 @@
-interface Loading { data: unknown; status: "pending" | "error" | "success"; errorUpdateCount: number; error?: unknown }
+interface Loading { data: unknown; status: "pending" | "error" | "success"; errorUpdateCount: number; error?: unknown; fetchStatus?: "fetching" | "paused" | "idle" }
 
 const wordsOf = (error: unknown): string => {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
@@ -11,7 +11,7 @@ const isMissing = (error: unknown): boolean => /not found|invalid match id|\(or 
 /** No answer came. */
 const isConnection = (error: unknown): boolean =>
   (typeof navigator !== "undefined" && navigator.onLine === false) ||
-  /network|failed to fetch|abort|timed? ?out|offline|unavailable/i.test(wordsOf(error));
+  /network|failed to fetch|could not reach|abort|timed? ?out|offline|unavailable/i.test(wordsOf(error));
 
 /** Neither their signal nor a dead link: something we have to mend. */
 export const isOurFault = (error: unknown): boolean => !isMissing(error) && !isConnection(error);
@@ -23,13 +23,14 @@ export const whyFailed = (error: unknown): string =>
 /**
  * What a page about one query shows. A page that failed keeps saying so while
  * it tries again by itself, instead of turning to its loading look each time.
+ * "paused": there is no connection, and it goes on once there is one.
  */
 export function loadState(q: Loading): "ready" | "missing" | "failed" | "loading" {
   if (q.data !== undefined && q.data !== null) return "ready";
   if (q.status === "success" || (q.error && isMissing(q.error))) return "missing";
-  return q.errorUpdateCount > 0 ? "failed" : "loading";
+  return q.errorUpdateCount > 0 || q.fetchStatus === "paused" ? "failed" : "loading";
 }
 
 /** A page with nothing to show tries again by itself, less and less often. */
 export const retryEvery = (q: Loading): number | false =>
-  loadState(q) === "failed" ? Math.min(5_000 * q.errorUpdateCount, 30_000) : false;
+  loadState(q) === "failed" && q.errorUpdateCount > 0 ? Math.min(5_000 * q.errorUpdateCount, 30_000) : false;

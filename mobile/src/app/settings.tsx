@@ -9,6 +9,7 @@ import { signOutEverywhere } from "@/data/account";
 import { openSitePage } from "@/links/site-page";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
 import { FeelSheet } from "@/feel/feel-sheet";
+import { isRich } from "@/feel/player";
 import { Button } from "@/ui/button";
 import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Screen } from "@/ui/screen";
@@ -18,8 +19,14 @@ import { useAuth } from "~/lib/auth";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 
-/** Android answers a finger with its own feedback, which has a switch of its own in the phone's settings. */
-const VIBRATES = Platform.OS === "android" ? "Every ball, and touches if your phone has them on" : "Taps, swipes and every ball, felt in the hand";
+/**
+ * Android answers a finger with its own feedback, which has a switch of its
+ * own in the phone's settings. A simple motor has nothing else for a ball
+ * (`@/bridge/haptics`).
+ */
+const VIBRATES = Platform.OS !== "android" ? "Taps, swipes and every ball, felt in the hand"
+  : isRich() ? "Every ball, and touches if your phone has them on"
+  : "Balls and touches, if your phone has touch vibration on";
 
 export default function Settings() {
   const { user, signOut } = useAuth();
