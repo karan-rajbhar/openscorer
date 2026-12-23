@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
-import { usePlayerPage, type PlayerPage } from "@/data/pages";
+import { usePlayerPage, type PlayerPage } from "@/data/player";
 import { MyPhoto } from "@/photo/my-photo";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";

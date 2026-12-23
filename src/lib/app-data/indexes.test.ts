@@ -27,11 +27,12 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 import * as pages from "../../../mobile/src/data/pages";
+import * as player from "../../../mobile/src/data/player";
 
 type Load = { queryFn: () => Promise<unknown> };
 const PAGES: Record<string, () => unknown> = {
   team: () => pages.useTeamPage(ID),
-  player: () => pages.usePlayerPage(ID),
+  player: () => player.usePlayerPage(ID),
   clubs: () => pages.useClubs(),
   club: () => pages.useClubPage(ID),
   tournaments: () => pages.useTournaments(),
@@ -71,7 +72,7 @@ describe("what the phone app's pages ask the database", () => {
       clubs: [{ id: ID, name: "Club", name_lower: "club", is_public: true }],
       tournaments: [{ id: ID, name: "Cup", start_date: null }],
       matches: [],
-      team_players: [],
+      team_players: [{ id: ID, user_id: ID, team_id: ID }],
       player_matches: [],
       tournament_standings: [],
     });

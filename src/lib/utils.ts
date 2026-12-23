@@ -72,9 +72,9 @@ export function initialsOf(name: string, letters: 1 | 2): string {
 }
 
 /**
- * Whether a stored text holds `query` (in lower case). A value that is not
- * text, in one match of a list, is no match instead of an error.
+ * Whether a stored text holds `query`, in small letters or capitals. A value
+ * that is not text, in one match of a list, is no match instead of an error.
  */
 export function textHas(value: unknown, query: string): boolean {
-  return typeof value === "string" && value.toLowerCase().includes(query);
+  return typeof value === "string" && value.toLowerCase().includes(query.toLowerCase());
 }

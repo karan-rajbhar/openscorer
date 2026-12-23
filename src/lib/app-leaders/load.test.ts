@@ -32,7 +32,7 @@ let memory: MemoryDataSource;
 beforeEach(() => {
   mocks.members.mockReset().mockResolvedValue(null);
   memory = new MemoryDataSource({
-    clubs: [{ id: "open", name: "Unity CC", is_public: true }, { id: "quiet", name: "Quiet CC", is_public: false }],
+    clubs: [{ id: "open", name: "Open CC", is_public: true }, { id: "quiet", name: "Quiet CC", is_public: false }],
     tournaments: [{ id: "cup", name: "Winter Cup" }],
     matches: [
       { id: "m1", status: "live", tournament_id: "cup", club_id: null, team1_id: "t1", team2_id: "t2", innings_summary: [{ id: "i1", is_completed: false }] },
@@ -58,7 +58,7 @@ describe("the figures behind the app's Stats", () => {
   });
 
   it("asks the server who may see a private club, and nobody about an open one", async () => {
-    expect(await load("club", "open")).toMatchObject({ name: "Unity CC", open: true, board: { batting: [{ runs: 50 }] } });
+    expect(await load("club", "open")).toMatchObject({ name: "Open CC", open: true, board: { batting: [{ runs: 50 }] } });
     expect(mocks.members).not.toHaveBeenCalled();
     const query = vi.spyOn(memory, "getByIds");
     expect(await load("club", "quiet")).toBeNull();
