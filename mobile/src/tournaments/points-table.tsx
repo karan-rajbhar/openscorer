@@ -16,7 +16,12 @@ export function PointsTable({ of: { name, rows }, first, onTeam }: { of: TableOf
   const { width, fontScale } = useWindowDimensions();
   const columns = columnsOf(rows);
   // The page's edges, the card's line and its padding.
-  const { crest, room } = nameIn(Math.min(width, 720) - 32 - 2 - 24, columns.length);
+  const { crest, room } = nameIn(Math.min(width, 720) - 32 - 2 - 24, columns.length, Math.min(fontScale, 1.4));
+  /** The name whole, else the short one; cut where even that is too long, as a word is not broken. */
+  const named = (r: Standing) => {
+    const name = fits(nameOf(r), room) ? nameOf(r) : r.team?.short_name || nameOf(r);
+    return <T v="label" numberOfLines={fits(name, room) ? 2 : 1} style={{ flex: 1, marginLeft: 4 }}>{name}</T>;
+  };
   return (
     <Card style={{ overflow: "hidden" }}>
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ flexDirection: "row", gap: WIDE.gap, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.muted }}>
@@ -31,7 +36,7 @@ export function PointsTable({ of: { name, rows }, first, onTeam }: { of: TableOf
             {isThrough(r) ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand }} /> : null}
             <T v="small" c="muted" figures maxFontSizeMultiplier={1.12} style={{ width: WIDE.place }}>{i + 1}</T>
             {crest ? <Crest name={nameOf(r)} short={r.team?.short_name} url={r.team?.logo_url} size={WIDE.crest} /> : null}
-            <T v="label" numberOfLines={2} style={{ flex: 1, marginLeft: 4 }}>{fits(nameOf(r), room / Math.min(fontScale, 1.4)) ? nameOf(r) : r.team?.short_name || nameOf(r)}</T>
+            {named(r)}
             {columns.map((c) => <Num key={c.key} w={WIDE.figure} v="small">{r[c.key] ?? 0}</Num>)}
             <Num w={WIDE.nrr} v="small" c="muted">{nrrText(r.net_run_rate)}</Num>
             <Num w={WIDE.points} v="strong">{r.points}{r.points_adjustment ? "*" : ""}</Num>

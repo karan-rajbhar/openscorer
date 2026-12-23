@@ -80,14 +80,15 @@ export const nrrText = (nrr: number | null) => (nrr === null ? "–" : `${nrr > 
 export const WIDE = { place: 18, crest: 24, figure: 19, nrr: 42, points: 28, gap: 4 };
 
 /**
- * What a name gets of a table `width` dp wide inside. On the narrowest
- * phones, with ties or washed-out matches to show, the crest gives way to it.
+ * What a name gets of a table `width` dp wide inside, in letters of the usual
+ * size (`scale`: how much larger they are). On the narrowest phones, with
+ * ties or washed-out matches to show or in large text, the crest gives way.
  */
-export function nameIn(width: number, columns: number): { crest: boolean; room: number } {
+export function nameIn(width: number, columns: number, scale = 1): { crest: boolean; room: number } {
   const { place, crest, figure, nrr, points, gap } = WIDE;
   const alone = width - place - nrr - points - 4 * gap - columns * (figure + gap);
-  const beside = alone - crest - gap;
-  return beside < 44 ? { crest: false, room: alone } : { crest: true, room: beside };
+  const beside = (alone - crest - gap) / scale;
+  return beside < 44 ? { crest: false, room: alone / scale } : { crest: true, room: beside };
 }
 
 /** Whether a name can be read whole in `room` dp: on two lines, no word of it cut. */

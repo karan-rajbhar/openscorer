@@ -43,6 +43,8 @@ describe("the points table", () => {
     // The crest goes before the name does.
     expect([at(320, 3).crest, at(320, 4).crest, at(320, 5).crest, at(360, 5).crest]).toEqual([true, false, false, true]);
     for (const phone of [320, 360, 393, 412]) for (const columns of [3, 4, 5]) expect(at(phone, columns).room).toBeGreaterThan(40);
+    // Large letters take the crest's place first, and then the short name is whole.
+    expect([nameIn(320 - 58, 3, 1.4), nameIn(412 - 58, 3, 1.4)].map(({ crest, room }) => [crest, fits("Strikers", room)])).toEqual([[false, true], [true, true]]);
   });
 
   it("remembers a team's last five, the latest last", () => {
