@@ -5,7 +5,6 @@ import { addToCalendar } from "@/clubs/calendar";
 import { useAct } from "@/data/use-act";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { Chip } from "@/ui/chip";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { setTeamClub } from "~/app/clubs/club-teams";
@@ -56,7 +55,7 @@ export function MoveClub({ d: { team }, onView, onClose }: ViewProps) {
         {clubs.map((c) => (
           <Row
             key={c.id} title={c.name} lead={<Crest name={c.name} short={c.short_name} size={36} />}
-            end={c.id === team.club?.id ? <Chip tone="soft" label="Now" /> : <View />} disabled={busy || c.id === team.club?.id}
+            note={c.id === team.club?.id ? "It is in this one now" : null} end={<View />} disabled={busy || c.id === team.club?.id}
             onPress={() => void act(() => setTeamClub(team.id, c.id), `${team.name} is in ${c.name}`).then((done) => done && onClose())}
           />
         ))}

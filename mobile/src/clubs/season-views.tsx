@@ -1,5 +1,6 @@
 import { CalendarCheck, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
+import { View } from "react-native";
 import { callAction } from "@/bridge/call-action";
 import type { ClubSeason } from "@/data/club";
 import { useAct } from "@/data/use-act";
@@ -28,7 +29,7 @@ export function Seasons({ d: { seasons }, onView }: ViewProps) {
               key={s.id}
               title={s.name}
               note={dateRange(s.start_date, s.end_date)}
-              end={s.is_current ? <Chip tone="soft" label="Current" /> : undefined}
+              end={s.is_current ? <View><Chip tone="soft" label="Current" /></View> : undefined}
               onPress={s.is_current ? undefined : () => onView({ at: "season", season: s })}
             />
           ))}

@@ -136,7 +136,8 @@ export const clubLinkText = (club: { id: string; name: string }, site: string) =
 export function candidateNote(team: { canAdd: boolean; inOtherClub: boolean; playedForClub: boolean }): string {
   if (!team.canAdd) return "Its captain or maker has to add it";
   const why = team.playedForClub ? "Played in this club's matches" : "Yours";
-  return team.inOtherClub ? `${why}. It leaves the club it is in` : why;
+  // First, as large text may cut the rest.
+  return team.inOtherClub ? `It leaves the club it is in. ${why}` : why;
 }
 
 /** "14 players · Captain Asha Rao". */

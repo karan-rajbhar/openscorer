@@ -19,6 +19,8 @@ export default function Team() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   // The tab a link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: string }>();
+  // Together with the team, not after it: a manager without players is led to the squad.
+  useTeamViewer(id);
   return (
     <Detail whole query={useTeam(id)} what="team" icon={UsersRound}>
       {(d) => <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}

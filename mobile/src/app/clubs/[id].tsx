@@ -19,6 +19,8 @@ export default function Club() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   // The tab a link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: string }>();
+  // Together with the club, not after it: who looks decides what its head offers.
+  useClubViewer(id);
   return (
     <Detail whole query={useClub(id)} what="club" icon={Shield}>
       {(d) => <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}

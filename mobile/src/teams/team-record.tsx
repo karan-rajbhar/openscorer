@@ -19,7 +19,7 @@ export function TeamRecord({ id, matches, all }: { id: string; matches: readonly
   const read = teamRecordOf(matches, id);
   if (!read.played) return null;
   const whole = all ? read : counted.data;
-  if (!whole && loadState(counted) === "loading") return <Bone height={188} round={radius.lg} />;
+  if (!whole && loadState(counted) === "loading") return <Bone height={176} round={radius.lg} />;
   const { played, won, lost, winRate, noWinner } = whole ?? read;
   const LOOK: Partial<Record<FormMark, { bg: string; fg: keyof Colors }>> = { W: { bg: alpha(colors.success, 0.14), fg: "success" }, L: { bg: alpha(colors.danger, 0.12), fg: "danger" } };
   const figures = [["Played", played], ["Won", won], ["Lost", lost], ["Win rate", winRate === null ? "–" : `${winRate}%`]] as const;
@@ -31,8 +31,8 @@ export function TeamRecord({ id, matches, all }: { id: string; matches: readonly
       <View style={{ flexDirection: "row", gap: 8 }}>
         {figures.map(([label, n]) => (
           <View key={label} accessible accessibilityLabel={`${label}: ${n}`} style={{ flex: 1 }}>
-            <T v="title" figures numberOfLines={1} adjustsFontSizeToFit>{n}</T>
-            <T v="small" c="muted" numberOfLines={1} adjustsFontSizeToFit>{label}</T>
+            <T v="heading" figures numberOfLines={1} adjustsFontSizeToFit>{n}</T>
+            <T v="tiny" c="muted" numberOfLines={1} adjustsFontSizeToFit>{label}</T>
           </View>
         ))}
       </View>

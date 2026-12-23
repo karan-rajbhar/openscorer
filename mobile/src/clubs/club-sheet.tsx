@@ -3,11 +3,12 @@ import type { ClubPage, ClubSeason, Honour } from "@/data/club";
 import { Sheet } from "@/ui/sheet";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
+import { cardDate } from "~/lib/dates";
 import { AddTeam } from "./add-team";
 import { roleWord } from "./club";
 import { ClubMenu, LeaveClub, StatsFiles } from "./club-menu";
 import { AddHonour, DropHonour } from "./honour-views";
-import { DropMember, FindMember, Invite, MemberMenu } from "./member-views";
+import { DropMember, FindMember, Invitation, Invite, MemberMenu, type Invited } from "./member-views";
 import { DropSeason, NewSeason, SeasonMenu, Seasons } from "./season-views";
 
 /** What a club's sheet shows. */
@@ -15,6 +16,7 @@ export type ClubView =
   | { at: "menu" | "files" | "invite" | "find" | "add-team" | "add-honour" | "seasons" | "new-season" | "leave" }
   | { at: "season" | "drop-season"; season: ClubSeason }
   | { at: "member" | "drop-member"; member: MemberRow }
+  | { at: "invitation"; invite: Invited }
   | { at: "drop-honour"; honour: Honour };
 
 export interface ViewProps {
@@ -33,6 +35,7 @@ function shownOf(view: ClubView, p: ViewProps): Shown {
     case "files": return { title: "All statistics as a file", body: <StatsFiles {...p} /> };
     case "leave": return { title: `Leave ${club.name}?`, note: club.is_public === false ? "To come back you need a new invitation." : "You can join again at any time.", body: <LeaveClub {...p} /> };
     case "invite": return { title: "Invite members", body: <Invite {...p} /> };
+    case "invitation": return { title: view.invite.email, note: `${view.invite.created_at ? `Invited ${cardDate(view.invite.created_at)}, not` : "Not"} signed in yet`, body: <Invitation {...p} invite={view.invite} /> };
     case "find": return { title: "Members", tall: true, body: <FindMember {...p} /> };
     case "member": return { title: view.member.user?.full_name ?? "Member", note: roleWord(view.member.role) ?? "Member", body: <MemberMenu {...p} member={view.member} /> };
     case "drop-member": return { title: `Remove ${view.member.user?.full_name ?? "them"} from the club?`, note: "Their matches and statistics stay. They can be invited again.", body: <DropMember {...p} member={view.member} /> };

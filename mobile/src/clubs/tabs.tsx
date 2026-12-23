@@ -2,7 +2,6 @@ import { Mail, Plus, Search, Trophy, UserPlus, UsersRound } from "lucide-react-n
 import { useState } from "react";
 import { View } from "react-native";
 import { useClubMembers, type ClubTeam } from "@/data/club";
-import { useAct } from "@/data/use-act";
 import { Leaders } from "@/leaders/leaders";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -13,7 +12,6 @@ import { loadState } from "@/ui/load-state";
 import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
-import { revokeClubInvite } from "~/app/clubs/actions";
 import { clubSeasonOf } from "~/lib/club-seasons";
 import { cardDate } from "~/lib/dates";
 import { todayLocalDateInput } from "~/lib/local-datetime";
@@ -21,6 +19,7 @@ import { inMemberOrder, seasonChoices, teamNote, tournamentNote } from "./club";
 import { ClubFigures } from "./club-figures";
 import type { ViewProps } from "./club-sheet";
 import { MemberRows } from "./member-rows";
+import { SaidRow } from "./said-row";
 import { SeasonPick } from "./season-pick";
 
 type TabProps = Omit<ViewProps, "onClose">;
@@ -69,7 +68,8 @@ export function Tournaments({ d: { club, tournaments, seasons }, viewer }: TabPr
         <List>
           {shown.map((t) => {
             const { dates, on } = tournamentNote(t, today);
-            return <Row key={t.id} icon={Trophy} title={t.name} note={dates} end={on ? <Chip tone="soft" label="On now" /> : undefined} onPress={() => go(`/tournaments/${t.id}`)} />;
+            const lead = { icon: Trophy, title: t.name, note: dates, onPress: () => go(`/tournaments/${t.id}`) };
+            return on ? <SaidRow key={t.id} {...lead} said={[t.name, "on now", dates].filter(Boolean).join(", ")} end={<View><Chip tone="soft" label="On now" /></View>} /> : <Row key={t.id} {...lead} />;
           })}
         </List>
       ) : <T c="muted" center>No tournaments in this season.</T>}
@@ -86,7 +86,6 @@ export function Members({ d: { club }, viewer, onView }: TabProps) {
   const [shown, setShown] = useState(MEMBERS_SHOWN);
   // Who does not run the club is given a hundred at first.
   const query = useClubMembers(club.id, shown > 100 ? shown : undefined);
-  const { act, busy } = useAct();
   const people = inMemberOrder(query.data?.members ?? []);
   const invites = viewer?.invites ?? [];
   const more = people.length > shown || Boolean(query.data?.more);
@@ -103,12 +102,7 @@ export function Members({ d: { club }, viewer, onView }: TabProps) {
         <>
           <SectionTitle title="Invited, not here yet" />
           <List>
-            {invites.map((i) => (
-              <Row
-                key={i.id} icon={Mail} title={i.email} note={i.created_at ? `Since ${cardDate(i.created_at)}` : null}
-                end={<Button size="sm" look="ghost" label="Take back" disabled={busy} onPress={() => void act(() => revokeClubInvite(club.id, i.id), "The invitation is taken back")} />}
-              />
-            ))}
+            {invites.map((i) => <Row key={i.id} testID="invited" icon={Mail} title={i.email} note={i.created_at ? `Since ${cardDate(i.created_at)}` : null} onPress={() => onView({ at: "invitation", invite: i })} />)}
           </List>
         </>
       )}

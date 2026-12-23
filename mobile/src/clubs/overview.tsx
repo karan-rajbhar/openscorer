@@ -55,9 +55,9 @@ export function Overview({ d, viewer, onView, onTab }: Omit<ViewProps, "onClose"
 function ToDos({ waits, club, invites, onView, onTab }: { waits: ToDo[]; club: Club; invites: number } & Pick<ViewProps, "onView"> & { onTab: (tab: ClubTab) => void }) {
   const [crest, setCrest] = useState(false);
   const WORDS: Record<ToDo, { icon: LucideIcon; title: string; note: string; open: () => void }> = {
-    invites: { icon: Mail, title: `${invites} ${invites === 1 ? "invitation is" : "invitations are"} waiting`, note: "Nobody signed in with them yet", open: () => onTab("members") },
+    invites: { icon: Mail, title: `${invites} ${invites === 1 ? "invitation is" : "invitations are"} waiting`, note: "They have not signed in yet", open: () => onTab("members") },
     teams: { icon: UsersRound, title: "Add the first team", note: "One there is, or a new one", open: () => onView({ at: "add-team" }) },
-    crest: { icon: ImagePlus, title: "Add a crest", note: "It stands beside the club's name everywhere", open: () => setCrest(true) },
+    crest: { icon: ImagePlus, title: "Add a crest", note: "Shown beside its name everywhere", open: () => setCrest(true) },
     members: { icon: UserPlus, title: "Invite your members", note: "By a link or by email", open: () => onView({ at: "invite" }) },
   };
   return (

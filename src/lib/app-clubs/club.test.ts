@@ -120,7 +120,7 @@ describe("a club's teams and tournaments", () => {
   it("say who plays, and why a team is offered", () => {
     expect(teamNote({})).toBe("No players yet");
     expect(teamNote({ _count: [{ count: 1 }], captain: { full_name: "Asha" } })).toBe("1 player · Captain Asha");
-    expect(candidateNote({ canAdd: true, inOtherClub: true, playedForClub: true })).toBe("Played in this club's matches. It leaves the club it is in");
+    expect(candidateNote({ canAdd: true, inOtherClub: true, playedForClub: true })).toBe("It leaves the club it is in. Played in this club's matches");
     expect(candidateNote({ canAdd: false, inOtherClub: false, playedForClub: true })).toBe("Its captain or maker has to add it");
   });
 

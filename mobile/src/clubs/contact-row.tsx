@@ -1,10 +1,11 @@
 import { Globe, Mail, MapPin, Phone, type LucideIcon } from "lucide-react-native";
-import { Linking, Platform, View } from "react-native";
+import type { ReactNode } from "react";
+import { Linking, ScrollView } from "react-native";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { toast } from "@/bridge/toast";
 import { Press } from "@/ui/press";
 import { useColors } from "@/ui/theme";
-import { contactLinks, type Contact, type ContactLink } from "./club";
+import type { Contact, ContactLink } from "./club";
 
 const ICON: Partial<Record<Contact, LucideIcon>> = { call: Phone, email: Mail, map: MapPin, website: Globe };
 
@@ -31,13 +32,12 @@ function Mark({ kind, color }: { kind: Contact; color: string }) {
 const open = (link: ContactLink) =>
   void Linking.openURL(link.url).catch(() => toast.error(`${link.label} could not be opened on this phone.`));
 
-/** How to reach a club: one round button for each way it has given, opening the phone's own app. */
-export function ContactRow({ club }: { club: Parameters<typeof contactLinks>[0] }) {
+/** How to reach a club: one round button for each way it has given, opening the phone's own app. One line, which slides when they are many. */
+export function ContactRow({ links, children }: { links: readonly ContactLink[]; children?: ReactNode }) {
   const colors = useColors();
-  const links = contactLinks(club, Platform.OS === "ios" ? "ios" : "android");
-  if (!links.length) return null;
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
+      {children}
       {links.map((link) => {
         const Icon = ICON[link.kind];
         return (
@@ -46,6 +46,6 @@ export function ContactRow({ club }: { club: Parameters<typeof contactLinks>[0] 
           </Press>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }

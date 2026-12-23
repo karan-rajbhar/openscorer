@@ -36,6 +36,7 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
   });
   const name = typed.trim().replace(/\s+/g, " ");
   const shown = (query.data ?? []).filter((t) => !name || textHas(t.name, name.toLowerCase()));
+  const taken = [...teams, ...shown].some((t) => t.name.toLowerCase() === name.toLowerCase());
   const during = async (what: string, work: Promise<unknown>) => { setAdding(what); await work; setAdding(null); };
   const make = () => during("new", act(async () => {
     // "Riverside A" and "Riverside B" are not both RIV on a scoreboard.
@@ -47,12 +48,11 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
   return (
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Team name" />
-      {name ? <List><Row testID="make-team" title={`Make "${name}"`} note="A new team of the club" end={end("new")} disabled={busy} onPress={() => void make()} /></List> : null}
       {!query.data ? (
         loadState(query) === "loading" ? <Bone height={220} round={radius.lg} /> : <CouldNotLoad what="your teams" error={query.error} onRetry={() => void query.refetch()} />
       ) : shown.length ? (
         <>
-          <T v="label" c="muted">{name ? "Already a team" : "Teams you could add"}</T>
+          <T v="label" c="muted">Teams you could add</T>
           <List>
             {shown.slice(0, 40).map((t) => (
               <Row
@@ -67,7 +67,8 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
             ))}
           </List>
         </>
-      ) : name ? null : <T c="muted" center>Type a name to make the first team.</T>}
+      ) : name ? null : <T c="muted" center>Type a name to make a team.</T>}
+      {name ? <List><Row testID="make-team" title={`Make "${name}"`} note={taken ? "There is a team of this name already" : "A new team of the club"} end={end("new")} disabled={busy} onPress={() => void make()} /></List> : null}
     </>
   );
 }

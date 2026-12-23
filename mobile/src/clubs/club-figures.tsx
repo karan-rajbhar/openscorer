@@ -11,7 +11,7 @@ import { grouped } from "./club";
 export function ClubFigures({ id }: { id: string }) {
   const query = useClubFigures(id);
   const f = query.data;
-  if (!f) return loadState(query) === "loading" ? <Bone height={128} round={radius.lg} /> : null;
+  if (!f) return loadState(query) === "loading" ? <Bone height={132} round={radius.lg} /> : null;
   const best = f.highestTeamScore;
   const figures = [["Matches", f.totalMatches], ["Runs", f.totalRuns], ["Wickets", f.totalWickets]] as const;
   return (
@@ -19,8 +19,8 @@ export function ClubFigures({ id }: { id: string }) {
       <View style={{ flexDirection: "row", gap: 8, padding: 16 }}>
         {figures.map(([label, n]) => (
           <View key={label} accessible accessibilityLabel={`${label}: ${n}`} style={{ flex: 1 }}>
-            <T v="title" figures numberOfLines={1} adjustsFontSizeToFit>{grouped(n)}</T>
-            <T v="small" c="muted">{label}</T>
+            <T v="heading" figures numberOfLines={1} adjustsFontSizeToFit>{grouped(n)}</T>
+            <T v="tiny" c="muted">{label}</T>
           </View>
         ))}
       </View>

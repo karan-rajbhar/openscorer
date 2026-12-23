@@ -1,5 +1,6 @@
 import { ChartNoAxesColumn } from "lucide-react-native";
 import { useEffect, useState } from "react";
+import { SaidRow } from "@/clubs/said-row";
 import { useMatchPages } from "@/data/match-pages";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
@@ -32,7 +33,7 @@ export function TeamStats({ id }: { id: string }) {
       {records.length > 0 && (
         <>
           <SectionTitle title="Records" />
-          <List>{records.map((r) => <Row key={r.title} title={r.title} note={r.note} end={<Figure>{r.figure}</Figure>} onPress={() => go(`/matches/${r.matchId}`)} />)}</List>
+          <List>{records.map((r) => <SaidRow key={r.title} said={`${r.title}: ${r.figure}, ${r.note}`} title={r.title} note={r.note} end={<Figure>{r.figure}</Figure>} onPress={() => go(`/matches/${r.matchId}`)} />)}</List>
         </>
       )}
       <T v="small" c="muted" center>{countedFrom(stats.matches, all)}</T>

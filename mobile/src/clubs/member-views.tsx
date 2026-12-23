@@ -1,4 +1,4 @@
-import { Link2, Send, ShieldCheck, UserMinus, UserRound } from "lucide-react-native";
+import { Link2, MailX, Send, ShieldCheck, UserMinus, UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -12,16 +12,23 @@ import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
-import { inviteClubMember, removeMember, updateMemberRole } from "~/app/clubs/actions";
+import { inviteClubMember, removeMember, revokeClubInvite, updateMemberRole } from "~/app/clubs/actions";
+import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
 import { useAuth } from "~/lib/auth";
 import { textHas } from "~/lib/utils";
 import { clubLinkText, inMemberOrder, inviteText, memberActs } from "./club";
 import type { ViewProps } from "./club-sheet";
 import { MemberRows } from "./member-rows";
 
+/** Who the message says it is from. */
+function useMyName(): string | null {
+  const name = useAuth().user?.user_metadata?.full_name;
+  return typeof name === "string" ? name : null;
+}
+
 /** By the club's link, which anybody can open and join with, or by email. */
 export function Invite({ d: { club } }: ViewProps) {
-  const { user } = useAuth();
+  const name = useMyName();
   const { act, busy } = useAct();
   const [email, setEmail] = useState("");
   const [done, setDone] = useState<{ words: string; send: string | null } | null>(null);
@@ -35,7 +42,6 @@ export function Invite({ d: { club } }: ViewProps) {
     }
     return "error" in answer ? answer : null;
   });
-  const name = typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : null;
   return (
     <>
       {open ? <List><Row testID="share-link" icon={Link2} title="Share the club's link" note="Who opens it can join" onPress={() => share(clubLinkText(club, SITE_URL))} /></List> : null}
@@ -50,6 +56,20 @@ export function Invite({ d: { club } }: ViewProps) {
         </>
       ) : <Button testID="invite" wide label="Invite" busy={busy} disabled={!email.trim()} onPress={() => void invite()} />}
     </>
+  );
+}
+
+export type Invited = ClubViewerInfo["invites"][number];
+
+/** An invitation nobody has signed in with yet. */
+export function Invitation({ d: { club }, invite, onClose }: ViewProps & { invite: Invited }) {
+  const name = useMyName();
+  const { act, busy } = useAct();
+  return (
+    <List>
+      <Row testID="send-again" icon={Send} title="Send the message again" onPress={() => void Share.share({ message: inviteText(name, club, invite.email, SITE_URL) }).then(onClose, onClose)} />
+      <Row testID="take-back" icon={MailX} danger title="Take the invitation back" note="Their email no longer lets them in" disabled={busy} onPress={() => void act(() => revokeClubInvite(club.id, invite.id), "The invitation is taken back").then((done) => done && onClose())} />
+    </List>
   );
 }
 
