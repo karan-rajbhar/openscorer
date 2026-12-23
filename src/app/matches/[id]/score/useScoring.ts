@@ -46,6 +46,7 @@ import {
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
+import { ownQueue, sentElsewhere } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -409,6 +410,12 @@ export function useScoring(
   const flushRef = useRef<Promise<FlushResult> | null>(null);
   const flushQueueRef = useRef<(() => Promise<FlushResult>) | null>(null);
   const flushesRef = useRef(0);
+  // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
+  // the phone app was sending may have been refused just now.
+  useEffect(() => {
+    void sentElsewhere(matchId)?.then(refreshQueueState);
+    return ownQueue(matchId, () => flushQueueRef.current?.());
+  }, [matchId, refreshQueueState]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
@@ -962,6 +969,8 @@ export function useScoring(
     };
     const init = async () => {
       try {
+        // Not read while its balls are still on their way from elsewhere.
+        await sentElsewhere(matchId);
         // This match's copies, and those of matches with queued actions,
         // are kept; other matches' copies go when older than a day or past
         // the few saved last. Copies left in localStorage from before move

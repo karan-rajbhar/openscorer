@@ -22,6 +22,23 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What is on screen now**: Zustand and React Query, as on the site.
 
+## Balls sent with their match closed
+
+A scoring page sends its own queue while it is open. With it closed, `mobile/src/sending` does, by the same code (`flushPendingActions`: same route, same ids, same "not saved" list):
+
+- **The app is open on another page**: when the connection comes back, the app comes to the front, a scoring page closes or somebody signs in; after no reply, again every 30 seconds.
+- **The app is closed or in the background**: a task (`expo-background-task`) the phone runs when it has a network. Android at the earliest every 15 minutes, an iPhone when it likes (often at night, and never after the app was swiped away). It is registered only while something waits. A woken app loads `index.js` and no screen, so nothing it needs may live in a component.
+
+The rules, tested in `src/lib/app-sending`:
+
+- An open scoring page is the only one to send its match (`src/lib/queue-owner.ts`). In the background it is asked to. A page that opens during a send waits for the reply, 4 seconds at most, before it reads the match.
+- Only the person who scored a match sends its balls, and only once the sign-in is known.
+- A round ends at the second time without a reply. Everything stays, in order.
+- The confirmed state kept for opening without signal is not used once balls have left the queue behind the page's back (`noteSentElsewhere`); it is read again right after.
+- Refused balls are on the match's "not saved" list. If that happened in the background, one quiet notification says so where notifications are allowed; it never asks.
+
+To try it on an Android phone: score with no signal, close the app, turn the signal on, then `adb shell cmd jobscheduler run -f in.openscorer.app <job id>` (the id is in `adb shell dumpsys jobscheduler | grep in.openscorer.app`). The iPhone simulator has no background tasks.
+
 ## Who is asking
 
 The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
