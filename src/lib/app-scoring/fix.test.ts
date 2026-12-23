@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { bowlersOf, changeWords, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
+import { ballNow, bowlersOf, changeWords, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
 
 const innings = (n: number, team: "t1" | "t2", extra = {}) => makeInnings({ id: `i${n}`, innings_number: n, team_id: team, total_balls: 6, ...extra });
 const ball = (id: string, over: number, extra: Partial<LoggedBall> = {}): LoggedBall => ({ id, innings_id: "i1", over_number: over, seq: 9, ...extra });
@@ -57,6 +57,26 @@ describe("the balls listed", () => {
     expect(missingOvers({ offline: true, loaded: false, unsent: 0 })).toBe("No signal: only this over can be corrected now.");
     expect(missingOvers({ offline: true, loaded: true, unsent: 2 })).toContain("not sent yet");
     expect(missingOvers({ offline: true, loaded: true, unsent: 0 })).toBeNull();
+  });
+});
+
+describe("the ball that is being corrected", () => {
+  const tapped = ball("b1", 0, { runs_scored: 1 });
+  const put = ball("b1", 0, { runs_scored: 4 });
+
+  it("is as it is now: in the over on show, or in the balls once they are read", () => {
+    expect(ballNow(tapped, [put], undefined, true)).toBe(put);
+    expect(ballNow(tapped, [], [put], false)).toBe(put);
+    // Undone meanwhile, not to be read, or without a signal: as it was tapped.
+    expect(ballNow(tapped, [], [], false)).toBe(tapped);
+    expect(ballNow(tapped, [], undefined, false)).toBe(tapped);
+  });
+
+  it("waits for the balls that are read again: the other scorer may have put it right", () => {
+    expect(ballNow(tapped, [ball("b9", 1)], undefined, true)).toBeNull();
+    // Only this phone knows it by this name: nobody else has corrected it.
+    const mine = ball("i1_0~pending-q1", 0);
+    expect(ballNow(mine, [], undefined, true)).toBe(mine);
   });
 });
 

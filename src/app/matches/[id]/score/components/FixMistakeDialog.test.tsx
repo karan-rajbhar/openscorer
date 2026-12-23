@@ -150,6 +150,7 @@ describe("FixMistakeDialog", () => {
       inningsId: "i2",
       fromBallId: "b0.1",
       toBallId: null,
+      strikerId: "a",
     });
   });
 
@@ -174,6 +175,7 @@ describe("FixMistakeDialog", () => {
       inningsId: "i2",
       fromBallId: "b0.3",
       toBallId: null,
+      strikerId: "b",
     });
     await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });

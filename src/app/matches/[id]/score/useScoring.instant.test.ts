@@ -11,15 +11,21 @@ import {
   enqueueAction,
   getDeadLetterCount,
   getPendingActions,
+  skipHeadAction,
   type AddSquadPlayerPayload,
   type AwardPenaltyPayload,
   type RetireBatterPayload,
+  type UpdateBallPayload,
 } from "~/lib/offline-queue";
+import { keepMyPlayers, keptMyPlayers, noteMyPlayers } from "~/lib/my-players";
+import { recentPlayers, rememberPlayer } from "~/lib/recent-players";
 import { reportClientError } from "~/lib/report-error";
 import {
   ballDocsAfter,
+  battingWithCrease,
   bowlingWithBowler,
   checkBallArgs,
+  editedBall,
   eventDocsAfter,
   newEventBall,
   penaltyFields,
@@ -155,7 +161,7 @@ const NAMES = new Map(
 
 const squad = (team: string, ids: string[]) =>
   ids.map((id) => ({
-    id,
+    id: `${team}-${id}`,
     team_id: team,
     user_id: id,
     user: { id, full_name: `Player ${id}` },
@@ -299,6 +305,21 @@ class FakeServer {
       );
       if (next) this.innings = { ...this.innings, bowling: next };
       return { match: MATCH as never, innings: [this.innings], overs: [] };
+    }
+    if (a.type === "setBatsmen") {
+      const { strikerId, nonStrikerId } = a.payload as { strikerId: string; nonStrikerId: string };
+      const next = battingWithCrease(this.innings.batting ?? [], strikerId, nonStrikerId);
+      if (next) this.innings = { ...this.innings, batting: next };
+      return { match: MATCH as never, innings: [this.innings], overs: [] };
+    }
+    if (a.type === "updateBall") {
+      // The ball alone: the figures are the engine's (rpc/update-ball.test.ts).
+      const edit = a.payload as UpdateBallPayload;
+      this.overs = this.overs.map((o) => ({
+        ...o,
+        balls: o.balls.map((b) => (b.id === edit.ballId ? (editedBall(b as never, edit) as typeof b) : b)),
+      }));
+      return { match: MATCH as never, innings: [this.innings], overs: this.overs };
     }
     throw new Error(`unexpected ${a.type}`);
   }
@@ -774,6 +795,22 @@ describe("useScoring: instant scoring", () => {
       expect(server.squad.map((p) => p.name)).toEqual(["Sam Lee"]);
     });
 
+    it("bowls or bats at once, by the tap that takes them from the other side's squad", async () => {
+      const { result } = await open();
+      // The tap goes on with the handlers it began with.
+      const tap = result.current;
+      await act(async () => {
+        await tap.handleAddPlayerInline("bowling", "Player p3", bowlingMatch(), "p3");
+        expect((await tap.handleConfirmBowler("p3")).error).toBeNull();
+        await tap.handleAddPlayerInline("batting", "Player b2", bowlingMatch(), "b2");
+        expect((await tap.handleConfirmBatsmen("p1", "b2")).error).toBeNull();
+      });
+      expect(result.current.currentBowlerId).toBe("p3");
+      expect(result.current.nonStrikerId).toBe("b2");
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
     it("adds someone who has a profile under their own id", async () => {
       const { result } = await open();
       await act(async () => {
@@ -810,6 +847,97 @@ describe("useScoring: instant scoring", () => {
       );
       // The squads were read again from the server.
       expect(vi.mocked(getTeamPlayers).mock.calls.length).toBeGreaterThan(squadReads);
+    });
+
+    describe("whom the server never got", () => {
+      const inSquad = (hook: Awaited<ReturnType<typeof open>>) =>
+        hook.result.current.bowlingTeamPlayers.map((p) => p.user?.full_name);
+
+      /** Added while a ball is on its way that the other scorer has saved already. */
+      async function givenUp(meanwhile = () => undefined as unknown) {
+        const hook = await open();
+        keepMyPlayers("me", []);
+        server.hold = true;
+        await act(async () => {
+          await hook.result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+        });
+        await act(async () => {
+          const added = await hook.result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+          // As the picker does.
+          const sam = { id: added!.data!.user_id, name: "Sam Lee" };
+          rememberPlayer(sam);
+          noteMyPlayers([sam], "Lions");
+        });
+        expect(inSquad(hook)).toContain("Sam Lee");
+        expect(keptMyPlayers("me")?.players).toHaveLength(1);
+        server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 2 } });
+        meanwhile();
+        await act(async () => {
+          server.hold = false;
+          server.release();
+        });
+        await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+        await waitFor(() => expect(hook.result.current.isSaving).toBe(false));
+        expect(getDeadLetterCount(M)).toBe(2);
+        return hook;
+      }
+
+      it("is offered nowhere any more, whether the squads can be read again or not", async () => {
+        const hook = await givenUp(() =>
+          vi.mocked(getTeamPlayers).mockRejectedValue(new TypeError("Failed to fetch")),
+        );
+        expect(inSquad(hook)).toEqual(["Player b1", "Player b2"]);
+        expect(recentPlayers()).toEqual([]);
+        expect(keptMyPlayers("me")?.players).toEqual([]);
+      });
+
+      it("is back in the squad once it is sent again and the server has them", async () => {
+        const hook = await givenUp();
+        vi.mocked(getTeamPlayers).mockImplementation(async (team: string) => ({
+          data: [
+            ...(team === T1 ? squad(T1, ["p1", "p2", "p3"]) : squad(T2, ["b1", "b2"])),
+            ...server.squad.filter((p) => p.teamId === team).map((p) => ({ id: p.userId, team_id: team, user_id: p.userId, user: { id: p.userId, full_name: p.name } })),
+          ],
+          error: null,
+        }));
+        await act(async () => {
+          await hook.result.current.handleResendDeadLetters();
+        });
+        await waitFor(() => expect(inSquad(hook)).toEqual(["Player b1", "Player b2", "Sam Lee"]));
+      });
+
+      it("is not in the squad of a page opened without signal, when no page was open as they were given up", async () => {
+        const first = await open();
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        await act(async () => {
+          await first.result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+        });
+        first.unmount();
+        // As the app does with what is refused while it sends for a closed match.
+        skipHeadAction(M);
+        const again = await open();
+        expect(inSquad(again)).toEqual(["Player b1", "Player b2"]);
+      });
+
+      it("leaves the squad when the scorer throws the addition away, not the other side's", async () => {
+        const hook = await open();
+        enqueueAction(M, "addSquadPlayer", { teamId: T2, userId: "p3", name: "Player p3", isNew: false });
+        await act(async () => {
+          await hook.result.current.loadPlayers(bowlingMatch());
+        });
+        expect(inSquad(hook)).toContain("Player p3");
+        server.fail = () => "Something went wrong";
+        await act(async () => {
+          await hook.result.current.flushOfflineQueue();
+        });
+        vi.mocked(getTeamPlayers).mockRejectedValue(new TypeError("Failed to fetch"));
+        await act(async () => {
+          await hook.result.current.handleSkipHeadAction();
+        });
+        expect(getPendingActions(M)).toHaveLength(0);
+        expect(inSquad(hook)).toEqual(["Player b1", "Player b2"]);
+        expect(hook.result.current.battingTeamPlayers.map((p) => p.user_id)).toContain("p3");
+      });
     });
 
     it("is not taken back by Undo without signal: the ball before it is", async () => {
@@ -874,6 +1002,87 @@ describe("useScoring: instant scoring", () => {
       expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).toContain("srv-1");
       expect(getPendingActions(M)).toHaveLength(0);
     });
+  });
+
+  describe("a ball opened to correct it while it is being saved", () => {
+    const six = { runsScored: 6, extras: 0, extraType: null, isWicket: false, dismissalType: null };
+    const onServer = () => server.overs.map((o) => o.balls.map((b) => b.runs_scored));
+
+    /** A single, then `last`, whose sheet is open before the server has it. */
+    async function opened(last: () => Promise<unknown>) {
+      const { result } = await open();
+      await act(async () => {
+        await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      server.hold = true;
+      await act(async () => {
+        await result.current.handleScore("b1", "p2", "p1", { runsScored: 4 });
+      });
+      const { id } = result.current.rawDeliveries.at(-1)!;
+      await act(async () => {
+        await last();
+        server.hold = false;
+        server.release();
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      await waitFor(() => expect(result.current.isSaving).toBe(false));
+      return { result, id };
+    }
+
+    it("is corrected from there once it is saved", async () => {
+      const { result, id } = await opened(async () => undefined);
+      expect(result.current.rawDeliveries.map((d) => d.id)).not.toContain(id);
+      await act(async () => {
+        expect((await result.current.handleUpdateBall({ ballId: id, ...six })).error).toBeNull();
+      });
+      expect(onServer()).toEqual([[1, 6]]);
+    });
+
+    it("is not, when it was refused: the ball in its place is the other scorer's", async () => {
+      const { result, id } = await opened(async () =>
+        server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p2", nonStrikerId: "p1", event: { runsScored: 2 } }),
+      );
+      expect(onServer()).toEqual([[1, 2]]);
+      await act(async () => {
+        expect((await result.current.handleUpdateBall({ ballId: id, ...six })).error).toBe("This ball is no longer there. Open the one to correct.");
+      });
+      expect(onServer()).toEqual([[1, 2]]);
+    });
+
+    it("is kept to be sent when the signal goes after it was saved", async () => {
+      const { result, id } = await opened(async () => undefined);
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        expect(await result.current.handleUpdateBall({ ballId: id, ...six })).toMatchObject({ error: null, queued: true });
+      });
+      expect(getPendingActions(M)).toMatchObject([{ type: "updateBall", payload: { ballId: server.overs[0]!.balls[1]!.id } }]);
+    });
+  });
+
+  it("corrects the last ball of an over also when the next one has begun meanwhile", async () => {
+    const { result } = await open();
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await result.current.handleScore("b1", result.current.strikerId!, result.current.nonStrikerId!, { runsScored: 0 });
+      });
+    }
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    server.hold = true;
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    const { id } = result.current.rawDeliveries.at(-1)!;
+    await act(async () => {
+      await result.current.handleConfirmBowler("b2");
+      server.hold = false;
+      server.release();
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    await act(async () => {
+      await result.current.handleUpdateBall({ ballId: id, runsScored: 6, extras: 0, extraType: null, isWicket: false, dismissalType: null });
+    });
+    expect(server.overs[0]!.balls.map((b) => b.runs_scored)).toEqual([0, 0, 0, 0, 0, 6]);
   });
 
   it("never stays on Saving when a reply cannot be put on screen", async () => {

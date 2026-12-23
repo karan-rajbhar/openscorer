@@ -131,7 +131,8 @@ export interface QueuedEndInnings extends QueuedActionBase {
 
 export interface QueuedUndoLastBall extends QueuedActionBase {
   type: "undoLastBall";
-  payload: Record<string, never>;
+  /** `ballId`: the ball it takes back, where known; for this device only. */
+  payload: { ballId?: string };
 }
 
 export interface QueuedStartSuperOver extends QueuedActionBase {
@@ -211,6 +212,8 @@ export interface SwapBattersPayload {
   inningsId: string;
   fromBallId: string;
   toBallId: string | null;
+  /** Who faces the first of them before it; for this device only. */
+  strikerId?: string | null;
 }
 
 export interface QueuedSwapBatters extends QueuedActionBase {

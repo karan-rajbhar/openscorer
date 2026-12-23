@@ -30,10 +30,11 @@ import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
 import { useScoring } from "../useScoring";
+import { withCorrections } from "../saving/corrections";
 import { useAnsweredElsewhere } from "./use-answered-elsewhere";
+import { ballLogsOf, useBallLogs } from "./use-ball-logs";
 import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
-import { getMatchBallLog } from "../../../queries";
 import {
   isKnownSpectator,
   resolveScorerAccess,
@@ -156,13 +157,15 @@ export function useScoringScreen() {
     }
   }, [setShowSelectBatsmen]);
 
+  const { fetchBallLog, onSaved } = useBallLogs(matchId);
   const scoringOptions = useMemo(
     () => ({
       onNeedsBowler: handleNeedsBowler,
       onNeedsBatsman: handleNeedsBatsman,
       maySend: () => isScorerRef.current,
+      onSaved,
     }),
-    [handleNeedsBowler, handleNeedsBatsman],
+    [handleNeedsBowler, handleNeedsBatsman, onSaved],
   );
 
   const {
@@ -177,6 +180,7 @@ export function useScoringScreen() {
     lastOverBowlerId,
     lastBalls,
     rawDeliveries,
+    corrections,
     isProcessing,
     undoBusy,
     undoNotice,
@@ -1107,23 +1111,17 @@ export function useScoringScreen() {
   const liveVersion = useLiveState(matchId).version;
   const ballLogStamp = match ? ballLogStampOf(match, liveVersion) : "";
   const ballLogKey = useMemo(
-    () => ["scoringBallLog", matchId, ballLogStamp] as const,
+    () => [...ballLogsOf(matchId), ballLogStamp] as const,
     [matchId, ballLogStamp],
   );
-  const fetchBallLog = useCallback(async () => {
-    const res = await getMatchBallLog(matchId);
-    if (res.error) throw new Error(res.error);
-    return (res.data ?? []) as unknown as DeliveryToEdit[];
-  }, [matchId]);
-  const loadBallLog = useCallback(
-    () =>
-      queryClient.fetchQuery({
-        queryKey: ballLogKey,
-        queryFn: fetchBallLog,
-        staleTime: Infinity,
-      }),
-    [queryClient, ballLogKey, fetchBallLog],
-  );
+  const loadBallLog = useCallback(async () => {
+    const log = await queryClient.fetchQuery({
+      queryKey: ballLogKey,
+      queryFn: fetchBallLog,
+      staleTime: Infinity,
+    });
+    return withCorrections(log, corrections);
+  }, [queryClient, ballLogKey, fetchBallLog, corrections]);
 
   // Score / Scorecard / Balls, in `?tab=` (a reload keeps it; no history
   // entry, no server read).
@@ -1176,6 +1174,7 @@ export function useScoringScreen() {
     loadBallLog,
     fetchBallLog,
     ballLogKey,
+    corrections,
     view,
     setView,
     refusedHead,

@@ -15,6 +15,7 @@ import { radius, useColors } from "@/ui/theme";
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { buildFielderRows } from "~/app/matches/[id]/score/components/player-rows";
 import { inningsLog, overBowlerOf, overRuns, oversToCorrect, planOverBowler, planSwap, position, swapUntils, type Until } from "~/app/matches/[id]/score/fix-mistake";
+import { withCorrections } from "~/app/matches/[id]/score/saving/corrections";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useSave, useSavesOnWay } from "~/app/matches/[id]/score/useSave";
 import { readBallLabel } from "~/lib/ball-label";
@@ -46,8 +47,8 @@ function Fix({ s }: { s: LoadedScreen }) {
   const saved = read.data;
   const tabs = useMemo(() => inningsTabs(match), [match]);
   const overs = useMemo(
-    () => (inningsId ? oversToCorrect(withThisOver(saved ?? [], s.rawDeliveries as LoggedBall[], s.currentInnings?.id), inningsId) : []),
-    [saved, s.rawDeliveries, s.currentInnings?.id, inningsId],
+    () => (inningsId ? oversToCorrect(withCorrections(withThisOver(saved ?? [], s.rawDeliveries as LoggedBall[], s.currentInnings?.id), s.corrections), inningsId) : []),
+    [saved, s.rawDeliveries, s.corrections, s.currentInnings?.id, inningsId],
   );
   const teamId = match.innings?.find((i) => i.id === inningsId)?.team_id ?? "";
   const nameOf = (id: string | null | undefined) => nameOfPlayer(s, id);
@@ -212,7 +213,7 @@ function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: Fix
   const b = nameOfPlayer(s, from?.non_striker_id);
   const at = from ? position(from) : "";
   const save = () => run(
-    () => s.handleSwapBatters({ inningsId: from!.innings_id!, fromBallId: ballId, toBallId: plan!.toBallId }),
+    () => s.handleSwapBatters({ inningsId: from!.innings_id!, fromBallId: ballId, toBallId: plan!.toBallId, strikerId: from!.batsman_id }),
     wrongOut ? `The wicket at ${at} is ${b}'s` : `${a} and ${b} swapped from ${at}`,
   );
   return (

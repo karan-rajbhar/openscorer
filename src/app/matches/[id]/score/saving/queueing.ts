@@ -4,8 +4,8 @@ import {
   enqueueAction,
   getPendingActions,
   isQueued,
-  type AddSquadPlayerPayload,
   type QueuedAction,
+  type QueuedAddSquadPlayer,
 } from "~/lib/offline-queue";
 import { scoringPosition } from "~/lib/scoring-delta";
 import { scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
@@ -57,7 +57,7 @@ export function queueAction(
 }
 
 /** A player put in a squad from this screen (`addSquadPlayer`): not a scoring action. */
-export const isSquadAddition = (a: QueuedAction): boolean =>
+export const isSquadAddition = (a: QueuedAction): a is QueuedAddSquadPlayer =>
   a.type === "addSquadPlayer";
 
 /**
@@ -67,7 +67,7 @@ export const isSquadAddition = (a: QueuedAction): boolean =>
 export function queuedAdditions(matchId: string, teamId: string): Player[] {
   return getPendingActions(matchId)
     .filter(isSquadAddition)
-    .map((a) => a.payload as AddSquadPlayerPayload)
+    .map((a) => a.payload)
     .filter((p) => p.teamId === teamId)
     .map((p) => ({
       id: p.userId,
