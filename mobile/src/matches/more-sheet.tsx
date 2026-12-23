@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
+import { FollowButton } from "@/follow/follow-button";
+import { canFollowMatch } from "@/follow/follow-words";
 import { openSitePage } from "@/links/site-page";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -32,13 +34,14 @@ import { clearAllPending } from "~/lib/offline-queue";
 import { closeMatchSheet, leaveMatchSheet, openMore, openShare, showStep, useMatchSheet } from "./match-sheet-store";
 import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
 
-/** On top of a match's page: Share, and "⋯" for who finds something there. */
+/** On top of a match's page: the star while it is not over, Share, and "⋯" for who finds something there. */
 export function MatchButtons({ match }: { match: Match }) {
   const { user } = useAuth();
   // The page asks this too, for its scoring button: no read more.
   const { data: scorer } = useMatchAdminQuery(match.id, user?.id);
   return (
     <View style={{ flexDirection: "row", gap: 4 }}>
+      {canFollowMatch(match.status, false) ? <FollowButton kind="match" id={match.id} name={`${match.team1.name} v ${match.team2.name}`} /> : null}
       <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} />
       {offersMore(match, scorer === true) ? <IconButton icon={Ellipsis} label="More for this match" onPress={() => openMore(match)} /> : null}
     </View>

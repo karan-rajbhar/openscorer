@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { clubItem, playerItem, teamItem, tournamentItem, type ClubFound, type PlayerFound, type TeamFound, type TournamentFound } from "../search/items";
 import { createClient } from "~/lib/firebase/client";
 import { prefixSearch } from "~/lib/firebase/search";
-import { SLOW_MS } from "./matches";
+import { SLOW_MS } from "./list-query";
 
 /** Rows of each kind; one more is read to know whether there are others. */
 export const SHOWN = 5;

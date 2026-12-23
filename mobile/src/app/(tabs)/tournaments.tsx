@@ -2,6 +2,8 @@ import { useLocalSearchParams, useScrollToTop } from "expo-router";
 import { Plus, Trophy } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
+import { useKeptFresh, useOpened } from "@/data/in-front";
+import { SLOW_MS } from "@/data/list-query";
 import { LISTED, useMyTournaments, useTournaments, useTournamentSearch } from "@/data/tournament";
 import { listOf, whenOf, type Part } from "@/tournaments/list";
 import { placeOf } from "@/tournaments/page";
@@ -42,9 +44,11 @@ export default function Tournaments() {
     const timer = setTimeout(() => setSettled(q), 250);
     return () => clearTimeout(timer);
   }, [q]);
-  const all = useTournaments();
-  const mine = useMyTournaments();
+  const opened = useOpened();
+  const all = useTournaments(opened);
+  const mine = useMyTournaments(opened);
   const found = useTournamentSearch(settled);
+  const { refresh } = useKeptFresh([[all, SLOW_MS], [mine, SLOW_MS]]);
   const further = q.length > 1;
   const looking = further && (q !== settled || found.isLoading);
   // Shown at once, the list would jump when one's own come on top of it.
@@ -59,7 +63,7 @@ export default function Tournaments() {
       data={parts}
       keyExtractor={(p) => p.title}
       renderItem={({ item }) => <Listed part={item} onAll={() => setOpen(true)} />}
-      refreshControl={usePull(() => Promise.all([all.refetch(), user ? mine.refetch() : null]))}
+      refreshControl={usePull(refresh)}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={ON_DRAG}
       style={{ flex: 1, backgroundColor: colors.background }}

@@ -1,6 +1,7 @@
 import { ArrowUpRight, Image as ImageIcon, Link2, Radio, Share2, Table2 } from "lucide-react-native";
 import { useRef, useState, type ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { FollowRow } from "@/follow/follow-button";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -48,9 +49,12 @@ function Menu({ match }: { match: Match }) {
     go(path);
   };
   return (
-    <List>
-      {menuOf(match, user?.id).map((item) => <Row key={item.key} testID={`match-${item.key}`} icon={ICON[item.key]} title={item.title} onPress={() => choose(item)} />)}
-    </List>
+    <>
+      <List>
+        {menuOf(match, user?.id).map((item) => <Row key={item.key} testID={`match-${item.key}`} icon={ICON[item.key]} title={item.title} onPress={() => choose(item)} />)}
+      </List>
+      <FollowRow match={match} />
+    </>
   );
 }
 

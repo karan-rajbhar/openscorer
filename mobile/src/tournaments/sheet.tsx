@@ -80,6 +80,8 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
   const inIt = teamsIn(d.entries).map((e) => e.team_id);
   const toMake = bracket ? inIt.length > 1 : fixturesToMake(inIt, matches).matches > 0;
   const leave = (then: () => unknown) => () => { onClose(); void then(); };
+  // What an iPhone shows over the app stands on this sheet, and would go with it: the sheet closes after.
+  const closeAfter = (work: () => Promise<unknown>) => () => void work().then(onClose, onClose);
   const row = (icon: LucideIcon, title: string, onPress: () => void, note?: string) => <Row key={title} icon={icon} title={title} note={note} onPress={onPress} />;
   // The rest of it goes along as it is: the server saves the whole form.
   const reopen = () => void send("reopen", () => updateTournament(t.id, asFormData({ ...fieldsOf(formOfTournament(t)), status: "ongoing" })), () => { toast.success("The tournament is open again"); onClose(); });
@@ -94,13 +96,13 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
       ) : null}
       <List>
         {!organiser && !over && viewer.teams.length > 0 ? row(UserPlus, "Register a team", () => onView("add")) : null}
-        {row(Share2, "Share", leave(() => shareTournament(t)))}
+        {row(Share2, "Share", closeAfter(() => shareTournament(t)))}
         {matches.length > 0 ? row(CalendarPlus, "Add to my calendar", leave(() => addToCalendar(t.id)), "Its matches, kept up to date") : null}
       </List>
       {organiser ? (
         <List>
           {row(Pencil, "Edit details", leave(() => go(`/tournaments/edit?id=${t.id}`)))}
-          {row(Handshake, "Sponsors", leave(() => openSitePage(`${SITE_URL}/tournaments/${t.id}`)), "On the website, under its ⋯")}
+          {row(Handshake, "Sponsors", closeAfter(() => openSitePage(`${SITE_URL}/tournaments/${t.id}`)), "On the website, under its ⋯")}
           {over
             ? <Row icon={RotateCcw} title="Open it again" note="For more teams and matches" disabled={busy !== null} onPress={reopen} />
             : row(CircleCheckBig, "Close the tournament", () => onView("close"))}

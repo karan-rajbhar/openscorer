@@ -7,7 +7,6 @@ import { go } from "@/ui/go";
 
 export default function Teams() {
   const look = useWords();
-  const mine = useMyTeams();
   const make = () => go("/teams/create");
   return (
     <>
@@ -16,8 +15,7 @@ export default function Teams() {
         what="teams" icon={UsersRound}
         look={look}
         from={useTeams(look.words)}
-        mine={mine.data ?? []}
-        refreshMine={mine.refetch}
+        mine={useMyTeams()}
         noteOf={(t) => t.club?.name}
         onOpen={(t) => go(`/teams/${t.id}`)}
         empty={{ note: "A team has its squad, matches and record on one page.", action: "New team", onAction: make }}

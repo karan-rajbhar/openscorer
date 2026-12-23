@@ -10,7 +10,7 @@ import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import type { Match } from "~/lib/match-types";
 import { compareNames } from "~/lib/player-order";
 import { callAction } from "../bridge/call-action";
-import { listQuery, type Listed } from "./list-query";
+import { listQuery, SLOW, type Listed } from "./list-query";
 import { MATCH_COLUMNS, read, readMatches } from "./pages";
 
 /** What the clubs' pages read. What a phone may not read itself (who is in a club) the server answers. */
@@ -33,10 +33,10 @@ export async function findClubs(words: string): Promise<Listed<ClubRow>> {
 }
 
 /** All public clubs, or those with these words in their name. */
-export const useClubs = (words: string) => useInfiniteQuery(listQuery("clubs", words, words ? () => findClubs(words) : readClubs));
+export const useClubs = (words: string, on: boolean) => useInfiniteQuery({ ...listQuery("clubs", words, words ? () => findClubs(words) : readClubs), enabled: on });
 
 /** Those this person owns or belongs to. */
-export function useMyClubs() {
+export function useMyClubs(on: boolean) {
   const { user } = useAuth();
   const uid = user?.id ?? "";
   return useQuery({
@@ -50,7 +50,8 @@ export function useMyClubs() {
       const all = [...(owned ?? []), ...(joined ?? []).flatMap((m) => m.club ?? [])];
       return [...new Map(all.map((c) => [c.id, c])).values()].sort((a, b) => compareNames(a.name, b.name));
     },
-    enabled: Boolean(user),
+    enabled: on && Boolean(user),
+    ...SLOW,
   });
 }
 

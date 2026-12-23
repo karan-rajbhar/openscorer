@@ -9,6 +9,7 @@ import { useMatchesQuery } from "~/lib/hooks/useMatchQueries";
 import type { Who } from "~/lib/listed-match";
 import type { Match } from "~/lib/match-types";
 import { loadState } from "../ui/load-state";
+import { SLOW, SLOW_MS } from "./list-query";
 
 /**
  * The lists of Home and the Matches tab, read straight from the database
@@ -17,10 +18,8 @@ import { loadState } from "../ui/load-state";
  * one and into the other (`~/lib/listed-match`).
  */
 
-/** After how long the page in front reads a list again (`useKeptFresh`). */
+/** The same for one with live matches in it. */
 export const LIVE_MS = 30_000;
-export const SLOW_MS = 5 * 60_000;
-const SLOW = { staleTime: SLOW_MS, refetchOnWindowFocus: false } as const;
 /** Of everybody's, in sight on Home: some more than it shows, as it tells each match once. */
 const FEW = 8;
 const PART = 20;

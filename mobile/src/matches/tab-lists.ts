@@ -1,5 +1,6 @@
 import { useKeptFresh, useOpened } from "@/data/in-front";
-import { LIVE_MS, partsMs, SLOW_MS, useAllMatches, useLive, useMyMatches, useSoon, useWho, type Parts } from "@/data/matches";
+import { SLOW_MS } from "@/data/list-query";
+import { LIVE_MS, partsMs, useAllMatches, useLive, useMyMatches, useSoon, useWho, type Parts } from "@/data/matches";
 import { loadState } from "@/ui/load-state";
 import { isMine } from "~/lib/listed-match";
 import type { Match } from "~/lib/match-types";

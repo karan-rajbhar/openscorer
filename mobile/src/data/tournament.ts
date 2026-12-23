@@ -9,6 +9,7 @@ import type { Match } from "~/lib/match-types";
 import { hasMissedResult } from "~/lib/table-check";
 import { callAction } from "../bridge/call-action";
 import { inTableOrder } from "../tournaments/table";
+import { SLOW } from "./list-query";
 import { MATCH_COLUMNS, read, readMatches } from "./pages";
 
 /** What the app's tournament pages read, with the site's own client and columns. */
@@ -30,10 +31,12 @@ const ROW = "id, name, status, start_date, end_date, venue, match_format, tourna
 /** The list holds the latest of them; older ones are found by their name. */
 export const LISTED = 60;
 
-export const useTournaments = () =>
+export const useTournaments = (on: boolean) =>
   useQuery({
     queryKey: ["app", "tournaments"],
     queryFn: async () => (await read<TournamentRow[]>(createClient().from("tournaments").select(ROW).order("start_date", { ascending: false }).limit(LISTED))) ?? [],
+    enabled: on,
+    ...SLOW,
   });
 
 /** By name, among all there are. */
@@ -45,11 +48,11 @@ export const useTournamentSearch = (typed: string) =>
   });
 
 /** Those this person made, and those of the clubs they run. */
-export function useMyTournaments() {
+export function useMyTournaments(on: boolean) {
   const { user } = useAuth();
-  const clubs = useUserManagedClubsQuery(user?.id);
+  const clubs = useUserManagedClubsQuery(on ? user?.id : undefined);
   const ids = clubs.data?.map((c) => c.id).slice(0, 30);
-  const { data, isLoading, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ["app", "tournaments", "mine", user?.id, ids],
     queryFn: async () => {
       const from = () => createClient().from("tournaments").select(ROW);
@@ -59,9 +62,10 @@ export function useMyTournaments() {
       ]);
       return [...new Map([...(made ?? []), ...(ofClubs ?? [])].map((t) => [t.id, t])).values()];
     },
-    enabled: Boolean(user && ids),
+    enabled: on && Boolean(user && ids),
+    ...SLOW,
   });
-  return { rows: (user && data) || [], loading: clubs.isLoading || isLoading, refetch };
+  return { ...query, rows: (user && query.data) || [], loading: clubs.isLoading || query.isLoading };
 }
 
 export interface PageTeam { id: string; name: string; short_name: string | null; logo_url: string | null }

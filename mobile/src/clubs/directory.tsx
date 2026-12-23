@@ -1,10 +1,11 @@
-import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
+import type { InfiniteData, UseInfiniteQueryResult, UseQueryResult } from "@tanstack/react-query";
 import { router, useLocalSearchParams, useScrollToTop } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Listed } from "@/data/list-query";
+import { useKeptFresh } from "@/data/in-front";
+import { SLOW_MS, type Listed } from "@/data/list-query";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Divider } from "@/ui/card";
@@ -57,9 +58,7 @@ interface DirectoryProps<R extends Named> {
   look: ReturnType<typeof useWords>;
   from: UseInfiniteQueryResult<InfiniteData<Listed<R>>>;
   /** This person's own, on top. */
-  mine: readonly R[];
-  /** Reads those again. */
-  refreshMine: () => Promise<unknown>;
+  mine: UseQueryResult<R[]>;
   noteOf: (row: R) => string | null | undefined;
   onOpen: (row: R) => void;
   /** Nothing there at all: the way to begin. */
@@ -67,7 +66,7 @@ interface DirectoryProps<R extends Named> {
 }
 
 /** Clubs or teams by name: one's own first, then all there are, page by page. A search looks through all of them. */
-export function Directory<R extends Named>({ title, actions, what, icon, look, from, mine, refreshMine, noteOf, onOpen, empty }: DirectoryProps<R>) {
+export function Directory<R extends Named>({ title, actions, what, icon, look, from, mine, noteOf, onOpen, empty }: DirectoryProps<R>) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const tab = useTabInsets();
@@ -78,11 +77,13 @@ export function Directory<R extends Named>({ title, actions, what, icon, look, f
   const { isPlaceholderData: earlier, errorUpdateCount, fetchStatus } = from;
   // What was shown before stays in sight meanwhile, but it is no answer to this.
   const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount, fetchStatus } : from);
-  const own = mine.filter((r) => !words || textHas(r.name, words));
+  const own = (mine.data ?? []).filter((r) => !words || textHas(r.name, words));
   // Of what was found, one's own are said once: on top.
   const said = new Set(words ? own.map((r) => r.id) : []);
   const rows = state === "failed" ? [] : (from.data?.pages.flatMap((p) => p.rows) ?? []).filter((r) => !said.has(r.id));
-  const pull = usePull(() => Promise.all([from.refetch(), refreshMine()]));
+  // One that was read on is left alone: it would begin anew under the finger.
+  const { refresh } = useKeptFresh([[from, (from.data?.pages.length ?? 0) > 1 ? Infinity : SLOW_MS], [mine, SLOW_MS]]);
+  const pull = usePull(refresh);
   const row = (r: R) => <Row title={r.name} note={noteOf(r)} lead={<Crest name={r.name} short={r.short_name} url={r.logo_url} size={40} />} onPress={() => onOpen(r)} />;
   return (
     <FlatList

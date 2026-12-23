@@ -5,6 +5,7 @@ import { useState } from "react";
 import { MatchList } from "@/clubs/match-list";
 import { useMatchPages } from "@/data/match-pages";
 import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
+import { FollowButton } from "@/follow/follow-button";
 import { Squad } from "@/teams/squad";
 import { openTab, teamTabs, type TeamTab } from "@/teams/team";
 import { TeamHead } from "@/teams/team-head";
@@ -40,7 +41,7 @@ function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: T
   const parts = { d, viewer, onView };
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <IconButton icon={Ellipsis} label="More for this team" onPress={() => onView({ at: "menu" })} /> }} />
+      <Stack.Screen options={{ headerRight: () => <><FollowButton kind="team" id={team.id} name={team.name} /><IconButton icon={Ellipsis} label="More for this team" onPress={() => onView({ at: "menu" })} /></> }} />
       <TabbedPage
         head={<TeamHead team={team} />}
         tabs={tabs}

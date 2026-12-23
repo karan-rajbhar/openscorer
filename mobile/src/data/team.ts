@@ -7,7 +7,7 @@ import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import { FINISHED_STATUSES, teamRecordFromCounts } from "~/lib/team-record";
 import { callAction } from "../bridge/call-action";
-import { listQuery, type Listed } from "./list-query";
+import { listQuery, SLOW, type Listed } from "./list-query";
 import { read } from "./pages";
 
 /** What the teams' pages read. */
@@ -43,6 +43,7 @@ export function useMyTeams() {
       return data as unknown as (TeamRow & { player_count?: number })[];
     },
     enabled: Boolean(user),
+    ...SLOW,
   });
 }
 

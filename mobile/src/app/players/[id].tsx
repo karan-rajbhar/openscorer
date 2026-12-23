@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Share, useWindowDimensions } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { usePlayerPage, type PlayerPage } from "@/data/player";
+import { FollowButton } from "@/follow/follow-button";
 import { MyPhoto } from "@/photo/my-photo";
 import { Batting, Bowling, Fielding } from "@/players/figure-tabs";
 import { careerOf, inAll, inYear, playerTabs, yearsOf, type PlayerTab } from "@/players/figures";
@@ -61,7 +62,7 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
   const figures = { career, year, records, onYear: setYear };
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <IconButton icon={Share2} label="Share this player" onPress={share} /> }} />
+      <Stack.Screen options={{ headerRight: () => <>{mine ? null : <FollowButton kind="player" id={user.id} name={user.full_name} />}<IconButton icon={Share2} label="Share this player" onPress={share} /></> }} />
       <TabbedPage
         tabs={tabs}
         value={tab}

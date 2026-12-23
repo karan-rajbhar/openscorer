@@ -5,6 +5,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { leadersKey } from "@/data/leaders";
 import { useTournamentPage, useTournamentViewer, type TournamentPage } from "@/data/tournament";
+import { FollowButton } from "@/follow/follow-button";
 import { Leaders } from "@/leaders/leaders";
 import { Auction } from "@/tournaments/auction";
 import { Matches } from "@/tournaments/matches";
@@ -43,7 +44,7 @@ function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetc
   const refresh = () => Promise.all([refetch(), ...[leadersKey("tournament", id), ["app", "tournament-viewer", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))]);
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <IconButton icon={Ellipsis} label="More for this tournament" onPress={() => openSheet("menu")} /> }} />
+      <Stack.Screen options={{ headerRight: () => <><FollowButton kind="tournament" id={id} name={name} /><IconButton icon={Ellipsis} label="More for this tournament" onPress={() => openSheet("menu")} /></> }} />
       <TabbedPage head={<Head d={d} />} tabs={tabs} value={tab} onChange={openTab} refresh={refresh}>
         {tab === "matches" ? <Matches d={d} organiser={viewer.organiser} onView={openSheet} />
           : tab === "table" ? <TableTab d={d} onView={openSheet} />

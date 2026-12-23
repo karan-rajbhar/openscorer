@@ -1,5 +1,5 @@
 import { X } from "lucide-react-native";
-import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture, useSimultaneousGestures } from "react-native-gesture-handler";
 import Animated, { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
@@ -69,6 +69,13 @@ const inside = (footer: ReactNode, room: number) =>
 /** Longer than an iPhone takes to slide a sheet away. */
 const GONE_MS = 450;
 
+/** Another step in the same sheet is read from its top. */
+function useFromTop(list: RefObject<{ scrollTo: (to: { y: number; animated: boolean }) => void } | null>, open: boolean, title: string) {
+  useEffect(() => {
+    if (open) list.current?.scrollTo({ y: 0, animated: false });
+  }, [list, open, title]);
+}
+
 /** An iPhone's sheet by its top: it comes down with the finger, and closes or goes back. */
 function usePullDown(onClose: () => void) {
   const y = useSharedValue(0);
@@ -98,6 +105,8 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
   const inset = useSafeAreaInsets();
   const there = useWindow(open, 0);
   const pull = usePullDown(onClose);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  useFromTop(list, open, title);
   return (
     <Modal visible={open && there} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
       {/* A window of its own: fingers are followed there too. */}
@@ -109,7 +118,7 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
             <GestureDetector gesture={pull.hands}>
               <Head title={title} note={note} onClose={onClose} />
             </GestureDetector>
-            <ScrollView style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={inside(footer, inset.bottom)}>
+            <ScrollView ref={list} style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={inside(footer, inset.bottom)}>
               {children}
             </ScrollView>
             {footer ? <Foot room={inset.bottom}>{footer}</Foot> : null}
@@ -191,6 +200,7 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
   const list = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(0);
   const fromTop = useSharedValue(false);
+  useFromTop(list, open, title);
 
   useEffect(() => {
     // `asked` and still open: this one has to be answered, and comes back.
