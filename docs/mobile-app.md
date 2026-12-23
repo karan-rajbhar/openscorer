@@ -40,6 +40,21 @@ The rules, tested in `src/lib/app-sending`:
 
 To try it on an Android phone: score with no signal, close the app, turn the signal on, then `adb shell cmd jobscheduler run -f in.openscorer.app <job id>` (the id is in `adb shell dumpsys jobscheduler | grep in.openscorer.app`). The iPhone simulator has no background tasks.
 
+## Everything else a scorer does
+
+The keypad and the board are the page. All the rest is a line that comes when the moment asks for it (`scoring/banners.tsx`, `after-match.tsx`) or a sheet from Match tools. `useScoringScreen` has the state and every action; a sheet adds neither. What is arranged, worded or counted lies in files without phone code (`words.ts`, `tools.ts`, `fix.ts`, `settings.ts`, `squad.ts`, `people.ts` in `mobile/src/scoring`), tested in `src/lib/app-scoring`.
+
+- **Match tools** offers only what makes sense now, in four groups. `toolGroups` decides; a new tool goes there first, with a test for when it is not shown.
+- **A change the server refused** stops everything after it, so the page says which one and why, under the score. It can be sent again or let go. What is gone for good is always asked about in the same place and the same way (`scoring/ask.tsx`).
+- **Any ball can be corrected**, after the match too: innings, over, ball. Before it is saved the sheet says what becomes of the ball, the total and the target; the server's own rules work that out (`edit-check.ts`, `fix-mistake.ts`). Ends and the bowler of an over are worked out from every ball, so they wait until the log is there.
+- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target".
+- **Squads** are the teams' own. Anybody who scores may add a player. A captain, a keeper or somebody leaving changes the team for its other matches too: that is for those who run it.
+- **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board.
+
+**Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, roles, a draw and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
+
+One sheet at a time: a second question is a step inside the same sheet, and closing it goes one step back. The phone's own share sheet is opened while ours is still there, as on an iPhone it would close with it.
+
 ## Who is asking
 
 The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
