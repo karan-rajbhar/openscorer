@@ -23,6 +23,7 @@ vi.mock("../../../mobile/src/bridge/call-action", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: unknown) => options,
   useInfiniteQuery: (options: unknown) => options,
+  useQueryClient: () => null,
   keepPreviousData: undefined,
 }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
