@@ -14,13 +14,14 @@ vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
 
-import { createClub } from "~/app/clubs/actions";
+import { createClub, createSeason, inductHallOfFame } from "~/app/clubs/actions";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeam, createTeamQuick } from "~/app/teams/actions";
 import {
   createTournament,
   createTournamentTeam,
   generateTournamentFixtures,
+  updateTournament,
 } from "~/app/tournaments/actions";
 import { createNextRound } from "~/app/tournaments/bracket-actions";
 import type { AppUser } from "~/lib/firebase/auth-types";
@@ -29,6 +30,7 @@ import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
 import { TURNS } from "~/lib/firebase/rpc/turns";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { serializableFirestore } from "~/test/serializable-firestore";
+import { asFormData, fieldsOf, formOfTournament, newForm } from "../../mobile/src/tournaments/form";
 
 const CUP = "850e8400-e29b-41d4-a716-446655440000";
 const REQUEST = "1766000000000_ab12cd3";
@@ -227,6 +229,88 @@ describe("what belongs to it", () => {
     const team = await createTeamQuick("Kites", "KIT", other);
     const entered = await createTournamentTeam(CUP, "Kites", "KIT", other);
     expect(entered).toMatchObject({ team: { id: team.data!.id }, status: "confirmed", error: null });
+  });
+});
+
+describe("a tournament's club", () => {
+  const cup = (clubId: string) => fieldsOf({ ...newForm("2026-12-23", clubId), name: "Hawks" });
+  const send = (clubId: string) =>
+    pageOf(createTournament(asFormData({ ...cup(clubId), request_id: REQUEST })));
+  beforeEach(() =>
+    ds.insert("clubs", [
+      { id: "second", name: "Second", owner_id: "org" },
+      { id: "theirs", name: "Theirs", owner_id: "other" },
+    ]),
+  );
+
+  it.each([["", "club"], ["club", "second"], ["club", ""]])(
+    "is the one chosen last, when no answer came (%j, then %j)",
+    async (first, last) => {
+      const { id } = await send(first);
+      // As the app does then: it asks again, and what is there gets the new words.
+      expect(await send(last)).toEqual({ id });
+      expect(await updateTournament(id!, asFormData(cup(last)))).toEqual({ success: true });
+      expect((await ds.getById("tournaments", id!))!.club_id).toBe(last || null);
+    },
+  );
+
+  it("stays when the tournament is changed, also by who made it and does not run the club", async () => {
+    await ds.update("tournaments", CUP, { club_id: "theirs" });
+    const stored = (await ds.getById("tournaments", CUP)) as never;
+    const fields = fieldsOf(formOfTournament(stored));
+    expect(fields.club_id).toBe("theirs");
+    const app = asFormData({ ...fields, venue: "Mill Lane" });
+    // The site's form asks for no club.
+    const site = asFormData({ ...fields, venue: "Hill Road" });
+    site.delete("club_id");
+    for (const sent of [app, site]) {
+      expect(await updateTournament(CUP, sent)).toEqual({ success: true });
+      expect(await ds.getById("tournaments", CUP)).toMatchObject({ venue: sent.get("venue"), club_id: "theirs" });
+    }
+  });
+
+  it("is only one that the organiser runs", async () => {
+    expect(await updateTournament(CUP, form({ name: "New name", club_id: "theirs" }))).toEqual({
+      error: "Only the club's admins can add tournaments to it",
+    });
+    expect(await ds.getById("tournaments", CUP)).toMatchObject({ name: "Cup", club_id: "club" });
+  });
+});
+
+describe("a season or an honour, which goes without a request id", () => {
+  const season = (name: string, current = true) => createSeason("club", name, null, null, current);
+  const honour = (more = {}) =>
+    inductHallOfFame("club", { playerId: "other", category: "record", title: "Record", seasonOrYear: "2026", recordMetric: "148*", ...more });
+
+  it("is there once when it is asked for again, and whoever asks is told", async () => {
+    expect(await season("Winter 2026")).toEqual({ success: true });
+    for (const again of ["Winter 2026", " winter 2026 "]) {
+      expect(await season(again, false)).toEqual({ error: "This club already has a season called Winter 2026" });
+    }
+    expect(ds.all("club_seasons")).toMatchObject([{ name: "Winter 2026", is_current: true }]);
+
+    expect(await honour()).toEqual({ success: true });
+    for (const again of [{}, { title: " record ", seasonOrYear: "2026 " }]) {
+      expect(await honour(again)).toEqual({ error: "This player already has this honour" });
+    }
+    expect(ds.all("club_hall_of_fame")).toHaveLength(1);
+    expect((await counts()).entry).toBe(2);
+  });
+
+  it("is there once when the second tap comes while it is being made", async () => {
+    await Promise.all([season("2026"), season("2026"), honour(), honour()]);
+    expect(ds.all("club_seasons")).toHaveLength(1);
+    expect(ds.all("club_hall_of_fame")).toHaveLength(1);
+    expect(ds.all(TURNS)).toEqual([]);
+  });
+
+  it("is another one with another name, year, figure or player", async () => {
+    await season("2026");
+    expect(await season("2027")).toEqual({ success: true });
+    await honour();
+    for (const other of [{ title: "Champion" }, { seasonOrYear: "2027" }, { seasonOrYear: null }, { recordMetric: "1,420 runs" }, { playerId: "org" }]) {
+      expect(await honour(other)).toEqual({ success: true });
+    }
   });
 });
 

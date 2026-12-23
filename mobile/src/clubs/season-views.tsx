@@ -1,4 +1,5 @@
 import { CalendarCheck, Plus, Trash2 } from "lucide-react-native";
+import { useState } from "react";
 import { View } from "react-native";
 import { callAction } from "@/bridge/call-action";
 import type { ClubSeason } from "@/data/club";
@@ -67,7 +68,9 @@ const drafts = new Map<string, typeof EMPTY>();
 export function NewSeason({ d: { club, seasons }, onView }: ViewProps) {
   const { act, busy } = useAct();
   const { now: { typed, from, to, current }, set, done } = useDraft(drafts, club.id, EMPTY);
-  const name = (typed ?? nextSeasonName(seasons, new Date().getFullYear())).trim();
+  // Worked out once: after a lost answer this season may be in the list, and a second tap would add the next year.
+  const [suggested] = useState(() => nextSeasonName(seasons, new Date().getFullYear()));
+  const name = (typed ?? suggested).trim();
   const backwards = Boolean(from && to && to < from);
   const add = () => act(async () => {
     const answer = await createSeason(club.id, name, from || null, to || null, current);
