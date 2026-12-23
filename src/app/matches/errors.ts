@@ -17,7 +17,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   non_striker_mismatch:
     "The batters at the crease had changed, perhaps on another phone.",
   scored_elsewhere:
-    "The score had changed on another phone before this was saved: check the score and enter only what is missing.",
+    "The score changed on another phone first. Check it and enter only what is missing.",
   same_bowler_next_over:
     "This bowler just bowled the previous over. Choose a different bowler.",
   player_not_in_batting_team: "Selected player is not on the batting team.",
