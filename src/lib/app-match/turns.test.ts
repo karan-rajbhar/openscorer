@@ -79,8 +79,8 @@ describe("what a match turned on", () => {
   });
 
   it("says which innings of a Test", () => {
-    const test = makeMatch({ innings_per_side: 2, innings: [{ ...first, innings_number: 3, partnerships: [stand(1, 10), stand(2, 12), stand(3, 72)], batting_performances: [], bowling_performances: [] }] });
-    expect(turnsOf(test)[0]!.note).toBe("3rd wicket, off 48 balls, for Royal Tigers, 2nd innings");
+    const third = { ...first, innings_number: 3, partnerships: [stand(1, 10), stand(2, 12), stand(3, 72)], fall_of_wickets: falling(10, 94, 96, 98), batting_performances: [], bowling_performances: [] };
+    expect(turnsOf(makeMatch({ innings_per_side: 2, innings: [third] })).map((t) => t.note)).toEqual(["From 94/1 to 98/4, overs 2.2 to 4.2, 2nd innings", "3rd wicket, off 48 balls, for Royal Tigers, 2nd innings"]);
   });
 });
 

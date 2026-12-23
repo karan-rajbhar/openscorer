@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { ChevronRight, CircleAlert, Radio, Share2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { play } from "@/bridge/haptics";
 import { feelOfBall } from "@/feel/patterns";
 import { Balls } from "@/matches/balls";
@@ -30,6 +30,7 @@ import { useMatchAdminQuery, useMatchBallLogQuery, useMatchDetailQuery } from "~
 import type { MatchSide } from "~/lib/match-lines";
 import { matchTabFrom, matchTabsOf, type MatchTab } from "~/lib/match-tabs";
 import type { Match } from "~/lib/match-types";
+import { isTwoInningsMatch } from "~/lib/multi-innings";
 
 export default function MatchPage() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
@@ -70,6 +71,9 @@ function Score({ match }: { match: Match }) {
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const over = match.status === "completed" || match.status === "abandoned";
   const competition = competitionOf(match);
+  // Beside two innings' scores, or in large letters, a whole name is cut down to a letter or two.
+  const tight = useWindowDimensions().fontScale >= 1.3 || isTwoInningsMatch(match);
+  const shown = (s: MatchSide): MatchSide => (tight && s.team.short_name?.trim() ? { ...s, team: { ...s.team, name: s.team.short_name } } : s);
   return (
     <Card style={{ paddingHorizontal: 18, paddingVertical: 16, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -86,7 +90,7 @@ function Score({ match }: { match: Match }) {
       <View style={{ gap: 6 }}>
         {sides.map((s) => (
           <Press key={s.team.id} onPress={() => go(`/teams/${s.team.id}`)} accessibilityLabel={sideSaid(match, s)} style={{ marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.md }}>
-            <SideLine side={s} match={match} big />
+            <SideLine side={shown(s)} match={match} big />
           </Press>
         ))}
       </View>
