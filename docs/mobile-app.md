@@ -101,6 +101,15 @@ Two parts the club and tournament pages share.
 
 **`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
 
+## On a match's page
+
+**Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
+
+- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
+- After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
+- Still only on the site: other umpires, another player in a team, the ball-by-ball file.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:

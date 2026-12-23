@@ -16,19 +16,24 @@ import { matchShareMessage } from "~/lib/share-match";
 import { AwardPicture } from "./award";
 import { awardMessage, awardOf, type Award } from "./award-words";
 import { menuOf, type MenuItem } from "./match-menu";
-import { closeMatchSheet, openShare, useMatchSheet } from "./match-sheet-store";
+import { closeMatchSheet, isStep, leaveMatchSheet, openShare, useMatchSheet } from "./match-sheet-store";
+import { stepName } from "./more";
+import { More, StepView } from "./more-sheet";
 import { isWhole } from "./picture-data";
 import { PICTURE_WIDTH, ScorePicture } from "./score-picture";
 import { shareMatch, sharePicture } from "./share";
 
-/** What a held match offers, and its picture to send: one sheet, for all the cards of all the pages. */
+/** What a held match offers, what is behind "⋯" on its page, and its picture to send: one sheet, for all the cards of all the pages. */
 export function MatchSheet() {
   const { open, match, view } = useMatchSheet();
   if (!match) return null;
   const teams = `${match.team1.name} v ${match.team2.name}`;
+  if (isStep(view)) {
+    return <Sheet open={open} onClose={leaveMatchSheet} title={`${stepName(view, match)}${view === "delete" ? "?" : ""}`} note={teams}><StepView step={view} match={match} /></Sheet>;
+  }
   return (
-    <Sheet open={open} onClose={closeMatchSheet} title={view === "menu" ? teams : view === "award" ? "Player of the match" : "Share the match"}>
-      {view === "menu" ? <Menu match={match} /> : <Picture key={`${match.id}${view}`} listed={match} award={view === "award" ? awardOf(match) : null} />}
+    <Sheet open={open} onClose={closeMatchSheet} title={view === "award" ? "Player of the match" : view === "picture" ? "Share the match" : teams}>
+      {view === "menu" ? <Menu match={match} /> : view === "more" ? <More match={match} /> : <Picture key={`${match.id}${view}`} listed={match} award={view === "award" ? awardOf(match) : null} />}
     </Sheet>
   );
 }

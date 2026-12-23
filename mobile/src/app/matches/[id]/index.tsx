@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
-import { ChevronRight, CircleAlert, Radio, Share2 } from "lucide-react-native";
+import { ChevronRight, CircleAlert, Radio } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { play } from "@/bridge/haptics";
@@ -9,13 +9,13 @@ import { Balls } from "@/matches/balls";
 import { sideSaid } from "@/matches/card-words";
 import { competitionOf } from "@/matches/details";
 import { SideLine, StatusChip } from "@/matches/match-card";
-import { openShare } from "@/matches/match-sheet-store";
 import { inningsInPlayOf, isLive, isPlaying, matchNote, quietSince } from "@/matches/match-words";
+import { MatchButtons } from "@/matches/more-sheet";
 import { Scorecard } from "@/matches/scorecard";
 import { Squads } from "@/matches/squads";
 import { Stats } from "@/matches/stats";
 import { Summary } from "@/matches/summary";
-import { Button, IconButton } from "@/ui/button";
+import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
@@ -46,7 +46,7 @@ export default function MatchPage() {
         const open = tabs.some((t) => t.value === shown) ? shown : "summary";
         return (
           <>
-            <Stack.Screen options={{ title: [match.team1, match.team2].map((t) => t.short_name?.trim() || t.name).join(" v "), headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} /> }} />
+            <Stack.Screen options={{ title: [match.team1, match.team2].map((t) => t.short_name?.trim() || t.name).join(" v "), headerRight: () => <MatchButtons match={match} /> }} />
             {isLive(match) && <Follow match={match} />}
             <TabbedPage head={<Score match={match} />} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
               {open === "scorecard" ? <Scorecard match={match} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} />}
