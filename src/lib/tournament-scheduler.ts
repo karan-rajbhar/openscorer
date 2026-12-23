@@ -492,12 +492,15 @@ export function qualifiersFromGroups(
   return seeds;
 }
 
-/** Groups as the group-stage matches recorded them. */
+/**
+ * Groups as the group-stage matches recorded them. Their teams' order parts
+ * those level on everything: by the matches' ids, whatever order they come in.
+ */
 export function groupsOfMatches(
   matches: BracketMatch[],
 ): { name: string; teamIds: string[] }[] {
   const groups = new Map<string, string[]>();
-  for (const m of matches) {
+  for (const m of [...matches].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (m.stage !== "group" || !m.group) continue;
     const teams = groups.get(m.group) ?? [];
     for (const t of [m.team1Id, m.team2Id]) if (!teams.includes(t)) teams.push(t);
