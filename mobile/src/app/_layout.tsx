@@ -76,6 +76,9 @@ export default function RootLayout() {
       <QueryClientProvider client={client}>
         <AuthProvider>
           <ThemeProvider value={theme}>
+            {/* Before the pages: the last one mounted wins, and a page may have its own. */}
+            <StatusBar style="auto" />
+            <NavigationBar style="auto" />
             <Stack
               screenOptions={{
                 headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
@@ -110,8 +113,6 @@ export default function RootLayout() {
             <Toaster />
             <FeelPlayer />
             <Shortcuts />
-            <StatusBar style="auto" />
-            <NavigationBar style="auto" />
           </ThemeProvider>
         </AuthProvider>
       </QueryClientProvider>

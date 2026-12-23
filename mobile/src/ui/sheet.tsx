@@ -171,6 +171,9 @@ function useKeyboardUp(): boolean {
   return up;
 }
 
+/** A tap that slips by less than this is still a tap. */
+const SLIP_PX = 14;
+
 function Drawer({ open, onClose, asked, still, title, note, children, footer, tall = false, byTop = false }: SheetProps & { asked: number; still: boolean }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
@@ -185,6 +188,7 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
   const held = useSharedValue(false);
   const list = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(0);
+  const fromTop = useSharedValue(false);
 
   useEffect(() => {
     // `asked` and still open: this one has to be answered, and comes back.
@@ -227,12 +231,17 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
     // While they type, a finger here is on its way to a word or a name.
     enabled: !byTop && !typing,
     maxPointers: 1,
-    activeOffsetY: 10,
-    failOffsetX: [-14, 14],
+    activeOffsetY: SLIP_PX,
+    failOffsetX: [-SLIP_PX, SLIP_PX],
+    onBegin: () => {
+      "worklet";
+      // Who scrolls back to the top in one go wants the top, not to close it.
+      fromTop.set(scrolled.get() <= 0);
+    },
     onUpdate: (e) => {
       "worklet";
-      // The list first; at its top the sheet takes over, and gives back.
-      if ((held.get() && down.get() > 0) || (e.changeY > 0 && scrolled.get() <= 0)) pull(e.changeY);
+      // Pushed up again, the sheet goes back first, and then the list scrolls.
+      if ((held.get() && down.get() > 0) || (e.changeY > 0 && fromTop.get() && scrolled.get() <= 0)) pull(e.changeY);
     },
     onDeactivate: letGo,
   });
