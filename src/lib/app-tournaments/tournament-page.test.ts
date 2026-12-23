@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
-import { inParts } from "../../../mobile/src/tournaments/list";
-import { factsOf, siteTab, statusOf, tabFrom, tabsOf, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
-import { firstDay, fixturesToMake, lastDay } from "../../../mobile/src/tournaments/rounds";
+import { inParts, listOf } from "../../../mobile/src/tournaments/list";
+import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
+import { byStage, firstDay, fixturesToMake, lastDay, stageOf } from "../../../mobile/src/tournaments/rounds";
 import { makeMatch } from "~/test/factories";
 
 const NOW = new Date(2026, 6, 20, 12, 0);
@@ -49,9 +49,9 @@ describe("the tabs of a tournament", () => {
 
 describe("the top of a tournament's page", () => {
   it("says when, where and how in one line", () => {
-    expect(factsOf(cup().tournament)).toBe("15 Jul to 30 Aug 2026 · Mill Lane · League · 8 overs");
-    expect(factsOf(cup({ tournament: { end_date: "2026-07-15", venue: null, tournament_format: "mixed" } }).tournament)).toBe("15 Jul 2026 · Groups · 8 overs");
-    expect(factsOf(cup({ tournament: { start_date: null, end_date: null, venue: null, tournament_format: null } }).tournament)).toBe("League · 8 overs");
+    expect(factsOf(cup().tournament)).toBe("15 Jul to 30 Aug 2026 · Mill Lane · League · 8\u00a0overs");
+    expect(factsOf(cup({ tournament: { end_date: "2026-07-15", venue: null, tournament_format: "mixed" } }).tournament)).toBe("15 Jul 2026 · Groups · 8\u00a0overs");
+    expect(factsOf(cup({ tournament: { start_date: null, end_date: null, venue: null, tournament_format: null } }).tournament)).toBe("League · 8\u00a0overs");
   });
 
   it("has a status only when it says more than the dates", () => {
@@ -62,6 +62,21 @@ describe("the top of a tournament's page", () => {
     expect(statusOf(cup({ tournament: { status: "completed", end_date: "2026-07-19" } }), NOW)?.label).toBe("Ended 19 Jul 2026");
     // Closed before its last day.
     expect(statusOf(cup({ tournament: { status: "completed" } }), NOW)?.label).toBe("Finished");
+  });
+});
+
+describe("the teams of a tournament", () => {
+  it("have their players and captain beside the name", () => {
+    const team = (count: number, captain?: string) => squadOf({ ...entry("a"), team: { ...entry("a").team!, team_players: [{ count }], captain: captain ? { full_name: captain } : null } });
+    expect([team(11, "Asha Rao"), team(1), team(0), squadOf({ ...entry("a"), team: null })]).toEqual(["11 players · Asha Rao (c)", "1 player", "No players yet", "No players yet"]);
+  });
+
+  it("tell a captain what became of a place asked for, and nobody else", () => {
+    const entries = [entry("a", "pending"), entry("b", "rejected"), entry("c"), entry("d", "pending")];
+    const teams = ["a", "b", "c"].map((id) => ({ id, name: id, short_name: null, players: 0 }));
+    expect(askedBy({ organiser: false, teams }, entries).map((e) => e.team_id)).toEqual(["a", "b"]);
+    expect(askedBy({ organiser: false, teams: [] }, entries)).toEqual([]);
+    expect(askedBy({ organiser: true, teams }, entries)).toEqual([]);
   });
 });
 
@@ -107,6 +122,34 @@ describe("what waits for the organiser", () => {
     expect(winnerOf(cup({ ...played, tournament: { status: "completed" } }))).toEqual({ teamId: "a", words: "Finished first" });
     expect(winnerOf(cup({ ...played, tournament: { status: "completed", tournament_format: "knockout" } }))).toBeNull();
   });
+
+  it("knows the winner of a final whose first round was drawn by hand", () => {
+    const round = (n: number, title: string) => ({ stage: "knockout", round: n, title });
+    const drawn = [won("a", "b", round(1, "Semi-final 1: a vs b")), won("c", "d", round(1, "Semi-final 2: c vs d"))];
+    const final = (more: Partial<CupMatch>) => cup({ entries: four, tournament: { tournament_format: "knockout" }, matches: [...drawn, match("c", "a", { ...round(2, "Final: c vs a"), ...more })] });
+    expect(winnerOf(final({}))).toBeNull();
+    const over = final({ status: "completed", result_type: "win", winning_team_id: "a" });
+    expect([winnerOf(over)?.teamId, todos(over)]).toEqual(["a", ["close"]]);
+  });
+});
+
+describe("the rounds of a cup", () => {
+  it("are named as the server named them in the title", () => {
+    const knockout = (title: string, round = 1) => stageOf({ stage: "knockout", round, title });
+    expect(["Semi-final 1: A vs B", "Final: A vs B", "Round of 16 3: A vs B", "First round 2: A: the best vs B"].map((t) => knockout(t))).toEqual(["Semi-final", "Final", "Round of 16", "First round"]);
+    // Somebody gave it another title.
+    expect(knockout("The big one", 3)).toBe("Round 3");
+    expect(stageOf({ stage: "group", round: 1, title: "A vs B (Group A)" })).toBe("Group stage");
+    expect(stageOf({ title: "Final: A vs B" })).toBeNull();
+  });
+
+  it("have their matches under them, in the order given", () => {
+    const semi = (home: string, away: string, n: number) => won(home, away, { stage: "knockout", round: 1, title: `Semi-final ${n}: x vs y` });
+    const played = [won("a", "b", { stage: "knockout", round: 2, title: "Final: x vs y" }), semi("b", "c", 2), semi("a", "d", 1)];
+    expect(byStage(played).map((s) => [s.stage, s.matches.map((m) => m.id)])).toEqual([["Final", ["ab"]], ["Semi-final", ["bc", "ad"]]]);
+    expect(byStage([match("a", "b"), match("c", "d")])).toMatchObject([{ stage: null, matches: [{}, {}] }]);
+    expect(byStage([])).toEqual([]);
+  });
 });
 
 describe("matches to be made", () => {
@@ -137,6 +180,28 @@ describe("the list of tournaments", () => {
       ["Now", ["early", "on"]], ["Coming", ["near", "far", "someday"]], ["Past", ["closed", "old"]],
     ]);
     expect(inParts([], NOW)).toEqual([]);
+  });
+
+  it("does not take one for under way for ever that nobody gave a last day or closed", () => {
+    const parts = inParts([t("season", "2026-02-10", null, "ongoing"), t("forgotten", "2026-01-10", null, "ongoing"), t("long", "2026-01-10", "2026-09-01", "ongoing")], NOW);
+    expect(parts.map((p) => [p.title, p.data.map((x) => x.id)])).toEqual([["Now", ["season", "long"]], ["Past", ["forgotten"]]]);
+  });
+
+  const parts = (of: Partial<Parameters<typeof listOf>[0]>) => listOf({ all: [], mine: [], found: [], q: "", open: false, ...of }, NOW).map((p) => [p.title, p.data.map((x) => x.id), p.more]);
+
+  it("has one's own on top, each only once", () => {
+    const [on, near, old] = [t("on", "2026-07-20", null), t("near", "2026-07-21", null), t("old", "2025-07-01", "2025-08-01")];
+    expect(parts({ all: [near, on, old], mine: [old, on] })).toEqual([["Mine", ["on", "old"], 0], ["Coming", ["near"], undefined]]);
+    const many = ["a", "b", "c", "d", "e", "f", "g"].map((id) => t(id, "2026-08-01", null));
+    expect(parts({ all: many, mine: many })).toEqual([["Mine", ["a", "b", "c", "d", "e"], 2], ["Coming", ["f", "g"], undefined]]);
+    expect(parts({ all: many, mine: many, open: true })).toEqual([["Mine", ["a", "b", "c", "d", "e", "f", "g"], 0]]);
+  });
+
+  it("looks for letters in name and ground, and adds what the server found", () => {
+    const named = (id: string, name: string, venue: string | null = null) => ({ ...t(id, "2026-08-01", null), name, venue });
+    const all = [named("valley", "Valley Cup"), named("hill", "Hill League", "Valley Road"), named("lake", "Lake Trophy")];
+    expect(parts({ all, q: "VALL", found: [all[0]!, named("older", "Valley Shield")] })).toEqual([["Coming", ["valley", "hill", "older"], undefined]]);
+    expect(parts({ all, q: "nobody" })).toEqual([]);
   });
 });
 

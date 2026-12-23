@@ -1,9 +1,10 @@
-import type { Entry, TournamentPage } from "../data/tournament";
+import type { Entry, TournamentPage, TournamentRow } from "../data/tournament";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
 import { endedByDate, isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
+import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { dateRange, shortDate } from "~/lib/dates";
 import type { NextRound } from "~/lib/tournament-scheduler";
-import { fixturesToMake, nextRoundOf } from "./rounds";
+import { fixturesToMake, nextRoundOf, stageOf } from "./rounds";
 
 /** What a tournament's page shows, to whom. No phone code: tested in `src/lib/app-tournaments`. */
 
@@ -18,8 +19,22 @@ export const tabFrom = (asked?: string | string[]): TournamentTab => SITE_TABS.f
 /** A tab in a link to the site; the overview has none. */
 export const siteTab = (tab: TournamentTab): string => SITE_TABS.find(([, own]) => own === tab)?.[0] ?? "";
 
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 export const teamsIn = (entries: Entry[]) => entries.filter((e) => e.status === "confirmed");
 export const waitingIn = (entries: Entry[]) => entries.filter((e) => e.status === "pending");
+
+/** "11 players · Asha Rao (c)". */
+export function squadOf({ team }: Entry): string {
+  const n = team?.team_players?.[0]?.count ?? 0;
+  return [n ? count(n, "player") : "No players yet", team?.captain?.full_name && `${team.captain.full_name} (c)`].filter(Boolean).join(" · ");
+}
+
+/** The places a visitor asked for with teams of theirs, not given or not yet. */
+export function askedBy({ organiser, teams }: Pick<TournamentViewer, "organiser" | "teams">, entries: Entry[]): Entry[] {
+  const own = new Set(teams.map((t) => t.id));
+  return organiser ? [] : entries.filter((e) => own.has(e.team_id) && (e.status === "pending" || e.status === "rejected"));
+}
 
 const someonePlayed = (d: TournamentPage) => d.table.some((r) => r.matches_played > 0);
 
@@ -56,20 +71,19 @@ export const FORMATS = [
   { value: "round_robin", label: "Twice each", note: "A league where everyone meets everyone twice." },
 ] as const;
 
-/** "15 Jul to 30 Aug 2026 · Mill Lane · League · 8 overs". */
-export function factsOf(t: TournamentPage["tournament"]): string {
-  const dates = t.start_date && t.start_date === t.end_date ? shortDate(t.start_date) : dateRange(t.start_date, t.end_date);
-  const format = FORMATS.find((f) => f.value === (t.tournament_format ?? "league"))?.label;
-  return [dates, t.venue, format, tournamentFormatLabel(t)].filter(Boolean).join(" · ");
-}
+/** "15 Jul to 30 Aug 2026 · Mill Lane". */
+export const placeOf = (t: Pick<TournamentRow, "start_date" | "end_date" | "venue">): string =>
+  [t.start_date && t.start_date === t.end_date ? shortDate(t.start_date) : dateRange(t.start_date, t.end_date), t.venue].filter(Boolean).join(" · ");
+
+/** The same with how it is played: "15 Jul to 30 Aug 2026 · Mill Lane · League · 8 overs". A line never ends within "8 overs". */
+export const factsOf = (t: TournamentPage["tournament"]): string =>
+  [placeOf(t), FORMATS.find((f) => f.value === (t.tournament_format ?? "league"))?.label, tournamentFormatLabel(t)?.replace(/ /g, "\u00a0")].filter(Boolean).join(" · ");
 
 export interface Todo {
   key: "requests" | "teams" | "fixtures" | "round" | "close";
   title: string;
   note: string;
 }
-
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The matches to make now: all of a league's, or a round of a knockout. */
 function matchesToMake({ tournament: t, entries, matches }: TournamentPage, round: NextRound | null): Todo | null {
@@ -87,6 +101,16 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
     : { key: "round", title: "Make the first round", note: `${teams.length} teams are in` };
 }
 
+/** What is to be made next in a cup. */
+export const roundTitle = ({ tournament, matches }: Pick<TournamentPage, "tournament" | "matches">): string =>
+  matches.some((m) => m.stage) ? "Next round" : tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
+
+/** Who won the knockout. The site's planner does not follow a first round drawn by hand: then the final says it. */
+function championOf(d: TournamentPage): string | null {
+  const round = nextRoundOf(d);
+  return round?.kind === "complete" ? round.championId : (d.matches.find((m) => stageOf(m) === "Final")?.winning_team_id ?? null);
+}
+
 /** What waits for the organiser, the first to be done first. */
 export function todosOf(d: TournamentPage, now = new Date()): Todo[] {
   const { tournament: t, entries, matches } = d;
@@ -97,7 +121,7 @@ export function todosOf(d: TournamentPage, now = new Date()): Todo[] {
   const ended = endedByDate(t, now);
   // Groups need more teams than a single match does.
   const short = teams.length < 2 ? "Two are needed for a match" : round?.kind === "invalid" && !matches.some((m) => m.stage) ? round.reason : null;
-  const decided = round?.kind === "complete";
+  const decided = championOf(d) !== null;
   const todos: (Todo | false | null)[] = [
     asking.length > 0 && {
       key: "requests",
@@ -113,8 +137,9 @@ export function todosOf(d: TournamentPage, now = new Date()): Todo[] {
 
 /** Who won it, once that is certain; in a closed league, who finished first. */
 export function winnerOf(d: TournamentPage): { teamId: string; words: string } | null {
-  const round = nextRoundOf(d);
-  if (round?.kind === "complete") return { teamId: round.championId, words: "Winners" };
+  const champion = championOf(d);
+  if (champion) return { teamId: champion, words: "Winners" };
+  const { status, tournament_format } = d.tournament;
   const first = d.table[0];
-  return !round && d.tournament.status === "completed" && first && first.matches_played > 0 ? { teamId: first.team_id, words: "Finished first" } : null;
+  return status === "completed" && !isBracketFormat(tournament_format) && first && first.matches_played > 0 ? { teamId: first.team_id, words: "Finished first" } : null;
 }

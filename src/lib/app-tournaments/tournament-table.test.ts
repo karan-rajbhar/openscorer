@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CupMatch, Standing } from "../../../mobile/src/data/tournament";
 import { fieldsOf, formOfTournament, newForm, problemOf } from "../../../mobile/src/tournaments/form";
-import { chancesOf, changesOf, columnsOf, formOf, inTableOrder, nrrText, placesToAsk, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
+import { chancesOf, changesOf, columnsOf, fits, formOf, inTableOrder, nameIn, nrrText, placesToAsk, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
 import { tournamentRulesFrom, tournamentShapeFrom } from "~/app/tournaments/rules";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -28,13 +28,33 @@ describe("the points table", () => {
       "Team a: 1 point taken (Late start)", "Team c: 2 points added",
     ]);
     expect(sayRow(row("a", 2, { net_run_rate: 1.256, qualification_status: "qualified" }), 1)).toBe("1. Team a, 2 points from 2 matches, 1 won, 1 lost, net run rate +1.26, qualified");
-    expect([nrrText(null), nrrText(0), nrrText(-0.5)]).toEqual(["–", "0.00", "-0.50"]);
+    expect([nrrText(null), nrrText(0), nrrText(-0.5), nrrText(9.99), nrrText(11.25), nrrText(-12.04)]).toEqual(["–", "0.00", "-0.50", "+9.99", "+11.3", "-12.0"]);
+  });
+
+  it("has whole names where they can be read, and room for a short one on the narrowest phone", () => {
+    const at = (phone: number, columns: number) => nameIn(phone - 58, columns);
+    const whole = (phone: number, columns: number) => ["Harbour Town", "Northfield Strikers", "St Anne's Old Boys Association"].map((name) => fits(name, at(phone, columns).room));
+    expect([whole(320, 3), whole(360, 4), whole(412, 3)]).toEqual([[true, false, false], [true, true, false], [true, true, true]]);
+    // The crest goes before the name does.
+    expect([at(320, 3).crest, at(320, 4).crest, at(320, 5).crest, at(360, 5).crest]).toEqual([true, false, false, true]);
+    for (const phone of [320, 360, 393, 412]) for (const columns of [3, 4, 5]) expect(at(phone, columns).room).toBeGreaterThan(40);
   });
 
   it("remembers a team's last five, the latest last", () => {
     const played = [won("a", "x"), won("a", "b"), won("c", "a"), match("a", "d", { status: "completed", result_type: "tie" }), match("e", "a", { status: "abandoned", result_type: "abandoned" }), won("b", "c"), won("a", "f"), match("a", "g")];
     expect(formOf("a", played)).toEqual(["W", "L", "T", "NR", "W"]);
     expect(formOf("nobody", played)).toEqual([]);
+  });
+
+  it("tells a result from one team's side", () => {
+    const by = (result_description: string) => won("a", "b", { result_description });
+    const told = (m: CupMatch) => [resultFor("a", m), resultFor("b", m)];
+    expect(told(by("Team a won by 12 runs"))).toEqual(["Won by 12 runs", "Lost by 12 runs"]);
+    expect(told(by("Won by an innings and 3 runs"))).toEqual(["Won by an innings and 3 runs", "Lost by an innings and 3 runs"]);
+    expect(told(by("Match tied. Team a won (Super Over)"))).toEqual(["Won in a Super Over", "Lost in a Super Over"]);
+    expect(told(by("Team a awarded the match"))).toEqual(["Won", "Lost"]);
+    const even = (result_type: string, status = "completed") => resultFor("a", match("a", "b", { status, result_type }));
+    expect([even("tie"), even("draw"), even("no_result"), even("abandoned", "abandoned")]).toEqual(["Tied", "Drawn", "No result", "No result"]);
   });
 
   it("is one for each group, without what was won in the knockout", () => {

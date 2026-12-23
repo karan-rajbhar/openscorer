@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { getRegistrableTeams } from "~/app/tournaments/actions";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
@@ -26,13 +27,16 @@ export interface TournamentRow {
 
 const ROW = "id, name, status, start_date, end_date, venue, match_format, tournament_format, overs_per_innings";
 
+/** The list holds the latest of them; older ones are found by their name. */
+export const LISTED = 60;
+
 export const useTournaments = () =>
   useQuery({
     queryKey: ["app", "tournaments"],
-    queryFn: async () => (await read<TournamentRow[]>(createClient().from("tournaments").select(ROW).order("start_date", { ascending: false }).limit(60))) ?? [],
+    queryFn: async () => (await read<TournamentRow[]>(createClient().from("tournaments").select(ROW).order("start_date", { ascending: false }).limit(LISTED))) ?? [],
   });
 
-/** By name, among all there are: the list holds the latest. */
+/** By name, among all there are. */
 export const useTournamentSearch = (typed: string) =>
   useQuery({
     queryKey: ["app", "tournaments", "search", typed],
@@ -43,9 +47,9 @@ export const useTournamentSearch = (typed: string) =>
 /** Those this person made, and those of the clubs they run. */
 export function useMyTournaments() {
   const { user } = useAuth();
-  const { data: clubs } = useUserManagedClubsQuery(user?.id);
-  const ids = clubs?.map((c) => c.id).slice(0, 30);
-  return useQuery({
+  const clubs = useUserManagedClubsQuery(user?.id);
+  const ids = clubs.data?.map((c) => c.id).slice(0, 30);
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["app", "tournaments", "mine", user?.id, ids],
     queryFn: async () => {
       const from = () => createClient().from("tournaments").select(ROW);
@@ -57,6 +61,7 @@ export function useMyTournaments() {
     },
     enabled: Boolean(user && ids),
   });
+  return { rows: (user && data) || [], loading: clubs.isLoading || isLoading, refetch };
 }
 
 export interface PageTeam { id: string; name: string; short_name: string | null; logo_url: string | null }
@@ -124,7 +129,7 @@ export function useTournamentPage(id: string) {
       const [stored, entries, matches] = await Promise.all([
         readTable(),
         read<Entry[]>(db.from("tournament_registrations").select("*, team:teams(id, name, short_name, logo_url, team_players(count), captain:users!teams_captain_id_fkey(full_name))").eq("tournament_id", id)),
-        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, wickets_per_innings, dls_revision, umpire1_name, umpire2_name, actual_end_time`).eq("tournament_id", id).order("scheduled_at", { ascending: false }).limit(200)),
+        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, wickets_per_innings, dls_revision, umpire1_name, umpire2_name, actual_end_time`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
       ]);
       // A result whose update of the table failed: the server puts it in.
       const behind = hasMissedResult(stored ?? [], matches) && (await catchUpTable(id).catch(() => false));
@@ -132,7 +137,7 @@ export function useTournamentPage(id: string) {
         tournament,
         table: inTableOrder((behind ? await readTable() : stored) ?? []),
         entries: (entries ?? []).sort((a, b) => String(a.registered_at ?? "").localeCompare(String(b.registered_at ?? ""))),
-        matches: (matches as CupMatch[]).reverse(),
+        matches: matches as CupMatch[],
       };
     },
   });
@@ -140,15 +145,29 @@ export function useTournamentPage(id: string) {
 
 const getTournamentViewer = callAction("tournaments", "getTournamentViewer") as (id: string) => Promise<TournamentViewer | null>;
 
-export const VISITOR: TournamentViewer = { organiser: false, teams: [], seasons: [] };
+const VISITOR: TournamentViewer = { organiser: false, teams: [], seasons: [] };
 
-/** Who is looking. A visitor until the server says more, and when it cannot be asked. */
-export function useTournamentViewer(id: string): TournamentViewer {
+/** What the server says about who is looking. */
+export function useViewerQuery(id: string) {
   const { user } = useAuth();
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ["app", "tournament-viewer", id, user?.id],
     queryFn: () => getTournamentViewer(id),
     enabled: Boolean(user),
   });
-  return (user && data) || VISITOR;
 }
+
+/** Who is looking. A visitor until the server says more, and when it cannot be asked. */
+export const useTournamentViewer = (id: string): TournamentViewer => useViewerQuery(id).data ?? VISITOR;
+
+/** The teams an organiser may put in. */
+export const useRegistrableTeams = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["app", "registrable", id],
+    queryFn: async () => {
+      const { data, error } = await getRegistrableTeams(id);
+      if (error) throw new Error(error);
+      return data;
+    },
+    enabled,
+  });

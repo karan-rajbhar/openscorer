@@ -17,6 +17,20 @@ export const bracketMatches = (matches: CupMatch[]): BracketMatch[] =>
       : [],
   );
 
+/** "Group stage", "Semi-final", "Final", as the server put it in the title. Null for a match outside the rounds. */
+export function stageOf({ stage, round, title }: Pick<CupMatch, "stage" | "round" | "title">): string | null {
+  if (stage === "group") return "Group stage";
+  if (stage !== "knockout") return null;
+  return /^(.+?)(?: \d+)?: /.exec(title ?? "")?.[1] ?? `Round ${round ?? 1}`;
+}
+
+/** Matches under the round each belongs to, rounds and matches in the order given. A league has one part, without a name. */
+export function byStage(matches: CupMatch[]): { stage: string | null; matches: CupMatch[] }[] {
+  const stages = new Map<string | null, CupMatch[]>();
+  for (const m of matches) stages.set(stageOf(m), [...(stages.get(stageOf(m)) ?? []), m]);
+  return [...stages].map(([stage, listed]) => ({ stage, matches: listed }));
+}
+
 /** Null in a league: it has no rounds. */
 export function nextRoundOf({ tournament, entries, matches }: TournamentPage): NextRound | null {
   if (!isBracketFormat(tournament.tournament_format)) return null;
