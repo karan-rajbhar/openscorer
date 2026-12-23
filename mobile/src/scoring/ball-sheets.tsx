@@ -208,8 +208,8 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
     s.setShowEditBallDialog(false);
     s.setEditingBattingTeamId(null);
   };
-  /** The other two things that can be wrong with a ball: they reach further than it. */
-  const fix = (ballId: string, mode: "ends" | "wrong_batter_out") => {
+  /** Back to the overs, or on to what else can be wrong with a ball: that reaches further than it. */
+  const fix = (ballId: string, mode: "ball" | "ends" | "wrong_batter_out") => {
     close();
     if (!inningsId) return;
     s.setFixStart({ inningsId, ballId, mode });
@@ -260,7 +260,7 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
     <Sheet
       open
       tall
-      onClose={close}
+      onClose={() => fix(delivery.id, "ball")}
       title={`Correct ball ${at}`}
       note={`Recorded as ${readBallLabel(deliveryLabel(delivery)).spoken.toLowerCase()}, ${nameOf(delivery.bowler_id)} to ${nameOf(delivery.batsman_id)}`}
       footer={

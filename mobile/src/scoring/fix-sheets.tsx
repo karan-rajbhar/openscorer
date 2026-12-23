@@ -19,11 +19,11 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel } from "~/lib/cricket";
 import { Changes, nameOfPlayer, sidesIn, useBallLog } from "./ball-sheets";
-import { firstInnings, inningsTabs, missingOvers, withThisOver } from "./fix";
+import { firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "./fix";
 import { PlayerPicker, regularsOf } from "./player-picker";
 import { SENT_LATER } from "./words";
 
-type Step = { at: "list" } | { at: "bowler"; over: number } | { at: "swap"; ballId: string; wrongOut: boolean };
+type Step = { at: "list" } | { at: "bowler"; over: number; id: string | null } | { at: "swap"; ballId: string; wrongOut: boolean };
 
 /** Overs put on the screen at once: what is wrong is mostly among the last. */
 const FEW = 20;
@@ -35,10 +35,9 @@ export function FixSheet({ s }: { s: LoadedScreen }) {
 
 function Fix({ s }: { s: LoadedScreen }) {
   const { match, fixStart: start } = s;
-  const straight = start && start.mode !== "ball" ? start : null;
   const [inningsId, setInningsId] = useState(() => start?.inningsId ?? firstInnings(match, s.currentInnings?.id));
   const [step, setStep] = useState<Step>(() =>
-    !straight ? { at: "list" } : straight.mode === "bowler" ? { at: "bowler", over: straight.over } : { at: "swap", ballId: straight.ballId, wrongOut: straight.mode === "wrong_batter_out" },
+    !start || start.mode === "ball" ? { at: "list" } : start.mode === "bowler" ? { at: "bowler", over: start.over, id: null } : { at: "swap", ballId: start.ballId, wrongOut: start.mode === "wrong_batter_out" },
   );
   const [open, setOpen] = useState<number | null>(null);
   const [many, setMany] = useState(FEW);
@@ -56,8 +55,7 @@ function Fix({ s }: { s: LoadedScreen }) {
     s.setShowFixMistake(false);
     s.setFixStart(null);
   };
-  /** Opened straight on one fix, there is no list to go back to. */
-  const back = straight ? close : () => setStep({ at: "list" });
+  const back = () => setStep({ at: "list" });
   const correct = (ball: LoggedBall) => {
     close();
     s.setEditingBattingTeamId(teamId);
@@ -75,16 +73,20 @@ function Fix({ s }: { s: LoadedScreen }) {
     <><Bone height={56} /><Bone height={56} /></>
   );
 
-  if (step.at !== "list") {
-    const log = ready && inningsId ? inningsLog(saved!, inningsId) : null;
-    return step.at === "bowler" ? (
-      <OverBowler s={s} log={log} over={step.over} teamId={teamId} waiting={waiting} onBack={back} onDone={close} />
-    ) : (
-      <Swap s={s} log={log} ballId={step.ballId} wrongOut={step.wrongOut} teamId={teamId} waiting={waiting} onBack={back} onDone={close} />
+  const fixing = { s, log: step.at !== "list" && ready && inningsId ? inningsLog(saved!, inningsId) : null, teamId, waiting, onDone: close };
+  if (step.at === "swap") return <Swap {...fixing} ballId={step.ballId} wrongOut={step.wrongOut} onBack={back} />;
+  if (step.at === "bowler") {
+    const has = fixing.log && overBowlerOf(fixing.log, step.over);
+    // The list's own sheet: another would slide this one away first.
+    return (
+      <Sheet open tall={!step.id} onClose={back} title={`Who bowled over ${step.over + 1}?`} note={has ? `The scorecard has ${nameOf(has)}` : undefined}>
+        <OverBowler {...fixing} over={step.over} has={has} picked={step.id} onPick={(id) => setStep({ ...step, id })} />
+      </Sheet>
     );
   }
 
-  const shown = open ?? overs[0]?.over;
+  const { over: first, count } = listFrom(overs, start, many);
+  const shown = open ?? first;
   const missing = missingOvers({ offline: s.isOffline, loaded: Boolean(saved), unsent: s.pendingCount });
   const go = (id: string) => {
     setInningsId(id);
@@ -97,12 +99,12 @@ function Fix({ s }: { s: LoadedScreen }) {
       {missing ? <T v="small" c="muted">{missing}</T> : null}
       {overs.length > 0 ? (
         <List>
-          {overs.slice(0, many).map((o) => (
-            <Over key={o.over} over={o.over} balls={o.balls} bowler={nameOf(o.balls[0]?.bowler_id)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => setStep({ at: "bowler", over: o.over })} />
+          {overs.slice(0, count).map((o) => (
+            <Over key={o.over} over={o.over} balls={o.balls} bowler={nameOf(o.balls[0]?.bowler_id)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => setStep({ at: "bowler", over: o.over, id: null })} />
           ))}
         </List>
       ) : null}
-      {overs.length > many ? <Button wide look="soft" label="Earlier overs" onPress={() => setMany((n) => n + FEW)} /> : null}
+      {overs.length > count ? <Button wide look="soft" label="Earlier overs" onPress={() => setMany(count + FEW)} /> : null}
       {saved || s.isOffline ? (
         overs.length === 0 && !missing ? <T c="muted" center style={{ paddingVertical: 24 }}>No ball has been bowled in this innings yet.</T> : null
       ) : waiting}
@@ -149,7 +151,7 @@ function Over({ over, balls, bowler, open, onOpen, onBall, onBowler }: {
   );
 }
 
-interface FixProps { s: LoadedScreen; /** The innings' every ball; null until it is known. */ log: LoggedBall[] | null; teamId: string; waiting: React.ReactNode; onBack: () => void; onDone: () => void }
+interface FixProps { s: LoadedScreen; /** The innings' every ball; null until it is known. */ log: LoggedBall[] | null; teamId: string; waiting: React.ReactNode; onDone: () => void }
 
 /** The same for both: said when it is done, and kept on the phone when there is no signal. */
 function useFixing(onDone: () => void) {
@@ -169,37 +171,25 @@ function useFixing(onDone: () => void) {
 }
 
 /** A whole over goes to who really bowled it. */
-function OverBowler({ s, log, over, teamId, waiting, onBack, onDone }: FixProps & { over: number }) {
-  const [picked, setPicked] = useState<string | null>(null);
+function OverBowler({ s, log, over, has, picked, onPick, teamId, waiting, onDone }: FixProps & { over: number; has: string | null; picked: string | null; onPick: (id: string | null) => void }) {
   const { saving, run } = useFixing(onDone);
   const { bowl } = sidesIn(s, teamId);
-  const from = log ? overBowlerOf(log, over) : null;
   const plan = useMemo(() => (picked && log ? planOverBowler(s.match, teamId, log, over, picked) : null), [picked, log, s.match, teamId, over]);
   const name = nameOfPlayer(s, picked);
-  const save = () => void run(s.handleCorrectOverBowler({ inningsId: log![0]!.innings_id!, overNumber: over, bowlerId: picked! }), `Over ${over + 1} given to ${name}`);
+  if (!log) return waiting;
+  if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} onAdd={s.createPickedPlayer(bowl.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />;
+  const save = () => void run(s.handleCorrectOverBowler({ inningsId: log[0]!.innings_id!, overNumber: over, bowlerId: picked }), `Over ${over + 1} given to ${name}`);
   return (
-    <Sheet
-      open
-      tall
-      onClose={onBack}
-      title={`Who bowled over ${over + 1}?`}
-      note={from ? `The scorecard has ${nameOfPlayer(s, from)}` : undefined}
-      footer={picked && log ? <Button testID="save-over-bowler" wide label={plan?.nothing ? `${name} has it already` : `Give over ${over + 1} to ${name}`} busy={saving} disabled={!plan || plan.nothing} onPress={save} /> : undefined}
-    >
-      {!log ? waiting : picked ? (
-        <>
-          <List><Row testID="chosen-bowler" chosen title={name} note="Tap to change" lead={<Avatar name={name} size={36} />} onPress={() => setPicked(null)} /></List>
-          <Changes s={s} changes={plan?.changes} />
-        </>
-      ) : (
-        <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: from, side: bowl.rules })} chosen={from} onPick={setPicked} onAdd={s.createPickedPlayer(bowl.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
-      )}
-    </Sheet>
+    <>
+      <List><Row testID="chosen-bowler" chosen title={name} note="Tap to change" lead={<Avatar name={name} size={36} />} onPress={() => onPick(null)} /></List>
+      <Changes s={s} changes={plan?.changes} />
+      <Button testID="save-over-bowler" wide label={plan?.nothing ? `${name} has it already` : `Give over ${over + 1} to ${name}`} busy={saving} disabled={!plan || plan.nothing} onPress={save} />
+    </>
   );
 }
 
 /** The two batters change places from one ball on: at the wrong ends, or the wrong one given out. */
-function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: FixProps & { ballId: string; wrongOut: boolean }) {
+function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: FixProps & { ballId: string; wrongOut: boolean; onBack: () => void }) {
   const colors = useColors();
   const [until, setUntil] = useState<Until | null>(wrongOut ? "innings" : null);
   const { saving, run } = useFixing(onDone);

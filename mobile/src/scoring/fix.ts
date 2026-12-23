@@ -1,4 +1,5 @@
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
+import type { FixStart } from "~/app/matches/[id]/score/fix-mistake";
 import { readBallLabel } from "~/lib/ball-label";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import type { Innings, Match } from "~/lib/match-types";
@@ -40,6 +41,12 @@ export function withThisOver(log: readonly LoggedBall[], shown: readonly LoggedB
     ...log.filter((b) => b.innings_id !== inningsId || !overs.has(b.over_number ?? 0)),
     ...shown.map((b, i) => ({ ...b, innings_id: inningsId, seq: i })),
   ];
+}
+
+/** The over that is open and how many are listed: the last one, or back from a ball its own, however early it was. */
+export function listFrom(overs: readonly { over: number; balls: readonly LoggedBall[] }[], start: FixStart | null, many: number): { over: number | undefined; count: number } {
+  const at = start && start.mode !== "bowler" ? overs.findIndex((o) => o.balls.some((b) => b.id === start.ballId)) : -1;
+  return { over: overs[Math.max(at, 0)]?.over, count: Math.max(many, at + 1) };
 }
 
 /** Why overs are missing from the list (null: none are). */

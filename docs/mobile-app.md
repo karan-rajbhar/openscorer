@@ -53,7 +53,7 @@ The keypad and the board are the page. All the rest is a line that comes when th
 
 **Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, roles, a draw and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
 
-One sheet at a time: a second question is a step inside the same sheet, and closing it goes one step back. The phone's own share sheet is opened while ours is still there, as on an iPhone it would close with it.
+One sheet at a time: a second question takes the place of the first, and closing it goes one step back. The phone's own share sheet is opened while ours is still there, as on an iPhone it would close with it.
 
 ## Who is asking
 

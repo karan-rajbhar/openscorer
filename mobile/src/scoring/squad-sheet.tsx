@@ -18,7 +18,7 @@ import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { Ask } from "./ask";
 import { PlayerPicker, regularsOf } from "./player-picker";
 import { roleTakes, SQUAD_ROLES, squadCount, squadRows, type SquadRow } from "./squad";
-import { NO_SIGNAL, SENT_LATER } from "./words";
+import { NO_SIGNAL } from "./words";
 
 /** Both squads during the match: somebody more, who leads and keeps wicket, who is not here after all. */
 export function SquadSheet({ s }: { s: LoadedScreen }) {
@@ -52,12 +52,20 @@ function Squads({ s }: { s: LoadedScreen }) {
     [players, batting, s.squadActiveIds, team, s.squadUsedIds, s.dismissedPlayerIds, rules],
   );
   const open = rows.find((r) => r.id === openId);
+  const back = () => setOpenId(null);
   if (!team) return null;
-  if (open) return <Member s={s} team={team} players={players} row={open} onBack={() => setOpenId(null)} />;
+  if (open) {
+    return (
+      <Sheet open tall onClose={back} title={open.name} note={[team.name, open.tag?.toLowerCase()].filter(Boolean).join(", ")}>
+        <Member key={open.id} s={s} team={team} players={players} row={open} onDone={back} />
+      </Sheet>
+    );
+  }
   return (
     <Sheet open tall onClose={() => s.setShowAddPlayerDialog(false)} title="Squads" note="Somebody added can bat or bowl at once">
       <Segmented label="Side" value={team.id} onChange={setTeamId} items={[battingTeam, bowlingTeam].flatMap((t) => (t ? [{ value: t.id, label: t.name }] : []))} />
-      <T v="small" c="muted" figures>{[squadCount(rows.length), s.isOffline && !s.addPlayerDisabledReason ? SENT_LATER : null].filter(Boolean).join(". ")}</T>
+      <T v="small" c="muted" figures>{squadCount(rows.length)}</T>
+      {s.isOffline && !s.addPlayerDisabledReason ? <T v="small" c="muted">No signal: somebody you add is kept on this phone and sent later.</T> : null}
       <PlayerPicker
         key={team.id}
         rows={rows}
@@ -69,13 +77,13 @@ function Squads({ s }: { s: LoadedScreen }) {
         regulars={regularsOf(s)}
         busy={s.isProcessing}
       />
-      {!runs && rows.length > 0 ? <T v="small" c="muted" center>{`Who is captain, who keeps and who leaves the squad is for those who run ${team.name}.`}</T> : null}
+      {!runs && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
     </Sheet>
   );
 }
 
 /** One of a squad: what they are in it, and out of it while they have not played. */
-function Member({ s, team, players, row, onBack }: { s: LoadedScreen; team: MatchTeam; players: TeamPlayer[]; row: SquadRow; onBack: () => void }) {
+function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: MatchTeam; players: TeamPlayer[]; row: SquadRow; onDone: () => void }) {
   const colors = useColors();
   /** What is being saved: a role, or that they leave. */
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,10 +99,10 @@ function Member({ s, team, players, row, onBack }: { s: LoadedScreen; team: Matc
       return;
     }
     toast.success(done);
-    onBack();
+    onDone();
   };
   return (
-    <Sheet open tall onClose={onBack} title={row.name} note={[team.name, row.tag?.toLowerCase()].filter(Boolean).join(", ")}>
+    <>
       {s.isOffline ? <T v="small" c="muted">{NO_SIGNAL}</T> : null}
       <List>
         {SQUAD_ROLES.map(([role, label]) => {
@@ -125,6 +133,6 @@ function Member({ s, team, players, row, onBack }: { s: LoadedScreen; team: Matc
           <Row testID="remove-from-squad" danger icon={UserMinus} title={`Remove from ${team.name}`} disabled={Boolean(busy) || s.isOffline} onPress={() => setAsked(true)} />
         </List>
       )}
-    </Sheet>
+    </>
   );
 }

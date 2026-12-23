@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { changeWords, firstInnings, inningsTabs, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
+import { changeWords, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
 
 const innings = (n: number, team: "t1" | "t2", extra = {}) => makeInnings({ id: `i${n}`, innings_number: n, team_id: team, total_balls: 6, ...extra });
 const ball = (id: string, over: number, extra: Partial<LoggedBall> = {}): LoggedBall => ({ id, innings_id: "i1", over_number: over, seq: 9, ...extra });
@@ -31,6 +31,17 @@ describe("the balls listed", () => {
     expect(all.map((b) => b.id)).toEqual(["a", "other", "b", "just tapped"]);
     expect(all.at(-1)).toMatchObject({ innings_id: "i1", seq: 1 });
     expect(withThisOver(log, [], "i1")).toEqual(log);
+  });
+
+  it("starts at the last over, or at the ball they come back from", () => {
+    const overs = [2, 1, 0].map((over) => ({ over, balls: [ball(`b${over}`, over)] }));
+    const from = (ballId: string) => listFrom(overs, { inningsId: "i1", ballId, mode: "ball" }, 2);
+    expect(listFrom(overs, null, 2)).toEqual({ over: 2, count: 2 });
+    expect(from("b1")).toEqual({ over: 1, count: 2 });
+    expect(from("b0")).toEqual({ over: 0, count: 3 });
+    // Looking at the other innings meanwhile: that one from its end.
+    expect(from("elsewhere")).toEqual({ over: 2, count: 2 });
+    expect(listFrom([], null, 2)).toEqual({ over: undefined, count: 2 });
   });
 
   it("says what is missing without a signal", () => {
