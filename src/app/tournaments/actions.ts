@@ -739,17 +739,33 @@ export async function updateTournament(
     ? formData.get("golden_ball") === "true"
     : undefined;
 
-  const { data: currentTourn } = await db
+  const { data: currentTourn, error: readError } = await db
     .from("tournaments")
     .select("club_id")
     .eq("id", tournamentId)
     .single();
+  if (readError) return { error: readError.message };
+  const clubBefore = currentTourn?.club_id ?? null;
+  // Another club comes from the app's form for a new one: an earlier try,
+  // whose answer was lost, had made it already. The app's edit form always
+  // sends the club it is in, and its maker may no longer run that one.
+  const club_id = formData.has("club_id")
+    ? (formData.get("club_id") as string) || null
+    : clubBefore;
+  if (
+    club_id &&
+    club_id !== clubBefore &&
+    !(await isClubAdminOf(db, club_id, user.id))
+  ) {
+    return { error: "Only the club's admins can add tournaments to it" };
+  }
 
   const { error } = await db
     .from("tournaments")
     .update({
       name,
       description,
+      club_id,
       ...shape,
       match_format,
       overs_per_innings,
@@ -773,9 +789,8 @@ export async function updateTournament(
 
   revalidatePath(`/tournaments/${tournamentId}`);
   revalidatePath("/tournaments");
-  if (currentTourn?.club_id) {
-    revalidatePath(`/clubs/${currentTourn.club_id}`);
-  }
+  if (clubBefore) revalidatePath(`/clubs/${clubBefore}`);
+  if (club_id) revalidatePath(`/clubs/${club_id}`);
 
   return { success: true };
 }

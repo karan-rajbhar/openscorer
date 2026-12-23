@@ -21,6 +21,7 @@ import {
   createTournament,
   createTournamentTeam,
   generateTournamentFixtures,
+  updateTournament,
 } from "~/app/tournaments/actions";
 import { createNextRound } from "~/app/tournaments/bracket-actions";
 import type { AppUser } from "~/lib/firebase/auth-types";
@@ -29,6 +30,7 @@ import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
 import { TURNS } from "~/lib/firebase/rpc/turns";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { serializableFirestore } from "~/test/serializable-firestore";
+import { asFormData, fieldsOf, formOfTournament, newForm } from "../../mobile/src/tournaments/form";
 
 const CUP = "850e8400-e29b-41d4-a716-446655440000";
 const REQUEST = "1766000000000_ab12cd3";
@@ -227,6 +229,51 @@ describe("what belongs to it", () => {
     const team = await createTeamQuick("Kites", "KIT", other);
     const entered = await createTournamentTeam(CUP, "Kites", "KIT", other);
     expect(entered).toMatchObject({ team: { id: team.data!.id }, status: "confirmed", error: null });
+  });
+});
+
+describe("a tournament's club", () => {
+  const cup = (clubId: string) => fieldsOf({ ...newForm("2026-12-23", clubId), name: "Hawks" });
+  const send = (clubId: string) =>
+    pageOf(createTournament(asFormData({ ...cup(clubId), request_id: REQUEST })));
+  beforeEach(() =>
+    ds.insert("clubs", [
+      { id: "second", name: "Second", owner_id: "org" },
+      { id: "theirs", name: "Theirs", owner_id: "other" },
+    ]),
+  );
+
+  it.each([["", "club"], ["club", "second"], ["club", ""]])(
+    "is the one chosen last, when no answer came (%j, then %j)",
+    async (first, last) => {
+      const { id } = await send(first);
+      // As the app does then: it asks again, and what is there gets the new words.
+      expect(await send(last)).toEqual({ id });
+      expect(await updateTournament(id!, asFormData(cup(last)))).toEqual({ success: true });
+      expect((await ds.getById("tournaments", id!))!.club_id).toBe(last || null);
+    },
+  );
+
+  it("stays when the tournament is changed, also by who made it and does not run the club", async () => {
+    await ds.update("tournaments", CUP, { club_id: "theirs" });
+    const stored = (await ds.getById("tournaments", CUP)) as never;
+    const fields = fieldsOf(formOfTournament(stored));
+    expect(fields.club_id).toBe("theirs");
+    const app = asFormData({ ...fields, venue: "Mill Lane" });
+    // The site's form asks for no club.
+    const site = asFormData({ ...fields, venue: "Hill Road" });
+    site.delete("club_id");
+    for (const sent of [app, site]) {
+      expect(await updateTournament(CUP, sent)).toEqual({ success: true });
+      expect(await ds.getById("tournaments", CUP)).toMatchObject({ venue: sent.get("venue"), club_id: "theirs" });
+    }
+  });
+
+  it("is only one that the organiser runs", async () => {
+    expect(await updateTournament(CUP, form({ name: "New name", club_id: "theirs" }))).toEqual({
+      error: "Only the club's admins can add tournaments to it",
+    });
+    expect(await ds.getById("tournaments", CUP)).toMatchObject({ name: "Cup", club_id: "club" });
   });
 });
 
