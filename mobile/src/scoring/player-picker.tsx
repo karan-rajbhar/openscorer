@@ -31,7 +31,7 @@ export const joining = (s: LoadedScreen, side: "batting" | "bowling") => ({
 interface PickerProps {
   rows: PickerRow[];
   chosen?: string | null;
-  onPick?: (id: string) => void;
+  onPick?: (id: string, name: string) => void;
   /** Opens one of the squad, where nobody is being picked. */
   onOpen?: (id: string) => void;
   joins: ReturnType<typeof joining>;
@@ -70,9 +70,9 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
   const slow = useTakingLong(search.status === "searching", SEARCH_WAIT_MS, typed);
   const looking = search.status === "searching" && !slow;
 
-  const pick = (id: string) => {
+  const pick = (id: string, name: string) => {
     Keyboard.dismiss();
-    picked?.(id);
+    picked?.(id, name);
   };
   const add = async (name: string, known?: FoundPlayer) => {
     if (!known && !same.allow()) return;
@@ -83,7 +83,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
     rememberPlayer(player);
     noteMyPlayers([player], team);
     setQuery("");
-    pick(id);
+    pick(id, name);
     onAdded?.(name);
   };
   const stopped = busy || adding !== null;
@@ -103,7 +103,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
               chosen={onOpen ? undefined : r.id === chosen}
               disabled={stopped || Boolean(r.disabledReason)}
               end={onOpen ? undefined : r.id === chosen ? <Check size={20} color={colors.onSoft} /> : <View />}
-              onPress={onOpen ? () => onOpen(r.id) : picked && (() => { play("tick"); pick(r.id); })}
+              onPress={onOpen ? () => onOpen(r.id) : picked && (() => { play("tick"); pick(r.id, r.name); })}
             />
           ))}
         </List>

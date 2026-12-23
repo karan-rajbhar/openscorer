@@ -1851,6 +1851,8 @@ export async function updateBall(
     });
     const innings = await t.doc<InningsRow>("innings", over.innings_id);
     if (!innings) throw new DbQueryError("ball_not_found", "22000");
+    for (const id of [args.p_batsman_id, args.p_bowler_id].filter(isId))
+      await requireKnown(t, innings, id);
     const bundle = matchOvers
       ? bundleOf(
           match,
@@ -2187,6 +2189,24 @@ async function requireInSquad(
   const squad = new Set(roster.map((r) => r.user_id));
   if ([...ids].some((id) => !squad.has(id)))
     throw new DbQueryError("player_not_in_team", "22000");
+}
+
+/**
+ * Refuses somebody nobody knows: a new player given up with a ball before
+ * them can still be in the squad on that phone, and what they bowl there
+ * would be nobody's. Whoever was put together with another player since
+ * (`player_merges`) is known.
+ */
+async function requireKnown(
+  t: ScoringTx,
+  innings: InningsRow,
+  userId: string,
+): Promise<void> {
+  const played = [...(innings.batting ?? []), ...(innings.bowling ?? [])];
+  if (played.some((p) => p.user_id === userId)) return;
+  for (const table of ["users", "player_merges"])
+    if (await t.getById(table, userId)) return;
+  throw new DbQueryError("player_not_in_team", "22000");
 }
 
 /**
@@ -3176,6 +3196,7 @@ export async function setCurrentBowler(
     if (previousOver.some((b) => b.bowler_id === bowlerId)) {
       throw new DbQueryError("same_bowler_next_over", "22000");
     }
+    if (bowlerTeams.length === 0) await requireKnown(t, current, bowlerId);
 
     const next = bowlingWithBowler(current.bowling ?? [], bowlerId);
     if (!next) return;

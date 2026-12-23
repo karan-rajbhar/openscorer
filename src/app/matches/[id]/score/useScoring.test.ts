@@ -63,7 +63,7 @@ import { toast } from "sonner";
  * batches it received.
  */
 function mockReplayRoute(
-  answer: (action: ReplayBatchAction) => { status: "applied" | "duplicate" | "failed"; error?: string },
+  answer: (action: ReplayBatchAction) => { status: "applied" | "duplicate" | "failed"; error?: string; code?: string },
   /** The committed documents the route answers with, per batch. */
   delta: (batch: ReplayBatch) => unknown = () => null,
 ): ReplayBatch[] {
@@ -1104,6 +1104,56 @@ describe("useScoring", () => {
       expect(await result.current.handleUpdateBall(one)).toMatchObject({ error: null, queued: true });
     });
     expect(getPendingActions(matchId).map((a) => a.type)).toEqual(["updateBall"]);
+  });
+
+  describe("a ball corrected without a signal", () => {
+    const ball = (id: string, runs: number) => ({ id, over_number: 0, ball_number: 1, runs_scored: runs, extras: 0, extra_type: null, is_wicket: false });
+    const four = { ballId: "b1", runsScored: 4, extras: 0, extraType: null, isWicket: false, dismissalType: null };
+
+    async function corrected() {
+      vi.mocked(getScoringState).mockResolvedValue({
+        base: null,
+        data: { ...mockScoringState, thisOverDeliveries: [ball("b1", 1), ball("b2", 0)] },
+        error: null,
+      });
+      const { result } = await openOnline();
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        expect(await result.current.handleUpdateBall(four)).toMatchObject({ error: null, queued: true });
+      });
+      const runs = () => result.current.rawDeliveries.map((d) => d.runs_scored);
+      expect(runs()).toEqual([4, 0]);
+      return { result, runs, online };
+    }
+
+    it("stays corrected when the score is read again: from its old runs, a second correction puts them back", async () => {
+      const { result, runs } = await corrected();
+      await act(async () => {
+        await result.current.syncFromDb();
+      });
+      expect(runs()).toEqual([4, 0]);
+    });
+
+    it("is as it was once Undo has taken the correction back", async () => {
+      const { result, runs } = await corrected();
+      await act(async () => {
+        await result.current.handleUndo();
+      });
+      expect(getPendingActions(matchId)).toHaveLength(0);
+      expect(runs()).toEqual([1, 0]);
+    });
+
+    it("is as it was, and said not to be saved, when the server refuses it later", async () => {
+      const { result, runs, online } = await corrected();
+      online.mockReturnValue(true);
+      mockReplayRoute(() => ({ status: "failed", code: "action_refused", error: "That ball is not there any more" }));
+      await act(async () => {
+        await result.current.flushOfflineQueue();
+      });
+      expect(result.current.deadLetters).toHaveLength(1);
+      expect(runs()).toEqual([1, 0]);
+      expect(vi.mocked(toast.error).mock.calls).toEqual([["Not saved: That ball is not there any more."]]);
+    });
   });
 
   it("swaps the batters once, however often it is asked for meanwhile", async () => {
