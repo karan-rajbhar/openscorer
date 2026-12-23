@@ -165,12 +165,14 @@ export function firstOf(groups: readonly TeamGroup[], most: number): { shown: Te
 
 export const playersWords = (n: number) => some(n, "player");
 
-/** Who a team is, before it is chosen: "12 players: Asha, Ravi, John and 9 more". Null: not known. */
+/** "Asha" from "Asha Verma", "Rahul" from "K L Rahul": what a team calls them. */
+const called = (name: string) => name.split(" ").find((word) => word.length > 2) ?? name;
+
+/** Who a team is, before it is chosen: "12 players: Asha, Ravi, John". Null: not known. */
 export function squadWords(team: SetupTeam): string | null {
   const n = team.player_count;
   if (n === null || n === undefined) return null;
   if (n === 0) return "No players yet";
-  const names = (team.players ?? []).slice(0, 3).map((p) => p.name);
-  if (names.length === 0) return playersWords(n);
-  return `${playersWords(n)}: ${names.join(", ")}${n > names.length ? ` and ${n - names.length} more` : ""}`;
+  const names = (team.players ?? []).slice(0, 3).map((p) => called(p.name));
+  return [playersWords(n), names.join(", ")].filter(Boolean).join(": ");
 }

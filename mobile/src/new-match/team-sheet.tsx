@@ -47,7 +47,7 @@ function Teams({ m, side, onPicked }: { m: NewMatch; side: Side; onPicked: () =>
   };
   return (
     <>
-      <SearchField autoFocus={m.mayMake && !everyone.some((t) => t.id !== taken)} value={query} onChange={setQuery} placeholder={m.mayMake ? "Find a team, or name a new one" : "Find a team"} />
+      <SearchField autoFocus={m.mayMake && !everyone.some((t) => t.id !== taken)} value={query} onChange={setQuery} placeholder={m.mayMake ? "Find or name a team" : "Find a team"} />
       {shown.map((g) => (
         <Fragment key={g.label}>
           {groups.length > 1 ? <T v="label" c="muted">{g.label}</T> : null}
@@ -74,7 +74,7 @@ function Teams({ m, side, onPicked }: { m: NewMatch; side: Side; onPicked: () =>
       ) : null}
       {groups.length === 0 && !m.loading && !(m.mayMake && typed.length > 1) ? <T c="muted" center>{typed ? "No team of that name here." : nobody(m, side)}</T> : null}
       {/* Without this, people make a copy of a team that is there. */}
-      {side === 2 && !m.tournament && !m.club && (m.tournaments.length > 0 || m.clubs.length > 0) ? <T v="small" c="muted" center>Only your own teams are here. For a team of a club or a tournament, choose that first in the row under the overs.</T> : null}
+      {side === 2 && !m.tournament && !m.club && (m.tournaments.length > 0 || m.clubs.length > 0) ? <T v="small" c="muted" center>For a team of a club or a tournament, choose that first, in the row under the overs.</T> : null}
     </>
   );
 }

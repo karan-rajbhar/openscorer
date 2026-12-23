@@ -58,9 +58,9 @@ function Next({ icon: Icon, words, label, ...rest }: { icon: LucideIcon; words: 
     <>
       <Divider />
       <Press {...rest} accessibilityLabel={label}>
-        <View style={{ minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10 }}>
+        <View style={{ minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6 }}>
           <Icon size={16} color={colors.onSoft} />
-          <T v="label" c="onSoft" figures numberOfLines={1} style={{ flexShrink: 1 }}>{words}</T>
+          <T v="label" c="onSoft" center figures numberOfLines={2} style={{ flexShrink: 1 }}>{words}</T>
         </View>
       </Press>
     </>

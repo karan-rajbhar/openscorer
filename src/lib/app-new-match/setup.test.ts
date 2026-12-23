@@ -221,8 +221,8 @@ describe("the list", () => {
   });
 
   it("says who is in a team before it is chosen", () => {
-    const names = ["Asha", "Ravi", "John", "Mia"].map((name) => ({ id: name, name }));
-    expect(squadWords(team("a", { player_count: 12, players: names }))).toBe("12 players: Asha, Ravi, John and 9 more");
+    const names = ["Asha Verma", "K L Ravi", "John", "Mia"].map((name) => ({ id: name, name }));
+    expect(squadWords(team("a", { player_count: 12, players: names }))).toBe("12 players: Asha, Ravi, John");
     expect(squadWords(team("a", { player_count: 1, players: names.slice(0, 1) }))).toBe("1 player: Asha");
     expect(squadWords(team("a", { player_count: 2 }))).toBe("2 players");
     expect(squadWords(team("a", { player_count: 0 }))).toBe("No players yet");

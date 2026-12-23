@@ -22,9 +22,10 @@ type Part = keyof typeof TITLE;
 export function DetailsSheet({ m, open, onClose }: { m: NewMatch; open: boolean; onClose: () => void }) {
   const [part, setPart] = useState<Part>("all");
   const back = () => setPart("all");
+  const leave = part === "all" ? onClose : back;
   return (
-    <Sheet open={open} onClose={part === "all" ? onClose : back} title={TITLE[part]}>
-      {part === "all" ? <All m={m} onPart={setPart} onDone={onClose} />
+    <Sheet open={open} onClose={leave} title={TITLE[part]} footer={part === "tournament" ? undefined : <Button testID="details-done" wide label="Done" onPress={leave} />}>
+      {part === "all" ? <All m={m} onPart={setPart} />
         : part === "tournament" ? <Pick none="None: a match of its own" items={m.tournaments} value={m.tournament?.id ?? ""} onPick={(id) => { m.playIn(id); back(); }} />
         : part === "club" ? <Club m={m} />
         : part === "extras" ? <Extras m={m} />
@@ -33,7 +34,7 @@ export function DetailsSheet({ m, open, onClose }: { m: NewMatch; open: boolean;
   );
 }
 
-function All({ m, onPart, onDone }: { m: NewMatch; onPart: (part: Part) => void; onDone: () => void }) {
+function All({ m, onPart }: { m: NewMatch; onPart: (part: Part) => void }) {
   const { details: d, rules } = m;
   const counts = m.club && m.sides[1] && m.sides[2] ? clubSideOptions(m.sides[1].name, m.sides[2].name).find((o) => o.value === m.clubSide)?.label : null;
   return (
@@ -55,7 +56,6 @@ function All({ m, onPart, onDone }: { m: NewMatch; onPart: (part: Part) => void;
         <Row testID="part-extras" icon={CircleDot} title={TITLE.extras} note={extrasWords(rules)} onPress={() => onPart("extras")} />
         <Row testID="part-names" icon={PencilLine} title={TITLE.names} note={[d.title.trim() || defaultTitle(m.sides[1], m.sides[2]), umpireWords(d)].filter(Boolean).join(", ")} onPress={() => onPart("names")} />
       </List>
-      <Button wide label="Done" onPress={onDone} />
     </>
   );
 }
@@ -93,8 +93,8 @@ function Club({ m }: { m: NewMatch }) {
 
 const EXTRAS = [
   ["wideCountsAsBallFaced", "A wide is a ball faced", "It counts among the batter's balls"],
-  ["wideRunsToBatsman", "Wide runs go to the batter", "The wide and what is run off it, in their score"],
-  ["noballExtrasToBatsman", "No-ball runs go to the batter", "The run for the no-ball too, in their score"],
+  ["wideRunsToBatsman", "Wide runs go to the batter", "Also the one for the wide itself"],
+  ["noballExtrasToBatsman", "No-ball runs go to the batter", "Also the one for the no-ball itself"],
 ] as const;
 
 function Extras({ m: { rules, setRules } }: { m: NewMatch }) {

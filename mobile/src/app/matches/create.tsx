@@ -78,7 +78,7 @@ function Overs({ m: { rules, setRules, tournament }, onOther }: { m: Match; onOt
   const whose = tournament ? lengthOfTournament(rules, tournament) : null;
   if (whose || inningsOf(rules) !== "one") {
     const what = rules.matchFormat === "Test" ? "Two innings each, no limit of overs" : null;
-    return <List><Row testID="overs" icon={Timer} title={lengthWords(rules)} note={whose ?? what} end={<T v="label" c="onSoft">Change</T>} onPress={onOther} /></List>;
+    return <List><Row testID="overs" icon={Timer} title={lengthWords(rules)} note={whose ?? what} onPress={onOther} /></List>;
   }
   const overs = rules.oversPerInnings;
   return (

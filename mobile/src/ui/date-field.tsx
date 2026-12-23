@@ -27,7 +27,7 @@ const dayOf = (text: string) => {
   return y && m && d ? new Date(y, m - 1, d, 12) : new Date();
 };
 const timeOf = (text: string) => {
-  const [h = 10, m = 0] = text.split(":").map(Number);
+  const [h = 0, m = 0] = (text || "10:00").split(":").map(Number);
   return new Date(2026, 0, 1, h, m);
 };
 
@@ -59,12 +59,18 @@ function Picked({ label, text, empty, icon: Icon, mode, at, first, onPick, onCle
   const colors = useColors();
   const dark = useIsDark();
   const [open, setOpen] = useState(false);
+  const show = () => {
+    Keyboard.dismiss();
+    // An iPhone has one chosen from the start, and a tap on that one says nothing: it counts at once.
+    if (Platform.OS === "ios" && !open && text === null) onPick(at);
+    setOpen((o) => Platform.OS === "android" || !o);
+  };
   return (
     <View style={{ gap: 6 }}>
       <T v="label">{label}</T>
       <View style={{ flexDirection: "row", alignItems: "center", borderRadius: radius.md, borderWidth: error ? 2 : 1, borderColor: error ? colors.danger : open ? colors.primary : colors.input, backgroundColor: colors.card }}>
         <Press
-          onPress={() => { Keyboard.dismiss(); setOpen((o) => Platform.OS === "android" || !o); }}
+          onPress={show}
           accessibilityLabel={`${label}: ${text ?? "not set"}`}
           accessibilityHint={empty}
           style={{ flex: 1, minHeight: TOUCH, borderRadius: radius.md }}
