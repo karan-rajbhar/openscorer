@@ -149,6 +149,82 @@ export function canvasScale(shown: { width: number; height: number }): number {
   return Math.min(SCALE, fit);
 }
 
+/** Colour functions html2canvas stops at: it reads rgb, hsl and names only. */
+const NEW_COLOURS = /\b(?:oklab|oklch|lab|lch|color)\([^()]*\)/gi;
+
+/** `value` (a colour, a shadow, a gradient) with each of those as `toRgb` says. */
+export function plainColours(
+  value: string,
+  toRgb: (colour: string) => string,
+): string {
+  return value.replace(NEW_COLOURS, toRgb);
+}
+
+/** The properties html2canvas reads a colour from. */
+const COLOURED = [
+  "color",
+  "background-color",
+  "background-image",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "box-shadow",
+  "text-shadow",
+  "text-decoration-color",
+  "-webkit-text-stroke-color",
+] as const;
+
+/**
+ * The browser's own reading of a colour: painted on one pixel, read back.
+ * Tailwind mixes a faded colour (`bg-extra/60`) in oklab.
+ */
+function rgbReader(): (colour: string) => string {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const known = new Map<string, string>();
+  return (colour) => {
+    const seen = known.get(colour);
+    if (seen !== undefined) return seen;
+    let rgb = "transparent";
+    if (ctx) {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "transparent";
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      rgb = `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+    }
+    known.set(colour, rgb);
+    return rgb;
+  };
+}
+
+/** Every colour in html2canvas's copy, from the page down, as it can read it. */
+function setPlainColours(doc: Document, el: HTMLElement) {
+  const view = doc.defaultView;
+  if (!view) return;
+  const toRgb = rgbReader();
+  for (const n of [
+    doc.documentElement,
+    doc.body,
+    el,
+    ...Array.from(el.querySelectorAll<HTMLElement>("*")),
+  ]) {
+    const css = view.getComputedStyle(n);
+    // Read first, then set: a colour set here changes what others inherit.
+    const plain = COLOURED.flatMap((name) => {
+      const value = css.getPropertyValue(name);
+      const next = plainColours(value, toRgb);
+      return next === value ? [] : [[name, next] as const];
+    });
+    for (const [name, value] of plain) {
+      n.style.setProperty(name, value, "important");
+    }
+  }
+}
+
 /**
  * What html2canvas draws differently from the browser, set right in its
  * copy: text in a clipping box (a truncated name) can lose its bottom, it
@@ -207,6 +283,7 @@ function prepare(
     span.className = img.className;
     img.replaceWith(span);
   });
+  setPlainColours(doc, el);
   layout.box = el.getBoundingClientRect();
   layout.cuts = [];
   layout.blocks = [];
