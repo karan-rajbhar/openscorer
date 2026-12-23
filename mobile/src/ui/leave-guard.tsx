@@ -10,7 +10,7 @@ export function LeaveGuard({ changed }: { changed: boolean }) {
   const [left, setLeft] = useState(false);
   usePreventRemove(changed && !left, ({ repeat }) => setLeave(() => repeat));
   return (
-    <Sheet open={leave !== null} onClose={() => setLeave(null)} title="Leave without saving?" note="What you changed here will be lost.">
+    <Sheet overAll open={leave !== null} onClose={() => setLeave(null)} title="Leave without saving?" note="What you changed here will be lost.">
       <Button wide label="Keep editing" onPress={() => setLeave(null)} />
       <Button wide look="danger" label="Leave" onPress={() => { setLeft(true); setLeave(null); leave?.(); }} />
     </Sheet>
