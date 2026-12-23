@@ -1597,6 +1597,11 @@ export function useScoring(
       type: QueuedAction["type"],
       payload: QueuedAction["payload"],
       queueId: string = newActionId(),
+      /**
+       * The score it was entered against (`basisNow`, before what waited
+       * was sent): the other phone may have scored since.
+       */
+      entered: ScoreBasis | null = null,
     ): Promise<{
       error: string | null;
       delta: ScoringDelta | null;
@@ -1605,12 +1610,12 @@ export function useScoring(
       /** The score it was sent against: kept with it when it has to wait. */
       basis?: ScoreBasis;
     }> => {
-      const action = withBasis(
-        { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction,
-        // Sent once the queue is empty: the screen shows the confirmed
-        // state, and what was saved since should a read of it have failed.
-        shownForSaveRef.current()?.snapshot,
-      );
+      const now = { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction;
+      const action = entered
+        ? { ...now, basis: entered }
+        : // Sent once the queue is empty: the screen shows the confirmed
+          // state, and what was saved since should a read of it have failed.
+          withBasis(now, shownForSaveRef.current()?.snapshot);
       try {
         const out = await postReplayBatch(toReplayBatch(matchId, [action]));
         if (!out.ok) {
@@ -1971,6 +1976,9 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
+    // After the ball that ends an innings the next one counts, and that is
+    // the server's to open.
+    if (shown.endsInnings) return null;
     return pending.slice(shown.applied).every((a) => LEAVES_THE_SCORE.has(a.type))
       ? basisOf(shown.state.snapshot)
       : null;
@@ -2250,6 +2258,7 @@ export function useScoring(
       "recordBall",
       { matchId, bowlerId, batsmanId, nonStrikerId: nonStriker, event },
       actionId,
+      basis,
     );
     if (res.offline) {
       // Same id, marked sent: if the server did record it, the replay is a
@@ -2567,6 +2576,7 @@ export function useScoring(
         ? (shownBefore.base?.innings.last_ball ?? null)
         : null;
     const undoneBall = lastBall ? undoneBallOf(lastBall) : null;
+    const entered = basisNow();
     setUndoNotice(noticeFor(undoneBall, true));
     setUndoing(true);
     setIsProcessing(true);
@@ -2581,7 +2591,7 @@ export function useScoring(
       }
 
       const undo = { ballId: lastBall?.id };
-      const res = await sendNow("undoLastBall", undo);
+      const res = await sendNow("undoLastBall", undo, undefined, entered);
       // The state after an undo is the server's to say (the crease and
       // bowler the undone ball was bowled with): from the documents it
       // committed, or a fresh read; not run through the after-a-ball
@@ -2730,7 +2740,7 @@ export function useScoring(
         : { error: NOT_KEPT_ON_PHONE, queued: false };
     };
     if (isOfflineNow() || !(await drainQueue())) return queueIt();
-    const res = await sendNow(type, payload, actionId);
+    const res = await sendNow(type, payload, actionId, entered);
     // No reply: queued as sent (the server may have it).
     if (res.offline) return queueIt(true, res.basis);
     if (!res.error) await confirmChange(res.delta);
@@ -3136,7 +3146,12 @@ export function useScoring(
       return { error: null };
     }
 
-    const res = await sendNow("setBatsmen", { strikerId: sId, nonStrikerId: nsId });
+    const res = await sendNow(
+      "setBatsmen",
+      { strikerId: sId, nonStrikerId: nsId },
+      undefined,
+      basis,
+    );
     if (res.offline) {
       // Same id: if the server did take it, the replay is a no-op.
       const kept = queueAction(
@@ -3305,7 +3320,7 @@ export function useScoring(
       return { error: null };
     }
 
-    const res = await sendNow("setBowler", { bowlerId });
+    const res = await sendNow("setBowler", { bowlerId }, undefined, basis);
     if (res.offline) {
       // Same id: if the server did take it, the replay is a no-op.
       if (

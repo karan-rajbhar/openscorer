@@ -2061,6 +2061,39 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings).toMatchObject({ total_runs: 3, total_balls: 2 });
   });
 
+  it("does not record it twice either when it was tapped while older changes were still being sent", async () => {
+    // Kept without a signal by a page that could not predict it.
+    enqueueAction(M, "setBowler", { bowlerId: "b2" });
+    server.hold = true;
+    const { result } = await open();
+    await waitFor(() => expect(server.batches).toHaveLength(1));
+    let tapped: Promise<{ error: string | null }> | undefined;
+    act(() => {
+      tapped = result.current.handleScore("b2", "p1", "p2", { runsScored: 2 });
+    });
+    server.recordElsewhere({
+      matchId: M,
+      bowlerId: "b1",
+      batsmanId: "p1",
+      nonStrikerId: "p2",
+      event: { runsScored: 2 },
+    });
+    await act(async () => {
+      server.hold = false;
+      server.release();
+      expect((await tapped)?.error).toMatch(/^The score changed on another phone/);
+    });
+    expect(server.innings).toMatchObject({ total_runs: 2, total_balls: 1 });
+    expect(currentInnings(result.current.match)?.total_balls).toBe(1);
+
+    // Seen, the next one is taken.
+    await act(async () => {
+      await result.current.handleScore("b2", "p1", "p2", { runsScored: 1 });
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(server.innings).toMatchObject({ total_runs: 3, total_balls: 2 });
+  });
+
   it("undoes a co-scorer's ball at once when it saw it arrive", async () => {
     const { result } = await open();
     server.recordElsewhere({
