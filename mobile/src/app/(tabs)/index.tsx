@@ -49,7 +49,7 @@ export default function Home() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
           <View style={{ flex: 1 }}>
             <T v="small" c="muted">{greeting()}</T>
-            <T v="title" numberOfLines={1} accessibilityRole="header">{first ?? "OpenScorer"}</T>
+            <T v="title" numberOfLines={1} accessibilityRole="header">{first ?? "Scorer"}</T>
           </View>
           <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />
         </View>

@@ -102,14 +102,14 @@ jobs:
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$TOOLS/zipalign" -P 16 -f 4 app-release.apk aligned.apk
           "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias openscorer \
-            --ks-pass env:SIGNING_PASSWORD --out OpenScorer.apk aligned.apk
-          "$TOOLS/apksigner" verify --print-certs OpenScorer.apk | grep -i "$CERTIFICATE_SHA1"
+            --ks-pass env:SIGNING_PASSWORD --out Scorer.apk aligned.apk
+          "$TOOLS/apksigner" verify --print-certs Scorer.apk | grep -i "$CERTIFICATE_SHA1"
 
       - name: Put it on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: v1.0.${{ github.run_number }}
         run: |
-          gh release create "$VERSION" OpenScorer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "OpenScorer for Android $VERSION" --generate-notes --latest \
-            --notes "Download **OpenScorer.apk** below on an Android phone and open it to install."
+          gh release create "$VERSION" Scorer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Scorer for Android $VERSION" --generate-notes --latest \
+            --notes "Download **Scorer.apk** below on an Android phone and open it to install."

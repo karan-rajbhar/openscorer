@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "OpenScorer",
+    "name": "Scorer",
     "slug": "openscorer",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -52,8 +52,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "OpenScorer opens your photos when you choose one for your profile, team or club.",
-          "cameraPermission": "OpenScorer uses the camera when you take a photo for your profile, team or club.",
+          "photosPermission": "Scorer opens your photos when you choose one for your profile, team or club.",
+          "cameraPermission": "Scorer uses the camera when you take a photo for your profile, team or club.",
           "microphonePermission": false
         }
       ],
