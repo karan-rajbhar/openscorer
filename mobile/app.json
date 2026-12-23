@@ -117,7 +117,8 @@
       "expo-background-task",
       "expo-sharing",
       "expo-quick-actions",
-      "./plugins/with-shortcuts"
+      "./plugins/with-shortcuts",
+      "./plugins/with-back-preview"
     ],
     "experiments": {
       "typedRoutes": true,
