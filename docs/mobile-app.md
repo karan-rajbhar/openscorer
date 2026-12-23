@@ -126,6 +126,16 @@ Our own module, `mobile/modules/back-preview`, with `plugins/with-back-preview.j
 
 Before Android 16 all of it is off, by a resource with a value for each version (`values-v36/bools.xml`) and `BackGate.SINCE`: React Native does not answer Android's new "back" there, and it would close the app. Change both together, and try "back" everywhere on that version first.
 
+## A player's page, and the list of players
+
+`mobile/src/players`; what it reads is in `data/player.ts`, its sums and words in `players/figures.ts` (tests: `src/lib/app-players`).
+
+- **`player_matches` has one record a match**: what they did in the innings that are over, and the day. Against whom, and who won, only the match knows. A row asks for its match when it is first shown (`usePlayed`); the rows that ask together are read together, and a match is kept for ten minutes. Opening the page reads all the records, as the figures need them, but their matches only as they are shown: 20 at a time in the Matches tab, as one scrolls.
+- **Whose side they were on** comes from the innings they batted or bowled in (`sidesOf`). Squads change, a scorecard does not.
+- **The season rules every tab**, and a tab is there if any season has something for it, so tabs do not come and go. The seasons stand above the tabs and not in one: a row that slides sideways and `Swipe` would want the same finger.
+- **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
+- **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
