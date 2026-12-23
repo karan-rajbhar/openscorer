@@ -74,7 +74,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (an auction, a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
@@ -230,7 +230,7 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 
 ## A tournament
 
-`app/tournaments/[id].tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`, `auction-words.ts`), tested in `src/lib/app-tournaments`.
+`app/tournaments/[id]/index.tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`), tested in `src/lib/app-tournaments`.
 
 - **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site. Each team is read once: the table's come with their entry, or with a match of theirs. Only the page in front is read again when it is older than half a minute (`useKeptFresh`).
 - **Teams put in one after the other** show at once and are sent in turn (`in-turn.ts`): for each the server works the whole table out again. The pages are read again once, when the sheet closes.
@@ -241,7 +241,21 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
-- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`). Most tournaments never hold one, so its tab is there once there is an auction (for everyone once it has begun), and the menu's "Hold a player auction" opens the site to begin one.
+- **On the website**: sponsors, and setting up a player auction.
+
+## A player auction
+
+Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`, which everybody follows and owners bid from, and `run.tsx` for the auctioneer. `mobile/src/auction` is what is in them. The listeners, what is sent, every sum and every reason are the site's (`components/auction/use-auction.ts`, `src/lib/auction`): nothing here works out a price. Choices and words have files without phone code, tested in `src/lib/app-auction`.
+
+- **No tab**: most tournaments hold no auction, and the key to bid needs a page that keeps it in place. One row leads there (`entry.tsx`; for whom and in what words: `entry-words.ts`). Who owns a team stands only in the auction's own document. The tournament's page reads that once, for who is signed in and until the auction is over.
+- **One `useLiveAuction` for a page**, and everything in it is handed `now`: a second one would listen twice. So from one page to the other it is `router.replace`: with both open, both would listen and buzz.
+- **The seconds are the server's** (`server-clock.ts`), as a phone's clock may be off by any number of them. Every change carries the server's time and got here later than that. An answer of `/api/health` also got here after it was asked for. Together they say how far apart the clocks are, and the least of it counts: no phone says that the time is up before it is. A change alone may be an hour old, so nothing is known before the first answer, and no seconds are shown. It is asked again when the app comes to the front or gets a network, and every ten minutes.
+- **The line** (`now.line`). `old`: what is shown may be behind. The keys stay on, as a bid goes with the state it was made against and is refused if that has moved on. `none`: nothing gets through (`matches/line.ts`), the keys are off and the page says to go on by voice. Neither shows a price as if it were the last.
+- **Hours on one page**: for the auctioneer and the owners the screen stays on while it is live, and the connection is kept in use between players too, or the first tap after a long talk would wait for a new one. The only thing drawn each second is `Clock`.
+- **What went wrong with a tap** (`now.notice`) is said beside the keys, never in a toast, and never sends anything again by itself.
+- **The auctioneer's ⋯** (`run-sheet.tsx`) is one sheet, as the tournament's is. What changes a squad by hand, or ends the auction, waits until nobody is up. A page of it closes once the server has said yes.
+- **On the website**: rules, teams, owners, the list of players, names sent in, and what comes after the end. `useAuctionSite` opens a part of it by the sign-in page, as the app's sign-in does not count there and the site shows a stranger no auction before the start. When they are back the tournament is read again: an iPhone's app was in front all the while and would not know (`openSitePage` says when, on both).
+- **Links**: `?tab=auction` opens the page. With `&part=` the site's part opens over it.
 
 ## Where an iPhone differs from Android
 
