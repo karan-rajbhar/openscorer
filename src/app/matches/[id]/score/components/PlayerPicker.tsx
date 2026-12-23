@@ -32,6 +32,8 @@ import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import {
   mayBeSpeltAs,
   playerMatches,
+  SEARCH_MIN,
+  SEARCH_WAIT_MS,
   SUGGESTIONS_SHOWN,
   typedHandle,
   whyNotAddable,
@@ -54,9 +56,6 @@ export type { FoundPlayer };
 export const PlayerSearchContext = createContext<
   ((query: string) => Promise<PlayerSearchResult>) | null
 >(null);
-
-/** Typed this many characters before registered players are looked up. */
-const SEARCH_MIN = 2;
 
 export interface PickerAddPlayer {
   /** Team the new player joins, shown on the add button. */
@@ -112,9 +111,6 @@ export function focusPickerRow(e: Event, container: HTMLElement | null) {
 }
 
 const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-
-/** How long "Add <name>" waits for the search of who exists already. */
-const SEARCH_WAIT_MS = 1_500;
 
 /** The dialog's pinned Confirm lets go while a name is typed (`PINNED_ACTION`). */
 export const PICKER_TASK = "group/task";

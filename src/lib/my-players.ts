@@ -15,7 +15,13 @@
  * anyway). Sign-out clears it, as a shared phone changes hands.
  */
 
-import { playerMatches } from "~/lib/player-search";
+import {
+  foundPlayerHint,
+  playerMatches,
+  SUGGESTIONS_SHOWN,
+  whyNotAddable,
+  type FoundPlayer,
+} from "~/lib/player-search";
 
 export interface MyPlayer {
   id: string;
@@ -100,6 +106,67 @@ export function matchMyPlayers(
 ): MyPlayer[] {
   if (!query.trim()) return [...players];
   return players.filter((p) => playerMatches(query, p));
+}
+
+/** Somebody a box can add to a team, and why they cannot be (null: they can). */
+export interface PlayerToAdd {
+  player: FoundPlayer;
+  hint: string;
+  blocked: string | null;
+}
+
+/**
+ * Who of the user's own players an "add a player" box offers for `query`,
+ * with no request: those this device added lately first, then the regulars.
+ * With nothing typed, only people who can be added here and are in neither
+ * of the match's squads (someone on the other side is rarely who is
+ * missing); typed for, anyone who matches, so the scorer sees why one
+ * cannot be. `describe` says where a player stands in this match.
+ */
+export function ownPlayersToAdd({
+  query,
+  teamName,
+  mine,
+  recent,
+  exclude,
+  describe,
+}: {
+  query: string;
+  teamName: string;
+  mine: readonly MyPlayer[];
+  recent: readonly Pick<FoundPlayer, "id" | "name" | "username">[];
+  /** Listed already. */
+  exclude: ReadonlySet<string>;
+  describe: (player: FoundPlayer) => FoundPlayer;
+}): PlayerToAdd[] {
+  const regulars = new Map(mine.map((p) => [p.id, p]));
+  const known: MyPlayer[] = [
+    ...recent.map(
+      (r) =>
+        regulars.get(r.id) ?? {
+          id: r.id,
+          name: r.name,
+          username: r.username ?? null,
+          teams: 0,
+          latest: [],
+        },
+    ),
+    ...mine.filter((p) => !recent.some((r) => r.id === p.id)),
+  ].filter((p) => !exclude.has(p.id));
+  const typed = query.trim();
+  return matchMyPlayers(known, typed)
+    .map((p) => {
+      const player = describe({ id: p.id, name: p.name, username: p.username });
+      const blocked = whyNotAddable(player, teamName);
+      const hint =
+        blocked ??
+        (player.teams?.length || p.teams === 0
+          ? foundPlayerHint(player)
+          : myPlayerHint(p));
+      return { player, hint, blocked };
+    })
+    .filter((row) => typed || (!row.blocked && !row.player.teams?.length))
+    .slice(0, SUGGESTIONS_SHOWN);
 }
 
 const KEY = "cric-my-players";

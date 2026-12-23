@@ -15,7 +15,7 @@ import { useSave } from "~/app/matches/[id]/score/useSave";
 import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
 import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { Ask } from "./ask";
-import { PlayerPicker, regularsOf } from "./player-picker";
+import { joining, PlayerPicker } from "./player-picker";
 import { roleTakes, SQUAD_ROLES, squadCount, squadRows, type SquadRow } from "./squad";
 import { NO_SIGNAL, SAVING_LAST } from "./words";
 
@@ -59,11 +59,8 @@ function Squads({ s }: { s: LoadedScreen }) {
         key={team.id}
         rows={rows}
         onOpen={manages ? setOpenId : undefined}
-        onAdd={s.createPickedPlayer(batting ? "batting" : "bowling")}
+        joins={joining(s, batting ? "batting" : "bowling")}
         onAdded={(name) => toast.success(`${name} is in ${team.name} now`)}
-        find={s.findPlayers}
-        regulars={regularsOf(s)}
-        busy={s.isProcessing}
       />
       {manages === false && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
     </Sheet>

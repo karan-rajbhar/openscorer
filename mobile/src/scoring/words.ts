@@ -28,6 +28,14 @@ export function refusedWords(named: string | null, why: string | null | undefine
   };
 }
 
+/** Under "Add … as a new player": how sure it is that they are new. `twin`: somebody of nearly that name, asked about once. */
+export const newPlayerWords = ({ looking, twin, failed, others, team }: { looking: boolean; twin: string | null; failed: boolean; others: boolean; team: string }) =>
+  looking ? "Looking for them first"
+    : twin ? `${twin} is there already. Tap again if this is somebody else.`
+      : failed ? "Could not look for them. Only if they are new here."
+        : others ? "Only if none of the people above is them"
+          : `They join ${team}`;
+
 /** Done without a signal, by what the phone keeps and sends by itself. */
 export const SENT_LATER = "Kept on this phone, and sent when there is a signal.";
 

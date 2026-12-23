@@ -23,7 +23,7 @@ import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDE
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
 import { changeWords } from "./fix";
-import { PlayerPicker, regularsOf } from "./player-picker";
+import { joining, PlayerPicker } from "./player-picker";
 import { Stepper } from "./stepper";
 import { SENT_LATER } from "./words";
 
@@ -81,7 +81,7 @@ function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScr
   return (
     <>
       <Button wide testID="unknown-fielder" look={value === UNKNOWN_FIELDER ? "primary" : "soft"} label={stumping ? "Not sure who kept" : "Not sure who"} onPress={() => pick(UNKNOWN_FIELDER)} />
-      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+      <PlayerPicker rows={rows} chosen={value} onPick={pick} joins={joining(s, side.side)} />
     </>
   );
 }
@@ -246,10 +246,7 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
           rows={asking === "later" ? rows.filter((r) => conflict?.canComeIn(r.id)) : bowling ? rows : rows.map((r) => (r.id === delivery.non_striker_id ? { ...r, disabledReason: "At the other end" } : r))}
           chosen={asking === "later" ? laterId : bowling ? form.bowlerId : form.batsmanId}
           onPick={pick}
-          onAdd={s.createPickedPlayer(side.side)}
-          find={s.findPlayers}
-          regulars={regularsOf(s)}
-          busy={s.isProcessing}
+          joins={joining(s, side.side)}
           empty={asking === "later" ? "Everybody in the squad has batted. Type who came in." : undefined}
         />
       </Sheet>

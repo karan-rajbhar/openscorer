@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveLastChange } from "~/lib/hooks/useLiveState";
-import { otherScorerWords, refusedWords } from "../../../mobile/src/scoring/words";
+import { newPlayerWords, otherScorerWords, refusedWords } from "../../../mobile/src/scoring/words";
 
 describe("a change the server refused", () => {
   it("names it, says why, and what waits behind it", () => {
@@ -15,6 +15,18 @@ describe("a change the server refused", () => {
 
   it("does without a reason, a name or anything behind it", () => {
     expect(refusedWords(null, null, 1)).toEqual({ what: "This change", title: '"This change" was not saved', text: "The server refused it.", after: null });
+  });
+});
+
+describe("under a new player's name", () => {
+  const said = (extra: Partial<Parameters<typeof newPlayerWords>[0]>) => newPlayerWords({ looking: false, twin: null, failed: false, others: false, team: "Lions", ...extra });
+
+  it("says how sure it is that they are new, the most pressing first", () => {
+    expect(said({})).toBe("They join Lions");
+    expect(said({ others: true })).toBe("Only if none of the people above is them");
+    expect(said({ others: true, failed: true })).toBe("Could not look for them. Only if they are new here.");
+    expect(said({ others: true, failed: true, twin: "Sandeep Sir" })).toBe("Sandeep Sir is there already. Tap again if this is somebody else.");
+    expect(said({ looking: true, failed: true })).toBe("Looking for them first");
   });
 });
 

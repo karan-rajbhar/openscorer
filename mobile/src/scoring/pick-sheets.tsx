@@ -12,7 +12,7 @@ import { buildBatterRows, buildBowlerRows } from "~/app/matches/[id]/score/compo
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { oversFromBalls } from "~/lib/cricket";
 import { hapticUndo } from "~/lib/haptics";
-import { PlayerPicker, regularsOf } from "./player-picker";
+import { joining, PlayerPicker } from "./player-picker";
 import { SENT_LATER } from "./words";
 
 const nameIn = (players: LoadedScreen["battingTeamPlayers"], id: string | null | undefined) =>
@@ -181,10 +181,7 @@ function Batters({ s }: { s: LoadedScreen }) {
           key={first ?? "first"}
           rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: "Faces the first ball" } : r))}
           onPick={pick}
-          onAdd={s.createPickedPlayer("batting")}
-          find={s.findPlayers}
-          regulars={regularsOf(s)}
-          busy={s.isProcessing}
+          joins={joining(s, "batting")}
         />
       )}
       {stays && s.isScorer && (
@@ -243,7 +240,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
           <Button wide look="outline" label="Back to the list" onPress={() => setChosen(null)} />
         </>
       ) : (
-        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} onAdd={s.createPickedPlayer("bowling")} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} joins={joining(s, "bowling")} />
       )}
     </Sheet>
   );

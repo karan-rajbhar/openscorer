@@ -33,6 +33,10 @@ export interface FoundPlayer {
 
 /** Found players listed at once: on a phone the keyboard covers the rest. */
 export const SUGGESTIONS_SHOWN = 5;
+/** Typed this many characters before registered players are looked up. */
+export const SEARCH_MIN = 2;
+/** How long "Add <name>" waits for the search of who exists already. */
+export const SEARCH_WAIT_MS = 1_500;
 
 /** What one search answered. */
 export interface PlayerSearchResult {

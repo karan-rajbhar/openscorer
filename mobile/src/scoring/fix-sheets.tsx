@@ -21,7 +21,7 @@ import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel } from "~/lib/cricket";
 import { Changes, nameOfPlayer, sidesIn, useBallLog } from "./ball-sheets";
 import { bowlersOf, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "./fix";
-import { PlayerPicker, regularsOf } from "./player-picker";
+import { joining, PlayerPicker } from "./player-picker";
 import { SAVING_LAST, SENT_LATER, stillSaving } from "./words";
 
 type Step = { at: "list" } | { at: "bowler"; over: number; id: string | null } | { at: "swap"; ballId: string; wrongOut: boolean };
@@ -190,7 +190,7 @@ function OverBowler({ s, log, id, over, has, picked, onPick, teamId, waiting, on
   const plan = useMemo(() => (picked && log ? planOverBowler(s.match, teamId, log, over, picked) : null), [picked, log, s.match, teamId, over]);
   const name = nameOfPlayer(s, picked);
   if (!log) return waiting;
-  if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} onAdd={s.createPickedPlayer(bowl.side)} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />;
+  if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} joins={joining(s, bowl.side)} />;
   const save = () => run(() => s.handleCorrectOverBowler({ inningsId: log[0]!.innings_id!, overNumber: over, bowlerId: picked }), `Over ${over + 1} given to ${name}`);
   return (
     <>
