@@ -241,7 +241,7 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
-- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`).
+- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`). Most tournaments never hold one, so its tab is there once there is an auction (for everyone once it has begun), and the menu's "Hold a player auction" opens the site to begin one.
 
 ## Where an iPhone differs from Android
 

@@ -15,10 +15,11 @@ function ownTabsOf(root: HTMLElement | null): HTMLElement[] {
   ).filter((t) => t.closest("[data-swipe-tabs]") === root);
 }
 
-/** This tab set's tabs, in order, skipping disabled ones and nested sets. */
+/** This tab set's tabs, in order, skipping disabled ones, quiet ones
+ * (`PinnedTabs`) and nested sets. */
 function tabValuesOf(root: HTMLElement | null): string[] {
   return ownTabsOf(root)
-    .filter((t) => !t.hasAttribute("data-disabled"))
+    .filter((t) => !t.hasAttribute("data-disabled") && !(t.dataset.quiet && t.dataset.state !== "active"))
     .map((t) => t.dataset.tabValue!);
 }
 

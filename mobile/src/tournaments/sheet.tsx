@@ -1,4 +1,4 @@
-import { CalendarPlus, CircleCheckBig, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
 import { SITE_URL } from "@/bridge/env";
@@ -19,7 +19,7 @@ import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake } from "./rounds";
 import { useSend } from "./send";
-import { shareTournament } from "./share";
+import { shareTournament, tournamentUrl } from "./share";
 import { nameOf, NO_GROUP, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
@@ -92,6 +92,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
           {row(Plus, "New match", leave(() => go(`/matches/create?tournamentId=${t.id}`)))}
           {row(UserPlus, "Add teams", () => onView("add"))}
           {toMake ? row(Swords, bracket ? roundTitle(d) : "Make the matches", () => onView(bracket ? "round" : "fixtures"), bracket ? undefined : "Every team against every other") : null}
+          {t.auction_status ? null : row(Gavel, "Hold a player auction", closeAfter(() => openSitePage(tournamentUrl(t.id, "auction"))), "Teams bid for players. Set up on the website")}
         </List>
       ) : null}
       <List>

@@ -83,7 +83,10 @@ const PinnedTabs = React.forwardRef<
   HTMLDivElement,
   {
     label: string;
-    tabs: readonly { value: string; label: React.ReactNode }[];
+    /** `quiet`: a tab most have no use for. It shows only while it is open,
+     * which something else on the page does (a tournament's menu, for an
+     * auction it has none of yet). */
+    tabs: readonly { value: string; label: React.ReactNode; quiet?: boolean }[];
     className?: string;
   }
 >(({ label, tabs, className }, ref) => (
@@ -103,7 +106,11 @@ const PinnedTabs = React.forwardRef<
         <TabsTrigger
           key={t.value}
           value={t.value}
-          className="max-md:h-11 max-md:flex-1 max-md:px-2.5 sm:max-md:px-4"
+          data-quiet={t.quiet || undefined}
+          className={cn(
+            "max-md:h-11 max-md:flex-1 max-md:px-2.5 sm:max-md:px-4",
+            t.quiet && "data-[state=inactive]:hidden",
+          )}
         >
           {t.label}
         </TabsTrigger>

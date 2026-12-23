@@ -112,6 +112,23 @@ describe("PinnedTabs", () => {
     expect(screen.getByRole("tabpanel", { name: "Stats" })).toBeInTheDocument();
   });
 
+  it("keeps a quiet tab out of sight, and out of a swipe's way, until it is opened", () => {
+    const page = (open?: string) => (
+      <Tabs key={open} defaultValue={open ?? "a"}>
+        <PinnedTabs label="Sections" tabs={[{ value: "a", label: "Table" }, { value: "b", label: "Teams" }, { value: "c", label: "Auction", quiet: true }]} />
+        <TabsContent value="b">The teams</TabsContent>
+        <TabsContent value="c">The auction</TabsContent>
+      </Tabs>
+    );
+    const { rerender } = render(page("b"));
+    expect(screen.getByRole("tab", { name: "Auction" })).toHaveClass("data-[state=inactive]:hidden");
+    fireEvent.touchStart(screen.getByText("The teams"), { touches: [{ clientX: 300, clientY: 200 }] });
+    fireEvent.touchEnd(screen.getByText("The teams"), { changedTouches: [{ clientX: 60, clientY: 200 }] });
+    expect(screen.getByText("The teams")).toBeInTheDocument();
+    rerender(page("c"));
+    expect(screen.getByRole("tab", { name: "Auction" })).toHaveAttribute("data-state", "active");
+  });
+
   it("sticks under what the page pins, with a full tap target on phones", () => {
     const { container } = render(
       <Tabs defaultValue="a">

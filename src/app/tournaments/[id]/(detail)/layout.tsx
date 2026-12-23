@@ -401,16 +401,15 @@ export default async function TournamentLayout({
     />
   );
 
-  // The auction's tab is there for whoever can fill it (its organisers,
-  // while the tournament runs) and, once it has started, for everyone.
+  // Most tournaments never hold an auction. Its tab is there once there is
+  // one: for the organisers from the first, for everyone once it has started.
+  // Until then an organiser opens it from the tournament's own actions.
   // `auction_status` is kept on the tournament by the auction's own writes.
   const auctionStatus = tournament.auction_status;
   const showAuction = isTournamentAdmin
     ? !over || !!auctionStatus
     : !!auctionStatus && auctionStatus !== "setup";
 
-  // The way to the auction from the tournament's own actions, so an
-  // organiser finds it without looking along the tabs.
   const auctionAction = () => {
     if (!isTournamentAdmin || over) return null;
     const link = (
@@ -431,7 +430,7 @@ export default async function TournamentLayout({
     { value: "fixtures", label: "Fixtures" },
     { value: "teams", label: "Teams" },
     completedMatches.length > 0 && { value: "analysis", label: "Stats" },
-    showAuction && { value: "auction", label: "Auction" },
+    showAuction && { value: "auction", label: "Auction", quiet: !auctionStatus },
   ].filter((t) => !!t);
 
   return (

@@ -55,6 +55,26 @@ export function OnDemandTabs({
     inUrl && onDemand.includes(inUrl) ? inUrl : null,
   );
 
+  /** Costly tabs asked for here that the URL does not name yet. */
+  const asked = React.useRef<string[]>([]);
+
+  // A link on the page itself may name a tab too ("Run a player auction").
+  // Following one leaves the layout as it is, so its tabs have to go along.
+  const seen = React.useRef(inUrl);
+  React.useEffect(() => {
+    if (seen.current === inUrl) return;
+    seen.current = inUrl;
+    const at = inUrl ? asked.current.indexOf(inUrl) : -1;
+    if (at >= 0) {
+      // One opened here arrives; another may have been chosen since.
+      asked.current = asked.current.slice(at + 1);
+      return;
+    }
+    const named = inUrl && tabs.includes(inUrl) ? inUrl : fallback;
+    if (named === inUrl && onDemand.includes(named)) served.current = named;
+    setValue(named);
+  }, [inUrl, tabs, fallback, onDemand]);
+
   const settle = React.useRef(false);
   const open = (next: string) => {
     setValue(next);
@@ -63,6 +83,7 @@ export function OnDemandTabs({
       return;
     }
     served.current = next;
+    asked.current.push(next);
     settle.current = true;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
@@ -79,6 +100,7 @@ export function OnDemandTabs({
     const tab = first.current;
     if (!onDemand.includes(tab) || served.current !== null) return;
     served.current = tab;
+    asked.current.push(tab);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
     startTransition(() => {

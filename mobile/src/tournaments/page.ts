@@ -46,7 +46,11 @@ export function withEntry(d: TournamentPage, team: TournamentViewer["teams"][num
 
 const someonePlayed = (d: TournamentPage) => d.table.some((r) => r.matches_played > 0);
 
-/** A tab with nothing in it is only there for the organiser who can fill it. */
+/**
+ * A tab with nothing in it is only there for the organiser who can fill it.
+ * Not the auction's: most tournaments never hold one, so it is begun from the
+ * menu, and has its tab from then on.
+ */
 export function tabsOf(d: TournamentPage, organiser: boolean): { value: TournamentTab; label: string }[] {
   const { tournament: t, table, entries, matches } = d;
   const open = !isTournamentOver(t.status);
@@ -58,7 +62,7 @@ export function tabsOf(d: TournamentPage, organiser: boolean): { value: Tourname
     ...tab("table", "Table", table.length > 0 && (t.tournament_format !== "knockout" || someonePlayed(d))),
     ...tab("stats", "Stats", matches.some((m) => m.status === "completed")),
     ...tab("teams", "Teams", open || teamsIn(entries).length > 0),
-    ...tab("auction", "Auction", organiser ? open || Boolean(t.auction_status) : Boolean(t.auction_status) && t.auction_status !== "setup"),
+    ...tab("auction", "Auction", Boolean(t.auction_status) && (organiser || t.auction_status !== "setup")),
   ];
 }
 

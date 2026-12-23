@@ -10,7 +10,7 @@ import { Card, Divider } from "@/ui/card";
 import { Chip } from "@/ui/chip";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
-import { Bone, CouldNotLoad, Empty } from "@/ui/states";
+import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { useAuction, type AuctionSnapshot } from "~/components/auction/use-auction";
@@ -23,16 +23,9 @@ import { tournamentUrl } from "./share";
 
 /** The player auction as anybody follows it. It is set up and run on the website. */
 export function Auction({ d, organiser, refetch }: { d: TournamentPage; organiser: boolean; refetch: () => Promise<unknown> }) {
-  const { id, auction_status } = d.tournament;
   // On an iPhone the site lies over the app, which does not come back from anywhere when it closes.
   const openSite = (url: string) => void openSitePage(url).then(() => (Platform.OS === "ios" ? refetch() : undefined));
-  if (auction_status) return <Following id={id} organiser={organiser} openSite={openSite} />;
-  return (
-    <Empty
-      icon={Gavel} title="No auction yet" note="Every team gets the same money and bids for players. You set it up and run it on the website; everyone follows it here."
-      action="Set it up on the website" onAction={() => openSite(tournamentUrl(id, "auction"))}
-    />
-  );
+  return <Following id={d.tournament.id} organiser={organiser} openSite={openSite} />;
 }
 
 const NOTHING = { auction: null, pool: null, results: null, live: null };

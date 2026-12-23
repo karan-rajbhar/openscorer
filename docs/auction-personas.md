@@ -13,9 +13,10 @@ Runs a colony league of four to ten teams. He set the tournament up and
 is the one person who knows everyone. Not technical; does this once a
 season, on his phone, the evening before.
 
-- Finds the auction on the tournament he already made: its Auction tab,
-  or "Run a player auction" among the tournament's own actions (the
-  phone's actions sheet). The tab is in parts (Rules, Categories, Teams,
+- Finds the auction on the tournament he already made: "Run a player
+  auction" among the tournament's own actions (the phone's actions sheet),
+  and its Auction tab once there is one (most tournaments hold none, and
+  have no such tab). The tab is in parts (Rules, Categories, Teams,
   Players, Registration, Results), one at a time instead of one long
   page. Before the start it lists what is still to do (teams, players,
   owners where they bid) and says when there are fewer players than the

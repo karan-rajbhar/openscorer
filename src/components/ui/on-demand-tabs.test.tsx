@@ -9,8 +9,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-function renderTabs() {
-  return render(
+function Page() {
+  return (
     <OnDemandTabs
       fallback="teams"
       tabs={["teams", "stats", "members"]}
@@ -23,9 +23,11 @@ function renderTabs() {
       </TabsList>
       <TabsContent value="teams">the teams</TabsContent>
       <OnDemandPanels>the page</OnDemandPanels>
-    </OnDemandTabs>,
+    </OnDemandTabs>
   );
 }
+
+const renderTabs = () => render(<Page />);
 
 const open = (name: string) =>
   fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
@@ -114,6 +116,30 @@ describe("OnDemandTabs", () => {
     open("Members");
     open("Stats");
     expect(replace).toHaveBeenCalledTimes(3);
+  });
+
+  it("follows a link on the page itself to one of its tabs, and back", () => {
+    const { rerender } = renderTabs();
+    window.history.pushState(null, "", "/clubs/c1?tab=members");
+    rerender(<Page />);
+    expect(screen.getByRole("tab", { name: "Members" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("the page")).toBeInTheDocument();
+    // The link brought the page along: it is not asked for a second time.
+    open("Teams");
+    open("Members");
+    expect(replace).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", "/clubs/c1");
+    rerender(<Page />);
+    expect(screen.getByText("the teams")).toBeInTheDocument();
+  });
+
+  it("stays on the tab chosen last when an earlier one arrives", () => {
+    const { rerender } = renderTabs();
+    open("Stats");
+    open("Teams");
+    window.history.replaceState(null, "", "/clubs/c1?tab=stats");
+    rerender(<Page />);
+    expect(screen.getByText("the teams")).toBeInTheDocument();
   });
 
   it("keeps the other parameters in the URL", () => {

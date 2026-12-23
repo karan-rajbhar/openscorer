@@ -29,11 +29,17 @@ const todos = (d: TournamentPage) => todosOf(d, NOW).map((t) => t.key);
 describe("the tabs of a tournament", () => {
   it("shows a visitor only those with something in them, an organiser those they can fill", () => {
     expect(tabs(cup())).toEqual(["overview", "teams"]);
-    expect(tabs(cup(), true)).toEqual(["overview", "matches", "teams", "auction"]);
+    expect(tabs(cup(), true)).toEqual(["overview", "matches", "teams"]);
     const played = cup({ table: [row("a", 2, 1), row("b", 0, 1)], entries: [entry("a"), entry("b")], matches: [won("a", "b")], tournament: { status: "completed", auction_status: "finished" } });
     expect(tabs(played)).toEqual(["overview", "matches", "table", "stats", "teams", "auction"]);
     expect(tabs(cup({ tournament: { status: "completed" } }), true)).toEqual(["overview"]);
-    expect(tabs(cup({ tournament: { auction_status: "setup" } }))).not.toContain("auction");
+  });
+
+  it("has a tab for the auction once there is one, for everyone once it has begun", () => {
+    const setup = cup({ tournament: { auction_status: "setup" } });
+    expect(tabs(setup)).not.toContain("auction");
+    expect(tabs(setup, true)).toContain("auction");
+    expect(tabs(cup({ tournament: { auction_status: "live" } }))).toContain("auction");
   });
 
   it("keeps the points table of a knockout back until somebody has played", () => {
