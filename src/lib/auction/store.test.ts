@@ -17,6 +17,7 @@ import {
   createPoolPlayer,
   createPoolPlayers,
   deleteAuction,
+  discardAuction,
   inviteOwner,
   listRegistrations,
   mergePoolPlayer,
@@ -655,6 +656,71 @@ describe("starting over and deleting", () => {
     }
     expect(ds.all(AUCTION_LOTS)).toEqual([]);
     expect(ds.all(AUCTION_REGISTRATIONS)).toEqual([]);
+  });
+});
+
+describe("an auction set up by mistake", () => {
+  const DOCS = [AUCTIONS, AUCTION_POOL, AUCTION_RESULTS, AUCTION_LIVE];
+  const left = async () =>
+    (await Promise.all(DOCS.map((table) => ds.getById(table, T)))).filter(Boolean)
+      .length;
+  /** What the tournament's page goes by. */
+  const status = async () => (await ds.getById("tournaments", T))!.auction_status;
+
+  it("goes with what was entered, and another can be set up", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p6", "tb", 0);
+    await inviteOwner(ds, ORG, T, "tb", "new@example.org");
+    await setRegistrationOpen(ds, ORG, T, true);
+    await submitRegistration(ds, T, { name: "Ravi" });
+    expect(await status()).toBe("setup");
+
+    await discardAuction(ds, ORG, T);
+    expect(await left()).toBe(0);
+    expect(ds.all(AUCTION_REGISTRATIONS)).toEqual([]);
+    expect(await status()).toBeNull();
+    // The team and the player are as they were.
+    expect((await ds.getById("teams", "tb"))!.roster).toHaveLength(3);
+    expect(await ds.getById("users", "p6")).toBeTruthy();
+    // A tap sent again on a weak signal: gone is gone, not an error.
+    await discardAuction(ds, ORG, T);
+
+    expect((await createAuction(ds, ORG, T)).status).toBe("setup");
+    expect(await status()).toBe("setup");
+    // Whom the last one named by email has no team in this one.
+    expect(await pendingOwners(ds, ORG, T)).toEqual([]);
+  });
+
+  it("goes only before the start, and only for an organiser", async () => {
+    await ready();
+    for (const uid of ["stranger", null]) {
+      await expect(discardAuction(ds, uid, T)).rejects.toThrow(/organisers/);
+    }
+    for (const type of ["start", "pause", "finish"] as const) {
+      await send({ type });
+      await expect(discardAuction(ds, ORG, T)).rejects.toThrow(/has begun/);
+    }
+    expect(await status()).toBe("finished");
+    expect(await left()).toBe(DOCS.length);
+    // Started over, it is before its start again.
+    await resetAuction(ds, ORG, T);
+    await discardAuction(ds, ORG, T);
+    expect(await left()).toBe(0);
+  });
+
+  it("leaves one alone that is set up while the last one is cleared away", async () => {
+    await ready();
+    const query = ds.query.bind(ds);
+    let next: Promise<unknown> | undefined;
+    vi.spyOn(ds, "query").mockImplementation(async (table, ...rest) => {
+      if (table === AUCTION_REGISTRATIONS) await (next ??= createAuction(ds, ORG, T));
+      return query(table, ...rest);
+    });
+    await discardAuction(ds, ORG, T);
+    expect(next).toBeDefined();
+    expect(await status()).toBe("setup");
+    expect(await ds.getById(AUCTIONS, T)).toBeTruthy();
+    expect(await ds.getById(AUCTION_POOL, T)).toBeTruthy();
   });
 });
 
