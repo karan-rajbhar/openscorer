@@ -1,14 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, useNavigation, type Href } from "expo-router";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "@/bridge/toast";
+import { requestIds } from "@/data/one-request";
+import { useGoOn } from "@/data/use-making";
+import { useSending } from "@/data/use-sending";
 import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, saveSetup, setupBlocker, type SetupTeam } from "~/app/matches/create/match-setup";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeamQuick } from "~/app/teams/actions";
-import { useTournamentTeam } from "~/components/teams/use-tournament-team";
+import { createTournamentTeam } from "~/app/tournaments/actions";
 import type { ClubSide } from "~/lib/firebase/types";
 import { leadsTeam } from "~/lib/firebase/who-may";
 import { useClubRecordsQuery, useMatchWizardDataQuery, useMatchWizardScopeQuery, useTournamentRegistrationsQuery } from "~/lib/hooks/useMatchQueries";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { distinctShortName } from "~/lib/utils";
 import { lastTeams, matchToMake, NOTHING_SET, sidesToChoose, valuesOf, withTournament, type Details, type Rules, type Side } from "./setup";
 import { withAdded } from "./who-can-join";
@@ -24,6 +27,9 @@ const watch = (changed: () => void) => {
 /** Whether the phone has a connection at all. */
 const useOnline = () => useSyncExternalStore(watch, () => navigator.onLine);
 
+/** For the teams made here: also when the page was left after a lost answer and opened again. */
+const teamRequests = requestIds();
+
 /** Those of several lists, each once. */
 const each = <V extends { id: string }>(...lists: (readonly V[] | undefined)[]): V[] =>
   [...new Map(lists.flatMap((list) => list ?? []).map((v): [string, V] => [v.id, v])).values()];
@@ -35,7 +41,6 @@ const each = <V extends { id: string }>(...lists: (readonly V[] | undefined)[]):
  */
 export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?: string }) {
   const queries = useQueryClient();
-  const navigation = useNavigation();
   const online = useOnline();
   const [{ recentTeamIds, lastTeam1Id, ...last }] = useState(loadSetup);
   const [rules, setRules] = useState<Rules>(last);
@@ -48,7 +53,10 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const [made, setMade] = useState<{ team: SetupTeam; tournamentId: string }[]>([]);
   const [added, setAdded] = useState<Record<string, { id: string; name: string }[]>>({});
   const [counted, setCounted] = useState<{ pair: string; side: ClubSide } | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, once } = useSending("new-match");
+  const { made: isThere, goOn } = useGoOn();
+  /** Kept with the page: the same two teams tomorrow are another match. */
+  const [requests] = useState(requestIds);
   const [problem, setProblem] = useState<string | null>(null);
 
   const wizard = useMatchWizardDataQuery(uid);
@@ -117,50 +125,50 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const trouble = ready ? null : (wizard.error ?? entered.error ?? scope.error ?? (mine?.error ? new Error(mine.error) : lost || !online ? new Error("offline") : null));
   const missing = setupBlocker(valuesOf(rules, details, sides[1], sides[2]), new Set(may[1].map((t) => t.id)), new Set(may[2].map((t) => t.id)), organises);
 
-  const enterTeam = useTournamentTeam();
   /** A new team, in the tournament at once. Null: it was not made, and the person was told why. */
   const makeTeam = async (name: string): Promise<SetupTeam | null> => {
     const short = distinctShortName(name, teams.map((t) => t.short_name));
+    const request = `${tournamentId} ${name}`;
     const answer = await (tournamentId
-      ? enterTeam(tournamentId, name, short)
-      : createTeamQuick(name, short).then(({ data, error }) => ({ team: data, error }))
+      ? createTournamentTeam(tournamentId, name, short, teamRequests.of(request))
+      : createTeamQuick(name, short, teamRequests.of(request)).then(({ data, error }) => ({ team: data, error }))
     ).catch(() => null);
     // Known here already, so only the next page reads them again. Without an
     // answer it may be there all the same: then the list is to show it.
     for (const queryKey of [["matchWizardData"], ["tournamentRegistrations"]]) void queries.invalidateQueries({ queryKey, refetchType: answer ? "none" : "active" });
-    if (!answer?.team) {
-      toast.error(answer ? (answer.error ?? "The team was not made. Try again.") : "No answer came. If the team is not in the list by now, try again.");
+    void queries.invalidateQueries({ queryKey: ["app"] });
+    // With an error it is made, but not in the tournament: the same request again enters it.
+    if (!answer?.team || answer.error) {
+      toast.error(answer ? (answer.error ?? "The team was not made. Try again.") : NETWORK_ERROR_MESSAGE);
       return null;
     }
+    teamRequests.done(request);
     const team = { ...answer.team, created_by: uid, player_count: 0 };
     setMade((all) => [{ team, tournamentId }, ...all]);
     return team;
   };
 
-  const create = async () => {
+  const create = () => once("create", async () => {
     const [team1, team2] = [sides[1], sides[2]];
     if (missing || !team1 || !team2) return;
-    setSaving(true);
     setProblem(null);
-    const answer = await createMatch(matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide })).catch(() => null);
+    const match = matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide });
+    // Sent again after no answer came it is one match; with something changed, another. "Now" is no change.
+    const request = JSON.stringify({ ...match, scheduledAt: details.later && match.scheduledAt });
+    const answer = await createMatch(match, requests.of(request)).catch(() => null);
     const id = (answer?.data as { id?: string } | null | undefined)?.id;
     if (!answer || answer.error || !id) {
-      setSaving(false);
-      // Sent, but nobody knows whether it arrived: a second one would be another match.
-      setProblem(answer ? (answer.error ?? "The match was not made. Try again.") : "No answer came. Look under Matches before you try again.");
+      setProblem(answer ? (answer.error ?? "The match was not made. Try again.") : NETWORK_ERROR_MESSAGE);
       return;
     }
     saveSetup(rules, team1.id, team2.id);
     // Every list it is in now, and the page this one was opened from.
     for (const queryKey of [["matches"], ["myUpcoming"], ["app"]]) void queries.invalidateQueries({ queryKey });
-    const page: Href = details.later ? `/matches/${id}` : `/matches/${id}/score`;
-    // On a weak signal the answer may come after they left: no page jumps up then.
-    if (navigation.isFocused()) router.replace(page);
-    else toast.success("The match is made", { action: { label: "Open", onClick: () => router.push(page) } });
-  };
+    goOn("The match is made", details.later ? `/matches/${id}` : `/matches/${id}/score`);
+  });
 
   return {
-    uid, online, busy: saving || deciding, problem, forget: () => setProblem(null), create, makeTeam,
+    uid, online, busy: saving !== null || isThere || deciding, problem, forget: () => setProblem(null), create, makeTeam,
     rules, setRules,
     details, setDetails: (more: Partial<Details>) => setDetails((d) => ({ ...d, ...more })),
     teams, choices, sides, recentTeamIds,
