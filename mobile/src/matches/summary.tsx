@@ -33,7 +33,7 @@ export function Summary({ match, onInnings }: { match: Match; onInnings: (id: st
       )}
       <Turns turns={turnsOf(match)} />
       <Details match={match} />
-      {match.status === "scheduled" && <Meetings match={match} asked />}
+      <Meetings match={match} asked={match.status === "scheduled"} />
     </>
   );
 }
