@@ -1,12 +1,12 @@
 import type { Innings } from "~/lib/match-types";
 
-type Id = string | null | undefined;
-type Seats = [string | null, string | null];
-type Known = {
+export type Id = string | null | undefined;
+export type Seats = readonly [string | null, string | null];
+export type Known = {
   batting_performances?: readonly { user_id: string; batting_position?: number | null }[] | null;
   partnerships?: Innings["partnerships"] | null;
 };
-type Faced = { batsman_id?: string | null; non_striker_id?: string | null };
+export type Faced = { batsman_id?: string | null; non_striker_id?: string | null };
 
 const LAST = Number.MAX_SAFE_INTEGER;
 
@@ -17,23 +17,30 @@ const LAST = Number.MAX_SAFE_INTEGER;
  * one who stays would jump up a row when the other is out.)
  *
  * `thisOver`: its balls, for a stand the server has not heard of yet.
+ * `shown`: the rows as they are on the screen, which then hold without any
+ * history (scoring without signal leaves none).
  */
 export function creaseOrder(
   innings: Known | null | undefined,
   strikerId: Id,
   nonStrikerId: Id,
   thisOver: readonly Faced[] = [],
+  shown: Seats | null = null,
 ): Seats {
   const place = new Map((innings?.batting_performances ?? []).map((b) => [b.user_id, b.batting_position || LAST]));
   const byPlace = (a: string, b: string) => (place.get(a) ?? LAST) - (place.get(b) ?? LAST) || (a < b ? -1 : 1);
 
-  let seats: Seats = [null, null];
+  let seats: Seats = shown ?? [null, null];
   const seat = (...pair: Id[]) => {
     const [first, second] = seats.map((id) => (id && pair.includes(id) ? id : null));
     const coming = pair.filter((id): id is string => Boolean(id) && id !== first && id !== second).sort(byPlace);
     seats = [first ?? coming.shift() ?? null, second ?? coming.shift() ?? null];
   };
 
+  if (shown) {
+    seat(strikerId, nonStrikerId);
+    return seats;
+  }
   const stands = (innings?.partnerships ?? []).map((p) => [p.batsman1_id, p.batsman2_id] as const);
   const known = new Set(stands.map(pairKey));
   for (const pair of stands) seat(...pair);
@@ -47,8 +54,6 @@ export function creaseOrder(
 const pairKey = (pair: readonly string[]) => [...pair].sort().join("|");
 
 /** Whether the striker's row is the upper one (also while either is yet to be chosen). */
-export function strikerIsFirst(...args: Parameters<typeof creaseOrder>): boolean {
-  const [, strikerId, nonStrikerId] = args;
-  const [first, second] = creaseOrder(...args);
+export function strikerIsFirst([first, second]: Seats, strikerId: Id, nonStrikerId: Id): boolean {
   return first ? first === strikerId : second ? second === nonStrikerId : true;
 }

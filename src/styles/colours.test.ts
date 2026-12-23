@@ -87,3 +87,20 @@ describe.each([[":root", "light"], [".dark", "dark"]])("the colours of %s", (sel
     expect(poor).toEqual([]);
   });
 });
+
+describe("sunlight mode on a phone in the dark theme", () => {
+  const block = css.slice(css.indexOf("@utility sunlight-mode {"));
+  const over = tokens(block.slice(0, block.indexOf("color-scheme")), /--([\w-]+):\s*([\d.]+) ([\d.]+)% ([\d.]+)%;/g);
+  const site = { ...web(".dark"), ...over };
+
+  it("can be read: dark on white, whatever the theme left behind", () => {
+    const texts = ["foreground", "muted-foreground", "link", "success", "warning", "destructive"];
+    const poor = texts
+      .flatMap((t) => ["background", "card", "muted", "primary-soft"].map((s) => [`${t} on ${s}`, contrast(rgb(site[t]!), rgb(site[s]!))] as const))
+      .concat([["accent-foreground on accent", contrast(rgb(site["accent-foreground"]!), rgb(site.accent!))]])
+      .filter(([, ratio]) => ratio < 4.5);
+    expect(poor).toEqual([]);
+    expect(contrast(rgb(site.ring!), rgb(site.card!))).toBeGreaterThan(3);
+    expect(contrast(rgb(site.accent!), rgb(site.card!))).toBeLessThan(2);
+  });
+});

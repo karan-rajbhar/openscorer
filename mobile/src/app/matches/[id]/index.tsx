@@ -22,7 +22,7 @@ import { Bone, Empty } from "@/ui/states";
 import { Tabs } from "@/ui/tabs";
 import { Bat } from "@/ui/bat";
 import { T } from "@/ui/text";
-import { useColors } from "@/ui/theme";
+import { alpha, useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { deliveryLabel, matchFormatLabel, sidesInBattingOrder, tossSentence } from "~/lib/cricket";
 import { creaseOrder } from "~/lib/crease-order";
@@ -154,7 +154,7 @@ function LiveNow({ match }: { match: Match }) {
         <Card style={{ padding: 16, gap: 10 }}>
           {bat.map((b) => (
             <View key={b.user_id} accessible accessibilityLabel={`${nameOf(b.user_id)}, ${b.runs_scored} off ${b.balls_faced}${b.is_striker ? ", on strike" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Bat color={b.is_striker ? colors.link : colors.input} />
+              <Bat color={b.is_striker ? colors.link : alpha(colors.mutedText, 0.35)} />
               <T v={b.is_striker ? "strong" : "body"} numberOfLines={1} style={{ flex: 1 }}>{nameOf(b.user_id)}</T>
               <T v="strong" figures>{b.runs_scored} ({b.balls_faced})</T>
             </View>

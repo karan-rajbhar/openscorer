@@ -225,6 +225,14 @@
   --primary-foreground: 0 0% 100%;
   --primary-soft: 0 0% 90%;
   --primary-soft-foreground: 0 0% 0%;
+  --link: 0 0% 0%;
+  --brand: 0 0% 0%;
+  --ring: 0 0% 0%;
+  --input: 0 0% 0%;
+  --accent: 0 0% 90%;
+  --accent-foreground: 0 0% 0%;
+  --success: 156.4 100% 20%;
+  --warning: 26 90% 28%;
   --secondary: 0 0% 90%;
   --secondary-foreground: 0 0% 0%;
   --destructive: 0 84% 42%;

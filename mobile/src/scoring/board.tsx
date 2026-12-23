@@ -8,12 +8,13 @@ import { Card } from "@/ui/card";
 import { Chip } from "@/ui/chip";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
-import { font, useColors } from "@/ui/theme";
+import { alpha, font, useColors } from "@/ui/theme";
 import { StrikeMark, Swell, Wash } from "./board-motion";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
 import { strikerIsFirst } from "~/lib/crease-order";
+import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 
 /** The score, who is in and who bowls: what a scorer is asked all day. */
 export function Board({ s }: { s: LoadedScreen }) {
@@ -62,7 +63,8 @@ export function Crease({ s }: { s: LoadedScreen }) {
     s.setShowSelectBatsmen(true);
   };
   // Each batter keeps their row while they are in; only the mark moves.
-  const upper = strikerIsFirst(s.currentInnings, s.strikerId, s.nonStrikerId, s.rawDeliveries);
+  const seats = useCreaseOrder(s.currentInnings, s.strikerId, s.nonStrikerId, s.rawDeliveries);
+  const upper = strikerIsFirst(seats, s.strikerId, s.nonStrikerId);
   const facing = <Person key={upper ? 0 : 1} testID="striker" name={strikerDisplay?.name} missing="Choose the striker" role="striker" figures={strikerDisplay && `${strikerDisplay.runs} (${strikerDisplay.balls})`} note={strikerDisplay && bounds(strikerDisplay)} onPress={isScorer ? change("striker") : undefined} />;
   const other = <Person key={upper ? 1 : 0} testID="non-striker" name={nonStrikerDisplay?.name} missing="Choose the other batter" role="nonStriker" figures={nonStrikerDisplay && `${nonStrikerDisplay.runs} (${nonStrikerDisplay.balls})`} note={nonStrikerDisplay && bounds(nonStrikerDisplay)} onPress={isScorer ? change("nonStriker") : undefined} />;
   return (
@@ -95,7 +97,7 @@ function Person({ name, missing, figures, note, role, onPress, testID }: {
     <Press testID={testID} onPress={onPress} disabled={!onPress} accessibilityLabel={name ? `${ROLE[role]}: ${name}, ${figures ?? ""}. Change` : missing}>
       <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
         <View style={{ width: 18, alignItems: "center" }}>
-          {role === "bowler" ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colors.live }} /> : name ? <Bat color={facing ? colors.link : colors.input} /> : null}
+          {role === "bowler" ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colors.live }} /> : name ? <Bat color={facing ? colors.link : alpha(colors.mutedText, 0.35)} /> : null}
         </View>
         <T v={facing ? "strong" : "body"} c={name ? "foreground" : "onSoft"} numberOfLines={1} style={{ flex: 1 }}>{name ?? missing}</T>
         {name && note ? <T v="small" c="muted" figures>{note}</T> : null}

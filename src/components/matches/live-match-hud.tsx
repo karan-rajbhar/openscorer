@@ -41,6 +41,7 @@ import {
 import { BatIcon } from "~/components/ds/bat-icon";
 import { strikerIsFirst } from "~/lib/crease-order";
 import { cn } from "~/lib/utils";
+import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
 
 export interface BatsmanDisplay {
@@ -285,7 +286,8 @@ export function LiveMatchHUD({
     { end: "striker" as const, batter: striker, onStrike: true },
     { end: "nonStriker" as const, batter: nonStriker, onStrike: false },
   ];
-  if (!strikerIsFirst(currentInnings, striker?.id, nonStriker?.id, rawDeliveries)) batterRows.reverse();
+  const seats = useCreaseOrder(currentInnings, striker?.id, nonStriker?.id, rawDeliveries);
+  if (!strikerIsFirst(seats, striker?.id, nonStriker?.id)) batterRows.reverse();
 
   // Strike can be picked when both batters are in (and this screen scores).
   const canPickStrike = Boolean(onSwapStriker && striker && nonStriker);
@@ -775,7 +777,8 @@ export function LiveMatchHUD({
                   );
                 }
                 return (
-                  <div key={end} className="flex items-stretch gap-1.5">
+                  // By the batter: focus stays on the one it was on.
+                  <div key={batter.id} className="flex items-stretch gap-1.5">
                     <button
                       type="button"
                       role="radio"

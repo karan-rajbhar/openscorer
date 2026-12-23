@@ -48,13 +48,19 @@ describe("the rows of the two at the crease", () => {
     expect(creaseOrder(null, null, undefined)).toEqual([null, null]);
   });
 
+  it("hold as they are shown, with no history", () => {
+    expect(creaseOrder({}, "d", "c", [], ["b", "c"])).toEqual(["d", "c"]);
+    expect(creaseOrder({}, "c", "b", [], ["b", "c"])).toEqual(["b", "c"]);
+  });
+
   it("say which row the striker's is", () => {
-    expect(strikerIsFirst(innings(), "a", "b")).toBe(true);
-    expect(strikerIsFirst(innings(), "b", "a")).toBe(false);
-    expect(strikerIsFirst(innings(["a", "b"]), null, "b")).toBe(true);
-    expect(strikerIsFirst(innings(["a", "b"]), null, "a")).toBe(false);
-    expect(strikerIsFirst(innings(["a", "b"]), "a", null)).toBe(true);
-    expect(strikerIsFirst(innings(["a", "b"]), "b", null)).toBe(false);
-    expect(strikerIsFirst(innings(), null, null)).toBe(true);
+    expect(strikerIsFirst(["a", "b"], "a", "b")).toBe(true);
+    expect(strikerIsFirst(["a", "b"], "b", "a")).toBe(false);
+    // One of them yet to be chosen: theirs is the empty row.
+    expect(strikerIsFirst([null, "b"], null, "b")).toBe(true);
+    expect(strikerIsFirst(["a", null], null, "a")).toBe(false);
+    expect(strikerIsFirst(["a", null], "a", null)).toBe(true);
+    expect(strikerIsFirst([null, "b"], "b", null)).toBe(false);
+    expect(strikerIsFirst([null, null], null, null)).toBe(true);
   });
 });

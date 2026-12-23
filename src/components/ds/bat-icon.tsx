@@ -9,7 +9,7 @@ export function BatIcon({ facing, className }: { facing: boolean; className?: st
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className={cn("h-4 w-4 shrink-0 fill-current", facing ? "text-link" : "text-input", className)}
+      className={cn("h-4 w-4 shrink-0 fill-current", facing ? "text-link" : "text-muted-foreground opacity-35", className)}
     >
       <g transform="rotate(45 12 12)">
         <rect x="10.8" y="-1.5" width="2.4" height="9" rx="1.2" />
