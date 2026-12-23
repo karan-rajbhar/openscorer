@@ -137,21 +137,35 @@ export function playedForTeams(match: MatchLike): Map<string, string> {
   return new Map(matchParts(match).map((p) => [p.id, p.teamId]));
 }
 
+/** Who is on the scorecard for `teamId`: the batters of its innings and the bowlers of the other's. */
+export function onCardFor(match: MatchLike, teamId: string): Set<string> {
+  const ids = new Set<string>();
+  for (const inn of match.innings ?? []) {
+    const rows = inn.team_id === teamId ? inn.batting_performances : inn.bowling_performances;
+    for (const row of rows ?? []) ids.add(row.user_id);
+  }
+  return ids;
+}
+
 /**
  * Whether a player may bat or field for `teamId` in this match, and if not,
- * why: anyone in that team's squad who has not played for the other side.
- * The engine refuses only a bowler who is in the batting squad and not in
- * the fielding one; this also keeps one person from playing for both sides.
+ * why: anyone in that team's squad who has not played for the other side,
+ * and whoever is on the scorecard for this side already. The engine asks
+ * only for the squad or the scorecard (`isOfSide` in `rpc/scoring.ts`); this
+ * also keeps one person from playing for both sides.
  */
 export function sideRuleOf(
   match: MatchLike,
   teamId: string,
 ): (playerId: string) => string | null {
   const playedFor = playedForTeams(match);
+  const onCard = onCardFor(match, teamId);
   const other = opponent(match, teamId);
   const otherName =
     (other === match.team1_id ? match.team1?.name : match.team2?.name) ??
     "the other side";
   return (playerId) =>
-    playedFor.get(playerId) === other ? `Played for ${otherName}` : null;
+    playedFor.get(playerId) === other && !onCard.has(playerId)
+      ? `Played for ${otherName}`
+      : null;
 }
