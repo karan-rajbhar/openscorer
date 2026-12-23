@@ -1,7 +1,7 @@
+import { useState } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
-import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { inningsOverNotice } from "~/app/matches/[id]/score/innings-notice";
@@ -9,7 +9,8 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { oversFromBalls } from "~/lib/cricket";
 import { playBreakName } from "~/lib/multi-innings";
 import { go } from "@/ui/go";
-import { discardWords, refusedWords } from "./words";
+import { AskDiscard } from "./ask-discard";
+import { refusedWords } from "./words";
 
 function Banner({ title, text, action, onAction, busy, second, onSecond, testID }: {
   title: string; text?: string | null; action?: string | null; onAction?: () => void; busy?: boolean; second?: string; onSecond?: () => void; testID?: string;
@@ -29,36 +30,28 @@ function Banner({ title, text, action, onAction, busy, second, onSecond, testID 
 
 /** The server said no to one change, and all that came after waits behind it. */
 export function Refused({ s }: { s: LoadedScreen }) {
+  const colors = useColors();
+  /** The one asked about, by its id: a yes to it never lets another go. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const head = s.refusedHead;
   // Without signal nothing can be sent anyway: the status says so.
-  if (!s.refusedHead || s.isOffline) return null;
-  const words = refusedWords(s.refusedHeadText, s.refusedHead.lastError, s.pendingCount);
-  return <Banner testID="refused-retry" title={words.title} text={words.text} action="Try again" busy={s.isSaving || s.isProcessing} onAction={() => void s.flushOfflineQueue()} second="Discard it" onSecond={() => s.setConfirmSkip(true)} />;
-}
-
-/** Asked once, with the change named; then it is gone from the phone too. */
-export function DiscardSheet({ s }: { s: LoadedScreen }) {
-  const close = () => s.setConfirmSkip(false);
+  if (!head || s.isOffline) return null;
+  const words = refusedWords(s.refusedHeadText, head.lastError, s.pendingCount);
   const discard = async () => {
-    close();
+    setAsked(null);
     const gone = await s.handleSkipHeadAction();
+    // Asked once: not a second time under "Not saved".
     if (gone) s.handleDiscardDeadLetter(gone.queueId);
     else toast.error("It could not be discarded. Try again.");
   };
-  return (
-    <Sheet
-      open={s.confirmSkip && Boolean(s.refusedHead)}
-      onClose={close}
-      title={`Discard “${s.refusedHeadText ?? "this change"}”?`}
-      footer={
-        <>
-          <Button testID="refused-discard" wide look="danger" label="Discard it" busy={s.isProcessing} onPress={() => void discard()} />
-          <Button wide look="outline" label="Keep it" onPress={close} />
-        </>
-      }
-    >
-      <T c="muted">{discardWords(s.pendingCount)}</T>
-    </Sheet>
-  );
+  if (asked === head.queueId) {
+    return (
+      <View style={{ backgroundColor: colors.soft, borderRadius: radius.lg, padding: 16 }}>
+        <AskDiscard id="refused" what={words.what} more={words.after} onKeep={() => setAsked(null)} onDiscard={() => void discard()} />
+      </View>
+    );
+  }
+  return <Banner testID="refused-retry" title={words.title} text={words.text} action="Try again" busy={s.isSaving || s.isProcessing} onAction={() => void s.flushOfflineQueue()} second="Discard it" onSecond={() => setAsked(head.queueId)} />;
 }
 
 /** What the match waits for, one thing at a time, with the button that does it. */

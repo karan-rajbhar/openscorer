@@ -12,6 +12,7 @@ import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { inningsOvers } from "~/lib/cricket";
+import { AskDiscard } from "./ask-discard";
 import { ChooseBallSheet, Tiles } from "./ball-sheets";
 
 const teamsOf = (s: LoadedScreen) => [
@@ -174,22 +175,14 @@ function Abandon({ s }: { s: LoadedScreen }) {
 
 /** Changes the server refused: sent again, or let go one by one. */
 export function UnsavedSheet({ s }: { s: LoadedScreen }) {
-  /** The one asked about: a ball let go is gone for good. */
+  /** The one asked about. */
   const [asked, setAsked] = useState<string | null>(null);
   return (
     <Sheet open={s.showUnsaved} tall onClose={() => { setAsked(null); s.setShowUnsaved(false); }} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
-          <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}>
-            <View accessible accessibilityLiveRegion="polite">
-              <T v="strong">{`Discard "${item.description}"?`}</T>
-              <T v="small" c="muted">It will not be on the scorecard, and cannot be brought back.</T>
-            </View>
-            {/* On the left, away from the "Discard" just tapped: a double tap must not answer this. */}
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button testID="keep-unsaved" size="sm" look="outline" label="Keep" onPress={() => setAsked(null)} />
-              <Button testID="discard-unsaved" size="sm" look="danger" label="Discard" onPress={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
-            </View>
+          <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onDiscard={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
           </View>
         ) : (
           <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
