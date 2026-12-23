@@ -10,6 +10,7 @@ import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, 
 import { AfterMatch, PotmSheet, SuperOverSheet } from "@/scoring/after-match";
 import { Banners, Refused } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
+import { BreakSheet, DrawSheet } from "@/scoring/break-sheet";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
 import { FixSheet } from "@/scoring/fix-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
@@ -139,6 +140,8 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <AbandonSheet s={s} />
       <UnsavedSheet s={s} />
       <SuperOverSheet s={s} />
+      <BreakSheet s={s} />
+      <DrawSheet s={s} />
       <PotmSheet s={s} />
       <SettingsSheet s={s} />
       <SquadSheet s={s} />

@@ -7,8 +7,8 @@ import { chaseOf } from "./settings";
 
 export type Tool =
   | "fix" | "penalty"
-  | "retire" | "end" | "target"
-  | "superOver" | "scorecard" | "share" | "squads" | "settings" | "scorers" | "abandon"
+  | "retire" | "end" | "target" | "break"
+  | "superOver" | "scorecard" | "share" | "squads" | "settings" | "scorers" | "draw" | "abandon"
   | "sunlight" | "voice" | "lockScreen";
 
 /**
@@ -19,10 +19,11 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
   const live = match.status === "live";
   const over = match.status === "completed" || match.status === "abandoned";
   const scores = isScorer && live;
+  const twoInnings = scores && isTwoInningsMatch(match);
   const now = (tools: [Tool, boolean][]) => tools.flatMap(([tool, on]) => (on ? [tool] : []));
   return [
     { title: "This ball", tools: now([["fix", scores || (isScorer && over)], ["penalty", scores]]) },
-    { title: "This innings", tools: now([["retire", scores && !inningsOver], ["end", scores && !inningsOver], ["target", scores && chaseOf(match) !== null]]) },
+    { title: "This innings", tools: now([["retire", scores && !inningsOver], ["end", scores && !inningsOver], ["target", scores && chaseOf(match) !== null], ["break", twoInnings && !match.play_break]]) },
     { title: "The match", tools: now([
       ["superOver", isScorer && offersSuperOver(match)],
       ["scorecard", live],
@@ -30,6 +31,7 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
       ["squads", isScorer && !over],
       ["settings", isScorer],
       ["scorers", isScorer],
+      ["draw", twoInnings],
       ["abandon", isScorer && !over],
     ]) },
     { title: "This phone", tools: now([["sunlight", true], ["voice", !over], ["lockScreen", !over]]) },

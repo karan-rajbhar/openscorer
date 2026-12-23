@@ -38,6 +38,15 @@ describe("what Match tools offers", () => {
     expect(tools({ ...done, result_type: "tie" })["The match"]).toEqual(["superOver", "settings", "scorers"]);
   });
 
+  it("has breaks and a draw where a side bats twice", () => {
+    const test = makeMatch({ innings_per_side: 2, innings: [{ ...first, is_completed: false }] });
+    expect(tools(test)["This innings"]).toEqual(["retire", "end", "break"]);
+    expect(tools(test)["The match"]).toContain("draw");
+    // Going on again is on the page itself.
+    expect(tools({ ...test, play_break: "lunch" })["This innings"]).toEqual(["retire", "end"]);
+    expect(tools(test, { isScorer: false })["The match"]).toEqual(["scorecard", "share"]);
+  });
+
   it("leaves who may not score with looking and sharing", () => {
     expect(tools(chasing, { isScorer: false })).toEqual({ "The match": ["scorecard", "share"], "This phone": ["sunlight", "voice", "lockScreen"] });
   });

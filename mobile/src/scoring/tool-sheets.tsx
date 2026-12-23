@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -39,12 +39,14 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     retire: atCrease.map((b) => <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />),
     end: <Row key="end" testID="tool-end" icon={CircleStop} title={endTitle(match)} note="Declared, or everyone is out" onPress={then(() => s.setShowEndInnings(true))} />,
     target: <Row key="target" icon={Target} title="Change the target" note="After rain, or by agreement" onPress={then(() => s.setShowReviseTargetDialog(true))} />,
+    break: <Row key="break" testID="tool-break" icon={Coffee} title="Lunch, tea or stumps" onPress={then(() => s.setShowPlayBreak(true))} />,
     superOver: <Row key="superOver" testID="tool-super-over" icon={Swords} title="Super over" note="The match ended as a tie" onPress={then(() => s.setConfirmSuperOver(true))} />,
     scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
     share: <Row key="share" icon={Share2} title="Share the match" onPress={then(onShare)} />,
     squads: <Row key="squads" testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} />,
     settings: <Row key="settings" testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} />,
     scorers: <Row key="scorers" testID="tool-scorers" icon={UserPen} title="Scorers" note="Who may score this match" onPress={then(onScorers)} />,
+    draw: <Row key="draw" testID="tool-draw" icon={Handshake} title="Draw the match" note="Time is up" onPress={then(() => s.setConfirmDraw(true))} />,
     abandon: <Row key="abandon" testID="tool-abandon" icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />,
     sunlight: <SwitchRow key="sunlight" testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />,
     voice: <SwitchRow key="voice" icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />,
