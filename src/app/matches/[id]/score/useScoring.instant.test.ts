@@ -4,7 +4,7 @@ import { NOT_KEPT_ON_PHONE } from "./saving/queueing";
 import { useScoring } from "./useScoring";
 import { getCachedMatchData } from "~/lib/offline-match-cache";
 import { getScoringState, getTeamPlayers } from "../../queries";
-import { recordBall, undoLastBall } from "../../mutations";
+import { recordBall, startMatch, undoLastBall } from "../../mutations";
 import { createPlayerQuick } from "../../../teams/actions";
 import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
@@ -1068,6 +1068,125 @@ describe("useScoring: instant scoring", () => {
     await savedAll(result, { runs: 2, balls: 1 });
   });
 
+  it("reads the score again by itself when the read after a saved ball got no answer, rather than leaving the keypad waiting", async () => {
+    server.innings = { ...freshInnings(), total_wickets: 9 };
+    const { result } = await open();
+    // The reply is lost, and the ball is sent again: a duplicate, answered
+    // without its documents.
+    const post = globalThis.fetch;
+    let lost = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const res = await post(url, init);
+      if ((lost += 1) === 1) throw new TypeError("Network request failed");
+      return res;
+    });
+    vi.mocked(getScoringState).mockRejectedValueOnce(new Error("No answer from the server"));
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", {
+        runsScored: 0,
+        isWicket: true,
+        dismissalType: "bowled",
+        dismissedPlayerId: "p1",
+      });
+    });
+    // The ball ended the innings: the keypad waits for the server.
+    expect(result.current.awaitingServer).toBe(true);
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0), { timeout: 8_000 });
+    await waitFor(() => expect(result.current.awaitingServer).toBe(false), { timeout: 8_000 });
+    expect(currentInnings(result.current.match)).toMatchObject({ total_wickets: 10, total_balls: 1 });
+  }, 20_000);
+
+  it("does not count a ball twice when the reply to it is lost just after an undo was saved", async () => {
+    const { result } = await open();
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    const post = globalThis.fetch;
+    let lose = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const res = await post(url, init);
+      if (lose) throw new TypeError("Network request failed");
+      return res;
+    });
+    server.hold = true;
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 6 });
+    });
+    // The undo is saved and answered; the ball reaches the server, and the
+    // reply to it does not come back.
+    await act(async () => server.release());
+    await waitFor(() => expect(server.batches).toHaveLength(3));
+    lose = true;
+    await act(async () => server.release());
+    await waitFor(() => expect(result.current.isSaving).toBe(false));
+    expect(server.innings).toMatchObject({ total_runs: 6, total_balls: 1 });
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 6, total_balls: 1 });
+    lose = false;
+    server.hold = false;
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0), { timeout: 8_000 });
+    await savedAll(result, { runs: 6, balls: 1 });
+  }, 20_000);
+
+  it("sends an undo again by itself when the reply to it is lost, and shows it", async () => {
+    // Scored before this screen was opened: the server does the undoing.
+    server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 4 } });
+    const { result } = await open();
+    const post = globalThis.fetch;
+    let sent = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const res = await post(url, init);
+      if ((sent += 1) === 1) throw new TypeError("Network request failed");
+      return res;
+    });
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    expect(getPendingActions(M)).toHaveLength(1);
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0), { timeout: 8_000 });
+    await savedAll(result, { runs: 0, balls: 0 });
+  }, 20_000);
+
+  it("does not go back to a state read before two quick balls were saved", async () => {
+    const { result } = await open();
+    let answer = () => undefined as void;
+    vi.mocked(startMatch).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(getScoringState).mockImplementationOnce(async () => {
+      const state = server.state();
+      await new Promise<void>((r) => (answer = r));
+      return state as never;
+    });
+    // Anything that reads the state for a reason of its own.
+    let started: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      started = result.current.handleStartMatch(T1, "bat");
+    });
+    server.hold = true;
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
+    });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+    });
+    await act(async () => server.release());
+    await waitFor(() => expect(server.batches).toHaveLength(2));
+    // The first is saved, the second on its way, and now that old read.
+    await act(async () => answer());
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 6, total_balls: 2 });
+    await act(async () => {
+      await result.current.handleScore("b1", "p1", "p2", { runsScored: 6 });
+    });
+    server.hold = false;
+    await act(async () => {
+      server.release();
+      await started;
+    });
+    await savedAll(result, { runs: 12, balls: 3 });
+  });
+
   it.each(
     Array.from({ length: Number(process.env.THUMBS ?? 3) }, (_, i) => i + 1),
   )("takes everything a quick thumb does while earlier taps are being saved and the score is read again (%i)", async (thumb) => {
@@ -1779,6 +1898,37 @@ describe("useScoring: instant scoring", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps an undo waiting to be sent when Undo is tapped again, rather than bringing the ball back", async () => {
+    // Scored before this screen was opened: it has no state to go back to.
+    server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 4 } });
+    server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 2 } });
+    const { result } = await open();
+    const post = globalThis.fetch;
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Network request failed");
+    });
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+    await act(async () => {
+      await result.current.handleUndo();
+    });
+    expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "Still saving the last change. Try again in a moment.",
+    );
+
+    vi.stubGlobal("fetch", post);
+    await act(async () => {
+      await result.current.flushOfflineQueue();
+    });
+    expect(server.innings).toMatchObject({ total_runs: 4, total_balls: 1 });
+    await waitFor(() =>
+      expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 4, total_balls: 1 }),
+    );
   });
 
   it("offline, undoes a ball scored after an action it could not predict, once", async () => {
