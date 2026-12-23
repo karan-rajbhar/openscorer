@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, lastDay, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { byStage, firstDay, fixturesToMake, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
 const NOW = new Date(2026, 6, 20, 12, 0);
@@ -157,7 +158,10 @@ describe("matches to be made", () => {
     expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);
     expect(fixturesToMake(["a", "b"], [match("b", "a")])).toEqual({ matches: 0, rounds: 0 });
-    expect([lastDay("2026-07-30", 3, "day"), lastDay("2026-12-27", 3, "week"), lastDay("2026-07-30", 0, "day")]).toEqual(["2026-08-01", "2027-01-10", "2026-07-30"]);
+    // One of the third round, made again: it is the only round there is.
+    const league = generateRoundRobinFixtures(["a", "b", "c", "d"]);
+    const last = league.at(-1)!;
+    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
   });
 
   it("begins on the first day, or the day after the last match, never in the past", () => {

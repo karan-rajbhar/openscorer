@@ -480,45 +480,21 @@ export async function updateRegistrationStatus(
 }
 
 /**
- * The pairings whose two teams have no match in the tournament yet (either
- * way round), so generating again, from a stale page or by a second
- * organiser, creates no fixture twice.
- */
-async function withoutFixtures<P extends { homeTeamId: string; awayTeamId: string }>(
-  db: Awaited<ReturnType<typeof createServerClient>>,
-  tournamentId: string,
-  pairings: P[],
-): Promise<{ pairings: P[]; error: string | null }> {
-  const { data, error } = await db
-    .from("matches")
-    .select("team1_id, team2_id")
-    .eq("tournament_id", tournamentId);
-  if (error) return { pairings: [], error: error.message };
-  const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  const taken = new Set(
-    (data ?? []).map((m) => key(String(m.team1_id), String(m.team2_id))),
-  );
-  return {
-    pairings: pairings.filter((p) => !taken.has(key(p.homeTeamId, p.awayTeamId))),
-    error: null,
-  };
-}
-
-/**
  * Round-robin fixtures for the confirmed teams, one round a day (or, with
  * `every: "week"`, one a week, on the first match's weekday: a club that
  * plays on Sundays) starting at `firstMatchAt` (an ISO timestamp the
  * organiser's browser builds from their local day and time). Without it:
  * the start date (or today) at 10:00 UTC. Matches take the rules the match
  * wizard would (`fixtureRulesOf`); a pair that already has a fixture gets
- * none.
+ * none, so generating again, from a stale page or by a second organiser,
+ * creates no fixture twice.
  */
 export async function generateTournamentFixtures(
   tournamentId: string,
   firstMatchAt?: string,
   every: "day" | "week" = "day",
 ) {
-  const { generateRoundRobinFixtures } = await import(
+  const { byEntry, missingFixtures, roundAt } = await import(
     "~/lib/tournament-scheduler"
   );
   const db = await createServerClient();
@@ -563,7 +539,7 @@ export async function generateTournamentFixtures(
   const { data: regs, error: regError } = await db
     .from("tournament_registrations")
     .select(
-      "team_id, team:teams(id, name, short_name, logo_url, primary_color, secondary_color)",
+      "id, team_id, registered_at, team:teams(id, name, short_name, logo_url, primary_color, secondary_color)",
     )
     .eq("tournament_id", tournamentId)
     .eq("status", "confirmed");
@@ -574,13 +550,16 @@ export async function generateTournamentFixtures(
       error: "At least 2 confirmed teams are required to generate fixtures.",
     };
 
-  const teamIds = regs.map((r) => r.team_id).filter(Boolean) as string[];
-  const { pairings, error: pairError } = await withoutFixtures(
-    db,
-    tournamentId,
-    generateRoundRobinFixtures(teamIds),
-  );
-  if (pairError) return { error: pairError };
+  const { data: made, error: madeError } = await db
+    .from("matches")
+    .select("team1_id, team2_id")
+    .eq("tournament_id", tournamentId);
+  if (madeError) return { error: madeError.message };
+  const teamIds = [...regs]
+    .sort(byEntry)
+    .map((r) => r.team_id)
+    .filter(Boolean) as string[];
+  const pairings = missingFixtures(teamIds, made ?? []);
   if (pairings.length === 0) {
     return { error: "Every pair of teams already has a fixture." };
   }
@@ -605,10 +584,6 @@ export async function generateTournamentFixtures(
     const team2 = teamById.get(p.awayTeamId) ?? null;
     const team1Name = team1?.name ?? "Team 1";
     const team2Name = team2?.name ?? "Team 2";
-    const gapDays = every === "week" ? 7 : 1;
-    const matchDate = new Date(
-      startDate.getTime() + (p.round - 1) * gapDays * 86400000,
-    );
 
     return {
       title: `${team1Name} vs ${team2Name} (Round ${p.round})`,
@@ -623,7 +598,7 @@ export async function generateTournamentFixtures(
       last_man_stands: tournament.last_man_stands ?? false,
       golden_ball: tournament.golden_ball ?? false,
       venue: tournament.venue,
-      scheduled_at: matchDate.toISOString(),
+      scheduled_at: roundAt(startDate, p.turn, every),
       status: "scheduled",
       created_by: user.id,
       match_admins: [user.id],

@@ -7,6 +7,7 @@ import { prefixSearch } from "~/lib/firebase/search";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { hasMissedResult } from "~/lib/table-check";
+import { byEntry } from "~/lib/tournament-scheduler";
 import { callAction } from "../bridge/call-action";
 import { inTableOrder } from "../tournaments/table";
 import { SLOW } from "./list-query";
@@ -140,7 +141,7 @@ export function useTournamentPage(id: string) {
       return {
         tournament,
         table: inTableOrder((behind ? await readTable() : stored) ?? []),
-        entries: (entries ?? []).sort((a, b) => String(a.registered_at ?? "").localeCompare(String(b.registered_at ?? ""))),
+        entries: (entries ?? []).sort(byEntry),
         matches: matches as CupMatch[],
       };
     },

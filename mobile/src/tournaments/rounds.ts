@@ -1,7 +1,7 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
 import { isBracketFormat } from "~/app/tournaments/rules";
 import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
-import { generateRoundRobinFixtures, planNextRound, type BracketMatch, type NextRound } from "~/lib/tournament-scheduler";
+import { missingFixtures, planNextRound, type BracketMatch, type NextRound } from "~/lib/tournament-scheduler";
 import { nrrFigures } from "~/lib/tournament-standings";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
@@ -38,22 +38,16 @@ export function nextRoundOf({ tournament, entries, matches }: TournamentPage): N
   return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches) });
 }
 
-const pair = (a: string, b: string) => [a, b].sort().join("|");
-
 /** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */
 export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): { matches: number; rounds: number } {
-  const taken = new Set(matches.map((m) => pair(m.team1_id, m.team2_id)));
-  const left = generateRoundRobinFixtures(teamIds).filter((f) => !taken.has(pair(f.homeTeamId, f.awayTeamId)));
-  return { matches: left.length, rounds: Math.max(0, ...left.map((f) => f.round)) };
+  const left = missingFixtures(teamIds, matches);
+  return { matches: left.length, rounds: left.at(-1)?.turn ?? 0 };
 }
 
 const addDays = (day: string, days: number) => {
   const [y, m, d] = day.split("-").map(Number);
   return todayLocalDateInput(new Date(y!, m! - 1, d! + days));
 };
-
-/** The day of the last round, the first being on `first`. */
-export const lastDay = (first: string, rounds: number, every: "day" | "week") => addDays(first, Math.max(0, rounds - 1) * (every === "week" ? 7 : 1));
 
 /** When new matches may begin: the day after the last one there is, else the first day of the tournament. */
 export function firstDay({ tournament, matches }: Pick<TournamentPage, "tournament" | "matches">, now = new Date()): { day: string; time: string } {

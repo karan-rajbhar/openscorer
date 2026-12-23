@@ -456,6 +456,44 @@ describe("generateTournamentFixtures", () => {
     expect(gaps).toEqual([0, 7, 14]);
   });
 
+  describe("made again, or for a team that came late", () => {
+    const FIRST = "2026-11-01T04:30:00.000Z";
+    const AGAIN = "2026-12-06T04:30:00.000Z";
+    const day = (days: number) => new Date(Date.parse(AGAIN) + days * 86_400_000).toISOString();
+    const fixtures = () =>
+      ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]);
+    /** Their ids are in another order than they came in: the database gives them by id. */
+    async function league(...teams: string[]) {
+      await ds.insert("teams", teams.map((id) => ({ id, name: id, created_by: "org" })));
+      await ds.insert("tournament_registrations", teams.map((id, i) => ({
+        id: `r-${id}`, tournament_id: "tour", team_id: id, status: "confirmed", registered_at: `2026-10-0${i + 1}T10:00:00.000Z`,
+      })));
+      signIn("org");
+      expect(await generateTournamentFixtures("tour", FIRST)).toMatchObject({ success: true });
+    }
+
+    it("is played on the day that was chosen, whichever match it is", async () => {
+      await league("f", "b", "d", "a", "e", "c");
+      for (const { id, title } of await fixtures()) {
+        await ds.delete("matches", id);
+        expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+        const made = (await fixtures()).find((m) => m.title === title);
+        // The same round of the league, by its name.
+        expect([title, made?.scheduled_at]).toEqual([title, AGAIN]);
+        await ds.update("matches", made!.id, { scheduled_at: FIRST });
+      }
+    });
+
+    it("begins on the day that was chosen, and leaves no round free", async () => {
+      await league("f", "b", "d", "a", "e", "c");
+      await ds.insert("teams", [{ id: "late", name: "late", created_by: "org" }]);
+      await registerTeamForTournament("tour", "late");
+      expect(await generateTournamentFixtures("tour", AGAIN, "week")).toEqual({ success: true, count: 6 });
+      const its = (await fixtures()).filter((m) => [m.team1_id, m.team2_id].includes("late"));
+      expect(its.map((m) => m.scheduled_at).sort()).toEqual([0, 7, 14, 21, 28, 35].map(day));
+    });
+  });
+
   it("makes none for a blocked account, or past the day's limit", async () => {
     await enter("lions", "tigers");
     const first = "2026-11-01T04:30:00.000Z";

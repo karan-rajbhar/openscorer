@@ -15,9 +15,10 @@ import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound } from "~/app/tournaments/bracket-actions";
 import { cardDate } from "~/lib/dates";
 import { localDateTimeToIso, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
+import { roundAt } from "~/lib/tournament-scheduler";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
 import { teamsIn } from "./page";
-import { firstDay, fixturesToMake, lastDay } from "./rounds";
+import { firstDay, fixturesToMake } from "./rounds";
 import { useSend } from "./send";
 
 const matchesOf = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
@@ -39,8 +40,8 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const [when, setWhen] = useState(() => firstDay(d));
   const [every, setEvery] = useState<"day" | "week">("day");
   const { matches: n, rounds } = fixturesToMake(teamsIn(d.entries).map((e) => e.team_id), d.matches);
+  const at = localDateTimeToIso(when.day, when.time);
   const make = () => {
-    const at = localDateTimeToIso(when.day, when.time);
     if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), () => { toast.success(`${matchesOf(n)} made`); onClose(); });
   };
   if (!n) return <T c="muted">Every pair of teams has a match already. You can still add one with New match.</T>;
@@ -51,7 +52,7 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
       </T>
       <WhenFields value={when} onChange={setWhen} />
       {rounds > 1 ? <Segmented label="A round" items={[{ value: "day", label: "A round a day" }, { value: "week", label: "A round a week" }]} value={every} onChange={setEvery} /> : null}
-      {rounds > 1 ? <T v="small" c="muted">{rounds} rounds, the last on {cardDate(lastDay(when.day, rounds, every))}. Any match can be moved later.</T> : null}
+      {rounds > 1 && at ? <T v="small" c="muted">{rounds} rounds, the last on {cardDate(roundAt(at, rounds, every))}. Any match can be moved later.</T> : null}
       <Button testID="make-fixtures" wide label={`Make ${matchesOf(n)}`} busy={busy !== null} onPress={make} />
     </>
   );

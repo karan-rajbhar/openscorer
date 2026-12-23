@@ -53,6 +53,52 @@ export function generateRoundRobinFixtures(
   return fixtures;
 }
 
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+interface Entered {
+  id: string;
+  registered_at?: string | null;
+}
+
+/**
+ * The order teams came in: a knockout's seeds, and who meets whom in which
+ * round of a league.
+ */
+export const byEntry = (a: Entered, b: Entered): number =>
+  String(a.registered_at ?? "").localeCompare(String(b.registered_at ?? "")) ||
+  a.id.localeCompare(b.id);
+
+/**
+ * The matches a league still lacks: every pair without one, either way
+ * round. `turn` counts the rounds that are left, from 1 and without gaps:
+ * whichever match is missing, the first is on the day the organiser chose.
+ */
+export function missingFixtures(
+  teamIds: string[],
+  matches: readonly { team1_id: string | null; team2_id: string | null }[],
+): (ScheduledFixture & { turn: number })[] {
+  const taken = new Set(
+    matches.map((m) => pairKey(String(m.team1_id), String(m.team2_id))),
+  );
+  const left = generateRoundRobinFixtures(teamIds).filter(
+    (f) => !taken.has(pairKey(f.homeTeamId, f.awayTeamId)),
+  );
+  const rounds = [...new Set(left.map((f) => f.round))];
+  return left.map((f) => ({ ...f, turn: rounds.indexOf(f.round) + 1 }));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When the round at `turn` is played, the first being at `first`. */
+export const roundAt = (
+  first: string | Date,
+  turn: number,
+  every: "day" | "week",
+): string =>
+  new Date(
+    new Date(first).getTime() + (turn - 1) * (every === "week" ? 7 : 1) * DAY_MS,
+  ).toISOString();
+
 // ---------------------------------------------------------------------------
 // Groups and knockouts
 //
@@ -365,8 +411,6 @@ export interface PlanInput {
 
 const isFinished = (m: BracketMatch) =>
   m.status === "completed" || m.status === "abandoned";
-
-const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /** Whether these entrants produce exactly the first round already played. */
 function matchesFirstRound(entrants: string[], knockout: BracketMatch[]): boolean {
