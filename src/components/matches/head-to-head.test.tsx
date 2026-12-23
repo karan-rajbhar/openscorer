@@ -112,6 +112,36 @@ describe("HeadToHead", () => {
     expect(screen.queryByText("This match")).not.toBeInTheDocument();
   });
 
+  it("shows both innings of a Test, the side that batted first on top", () => {
+    const inn = (n: number, team_id: string, runs: number, wickets: number, balls: number, more = {}) => ({
+      id: `i${n}`, team_id, innings_number: n, total_runs: runs, total_wickets: wickets, total_balls: balls, total_overs: Math.floor(balls / 6), is_completed: true, ...more,
+    });
+    vi.mocked(matchQueries.useHeadToHeadQuery).mockReturnValue({
+      data: [
+        {
+          id: "test-1",
+          title: "Test",
+          status: "completed",
+          scheduled_at: "2026-05-10T14:00:00Z",
+          venue: null,
+          innings_per_side: 2,
+          winning_team_id: "t2",
+          result_type: "win",
+          result_description: "Coastal Kings won by 75 runs",
+          team1_id: "t1",
+          team2_id: "t2",
+          innings: [inn(1, "t2", 245, 10, 480), inn(2, "t1", 312, 10, 600), inn(3, "t2", 290, 8, 500, { declared: true }), inn(4, "t1", 148, 10, 300)],
+        },
+      ],
+      isLoading: false,
+      error: null,
+    } as never);
+
+    render(<HeadToHead team1={team1} team2={team2} currentMatchId="m1" />);
+
+    expect(screen.getByRole("link")).toHaveAccessibleName(/Coastal Kings 245 & 290.*Royal Tigers 312 & 148/);
+  });
+
   it("counts the finished match being viewed and marks it", () => {
     vi.mocked(matchQueries.useHeadToHeadQuery).mockReturnValue({
       data: [
