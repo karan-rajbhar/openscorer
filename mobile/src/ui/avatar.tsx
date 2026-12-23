@@ -6,7 +6,7 @@ import { T } from "./text";
 import { radius, useColors } from "./theme";
 
 /** A stored picture, resized by the site's image service as its pages do. */
-function pictureUrl(url: string, size: number): string {
+export function pictureUrl(url: string, size: number): string {
   if (!/^https?:/.test(url)) return url;
   const width = size <= 48 ? 128 : size <= 100 ? 256 : 640;
   return `${SITE_URL}/_next/image?url=${encodeURIComponent(url)}&w=${width}&q=75`;

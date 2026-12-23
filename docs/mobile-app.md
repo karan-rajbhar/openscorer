@@ -67,6 +67,14 @@ On a phone with Android 12 or later, `adb shell pm get-app-links in.openscorer.a
 
 An iPhone still opens these links in Safari. Missing for it: an Apple team id, `associatedDomains` (`applinks:openscorer.in`) under `ios` in `app.json`, and `/.well-known/apple-app-site-association` on the site with `<team id>.in.openscorer.app` and the same folders. `+native-intent.ts` is ready for them.
 
+## What a phone can do that a page cannot
+
+- **A picture of the score** (`matches/score-picture.tsx`; its words: `picture-data.ts`). An ordinary view, always 360 wide and never with larger text, captured and handed to the phone's share sheet. If that fails, the link goes. Crests in it use React Native's own `Image`: `expo-image` keeps them in graphics memory on Android, and such a view cannot be captured.
+- **Press and hold on a match** opens one sheet for the whole app, `<MatchSheet />` in the root layout. Cards only call `openMatchMenu`. "Score this match" is there for who made the match or is one of its scorers: a list knows no more without extra reads.
+- **Shortcuts on the icon** (`shortcuts/`; which ones: `choose.ts`). The match being scored is remembered by the scoring page and looked up again whenever the app comes back. `plugins/with-shortcuts.js` draws Android's icons, and on an iPhone keeps the shortcut that started the app: with SDK 58 `expo-quick-actions` misses it. Its helper for `expo-router` does not fit SDK 58 either; we do without.
+
+The first and last need native code: a new build, not only new JavaScript.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:

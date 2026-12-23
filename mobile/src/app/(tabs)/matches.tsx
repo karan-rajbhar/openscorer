@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { CalendarDays, Plus, UserRound } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
@@ -5,6 +6,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MatchCard } from "@/matches/match-card";
+import { filterFrom } from "@/shortcuts/choose";
 import { IconButton } from "@/ui/button";
 import { SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
@@ -32,10 +34,21 @@ const has = (m: Match, q: string) => [m.title, m.team1?.name, m.team2?.name, m.v
 export default function Matches() {
   const colors = useColors();
   const inset = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [whose, setWhose] = useState<"all" | "mine">("all");
   const [status, setStatus] = useState<(typeof STATUS)[number]["value"]>("all");
   const [query, setQuery] = useState("");
+  // What a link or a shortcut asks for, until something else is tapped.
+  const asked = useLocalSearchParams<{ status?: string; at?: string }>();
+  const link = `${asked.status} ${asked.at}`;
+  const [followed, setFollowed] = useState("");
+  const wanted = filterFrom(asked.status);
+  if (wanted && followed !== link) {
+    setFollowed(link);
+    setWhose(wanted.whose);
+    setStatus(wanted.status);
+    setQuery("");
+  }
   const all = useMatchesQuery({ limit: 100 }, { enabled: whose === "all" });
   const mine = useMyMatchesQuery(whose === "mine" ? user?.id : null);
   const shown = whose === "mine" ? mine : all;
@@ -44,7 +57,7 @@ export default function Matches() {
     [shown.data, status, query],
   );
   const pull = usePull(() => shown.refetch());
-  const signIn = whose === "mine" && !user;
+  const signIn = whose === "mine" && !user && !loading;
   const swipe = useSwipe({ items: STATUS, value: status, onChange: setStatus });
   return (
     <GestureDetector gesture={swipe.hands}>
