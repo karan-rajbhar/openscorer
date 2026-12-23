@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -26,7 +27,10 @@ import { sendAuctionCommand } from "./send-command";
 export interface AuctionSnapshot extends AuctionData {
   /** Every document has answered once (some may not exist yet). */
   loaded: boolean;
-  /** The live document's connection: what a "reconnecting" note follows. */
+  /**
+   * The live document's connection, for a "reconnecting" note: "idle" until
+   * it first answers, "connecting" once it has not for some seconds.
+   */
   status: DocWatchStatus | "idle";
   /**
    * The server's clock minus this device's, in milliseconds: what the
@@ -137,6 +141,9 @@ export function useAuction(
   useEffect(() => {
     const db = getFirebaseDb();
     const answered = new Set<Key>();
+    // Each listener says "connecting" as it starts. That is no lost line,
+    // above all not when a refused tap has everything read again.
+    let starting = true;
     const stops = TABLES.map(([key, table, parse]) =>
       watchDoc<Raw>(
         db,
@@ -153,7 +160,9 @@ export function useAuction(
           },
           status:
             key === "live"
-              ? (status) => setState((s) => ({ ...s, status }))
+              ? (status) => {
+                  if (!starting) setState((s) => ({ ...s, status }));
+                }
               : undefined,
         },
         {
@@ -162,6 +171,7 @@ export function useAuction(
         },
       ),
     );
+    starting = false;
     return () => stops.forEach((stop) => stop());
   }, [id, keepAwake, round]);
 
@@ -223,6 +233,12 @@ export interface SendOptions {
   quiet?: boolean;
   /** Say it beside the buttons (`notice`), not in a toast: see `useAuctionCommands`. */
   inline?: boolean;
+  /**
+   * Told why, by its name (as `CommandNotice.code`), just before `send`
+   * gives false, `quiet` or not. "busy": nothing was sent, as another one
+   * is on its way.
+   */
+  refused?: (code: string) => void;
 }
 
 export type Send = (
@@ -296,19 +312,19 @@ export function useAuctionCommands(
   const quietOut = useRef(false);
   const rev = useRef(live?.rev ?? 0);
   const inFlight = useRef(false);
-  useEffect(() => {
+  // Before any effect of the parts below, which may send on what they see.
+  useLayoutEffect(() => {
     rev.current = live?.rev ?? 0;
-  }, [live?.rev]);
-  useEffect(() => {
     lotRef.current = lotNow;
-  }, [lotNow]);
+  }, [live?.rev, lotNow]);
   const setNotice = useCallback((next: CommandNotice | null) => {
     setSaid(next && { ...next, lot: lotRef.current });
   }, []);
 
   const send = useCallback<Send>(
-    async (action, { quiet = false, inline: here = inline } = {}) => {
+    async (action, { quiet = false, inline: here = inline, refused } = {}) => {
       if (inFlight.current) {
+        refused?.("busy");
         if (quiet) return false;
         if (here) {
           setNotice({
@@ -340,6 +356,7 @@ export function useAuctionCommands(
             if (here) setNotice({ tone: "error", text, code });
             else toast.error(text);
           }
+          refused?.(result.code);
           return false;
         }
         if (!quiet) setNotice(null);

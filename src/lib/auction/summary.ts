@@ -13,7 +13,6 @@ import type {
   AuctionDoc,
   AuctionRules,
   AuctionTeam,
-  LiveDoc,
   LiveLot,
   PoolDoc,
   PoolPlayer,
@@ -84,7 +83,7 @@ export function summarise(
   auction: Pick<AuctionDoc, "teams" | "rules">,
   pool: Pick<PoolDoc, "players"> | null,
   results: Pick<ResultsDoc, "sales" | "unsold" | "adjustments"> | null,
-  live: Pick<LiveDoc, "lot"> | null,
+  live: { lot: Pick<LiveLot, "player_id" | "name"> | null } | null,
 ): AuctionSummary {
   const players = pool?.players ?? [];
   const sales = results?.sales ?? [];

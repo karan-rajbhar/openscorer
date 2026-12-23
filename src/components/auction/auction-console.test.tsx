@@ -14,14 +14,17 @@ vi.mock("~/app/tournaments/auction-actions", () => ({
 }));
 /** Each document the console follows, by table: a test pushes a change. */
 const watching = new Map<string, (data: unknown) => void>();
+/** Tells the console how its line to the server is. */
+let line: (status: string) => void = () => undefined;
 vi.mock("~/lib/firebase/realtime", () => ({
   watchDoc: (
     _db: unknown,
     table: string,
     _id: string,
-    handlers: { next: (data: unknown) => void },
+    handlers: { next: (data: unknown) => void; status?: typeof line },
   ) => {
     watching.set(table, handlers.next);
+    if (handlers.status) line = handlers.status;
     return () => undefined;
   },
 }));
@@ -550,6 +553,36 @@ describe("the end", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen the auction" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "reopen" });
+  });
+});
+
+describe("the line to the server", () => {
+  it("is said to be down, as what stands there may be old by then", () => {
+    show({ lot: lot() });
+    const note = () => screen.queryByText(/^Reconnecting to the auction/);
+    expect(note()).toBeNull();
+    act(() => line("connecting"));
+    expect(note()).toBeTruthy();
+    act(() => line("connected"));
+    expect(note()).toBeNull();
+  });
+
+  it("is kept in use while the auction runs: the tap after a long talk does not wait", async () => {
+    const fetched = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetched);
+    vi.useFakeTimers();
+    try {
+      const view = show();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/health"]);
+      view.unmount();
+      show({ status: "paused" });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(fetched).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
