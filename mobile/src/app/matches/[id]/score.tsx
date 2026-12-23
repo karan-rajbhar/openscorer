@@ -13,6 +13,7 @@ import { Keypad } from "@/scoring/keypad";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
 import { openShare } from "@/matches/match-sheet-store";
+import { useRememberScoring } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
@@ -25,6 +26,7 @@ export default function ScorePage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const s = useScoringScreen();
+  useRememberScoring(s);
   if (s.match && s.isAuthorized !== false) return <SunlightColors value={s.sunlightMode}><Scoring s={s as LoadedScreen} /></SunlightColors>;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
