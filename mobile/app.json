@@ -98,7 +98,11 @@
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-background-task",
+      "expo-sharing",
+      "expo-quick-actions"
     ],
     "experiments": {
       "typedRoutes": true,
