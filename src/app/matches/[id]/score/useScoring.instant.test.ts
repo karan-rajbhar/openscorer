@@ -233,7 +233,9 @@ class FakeServer {
   private apply(a: ReplayBatchAction): ScoringDelta | null {
     if (a.type === "undoLastBall") {
       const prev = this.history.pop()!;
-      this.innings = prev.innings;
+      // As the engine: a ball's number is never given again.
+      const seq = this.innings.last_ball_seq;
+      this.innings = { ...prev.innings, last_ball_seq: seq };
       this.overs = prev.overs;
       this.tamper?.(this.innings);
       // Like the real route: an undo answers without its documents.
