@@ -2,7 +2,7 @@ import { formatAmount, type AmountStyle } from "~/lib/auction/format";
 import type { AuctionSummary, SquadPlayer } from "~/lib/auction/summary";
 import type { AuctionStatus, AuctionTeam, LiveLast } from "~/lib/auction/types";
 
-/** The player auction in words. No phone code: tested in `src/lib/app-tournaments`. */
+/** The player auction in words. No phone code: tested in `src/lib/app-auction`. */
 
 /** "12 taken · 30 to come · 2 unsold". Taken, not sold: some were given to a team without a bid. */
 export function countsOf({ sold, waiting, unsold }: Pick<AuctionSummary, "sold" | "waiting" | "unsold">, status: AuctionStatus): string {

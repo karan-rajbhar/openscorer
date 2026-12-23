@@ -18,7 +18,7 @@ import { formatAmount } from "~/lib/auction/format";
 import { categoryOf, describePlayer, summarise, type SquadPlayer, type TeamSummary } from "~/lib/auction/summary";
 import type { AuctionDoc, AuctionRules, AuctionStatus, LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
-import { countsOf, lastSaid, priceOf } from "./auction-words";
+import { countsOf, lastSaid, priceOf } from "@/auction/words";
 import { tournamentUrl } from "./share";
 
 /** The player auction as anybody follows it. It is set up and run on the website. */

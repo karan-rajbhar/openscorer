@@ -44,6 +44,10 @@ const SYSTEM: Record<Feel, SystemFeel | Since> = {
   hundred: DONE,
   result: DONE,
   wicket: REFUSED,
+  outbid: REFUSED,
+  wanted: DONE,
+  won: DONE,
+  sold: DONE,
 };
 
 /** Chosen before it is asked for: a phone refuses one its Android does not know. */

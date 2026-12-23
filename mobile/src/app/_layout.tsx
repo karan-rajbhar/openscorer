@@ -112,7 +112,9 @@ export default function RootLayout() {
               <Stack.Screen name="clubs/create" options={{ title: "New club" }} />
               <Stack.Screen name="clubs/edit" options={{ title: "Edit club" }} />
               <Stack.Screen name="clubs/[id]" options={{ title: "Club", ...EDGE_BACK }} />
-              <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament", ...EDGE_BACK }} />
+              <Stack.Screen name="tournaments/[id]/index" options={{ title: "Tournament", ...EDGE_BACK }} />
+              <Stack.Screen name="tournaments/[id]/auction/index" options={{ title: "Player auction" }} />
+              <Stack.Screen name="tournaments/[id]/auction/run" options={{ title: "Player auction", gestureEnabled: false }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
               <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />

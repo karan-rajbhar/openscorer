@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsOf, lastSaid, priceOf } from "../../../mobile/src/tournaments/auction-words";
+import { countsOf, lastSaid, priceOf } from "../../../mobile/src/auction/words";
 import type { AuctionSummary } from "~/lib/auction/summary";
 
 const points = { unit: "points", currency: "" } as const;

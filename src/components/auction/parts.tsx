@@ -7,6 +7,7 @@ import { ListCard, ListRow } from "~/components/ds/list";
 import { StatTile } from "~/components/ds/stat-tile";
 import { FigureGrid } from "~/components/players/player-profile";
 import { formatAmount } from "~/lib/auction/format";
+import { teamCodeAmong } from "~/lib/auction/team-code";
 import {
   categoryOf,
   describePlayer,
@@ -26,7 +27,7 @@ import type {
   LiveTeam,
   PoolPlayer,
 } from "~/lib/auction/types";
-import { cn, deriveShortName } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import type { CommandNotice } from "./use-auction";
 import { useLoadedPhoto } from "./use-photos";
 
@@ -37,27 +38,6 @@ import { useLoadedPhoto } from "./use-photos";
  * list (`ListCard`, `ListRow`): a name is the last thing to be cut, chips
  * sit on the line under it, and an amount is a figure (`font-score`).
  */
-
-/**
- * A team in a chip: its own short name when that is short, else a code
- * made from its name. Never the whole name, which no chip can hold.
- */
-export function teamCode(team: Pick<AuctionTeam, "name" | "short_name">) {
-  const short = team.short_name?.trim();
-  if (short && short.length <= 10) return short;
-  return deriveShortName(short || team.name) || "Team";
-}
-
-/** A team's code, or its whole name when another team has the same code. */
-export function teamCodeAmong(
-  team: AuctionTeam,
-  teams: readonly AuctionTeam[],
-): string {
-  const code = teamCode(team);
-  return teams.some((t) => t.id !== team.id && teamCode(t) === code)
-    ? team.name
-    : code;
-}
 
 /** An amount at the end of a row, with a word under it when it needs one. */
 function Figure({

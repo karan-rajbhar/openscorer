@@ -64,7 +64,7 @@ describe("a link to the site, tapped on a phone with the app", () => {
   it("puts the page it belongs to behind a page of the site", () => {
     const behind = (path: string) => landingOf(SITE + path)?.page;
     expect(behind("/matches/abc123/report")).toBe("/matches/abc123");
-    expect(behind("/tournaments/abc123/auction/run")).toBe("/tournaments/abc123");
+    expect(behind("/tournaments/abc123/auction/report")).toBe("/tournaments/abc123/auction");
     expect(behind("/clubs/abc123/stats-report?tab=batting")).toBe("/clubs/abc123");
     expect(behind("/dashboard")).toBe("/");
   });

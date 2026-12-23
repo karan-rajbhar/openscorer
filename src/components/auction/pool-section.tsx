@@ -61,7 +61,7 @@ import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle } from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
-import { teamCode } from "./parts";
+import { teamCode } from "~/lib/auction/team-code";
 import { MergeDialog } from "./merge-dialog";
 import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";

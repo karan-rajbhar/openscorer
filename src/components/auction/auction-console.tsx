@@ -32,6 +32,7 @@ import {
   summarise,
   type AuctionSummary,
 } from "~/lib/auction/summary";
+import { teamCodeAmong } from "~/lib/auction/team-code";
 import type {
   AuctionAction,
   AuctionData,
@@ -55,7 +56,6 @@ import {
   PlayerRow,
   TeamList,
   outcomeText,
-  teamCodeAmong,
 } from "./parts";
 import { PlaceDialog } from "./place-dialog";
 import { ShareSale } from "./share-sale";
