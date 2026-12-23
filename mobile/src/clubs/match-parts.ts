@@ -1,17 +1,19 @@
-import { cardDate, LATE_AFTER_MS } from "~/lib/dates";
+import { cardDate } from "~/lib/dates";
 import type { Match } from "~/lib/match-types";
+import { isOverdue } from "../matches/list-parts";
 import { isLive } from "../matches/match-words";
 
 /** The matches of a club or team in the parts its page shows. No phone code: tested with the site. */
 
-/** `newest`: the newest first. A fixture hours past its time without a ball is not coming any more: it stands with the results. */
-export function inParts(newest: readonly Match[], now = Date.now()) {
-  const coming = (m: Match) => m.status === "scheduled" && !(m.scheduled_at && now - Date.parse(m.scheduled_at) > LATE_AFTER_MS);
+/** `newest`: the newest first. */
+export function inParts(newest: readonly Match[], now = new Date()) {
+  const planned = newest.filter((m) => m.status === "scheduled");
   return {
     live: newest.filter(isLive),
     /** The soonest first, those without a day last. */
-    coming: newest.filter(coming).sort((a, b) => (a.scheduled_at ?? "9").localeCompare(b.scheduled_at ?? "9")),
-    over: newest.filter((m) => !isLive(m) && !coming(m)),
+    coming: planned.filter((m) => !isOverdue(m, now)).sort((a, b) => (a.scheduled_at ?? "9").localeCompare(b.scheduled_at ?? "9")),
+    late: planned.filter((m) => isOverdue(m, now)),
+    over: newest.filter((m) => !isLive(m) && m.status !== "scheduled"),
   };
 }
 

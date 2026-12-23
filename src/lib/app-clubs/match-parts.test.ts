@@ -15,17 +15,18 @@ const ids = (matches: readonly Match[]) => matches.map((m) => m.id);
 
 describe("the matches of a club or a team", () => {
   it("are on now, coming up with the next first, and over", () => {
-    const { live, coming, over } = inParts(
+    const { live, coming, late, over } = inParts(
       [match("no day", null, "scheduled"), match("far", at(30), "scheduled"), match("near", at(24), "scheduled"), match("on", at(23), "live"), match("won", at(20)), match("off", at(19), "abandoned")],
-      Date.parse(at(23, 12)),
+      new Date(at(23, 12)),
     );
-    expect([ids(live), ids(coming), ids(over)]).toEqual([["on"], ["near", "far", "no day"], ["won", "off"]]);
+    expect([ids(live), ids(coming), ids(late), ids(over)]).toEqual([["on"], ["near", "far", "no day"], [], ["won", "off"]]);
   });
 
-  it("keep a fixture that starts late, but not one nobody ever started", () => {
+  it("are still to come on their day, and then never started: that is no result", () => {
     const fixture = [match("m", at(23, 10), "scheduled")];
-    expect(ids(inParts(fixture, Date.parse(at(23, 12))).coming)).toEqual(["m"]);
-    expect(ids(inParts(fixture, Date.parse(at(23, 14))).over)).toEqual(["m"]);
+    expect(ids(inParts(fixture, new Date(at(23, 22))).coming)).toEqual(["m"]);
+    const next = inParts(fixture, new Date(at(24, 9)));
+    expect([ids(next.coming), ids(next.late), ids(next.over)]).toEqual([[], ["m"], []]);
   });
 
   it("are cut between two days, so that no day is named twice", () => {

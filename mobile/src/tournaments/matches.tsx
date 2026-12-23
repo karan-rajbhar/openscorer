@@ -2,6 +2,7 @@ import { CalendarClock, CalendarDays } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
+import { isOverdue } from "@/matches/list-parts";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows } from "@/matches/match-rows";
 import { Crest } from "@/ui/avatar";
@@ -45,19 +46,26 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
   const part = (both && asked) || (some("upcoming", matches).length > 0 ? "upcoming" : "results");
   const shown = team ? matchesOf(team, matches) : matches;
   const rows = part === "upcoming" ? some(part, shown) : some(part, shown).reverse();
+  const now = new Date();
+  const late = rows.filter((m) => isOverdue(m, now));
   const teams = [...new Map(matches.flatMap((m) => [m.team1, m.team2]).map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const move = organiser && part === "upcoming" && !isTournamentOver(t.status);
+  const rowsOf = (listed: CupMatch[]) => (
+    <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Move ${m.team1.name} v ${m.team2.name} to another time`} onPress={() => onView({ move: m.id })} /> : undefined} />
+  );
   return (
     <>
       {teams.length > FEW_TEAMS ? <TeamFilter teams={teams} value={team} onChange={setTeam} /> : null}
       <LiveNow matches={matchGroupsOf(shown).live} />
       {both ? <Segmented label="Which matches" items={PARTS} value={part} onChange={setAsked} /> : null}
-      {rows.length > 0 ? byStage(rows).map(({ stage, matches: listed }) => (
+      {byStage(rows.filter((m) => !late.includes(m))).map(({ stage, matches: listed }) => (
         <Fragment key={`${part} ${team} ${stage}`}>
           {stage ? <SectionTitle title={stage} /> : null}
-          <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Move ${m.team1.name} v ${m.team2.name} to another time`} onPress={() => onView({ move: m.id })} /> : undefined} />
+          {rowsOf(listed)}
         </Fragment>
-      )) : both || team ? <T c="muted" center style={{ paddingVertical: 24 }}>{part === "upcoming" ? "Nothing more to come." : "No results yet."}</T> : null}
+      ))}
+      {late.length > 0 ? <><SectionTitle title="Not started" />{rowsOf(late)}</> : null}
+      {rows.length > 0 ? null : both || team ? <T c="muted" center style={{ paddingVertical: 24 }}>{part === "upcoming" ? "Nothing more to come." : "No results yet."}</T> : null}
     </>
   );
 }

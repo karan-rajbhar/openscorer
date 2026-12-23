@@ -1,6 +1,7 @@
 import { Minus, Plus, SlidersHorizontal } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { isOverdue } from "@/matches/list-parts";
 import { Crest } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Chip } from "@/ui/chip";
@@ -64,14 +65,16 @@ export function TeamView({ tournamentId, row, matches, organiser, onClose }: { t
   const [changing, setChanging] = useState(false);
   const its = matchesOf(row.team_id, matches);
   const form = formOf(row.team_id, its);
-  const next = its.find((m) => m.status === "live") ?? its.find((m) => m.status === "scheduled");
+  const now = new Date();
+  const planned = its.filter((m) => m.status === "scheduled");
+  const next = its.find((m) => m.status === "live") ?? planned.find((m) => !isOverdue(m, now)) ?? planned[0];
   const played = its.filter((m) => m.status !== "live" && m.status !== "scheduled").reverse();
   const open = (path: string) => { onClose(); go(path); };
   if (changing) return <ChangePoints tournamentId={tournamentId} row={row} onDone={() => setChanging(false)} />;
   return (
     <>
       {form.length > 0 ? <FormDots form={form} /> : null}
-      {next ? <><SectionTitle title={next.status === "live" ? "On now" : "Next"} /><Against teamId={row.team_id} matches={[next]} onOpen={open} /></> : null}
+      {next ? <><SectionTitle title={next.status === "live" ? "On now" : isOverdue(next, now) ? "Not started" : "Next"} /><Against teamId={row.team_id} matches={[next]} onOpen={open} /></> : null}
       {played.length > 0 ? <><SectionTitle title="Played here" /><Against teamId={row.team_id} matches={played} onOpen={open} /></> : null}
       {organiser ? <List><Row testID="change-points" icon={SlidersHorizontal} title="Points and place" note="Add or take points, set who is through" onPress={() => setChanging(true)} /></List> : null}
       <Button wide look="outline" label="Team page" onPress={() => open(`/teams/${row.team_id}`)} />

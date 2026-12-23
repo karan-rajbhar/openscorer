@@ -1,6 +1,7 @@
 import { CalendarPlus, CircleCheckBig, Gavel, Swords, Trophy, UserPlus, Users, type LucideIcon } from "lucide-react-native";
 import type { TournamentPage } from "@/data/tournament";
 import { LeadersBrief } from "@/leaders/leaders";
+import { isOverdue } from "@/matches/list-parts";
 import { MatchRows } from "@/matches/match-rows";
 import { Crest } from "@/ui/avatar";
 import { go } from "@/ui/go";
@@ -48,7 +49,10 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const has = (tab: TournamentTab) => tabs.some((x) => x.value === tab);
   // A knockout is told by its rounds, not by points.
   const tables = played.length > 0 && has("table") && t.tournament_format !== "knockout" ? tablesOf(d) : [];
-  const next = upcoming[0] && stageOf(upcoming[0]);
+  // One that should have been played by now does not stand before what does come.
+  const now = new Date();
+  const coming = upcoming.filter((m) => !isOverdue(m, now));
+  const next = coming[0] && stageOf(coming[0]);
   const about = t.description?.trim();
   return (
     <>
@@ -69,8 +73,8 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
       <LiveNow matches={live} />
       {upcoming.length > 0 ? (
         <>
-          <SectionTitle title={next ? `Next: ${next}` : "Next"} action={upcoming.length > 2 ? `All ${upcoming.length}` : undefined} onAction={() => onTab("matches")} />
-          <MatchRows matches={upcoming.slice(0, 2)} />
+          <SectionTitle title={!coming.length ? "Not started" : next ? `Next: ${next}` : "Next"} action={upcoming.length > 2 ? `All ${upcoming.length}` : undefined} onAction={() => onTab("matches")} />
+          <MatchRows matches={(coming.length ? coming : upcoming).slice(0, 2)} />
         </>
       ) : null}
       {tables.length > 0 ? (

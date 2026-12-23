@@ -12,12 +12,25 @@ import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
 import { clubSeasonOf } from "~/lib/club-seasons";
+import type { Match } from "~/lib/match-types";
 import { seasonChoices } from "./club";
 import { inChunks, inParts } from "./match-parts";
 import { SeasonPick } from "./season-pick";
 
-/** Next ones in sight before the results; a season's whole fixture list would push those far down. */
-const COMING_SHOWN = 5;
+/** Fixtures in sight before the results; a season's whole list would push those far down. */
+const SHOWN = 5;
+
+function Fixtures({ title, matches }: { title: string; matches: Match[] }) {
+  const [every, setEvery] = useState(false);
+  if (!matches.length) return null;
+  const more = matches.length > SHOWN && !every;
+  return (
+    <>
+      <SectionTitle title={title} action={more ? `All ${matches.length}` : undefined} onAction={() => setEvery(true)} />
+      {inChunks(more ? matches.slice(0, SHOWN) : matches).map((some) => <MatchRows key={some[0]!.id} matches={some} />)}
+    </>
+  );
+}
 
 interface MatchListProps {
   of: "club" | "team";
@@ -27,14 +40,13 @@ interface MatchListProps {
   onNew?: () => void;
 }
 
-/** All matches of a club or a team: on now, coming up, and the results as far back as one asks for. */
+/** All matches of a club or a team: on now, coming up, planned but never started, and the results as far back as one asks for. */
 export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
   const { query, matches, all } = useMatchPages(of, id);
   const [season, setSeason] = useState("");
-  const [everyFixture, setEveryFixture] = useState(false);
   const choices = useMemo(() => seasonChoices(seasons, matches.map((m) => ({ season_id: m.season_id, date: m.scheduled_at }))), [matches, seasons]);
   const shown = season ? matches.filter((m) => clubSeasonOf({ season_id: m.season_id, date: m.scheduled_at }, seasons) === season) : matches;
-  const { live, coming, over } = inParts(shown);
+  const { live, coming, late, over } = inParts(shown);
 
   // An old season: read on until something of it is there.
   const { fetchNextPage, isFetching, isError } = query;
@@ -51,7 +63,6 @@ export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
   if (!matches.length) {
     return <Empty icon={CalendarPlus} title="No matches yet" note="Fixtures and results will be here." action={onNew && "New match"} onAction={onNew} />;
   }
-  const more = coming.length > COMING_SHOWN && !everyFixture;
   return (
     <>
       {onNew || choices.length ? (
@@ -61,12 +72,8 @@ export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
         </View>
       ) : null}
       {live.map((m) => <MatchCard key={m.id} match={m} />)}
-      {coming.length > 0 && (
-        <>
-          <SectionTitle title="Coming up" action={more ? `All ${coming.length}` : undefined} onAction={() => setEveryFixture(true)} />
-          {inChunks(more ? coming.slice(0, COMING_SHOWN) : coming).map((some) => <MatchRows key={some[0]!.id} matches={some} />)}
-        </>
-      )}
+      <Fixtures title="Coming up" matches={coming} />
+      <Fixtures title="Not started" matches={late} />
       {over.length > 0 && (
         <>
           <SectionTitle title="Results" />
