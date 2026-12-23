@@ -4,7 +4,9 @@
  * colours are the same to the digit: `src/styles/colours.test.ts` checks.
  */
 import { createContext, useContext } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Appearance, AppState, Platform, useColorScheme } from "react-native";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 const light = {
   background: "hsl(0, 0%, 98%)",
@@ -94,6 +96,29 @@ const sunlight: Colors = {
   brand: "hsl(0, 0%, 0%)",
   danger: "hsl(0, 84%, 36%)",
 };
+
+/** "auto": as the phone is. */
+export type Look = "auto" | "light" | "dark";
+
+/** What was chosen for this app on this phone; read before the first page is drawn. */
+const chosen = create<{ look: Look }>()(persist(() => ({ look: "auto" as Look }), { name: "openscorer-look", storage: createJSONStorage(() => localStorage) }));
+export const useLook = (): Look => chosen((s) => s.look);
+
+/** The whole app with its bars, keyboard and pickers, not only what we draw. */
+export function setLook(look: Look): void {
+  chosen.setState({ look });
+  Appearance.setColorScheme(look);
+}
+
+const wear = () => {
+  const { look } = chosen.getState();
+  if (look !== "auto") Appearance.setColorScheme(look);
+};
+wear();
+// Android starts every window as the phone is, and the app may outlive one.
+AppState.addEventListener("change", (state) => {
+  if (state === "active") wear();
+});
 
 /** Everything inside is drawn for full sun, dark mode or not. */
 const Sunlight = createContext(false);
