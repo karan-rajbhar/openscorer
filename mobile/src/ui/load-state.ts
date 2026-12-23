@@ -14,7 +14,7 @@ const isConnection = (error: unknown): boolean =>
   /network|failed to fetch|could not reach|abort|timed? ?out|offline|unavailable/i.test(wordsOf(error));
 
 /** Neither their signal nor a dead link: something we have to mend. */
-export const isOurFault = (error: unknown): boolean => !isMissing(error) && !isConnection(error);
+export const isOurFault = (error: unknown): boolean => Boolean(error) && !isMissing(error) && !isConnection(error);
 
 /** Said to who is waiting for the page. A phone with four bars is not told to check them. */
 export const whyFailed = (error: unknown): string =>

@@ -11,7 +11,7 @@ const own = (pattern: Pattern) => (ANDROID ? forAndroid(pattern) : pattern);
 const HERE = Object.fromEntries(FEELS.map((f) => [f, own(PATTERNS[f])])) as Record<Feel, Pattern>;
 
 /** Strength can be told apart: from "standard" up. */
-export function isRich(): boolean {
+function isRich(): boolean {
   try {
     return Settings.getHapticsSupportLevel() >= HapticSupport.STANDARD_SUPPORT;
   } catch {

@@ -22,10 +22,13 @@ describe("a page of the phone app that was read a while ago", () => {
     await settled();
     expect(read).toHaveBeenCalledTimes(1);
 
+    // An iPhone says "inactive" on the way out, and on the way in.
+    tell("inactive");
     tell("background");
     await settled();
     expect(read).toHaveBeenCalledTimes(1);
 
+    tell("inactive");
     tell("active");
     await settled();
     expect(read).toHaveBeenCalledTimes(2);

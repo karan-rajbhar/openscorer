@@ -9,7 +9,9 @@ type Listen = (tell: (state: string) => void) => { remove: () => void };
  */
 export const followApp = (listen: Listen): void =>
   focusManager.setEventListener((setFocused) => {
-    // "inactive" (a call, the app switcher) is still on screen.
-    const heard = listen((state) => setFocused(state !== "background"));
+    // "inactive" (a call, the app switcher, an iPhone's way out and in) says nothing yet.
+    const heard = listen((state) => {
+      if (state !== "inactive") setFocused(state === "active");
+    });
     return () => heard.remove();
   });

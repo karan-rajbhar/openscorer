@@ -27,6 +27,11 @@ describe("what a page of the phone app says when it has nothing to show", () => 
     expect(isOurFault(new Error("clubs/getClubMembers: HTTP 500"))).toBe(true);
   });
 
+  it("takes no blame while it does not know: an error is gone each time the page tries again by itself", () => {
+    expect(isOurFault(null)).toBe(false);
+    expect(whyFailed(undefined)).toBe("Check your connection and try again.");
+  });
+
   it("without signal it is the connection, whatever the error says", () => {
     vi.stubGlobal("navigator", { onLine: false });
     expect(whyFailed(new Error("internal"))).toMatch(/connection/i);
