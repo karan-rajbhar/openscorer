@@ -1107,6 +1107,16 @@ describe("useScoring: instant scoring", () => {
       expect(result.current).toMatchObject({ strikerId: "p2", nonStrikerId: "p1", currentBowlerId: "b2" });
       expect(toast.error).not.toHaveBeenCalled();
     });
+
+    it("can still be chosen when the squads could not be read again", async () => {
+      const { result } = await open();
+      vi.mocked(getTeamPlayers).mockResolvedValue({ data: null, error: "Failed to load players" });
+      await act(async () => {
+        await result.current.loadPlayers({ ...MATCH, innings: [{ innings_number: 1, team_id: T1 }] } as never);
+      });
+      expect(result.current.battingTeamPlayers.map((p) => p.user_id)).toEqual(["p1", "p2", "p3"]);
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).toEqual(["b1", "b2"]);
+    });
   });
 
   describe("a ball opened to correct it while it is being saved", () => {

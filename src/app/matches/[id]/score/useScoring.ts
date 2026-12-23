@@ -316,6 +316,9 @@ export function useScoring(
         getTeamPlayers(battingTeamId),
         getTeamPlayers(bowlingTeamId),
       ]);
+      // Not read: the squads on screen stay.
+      const failed = battingResult.error ?? bowlingResult.error;
+      if (failed) throw new Error(failed);
       // A player put in a squad on this screen whose addition is still
       // queued is not on the server yet: they stay in the list (chosen,
       // perhaps bowling), whatever is read meanwhile.
@@ -654,13 +657,16 @@ export function useScoring(
     }
     if (swapped) {
       const { batting, bowling } = playersRef.current;
-      playersRef.current = { batting: bowling, bowling: batting };
+      // (Not when the innings ended on this device: it swapped them then.)
+      if (batting[0]?.team_id !== teams.batting) {
+        playersRef.current = { batting: bowling, bowling: batting };
+        setBattingTeamPlayers(bowling);
+        setBowlingTeamPlayers(batting);
+      }
       loadedSquadTeamsRef.current = {
         batting: teams.batting,
         bowling: teams.bowling,
       };
-      setBattingTeamPlayers(bowling);
-      setBowlingTeamPlayers(batting);
       void loadPlayers(m);
     } else if (!squadsFresh) {
       await loadPlayers(m);
