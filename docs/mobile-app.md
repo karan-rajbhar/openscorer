@@ -127,6 +127,26 @@ Two parts the club and tournament pages share.
 
 **`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
 
+## What a match's page tells
+
+`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `ball-feed.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`.
+
+**Summary** (`summary.tsx`):
+
+- A card for each innings with its best three batters and bowlers, two each where a side bats twice. The choice is the site's too (`src/lib/innings-best.ts`). Everybody has all their figures, in the columns of the Scorecard (`innings-table.tsx`). In large letters the figures stand below the name, where they have room to grow.
+- Nothing is told twice. The key moments (`turns.ts`) are stands and collapses, and a fifty or a haul only of somebody who is on no card.
+- While it is played (`live-now.tsx`): both batters, who bowls and who does from the other end, the last three overs, what it takes, the last wicket. The other end and the overs come from the ball log and are left out until it is there; the sum of the last five overs also when a ball is missing in it.
+- "Full scorecard" opens that innings from its start. The page is made anew for it (`key`): `TabbedPage` stays where it was scrolled to when its tab is changed from outside.
+- Head to head reads every match of both sides: at once before the start, later only when it is tapped.
+
+**Balls** (`balls.tsx`): every ball in words, the latest on top. The words are the site's (`src/lib/ball-words.ts`).
+
+- While somebody reads further down, a new ball waits until the top is in sight again. It would push away the line they are reading.
+- A long innings is drawn in steps as one scrolls, since the page scrolls as a whole.
+- The score after an over or a wicket is counted from the log. Where balls are missing and it cannot be known, none is shown.
+
+**Under the score** it says when the last ball was, once none came for five minutes, and "Reconnecting…" while the line is down. A pause in play is not a frozen page.
+
 ## Sheets and moving between pages
 
 Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a match, so on Android two things are kept apart:

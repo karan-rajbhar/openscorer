@@ -38,10 +38,8 @@ import {
   PLAYER,
   RESULT,
   RESULT_AWARD,
-  RESULT_FIRST_INNINGS,
-  RESULT_SIDE,
+  RESULT_INNINGS,
   TAB_BAR_ITEMS,
-  TEAMS,
   THIS_OVER,
   UPCOMING_MATCH_TABS,
 } from "../_components/sample";
@@ -171,16 +169,13 @@ function MatchResultScreen() {
       <MatchSheet tabs={MATCH_TABS}>
         <div className="space-y-4">
           <PlayerAwardRow award={RESULT_AWARD} href="#screens" />
-          <InningsSummaryCard
-            team={{ name: TEAMS.bay.name, short_name: "BAY" }}
-            stats={RESULT_FIRST_INNINGS}
-            won={false}
-          />
-          <InningsSummaryCard
-            team={{ name: TEAMS.oldTown.name, short_name: "OTC" }}
-            stats={RESULT_SIDE}
-            won
-          />
+          {RESULT_INNINGS.map((inn) => (
+            <InningsSummaryCard
+              key={inn.best.team.id}
+              {...inn}
+              onFull={() => undefined}
+            />
+          ))}
         </div>
       </MatchSheet>
       <FrameTabBar current="Matches" />

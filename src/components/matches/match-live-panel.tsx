@@ -12,9 +12,10 @@ import {
 import {
   bowlerEconomy,
   deliveryLabelKind,
+  dismissalText,
   dlsRevisionFor,
   formatBowlerOvers,
-  formatDismissalType,
+  formatFowOvers,
   inningsBalls,
   inningsOvers,
   runRate,
@@ -68,11 +69,22 @@ function currentInningsOf(match: Match): Innings | undefined {
   return all.find((i) => !i.is_completed) ?? all.at(-1);
 }
 
+/** "Dev Rao c Shah b Khan 23 (18), 84/3 in 9.4 ov": who went last. */
+function lastWicketOf(inn: Innings, bpo: number): string | null {
+  const wickets = [...(inn.fall_of_wickets ?? [])];
+  const fell = wickets.sort((a, b) => a.wicket_number - b.wicket_number).at(-1);
+  const batter = inn.batting_performances?.find(
+    (b) => b.user_id === fell?.batsman_out_id,
+  );
+  if (!fell || !batter) return null;
+  return `${fell.batsman?.full_name ?? batter.user?.full_name ?? "Batter"} ${dismissalText(batter, [fell])} ${batter.runs_scored} (${batter.balls_faced}), ${fell.runs_at_fall}/${fell.wicket_number} in ${formatFowOvers(fell.overs_at_fall, bpo)} ov`;
+}
+
 /**
  * The live match at a glance, after the match screen in /design: the
- * batters at the crease and the bowler with this over under them, then the
- * rates and the stand. Figures come from the live scorecard and
- * `live_state` the page already follows (no reads of its own).
+ * batters at the crease and the bowler with this over under them and who
+ * went last, then the rates and the stand. Figures come from the live
+ * scorecard and `live_state` the page already follows (no reads of its own).
  */
 export function MatchLivePanel({
   match,
@@ -154,11 +166,8 @@ export function MatchLivePanel({
         )
       : null;
 
-  const lastWicket =
-    live?.last_ball_is_wicket && live.last_ball_dismissed_player
-      ? `${live.last_ball_dismissed_player}, ${formatDismissalType(live.last_ball_dismissal_type).toLowerCase()}${live.last_ball_fielder ? ` (${live.last_ball_fielder})` : ""}`
-      : null;
-  const lastBall = live?.last_ball_commentary || lastWicket;
+  const lastBall = live?.last_ball_commentary;
+  const lastWicket = lastWicketOf(inn, bpo);
   // From the live row already followed: no reads. Always an estimate.
   const estimate = live
     ? winPredictorFromLive(live, {
@@ -259,10 +268,15 @@ export function MatchLivePanel({
             bowler={bowler}
             footer={strip}
           />
-          {lastBall && (
-            <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              {lastBall}
-            </p>
+          {(lastBall || lastWicket) && (
+            <div className="space-y-1 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+              {lastBall && <p>{lastBall}</p>}
+              {lastWicket && (
+                <p>
+                  <span className="font-medium">Last wicket:</span> {lastWicket}
+                </p>
+              )}
+            </div>
           )}
         </Card>
       )}

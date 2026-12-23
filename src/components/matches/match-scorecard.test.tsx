@@ -418,6 +418,13 @@ describe("MatchScorecard", () => {
     expect(first()).toEqual(["false", "true"]);
     live.unmount();
 
+    // Or at the one somebody asked for.
+    const asked = render(
+      <MatchScorecard match={makeMatch({ status: "live", innings })} opens="a" />,
+    );
+    expect(first()).toEqual(["true", "false"]);
+    asked.unmount();
+
     const done = innings.map((i) => ({ ...i, is_completed: true }));
     render(
       <MatchScorecard match={makeMatch({ status: "completed", innings: done })} />,

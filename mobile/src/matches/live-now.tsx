@@ -25,8 +25,8 @@ export function LiveNow({ match, onInnings }: { match: Match; onInnings: (id: st
       {waiting && <Next of={waiting} />}
       {now && <Middle now={now} perOver={bpoOf(match)} loading={log.isLoading} />}
       {now && <Course now={now} />}
-      {all.filter((b) => !b.inn.inProgress).map((b) => <BestCard key={b.inn.id} match={match} best={b} onFull={() => onInnings(b.inn.id)} />)}
       {best && earlier && <EarlierCard team={best.team} {...earlier} onFull={() => onInnings(best.inn.id)} />}
+      {all.filter((b) => !b.inn.inProgress).map((b) => <BestCard key={b.inn.id} match={match} best={b} onFull={() => onInnings(b.inn.id)} />)}
     </>
   );
 }

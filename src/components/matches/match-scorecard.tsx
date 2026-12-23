@@ -23,6 +23,8 @@ interface MatchScorecardProps {
    * where a stray tap must not leave the scoring.
    */
   links?: boolean;
+  /** The innings to open at; else the one that matters now. */
+  opens?: string;
 }
 
 /** What the folded Partnerships hold: the best stand. */
@@ -41,7 +43,11 @@ function BestStand({ stands }: { stands: readonly StandData[] }) {
  * batting card, bowling and fall of wickets open, as on a printed scorecard,
  * and partnerships folded on phones, in the design system's tables.
  */
-export function MatchScorecard({ match, links = true }: MatchScorecardProps) {
+export function MatchScorecard({
+  match,
+  links = true,
+  opens,
+}: MatchScorecardProps) {
   const innings = allInnings(match);
   const hrefOf = (id: string | null) => (links ? playerHrefOf(id) : undefined);
 
@@ -56,7 +62,9 @@ export function MatchScorecard({ match, links = true }: MatchScorecardProps) {
   // While it is on, the innings that matters now; once over, from the start.
   const over = match.status === "completed" || match.status === "abandoned";
   const current =
-    innings.find((i) => i.inProgress) ?? (over ? innings[0]! : innings.at(-1)!);
+    innings.find((i) => i.id === opens) ??
+    innings.find((i) => i.inProgress) ??
+    (over ? innings[0]! : innings.at(-1)!);
   const sideName = (inn: ReportInnings) => inn.team.name;
 
   return (

@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Match } from "~/lib/match-types";
+import type {
+  BattingPerformance,
+  BowlingPerformance,
+  Match,
+} from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
 const liveState = vi.hoisted(() => ({
@@ -227,161 +231,280 @@ describe("MatchSummary - Key Moments", () => {
     expect(screen.queryByText("Batting")).toBeNull();
   });
 
-  it("shows both sides like the summary image, then the best performers", () => {
-    const completedMatch: Match = {
-      ...baseMatch,
+  const batter = (
+    innings_id: string,
+    id: string,
+    full_name: string,
+    more: Partial<BattingPerformance> = {},
+  ): BattingPerformance => ({
+    id,
+    match_id: "m1",
+    innings_id,
+    user_id: id,
+    runs_scored: 40,
+    balls_faced: 30,
+    fours: 2,
+    sixes: 1,
+    is_out: true,
+    user: { id, full_name },
+    ...more,
+  });
+  const bowler = (
+    innings_id: string,
+    id: string,
+    full_name: string,
+  ): BowlingPerformance => ({
+    id,
+    match_id: "m1",
+    innings_id,
+    user_id: id,
+    overs_bowled: 4,
+    balls_bowled: 24,
+    runs_conceded: 22,
+    wickets_taken: 3,
+    maidens: 1,
+    wides: 0,
+    no_balls: 0,
+    user: { id, full_name },
+  });
+  /** Both sides have batted; the second one won. */
+  const played = () =>
+    makeMatch({
       status: "completed",
-      winning_team_id: "team-a",
-      result_description: "Mumbai Stars won by 15 runs",
+      winning_team_id: "t2",
+      result_description: "Coastal Kings won by 4 wickets",
       innings: [
-        {
-          id: "inn-1",
-          match_id: "match-123",
-          innings_number: 1,
-          team_id: "team-a",
+        makeInnings({
+          id: "a",
+          team_id: "t1",
+          is_completed: true,
           total_runs: 165,
           total_wickets: 4,
           total_balls: 120,
           total_overs: 20,
-          is_completed: true,
-          extras_total: 5,
-          extras_byes: 0,
-          extras_leg_byes: 0,
-          extras_wides: 3,
-          extras_no_balls: 2,
-          extras_penalties: 0,
+          extras_total: 12,
           batting_performances: [
-            {
-              id: "bp-1",
-              match_id: "match-123",
-              innings_id: "inn-1",
-              user_id: "u-1",
+            batter("a", "b1", "Asha Stone", {
               runs_scored: 72,
               balls_faced: 45,
               fours: 6,
               sixes: 3,
               is_out: false,
-              user: { id: "u-1", full_name: "Rohit Sharma" },
+            }),
+            batter("a", "b3", "Mira Hill", { dismissal_type: "caught" }),
+          ],
+          bowling_performances: [bowler("a", "k1", "Kim Field")],
+          fall_of_wickets: [
+            {
+              id: "f1",
+              match_id: "m1",
+              innings_id: "a",
+              wicket_number: 1,
+              runs_at_fall: 84,
+              overs_at_fall: 9,
+              batsman_out_id: "b3",
+              dismissal_type: "caught",
+              bowler_id: "k1",
+              bowler: { id: "k1", full_name: "Kim Field" },
+              fielder_id: "k2",
+              fielder: { id: "k2", full_name: "Jo Banks" },
             },
           ],
-        },
+          partnerships: [
+            {
+              batsman1_id: "b1",
+              batsman2_id: "b3",
+              wicket_number: 1,
+              runs: 84,
+              balls: 52,
+            },
+          ],
+        }),
+        makeInnings({
+          id: "b",
+          innings_number: 2,
+          team_id: "t2",
+          is_completed: true,
+          total_runs: 166,
+          total_wickets: 6,
+          total_balls: 114,
+          total_overs: 19,
+          batting_performances: [batter("b", "b2", "Kit Banks")],
+          bowling_performances: [bowler("b", "t1", "Tess Reed")],
+        }),
       ],
-    };
+    });
+  const cardOf = (team: string) =>
+    within(
+      screen
+        .getByRole("heading", { level: 3, name: team })
+        .closest(".overflow-hidden") as HTMLElement,
+    );
+  /** A player's row: their name's cell, then their figures. */
+  const rowOf = (card: ReturnType<typeof cardOf>, name: RegExp) => {
+    const row = card.getByRole("row", { name });
+    return [
+      within(row).getByRole("rowheader").textContent,
+      ...within(row)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ];
+  };
 
-    render(<MatchSummary match={completedMatch} />);
+  it("gives the best of each innings all their figures, and how they got out", () => {
+    render(<MatchSummary match={played()} />);
+    const card = cardOf("Royal Tigers");
+    expect(card.getByText("165/4")).toBeDefined();
+    expect(card.getByText(/^20\.0 ov/)).toHaveTextContent("Run rate 8.25");
+    expect(card.queryByText("Won")).toBeNull();
+    for (const name of ["Runs", "Balls", "Fours", "Sixes", "Strike rate"])
+      expect(
+        card.getAllByRole("columnheader", { name }).length,
+      ).toBeGreaterThan(0);
+    expect(rowOf(card, /Asha Stone/)).toEqual([
+      "Asha Stonenot out",
+      "72",
+      "45",
+      "6",
+      "3",
+      "160.0",
+    ]);
+    expect(rowOf(card, /Mira Hill/)[0]).toBe("Mira Hillc J Banks b K Field");
+    expect(rowOf(card, /Kim Field/)).toEqual([
+      "Kim Field",
+      "4.0",
+      "1",
+      "22",
+      "3",
+      "5.50",
+    ]);
+    expect(card.getByText("Extras 12")).toBeDefined();
+    expect(card.getByText("Best stand 84 (52)")).toBeDefined();
+    // Those who bowled at the other side are on its card.
+    expect(card.queryByText("Tess Reed")).toBeNull();
 
-    // Each innings as on the share-summary image: score, top batters / bowlers.
-    expect(screen.getByText("165/4")).toBeDefined();
-    expect(screen.getByText("20.0 ov")).toBeDefined();
-    expect(screen.getByText("Won")).toBeDefined();
-    expect(screen.getAllByText("Top batters").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("72*").length).toBeGreaterThan(0);
-    // The result and the player of the match are in the hero, not here.
-    expect(screen.queryByText(/won by 15 runs/i)).toBeNull();
+    const kings = cardOf("Coastal Kings");
+    expect(kings.getByText("Won")).toBeDefined();
+    expect(kings.getByText("Kit Banks")).toBeDefined();
+    expect(kings.getByText("Tess Reed")).toBeDefined();
+    // The result is in the hero, not here.
+    expect(screen.queryByText(/won by 4 wickets/i)).toBeNull();
   });
 
-  it("puts each innings' batters beside the bowlers who bowled at them", () => {
-    const bowler = (innings_id: string, id: string, full_name: string) => ({
-      id,
-      match_id: "m1",
-      innings_id,
-      user_id: id,
-      overs_bowled: 4,
-      balls_bowled: 24,
-      runs_conceded: 22,
-      wickets_taken: 3,
-      maidens: 0,
-      wides: 0,
-      no_balls: 0,
-      user: { id, full_name },
-    });
-    const batter = (innings_id: string, id: string, full_name: string) => ({
-      id,
-      match_id: "m1",
-      innings_id,
-      user_id: id,
-      runs_scored: 40,
-      balls_faced: 30,
-      fours: 2,
-      sixes: 1,
-      is_out: true,
-      user: { id, full_name },
-    });
+  it("leads from an innings to its own scorecard", () => {
+    const onInnings = vi.fn();
+    const { unmount } = render(
+      <MatchSummary match={played()} onInnings={onInnings} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Full scorecard, Coastal Kings" }),
+    );
+    expect(onInnings).toHaveBeenCalledExactlyOnceWith("b");
+    unmount();
+    render(<MatchSummary match={played()} />);
+    expect(screen.queryByRole("button", { name: /Full scorecard/ })).toBeNull();
+  });
+
+  it("has a super over as its score alone", () => {
+    const match = played();
+    const over = (id: string, innings_number: number, team_id: string) =>
+      makeInnings({
+        id,
+        innings_number,
+        team_id,
+        is_completed: true,
+        total_runs: 9,
+        total_balls: 6,
+        total_overs: 1,
+        batting_performances: [batter(id, "b9", "Uma Lake")],
+      });
     render(
       <MatchSummary
-        match={makeMatch({
-          status: "completed",
-          innings: [
-            makeInnings({
-              id: "a",
-              team_id: "t1",
-              is_completed: true,
-              batting_performances: [batter("a", "b1", "Tigers Batter")],
-              bowling_performances: [bowler("a", "k1", "Kings Bowler")],
-            }),
-            makeInnings({
-              id: "b",
-              innings_number: 2,
-              team_id: "t2",
-              is_completed: true,
-              batting_performances: [batter("b", "b2", "Kings Batter")],
-              bowling_performances: [bowler("b", "t1", "Tigers Bowler")],
-            }),
-          ],
-        })}
+        match={{
+          ...match,
+          innings: [...match.innings!, over("c", 3, "t2"), over("d", 4, "t1")],
+        }}
+        onInnings={vi.fn()}
       />,
     );
-    const card = (title: string) =>
-      within(screen.getByText(title).closest(".overflow-hidden") as HTMLElement);
-    // The column titles are for screen readers: the figures say which is which.
-    expect(screen.getByText("Bowling for Coastal Kings")).toHaveClass("sr-only");
-    const tigers = card("Bowling for Coastal Kings");
-    expect(tigers.getByText("Tigers Batter")).toBeDefined();
-    expect(tigers.getByText("Kings Bowler")).toBeDefined();
-    expect(tigers.queryByText("Tigers Bowler")).toBeNull();
-
-    const kings = card("Bowling for Royal Tigers");
-    expect(kings.getByText("Kings Batter")).toBeDefined();
-    expect(kings.getByText("Tigers Bowler")).toBeDefined();
-    expect(kings.queryByText("Kings Bowler")).toBeNull();
+    expect(screen.getAllByText("Super over")).toHaveLength(2);
+    expect(screen.getAllByText("9/0")).toHaveLength(2);
+    expect(screen.queryByText("Uma Lake")).toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: /Full scorecard/ }),
+    ).toHaveLength(2);
   });
 
-  it("shows a side yet to bat as just its header", () => {
+  it("shows the innings that ended at the break, and no empty card of the next", () => {
+    const { innings } = played();
     render(
       <MatchSummary
         match={makeMatch({
           status: "live",
           innings: [
+            innings![0]!,
             makeInnings({
-              team_id: "t1",
-              is_completed: true,
-              total_runs: 83,
-              batting_performances: [
-                {
-                  id: "b",
-                  match_id: "m1",
-                  innings_id: "inn-1",
-                  user_id: "u1",
-                  runs_scored: 36,
-                  balls_faced: 11,
-                  fours: 1,
-                  sixes: 4,
-                  is_out: false,
-                  user: { id: "u1", full_name: "Rohan Desai" },
-                },
-              ],
+              id: "b",
+              innings_number: 2,
+              team_id: "t2",
+              target_runs: 166,
             }),
           ],
         })}
       />,
     );
-    const card = within(
-      screen.getByText("Yet to bat").closest(".overflow-hidden") as HTMLElement,
+    expect(screen.getByText("Innings break.")).toBeDefined();
+    expect(cardOf("Royal Tigers").getByText("Asha Stone")).toBeDefined();
+    expect(
+      screen.queryByRole("heading", { level: 3, name: "Coastal Kings" }),
+    ).toBeNull();
+  });
+
+  it("keeps what was played of an innings that rain ended", () => {
+    const { innings } = played();
+    render(
+      <MatchSummary
+        match={makeMatch({
+          status: "abandoned",
+          innings: [{ ...innings![0]!, is_completed: false }],
+        })}
+      />,
     );
-    expect(card.getByText("Coastal Kings")).toBeDefined();
-    expect(card.queryByText("Top batters")).toBeNull();
-    expect(card.queryByText("None")).toBeNull();
-    expect(screen.queryByText("Bowling for Royal Tigers")).toBeNull();
+    expect(cardOf("Royal Tigers").getByText("Asha Stone")).toBeDefined();
+  });
+
+  it("says who went last in the innings in play, and has the one before it", () => {
+    const { innings } = played();
+    render(
+      <MatchSummary
+        match={makeMatch({
+          status: "live",
+          innings: [
+            { ...innings![1]!, id: "z", innings_number: 1 },
+            {
+              ...innings![0]!,
+              innings_number: 2,
+              is_completed: false,
+              batting_performances: [
+                {
+                  ...innings![0]!.batting_performances![0]!,
+                  is_current_batsman: true,
+                },
+                innings![0]!.batting_performances![1]!,
+              ],
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText("Last wicket:").parentElement).toHaveTextContent(
+      "Last wicket: Mira Hill c Jo Banks b Kim Field 40 (30), 84/1 in 8.6 ov",
+    );
+    expect(cardOf("Coastal Kings").getByText("Kit Banks")).toBeDefined();
+    // The one in play is the table above, not a card as well.
+    expect(
+      screen.queryByRole("heading", { level: 3, name: "Royal Tigers" }),
+    ).toBeNull();
   });
 
   it("shows the crease, the bowler and this over while an innings is in play", () => {

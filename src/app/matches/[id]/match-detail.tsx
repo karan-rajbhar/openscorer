@@ -104,6 +104,8 @@ export function MatchView({
   const heroEnd = useRef<HTMLDivElement>(null);
   const tabBar = useRef<HTMLDivElement>(null);
   const pinned = useScrolledPast(heroEnd, tabBar);
+  // The innings a card on Summary led to, until the tab is changed by hand.
+  const [innings, setInnings] = useState<string>();
 
   const tabs = matchTabsOf(match);
   const shownTab = tabs.some((t) => t.value === activeTab)
@@ -267,7 +269,10 @@ export function MatchView({
       <ContentSheet className="container mx-auto max-md:-mt-6 max-md:mx-0 max-md:mb-0 max-md:flex-1 max-md:pt-3 sm:max-md:mx-0 md:px-4 md:py-3">
         <Tabs
           value={shownTab}
-          onValueChange={(value) => onTabChange(matchTabFrom(value))}
+          onValueChange={(value) => {
+            setInnings(undefined);
+            onTabChange(matchTabFrom(value));
+          }}
         >
           <PinnedTabs ref={tabBar} label="Match sections" tabs={tabs} />
 
@@ -285,6 +290,10 @@ export function MatchView({
             <MatchSummary
               match={match}
               creator={creator}
+              onInnings={(id) => {
+                setInnings(id);
+                onTabChange("scorecard");
+              }}
               headToHead={
                 // Stats has it once there is a match to look at.
                 tabs.length === 2 && (
@@ -300,7 +309,7 @@ export function MatchView({
 
           <TabsContent value="scorecard" className="mt-4">
             <TabTitle tabs={tabs} value="scorecard" />
-            <MatchScorecard match={match} />
+            <MatchScorecard match={match} opens={innings} />
           </TabsContent>
 
           <TabsContent value="balls" className="mt-4">

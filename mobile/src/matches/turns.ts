@@ -51,7 +51,8 @@ export function turnsOf(match: Match): Turn[] {
   const innings = (match.innings ?? []).filter((i) => i.innings_number <= lastMainInningsOf(match)).sort((a, b) => a.innings_number - b.innings_number);
   return innings.flatMap((inn) => {
     const team = teamName(match, inn.team_id);
-    const side = isTwoInningsMatch(match) ? `${team}, ${inningsHeading(match, inn).toLowerCase()}` : team;
+    const which = isTwoInningsMatch(match) ? `, ${inningsHeading(match, inn).toLowerCase()}` : "";
+    const side = `${team}${which}`;
     const playing = inningsInPlay(match, inn);
     const news = (id: string, inPlay?: boolean | null) => !(playing && inPlay) && !named.get(inn.id)?.has(id);
     const turns: (Turn & { at: number })[] = [];
@@ -64,7 +65,7 @@ export function turnsOf(match: Match): Turn[] {
     if (fall) {
       const { first, last, wickets, runs } = fall;
       const over = (f: typeof first) => formatFowOvers(f.overs_at_fall, bpo);
-      turns.push({ id: `fall${inn.id}`, kind: "collapse", at: first.wicket_number, weight: wickets * PER_WICKET, title: `${team} lost ${wickets} for ${runs}`, note: `From ${first.runs_at_fall}/${first.wicket_number - 1} to ${last.runs_at_fall}/${last.wicket_number}, overs ${over(first)} to ${over(last)}` });
+      turns.push({ id: `fall${inn.id}`, kind: "collapse", at: first.wicket_number, weight: wickets * PER_WICKET, title: `${team} lost ${wickets} for ${runs}`, note: `From ${first.runs_at_fall}/${first.wicket_number - 1} to ${last.runs_at_fall}/${last.wicket_number}, overs ${over(first)} to ${over(last)}${which}` });
     }
     for (const b of inn.batting_performances ?? []) {
       if (b.runs_scored < 50 || !news(b.user_id, b.is_current_batsman)) continue;
