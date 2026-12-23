@@ -13,6 +13,7 @@ vi.mock("firebase/firestore", () => ({
   doc: (_db: unknown, table: string, id: string) => ({ path: `${table}/${id}` }),
   onSnapshot: (
     ref: { path: string },
+    _options: { includeMetadataChanges: true },
     next: (snap: unknown) => void,
     error: (err: Error) => void,
   ) => {
@@ -31,8 +32,8 @@ vi.mock("firebase/firestore", () => ({
 
 import { watchDoc } from "./realtime";
 
-function snap(data: Record<string, unknown> | null) {
-  return { exists: () => data !== null, data: () => data };
+function snap(data: Record<string, unknown> | null, fromCache = false) {
+  return { exists: () => data !== null, data: () => data, metadata: { fromCache } };
 }
 
 function setHidden(hidden: boolean) {
@@ -167,6 +168,77 @@ describe("watchDoc", () => {
     expect(listeners).toHaveLength(2);
     expect(warn).toHaveBeenCalled();
     stop();
+  });
+
+  describe("says whether the server answers", () => {
+    /** Each status once: told again it changes nothing. */
+    const watch = (pauseWhenHiddenMs: number | null = null) => {
+      const said: string[] = [];
+      const next = vi.fn();
+      const stop = watchDoc({} as never, "live_state", "m1", {
+        next,
+        status: (s) => void (s !== said.at(-1) && said.push(s)),
+      }, { pauseWhenHiddenMs });
+      return { said, next, stop };
+    };
+
+    it("not when it takes a moment", () => {
+      const { said, next, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(2_000);
+      listeners[0]!.next(snap({ version: 1 }));
+      vi.advanceTimersByTime(60_000);
+      expect(said).toEqual(["connecting", "connected"]);
+      // The server had nothing newer: the page has it already.
+      expect(next).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it("when what is shown is only this device's copy", () => {
+      const { said, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(3_000);
+      expect(said).toEqual(["connecting", "connected", "connecting"]);
+      listeners[0]!.next(snap({ version: 2 }));
+      expect(said.at(-1)).toBe("connected");
+      stop();
+    });
+
+    it("when the connection went while nothing changed, and when it is back", () => {
+      const { said, next, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }));
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(3_000);
+      expect(said.at(-1)).toBe("connecting");
+      listeners[0]!.next(snap({ version: 1 }));
+      expect(said.at(-1)).toBe("connected");
+      expect(next).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it("without a word when a page comes back to a healthy line, and after a moment to a dead one", () => {
+      const { said, stop } = watch(60_000);
+      listeners[0]!.next(snap({ version: 1 }));
+      const away = () => { setHidden(true); vi.advanceTimersByTime(60_000); setHidden(false); };
+      away();
+      listeners[1]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(1_000);
+      listeners[1]!.next(snap({ version: 5 }));
+      expect(said).toEqual(["connecting", "connected", "paused", "connected"]);
+      away();
+      vi.advanceTimersByTime(2_999);
+      expect(said.at(-1)).toBe("paused");
+      vi.advanceTimersByTime(1);
+      expect(said.at(-1)).toBe("connecting");
+      stop();
+    });
+
+    it("no more once nobody listens", () => {
+      const { said, stop } = watch();
+      stop();
+      vi.advanceTimersByTime(10_000);
+      expect(said).toEqual(["connecting"]);
+    });
   });
 
   it("does not check a finished match", async () => {

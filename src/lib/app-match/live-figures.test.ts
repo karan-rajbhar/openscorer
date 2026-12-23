@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { earlierOf, liveFiguresOf, waitingFor } from "../../../mobile/src/matches/live-figures";
-import { isPlaying, matchNote, quietSince } from "../../../mobile/src/matches/match-words";
+import { isPlaying, matchNote, onTwoLines, quietSince } from "../../../mobile/src/matches/match-words";
 import { sidesInBattingOrder } from "~/lib/cricket";
 import { inningsBestOf } from "~/lib/innings-best";
 import type { MatchSide } from "~/lib/match-lines";
@@ -188,12 +188,12 @@ describe("a live score that stands still", () => {
   const now = Date.parse("2026-10-22T12:00:00.000Z");
   const ago = (minutes: number) => quietSince(new Date(now - minutes * 60_000).toISOString(), now);
 
-  it("says so after some minutes", () => {
+  it("says since when, and not that no ball was bowled: the scorer's phone may have no signal", () => {
     expect(ago(1)).toBeNull();
     expect(ago(4.9)).toBeNull();
-    expect(ago(12)).toBe("Last ball 12 min ago");
-    expect(ago(130)).toMatch(/^Last ball at \d/);
-    expect(ago(3 * 24 * 60)).toBe("Last ball on Mon 19 Oct");
+    expect(ago(12)).toBe("Updated 12 min ago");
+    expect(ago(130)).toMatch(/^Updated at \d/);
+    expect(ago(3 * 24 * 60)).toBe("Updated on Mon 19 Oct");
     expect(quietSince(null, now)).toBeNull();
   });
 
@@ -202,5 +202,14 @@ describe("a live score that stands still", () => {
     expect(isPlaying(live(chase(), { play_break: "tea" } as Partial<Match>))).toBe(false);
     expect(isPlaying(live(makeInnings({ id: "inn-2", innings_number: 2, team_id: "t2", target_runs: 156 })))).toBe(false);
     expect(isPlaying(makeMatch({ status: "completed" }))).toBe(false);
+  });
+});
+
+describe("a side's name beside its score", () => {
+  it("asks for the room it needs on two lines", () => {
+    expect(onTwoLines("Lions")).toBe(5);
+    expect(onTwoLines("Riverside Lions")).toBe("Riverside".length);
+    expect(onTwoLines("Riverside Lions Cricket Club")).toBe("Riverside Lions".length);
+    expect(onTwoLines("Under-19 Development XI")).toBe("Development XI".length);
   });
 });

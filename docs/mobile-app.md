@@ -122,7 +122,7 @@ What stands where is chosen without phone code, in `home/home-parts.ts` and `mat
 - **All five tabs are drawn when the app starts**: the tab bar does that. So a tab reads only once somebody has looked at it (`useOpened`, `data/in-front.ts`), and reads again what is old when it comes to the front (`useKeptFresh`). A new tab needs both.
 - **Home tells each match once**, where it says most: on now (mine first, then those I follow), mine today, my next ones, mine that never started, what I follow, everybody's next ones, results. The main button goes on with the match scored on this phone, or begins the one that is due. When it could be more than one it does not guess, and is "Start a match".
 - **What it costs** is counted in `src/lib/app-home/reads.test.ts`: Home some 50 reads and one for each live match, Matches 20 for each part, a search 5 to 40. Each part of Home is read by itself, and fails by itself.
-- **Long lists** come in parts of 20 (`fetchMatchPart`, `fetchMyMatchPart` in `src/app/matches/match-list.ts`). A part begins again at the time of the last match read, as several start at one time. Those that come twice are dropped.
+- **Long lists** come in parts of 20 (`fetchMatchPart`, `fetchMyMatchPart` in `src/app/matches/match-list.ts`). A part begins again at the time of the last match read, as several start at one time. Those that come twice are dropped. A list that was read on is read again after an hour, not after five minutes, and from its first part: nothing else may make it stale, or every part is read again (`staleTime` in `useParts`).
 - **Two letters typed in Matches look through all matches there are**, by title: that has the teams' names in it, unless somebody gave the match another. What is loaded already is found by its ground too.
 - **A match that is over** goes from the live ones to the results for one read (`~/lib/listed-match`), also when it ended on the scoring page: the live list, read again, sees who has gone.
 - **Links**: `/matches?status=` with `live`, `scheduled`, `completed` or `mine`. `?q=` on `/matches`, `/search`, `/players`, `/teams`, `/clubs` and `/tournaments` fills in the search. From a page above the tabs a tab is opened with `router.dismissTo`, and `&at=` makes the same link count again.
@@ -159,7 +159,9 @@ Two parts the club and tournament pages share.
 - A long innings is drawn in steps as one scrolls, since the page scrolls as a whole.
 - The score after an over or a wicket is counted from the log. Where balls are missing and it cannot be known, none is shown.
 
-**Under the score** it says when the last ball was, once none came for five minutes, and "Reconnecting…" while the line is down. A pause in play is not a frozen page.
+**"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
+
+**Under the score** it says when that last changed, after five minutes: "Updated 12 min ago". Not when the last ball was: balls may be waiting on the scorer's phone. A pause in play is not a frozen page.
 
 ## Making something on a weak signal
 

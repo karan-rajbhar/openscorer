@@ -14,9 +14,11 @@ import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
 import { cardNote, cardSaid } from "./card-words";
+import { BESIDE } from "./match-card";
 import { openMatchMenu } from "./match-sheet-store";
 import { isLive, isQuiet } from "./match-words";
 import { byDay, endOf, ROWS_AT_ONCE, scoreOf, whereOf } from "./row-words";
+import { useLineDown } from "./use-line-down";
 
 interface MatchRowsProps {
   matches: Match[];
@@ -56,6 +58,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
   const colors = useColors();
   const { width, fontScale } = useWindowDimensions();
   const match = useLiveListMatch(stored, listen);
+  const down = useLineDown(match, listen);
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const live = isLive(match);
   const where = dated ? whereOf(match) : "";
@@ -70,7 +73,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
         onLongPress={hold}
         accessibilityActions={[{ name: "longpress", label: "Show more for this match" }]}
         onAccessibilityAction={hold}
-        accessibilityLabel={cardSaid(match, sides, cardNote(match, sides, match.status === "scheduled" ? undefined : where))}
+        accessibilityLabel={cardSaid(match, sides, cardNote(match, sides, match.status === "scheduled" ? undefined : where), down)}
         style={{ flex: 1 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, paddingRight: end ? 6 : 14, paddingVertical: 10 }}>
@@ -81,8 +84,11 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
               return (
                 <View key={side.team.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <Crest name={side.team.name} short={side.team.short_name} url={side.team.logo_url} size={22} />
-                  <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : "foreground"} numberOfLines={1} style={{ flex: 1 }}>{(tight && side.team.short_name?.trim()) || side.team.name}</T>
-                  {score ? <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : live ? "danger" : "foreground"} figures>{score}</T> : null}
+                  {/* Two innings' scores go below a name that would not be whole beside them. */}
+                  <View style={{ ...BESIDE, flex: 1, columnGap: 8 }}>
+                    <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : "foreground"} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: side.earlier?.length ? "auto" : 0 }}>{(tight && side.team.short_name?.trim()) || side.team.name}</T>
+                    {score ? <T v={quiet ? "body" : "strong"} c={quiet ? "muted" : live ? "danger" : "foreground"} figures style={{ flexShrink: 1, textAlign: "right" }}>{score}</T> : null}
+                  </View>
                 </View>
               );
             })}
@@ -90,8 +96,8 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
           </View>
           {/* As wide in every row, so that the scores stand under each other. */}
           <View style={{ alignSelf: "stretch", width: 80 * grown, borderLeftWidth: 1, borderLeftColor: colors.border, alignItems: "flex-end", justifyContent: "center", gap: 3 }}>
-            {endOf(match, !dated).map(({ words, strong }) => (
-              <T key={words} v={strong ? "label" : "tiny"} c={live ? "danger" : strong ? "foreground" : "muted"} figures numberOfLines={1} maxFontSizeMultiplier={1.2} style={match.status === "scheduled" && { paddingLeft: 8 }}>{words}</T>
+            {endOf(match, !dated, down).map(({ words, strong }) => (
+              <T key={words} v={strong ? "label" : "tiny"} c={down ? "warning" : live ? "danger" : strong ? "foreground" : "muted"} figures numberOfLines={1} maxFontSizeMultiplier={1.2} style={match.status === "scheduled" && { paddingLeft: 8 }}>{words}</T>
             ))}
           </View>
         </View>
