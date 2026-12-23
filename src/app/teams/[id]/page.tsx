@@ -361,7 +361,7 @@ export default async function TeamDetailsPage({
           </>
         }
       />
-      <PageTrail crumbs={trail} current={team.name} className="mb-6" />
+      <PageTrail crumbs={trail} current={team.name} className="mb-4" />
 
       <ProfileHeader
         name={team.name}
@@ -424,7 +424,7 @@ export default async function TeamDetailsPage({
       />
       <PinnedTitle>{team.name}</PinnedTitle>
 
-      <ContentSheet className="mt-4 sm:mt-8">
+      <ContentSheet className="mt-4 sm:mt-5">
         <StatGrid compact>
           <StatTile compact
             icon={Swords}
@@ -446,7 +446,7 @@ export default async function TeamDetailsPage({
               icon={Minus}
               label="Tied / NR"
               value={record.noWinner}
-              className="md:hidden"
+              className="md:hidden md:@2xl/tiles:hidden"
             />
           )}
           <StatTile compact
@@ -457,7 +457,7 @@ export default async function TeamDetailsPage({
           />
         </StatGrid>
 
-        <div className="mt-3 space-y-6 sm:mt-8">
+        <div className="mt-3 space-y-6 sm:mt-8 lg:mt-5">
           {/* Matches and squad */}
           <div>
             <UrlTabs

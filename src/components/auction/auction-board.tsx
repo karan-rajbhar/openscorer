@@ -45,6 +45,7 @@ import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
 import { useTaskScreen } from "~/lib/stores/useTaskScreenStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useSignInHref } from "~/lib/sign-in";
+import { rowColumns } from "~/components/ds/list";
 import { cn } from "~/lib/utils";
 import { asideFigure, dockBleed, wrapLabel } from "./classes";
 import { CustomBidDialog } from "./custom-bid-dialog";
@@ -451,7 +452,7 @@ function BidBar({
               "sticky bottom-0 z-20 border-t border-border bg-card/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur-sm",
               dockBleed,
             )
-          : "sticky top-20"
+          : "sticky top-20 z-10"
       }
     >
       <section
@@ -656,6 +657,22 @@ function YourTeamBetween({
   );
 }
 
+/**
+ * The board in two columns by its own width; below that, a phone's column.
+ * An owner bidding has them from a laptop up, as their Bid has to stand
+ * beside the player, not under the page.
+ */
+const WATCHING = {
+  grid: "@4xl/board:grid @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @5xl/board:grid-cols-[minmax(0,1fr)_22rem] @4xl/board:grid-rows-[auto_1fr] @4xl/board:items-start @4xl/board:gap-x-6 @4xl/board:gap-y-4 @4xl/board:space-y-0",
+  main: "min-w-0 space-y-4 lg:@max-4xl/board:mx-auto lg:@max-4xl/board:max-w-2xl",
+  side: "@4xl/board:col-start-2 @4xl/board:row-span-2 @4xl/board:row-start-1",
+};
+const BIDDING = {
+  grid: "lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 @4xl/board:grid-cols-[minmax(0,1fr)_20rem] @5xl/board:grid-cols-[minmax(0,1fr)_22rem]",
+  main: "min-w-0 space-y-4",
+  side: "lg:col-start-2 lg:row-span-2 lg:row-start-1",
+};
+
 export function AuctionBoard({
   tournamentId,
   initial,
@@ -733,6 +750,20 @@ export function AuctionBoard({
     ? summary.waiting.filter((p) => p.name.toLowerCase().includes(q))
     : summary.waiting;
   const bidding = !!live && !!lot && mayBid && live.status !== "finished";
+  const at = bidding ? BIDDING : WATCHING;
+  // Beside an owner's Bid the shortlist comes after it in the page, so the
+  // keyboard reaches Bid first; it is in the same place on the screen.
+  const listLast = mayBid && wide;
+  const shortlistSection = shortlists && (
+    <ShortlistSection
+      summary={summary}
+      rules={rules}
+      teams={auction.teams}
+      marked={wanted}
+      mine={mine}
+      onToggle={shortlist.toggle}
+    />
+  );
   const bar = (placement: "dock" | "side") =>
     live &&
     lot && (
@@ -750,258 +781,261 @@ export function AuctionBoard({
     );
 
   return (
-    // From a laptop up only the owner's bidding takes the page's width.
-    <div className="space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
-      <AuctionStatusLine
-        status={live?.status ?? auction.status}
-        summary={summary}
-      />
-      {snap.status === "error" && (
-        <Alert role="status" className="rounded-xl">
-          <WifiOff className="h-4 w-4" aria-hidden="true" />
-          <AlertDescription>
-            Reconnecting to the auction. What you see may be a moment old.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {!started && (
-        <p
-          className={cn(
-            cardSurface,
-            "p-4 text-sm text-muted-foreground sm:p-5",
-          )}
-        >
-          The auction has not started. {auction.teams.length} teams will have{" "}
-          {formatAmount(rules.purse, rules)} each for squads of{" "}
-          {rules.min_squad} to {rules.max_squad} players.
-        </p>
-      )}
-
-      {live && lot && (
-        <div
-          data-wide={bidding ? "" : undefined}
-          className={cn(
-            "space-y-4",
-            bidding &&
-              "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:items-start lg:gap-6 lg:space-y-0",
-          )}
-        >
-          <div className="space-y-4">
-            <LotCard
-              lot={lot}
-              player={summary.on_block}
-              rules={rules}
-              teams={auction.teams}
-              totals={live.teams}
-              seconds={seconds}
-              paused={live.status === "paused"}
-              wanted={wanted.has(lot.player_id)}
-            />
-            {mayBid && (
-              <OwnerStanding
-                lot={lot}
-                auction={auction}
-                live={live}
-                summary={summary}
-                mine={mine}
-              />
-            )}
-          </div>
-          {bidding && wide && bar("side")}
-        </div>
-      )}
-      {live && !lot && mayBid && live.status !== "finished" && (
-        <YourTeamBetween auction={auction} live={live} mine={mine} />
-      )}
-
-      {live && !lot && live.last && (
-        <div className={cn(cardSurface, "flex items-center gap-3 p-4")}>
-          <p
-            className="min-w-0 flex-1 wrap-break-word text-sm font-medium text-foreground"
-            aria-live="polite"
-          >
-            {live.last.outcome === "sold" &&
-            live.last.team_id &&
-            mine.includes(live.last.team_id) &&
-            live.last.price !== null
-              ? `You won ${live.last.name} for ${formatAmount(live.last.price, rules)}`
-              : outcomeText(live.last, auction.teams, rules)}
-          </p>
-          <ShareSale
-            tournamentId={tournamentId}
-            auction={auction}
-            last={live.last}
-            player={
-              pool?.players.find((p) => p.id === live.last?.player_id) ?? null
-            }
+    // Given the width, the teams stand beside the player: what each has left
+    // is read with every bid; over them, for an owner, their Bid.
+    <div className="@container/board">
+      <div className={cn("space-y-4", at.grid)}>
+        <div className={at.main}>
+          <AuctionStatusLine
+            status={live?.status ?? auction.status}
+            summary={summary}
           />
-        </div>
-      )}
-
-      {started &&
-        rules.owner_bidding &&
-        !mayBid &&
-        !loading &&
-        auction.status !== "finished" && (
-          <p className="text-sm text-muted-foreground">
-            {mine.length > 0 ? null : user ? (
-              // An owner on the wrong Google account learns which one this is.
-              <>
-                Team owner? The organiser has not named{" "}
-                <span className="font-medium text-foreground wrap-anywhere">
-                  {user.email ?? "this account"}
-                </span>
-                .{" "}
-                <button
-                  type="button"
-                  className="font-medium text-link underline"
-                  onClick={() =>
-                    void signOut().then(() => window.location.assign(signIn))
-                  }
-                >
-                  Use another account
-                </button>
-              </>
-            ) : (
-              <>
-                Team owners:{" "}
-                <Link
-                  href={signIn}
-                  className="font-medium text-link underline"
-                >
-                  sign in
-                </Link>{" "}
-                to bid for your team.
-              </>
-            )}
-          </p>
-        )}
-      {started && !rules.owner_bidding && mine.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          The auctioneer takes the bids in this auction: call yours out.
-        </p>
-      )}
-
-      {shortlists && (
-        <ShortlistSection
-          summary={summary}
-          rules={rules}
-          teams={auction.teams}
-          marked={wanted}
-          mine={mine}
-          onToggle={shortlist.toggle}
-        />
-      )}
-
-      <section aria-labelledby="teams-heading" className="space-y-2">
-        <h2
-          id="teams-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          Teams
-        </h2>
-        <TeamList
-          summary={summary}
-          rules={rules}
-          leaderId={lot?.team_id ?? null}
-          mine={mine}
-        />
-      </section>
-
-      {summary.waiting.length > 0 && (
-        <Disclosure
-          title="Still to come"
-          aside={<span className={asideFigure}>{summary.waiting.length}</span>}
-          below={
-            shortlists && wanted.size === 0 ? (
-              <span className="text-xs text-muted-foreground">
-                Star the players you want: only you see your shortlist.
-              </span>
-            ) : undefined
-          }
-        >
-          {(summary.waiting.length > SEARCH_FROM || query !== "") && (
-            <div className="border-t border-border p-4">
-              <SearchField
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Find a player"
-                aria-label="Find a player still to come"
-                autoCorrect="off"
-              />
-              {waiting.length === 0 && (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  Nobody still to come matches “{query.trim()}”.
-                </p>
-              )}
-            </div>
+          {snap.status === "error" && (
+            <Alert role="status" className="rounded-xl">
+              <WifiOff className="h-4 w-4" aria-hidden="true" />
+              <AlertDescription>
+                Reconnecting to the auction. What you see may be a moment old.
+              </AlertDescription>
+            </Alert>
           )}
-          <div
-            role="list"
-            aria-label="Players still to come"
-            className="divide-y divide-border border-t border-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]"
-          >
-            {waiting.map((player) => {
-              const base = formatAmount(startingPrice(rules, player), rules, {
-                compact: true,
-              });
-              return (
-                <PlayerRow
-                  key={player.id}
-                  player={player}
-                  rules={rules}
-                  // The star takes the price's place at the end of the row.
-                  price={shortlists ? base : undefined}
-                  trailing={
-                    shortlists ? (
-                      <ShortlistStar
-                        name={player.name}
-                        on={wanted.has(player.id)}
-                        onToggle={() => shortlist.toggle(player.id)}
-                      />
-                    ) : (
-                      <span className="font-score text-sm font-semibold tabular-nums text-foreground">
-                        {base}
-                      </span>
-                    )
-                  }
-                />
-              );
-            })}
-          </div>
-        </Disclosure>
-      )}
 
-      {summary.unsold.length > 0 && (
-        <Disclosure
-          title="Unsold"
-          aside={<span className={asideFigure}>{summary.unsold.length}</span>}
-        >
-          <div
-            role="list"
-            aria-label="Unsold players"
-            className="divide-y divide-border border-t border-border"
-          >
-            {summary.unsold.map(({ player, entry }) => (
-              <PlayerRow
-                key={player.id}
-                player={player}
+          {!started && (
+            <p
+              className={cn(
+                cardSurface,
+                "p-4 text-sm text-muted-foreground sm:p-5",
+              )}
+            >
+              The auction has not started. {auction.teams.length} teams will
+              have {formatAmount(rules.purse, rules)} each for squads of{" "}
+              {rules.min_squad} to {rules.max_squad} players.
+            </p>
+          )}
+
+          {live && lot && (
+            <>
+              <LotCard
+                lot={lot}
+                player={summary.on_block}
                 rules={rules}
-                note={
-                  entry.rounds === 1
-                    ? "Came up once"
-                    : `Came up ${entry.rounds} times`
+                teams={auction.teams}
+                totals={live.teams}
+                seconds={seconds}
+                paused={live.status === "paused"}
+                wanted={wanted.has(lot.player_id)}
+              />
+              {mayBid && (
+                <OwnerStanding
+                  lot={lot}
+                  auction={auction}
+                  live={live}
+                  summary={summary}
+                  mine={mine}
+                />
+              )}
+            </>
+          )}
+          {live && !lot && mayBid && live.status !== "finished" && (
+            <YourTeamBetween auction={auction} live={live} mine={mine} />
+          )}
+
+          {live && !lot && live.last && (
+            <div className={cn(cardSurface, "flex items-center gap-3 p-4")}>
+              <p
+                className="min-w-0 flex-1 wrap-break-word text-sm font-medium text-foreground"
+                aria-live="polite"
+              >
+                {live.last.outcome === "sold" &&
+                live.last.team_id &&
+                mine.includes(live.last.team_id) &&
+                live.last.price !== null
+                  ? `You won ${live.last.name} for ${formatAmount(live.last.price, rules)}`
+                  : outcomeText(live.last, auction.teams, rules)}
+              </p>
+              <ShareSale
+                tournamentId={tournamentId}
+                auction={auction}
+                last={live.last}
+                player={
+                  pool?.players.find((p) => p.id === live.last?.player_id) ??
+                  null
                 }
               />
-            ))}
-          </div>
-        </Disclosure>
-      )}
+            </div>
+          )}
 
-      {/* Last in the page, so it stays docked at the bottom all the way
+          {started &&
+            rules.owner_bidding &&
+            !mayBid &&
+            !loading &&
+            auction.status !== "finished" && (
+              <p className="text-sm text-muted-foreground">
+                {mine.length > 0 ? null : user ? (
+                  // An owner on the wrong Google account learns which one this is.
+                  <>
+                    Team owner? The organiser has not named{" "}
+                    <span className="font-medium text-foreground wrap-anywhere">
+                      {user.email ?? "this account"}
+                    </span>
+                    .{" "}
+                    <button
+                      type="button"
+                      className="font-medium text-link underline"
+                      onClick={() =>
+                        void signOut().then(() =>
+                          window.location.assign(signIn),
+                        )
+                      }
+                    >
+                      Use another account
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Team owners:{" "}
+                    <Link
+                      href={signIn}
+                      className="font-medium text-link underline"
+                    >
+                      sign in
+                    </Link>{" "}
+                    to bid for your team.
+                  </>
+                )}
+              </p>
+            )}
+          {started && !rules.owner_bidding && mine.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              The auctioneer takes the bids in this auction: call yours out.
+            </p>
+          )}
+
+          {!listLast && shortlistSection}
+        </div>
+        <div className={cn(at.main, at.side)}>
+          {bidding && wide && bar("side")}
+          <section aria-labelledby="teams-heading" className="space-y-2">
+            <h2
+              id="teams-heading"
+              className="text-base font-semibold text-foreground"
+            >
+              Teams
+            </h2>
+            <TeamList
+              summary={summary}
+              rules={rules}
+              leaderId={lot?.team_id ?? null}
+              mine={mine}
+            />
+          </section>
+        </div>
+        <div className={cn(at.main, "empty:hidden")}>
+          {listLast && shortlistSection}
+          {summary.waiting.length > 0 && (
+            <Disclosure
+              title="Still to come"
+              aside={
+                <span className={asideFigure}>{summary.waiting.length}</span>
+              }
+              below={
+                shortlists && wanted.size === 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    Star the players you want: only you see your shortlist.
+                  </span>
+                ) : undefined
+              }
+            >
+              {(summary.waiting.length > SEARCH_FROM || query !== "") && (
+                <div className="border-t border-border p-4">
+                  <SearchField
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Find a player"
+                    aria-label="Find a player still to come"
+                    autoCorrect="off"
+                  />
+                  {waiting.length === 0 && (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Nobody still to come matches “{query.trim()}”.
+                    </p>
+                  )}
+                </div>
+              )}
+              <div
+                role="list"
+                aria-label="Players still to come"
+                className={cn(
+                  rowColumns,
+                  "border-t border-border [contain-intrinsic-size:auto_600px] [content-visibility:auto]",
+                )}
+              >
+                {waiting.map((player) => {
+                  const base = formatAmount(
+                    startingPrice(rules, player),
+                    rules,
+                    {
+                      compact: true,
+                    },
+                  );
+                  return (
+                    <PlayerRow
+                      key={player.id}
+                      player={player}
+                      rules={rules}
+                      // The star takes the price's place at the end of the row.
+                      price={shortlists ? base : undefined}
+                      trailing={
+                        shortlists ? (
+                          <ShortlistStar
+                            name={player.name}
+                            on={wanted.has(player.id)}
+                            onToggle={() => shortlist.toggle(player.id)}
+                          />
+                        ) : (
+                          <span className="font-score text-sm font-semibold tabular-nums text-foreground">
+                            {base}
+                          </span>
+                        )
+                      }
+                    />
+                  );
+                })}
+              </div>
+            </Disclosure>
+          )}
+
+          {summary.unsold.length > 0 && (
+            <Disclosure
+              title="Unsold"
+              aside={
+                <span className={asideFigure}>{summary.unsold.length}</span>
+              }
+            >
+              <div
+                role="list"
+                aria-label="Unsold players"
+                className={cn(rowColumns, "border-t border-border")}
+              >
+                {summary.unsold.map(({ player, entry }) => (
+                  <PlayerRow
+                    key={player.id}
+                    player={player}
+                    rules={rules}
+                    note={
+                      entry.rounds === 1
+                        ? "Came up once"
+                        : `Came up ${entry.rounds} times`
+                    }
+                  />
+                ))}
+              </div>
+            </Disclosure>
+          )}
+        </div>
+        {/* Last in the page, so it stays docked at the bottom all the way
           down: the owner's Bid is always in reach. */}
-      {bidding && !wide && bar("dock")}
+        {bidding && !wide && bar("dock")}
+      </div>
     </div>
   );
 }

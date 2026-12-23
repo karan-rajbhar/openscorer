@@ -40,9 +40,8 @@ export default async function AuctionBoardPage({
   if (!tournament || !initial.auction) notFound();
 
   return (
-    // From a laptop up an owner's Bid sits beside the player: the board
-    // keeps its column, and only that part takes the width.
-    <div className="mx-auto max-w-2xl space-y-4 lg:max-w-5xl lg:*:mx-auto lg:*:max-w-2xl lg:*:data-board:max-w-none">
+    // The board lays itself out by its width (`AuctionBoard`).
+    <div className="mx-auto max-w-2xl space-y-4 lg:max-w-7xl">
       <ScreenBar
         title={tournament.name}
         backHref={`/tournaments/${id}?tab=auction`}

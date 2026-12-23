@@ -639,6 +639,7 @@ export function PoolSection({
           )}
           {shown.length > 0 && (
             <ListCard
+              columns="wide"
               role="list"
               aria-label="Players in the pool"
               className="[contain-intrinsic-size:auto_800px] [content-visibility:auto]"

@@ -27,6 +27,7 @@ import { signInHref } from "~/lib/sign-in";
 import { useAuth } from "~/lib/auth";
 import type { Match } from "~/lib/match-types";
 import { matchGroupsOf } from "~/lib/match-groups";
+import { cn } from "~/lib/utils";
 
 const statusOptions = [
   { value: "all", label: "All matches" },
@@ -154,11 +155,25 @@ function Matches() {
     ? `/search?q=${encodeURIComponent(searchQuery.trim())}`
     : null;
 
-  const renderSection = (title: string, items: Match[], live = false) =>
+  // One match on: what comes next in the list beside it, not a row below.
+  const liveBeside =
+    liveMatches.length === 1 &&
+    scheduledMatches.length + completedMatches.length > 0;
+  const resultsBeside = liveBeside && scheduledMatches.length === 0;
+  const BESIDE = { grid: "md:grid-cols-2", className: "xl:col-span-2" };
+  const renderSection = (
+    title: string,
+    items: Match[],
+    {
+      live = false,
+      grid = "md:grid-cols-2 xl:grid-cols-3",
+      className,
+    }: { live?: boolean; grid?: string; className?: string } = {},
+  ) =>
     items.length > 0 && (
-      <section className="space-y-4">
+      <section className={cn("min-w-0 space-y-4", className)}>
         <SectionHeader title={title} count={items.length} live={live} />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className={cn("grid gap-4", grid)}>
           {items.map((match) => (
             <MatchCard
               key={match.id}
@@ -272,9 +287,30 @@ function Matches() {
           />
         ) : (
           <>
-            {renderSection("Live matches", liveMatches, true)}
-            {renderSection("Upcoming fixtures", scheduledMatches)}
-            {renderSection("Results", completedMatches)}
+            {(liveMatches.length > 0 || scheduledMatches.length > 0) && (
+              <div
+                className={cn(
+                  "space-y-8",
+                  liveBeside &&
+                    "xl:grid xl:grid-cols-3 xl:items-start xl:gap-4 xl:space-y-0",
+                )}
+              >
+                {renderSection("Live matches", liveMatches, {
+                  live: true,
+                  grid: liveBeside ? "" : undefined,
+                  // In view while the results beside it are scrolled.
+                  className: resultsBeside ? "xl:sticky xl:top-20" : undefined,
+                })}
+                {renderSection(
+                  "Upcoming fixtures",
+                  scheduledMatches,
+                  liveBeside ? BESIDE : {},
+                )}
+                {resultsBeside &&
+                  renderSection("Results", completedMatches, BESIDE)}
+              </div>
+            )}
+            {!resultsBeside && renderSection("Results", completedMatches)}
             {renderSection("No result", noResultMatches)}
             {searchAll && (
               <p className="text-center text-sm text-muted-foreground">

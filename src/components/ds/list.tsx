@@ -172,19 +172,49 @@ export function ListRow({
   return <div className={classes}>{body}</div>;
 }
 
-/** Card holding ListRows, separated by hairlines. */
+const columnRows =
+  "-mb-px -mr-px grid *:min-w-0 *:border-b *:border-r *:border-border";
+
+/**
+ * Short rows beside each other where their card is wide enough, each at least
+ * 19rem; two of them share the width. A hairline under and beside each; the
+ * card (`overflow-hidden`) cuts off the outer ones.
+ */
+export const rowColumns = `${columnRows} grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))]`;
+
+/** The same for rows that say more: a line of figures, a price, a button. */
+export const wideRowColumns = `${columnRows} grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))]`;
+
+/**
+ * Card holding ListRows, separated by hairlines. `columns` is for short rows
+ * (a name and a line): two or three beside each other where the card is wide
+ * enough, instead of a name at one end of the screen and an arrow at the
+ * other; "wide" for rows that say more. Read across, then down.
+ */
 export function ListCard({
   className,
+  columns = false,
+  children,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: React.HTMLAttributes<HTMLDivElement> & { columns?: boolean | "wide" }) {
+  const surface =
+    "overflow-hidden rounded-xl bg-card shadow-soft ring-1 ring-border/40 dark:ring-border";
+  if (!columns) {
+    return (
+      <div
+        className={cn("divide-y divide-border", surface, className)}
+        {...props}
+      >
+        {children}
+      </div>
+    );
+  }
   return (
-    <div
-      className={cn(
-        "divide-y divide-border overflow-hidden rounded-xl bg-card shadow-soft ring-1 ring-border/40 dark:ring-border",
-        className,
-      )}
-      {...props}
-    />
+    <div className={cn(surface, className)} {...props}>
+      <div className={columns === "wide" ? wideRowColumns : rowColumns}>
+        {children}
+      </div>
+    </div>
   );
 }
 

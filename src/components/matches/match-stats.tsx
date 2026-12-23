@@ -92,11 +92,11 @@ export function MatchStats({ match }: MatchStatsProps) {
   );
 
   return (
-    <div className="w-full space-y-6">
+    <div className="@container w-full space-y-6">
       {/* Jump bar: from tablets up it pins under the match's tabs. A phone
           has no room for a third pinned row, so there it stays here. */}
       <div className="no-scrollbar flex items-center gap-1 rounded-full bg-card/90 p-1 shadow-soft ring-1 ring-border/40 backdrop-blur-sm max-md:overflow-x-auto md:sticky md:top-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.25rem)] md:z-10 md:flex-wrap">
-        <span className="hidden px-2.5 text-xs text-muted-foreground sm:inline-block">
+        <span className="hidden px-2.5 text-xs text-muted-foreground @3xl:inline-block">
           Jump to
         </span>
         {JUMPS.map(({ id, label, icon: Icon, wide }) =>
@@ -114,34 +114,44 @@ export function MatchStats({ match }: MatchStatsProps) {
         )}
       </div>
 
-      {/* Who shaped the match, before the charts of how. */}
-      <section
-        id="stats-performers"
-        aria-labelledby="stats-performers-title"
-        className={`space-y-3 ${JUMP_MARGIN}`}
-      >
-        <h3
-          id="stats-performers-title"
-          className="text-base font-semibold text-foreground"
+      {/* Two beside each other where there is room: who shaped the match and
+          where the runs went, then the two charts of how. */}
+      <div className="grid gap-6 @4xl:grid-cols-2 @4xl:gap-5">
+        {/* Who shaped the match, before the charts of how. */}
+        <section
+          id="stats-performers"
+          aria-labelledby="stats-performers-title"
+          className={`min-w-0 space-y-3 ${JUMP_MARGIN}`}
         >
-          Top performers
-        </h3>
-        <MatchSuperstars match={match} />
-      </section>
+          <h3
+            id="stats-performers-title"
+            className="text-base font-semibold text-foreground"
+          >
+            Top performers
+          </h3>
+          <MatchSuperstars match={match} />
+        </section>
 
-      {/* 1. Wagon wheel stays on top — deferred off-screen */}
-      <div id="stats-wagon-wheel" className={`chart-defer ${JUMP_MARGIN}`}>
-        <WagonWheel match={match} />
-      </div>
+        {/* 1. Wagon wheel stays on top — deferred off-screen */}
+        <div
+          id="stats-wagon-wheel"
+          className={`chart-defer min-w-0 ${JUMP_MARGIN}`}
+        >
+          <WagonWheel match={match} />
+        </div>
 
-      {/* 2. Worm chart — deferred off-screen */}
-      <div id="stats-worm" className={`chart-defer ${JUMP_MARGIN}`}>
-        <MatchWormChart match={match} ballLog={ballLog} />
-      </div>
+        {/* 2. Worm chart — deferred off-screen */}
+        <div id="stats-worm" className={`chart-defer min-w-0 ${JUMP_MARGIN}`}>
+          <MatchWormChart match={match} ballLog={ballLog} />
+        </div>
 
-      {/* 3. Manhattan — deferred off-screen */}
-      <div id="stats-manhattan" className={`chart-defer ${JUMP_MARGIN}`}>
-        <MatchManhattan match={match} />
+        {/* 3. Manhattan — deferred off-screen */}
+        <div
+          id="stats-manhattan"
+          className={`chart-defer min-w-0 ${JUMP_MARGIN}`}
+        >
+          <MatchManhattan match={match} />
+        </div>
       </div>
 
       {/* 5. Phase splits + momentum per innings */}
@@ -333,12 +343,15 @@ export function MatchStats({ match }: MatchStatsProps) {
                           ["Wickets", wickets, "bg-wicket", "text-wicket"],
                         ] as const
                       ).map(([label, count, swatch, tone]) => (
-                        <div key={label} className="rounded-xl bg-muted p-2 text-center md:p-3">
+                        <div key={label} className="rounded-xl bg-muted px-1 py-2 text-center md:py-3">
                           <p className={`font-score text-2xl font-semibold tabular-nums ${tone}`}>
                             {count}
                           </p>
-                          <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${swatch}`} />
+                          <p className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground">
+                            <span
+                              aria-hidden="true"
+                              className={`h-2 w-2 shrink-0 rounded-full ${swatch}`}
+                            />
                             {label}
                           </p>
                         </div>

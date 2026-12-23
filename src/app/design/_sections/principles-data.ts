@@ -81,6 +81,13 @@ export const PRINCIPLE_GROUPS: readonly PrincipleGroup[] = [
         appliedIn: "MatchHero, PlayerAwardRow, ShareMenu, ActionsSheet, StatGrid compact",
       },
       {
+        title: "A wide screen shows more, not wider",
+        rule: "From a laptop up a page's header is one low row, and lists, tables and figures stand beside each other. A piece asks how wide it is itself (a container query), never how wide the screen is.",
+        why: "On a 1440 px laptop a club's tabs started 506 px down and its 17 members ran to 1,855 px in one column of half-empty rows; in columns they start at 340 px and end at 996 px.",
+        evidence: "learned",
+        appliedIn: "ProfileHeader, Columns, ListCard columns",
+      },
+      {
         title: "Long screens keep their tabs in reach",
         rule: "Tabs stay on screen as a long tab scrolls, with one thin line saying what the screen is about. Keep what is pinned short, so it does not hide the content.",
         why: "NN/g: sticky headers make their contents easier to find and more likely to be used. Changing tab from the bottom of a 2,700px Stats tab meant scrolling all the way back.",

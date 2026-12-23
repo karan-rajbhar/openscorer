@@ -1,6 +1,8 @@
 "use client";
 
+import type * as React from "react";
 import { Card } from "~/components/ds/card";
+import { Columns } from "~/components/ds/columns";
 import { OverStrip, type BallKind } from "~/components/ds/ball";
 import {
   CreaseTable,
@@ -26,6 +28,7 @@ import { useLiveState } from "~/lib/hooks/useLiveState";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import { isTwoInningsMatch, leadOf } from "~/lib/multi-innings";
 import type { Innings, Match } from "~/lib/match-types";
+import { cn } from "~/lib/utils";
 
 /** A ball of `live_state.this_over_balls` ("1", "W+3", "wd", "rh") as a chip. */
 export function overBallChip(token: string): { kind: BallKind; label: string } {
@@ -71,21 +74,28 @@ function currentInningsOf(match: Match): Innings | undefined {
  * rates and the stand. Figures come from the live scorecard and
  * `live_state` the page already follows (no reads of its own).
  */
-export function MatchLivePanel({ match }: { match: Match }) {
+export function MatchLivePanel({
+  match,
+  below = [],
+}: {
+  match: Match;
+  /** What follows it on the tab, in the same columns. */
+  below?: React.ComponentProps<typeof Columns>["items"];
+}) {
   const { state } = useLiveState(match.id);
   const inn = currentInningsOf(match);
-  if (!inn || inn.is_completed) return null;
+  if (!inn || inn.is_completed) return <Columns items={below} />;
   const bpo =
     match.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
 
-  const crease = (inn.batting_performances ?? []).filter(
+  const atTheCrease = (inn.batting_performances ?? []).filter(
     (b) => b.is_current_batsman && !b.is_out,
   );
   const atCrease = creaseOrder(
     inn,
-    crease.find((b) => b.is_striker)?.user_id,
-    crease.find((b) => !b.is_striker)?.user_id,
-  ).flatMap((id) => crease.find((b) => b.user_id === id) ?? []);
+    atTheCrease.find((b) => b.is_striker)?.user_id,
+    atTheCrease.find((b) => !b.is_striker)?.user_id,
+  ).flatMap((id) => atTheCrease.find((b) => b.user_id === id) ?? []);
   const batters: BatterFigures[] = atCrease.map((b) => ({
     name: b.user?.full_name ?? "Batter",
     href: playerHrefOf(b.user_id),
@@ -201,8 +211,17 @@ export function MatchLivePanel({ match }: { match: Match }) {
     ),
   ].filter(Boolean);
 
-  return (
-    <div className="space-y-4">
+  const strip =
+    // Only what is known: "yet to start" when the live doc says so, or the
+    // innings stands on a whole over; nothing while it has not arrived (M18).
+    thisOver.length > 0 ? (
+      <OverStrip balls={thisOver} total={live?.this_over_runs ?? undefined} />
+    ) : live && balls % bpo === 0 ? (
+      <p className="text-xs text-muted-foreground">This over: yet to start</p>
+    ) : null;
+
+  const crease = (
+    <>
       {waiting && (
         <Card className="p-4 text-sm text-foreground">
           {inn.innings_number > 1 && target ? (
@@ -238,22 +257,8 @@ export function MatchLivePanel({ match }: { match: Match }) {
             batters={batters}
             strikerName={striker}
             bowler={bowler}
+            footer={strip}
           />
-          {/* Only what is known: "yet to start" when the live doc says so,
-              or the innings stands on a whole over; nothing while it has
-              not arrived (M18). */}
-          {thisOver.length > 0 ? (
-            <div className="border-t border-border px-4 py-3">
-              <OverStrip
-                balls={thisOver}
-                total={live?.this_over_runs ?? undefined}
-              />
-            </div>
-          ) : live && balls % bpo === 0 ? (
-            <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              This over: yet to start
-            </p>
-          ) : null}
           {lastBall && (
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
               {lastBall}
@@ -261,9 +266,26 @@ export function MatchLivePanel({ match }: { match: Match }) {
           )}
         </Card>
       )}
-      {figures.length > 0 && (
-        <Card className="p-4">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{figures}</dl>
+    </>
+  );
+
+  return (
+    <Columns
+      items={[
+        { id: "crease", node: crease },
+        figures.length > 0 && {
+          id: "figures",
+          aside: true,
+          node: (
+        <Card className="@container p-4">
+          <dl
+            className={cn(
+              "grid gap-x-3 gap-y-4 @xl:grid-cols-4",
+              figures.length === 3 ? "grid-cols-2 @xs:grid-cols-3" : "grid-cols-2",
+            )}
+          >
+            {figures}
+          </dl>
           {dls && (
             <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
               {dls.by_hand
@@ -279,7 +301,10 @@ export function MatchLivePanel({ match }: { match: Match }) {
             </p>
           )}
         </Card>
-      )}
-    </div>
+          ),
+        },
+        ...below,
+      ]}
+    />
   );
 }

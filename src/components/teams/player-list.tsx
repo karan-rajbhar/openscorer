@@ -182,7 +182,7 @@ export function PlayerList({
         Invite one to claim their profile from the ⋯ beside their name.
       </p>
     )}
-    <ListCard aria-label="Squad">
+    <ListCard columns aria-label="Squad">
       {ordered.map((player) => {
         const name = player.user?.full_name ?? "Player";
         const roleLine = squadRoleLine(player.role_in_team);

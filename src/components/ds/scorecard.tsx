@@ -6,6 +6,7 @@ import { BatIcon } from "~/components/ds/bat-icon";
 import { PlayerLink } from "~/components/ds/player-link";
 import type { DismissalDetail } from "~/lib/dismissal-detail";
 import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
+import { useWidth } from "~/lib/hooks/useWidth";
 import { cn } from "~/lib/utils";
 
 import { figCell, figHead, figTable } from "./fig-table";
@@ -55,7 +56,9 @@ export function TableCard({
       </header>
       {/* relative: the headings' visually hidden labels (absolute) stay
           in this scroll box, not in the page's width (M15). */}
-      <div className="relative overflow-x-auto">{children}</div>
+      <div className="@container/table relative overflow-x-auto">
+        {children}
+      </div>
     </section>
   );
 }
@@ -191,73 +194,117 @@ export type BowlerFigures = {
   noBalls?: number;
 };
 
+/** Two tables side by side need this much: a name and its figures each. */
+const CREASE_SPLIT = 720;
+
 /**
- * Who is in: the two batters (striker marked "*") and the bowler, in one
- * compact table each.
+ * Who is in: the two batters (the striker's bat in colour) and the bowler.
+ * One compact table, or, given the width, the bowler beside the batters, so
+ * a name is next to its figures and not a screen away from them. `footer`
+ * (this over) goes under the bowler there, else under both.
  */
 export function CreaseTable({
   batters,
   strikerName,
   bowler,
+  footer,
   className,
 }: {
   batters: readonly BatterFigures[];
   strikerName?: string;
   bowler?: BowlerFigures;
+  footer?: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <div className={cn("relative overflow-x-auto", className)}>
-      <table className={figTable}>
-        <thead>
-          <HeadRow columns={BATTING_COLUMNS} />
-        </thead>
-        <tbody>
-          {batters.map((b) => (
-            <tr key={b.name} className="border-t border-border">
-              <th
-                scope="row"
-                className={cn(
-                  figCell,
-                  "relative max-w-0 font-sans font-medium text-foreground",
-                )}
-              >
-                <span className="flex items-center gap-1.5">
-                  {/* The narrowest phones keep the room for the name. */}
-                  <BatIcon facing={b.name === strikerName} className="max-[359px]:hidden" />
-                  <span className="truncate">
-                    <PlayerLink name={b.name} href={b.href} stretch />
-                    {b.name === strikerName && (
-                      <>
-                        <span aria-hidden="true" className="min-[360px]:hidden"> *</span>
-                        <span className="sr-only"> (on strike)</span>
-                      </>
-                    )}
-                  </span>
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const split =
+    Boolean(bowler) && batters.length > 0 && (width ?? 0) >= CREASE_SPLIT;
+  const batting = (
+    <>
+      <thead>
+        <HeadRow columns={BATTING_COLUMNS} />
+      </thead>
+      <tbody>
+        {batters.map((b) => (
+          <tr key={b.name} className="border-t border-border">
+            <th
+              scope="row"
+              className={cn(
+                figCell,
+                "relative max-w-0 font-sans font-medium text-foreground",
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                {/* The narrowest phones keep the room for the name. */}
+                <BatIcon
+                  facing={b.name === strikerName}
+                  className="max-[359px]:hidden"
+                />
+                <span className="truncate">
+                  <PlayerLink name={b.name} href={b.href} stretch />
+                  {b.name === strikerName && (
+                    <>
+                      <span aria-hidden="true" className="min-[360px]:hidden">
+                        {" "}
+                        *
+                      </span>
+                      <span className="sr-only"> (on strike)</span>
+                    </>
+                  )}
                 </span>
-              </th>
-              <td className={cn(figCell, "font-semibold text-foreground")}>
-                {b.runs}
-              </td>
-              <td className={figCell}>{b.balls}</td>
-              <td className={figCell}>{b.fours}</td>
-              <td className={cn(figCell, NARROW_LAST)}>{b.sixes}</td>
-              <td className={cn(figCell, NARROW_DROP, "text-muted-foreground")}>
-                {b.strikeRate}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        {bowler && (
-          <tbody>
-            <HeadRow
-              columns={BOWLING_COLUMNS}
-              className="border-t border-border"
-            />
-            <BowlerRow {...bowler} />
-          </tbody>
-        )}
-      </table>
+              </span>
+            </th>
+            <td className={cn(figCell, "font-semibold text-foreground")}>
+              {b.runs}
+            </td>
+            <td className={figCell}>{b.balls}</td>
+            <td className={figCell}>{b.fours}</td>
+            <td className={cn(figCell, NARROW_LAST)}>{b.sixes}</td>
+            <td className={cn(figCell, NARROW_DROP, "text-muted-foreground")}>
+              {b.strikeRate}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </>
+  );
+  const bowling = (className?: string) =>
+    bowler && (
+      <tbody>
+        <HeadRow columns={BOWLING_COLUMNS} className={className} />
+        <BowlerRow {...bowler} />
+      </tbody>
+    );
+  const foot = footer && (
+    <div className="border-t border-border px-4 py-3">{footer}</div>
+  );
+  return (
+    <div ref={ref} className={className}>
+      {split ? (
+        <div className="grid grid-cols-2 divide-x divide-border">
+          <div className="relative min-w-0">
+            <table className={figTable}>{batting}</table>
+          </div>
+          <div className="relative flex min-w-0 flex-col">
+            <table className={figTable}>{bowling()}</table>
+            {footer && (
+              <div className="flex flex-1 items-center border-t border-border px-4 py-1 *:min-w-0 *:flex-1">
+                {footer}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="relative overflow-x-auto">
+            <table className={figTable}>
+              {batting}
+              {bowling("border-t border-border")}
+            </table>
+          </div>
+          {foot}
+        </>
+      )}
     </div>
   );
 }
@@ -452,10 +499,18 @@ function BatterFiguresRow({
       }
     >
       <th scope="row" className={cn(cell, "max-w-0 text-left font-sans font-normal")}>
-        <span className="block truncate font-medium text-foreground">
-          <PlayerLink name={r.name} href={r.href} />
-        </span>
-        {dismissal}
+        {/* Given the width, how they were out goes beside the name: one line
+            a batter, and no empty stretch before the figures. */}
+        <div className="@xl/table:flex @xl/table:items-center @xl/table:gap-4">
+          <span className="block truncate font-medium text-foreground @xl/table:w-2/5 @xl/table:shrink-0">
+            <PlayerLink name={r.name} href={r.href} />
+          </span>
+          {dismissal && (
+            <div className="@xl/table:min-w-0 @xl/table:flex-1">
+              {dismissal}
+            </div>
+          )}
+        </div>
       </th>
       <td className={cn(cell, "font-semibold text-foreground")}>
         {milestones ? <Milestone value={r.runs} soft={50} solid={100} /> : r.runs}

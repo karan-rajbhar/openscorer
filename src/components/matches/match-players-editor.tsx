@@ -104,88 +104,91 @@ export function MatchPlayersEditor({
         played. Their runs, wickets and catches move across; the score stays the
         same.
       </p>
-      {[match.team1, match.team2].map((team) => {
-        // A to Z, like the squads: "first part in the match" put one
-        // innings' bowlers before the other's batters, hard to scan for
-        // the name to replace (the scorecard keeps the batting order).
-        const teamParts = byName(
-          parts.filter((p) => p.teamId === team.id),
-          (p) => p.name,
-        );
-        return (
-          <section key={team.id} className="space-y-3">
-            <SectionHeader as="h2" title={team.name} />
-            <ListCard>
-              {teamParts.map((p) => {
-                const open = openId === p.id;
-                const panelId = `${baseId}-${p.id}`;
-                return (
-                  <Fragment key={p.id}>
-                    <ListRow
-                      leading={<Avatar name={p.name} size="sm" />}
-                      title={p.name}
-                      subtitle={
-                        <span className="tabular-nums">
-                          {p.username && `@${p.username} · `}
-                          {partFigures(p) || "Fielded"}
-                        </span>
-                      }
-                      trailing={
-                        <Button
-                          variant={open ? "soft" : "outline"}
-                          size="sm"
-                          aria-expanded={open}
-                          aria-controls={open ? panelId : undefined}
-                          aria-label={`Replace ${p.name}`}
-                          onClick={() => setOpenId(open ? null : p.id)}
-                        >
-                          Replace
-                        </Button>
-                      }
-                    />
-                    {open && (
-                      <ReplacePlayerPanel
-                        id={panelId}
-                        matchId={match.id}
-                        clubId={match.club_id ?? team.club_id}
-                        part={p}
-                        team={team}
-                        inMatch={inMatch}
-                        onCancel={() => setOpenId(null)}
-                        onDone={(leftover) => {
-                          setOpenId(null);
-                          setReplaced(
-                            leftover && {
-                              id: p.id,
-                              name: p.name,
-                              teamId: team.id,
-                              teamName: team.name,
-                              otherMatches: leftover.otherMatches,
-                            },
-                          );
-                          router.refresh();
-                        }}
+      {/* The two sides next to each other on a laptop. */}
+      <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+        {[match.team1, match.team2].map((team) => {
+          // A to Z, like the squads: "first part in the match" put one
+          // innings' bowlers before the other's batters, hard to scan for
+          // the name to replace (the scorecard keeps the batting order).
+          const teamParts = byName(
+            parts.filter((p) => p.teamId === team.id),
+            (p) => p.name,
+          );
+          return (
+            <section key={team.id} className="min-w-0 space-y-3">
+              <SectionHeader as="h2" title={team.name} />
+              <ListCard>
+                {teamParts.map((p) => {
+                  const open = openId === p.id;
+                  const panelId = `${baseId}-${p.id}`;
+                  return (
+                    <Fragment key={p.id}>
+                      <ListRow
+                        leading={<Avatar name={p.name} size="sm" />}
+                        title={p.name}
+                        subtitle={
+                          <span className="tabular-nums">
+                            {p.username && `@${p.username} · `}
+                            {partFigures(p) || "Fielded"}
+                          </span>
+                        }
+                        trailing={
+                          <Button
+                            variant={open ? "soft" : "outline"}
+                            size="sm"
+                            aria-expanded={open}
+                            aria-controls={open ? panelId : undefined}
+                            aria-label={`Replace ${p.name}`}
+                            onClick={() => setOpenId(open ? null : p.id)}
+                          >
+                            Replace
+                          </Button>
+                        }
                       />
-                    )}
-                  </Fragment>
-                );
-              })}
-              {teamParts.length === 0 && (
-                <p className="px-4 py-5 text-center text-sm text-muted-foreground">
-                  Nobody from {team.name} has batted, bowled or fielded yet.
-                </p>
-              )}
-            </ListCard>
-            <DidNotPlay
-              team={team}
-              parts={parts}
-              canRemove={managedTeamIds.includes(team.id)}
-              busy={busy}
-              onRemove={askRemove(team)}
-            />
-          </section>
-        );
-      })}
+                      {open && (
+                        <ReplacePlayerPanel
+                          id={panelId}
+                          matchId={match.id}
+                          clubId={match.club_id ?? team.club_id}
+                          part={p}
+                          team={team}
+                          inMatch={inMatch}
+                          onCancel={() => setOpenId(null)}
+                          onDone={(leftover) => {
+                            setOpenId(null);
+                            setReplaced(
+                              leftover && {
+                                id: p.id,
+                                name: p.name,
+                                teamId: team.id,
+                                teamName: team.name,
+                                otherMatches: leftover.otherMatches,
+                              },
+                            );
+                            router.refresh();
+                          }}
+                        />
+                      )}
+                    </Fragment>
+                  );
+                })}
+                {teamParts.length === 0 && (
+                  <p className="px-4 py-5 text-center text-sm text-muted-foreground">
+                    Nobody from {team.name} has batted, bowled or fielded yet.
+                  </p>
+                )}
+              </ListCard>
+              <DidNotPlay
+                team={team}
+                parts={parts}
+                canRemove={managedTeamIds.includes(team.id)}
+                busy={busy}
+                onRemove={askRemove(team)}
+              />
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

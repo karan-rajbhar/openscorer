@@ -20,6 +20,8 @@ import { LocalDate } from "~/components/ds/local-date";
 import { PlayerLink } from "~/components/ds/player-link";
 import { playerHrefOf } from "~/lib/player-href";
 import { Card, CardContent } from "~/components/ui/card";
+import { rowColumns } from "~/components/ds/list";
+import { cn } from "~/lib/utils";
 import { EmptyState } from "~/components/ui/empty-state";
 import { Users } from "lucide-react";
 import {
@@ -286,7 +288,7 @@ async function MembersTab({ viewer, raw }: { viewer: ClubViewer; raw?: string })
         />
       )}
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           {typedMembers.length === 0 ? (
             <EmptyState
@@ -296,7 +298,7 @@ async function MembersTab({ viewer, raw }: { viewer: ClubViewer; raw?: string })
               className="border-0 bg-transparent py-12"
             />
           ) : (
-            <div className="divide-y divide-border text-sm">
+            <div className={cn(rowColumns, "text-sm")}>
               {typedMembers.map((m) => {
                 const isClubOwner = m.role === "owner";
                 const isClubAdmin = m.role === "admin";

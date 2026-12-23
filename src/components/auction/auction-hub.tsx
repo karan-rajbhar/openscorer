@@ -14,7 +14,7 @@ import { Button } from "~/components/ds/button";
 import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
-import { ListRow } from "~/components/ds/list";
+import { ListRow, rowColumns } from "~/components/ds/list";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ds/tabs";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { ownedTeamIds } from "~/lib/auction/engine";
@@ -301,38 +301,41 @@ export function defaultHubPart(
  * and the list goes as they get there.
  */
 function ReadyList({
-  steps,
+  todo,
   onPick,
+  className,
 }: {
-  steps: SetupStep[];
+  todo: SetupStep[];
   onPick: (step: SetupStep["key"]) => void;
+  className?: string;
 }) {
-  // What is done is in the parts below; here, only what is still to do,
-  // and a pool too small for the squads: the auction may start with it.
-  const todo = steps.filter((step) => !step.done || step.short);
   if (todo.length === 0) return null;
   return (
-    <ul
-      aria-label="Getting the auction ready"
-      className="divide-y divide-border overflow-hidden rounded-xl border border-border"
+    <div
+      className={cn(
+        "overflow-hidden rounded-xl border border-border",
+        className,
+      )}
     >
-      {todo.map((step) => (
-        <li key={step.key}>
-          <ListRow
-            onClick={() => onPick(step.key)}
-            label={`${step.label}: ${step.done ? step.detail : "to do"}`}
-            leading={
-              <Circle
-                className="h-5 w-5 text-muted-foreground"
-                aria-hidden="true"
-              />
-            }
-            title={step.label}
-            subtitle={step.detail}
-          />
-        </li>
-      ))}
-    </ul>
+      <ul aria-label="Getting the auction ready" className={rowColumns}>
+        {todo.map((step) => (
+          <li key={step.key}>
+            <ListRow
+              onClick={() => onPick(step.key)}
+              label={`${step.label}: ${step.done ? step.detail : "to do"}`}
+              leading={
+                <Circle
+                  className="h-5 w-5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              }
+              title={step.label}
+              subtitle={step.detail}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -387,6 +390,11 @@ export function AuctionHub({
   const rulesOpen = auction.status !== "finished" && !live?.lot;
   const myTeams = auction.teams.filter((team) => mine.includes(team.id));
   const steps = setupSteps(auction, pool);
+  // What is done is in the parts below; the checklist has only what is still
+  // to do, and a pool too small for the squads: the auction may start with it.
+  const todo = steps.items.filter((step) => !step.done || step.short);
+  // Named by the lead button beside the status. A pool too small has none.
+  const oneStep = todo.length === 1 && Boolean(steps.next);
   const fallback = defaultHubPart(auction.status, steps.next?.key ?? null);
   // The part a visit opens on is settled once, when the auction is there:
   // it never moves under the organiser as steps get done (a dialog open
@@ -449,14 +457,29 @@ export function AuctionHub({
 
   return (
     <div className="space-y-6">
-      <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
-        <AuctionStatusLine
-          status={live?.status ?? auction.status}
-          summary={summary}
-        />
+      {/* Given the width, the buttons stand at the end of the first row. */}
+      <section
+        className={cn(
+          cardSurface,
+          "grid gap-3 p-4 *:min-w-0 sm:p-5 lg:grid-cols-[minmax(14rem,1fr)_auto] lg:items-center lg:gap-x-6",
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <AuctionStatusLine
+            status={live?.status ?? auction.status}
+            summary={summary}
+          />
+          {/* One step left: the button beside it names it, so on a wide
+              screen its state is here and not in a list of one. */}
+          {isOrganiser && !started && oneStep && (
+            <span className="text-sm text-muted-foreground max-lg:hidden">
+              · {todo[0]!.detail}
+            </span>
+          )}
+        </div>
         {myTeams.length > 0 && !finished && (
           // An owner learns here where and how they bid.
-          <p className="text-sm text-foreground">
+          <p className="text-sm text-foreground lg:col-span-2">
             {bids
               ? started
                 ? `You bid for ${teamWords} from the auction's page, on this phone.`
@@ -465,9 +488,13 @@ export function AuctionHub({
           </p>
         )}
         {isOrganiser && !started && (
-          <ReadyList steps={steps.items} onPick={pick} />
+          <ReadyList
+            todo={todo}
+            onPick={pick}
+            className={oneStep ? "lg:hidden" : "lg:col-span-2"}
+          />
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">
           {isOrganiser && !started && steps.next && (
             // The first step still missing leads; the screen waits for it.
             <Button onClick={() => pick(steps.next!.key)}>
@@ -577,7 +604,7 @@ export function AuctionHub({
             >
               Teams
             </h3>
-            <TeamList summary={summary} rules={rules} mine={mine} />
+            <TeamList summary={summary} rules={rules} mine={mine} columns />
           </section>
           {started && summary.sold > 0 && !live?.lot && (
             <OwnSquadCopy tournamentId={tournamentId} />

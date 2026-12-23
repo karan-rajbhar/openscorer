@@ -113,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           }`}
         >
           <div className="px-4 py-5 sm:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
               <p className="text-center sm:text-left">
                 © 2026 OpenScorer. Cricket scoring for clubs and leagues.
               </p>

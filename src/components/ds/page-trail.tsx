@@ -14,6 +14,7 @@ export function PageTrail({
   crumbs,
   current,
   avoid,
+  short = false,
   className,
 }: {
   crumbs: readonly NavCrumb[];
@@ -21,6 +22,8 @@ export function PageTrail({
   current: string;
   /** A page Back must not return to (see `BackLink`). */
   avoid?: string;
+  /** Something else is in the bar too: short of a wide laptop, no crumbs. */
+  short?: boolean;
   className?: string;
 }) {
   const label = backLabelOf(crumbs);
@@ -46,7 +49,13 @@ export function PageTrail({
         className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
       >
         {crumbs.map((crumb) => (
-          <span key={crumb.href} className="flex shrink-0 items-center gap-1.5">
+          <span
+            key={crumb.href}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              short && "max-xl:hidden",
+            )}
+          >
             <Link
               href={crumb.href}
               className="max-w-40 truncate transition-colors hover:text-foreground"

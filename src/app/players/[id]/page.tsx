@@ -402,42 +402,36 @@ export default async function PlayerPage({
           </>
         }
       />
-      <PageTrail crumbs={trail} current={user.full_name} className="mb-6" />
+      <PageTrail crumbs={trail} current={user.full_name} className="mb-4" />
 
-      <div className="space-y-4">
-        <PlayerHeader
-          name={user.full_name}
-          role={playingRoleLabel(user.playing_role) ?? undefined}
-          detail={playerDetailLine(user, [
-            user.username ? `@${user.username}` : null,
-          ])}
-          // Public pages hold no contact details: say this one is theirs
-          // alone (P10).
-          privateNote={
-            ownEmail ? `${ownEmail} (only you can see this)` : undefined
-          }
-          photoUrl={user.avatar_url}
-          actions={
-            <>
-              <ShareProfileButton name={user.full_name} />
-              {ownTools}
-            </>
-          }
-        />
-        <ProfileTeams teams={teams} />
-        {!isSelf && (
-          <EntityActions
-            kind="player"
-            id={user.id}
-            name={user.full_name}
-            className="max-md:hidden"
-          />
-        )}
-      </div>
+      <PlayerHeader
+        name={user.full_name}
+        role={playingRoleLabel(user.playing_role) ?? undefined}
+        detail={playerDetailLine(user, [
+          user.username ? `@${user.username}` : null,
+        ])}
+        // Public pages hold no contact details: say this one is theirs
+        // alone (P10).
+        privateNote={
+          ownEmail ? `${ownEmail} (only you can see this)` : undefined
+        }
+        photoUrl={user.avatar_url}
+        actions={
+          <>
+            {!isSelf && (
+              <EntityActions kind="player" id={user.id} name={user.full_name} />
+            )}
+            <ShareProfileButton name={user.full_name} />
+            {ownTools}
+          </>
+        }
+      >
+        {teams.length > 0 && <ProfileTeams teams={teams} />}
+      </PlayerHeader>
       <PinnedTitle>{user.full_name}</PinnedTitle>
 
       {/* Career figures first, then the innings, matches and teams. */}
-      <ContentSheet className="mt-4 sm:mt-8">
+      <ContentSheet className="mt-4 sm:mt-5">
         <PlayerActivityTabs
           teams={teams}
           batting={batting}

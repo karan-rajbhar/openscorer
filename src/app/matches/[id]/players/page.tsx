@@ -70,7 +70,7 @@ export default async function MatchPlayersPage({
   const managedTeamIds = scorer ? await managedTeams(match) : [];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto max-w-2xl space-y-5 lg:max-w-5xl">
       <ScreenBar
         title="Players"
         backHref={`/matches/${id}`}

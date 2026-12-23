@@ -28,27 +28,41 @@ export function ProfileHighlights({
 export type Figure = [label: string, value: string | number];
 
 /**
- * Small labelled figures on muted tiles, three to a row: a discipline's
- * card here, and the player on the block in an auction.
+ * Small labelled figures on muted tiles: a discipline's card here, and the
+ * player on the block in an auction. Three to a row, two where the card is
+ * too narrow for a strike rate; `spread` takes a whole row on a wide card.
  */
 export function FigureGrid({
   figures,
+  spread = false,
   className,
 }: {
   figures: readonly Figure[];
+  spread?: boolean;
   className?: string;
 }) {
   return (
-    <dl className={cn("grid grid-cols-3 gap-2", className)}>
-      {figures.map(([label, value]) => (
-        <div key={label} className="min-w-0 rounded-xl bg-muted p-3">
-          <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-1 font-score text-xl font-semibold tabular-nums text-foreground">
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="@container">
+      <dl
+        className={cn(
+          "grid grid-cols-2 gap-2 @min-[15rem]:grid-cols-3",
+          spread && "@2xl:grid-cols-4 @4xl:grid-cols-8",
+          className,
+        )}
+      >
+        {figures.map(([label, value]) => (
+          <div
+            key={label}
+            className="min-w-0 rounded-xl bg-muted px-2 py-3 @min-[17rem]:px-3"
+          >
+            <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-score text-lg font-semibold tabular-nums text-foreground @min-[17rem]:text-xl">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -57,7 +71,10 @@ function FigureCard({ title, figures }: { title: string; figures: Figure[] }) {
   return (
     <Card>
       <CardHeader title={title} className="pb-3" />
-      <FigureGrid figures={figures} className="px-4 pb-4 sm:px-5 sm:pb-5" />
+      {/* A card on its own has the page's width: all eight on one row. */}
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+        <FigureGrid figures={figures} spread />
+      </div>
     </Card>
   );
 }

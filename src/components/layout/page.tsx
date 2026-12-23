@@ -12,7 +12,7 @@ import { cn } from "~/lib/utils";
  */
 
 const PAGE_WIDTH = {
-  default: "max-w-6xl",
+  default: "max-w-7xl",
   narrow: "max-w-3xl",
   form: "max-w-2xl",
 } as const;
@@ -96,6 +96,8 @@ export function PageHeader({
       <header
         className={cn(
           "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
+          // The bar above is not shown there: no gap under it either.
+          back && "md:mt-0!",
           className,
         )}
       >

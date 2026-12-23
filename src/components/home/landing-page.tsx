@@ -119,7 +119,11 @@ export function LandingPage() {
           // Phones: swipe through the live matches; tablets up: a grid.
           <Carousel label="Live matches" gridFromMd>
             {liveMatches.map((match) => (
-              <LiveHeroCard key={match.id} match={match} />
+              <LiveHeroCard
+                key={match.id}
+                match={match}
+                alone={liveMatches.length === 1}
+              />
             ))}
           </Carousel>
         ) : (
