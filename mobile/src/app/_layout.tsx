@@ -27,8 +27,11 @@ export default function RootLayout() {
         queryCache: new QueryCache({
           onError: (error, query) => {
             if (!isOurFault(error)) return;
+            // What was asked for, never whose: some keys hold a person's id.
+            const [area, page] = query.queryKey;
+            const what = area === "app" ? `app ${String(page)}` : String(area);
             const { message, stack } = describeError(error);
-            reportClientError({ kind: "error", message: `${String(query.queryKey.slice(0, 2).join(" "))}: ${message}`, stack });
+            reportClientError({ kind: "error", message: `${what}: ${message}`, stack });
           },
         }),
         defaultOptions: {
