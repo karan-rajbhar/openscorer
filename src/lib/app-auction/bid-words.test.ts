@@ -157,12 +157,12 @@ describe("one person with two teams", () => {
     const bar = barOf(at({ teams, lot: mine }, both));
     expect(plain(whole(bar.says))).toBe("Yours at 2,100 pts · Lions");
     expect(bar.small.map(plain)).toEqual(["LIO · Sold now: 7,900 left, 1 of 4", "BEA · 10,000 left · up to 9,800 · 0 of 4"]);
-    expect(bar.keys.map((k) => [k.team, plain(k.says), k.bid])).toEqual([["Lions", "You hold the bid", null], ["Bears", "Bid 2,200 pts", 2_200]]);
+    expect(bar.keys.map((k) => [k.team, plain(k.says), k.bid])).toEqual([["Lions", "You hold the bid", null], ["Bears", "Bid 2,200", 2_200]]);
   });
 
   it("sends one bid at a time", () => {
     const { keys } = barOf(at({ teams, lot: theirs }, { ...both, sending: { ...sending, team_id: "tc" } }));
-    expect(keys.map((k) => [plain(k.says), k.bid, k.look])).toEqual([["Bid 2,100 pts", null, "off"], ["Sending 2,100 pts", null, "sending"]]);
+    expect(keys.map((k) => [plain(k.says), k.bid, k.look])).toEqual([["Bid 2,100", null, "off"], ["Sending 2,100 pts", null, "sending"]]);
   });
 
   it("is told which of them won", () => {

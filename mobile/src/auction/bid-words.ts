@@ -184,7 +184,8 @@ export function barOf({ live, line, up, sending, chosen, done, ...known }: AtBar
     if (over) return { ...key, says: "Time is up" };
     const why = whyNot(total);
     if (why) return { ...key, says: shortRefusal(why) };
-    const says = `Bid ${amountOf(value, rules)}`;
+    // Two keys are half as wide, and the large line says what they are.
+    const says = `Bid ${key.team ? bare(value, rules) : amountOf(value, rules)}`;
     return sending ? { ...key, says } : { ...key, says, bid: value, look: "go" };
   };
 

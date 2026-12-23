@@ -24,7 +24,7 @@ import { getTotalPendingCount } from "~/lib/offline-queue";
 import { useReadOut, useScale } from "./bar-parts";
 import { BidBar, BidFoot } from "./bid-bar";
 import { spoken, standsOf } from "./bid-words";
-import { comingSaid, endedSaid, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Fold, type Item, type Open, type Part } from "./board-words";
+import { comingSaid, endedSaid, foldsAtFirst, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Fold, type Item, type Open, type Part } from "./board-words";
 import { Clock, useTimeUp } from "./clock";
 import { ToTournament } from "./entry";
 import { PlayerSheet } from "./player-sheet";
@@ -49,7 +49,7 @@ export function Board({ now }: { now: LiveAuction }) {
   const wanted = wishes ? shortlist.players : NOBODY;
   const bids = useBids(now, { list: wanted, up: useTimeUp(now), play });
 
-  const [folds, setFolds] = useState<Partial<Record<Fold, boolean>>>({});
+  const [folds, setFolds] = useState(() => foldsAtFirst(status));
   const [query, setQuery] = useState("");
   const lines = linesOf(now, wanted);
   const items = itemsOf(partsOf(now, organiser, lines.list.length), lines, status, folds, query);
@@ -87,7 +87,7 @@ export function Board({ now }: { now: LiveAuction }) {
         />
       );
     }
-    return <View style={{ gap: 10, paddingBottom: 12 }}><Shown part={item.part} now={now} wanted={bids?.wanted === true} onPlayer={show} /></View>;
+    return <View style={{ gap: 10, paddingBottom: 12 }}><Shown part={item.part} now={now} list={wanted} onPlayer={show} /></View>;
   };
 
   return (
@@ -122,12 +122,12 @@ export function Board({ now }: { now: LiveAuction }) {
 interface ShownOf {
   part: Exclude<Part, Fold>;
   now: LiveAuction;
-  /** Who is up is on their list. */
-  wanted: boolean;
+  /** Whom an owner wants. */
+  list: ReadonlySet<string>;
   onPlayer: (player: PoolPlayer | null) => void;
 }
 
-function Shown({ part, now, wanted, onPlayer }: ShownOf) {
+function Shown({ part, now, list, onPlayer }: ShownOf) {
   const scale = useScale();
   const { auction: { rules }, live, sum, status, mine } = now;
   switch (part) {
@@ -147,7 +147,7 @@ function Shown({ part, now, wanted, onPlayer }: ShownOf) {
     case "yours": return <Yours now={now} />;
     case "run": return <ToRun now={now} />;
     case "sign_in": return <AskOwner />;
-    case "up": return <Up now={now} wanted={wanted} onPlayer={onPlayer} />;
+    case "up": return <Up now={now} list={list} onPlayer={onPlayer} />;
     case "squads": return (
       <>
         <SectionTitle title="Teams" />
@@ -225,7 +225,7 @@ function AskOwner() {
  * Who is up and how it stands, or what became of the last one. As tall as it
  * ever was: players come and go, and nothing below moves under a finger.
  */
-function Up({ now, wanted, onPlayer }: Omit<ShownOf, "part">) {
+function Up({ now, list, onPlayer }: Omit<ShownOf, "part">) {
   const [tall, setTall] = useState(0);
   const { auction, live, sum, mine } = now;
   const lot = live?.lot ?? null;
@@ -237,14 +237,14 @@ function Up({ now, wanted, onPlayer }: Omit<ShownOf, "part">) {
     <View onLayout={(e) => setTall(e.nativeEvent.layout.height)} style={{ minHeight: tall, gap: 10 }}>
       {lot ? (
         <>
-          {wanted ? <Chip tone="good" label="On your list" /> : null}
+          {list.has(lot.player_id) ? <Chip tone="good" label="On your list" /> : null}
           <PlayerUp lot={lot} player={sum.on_block} auction={auction} onPress={() => onPlayer(sum.on_block)} />
           <Card style={{ padding: 16, gap: 8 }}>
             {alone ? <Price now={now} lot={lot} stands={stands} /> : null}
             <Recent lot={lot} now={now} />
           </Card>
         </>
-      ) : <Ended now={now} said={stands} onPlayer={onPlayer} />}
+      ) : <Ended now={now} said={stands} next={comingSaid(now, list)} onPlayer={onPlayer} />}
     </View>
   );
 }
@@ -286,10 +286,9 @@ function Recent({ now: { auction, mine }, lot }: { now: LiveAuction; lot: LiveLo
 }
 
 /** Nobody is up: what became of the last one, and who comes next. */
-function Ended({ now, said, onPlayer }: Pick<ShownOf, "now" | "onPlayer"> & { said: string }) {
+function Ended({ now, said, next, onPlayer }: Pick<ShownOf, "now" | "onPlayer"> & { said: string; next: string }) {
   const last = now.live?.last;
   const player = now.pool?.players.find((p) => p.id === last?.player_id) ?? null;
-  const next = comingSaid(now);
   return (
     <Card onPress={player ? () => onPlayer(player) : undefined} label={`${said}. ${next}`} style={{ flexGrow: 1, padding: 16, gap: 10, alignItems: "center", justifyContent: "center" }}>
       {last ? <Avatar name={last.name} url={player?.avatar_url} size={76} /> : null}
