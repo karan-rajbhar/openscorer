@@ -35,7 +35,7 @@ import {
 import { AUCTION_LIVE, AUCTION_RESULTS } from "~/lib/auction/types";
 import { POST } from "./route";
 
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 const T = "tournament-1";
 
 function request(

@@ -1,6 +1,6 @@
 /**
  * Team owners: the people who may bid for a team from their own phone.
- * They sign in with Google like everyone else. Someone not on CricScore
+ * They sign in with Google like everyone else. Someone not on OpenScorer
  * yet is named by email and gets a pending app invite, as scorers and
  * streamers do; `acceptInvitations` makes them an owner at first sign-in.
  *

@@ -455,7 +455,7 @@ describe("running the auction", () => {
 });
 
 describe("owners", () => {
-  it("names someone on CricScore by email at once", async () => {
+  it("names someone on OpenScorer by email at once", async () => {
     await ready({ owner_bidding: true });
     expect(await inviteOwner(ds, ORG, T, "ta", " Asha@Example.org ")).toEqual({
       status: "added_owner",
@@ -1207,7 +1207,7 @@ describe("an invite that names an auction's owner", () => {
 });
 
 describe("several new players added from a list", () => {
-  /** Nobody of these names is on CricScore, except "Ravi Kumar". */
+  /** Nobody of these names is on OpenScorer, except "Ravi Kumar". */
   const similarTo = async (name: string) =>
     /^ravi kumar$/i.test(name) ? "Ravi Kumar" : null;
 
@@ -1222,7 +1222,7 @@ describe("several new players added from a list", () => {
         " Imran  Qureshi ",
         "Sandeep Patil",
         "Sandip Patil", // sounds like the one above
-        "Ravi Kumar", // already on CricScore
+        "Ravi Kumar", // already on OpenScorer
         "Player p1", // already in the pool
         "x", // not a name
       ],
@@ -1235,7 +1235,7 @@ describe("several new players added from a list", () => {
       "Player p1",
     ]);
     expect(result.held[0]!.reason).toMatch(/Sandeep Patil/);
-    expect(result.held[1]!.reason).toMatch(/already on CricScore/);
+    expect(result.held[1]!.reason).toMatch(/already on OpenScorer/);
     expect(result.held[2]!.reason).toMatch(/pool/);
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.map((p) => p.name)).toEqual([

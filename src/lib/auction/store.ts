@@ -436,7 +436,7 @@ export type OwnerInviteStatus =
 
 /**
  * Names the person with this email an owner of the team. Someone already
- * on CricScore becomes one at once; anyone else gets a pending app invite
+ * on OpenScorer becomes one at once; anyone else gets a pending app invite
  * (as scorers and streamers do) and becomes one when they first sign in.
  */
 export async function inviteOwner(
@@ -864,7 +864,7 @@ function assertRoomFor(pool: PoolDoc | null, more: number): void {
 export const MAX_PLAYER_NAME = 60;
 
 /**
- * Adds someone who is not on CricScore to the pool by name: a profile
+ * Adds someone who is not on OpenScorer to the pool by name: a profile
  * without an account, as a squad's "add as a new player" makes. The
  * screen searches first and asks twice for a name that is already taken;
  * this only makes the player. `requestId` is the screen's id for this one
@@ -985,7 +985,7 @@ async function freshenOnBlock(
 }
 
 /**
- * Merges a player the auction added as new into the player on CricScore
+ * Merges a player the auction added as new into the player on OpenScorer
  * they turn out to be: the auction's place, price and outcome go to that
  * player, an approved registration names them, and the profile the
  * auction made is removed, all in one transaction. Only such a profile
@@ -1018,7 +1018,7 @@ export async function mergePoolPlayer(
     );
   }
   const keeper = (await ds.getById("users", to)) as unknown as UsersRow | null;
-  if (!keeper) throw new AuctionError("That player is no longer on CricScore");
+  if (!keeper) throw new AuctionError("That player is no longer on OpenScorer");
   const keeperIn = pool!.players.some((p) => p.id === to);
   if (!keeperIn && keeper.is_placeholder === true) {
     const teamIds = auction.teams.map((team) => team.id);
@@ -1058,7 +1058,7 @@ export async function mergePoolPlayer(
   }
   if (await stillReferenced(ds, from)) {
     throw new AuctionError(
-      `${name} is named elsewhere on CricScore, so they cannot be merged here`,
+      `${name} is named elsewhere on OpenScorer, so they cannot be merged here`,
     );
   }
   const card = poolPlayerOf(keeper, career[0]);
@@ -1183,7 +1183,7 @@ export async function mergePoolPlayer(
 
 /** New players added from one pasted list. */
 export const MAX_NEW_AT_ONCE = 50;
-/** Names looked up on CricScore at the same moment. */
+/** Names looked up on OpenScorer at the same moment. */
 const LOOK_UPS_AT_ONCE = 5;
 
 export interface NewPlayersResult {
@@ -1194,10 +1194,10 @@ export interface NewPlayersResult {
 }
 
 /**
- * Adds several people who are not on CricScore from a list of names. A
+ * Adds several people who are not on OpenScorer from a list of names. A
  * list is the one place a name is not looked at by a person first, so it
  * only makes the players nobody could be mistaken for: a name that is, or
- * sounds like, someone in the pool, earlier in the list or on CricScore
+ * sounds like, someone in the pool, earlier in the list or on OpenScorer
  * (`similarTo`, which answers that person's name) is held back with the
  * reason, to be added by search or singly, where a second tap is asked.
  * `similarTo` must throw when it could not look: that is never "nobody".
@@ -1245,7 +1245,7 @@ export async function createPoolPlayers(
       });
     }
   }
-  // Then everyone else is looked up on CricScore, a few at a time.
+  // Then everyone else is looked up on OpenScorer, a few at a time.
   for (let i = 0; i < candidates.length; i += LOOK_UPS_AT_ONCE) {
     await Promise.all(
       candidates.slice(i, i + LOOK_UPS_AT_ONCE).map(async ({ name }) => {
@@ -1253,7 +1253,7 @@ export async function createPoolPlayers(
         if (twin) {
           reasons.set(
             name,
-            `${twin} is already on CricScore: add them by search, or this name on its own if it is someone else`,
+            `${twin} is already on OpenScorer: add them by search, or this name on its own if it is someone else`,
           );
         }
       }),

@@ -1974,7 +1974,7 @@ export async function replacePlayerInMatch(
 }
 
 /**
- * Takes a replaced duplicate off the squad, and off CricScore once nothing
+ * Takes a replaced duplicate off the squad, and off OpenScorer once nothing
  * names them, for the match's scorers (`remove_leftover_player`).
  */
 export async function removeReplacedPlayer(

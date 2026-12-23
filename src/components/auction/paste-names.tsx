@@ -25,7 +25,7 @@ interface Held {
 }
 
 /**
- * Adds people who are not on CricScore from a pasted list of names. Only
+ * Adds people who are not on OpenScorer from a pasted list of names. Only
  * names nobody could be mistaken for are added; the rest are listed with
  * why, and a tap on one looks it up in the box above, where it is decided
  * like any single name.
@@ -151,7 +151,7 @@ export function PasteNames({
         <div className="space-y-2">
           <Field
             label="New players, one name on each line"
-            hint="For people who are not on CricScore. A name that is, or sounds like, someone already there is not added: you decide those one at a time."
+            hint="For people who are not on OpenScorer. A name that is, or sounds like, someone already there is not added: you decide those one at a time."
             error={
               tooMany
                 ? `Paste up to ${MAX_PASTED_NAMES} names at a time`

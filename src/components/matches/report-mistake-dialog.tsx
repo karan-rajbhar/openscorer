@@ -20,7 +20,7 @@ export function namesList(names: readonly string[]): string {
 
 /** The message a member sends the scorers: what is wrong, and where. */
 export function mistakeMessage(title: string, url: string): string {
-  return `Something looks wrong in the scorecard of ${title} on CricScore: `
+  return `Something looks wrong in the scorecard of ${title} on OpenScorer: `
     + `(say which ball or player) ${url}`;
 }
 

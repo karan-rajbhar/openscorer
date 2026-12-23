@@ -24,7 +24,7 @@ vi.mock("~/lib/firebase/admin", () => ({
 
 import { POST } from "./route";
 
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 
 function request(
   body: unknown,

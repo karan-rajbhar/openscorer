@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { TRY_AGAIN } from "~/app/matches/errors";
 import { createServerClient } from "~/lib/firebase/server";
-import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { isJsonRequest, isTrustedCaller, readCapped } from "~/lib/api-request";
 import {
   MAX_REPLAY_BODY_BYTES,
   SUPPORTED_REPLAY_VERSIONS,
@@ -38,7 +38,7 @@ function fail(
 }
 
 export async function POST(request: NextRequest) {
-  if (!isSameOrigin(request)) {
+  if (!isTrustedCaller(request)) {
     return fail(
       403,
       "bad_origin",

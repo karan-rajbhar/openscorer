@@ -185,7 +185,7 @@ function AddPlayersDialog({
         <DialogHeader>
           <DialogTitle>Add players to the pool</DialogTitle>
           <DialogDescription>
-            Type a name or @username to find a player on CricScore. Someone who
+            Type a name or @username to find a player on OpenScorer. Someone who
             is not can be added as a new player.
           </DialogDescription>
         </DialogHeader>
@@ -534,7 +534,7 @@ export function PoolSection({
   const moreFor = (player: PoolPlayer): React.ReactNode => {
     const isPlaced = placed.has(player.id);
     const waiting = summary.waiting.some((p) => p.id === player.id);
-    // A player the auction made may turn out to be on CricScore already.
+    // A player the auction made may turn out to be on OpenScorer already.
     const mergeable = player.added_new && summary.on_block?.id !== player.id;
     if (!(setup || waiting || mergeable)) return null;
     return (
@@ -549,7 +549,7 @@ export function PoolSection({
               setMerging(player);
             }}
           >
-            Already on CricScore?
+            Already on OpenScorer?
           </Button>
         )}
         {setup && !isPlaced && (

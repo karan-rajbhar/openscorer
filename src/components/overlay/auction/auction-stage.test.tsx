@@ -450,7 +450,7 @@ describe("AuctionStage: before the auction, and around it", () => {
       />,
     );
     expect(
-      screen.getByText(/does not match a CricScore auction/),
+      screen.getByText(/does not match a OpenScorer auction/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Auction starts soon")).toBeNull();
   });

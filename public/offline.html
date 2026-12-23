@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#fafafd" />
-    <title>Offline · CricScore</title>
+    <title>Offline · OpenScorer</title>
     <link rel="icon" href="/favicon.ico" />
     <script>
       // The theme chosen in the app, as its pages paint it (N33).
@@ -107,13 +107,13 @@
         var list = document.getElementById("match-list");
         var found = 0;
         // The scoring screen's copy of each match (src/lib/device-store.ts:
-        // IndexedDB "cricscore-device", store "match_copies", key
+        // IndexedDB "openscorer-device", store "match_copies", key
         // "match:<id>"; before, localStorage "cric_match_cache_<id>").
         // Opened without creating it: an upgrade here would make an empty
         // database the app could not use.
         var device = new Promise(function (resolve) {
           try {
-            var req = indexedDB.open("cricscore-device");
+            var req = indexedDB.open("openscorer-device");
             req.onupgradeneeded = function () { req.transaction.abort(); };
             req.onsuccess = function () { resolve(req.result); };
             req.onerror = function () { resolve(null); };
@@ -147,7 +147,7 @@
         try {
           var names = await caches.keys();
           for (var i = 0; i < names.length; i++) {
-            if (names[i].indexOf("cricscore-pages-") !== 0) continue;
+            if (names[i].indexOf("openscorer-pages-") !== 0) continue;
             var cache = await caches.open(names[i]);
             var keys = await cache.keys();
             for (var j = 0; j < keys.length; j++) {
@@ -173,7 +173,7 @@
         document.getElementById("title").textContent = "This page did not load";
         document.getElementById("why").textContent =
           "The connection is slow or has stalled. Try again in a moment.";
-        document.title = "Did not load · CricScore";
+        document.title = "Did not load · OpenScorer";
       }
       addEventListener("online", function () { location.reload(); });
     </script>

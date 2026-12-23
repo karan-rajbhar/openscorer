@@ -169,7 +169,7 @@ function view(report: AuctionReport) {
     <AuctionReportView
       report={report}
       club="Unity Cricket Club"
-      boardUrl="https://cricscore.example/tournaments/t1/auction"
+      boardUrl="https://openscorer.example/tournaments/t1/auction"
       generated="16 Dec 2026"
       fileName="Winter Cup – auction results 2026-12-16.pdf"
       qrDataUrl="data:image/png;base64,AA=="
@@ -327,11 +327,11 @@ describe("AuctionReportView", () => {
   it("ends on the link to the auction board, once, kept with the last block", () => {
     const { container } = view(small());
     const pages = pagesOf(container);
-    expect(screen.getAllByText("CricScore auction results")).toHaveLength(1);
+    expect(screen.getAllByText("OpenScorer auction results")).toHaveLength(1);
     const last = pages.at(-1)!;
     expect(
       within(last).getByText(
-        "https://cricscore.example/tournaments/t1/auction",
+        "https://openscorer.example/tournaments/t1/auction",
       ),
     ).toBeInTheDocument();
     expect(

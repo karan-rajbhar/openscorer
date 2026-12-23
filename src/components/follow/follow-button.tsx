@@ -30,10 +30,10 @@ const FOLLOW_NOTE: Record<FollowKind, string> = {
 
 /** Signed out, what following needs, said where it was asked for. */
 const SIGNED_OUT_NOTE: Record<FollowKind, string> = {
-  team: "Following puts their matches on your CricScore home screen.",
-  player: "Following puts their teams' matches on your CricScore home screen.",
-  match: "Following keeps it on your CricScore home screen.",
-  tournament: "Following puts its matches on your CricScore home screen.",
+  team: "Following puts their matches on your OpenScorer home screen.",
+  player: "Following puts their teams' matches on your OpenScorer home screen.",
+  match: "Following keeps it on your OpenScorer home screen.",
+  tournament: "Following puts its matches on your OpenScorer home screen.",
 };
 
 /**

@@ -24,7 +24,7 @@ import {
 import { AUCTION_POOL, AUCTION_REGISTRATIONS } from "~/lib/auction/types";
 import { POST } from "./route";
 
-const HOST = "cricscore.example.com";
+const HOST = "openscorer.example.com";
 const T = "tournament-1";
 /** The route's limits: a minute's registrations per address and in all. */
 const PER_ADDRESS = 5;

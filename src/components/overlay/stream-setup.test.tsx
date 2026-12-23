@@ -32,7 +32,7 @@ class MockResizeObserver {
   disconnect = vi.fn();
 }
 
-const URL = "https://cricscore.example.com/overlay/m1";
+const URL = "https://openscorer.example.com/overlay/m1";
 const fetchMock = vi.fn();
 
 function setup(canProduce: boolean) {

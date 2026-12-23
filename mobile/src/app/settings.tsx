@@ -1,0 +1,76 @@
+import Constants from "expo-constants";
+import { router } from "expo-router";
+import { BellRing, ExternalLink, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { useState } from "react";
+import { Linking } from "react-native";
+import { SITE_URL } from "@/bridge/env";
+import { toast } from "@/bridge/toast";
+import { signOutEverywhere } from "@/data/account";
+import { useLockScreenSwitch } from "@/live/use-lock-screen";
+import { Button } from "@/ui/button";
+import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
+import { Screen } from "@/ui/screen";
+import { Sheet } from "@/ui/sheet";
+import { T } from "@/ui/text";
+import { useAuth } from "~/lib/auth";
+import { getTotalPendingCount } from "~/lib/offline-queue";
+import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
+
+export default function Settings() {
+  const { user, signOut } = useAuth();
+  const vibrate = usePreferencesStore((p) => p.hapticFeedback);
+  const toggleVibrate = usePreferencesStore((p) => p.toggleHaptic);
+  const lock = useLockScreenSwitch();
+  const [asking, setAsking] = useState<null | "unsent" | "everywhere">(null);
+  const unsent = asking === "unsent" ? getTotalPendingCount() : 0;
+  const leave = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      router.dismissTo("/");
+    } catch {
+      toast.error("Signing out did not work. Check your connection and try again.");
+    }
+  };
+  return (
+    <Screen>
+      <SectionTitle title="This phone" />
+      <List>
+        <SwitchRow icon={Smartphone} title="Vibrate on each ball" on={vibrate} onToggle={toggleVibrate} />
+        <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
+      </List>
+      {user && (
+        <>
+          <SectionTitle title="Your account" />
+          <T c="muted">{user.email}</T>
+          <List>
+            <Row testID="sign-out" icon={LogOut} title="Sign out" onPress={() => (getTotalPendingCount() > 0 ? setAsking("unsent") : void leave(signOut))} />
+            <Row icon={MonitorSmartphone} title="Sign out on every device" note="If a phone was lost or lent" onPress={() => setAsking("everywhere")} />
+          </List>
+        </>
+      )}
+      <SectionTitle title="About" />
+      <List>
+        <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void Linking.openURL(SITE_URL)} />
+      </List>
+      <T v="small" c="muted" center>Version {Constants.expoConfig?.version}</T>
+      <Sheet
+        open={asking === "unsent"}
+        onClose={() => setAsking(null)}
+        title={unsent === 1 ? "1 ball has not been sent" : `${unsent} balls have not been sent`}
+        note={`${unsent === 1 ? "It stays" : "They stay"} on this phone. Open the match with internet to send ${unsent === 1 ? "it" : "them"} before you sign out.`}
+      >
+        <Button wide label="Stay signed in" onPress={() => setAsking(null)} />
+        <Button wide look="danger" label="Sign out anyway" onPress={() => { setAsking(null); void leave(signOut); }} />
+      </Sheet>
+      <Sheet
+        open={asking === "everywhere"}
+        onClose={() => setAsking(null)}
+        title="Sign out on every device?"
+        note={`Every phone and browser you are signed in on, this one too.${getTotalPendingCount() > 0 ? " This phone has balls that are not sent yet: open the match with internet first." : ""}`}
+      >
+        <Button wide look="danger" label="Sign out everywhere" onPress={() => { setAsking(null); void leave(async () => { await signOutEverywhere(); await signOut(); }); }} />
+        <Button wide look="outline" label="Not now" onPress={() => setAsking(null)} />
+      </Sheet>
+    </Screen>
+  );
+}

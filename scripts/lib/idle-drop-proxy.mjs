@@ -28,7 +28,7 @@ const HOP = new Set([
 
 /** A certificate of the run's own (the browser is told to let it through). */
 function selfSigned() {
-  const dir = mkdtempSync(join(tmpdir(), "cricscore-idle-drop-"));
+  const dir = mkdtempSync(join(tmpdir(), "openscorer-idle-drop-"));
   const key = join(dir, "key.pem");
   const cert = join(dir, "cert.pem");
   execFileSync(

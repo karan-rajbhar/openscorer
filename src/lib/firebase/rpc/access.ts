@@ -5,7 +5,6 @@
  * invites count: accepted ones are used up and revoked ones are withdrawn.
  */
 
-import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError, newId } from "../query-builder";
 import { runScoringTransaction } from "../scoring/tx";
@@ -22,26 +21,7 @@ import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
 import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
 import { changeMatchStreamer } from "./streamers";
 
-/**
- * Anyone with a Google account may sign in; an account with a profile always
- * may. Google only, checked here too: the web key is public, so accounts can
- * be made without the app, and Google's are the ones hard to make in bulk.
- * The email has to be verified because a new account takes over the
- * profile and the invites that name its email (`ensureOwnProfile`,
- * `acceptInvitations`): an address nobody proved is theirs must not.
- */
-export function canSignIn(
-  user: AppUser,
-  emailVerified: boolean,
-  hasProfile: boolean,
-): boolean {
-  return (
-    hasProfile ||
-    (user.provider === "google.com" &&
-      emailVerified &&
-      normaliseEmail(user.email) !== null)
-  );
-}
+export { canSignIn } from "../can-sign-in";
 
 /**
  * Makes `userId` a scorer of a match, or no longer one; the match's creator

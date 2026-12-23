@@ -16,7 +16,7 @@ const prod = {
   nodeEnv: "production",
   disabledFlag: undefined,
   protocol: "https:",
-  hostname: "cricscore.altorstudio.com",
+  hostname: "openscorer.in",
   supported: true,
 };
 
@@ -62,7 +62,7 @@ describe("shouldPromptUpdate", () => {
 
 describe("loadedAssetUrls", () => {
   it("keeps same-origin build assets only", () => {
-    const origin = "https://cricscore.altorstudio.com";
+    const origin = "https://openscorer.in";
     expect(
       loadedAssetUrls(
         [
@@ -88,7 +88,7 @@ describe("removeServiceWorkers", () => {
     Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
-  it("unregisters every worker and deletes only CricScore caches", async () => {
+  it("unregisters every worker and deletes only OpenScorer caches", async () => {
     const unregister = vi.fn(async () => true);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
@@ -96,15 +96,15 @@ describe("removeServiceWorkers", () => {
     });
     const del = vi.fn(async () => true);
     vi.stubGlobal("caches", {
-      keys: async () => ["cricscore-static-1", "cricscore-pages-1", "other"],
+      keys: async () => ["openscorer-static-1", "openscorer-pages-1", "other"],
       delete: del,
     });
 
     expect(await removeServiceWorkers()).toBe(true);
     expect(unregister).toHaveBeenCalledTimes(2);
     expect(del.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
-      "cricscore-static-1",
-      "cricscore-pages-1",
+      "openscorer-static-1",
+      "openscorer-pages-1",
     ]);
   });
 });

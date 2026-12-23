@@ -5,10 +5,10 @@ describe("originFromHeaders", () => {
   it("prefers the forwarded host and protocol (App Hosting, tunnel)", () => {
     const h = new Headers({
       host: "0.0.0.0:8080",
-      "x-forwarded-host": "cricscore.altorstudio.com, proxy.internal",
+      "x-forwarded-host": "openscorer.in, proxy.internal",
       "x-forwarded-proto": "https,http",
     });
-    expect(originFromHeaders(h)).toBe("https://cricscore.altorstudio.com");
+    expect(originFromHeaders(h)).toBe("https://openscorer.in");
   });
 
   it("falls back to Host, http for local addresses", () => {

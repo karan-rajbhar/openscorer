@@ -1,28 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
-import {
-  isAccountBlocked,
-  isSessionOver,
-  signOutEverywhere,
-} from "~/lib/firebase/account-status";
-import { getAdminAuth, getAdminFirestore } from "~/lib/firebase/admin";
-import { AdminDataSource } from "~/lib/firebase/datasource-admin";
-import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
-import { acceptInvitations, canSignIn } from "~/lib/firebase/rpc/access";
-import { ensureOwnProfile } from "~/lib/firebase/rpc/profiles";
-import type { UsersRow } from "~/lib/firebase/types";
+import { isSessionOver } from "~/lib/firebase/account-status";
+import { admitAccount, endAllSessions } from "~/lib/firebase/admit-account";
 import {
   LEGACY_SESSION_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   SESSION_HINT_COOKIE_NAME,
   createSessionCookie,
-  decodedTokenToUser,
   sessionCookieOptions,
   sessionCookieValue,
   verifyIdToken,
   verifySessionCookie,
 } from "~/lib/firebase/session";
-import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 
 /** `{ idToken }`: an ID token is a few KB at most. */
 const MAX_BODY_BYTES = 16 * 1024;
@@ -74,40 +63,11 @@ export async function POST(request: NextRequest) {
   if (typeof idToken !== "string") return idToken;
 
   try {
-    const decoded = await verifyIdToken(idToken);
-    const user = decodedTokenToUser(decoded);
-    // An ID token outlives a block by up to an hour.
-    if (await isAccountBlocked(user.id)) {
-      return NextResponse.json({ error: "account_blocked" }, { status: 403 });
+    const admitted = await admitAccount(await verifyIdToken(idToken));
+    if ("refused" in admitted) {
+      return NextResponse.json({ error: admitted.refused }, { status: 403 });
     }
-    if (await isSessionOver(decoded)) {
-      return NextResponse.json(
-        { error: "signed_out_everywhere" },
-        { status: 403 },
-      );
-    }
-    // Derived copies (team rosters, membership snapshots, search keys)
-    // follow the profile sync: re-mapping a claimed squad player's profile
-    // onto this account rewrites the rosters that name it.
-    const ds = derivedFieldsDataSource(
-      new AdminDataSource(getAdminFirestore()),
-    );
-    // Read once for both checks below (this runs on every full page load).
-    const profile = await ds.getById("users", user.id);
-
-    if (!canSignIn(user, decoded.email_verified === true, profile !== null)) {
-      await getAdminAuth()
-        .deleteUser(user.id)
-        .catch(() => undefined);
-      return NextResponse.json({ error: "email_not_verified" }, { status: 403 });
-    }
-
-    try {
-      await ensureOwnProfile(ds, user, profile as unknown as UsersRow | null);
-      await acceptInvitations(ds, user.email, user.id);
-    } catch (err) {
-      console.error("ensureOwnProfile failed during session creation:", err);
-    }
+    const { user } = admitted;
 
     const cookie = await createSessionCookie(idToken);
     const response = NextResponse.json({ ok: true, user });
@@ -153,20 +113,9 @@ async function endedEverywhere(
   if (!session || (await isSessionOver(session))) {
     return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
   }
-  try {
-    await signOutEverywhere(session.uid);
-  } catch (err) {
-    console.error("Signing out on all devices failed:", err);
+  if (!(await endAllSessions(session.uid))) {
     return NextResponse.json({ error: "try_again" }, { status: 502 });
   }
-  // A lost phone is not to show this account's notifications either. The
-  // sessions are over by now, so this failing is no reason to say they are not.
-  await removeAllSubscriptions(
-    new AdminDataSource(getAdminFirestore()),
-    session.uid,
-  ).catch((err: unknown) =>
-    console.error("Stopping notifications on all devices failed:", err),
-  );
   return null;
 }
 

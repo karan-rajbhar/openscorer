@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { bearerToken } from "./bearer-token";
 
 /**
  * Checks shared by the JSON routes that act for a signed-in user
@@ -22,6 +23,18 @@ export function isSameOrigin(request: NextRequest): boolean {
     request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
     request.headers.get("host");
   return Boolean(host) && originHost === host;
+}
+
+/**
+ * Whether the request may act for its user: from this site's own pages, or
+ * from a phone app, which names its user with a token instead of a cookie
+ * (`createServerClient` then does not look at cookies at all).
+ */
+export function isTrustedCaller(request: NextRequest): boolean {
+  return (
+    bearerToken(request.headers.get("authorization")) !== null ||
+    isSameOrigin(request)
+  );
 }
 
 /** Whether the request declares a JSON body. */

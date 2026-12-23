@@ -29,7 +29,7 @@ import { attempt } from "./attempt";
 import { wrapLabel } from "./classes";
 
 /**
- * A player the auction added as new turns out to be on CricScore already:
+ * A player the auction added as new turns out to be on OpenScorer already:
  * find who they are, see what happens, and merge. One player is left in
  * the auction, the one picked; the profile made for the new name goes.
  * Two steps in one dialog (find, then confirm), never a dialog over it.
@@ -79,12 +79,12 @@ export function MergeDialog({
           <DialogTitle className="text-balance wrap-anywhere">
             {chosen
               ? `Merge into ${chosen.name}?`
-              : `Who is ${player.name} on CricScore?`}
+              : `Who is ${player.name} on OpenScorer?`}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {chosen
               ? `${chosen.name} takes ${player.name}'s place in the auction, with their category, price and anything the auction did with them. The profile made for ${player.name} is removed. This cannot be undone.`
-              : `${player.name} was added as a new player. If they are already on CricScore, find them here and the auction keeps one player.`}
+              : `${player.name} was added as a new player. If they are already on OpenScorer, find them here and the auction keeps one player.`}
           </DialogDescription>
         </DialogHeader>
         {chosen ? (

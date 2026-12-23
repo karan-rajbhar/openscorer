@@ -30,7 +30,7 @@ const FEATURES = [
   },
 ];
 
-/** The signed-out home: what CricScore is, and who is playing now. */
+/** The signed-out home: what OpenScorer is, and who is playing now. */
 export function LandingPage() {
   const { user, loading } = useAuth();
   const {

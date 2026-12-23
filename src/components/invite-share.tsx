@@ -50,9 +50,9 @@ export function inviteMessage(
   const title = match?.title?.trim();
   const what = match
     ? title
-      ? `to help score ${title} on CricScore`
-      : "to help score a match on CricScore"
-    : "to CricScore";
+      ? `to help score ${title} on OpenScorer`
+      : "to help score a match on OpenScorer"
+    : "to OpenScorer";
   const when = match ? inviteMatchWhen(match) : "";
   const next = match ? `/matches/${match.id}/score` : undefined;
   return (
@@ -70,7 +70,7 @@ export function clubInviteMessage(
 ): string {
   const who = inviter?.trim() || "Someone";
   return (
-    `${who} invited you to join ${club.name} on CricScore\n` +
+    `${who} invited you to join ${club.name} on OpenScorer\n` +
     `Open ${inviteLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
   );
 }

@@ -34,7 +34,7 @@ export function BrandMark({ className }: { className?: string }) {
 export function BrandWordmark() {
   return (
     <span className="flex items-baseline gap-1 font-score text-[22px] font-bold leading-none text-foreground">
-      <span>CricScore</span>
+      <span>OpenScorer</span>
       <span className="h-1.5 w-1.5 rounded-full bg-ruby" aria-hidden="true" />
     </span>
   );

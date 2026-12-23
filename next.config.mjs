@@ -12,17 +12,17 @@ await import("./src/env.js");
  * once per build process; child workers inherit it through the environment.
  */
 function buildId() {
-  if (!process.env.CRICSCORE_BUILD_ID) {
+  if (!process.env.OPENSCORER_BUILD_ID) {
     const sha =
       process.env.GIT_COMMIT_SHA ??
       process.env.COMMIT_SHA ??
       process.env.GITHUB_SHA ??
       "";
-    process.env.CRICSCORE_BUILD_ID = [sha.slice(0, 12), Date.now().toString(36)]
+    process.env.OPENSCORER_BUILD_ID = [sha.slice(0, 12), Date.now().toString(36)]
       .filter(Boolean)
       .join("-");
   }
-  return process.env.CRICSCORE_BUILD_ID;
+  return process.env.OPENSCORER_BUILD_ID;
 }
 
 /**

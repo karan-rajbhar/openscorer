@@ -48,7 +48,7 @@ const project = process.argv
   .find((arg) => arg.startsWith("--project="))
   ?.slice("--project=".length);
 const PROJECT_ID =
-  project || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "demo-cricscore";
+  project || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "demo-openscorer";
 
 if (!project) {
   process.env.FIRESTORE_EMULATOR_HOST ||= `${process.env.FIREBASE_EMULATOR_HOST_SERVER || "127.0.0.1"}:8088`;

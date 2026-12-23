@@ -125,7 +125,7 @@ describe("for everyone", () => {
   it("says so for a player with no matches yet", () => {
     show({ lot: lot({ player_id: "p2", name: "Bala Iyer" }) });
     const card = screen.getByRole("region", { name: "On the block" });
-    expect(within(card).getByText("No matches on CricScore yet")).toBeTruthy();
+    expect(within(card).getByText("No matches on OpenScorer yet")).toBeTruthy();
     expect(within(card).queryByText("All figures")).toBeNull();
   });
 

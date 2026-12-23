@@ -5,7 +5,7 @@ export const PLACEHOLDER_EMAIL_DOMAIN = "@players.local";
 
 /**
  * A squad player without an account, as their team's admins see them:
- * "placeholder" (no email yet: "Not on CricScore") or "invited" (an admin
+ * "placeholder" (no email yet: "Not on OpenScorer") or "invited" (an admin
  * gave their real email; they have not signed in yet).
  */
 export type PlayerClaim =

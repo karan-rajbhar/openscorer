@@ -177,8 +177,8 @@ describe("summarise", () => {
 });
 
 describe("statsLine", () => {
-  it("says what a player has done on CricScore", () => {
-    expect(statsLine({ stats: null })).toBe("No matches on CricScore yet");
+  it("says what a player has done on OpenScorer", () => {
+    expect(statsLine({ stats: null })).toBe("No matches on OpenScorer yet");
     expect(
       statsLine({
         stats: {

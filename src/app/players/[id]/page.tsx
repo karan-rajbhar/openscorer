@@ -108,7 +108,7 @@ export async function generateMetadata({
   const url = `${await requestOrigin()}/players/${id}`;
   const description = `${meta.name}${
     meta.username ? ` (@${meta.username})` : ""
-  } on CricScore: batting, bowling and fielding figures, and every match they played.`;
+  } on OpenScorer: batting, bowling and fielding figures, and every match they played.`;
   return linkPreview({ title: meta.name, description, url });
 }
 

@@ -27,7 +27,7 @@ interface InviteMemberDialogProps {
 /**
  * Invites someone to the club by their Google email. No email is sent: the
  * admin shares the sign-in message (WhatsApp or copy). Someone already on
- * CricScore joins straight away; anyone else becomes a member when they
+ * OpenScorer joins straight away; anyone else becomes a member when they
  * first sign in with that email.
  */
 export function InviteMemberDialog({ clubId, clubName }: InviteMemberDialogProps) {

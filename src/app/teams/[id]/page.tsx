@@ -90,7 +90,7 @@ export async function generateMetadata({
   const url = `${await requestOrigin()}/teams/${id}`;
   return linkPreview({
     title: name,
-    description: `${name} on CricScore: squad, matches and statistics.`,
+    description: `${name} on OpenScorer: squad, matches and statistics.`,
     url,
   });
 }
@@ -200,7 +200,7 @@ export default async function TeamDetailsPage({
   );
 
   // Team admins see who in the squad has no account yet ("Not on
-  // CricScore") or was invited to claim their profile (masked email; the
+  // OpenScorer") or was invited to claim their profile (masked email; the
   // address itself stays on the server). Viewers pay no extra reads.
   let claims: Record<string, PlayerClaim> = {};
   const squadIds = [...new Set(players.map((p) => p.user_id).filter(Boolean))];

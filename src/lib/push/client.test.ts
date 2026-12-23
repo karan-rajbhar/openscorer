@@ -11,7 +11,7 @@ const env = (overrides: Partial<PushEnv> = {}): PushEnv => ({
   nodeEnv: "production",
   swDisabledFlag: undefined,
   protocol: "https:",
-  hostname: "cricscore.example",
+  hostname: "openscorer.example",
   hasServiceWorker: true,
   hasPushManager: true,
   hasNotification: true,

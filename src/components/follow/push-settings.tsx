@@ -11,7 +11,7 @@ import { IOS_PUSH_NOTE, PUSH_EXPLANATION } from "./copy";
 function stateLine(push: ReturnType<typeof usePush>): string {
   if (push.availability === "needs-install") return IOS_PUSH_NOTE;
   if (push.availability === "blocked")
-    return "Blocked for CricScore in this browser's site settings.";
+    return "Blocked for OpenScorer in this browser's site settings.";
   return push.enabled ? "On for this device" : "Off";
 }
 

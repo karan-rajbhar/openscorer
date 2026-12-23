@@ -18,7 +18,7 @@ const CHAMPIONSHIP = "850e8400-e29b-41d4-a716-446655440001";
 const CLUB = "650e8400-e29b-41d4-a716-446655440001";
 // 30 days back reaches 2 July 2024: the seed's June match drops off.
 const NOW = new Date("2024-08-01T12:00:00.000Z");
-const ORIGIN = "https://cricscore.example";
+const ORIGIN = "https://openscorer.example";
 
 let ds: MemoryDataSource;
 let db: ReturnType<typeof serverClientFor>;

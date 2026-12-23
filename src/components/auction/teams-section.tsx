@@ -39,7 +39,7 @@ import { attempt } from "./attempt";
 /**
  * The teams taking part and, where owners bid from their own phones, who
  * may bid for each. Owners are named by email and sign in with Google;
- * someone not on CricScore yet gets a sign-in message to pass on.
+ * someone not on OpenScorer yet gets a sign-in message to pass on.
  */
 
 /** The message an invited owner is sent: what it is for, and the link. */
@@ -51,7 +51,7 @@ export function ownerInviteMessage(
 ): string {
   const who = inviter?.trim() || "Someone";
   return (
-    `${who} invited you to bid for ${team} in the ${tournament.name} auction on CricScore\n` +
+    `${who} invited you to bid for ${team} in the ${tournament.name} auction on OpenScorer\n` +
     `Open ${inviteLink(email, `/tournaments/${tournament.id}/auction`)} and sign in with Google using ${email}.`
   );
 }
@@ -230,7 +230,7 @@ function AddOwnerDialog({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Set once someone not on CricScore was invited: the message to send. */
+  /** Set once someone not on OpenScorer was invited: the message to send. */
   const [message, setMessage] = useState<string | null>(null);
 
   const invite = async () => {
@@ -276,7 +276,7 @@ function AddOwnerDialog({
           </DialogTitle>
           <DialogDescription>
             {message
-              ? "They are not on CricScore yet. Send them this message: they become an owner when they sign in."
+              ? "They are not on OpenScorer yet. Send them this message: they become an owner when they sign in."
               : "By the email they sign in to Google with. They get a Bid button for this team on the auction's page."}
           </DialogDescription>
         </DialogHeader>

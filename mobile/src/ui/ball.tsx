@@ -1,0 +1,52 @@
+import { View } from "react-native";
+import { deliveryLabelKind, isLegalDeliveryLabel } from "~/lib/cricket";
+import { T } from "./text";
+import { useColors, type Colors } from "./theme";
+
+export type BallKind = "dot" | "run" | "four" | "six" | "wicket" | "extra";
+
+const LOOK: Record<BallKind, { bg: keyof Colors; fg: keyof Colors }> = {
+  dot: { bg: "muted", fg: "mutedText" },
+  run: { bg: "soft", fg: "onSoft" },
+  four: { bg: "four", fg: "onFour" },
+  six: { bg: "six", fg: "onSix" },
+  wicket: { bg: "wicket", fg: "onWicket" },
+  extra: { bg: "extra", fg: "onExtra" },
+};
+
+/** One delivery: 4 green, 6 violet, a wicket red, extras amber. */
+export function Ball({ kind, label, size = 34 }: { kind: BallKind; label: string; size?: number }) {
+  const colors = useColors();
+  const { bg, fg } = LOOK[kind];
+  const long = label.length > 2;
+  return (
+    <View
+      style={{ minWidth: size, height: size, paddingHorizontal: long ? 8 : 0, borderRadius: size / 2, backgroundColor: colors[bg], alignItems: "center", justifyContent: "center" }}
+    >
+      <T v="tiny" c={fg} figures maxFontSizeMultiplier={1.1} style={{ fontSize: size > 30 ? 14 : 12 }}>
+        {label === "0" ? "•" : label}
+      </T>
+    </View>
+  );
+}
+
+/** A label of the over strip ("4", "wd+1", "W") as its ball. */
+export function LabelBall({ label, size }: { label: string; size?: number }) {
+  const kind = deliveryLabelKind(label);
+  return <Ball kind={kind === "event" ? "dot" : kind} label={label} size={size} />;
+}
+
+/** The balls of an over, and rings for those still to come. */
+export function OverStrip({ balls, perOver = 6 }: { balls: readonly string[]; perOver?: number }) {
+  const colors = useColors();
+  const legal = balls.filter(isLegalDeliveryLabel).length;
+  const left = Math.max(0, perOver - legal);
+  return (
+    <View accessible accessibilityLabel={balls.length ? `This over: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+      {balls.map((b, i) => <LabelBall key={i} label={b} />)}
+      {Array.from({ length: left }, (_, i) => (
+        <View key={`left${i}`} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.input }} />
+      ))}
+    </View>
+  );
+}

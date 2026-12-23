@@ -34,7 +34,7 @@ describe("InviteDialog", () => {
     const message = (await screen.findByLabelText(
       /invite message/i,
     )) as HTMLTextAreaElement;
-    expect(message.value).toContain("Karan R invited you to CricScore");
+    expect(message.value).toContain("Karan R invited you to OpenScorer");
     expect(message.value).toContain(
       `${window.location.origin}/auth/login?invite=friend%2Bcric@gmail.com`,
     );

@@ -8,7 +8,7 @@ const SOURCE = readFileSync(
   fileURLToPath(new URL("../../../public/sw.js", import.meta.url)),
   "utf8",
 );
-const ORIGIN = "https://cricscore.altorstudio.com";
+const ORIGIN = "https://openscorer.in";
 
 interface SwExports {
   classifyRequest: (
@@ -134,21 +134,21 @@ describe("sw.js routing", () => {
 
   it("names caches after the build in the registration URL", () => {
     const v2 = loadPure("build2");
-    expect(sw.STATIC_CACHE).toBe("cricscore-static-build1");
-    expect(v2.PAGES_CACHE).toBe("cricscore-pages-build2");
+    expect(sw.STATIC_CACHE).toBe("openscorer-static-build1");
+    expect(v2.PAGES_CACHE).toBe("openscorer-pages-build2");
   });
 
-  it("deletes only older CricScore caches", () => {
+  it("deletes only older OpenScorer caches", () => {
     const names = [
-      "cricscore-static-build1",
-      "cricscore-pages-build1",
-      "cricscore-static-build2",
-      "cricscore-pages-build2",
+      "openscorer-static-build1",
+      "openscorer-pages-build1",
+      "openscorer-static-build2",
+      "openscorer-pages-build2",
       "some-other-app",
     ];
     expect(
-      sw.staleCaches(names, ["cricscore-static-build2", "cricscore-pages-build2"]),
-    ).toEqual(["cricscore-static-build1", "cricscore-pages-build1"]);
+      sw.staleCaches(names, ["openscorer-static-build2", "openscorer-pages-build2"]),
+    ).toEqual(["openscorer-static-build1", "openscorer-pages-build1"]);
   });
 });
 
@@ -156,8 +156,8 @@ describe("sw.js lifecycle", () => {
   function loadWorker(config: { disabled: boolean } = { disabled: false }) {
     const listeners: Record<string, (e: unknown) => void> = {};
     const store = new Map<string, Map<string, unknown>>([
-      ["cricscore-static-old", new Map()],
-      ["cricscore-pages-old", new Map()],
+      ["openscorer-static-old", new Map()],
+      ["openscorer-pages-old", new Map()],
       ["other-app", new Map()],
     ]);
     const caches = {
@@ -201,7 +201,7 @@ describe("sw.js lifecycle", () => {
   it("precaches the offline page and icons without skipping the wait", async () => {
     const w = loadWorker();
     await w.run("install");
-    expect(w.store.get("cricscore-static-new")?.has("/offline.html")).toBe(true);
+    expect(w.store.get("openscorer-static-new")?.has("/offline.html")).toBe(true);
     expect(w.self.skipWaiting).not.toHaveBeenCalled();
   });
 
@@ -216,7 +216,7 @@ describe("sw.js lifecycle", () => {
   it("fetches a scoring page the page asks it to keep only when it has none", async () => {
     const w = loadWorker();
     const page = `${ORIGIN}/matches/m1/score`;
-    w.store.set("cricscore-pages-new", new Map([[page, "cached"]]));
+    w.store.set("openscorer-pages-new", new Map([[page, "cached"]]));
     await w.run("message", { type: "CACHE_URLS", urls: [`${page}?x=1`] });
     expect(w.fetch).not.toHaveBeenCalled();
     await w.run("message", {

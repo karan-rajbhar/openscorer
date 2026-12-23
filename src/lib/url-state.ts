@@ -15,3 +15,10 @@ export function setUrlParam(
   else url.searchParams.set(name, value);
   window.history.replaceState(null, "", url);
 }
+
+/** A parameter of the page's address (null: none, or no page yet). */
+export function readUrlParam(name: string): string | null {
+  return typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get(name);
+}

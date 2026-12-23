@@ -83,7 +83,7 @@ describe("the pool", () => {
     ).toMatch(/200 pts/);
   });
 
-  it("adds a player found on CricScore, looking among the club first", async () => {
+  it("adds a player found on OpenScorer, looking among the club first", async () => {
     lookUpPlayers.mockResolvedValue({
       players: [{ id: "u9", name: "Ravi Kumar", matches: 12 }],
       more: false,
@@ -110,7 +110,7 @@ describe("the pool", () => {
   });
 });
 
-describe("someone not on CricScore yet", () => {
+describe("someone not on OpenScorer yet", () => {
   it("is added as a new player once the search has answered", async () => {
     show();
     await search("Rahul Sharma");
@@ -241,7 +241,7 @@ describe("a pasted list of new names", () => {
       ok({
         added: ["Imran Qureshi"],
         held: [
-          { name: "Ravi Kumar", reason: "Ravi Kumar is already on CricScore" },
+          { name: "Ravi Kumar", reason: "Ravi Kumar is already on OpenScorer" },
         ],
       }),
     );
@@ -254,7 +254,7 @@ describe("a pasted list of new names", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add 2 new players" }));
     const held = await screen.findByRole("group", { name: "Names not added" });
     expect(held.textContent).toMatch(/1 name not added/);
-    expect(held.textContent).toMatch(/Ravi Kumar is already on CricScore/);
+    expect(held.textContent).toMatch(/Ravi Kumar is already on OpenScorer/);
     // A tap decides it like any single name: the search finds who it may be.
     fireEvent.click(screen.getByRole("button", { name: /^Ravi Kumar/ }));
     expect(screen.getByLabelText("Search players")).toHaveProperty(
@@ -336,7 +336,7 @@ describe("a pasted list of new names", () => {
   });
 });
 
-describe("a player added as new who is on CricScore already", () => {
+describe("a player added as new who is on OpenScorer already", () => {
   const fresh = player("n1", "Rahul S", { added_new: true });
 
   it("is merged into the player found, after saying what happens", async () => {
@@ -353,7 +353,7 @@ describe("a player added as new who is on CricScore already", () => {
       screen.getByRole("button", { name: "Rahul S: category, price and more" }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Already on CricScore?" }),
+      screen.getByRole("button", { name: "Already on OpenScorer?" }),
     );
     // Searched under their own name; the new profile is not offered.
     expect(screen.getByLabelText("Search players")).toHaveValue("Rahul S");
@@ -379,7 +379,7 @@ describe("a player added as new who is on CricScore already", () => {
     );
   });
 
-  it("is not offered for a player who was on CricScore when added", () => {
+  it("is not offered for a player who was on OpenScorer when added", () => {
     show({ more: [fresh] });
     fireEvent.click(
       screen.getByRole("button", {
@@ -387,7 +387,7 @@ describe("a player added as new who is on CricScore already", () => {
       }),
     );
     expect(
-      screen.queryByRole("button", { name: "Already on CricScore?" }),
+      screen.queryByRole("button", { name: "Already on OpenScorer?" }),
     ).toBeNull();
   });
 });

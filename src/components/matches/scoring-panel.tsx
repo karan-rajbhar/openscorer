@@ -23,7 +23,6 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
 import { WagonWheelSelector } from "./wagon-wheel-selector";
-import { deliveryLabel } from "~/lib/cricket";
 import {
   hapticBall,
   hapticBoundary,
@@ -31,94 +30,21 @@ import {
   hapticUndo,
 } from "~/lib/haptics";
 
-type BallKind = "wicket" | "retired" | "four" | "six" | "extra" | "runs";
-
-/**
- * What a "This over" label (`deliveryLabel` in ~/lib/cricket) stands for:
- * spoken text, the runs it adds and whether a wicket fell. A retirement
- * ("rh" / "ro") is not a ball.
- */
-export function readBallLabel(ball: string): {
-  kind: BallKind;
-  spoken: string;
-  runs: number;
-  wicket: boolean;
-} {
-  const plural = (n: number, one: string, many: string) =>
-    `${n} ${n === 1 ? one : many}`;
-  if (ball === "W") return { kind: "wicket", spoken: "Wicket", runs: 0, wicket: true };
-  // A wicket and what else the ball brought ("W+3", "W+wd").
-  if (ball.startsWith("W+")) {
-    const rest = readBallLabel(ball.slice(2));
-    return {
-      kind: "wicket",
-      spoken: `Wicket + ${rest.spoken.toLowerCase()}`,
-      runs: rest.runs,
-      wicket: true,
-    };
-  }
-  if (ball === "rh")
-    return { kind: "retired", spoken: "Retired hurt", runs: 0, wicket: false };
-  if (ball === "ro")
-    return { kind: "retired", spoken: "Retired out", runs: 0, wicket: true };
-  const extra = /^(wd|nb)(?:\+(\d+)(b|lb)?)?$/.exec(ball);
-  if (extra) {
-    const more = Number(extra[2] ?? 0);
-    const name = extra[1] === "wd" ? "Wide" : "No ball";
-    const what =
-      extra[3] === "b"
-        ? plural(more, "bye", "byes")
-        : extra[3] === "lb"
-          ? plural(more, "leg bye", "leg byes")
-          : plural(more, "run", "runs");
-    return {
-      kind: "extra",
-      spoken: more ? `${name} + ${what}` : name,
-      runs: 1 + more,
-      wicket: false,
-    };
-  }
-  const other = /^(b|lb|p|bon)(\d+)$/.exec(ball);
-  if (other) {
-    const n = Number(other[2]);
-    const spoken =
-      other[1] === "b"
-        ? plural(n, "bye", "byes")
-        : other[1] === "lb"
-          ? plural(n, "leg bye", "leg byes")
-          : `${plural(n, "run", "runs")} ${other[1] === "p" ? "penalty" : "bonus"}`;
-    return { kind: "extra", spoken, runs: n, wicket: false };
-  }
-  const runs = ball === "•" ? 0 : Number(ball);
-  if (!Number.isFinite(runs))
-    return { kind: "runs", spoken: ball, runs: 0, wicket: false };
-  return {
-    kind: runs === 4 ? "four" : runs === 6 ? "six" : "runs",
-    spoken:
-      runs === 4
-        ? "Four"
-        : runs === 6
-          ? "Six"
-          : runs === 0
-            ? "Dot ball"
-            : plural(runs, "run", "runs"),
-    runs,
-    wicket: false,
-  };
-}
 import { announceDelivery, announceUndo } from "~/lib/speech";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
+import { readBallLabel } from "~/lib/ball-label";
+import {
+  armedPrompt,
+  keyCaption,
+  keypadBall,
+  RUN_KEYS,
+  type KeypadExtra,
+  type NoBallRunsKind,
+} from "~/lib/keypad";
 
-/** What a no-ball's completed runs were (absent: off the bat). */
-export type NoBallRunsKind = "bat" | "bye" | "leg_bye";
+export type { KeypadExtra, NoBallRunsKind };
 
-/** The extra a delivery carries, as the keypad sends it. */
-export interface KeypadExtra {
-  type: string;
-  runs: number;
-  /** On a no-ball: byes / leg byes rather than runs off the bat. */
-  noBallRuns?: NoBallRunsKind;
-}
+export { readBallLabel };
 
 interface ScoringPanelProps {
   onScore: (runs: number, extras?: KeypadExtra, shotZone?: string) => void;
@@ -193,8 +119,6 @@ const EXTRA_TYPES = [
     activeClass: "bg-primary text-primary-foreground",
   },
 ];
-
-const RUN_BUTTONS = [0, 1, 2, 3, 4, 6, 5];
 
 export function ScoringPanel({
   onScore,
@@ -278,53 +202,12 @@ export function ScoringPanel({
     return { runs, wickets };
   }, [lastBalls]);
 
-  // With an extra armed, each key is captioned with the ball it records in
-  // the app's one spelling (`deliveryLabel`: "wd+1", "nb+2", "nb+2b",
-  // "lb1"), as the over strip will show it: not a spelling of its own.
-  const getRunSubLabel = (runs: number) => {
-    if (selectedExtra === "wide") {
-      return deliveryLabel({ extra_type: "wide", extras: 1 + runs, runs_scored: 0 });
-    }
-    if (selectedExtra === "no_ball") {
-      return noBallRuns === "bye" || noBallRuns === "leg_bye"
-        ? deliveryLabel({ extra_type: "no_ball", no_ball_runs: noBallRuns, extras: 1 + runs, runs_scored: 0 })
-        : deliveryLabel({ extra_type: "no_ball", extras: 1, runs_scored: runs });
-    }
-    // A bye needs a run: 0 is not offered (the key is off, uncaptioned).
-    if (selectedExtra === "bye" || selectedExtra === "leg_bye") {
-      return runs === 0
-        ? null
-        : deliveryLabel({ extra_type: selectedExtra, extras: runs, runs_scored: 0 });
-    }
-    if (runs === 0) return "Dot";
-    if (runs === 4) return "Four";
-    if (runs === 5) return "Five";
-    if (runs === 6) return "Six";
-    return "";
-  };
+  // With an extra armed, each key is captioned with the ball it records.
+  const getRunSubLabel = (runs: number) =>
+    keyCaption(runs, selectedExtra, noBallRuns);
 
-  const getStagedDeliveryDescription = () => {
-    if (!selectedExtra) return null;
-    // Short: the scorer reads it at a glance, mid-over.
-    if (selectedExtra === "wide") {
-      return "Wide selected: tap the runs (0 for just the wide)";
-    }
-    if (selectedExtra === "no_ball") {
-      const next = freeHitsOn ? ". Free hit next" : "";
-      if (noBallRuns === "bye") return `No ball: tap the byes they ran${next}`;
-      if (noBallRuns === "leg_bye") {
-        return `No ball: tap the leg byes they ran${next}`;
-      }
-      return `No ball: tap the runs off the bat${next}`;
-    }
-    if (selectedExtra === "bye") {
-      return "Byes selected: tap the runs taken";
-    }
-    if (selectedExtra === "leg_bye") {
-      return "Leg byes selected: tap the runs taken";
-    }
-    return "Tap the runs to record the ball";
-  };
+  const getStagedDeliveryDescription = () =>
+    armedPrompt(selectedExtra, noBallRuns, freeHitsOn);
 
   // A shot has a direction only when the batter scored off the bat: not a
   // dot ball, and not wides, byes or leg byes (runs off a no-ball count).
@@ -343,37 +226,6 @@ export function ScoringPanel({
     [wagonWheelPrompt, wagonWheelMode, noBallByes],
   );
 
-  const calculateScorePayload = useCallback(
-    (runs: number, extraType: string | null) => {
-      let effectiveRuns = runs;
-      let extra: KeypadExtra | undefined = undefined;
-
-      if (extraType) {
-        if (extraType === "wide") {
-          effectiveRuns = 0;
-          extra = { type: "wide", runs: 1 + runs };
-        } else if (extraType === "no_ball" && noBallByes && runs > 0) {
-          // Not hit: the runs they completed are byes (or leg byes), held
-          // with the penalty in the extras.
-          effectiveRuns = 0;
-          extra = { type: "no_ball", runs: 1 + runs, noBallRuns };
-        } else if (extraType === "no_ball") {
-          effectiveRuns = runs;
-          extra = { type: "no_ball", runs: 1 };
-        } else if (extraType === "bye" || extraType === "leg_bye") {
-          effectiveRuns = 0;
-          extra = { type: extraType, runs: runs === 0 ? 1 : runs };
-        } else {
-          effectiveRuns = runs === 0 ? 0 : runs;
-          extra = { type: extraType, runs: runs === 0 ? 1 : runs };
-        }
-      }
-
-      return { effectiveRuns, extra };
-    },
-    [noBallByes, noBallRuns],
-  );
-
   const handleRunClick = useCallback(
     (runs: number) => {
       // Byes and leg byes need at least one run.
@@ -389,9 +241,10 @@ export function ScoringPanel({
         hapticBall();
       }
 
-      const { effectiveRuns, extra } = calculateScorePayload(
+      const { effectiveRuns, extra } = keypadBall(
         runs,
         selectedExtra,
+        noBallRuns,
       );
 
       if (shouldPromptWagonWheel(runs, selectedExtra)) {
@@ -417,7 +270,7 @@ export function ScoringPanel({
       shouldPromptWagonWheel,
       selectedZone,
       onScore,
-      calculateScorePayload,
+      noBallRuns,
       setSelectedExtra,
     ],
   );
@@ -887,7 +740,7 @@ export function ScoringPanel({
             role="group"
             aria-label="Runs scored"
           >
-            {RUN_BUTTONS.map((runs) => {
+            {RUN_KEYS.map((runs) => {
               const isFour = runs === 4;
               const isSix = runs === 6;
               const isFive = runs === 5;

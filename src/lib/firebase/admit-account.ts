@@ -1,0 +1,79 @@
+/**
+ * Signing in, for the browser (`/api/auth/session`) and the phone apps
+ * (`/api/app/session`): who is let in, and the profile they get.
+ */
+
+import "server-only";
+import type { DecodedIdToken } from "firebase-admin/auth";
+import {
+  isAccountBlocked,
+  isSessionOver,
+  signOutEverywhere,
+} from "./account-status";
+import { getAdminAuth, getAdminFirestore } from "./admin";
+import type { AppUser } from "./auth-types";
+import { AdminDataSource } from "./datasource-admin";
+import { derivedFieldsDataSource } from "./derived-fields";
+import { acceptInvitations, canSignIn } from "./rpc/access";
+import { ensureOwnProfile } from "./rpc/profiles";
+import { decodedTokenToUser } from "./session";
+import { removeAllSubscriptions } from "~/lib/push/subscriptions";
+import type { UsersRow } from "./types";
+
+export type SignInRefusal =
+  | "account_blocked"
+  | "signed_out_everywhere"
+  | "email_not_verified";
+
+/**
+ * The account behind a verified ID token, with its `users` profile made or
+ * brought up to date; or why it is refused. Anyone may sign in with a Google
+ * account whose email is verified; the Firebase Auth account of any other is
+ * deleted again.
+ */
+export async function admitAccount(
+  decoded: DecodedIdToken,
+): Promise<{ user: AppUser } | { refused: SignInRefusal }> {
+  const user = decodedTokenToUser(decoded);
+  // An ID token outlives a block by up to an hour.
+  if (await isAccountBlocked(user.id)) return { refused: "account_blocked" };
+  if (await isSessionOver(decoded)) return { refused: "signed_out_everywhere" };
+  // Derived copies (team rosters, membership snapshots, search keys) follow
+  // the profile sync: re-mapping a claimed squad player's profile onto this
+  // account rewrites the rosters that name it.
+  const ds = derivedFieldsDataSource(new AdminDataSource(getAdminFirestore()));
+  // Read once for both checks below (this runs on every full page load).
+  const profile = await ds.getById("users", user.id);
+  if (!canSignIn(user, decoded.email_verified === true, profile !== null)) {
+    await getAdminAuth()
+      .deleteUser(user.id)
+      .catch(() => undefined);
+    return { refused: "email_not_verified" };
+  }
+  try {
+    await ensureOwnProfile(ds, user, profile as unknown as UsersRow | null);
+    await acceptInvitations(ds, user.email, user.id);
+  } catch (err) {
+    console.error("ensureOwnProfile failed during session creation:", err);
+  }
+  return { user };
+}
+
+/** Signs the account out on all its devices; false when that failed. */
+export async function endAllSessions(uid: string): Promise<boolean> {
+  try {
+    await signOutEverywhere(uid);
+  } catch (err) {
+    console.error("Signing out on all devices failed:", err);
+    return false;
+  }
+  // A lost phone is not to show this account's notifications either. The
+  // sessions are over by now, so this failing is no reason to say they are not.
+  await removeAllSubscriptions(
+    new AdminDataSource(getAdminFirestore()),
+    uid,
+  ).catch((err: unknown) =>
+    console.error("Stopping notifications on all devices failed:", err),
+  );
+  return true;
+}

@@ -96,7 +96,7 @@ function summary(values) {
 
 async function main() {
   const page = await launch({
-    shots: join(tmpdir(), "cricscore-scoring-timing"),
+    shots: join(tmpdir(), "openscorer-scoring-timing"),
     args: flags,
   });
   let startedAt = Date.now();

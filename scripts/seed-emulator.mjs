@@ -41,7 +41,7 @@ if (remoteProject && /prod/i.test(remoteProject)) {
 const PROJECT_ID =
   remoteProject ||
   process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-  "demo-cricscore";
+  "demo-openscorer";
 const HOST = process.env.FIREBASE_EMULATOR_HOST_SERVER || "127.0.0.1";
 
 if (!remoteProject) {

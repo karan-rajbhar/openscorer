@@ -99,7 +99,7 @@ describe("username.ts - Handle Formatting and Validation", () => {
     });
 
     it("rejects reserved usernames", () => {
-      for (const reserved of ["admin", "api", "dashboard", "matches", "cricscore"]) {
+      for (const reserved of ["admin", "api", "dashboard", "matches", "openscorer"]) {
         const res = validateUsername(reserved);
         expect(res.isValid).toBe(false);
         expect(res.error).toContain("reserved");

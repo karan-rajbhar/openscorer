@@ -45,7 +45,7 @@ function start(extra: Doc[], onAdd = vi.fn().mockResolvedValue("new")) {
   state.client = serverClientFor({ ds, db: null, getUser: signedIn });
   vi.stubGlobal("fetch", async (url: string) =>
     GET({
-      nextUrl: new URL(url, "https://cricscore.example.com"),
+      nextUrl: new URL(url, "https://openscorer.example.com"),
     } as unknown as NextRequest),
   );
   render(
@@ -97,7 +97,7 @@ describe("adding a player, from the box to the documents", () => {
     const onAdd = start([]);
     type("Nobody Here");
     expect(screen.getByRole("button", { name: /Add .Nobody Here./ })).toBeDisabled();
-    await screen.findByText("Nobody on CricScore matches “Nobody Here”.");
+    await screen.findByText("Nobody on OpenScorer matches “Nobody Here”.");
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Nobody Here"));
   });
@@ -112,6 +112,6 @@ describe("adding a player, from the box to the documents", () => {
     type("Rahul");
     await screen.findByText(/Could not check whether “Rahul”/);
     await act(async () => undefined);
-    expect(screen.queryByText(/Nobody on CricScore/)).toBeNull();
+    expect(screen.queryByText(/Nobody on OpenScorer/)).toBeNull();
   });
 });

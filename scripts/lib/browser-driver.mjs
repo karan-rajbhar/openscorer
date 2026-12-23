@@ -199,7 +199,7 @@ export async function launch({ shots, args = [] }) {
   mkdirSync(shots, { recursive: true });
   const port = 9400 + Math.floor(Math.random() * 400);
   // A profile of this run's own, made here and removed on close.
-  const profile = mkdtempSync(join(tmpdir(), "cricscore-walk-chrome-"));
+  const profile = mkdtempSync(join(tmpdir(), "openscorer-walk-chrome-"));
   const chrome = spawn(
     findChrome(),
     [

@@ -32,12 +32,12 @@ export function PlayerSearchNote({
       {search.status === "searching" && (
         <span className="flex items-center gap-1.5">
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-          Looking for “{query}” on CricScore
+          Looking for “{query}” on OpenScorer
         </span>
       )}
       {search.status === "failed" && (
         <span className="flex flex-wrap items-center gap-x-2 text-warning">
-          Could not check whether “{query}” is already on CricScore.
+          Could not check whether “{query}” is already on OpenScorer.
           <Button
             type="button"
             variant="link"
@@ -52,7 +52,7 @@ export function PlayerSearchNote({
       {search.status === "done" &&
         listed === 0 &&
         (handle === null
-          ? `Nobody on CricScore matches “${query}”.`
+          ? `Nobody on OpenScorer matches “${query}”.`
           : `Nobody has the username @${handle}.`)}
       {search.status === "done" &&
         listed > 0 &&
@@ -87,8 +87,8 @@ export function SameNameNote({
   return (
     <p role="alert" className="px-1 text-xs text-warning">
       {similar
-        ? `${twin.name} is already on CricScore (${foundPlayerHint(twin)}). Is this them? Pick them instead, or add a new player only if this is a different person.`
-        : `${twin.name} is already on CricScore (${foundPlayerHint(twin)}). Add a second one only if this is a different person.`}
+        ? `${twin.name} is already on OpenScorer (${foundPlayerHint(twin)}). Is this them? Pick them instead, or add a new player only if this is a different person.`
+        : `${twin.name} is already on OpenScorer (${foundPlayerHint(twin)}). Add a second one only if this is a different person.`}
     </p>
   );
 }

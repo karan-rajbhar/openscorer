@@ -76,7 +76,7 @@ export function OgFrame({
           }}
         >
           <OgMark />
-          CricScore
+          OpenScorer
         </div>
         {aside ? <div style={{ display: "flex" }}>{aside}</div> : null}
       </div>

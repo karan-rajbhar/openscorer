@@ -99,14 +99,14 @@ function LoginPageInner() {
           {/* Phones have no header: the brand opens the page. */}
           <Link
             href="/"
-            aria-label="CricScore home"
+            aria-label="OpenScorer home"
             className="mb-4 inline-flex items-center gap-2 md:hidden"
           >
             <BrandMark className="h-10 w-10" />
             <BrandWordmark />
           </Link>
           <h1 className="text-balance text-2xl font-semibold tracking-tight">
-            {returnTo ? `Sign in to continue to ${returnTo}` : "Sign in to CricScore"}
+            {returnTo ? `Sign in to continue to ${returnTo}` : "Sign in to OpenScorer"}
           </h1>
           <p className="text-sm text-muted-foreground">
             New here? Signing in makes your account. You can follow matches

@@ -104,4 +104,4 @@ export function markIosHintSeen(): void {
 }
 
 export const IOS_INSTALL_HINT =
-  "To install CricScore, tap Share, then Add to Home Screen.";
+  "To install OpenScorer, tap Share, then Add to Home Screen.";

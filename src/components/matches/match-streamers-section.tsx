@@ -28,7 +28,7 @@ export function streamerInviteMessage(
 ): string {
   const who = inviter?.trim() || "Someone";
   return (
-    `${who} invited you to run the broadcast graphics for a match on CricScore.\n` +
+    `${who} invited you to run the broadcast graphics for a match on OpenScorer.\n` +
     `Open ${inviteLink(email, `/overlay/${matchId}/control`)} and sign in with Google using ${email}.`
   );
 }

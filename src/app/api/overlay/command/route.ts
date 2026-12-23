@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { isJsonRequest, isTrustedCaller, readCapped } from "~/lib/api-request";
 import { sendProducerCommand } from "~/lib/overlay/commands";
 import { overlayPatchOf, type OverlayCommandInput } from "~/lib/overlay-state";
 import { createServerClient } from "~/lib/firebase/server";
@@ -40,7 +40,7 @@ function fail(status: number, code: string, message: string) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isSameOrigin(request)) {
+  if (!isTrustedCaller(request)) {
     return fail(403, "bad_origin", "Cross-origin requests are not allowed");
   }
   if (!isJsonRequest(request)) {

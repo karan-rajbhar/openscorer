@@ -8,7 +8,7 @@ const SOURCE = readFileSync(
   fileURLToPath(new URL("../../../public/sw.js", import.meta.url)),
   "utf8",
 );
-const ORIGIN = "https://cricscore.altorstudio.com";
+const ORIGIN = "https://openscorer.in";
 
 interface PushExports {
   notificationFromPush: (

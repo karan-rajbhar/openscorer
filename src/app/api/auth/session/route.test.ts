@@ -122,9 +122,9 @@ describe("POST /api/auth/session", () => {
   it("takes the forwarded host behind the hosting proxy", async () => {
     const res = await post(JSON.stringify({ idToken: "token" }), {
       "Content-Type": "application/json",
-      Origin: "https://cricscore.example",
+      Origin: "https://openscorer.example",
       Host: "internal:8080",
-      "X-Forwarded-Host": "cricscore.example",
+      "X-Forwarded-Host": "openscorer.example",
     });
     expect(res.status).toBe(200);
   });

@@ -94,7 +94,7 @@ describe("the sign-in page names where it goes back to (N31)", () => {
     params.value = new URLSearchParams("");
     render(<LoginPage />);
     expect(
-      screen.getByRole("heading", { name: "Sign in to CricScore" }),
+      screen.getByRole("heading", { name: "Sign in to OpenScorer" }),
     ).toBeInTheDocument();
     auth.user = { id: "u1" };
   });

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isJsonRequest, isSameOrigin, readCapped } from "~/lib/api-request";
+import { isJsonRequest, isTrustedCaller, readCapped } from "~/lib/api-request";
 import { commandRate } from "~/lib/auction/command-rate";
 import { auctionMessage } from "~/lib/auction/errors";
 import {
@@ -64,7 +64,7 @@ function fail(
 }
 
 export async function POST(request: NextRequest) {
-  if (!isSameOrigin(request)) {
+  if (!isTrustedCaller(request)) {
     return fail(403, "bad_origin", "Cross-origin requests are not allowed");
   }
   if (!isJsonRequest(request)) {

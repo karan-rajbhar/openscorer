@@ -31,7 +31,7 @@ vi.mock("~/lib/canvas", async (importOriginal) => ({
 
 import { auctionSquadsImageFile, drawSquads } from "./squads-share-image";
 
-const URL_ = "https://cricscore.example/tournaments/t1/auction";
+const URL_ = "https://openscorer.example/tournaments/t1/auction";
 
 /** A context that records what is written and where. */
 function fakeContext() {
@@ -117,7 +117,7 @@ const draw = (model: SquadsImageModel, qr: HTMLImageElement | null = null) => {
 describe("drawSquads", () => {
   it("names the tournament, what the picture is and how much it holds", () => {
     const { written } = draw(modelOf(4, 3));
-    expect(written()).toContain("CricScore");
+    expect(written()).toContain("OpenScorer");
     expect(written()).toContain("Winter Cup");
     expect(written()).toContain("Auction squads");
     expect(written()).toContain("4 teams · 12 players");

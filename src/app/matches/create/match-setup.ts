@@ -383,7 +383,7 @@ export function setupBlocker(
 // Last-used setup (per browser)
 // ---------------------------------------------------------------------------
 
-export const SETUP_STORAGE_KEY = "cricscore:last-match-setup";
+export const SETUP_STORAGE_KEY = "openscorer:last-match-setup";
 const MAX_RECENT = 8;
 
 export interface StoredSetup {

@@ -48,7 +48,7 @@ function view(r = rows, tab: Parameters<typeof tabOf>[0] | null = null) {
   return render(
     <ClubStatsReportView
       club={{ id: "c1", name: "Unity Cricket Club" }}
-      clubUrl="https://cricscore.example/clubs/c1"
+      clubUrl="https://openscorer.example/clubs/c1"
       rows={r}
       matches={5}
       generated="25 Oct 2026"
@@ -93,7 +93,7 @@ describe("ClubStatsReportView", () => {
     const fielding = within(sheets[3]!);
     expect(fielding.getByText("Chitra")).toBeInTheDocument();
     // The footer closes the last sheet, once.
-    expect(screen.getAllByText("CricScore club statistics")).toHaveLength(1);
+    expect(screen.getAllByText("OpenScorer club statistics")).toHaveLength(1);
     expect(sheets[3]!.querySelector("img")).not.toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe("ClubStatsReportView", () => {
     render(
       <ClubStatsReportView
         club={{ id: "c1", name: "Unity Cricket Club" }}
-        clubUrl="https://cricscore.example/clubs/c1"
+        clubUrl="https://openscorer.example/clubs/c1"
         rows={[]}
         matches={0}
         generated="25 Oct 2026"

@@ -13,7 +13,7 @@ export default function ShareImageDesignPage() {
   useEffect(() => {
     let live = true;
     void import("~/components/matches/summary-image").then(async (mod) => {
-      const url = "https://cricscore.example/matches/preview";
+      const url = "https://openscorer.example/matches/preview";
       const [landscape, portrait] = await Promise.all([
         mod.summaryImageFile(SAMPLE_MATCH.finished, url),
         mod.summaryImageFile(SAMPLE_MATCH.finished, url, { portrait: true }),

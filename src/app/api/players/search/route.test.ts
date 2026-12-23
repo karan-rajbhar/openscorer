@@ -16,7 +16,7 @@ import { GET } from "./route";
 
 const request = (query: string) =>
   ({
-    nextUrl: new URL(`https://cricscore.example.com/api/players/search${query}`),
+    nextUrl: new URL(`https://openscorer.example.com/api/players/search${query}`),
   }) as unknown as NextRequest;
 
 describe("GET /api/players/search", () => {

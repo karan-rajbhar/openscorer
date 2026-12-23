@@ -136,7 +136,7 @@ describe("a scorer whose rights could not be read", () => {
 });
 
 describe("what a phone queued while the database did not answer", () => {
-  const HOST = "cricscore.example.com";
+  const HOST = "openscorer.example.com";
   /** The phone's way to the server: the real route. */
   const send: ReplayTransport = async (batch) => {
     const res = await POST(

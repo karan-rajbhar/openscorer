@@ -34,7 +34,7 @@ function drawHeader(ctx: CanvasRenderingContext2D, model: SaleImageModel) {
   paintBrandMark(ctx, PAD, 30, 28);
   ctx.fillStyle = C.text;
   ctx.font = `700 19px ${SANS}`;
-  ctx.fillText("CricScore", PAD + 38, 34);
+  ctx.fillText("OpenScorer", PAD + 38, 34);
 
   const label = "Auction";
   ctx.font = `500 14px ${SANS}`;

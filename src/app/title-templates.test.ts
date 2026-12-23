@@ -21,7 +21,7 @@ function layouts(dir: string): Array<{ file: string; nested: boolean }> {
 }
 
 describe("page titles (N19)", () => {
-  it("keeps \"| CricScore\": a layout with pages below it titles with a template", () => {
+  it("keeps \"| OpenScorer\": a layout with pages below it titles with a template", () => {
     const plain = layouts(join(process.cwd(), "src/app"))
       .filter(({ file, nested }) => {
         if (!nested) return false;

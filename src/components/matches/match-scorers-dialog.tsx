@@ -253,7 +253,7 @@ export function MatchScorersDialog({
     const about = match ? inviteMatchWhen({ ...match, id: matchId }) : "";
     const title = match?.title?.trim();
     return [
-      title ? `Score ${title} on CricScore` : "Score this match on CricScore",
+      title ? `Score ${title} on OpenScorer` : "Score this match on OpenScorer",
       about,
       getScoringUrl(),
     ]
@@ -291,8 +291,8 @@ export function MatchScorersDialog({
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
-          title: "CricScore — Match Scoring",
-          text: "Score this match live with us on CricScore:",
+          title: "OpenScorer — Match Scoring",
+          text: "Score this match live with us on OpenScorer:",
           url,
         });
         toast.success("Shared successfully");
@@ -373,7 +373,7 @@ export function MatchScorersDialog({
             )}
           </form>
           <p className="text-xs text-muted-foreground">
-            Not on CricScore yet? Enter their Google email to invite them.
+            Not on OpenScorer yet? Enter their Google email to invite them.
           </p>
 
           {searching && (

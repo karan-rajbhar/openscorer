@@ -41,7 +41,7 @@ export function isRefused(result: { code?: string } | undefined): boolean {
  * silently never sent.
  */
 export const NOT_KEPT_ON_PHONE =
-  "Not saved: this phone's storage for CricScore is full, so it could not keep that to send. Once you have signal, check the score and enter what is missing. If it happens again, free some space on the phone.";
+  "Not saved: this phone's storage for OpenScorer is full, so it could not keep that to send. Once you have signal, check the score and enter what is missing. If it happens again, free some space on the phone.";
 
 /**
  * {@link enqueueAction}, or null when the phone could not keep it (its

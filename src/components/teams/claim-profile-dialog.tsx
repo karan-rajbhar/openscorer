@@ -26,7 +26,7 @@ export function claimMessage(
 ): string {
   const who = inviter?.trim() || "Someone";
   return (
-    `${who} added you to ${team.name} on CricScore\n` +
+    `${who} added you to ${team.name} on OpenScorer\n` +
     `Open ${inviteLink(email, `/teams/${team.id}?tab=squad`)} and sign in with Google using ${email}: your player profile and its matches become yours.`
   );
 }

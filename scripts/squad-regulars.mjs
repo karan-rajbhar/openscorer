@@ -205,7 +205,7 @@ async function tickSeveral(page) {
 
 async function main() {
   const page = await launch({
-    shots: join(tmpdir(), "cricscore-squad-regulars"),
+    shots: join(tmpdir(), "openscorer-squad-regulars"),
   });
   try {
     await signInWithEmulator(page, BASE, SCORER, `/matches/${MATCH}/score`);

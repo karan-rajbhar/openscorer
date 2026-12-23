@@ -411,7 +411,7 @@ function SquadPanel({
       {q && yourPlayers}
       {visibleResults.length > 0 && (
         <PeopleGroup
-          label="Already on CricScore"
+          label="Already on OpenScorer"
           note="Same person? Pick them, so all their matches stay together."
         >
           {visibleResults.map((u) => (

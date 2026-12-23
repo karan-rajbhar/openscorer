@@ -37,11 +37,11 @@ describe("PlayerList claims", () => {
     render(
       <PlayerList teamId="t1" teamName="Lions" players={players} claims={claims} allowEdit />,
     );
-    expect(screen.getByText("Not on CricScore")).toBeInTheDocument();
+    expect(screen.getByText("Not on OpenScorer")).toBeInTheDocument();
     expect(
       screen.getByText(/Invite sent to k…@gmail.com, not signed in yet/),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Not on CricScore")).toHaveLength(1);
+    expect(screen.getAllByText("Not on OpenScorer")).toHaveLength(1);
   });
 
   it("invites a placeholder to claim the profile and gives the message", async () => {
@@ -70,7 +70,7 @@ describe("PlayerList claims", () => {
     const message = (await within(dialog).findByLabelText(
       /invite message/i,
     )) as HTMLTextAreaElement;
-    expect(message.value).toContain("Asha K added you to Lions on CricScore");
+    expect(message.value).toContain("Asha K added you to Lions on OpenScorer");
     expect(message.value).toContain("/auth/login?invite=ravi@gmail.com");
     expect(message.value).toContain("using ravi@gmail.com");
     expect(refresh).toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe("PlayerList claims", () => {
 
   it("shows the refusal when the email belongs to someone else", async () => {
     vi.mocked(setPlayerClaimEmail).mockResolvedValue({
-      error: "That email is already on CricScore as Asha Rao",
+      error: "That email is already on OpenScorer as Asha Rao",
     });
     render(
       <PlayerList teamId="t1" teamName="Lions" players={players} claims={claims} allowEdit />,
@@ -119,14 +119,14 @@ describe("PlayerList claims", () => {
       within(dialog).getByRole("button", { name: "Save and get the message" }),
     );
     expect(await within(dialog).findByRole("status")).toHaveTextContent(
-      "That email is already on CricScore as Asha Rao",
+      "That email is already on OpenScorer as Asha Rao",
     );
     expect(within(dialog).queryByLabelText(/invite message/i)).toBeNull();
   });
 
   it("shows no marks to people who cannot manage the team", () => {
     render(<PlayerList teamId="t1" players={players} />);
-    expect(screen.queryByText("Not on CricScore")).toBeNull();
+    expect(screen.queryByText("Not on OpenScorer")).toBeNull();
   });
 });
 
@@ -181,12 +181,12 @@ describe("PlayerList order and marks", () => {
     expect(names).toEqual(["Omkar (c)", "Sanket (wk)", "Ajay", "Hitesh"]);
   });
 
-  it("says once when most of the squad is not on CricScore, and marks the rest", () => {
+  it("says once when most of the squad is not on OpenScorer, and marks the rest", () => {
     const most = { u1: { state: "placeholder" as const }, u2: { state: "placeholder" as const }, u3: { state: "placeholder" as const } };
     render(<PlayerList teamId="t1" players={squad} claims={most} allowEdit />);
-    expect(screen.getByText(/3 of 4 players are not on CricScore yet/)).toBeInTheDocument();
-    expect(screen.queryByText("Not on CricScore")).toBeNull();
-    expect(screen.getAllByText("On CricScore")).toHaveLength(1);
+    expect(screen.getByText(/3 of 4 players are not on OpenScorer yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Not on OpenScorer")).toBeNull();
+    expect(screen.getAllByText("On OpenScorer")).toHaveLength(1);
   });
 });
 

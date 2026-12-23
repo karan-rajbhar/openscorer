@@ -154,7 +154,7 @@ function bringToTop(box: HTMLElement | null) {
  * Phone-first player list shared by the scoring dialogs: 44px rows with role
  * and today's figures, and disabled rows that say why. A typed name is
  * answered in one order: who is in the squad (however it is spelt), who is
- * on CricScore already, then a new player.
+ * on OpenScorer already, then a new player.
  */
 export function PlayerPicker({
   label,
@@ -478,7 +478,7 @@ export function PlayerPicker({
           visibly lead somewhere. */}
       {adds && boxUsed && !q && !added && (
         <p className="px-1 text-xs text-muted-foreground">
-          Type the {noun}&apos;s name. If they are on CricScore already you can
+          Type the {noun}&apos;s name. If they are on OpenScorer already you can
           pick them; if not, add them as a new player.
         </p>
       )}
@@ -610,7 +610,7 @@ export function PlayerPicker({
         <>
           {suggestions.length > 0 && (
             <PeopleGroup
-              label="Already on CricScore"
+              label="Already on OpenScorer"
               note="Same person? Pick them, so all their matches stay together."
             >
               {suggestions.map((p) => (

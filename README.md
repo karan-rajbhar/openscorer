@@ -1,9 +1,9 @@
-# CricScore
+# OpenScorer
 
 Live cricket scoring, club and tournament management, and an OBS browser-source overlay.
 Built with Next.js 16, React 19 and Firebase (Auth, Firestore, Storage).
 
-Production: https://cricscore.altorstudio.com
+The site will be at https://openscorer.in (not set up yet).
 
 ## Run it locally
 

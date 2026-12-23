@@ -14,7 +14,7 @@ function message(status: InviteStatus, name?: string | null): string {
     case "already_invited":
       return "That email is already invited. You can send the message again.";
     case "already_member":
-      return `${who} ${name ? "is" : "are"} already on CricScore.`;
+      return `${who} ${name ? "is" : "are"} already on OpenScorer.`;
     case "added_scorer":
       return `${who} can now score this match.`;
     case "already_scorer":
@@ -23,7 +23,7 @@ function message(status: InviteStatus, name?: string | null): string {
 }
 
 /**
- * Invites an email to CricScore. Any signed-in user may invite. With
+ * Invites an email to OpenScorer. Any signed-in user may invite. With
  * `matchId`, the invitee also becomes a scorer for that match.
  */
 export async function inviteToApp(email: string, matchId?: string) {
@@ -52,7 +52,7 @@ export async function inviteToApp(email: string, matchId?: string) {
     success: true,
     status,
     message: message(status, name),
-    // Only people not on CricScore yet need a message to sign in.
+    // Only people not on OpenScorer yet need a message to sign in.
     shareEmail: needsMessage ? email.trim().toLowerCase() : null,
   };
 }

@@ -1,0 +1,80 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useMemo, useState } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { startLockScreen } from "@/live/use-lock-screen";
+import { retryEvery } from "@/ui/load-state";
+import { Toaster } from "@/ui/toaster";
+import { font, useColors, useIsDark } from "@/ui/theme";
+import { AuthProvider } from "~/lib/auth";
+
+export { ErrorBoundary } from "@/ui/error-screen";
+
+export const unstable_settings = { anchor: "(tabs)" };
+
+export default function RootLayout() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            retry: 2,
+            gcTime: 10 * 60_000,
+            // A page that could not load tries again by itself: signal at a
+            // ground comes and goes, and nobody should have to notice.
+            refetchInterval: (query) => retryEvery(query.state),
+          },
+        },
+      }),
+  );
+  useEffect(startLockScreen, []);
+  const colors = useColors();
+  const dark = useIsDark();
+  const theme = useMemo(() => {
+    const base = dark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: colors.primary, background: colors.background, card: colors.background, text: colors.foreground, border: colors.border },
+    };
+  }, [colors, dark]);
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <ThemeProvider value={theme}>
+            <Stack
+              screenOptions={{
+                headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
+                headerShadowVisible: false,
+                // Solid: under an iPhone's glass bar every page would start behind it.
+                headerTransparent: false,
+                headerTintColor: colors.foreground,
+                headerBackButtonDisplayMode: "minimal",
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
+              <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in" }} />
+              <Stack.Screen name="search" options={{ title: "Search" }} />
+              <Stack.Screen name="matches/create" options={{ title: "New match" }} />
+              <Stack.Screen name="matches/[id]/index" options={{ title: "Match" }} />
+              <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
+              <Stack.Screen name="teams/index" options={{ title: "Teams" }} />
+              <Stack.Screen name="teams/[id]" options={{ title: "Team" }} />
+              <Stack.Screen name="players/index" options={{ title: "Players" }} />
+              <Stack.Screen name="players/[id]" options={{ title: "Player" }} />
+              <Stack.Screen name="clubs/[id]" options={{ title: "Club" }} />
+              <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament" }} />
+              <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
+            </Stack>
+            <Toaster />
+            <StatusBar style="auto" />
+          </ThemeProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
+  );
+}

@@ -67,7 +67,7 @@ export function foundPlayerHint(p: FoundPlayer): string {
     p.username ? `@${p.username}` : null,
     played,
   ].filter(Boolean);
-  return who.length > 0 ? who.join(" · ") : "On CricScore";
+  return who.length > 0 ? who.join(" · ") : "On OpenScorer";
 }
 
 /** Someone found with exactly the name being added, if anyone. */
@@ -106,8 +106,8 @@ export interface DuplicatePair {
  * Squad players added by name who may be someone else in the squad: the
  * same name as it sounds ("Navin Sir" and "Naveen sir"), or a short form
  * of it ("Sa" beside "Sanket", "Amit" beside "Amit Jaiswal"). Only players
- * not on CricScore are offered as the duplicate (an account is never
- * merged away), each once, with someone on CricScore preferred as the one
+ * not on OpenScorer are offered as the duplicate (an account is never
+ * merged away), each once, with someone on OpenScorer preferred as the one
  * kept. Suggestions only: the merge itself refuses two players who played
  * in the same match.
  */
@@ -131,7 +131,7 @@ export function possibleDuplicates(
       const first = other.key.split(" ")[0] ?? "";
       return short && first.startsWith(dup.key) && other.key.length > dup.key.length;
     });
-    // Same sound first, then someone on CricScore.
+    // Same sound first, then someone on OpenScorer.
     const keeper =
       candidates.find((c) => c.key === dup.key && !isPlaceholder(c.id)) ??
       candidates.find((c) => c.key === dup.key) ??

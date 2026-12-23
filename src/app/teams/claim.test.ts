@@ -121,14 +121,14 @@ describe("invite to claim", () => {
   it("refuses an email another profile already holds", async () => {
     const placeholder = await addPlaceholder("Ravi Kumar");
     expect(await setPlayerClaimEmail("t1", placeholder, "asha@gmail.com")).toEqual(
-      { error: "That email is already on CricScore as Asha Rao" },
+      { error: "That email is already on OpenScorer as Asha Rao" },
     );
   });
 
   it("refuses players with an account, and people who cannot manage the team", async () => {
     signIn("cap");
     expect(await setPlayerClaimEmail("t1", "asha", "new@gmail.com")).toEqual({
-      error: "Asha Rao already has a CricScore account",
+      error: "Asha Rao already has a OpenScorer account",
     });
     const placeholder = await addPlaceholder("Ravi Kumar");
     signIn("plr");

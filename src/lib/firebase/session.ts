@@ -10,8 +10,9 @@ import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { isSessionOver } from "./account-status";
 import { cleanName } from "~/lib/person-name";
-import { getAdminAuth } from "./admin";
+import { getAdminAuth, getAdminFirestore } from "./admin";
 import type { AppUser } from "./auth-types";
+import { canSignIn } from "./can-sign-in";
 import { isUploadedHere } from "./storage";
 
 export {
@@ -126,4 +127,31 @@ export async function getUserFromSessionCookie(
   const decoded = await verifySessionCookie(value);
   if (!decoded || (await isSessionOver(decoded))) return null;
   return decodedTokenToUser(decoded);
+}
+
+/**
+ * The user a phone app's ID token names (`~/lib/bearer-token`), by the same
+ * rules as the cookie: nobody when it is not valid, the account is blocked,
+ * or they signed out on all devices since. A cookie is only given to who may
+ * sign in, but anyone can get a token (the web key is public): asked here.
+ */
+export async function getUserFromIdToken(
+  idToken: string,
+): Promise<AppUser | null> {
+  let decoded: DecodedIdToken;
+  try {
+    decoded = await verifyIdToken(idToken);
+  } catch {
+    return null;
+  }
+  if (await isSessionOver(decoded)) return null;
+  const user = decodedTokenToUser(decoded);
+  const verified = decoded.email_verified === true;
+  // Nearly everyone passes without a read: only another way in needs one.
+  if (canSignIn(user, verified, false)) return user;
+  const profile = await getAdminFirestore()
+    .collection("users")
+    .doc(user.id)
+    .get();
+  return canSignIn(user, verified, profile.exists) ? user : null;
 }

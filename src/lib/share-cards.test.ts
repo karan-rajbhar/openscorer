@@ -17,7 +17,7 @@ describe("playerCard", () => {
       { value: "3/12", label: "Best" },
     ]);
     expect(card.description).toBe(
-      "Sandeep sir on CricScore: 312 runs and 14 wickets in 22 matches.",
+      "Sandeep sir on OpenScorer: 312 runs and 14 wickets in 22 matches.",
     );
   });
 
@@ -25,9 +25,9 @@ describe("playerCard", () => {
     const batter = playerCard({ full_name: "Rahul" }, { total_matches: 1, total_runs: 4 });
     // No highest score stored: no tile for it.
     expect(batter.figures.map((f) => f.label)).toEqual(["Matches", "Runs"]);
-    expect(batter.description).toBe("Rahul on CricScore: 4 runs in 1 match.");
+    expect(batter.description).toBe("Rahul on OpenScorer: 4 runs in 1 match.");
     const fresh = playerCard({ full_name: "New Player" }, null);
-    expect(fresh.description).toBe("New Player on CricScore: figures from every match they play.");
+    expect(fresh.description).toBe("New Player on OpenScorer: figures from every match they play.");
   });
 });
 
@@ -50,11 +50,11 @@ describe("teamCard", () => {
       initials: "OMK",
       color: "#1d4ed8",
       detail: "OMK · Unity Cricket Club · 2 players · Omkar (c)",
-      description: "Omkar 11 on CricScore: a Unity Cricket Club team, 2 players.",
+      description: "Omkar 11 on OpenScorer: a Unity Cricket Club team, 2 players.",
     });
   });
 
   it("is plain for a team with nothing more to say", () => {
-    expect(teamCard({ name: "Lions" }, null).description).toBe("Lions on CricScore.");
+    expect(teamCard({ name: "Lions" }, null).description).toBe("Lions on OpenScorer.");
   });
 });

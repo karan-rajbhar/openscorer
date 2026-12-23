@@ -5,8 +5,8 @@ import type { MetadataRoute } from "next";
 // app is this background with the icon.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "CricScore",
-    short_name: "CricScore",
+    name: "OpenScorer",
+    short_name: "OpenScorer",
     description:
       "Ball-by-ball cricket scoring, live scorecards and club tournaments.",
     // `id` keeps the identity of apps already installed.
