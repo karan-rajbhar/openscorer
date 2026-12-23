@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { memo } from "react";
 import { View } from "react-native";
 import { Crest } from "@/ui/avatar";
@@ -10,9 +11,9 @@ import { displayStatusOf, formatStatus, matchFormatLabel, sidesInBattingOrder } 
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import { ref, type MatchSide } from "~/lib/match-lines";
 import { competitionNameOf, type Match } from "~/lib/match-types";
-import { cardSaid } from "./card-words";
+import { cardNote, cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
-import { bpoOf, isLive, isQuiet, matchNote } from "./match-words";
+import { bpoOf, isLive, isQuiet } from "./match-words";
 
 export function StatusChip({ match, fixed }: { match: Match; fixed?: boolean }) {
   const status = displayStatusOf(match);
@@ -40,12 +41,12 @@ export function SideLine({ side, match, big = false }: { side: MatchSide; match:
   );
 }
 
-/** A match in a list. A live one follows its score by itself. Held, it says what else there is. */
+/** A match in a list. A live one follows its score by itself, while its page is in front. Held, it says what else there is. */
 export const MatchCard = memo(function MatchCard({ match: stored }: { match: Match }) {
   const colors = useColors();
-  const match = useLiveListMatch(stored);
+  const match = useLiveListMatch(stored, useIsFocused());
   const sides = sidesInBattingOrder(match) as MatchSide[];
-  const note = matchNote(match, sides);
+  const note = cardNote(match, sides);
   const live = match.status === "live";
   const above = [competitionNameOf(match), matchFormatLabel(match)].filter(Boolean).join(" · ");
   return (

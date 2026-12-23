@@ -20,6 +20,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
+- **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -114,6 +115,19 @@ Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<P
 
 "Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
 
+## Home, Matches, the search and the star
+
+What stands where is chosen without phone code, in `home/home-parts.ts` and `matches/list-parts.ts` (tests: `src/lib/app-home`, `src/lib/app-ui/list-parts.test.ts`). The lists come from `data/matches.ts`.
+
+- **All five tabs are drawn when the app starts**: the tab bar does that. So a tab reads only once somebody has looked at it (`useOpened`, `data/in-front.ts`), and reads again what is old when it comes to the front (`useKeptFresh`). A new tab needs both.
+- **Home tells each match once**, where it says most: on now (mine first, then those I follow), mine today, my next ones, mine that never started, what I follow, everybody's next ones, results. The main button goes on with the match scored on this phone, or begins the one that is due. When it could be more than one it does not guess, and is "Start a match".
+- **What it costs** is counted in `src/lib/app-home/reads.test.ts`: Home some 50 reads and one for each live match, Matches 20 for each part, a search 5 to 40. Each part of Home is read by itself, and fails by itself.
+- **Long lists** come in parts of 20 (`fetchMatchPart`, `fetchMyMatchPart` in `src/app/matches/match-list.ts`). A part begins again at the time of the last match read, as several start at one time. Those that come twice are dropped.
+- **Two letters typed in Matches look through all matches there are**, by title: that has the teams' names in it, unless somebody gave the match another. What is loaded already is found by its ground too.
+- **A match that is over** goes from the live ones to the results for one read (`~/lib/listed-match`), also when it ended on the scoring page: the live list, read again, sees who has gone.
+- **Links**: `/matches?status=` with `live`, `scheduled`, `completed` or `mine`. `?q=` on `/matches`, `/search`, `/players`, `/teams`, `/clubs` and `/tournaments` fills in the search. From a page above the tabs a tab is opened with `router.dismissTo`, and `&at=` makes the same link count again.
+- **Following is a star** (`follow/follow-button.tsx`) and not a bell: the app sends no notifications yet. It turns under the finger, and back if the server says no.
+
 ## Who leads, and long lists of matches
 
 Two parts the club and tournament pages share.
@@ -125,7 +139,7 @@ Two parts the club and tournament pages share.
 - The same figure is the same place. A rate (strike rate, economy, an average) asks for enough balls, overs or innings: the highest step that ten players clear, else the lowest. The others follow under their own heading, without a place.
 - A page that is pulled down refreshes `leadersKey(scope, id)` with its own data.
 
-**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
+**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site, and only on the page in front. `dated` is for rows that stand alone, as in a search: each says its own day and ground.
 
 ## What a match's page tells
 

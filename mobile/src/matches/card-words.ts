@@ -1,6 +1,6 @@
 import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
-import { bpoOf, isLive, oversSaid } from "./match-words";
+import { bpoOf, isLive, matchNote, oversSaid } from "./match-words";
 
 /** "245/8d & 180/4" as people say it: a phone reading aloud makes a date of "4/8". */
 export const scoreSaid = (figures: string) =>
@@ -18,3 +18,7 @@ export function cardSaid(match: Match, sides: MatchSide[], note: string | null):
   const said = sides.map((side) => sideSaid(match, side));
   return [`${isLive(match) ? "Live: " : ""}${said.join(" against ")}`, note].filter(Boolean).join(". ");
 }
+
+/** The line under the sides. One to come also says where. */
+export const cardNote = (match: Match, sides: MatchSide[], more = match.status === "scheduled" ? match.venue : null): string | null =>
+  [matchNote(match, sides), more?.trim()].filter(Boolean).join(", ") || null;

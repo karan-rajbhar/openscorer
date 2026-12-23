@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OnboardingProgress } from "~/app/dashboard/onboarding";
-import { GetStarted, getStartedKey } from "./get-started";
+import { getStartedKey, type OnboardingProgress } from "~/app/dashboard/onboarding";
+import { GetStarted } from "./get-started";
 
 const getOnboardingProgress = vi.fn<() => Promise<OnboardingProgress | null>>();
 vi.mock("~/app/dashboard/actions", () => ({

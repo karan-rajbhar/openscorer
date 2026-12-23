@@ -6,6 +6,9 @@ import { bpoOf, isLive } from "./match-words";
 
 /** A match in a line of a list (`match-rows.tsx`), in words. */
 
+/** Two screens of them: as many as are drawn at once inside a page that scrolls. */
+export const ROWS_AT_ONCE = 20;
+
 /** Matches under their days, days and matches in the order given. What is on now is under "Live", whenever it began. */
 export function byDay(matches: readonly Match[], now = new Date()): { day: string; matches: Match[] }[] {
   const near = new Map(
@@ -22,11 +25,15 @@ export function byDay(matches: readonly Match[], now = new Date()): { day: strin
   return [...days].map(([day, listed]) => ({ day, matches: listed }));
 }
 
+/** When and where, for a row that stands alone. Of a live one only where: it is now. */
+export const whereOf = (match: Match): string =>
+  [!isLive(match) && cardDate(match.scheduled_at), match.venue?.trim()].filter(Boolean).join(", ");
+
 export const scoreOf = (match: Match, { innings, earlier }: MatchSide): string | null =>
   innings ? scoreFigures(ref(innings, bpoOf(match), earlier)) : null;
 
-/** What stands at the end of the row, a line or two; `strong` is what one looks for. */
-export function endOf(match: Match): { words: string; strong: boolean }[] {
+/** What stands at the end of the row, a line or two; `strong` is what one looks for. Of a match to come also the `ground`: its first word mostly says enough. */
+export function endOf(match: Match, ground = true): { words: string; strong: boolean }[] {
   const strong = (words: string) => ({ words, strong: true });
   const quiet = (words: string) => ({ words, strong: false });
   if (isLive(match)) {
@@ -36,7 +43,8 @@ export function endOf(match: Match): { words: string; strong: boolean }[] {
   }
   if (match.status === "scheduled") {
     const time = timeOfDay(match.scheduled_at);
-    return [...(time ? [strong(time)] : []), ...(isLateFixture(match) ? [quiet("Not started")] : [])];
+    const below = isLateFixture(match) ? "Not started" : ground && match.venue?.trim();
+    return [...(time ? [strong(time)] : []), ...(below ? [quiet(below)] : [])];
   }
   if (match.status !== "completed") return [strong(formatStatus(match.status))];
   if (match.result_type === "tie") return [strong("Tied")];

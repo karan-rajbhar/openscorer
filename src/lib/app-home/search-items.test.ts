@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { clubItem, listPath, matchItem, playerItem, teamItem, tournamentItem, withOpened, type Item } from "../../../mobile/src/search/items";
+import { makeMatch } from "~/test/factories";
+
+describe("what a search finds, as rows", () => {
+  it("lead to their pages and say what tells two of a name apart", () => {
+    expect(playerItem({ id: "p", full_name: "Asha Rao", username: "asha", avatar_url: null })).toMatchObject({ path: "/players/p", title: "Asha Rao", note: "@asha" });
+    expect(playerItem({ id: "p", full_name: "Asha Rao", username: null, avatar_url: null }).note).toBeNull();
+    expect(teamItem({ id: "t", name: "Riverside", short_name: "RIV", logo_url: "x.png" })).toMatchObject({ kind: "team", path: "/teams/t", short: "RIV", image: "x.png" });
+    expect(clubItem({ id: "c", name: "Riverside CC", short_name: null, logo_url: null, location: "Hilltown" })).toMatchObject({ kind: "club", path: "/clubs/c", note: "Hilltown" });
+  });
+
+  it("say when a tournament is and how it stands", () => {
+    const cup = { id: "k", name: "Summer Cup", status: "ongoing", start_date: "2020-07-04", end_date: "2020-07-05" };
+    expect(tournamentItem(cup)).toMatchObject({ path: "/tournaments/k", note: "Ongoing, Sat 4 Jul 2020 to Sun 5 Jul 2020" });
+    expect(tournamentItem({ ...cup, status: null, start_date: null, end_date: null }).note).toBe("");
+  });
+
+  it("say when and where a match was", () => {
+    expect(matchItem(makeMatch({ id: "m", status: "completed", scheduled_at: new Date(2020, 6, 4, 10).toISOString(), venue: " Oval " }))).toMatchObject({
+      path: "/matches/m", title: "Royal Tigers v Coastal Kings", note: "Sat 4 Jul 2020, Oval",
+    });
+  });
+});
+
+describe("what was opened from the search", () => {
+  const item = (n: number): Item => ({ kind: "team", path: `/teams/${n}`, title: `Team ${n}` });
+
+  it("is kept with the last first, each once, six at most", () => {
+    const seven = [1, 2, 3, 4, 5, 6, 7].reduce<Item[]>((before, n) => withOpened(before, item(n)), []);
+    expect(seven.map((i) => i.title)).toEqual(["Team 7", "Team 6", "Team 5", "Team 4", "Team 3", "Team 2"]);
+    expect(withOpened(seven, item(4)).map((i) => i.title)).toEqual(["Team 4", "Team 7", "Team 6", "Team 5", "Team 3", "Team 2"]);
+  });
+});
+
+describe("the way to all of a kind", () => {
+  it("takes the words along, whatever is in them", () => {
+    expect(listPath("players", "o'neil & sons")).toBe("/players?q=o'neil%20%26%20sons");
+  });
+});
