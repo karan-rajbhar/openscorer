@@ -24,5 +24,8 @@ export function refusedWords(named: string | null, why: string | null | undefine
   };
 }
 
+/** Done without a signal, by what the phone keeps and sends by itself. */
+export const SENT_LATER = "Kept on this phone, and sent when there is a signal.";
+
 /** On the button of what only the server can do. */
 export const NO_SIGNAL = "Needs a signal: try again later";

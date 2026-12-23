@@ -11,6 +11,7 @@ import { AfterMatch, PotmSheet, SuperOverSheet } from "@/scoring/after-match";
 import { Banners, Refused } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
+import { FixSheet } from "@/scoring/fix-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
@@ -124,6 +125,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <BowlerSheet s={s} />
       <WicketSheet s={s} />
       <EditBallSheet s={s} />
+      <FixSheet s={s} />
       <EndInningsSheet s={s} />
       <RetireSheet s={s} />
       <PenaltySheet s={s} />

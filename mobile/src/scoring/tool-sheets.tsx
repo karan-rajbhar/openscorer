@@ -13,7 +13,7 @@ import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { inningsOvers } from "~/lib/cricket";
 import { AskDiscard } from "./ask-discard";
-import { ChooseBallSheet, Tiles } from "./ball-sheets";
+import { Tiles } from "./ball-sheets";
 
 const teamsOf = (s: LoadedScreen) => [
   { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
@@ -22,7 +22,6 @@ const teamsOf = (s: LoadedScreen) => [
 
 /** Everything that is not a ball, in one place and in plain words. */
 export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void }) {
-  const [fixing, setFixing] = useState(false);
   const lock = useLockScreenSwitch();
   const live = s.match.status === "live";
   const atCrease = [
@@ -37,7 +36,7 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
     <>
       <Sheet open={open} tall onClose={onClose} title="Match tools">
         <List>
-          <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra or wicket" disabled={!live} onPress={then(() => setFixing(true))} />
+          <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra, wicket or player" onPress={then(() => s.setShowFixMistake(true))} />
           <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
           <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
         </List>
@@ -60,7 +59,6 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
           <Row icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />
         </List>
       </Sheet>
-      <ChooseBallSheet s={s} open={fixing} onClose={() => setFixing(false)} />
     </>
   );
 }

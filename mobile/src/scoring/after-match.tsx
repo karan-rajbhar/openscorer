@@ -1,4 +1,4 @@
-import { Award, Check, Share2, Table2, Trophy, Undo2 } from "lucide-react-native";
+import { Award, Check, PencilLine, Share2, Table2, Trophy, Undo2 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -44,6 +44,8 @@ export function AfterMatch({ s, onShare }: { s: LoadedScreen; onShare: () => voi
         </View>
         <Button testID="super-over" wide label="Super over" busy={s.isProcessing} onPress={() => s.setConfirmSuperOver(true)} />
         <Button testID="stay-tied" wide look="outline" label="End as a tie" disabled={s.isProcessing} onPress={() => setStaysTied(true)} />
+        {/* A tie is when a wrong ball is noticed. */}
+        <Button testID="tie-fix" wide look="ghost" icon={PencilLine} label="Not a tie? Correct a ball" onPress={() => s.setShowFixMistake(true)} />
       </Card>
     );
   }
@@ -100,6 +102,7 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
             onPress={() => void s.handleUndo()}
           />
         ) : null}
+        {played && isScorer ? <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" onPress={() => s.setShowFixMistake(true)} /> : null}
       </List>
     </>
   );

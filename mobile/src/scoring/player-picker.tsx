@@ -23,6 +23,8 @@ interface PickerProps {
   /** The scorer's regulars, offered before anything is typed. */
   regulars: readonly FoundPlayer[];
   busy: boolean;
+  /** Said where the list has nobody. */
+  empty?: string;
 }
 
 /** The scorer's regulars, as people to pick. */
@@ -34,7 +36,7 @@ export const regularsOf = (s: Pick<LoadedScreen, "myPlayers" | "describePlayer">
  * people already on OpenScorer come up before a new name is offered, so a
  * regular's figures stay with one person.
  */
-export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled, find, regulars, busy }: PickerProps) {
+export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled, find, regulars, busy, empty = "Nobody is in this squad yet. Type a name to add them." }: PickerProps) {
   const colors = useColors();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
@@ -103,7 +105,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
           </List>
         )
       )}
-      {!typed && rows.length === 0 && <T c="muted" center>Nobody is in this squad yet. Type a name to add them.</T>}
+      {!typed && rows.length === 0 && <T c="muted" center>{empty}</T>}
     </View>
   );
 }
