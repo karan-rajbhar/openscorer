@@ -50,6 +50,12 @@
       ],
       "expo-sqlite",
       [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.974951388185-sc5tifr4s1c0mk1tbd9ilv662ai1ps12"
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",

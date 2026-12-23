@@ -51,7 +51,7 @@ npm install
 npx expo run:android   # or run:ios; builds the app once, then starts the bundler
 ```
 
-It is a development build, not Expo Go: Google sign-in, the lock screen and SQLite need native code. Settings come from `EXPO_PUBLIC_*` variables (`mobile/src/bridge/env.ts`). With `EXPO_PUBLIC_FIREBASE_USE_EMULATOR=true` the app uses the local emulators and offers made-up people to sign in as.
+It is a development build, not Expo Go: Google sign-in, the lock screen and SQLite need native code. Settings come from `EXPO_PUBLIC_*` variables (`mobile/src/bridge/env.ts`). With `EXPO_PUBLIC_FIREBASE_USE_EMULATOR=true` the app uses the local emulators and offers made-up people to sign in as. That is what a development build does by itself; a release build uses the real project (`LIVE` in the same file), and so does a development build with `EXPO_PUBLIC_FIREBASE_USE_EMULATOR=false`.
 
 `android/` and `ios/` are generated from `app.json` (`npx expo prebuild`) and not in git: change `app.json` or a config plugin, never those folders.
 
@@ -59,7 +59,7 @@ Before a commit: `npx tsc --noEmit` and `npx expo lint` in `mobile/`.
 
 ## Before the stores
 
-- The OpenScorer Firebase project, with an Android and an iOS app in it, and their Google sign-in client ids.
+- The Android signing key's SHA-1 in the Firebase console (Project settings, the Android app): Google refuses sign-in on Android without it. Google Play signs with a key of its own, whose SHA-1 goes there too.
 - Sign in with Apple: the App Store asks for it next to Google sign-in.
 - Deleting one's account from inside the app: both stores ask for it. The site has no such page yet.
 - Push messages, for followers and for a live score on the lock screen of people watching.
