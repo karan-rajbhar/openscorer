@@ -1,4 +1,13 @@
-import type { ReactNode } from "react";
+import { UserRound } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
+import { useWindowDimensions, View } from "react-native";
+import { Avatar } from "@/ui/avatar";
+import { Figures } from "@/ui/figures";
+import { go } from "@/ui/go";
+import { List, Row } from "@/ui/list";
+import { Sheet } from "@/ui/sheet";
+import { T } from "@/ui/text";
+import { describePlayer, playerFigures, statsLine } from "~/lib/auction/summary";
 import type { AuctionRules, PoolPlayer } from "~/lib/auction/types";
 
 interface PlayerSheetOf {
@@ -11,6 +20,34 @@ interface PlayerSheetOf {
 }
 
 /** All figures of a player, over the auction, and at its very end the way to their page. */
-export function PlayerSheet(_: PlayerSheetOf) {
-  return null;
+export function PlayerSheet({ player: now, rules, open, onClose, footer }: PlayerSheetOf) {
+  const { width, fontScale } = useWindowDimensions();
+  // On its way down it still shows whom it was about.
+  const [last, setLast] = useState(now);
+  if (now && now !== last) setLast(now);
+  const player = now ?? last;
+  // Four to a line would cut "Strike rate" there.
+  const narrow = width / Math.min(fontScale, 1.4) < 340;
+  const figures = player && playerFigures(player);
+  const about = describePlayer(rules, player);
+  return (
+    <Sheet open={open && now !== null} onClose={onClose} title={player?.name ?? ""} footer={footer}>
+      {player ? (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <Avatar name={player.name} url={player.avatar_url} size={72} />
+            <View style={{ flex: 1, gap: 2 }}>
+              {about ? <T>{about}</T> : null}
+              {figures ? null : <T c="muted">{statsLine(player)}</T>}
+            </View>
+          </View>
+          {figures ? <Figures big={!narrow} rows={figures.key} /> : null}
+          {figures?.groups.map((group) => <Figures key={group.title} title={group.title} rows={group.figures} />)}
+          <List>
+            <Row testID="whole-profile" icon={UserRound} title="Whole profile" onPress={() => { onClose(); go(`/players/${player.id}`); }} />
+          </List>
+        </>
+      ) : null}
+    </Sheet>
+  );
 }
