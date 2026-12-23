@@ -1,5 +1,5 @@
 import { Trophy } from "lucide-react-native";
-import { useTournaments } from "@/data/pages";
+import { useTournaments } from "@/data/tournament";
 import { Chip } from "@/ui/chip";
 import { span } from "@/ui/dates";
 import { EntityCard } from "@/ui/entity";

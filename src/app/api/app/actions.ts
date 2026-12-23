@@ -13,6 +13,7 @@ import * as search from "~/app/search/actions";
 import * as teams from "~/app/teams/actions";
 import * as tournaments from "~/app/tournaments/actions";
 import * as brackets from "~/app/tournaments/bracket-actions";
+import * as tournamentViewer from "~/app/tournaments/viewer";
 
 /**
  * What the phone apps may call: the website's own server actions, under
@@ -32,7 +33,7 @@ export const APP_ACTIONS = {
   players,
   search,
   teams,
-  tournaments: { ...tournaments, ...brackets },
+  tournaments: { ...tournaments, ...brackets, ...tournamentViewer },
 };
 
 export type AppActions = typeof APP_ACTIONS;

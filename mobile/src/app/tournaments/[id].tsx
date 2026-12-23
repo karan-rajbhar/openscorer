@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Trophy } from "lucide-react-native";
 import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { useTournamentPage, type Standing, type TournamentPage } from "@/data/pages";
+import { useTournamentPage, type Standing, type TournamentPage } from "@/data/tournament";
 import { MatchCard } from "@/matches/match-card";
 import { Card } from "@/ui/card";
 import { span } from "@/ui/dates";
