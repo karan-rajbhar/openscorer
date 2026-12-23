@@ -3,13 +3,13 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, Shield, Trophy } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { entryKey } from "@/auction/entry";
 import { useKeptFresh } from "@/data/in-front";
 import { leadersKey } from "@/data/leaders";
 import { LIVE_MS } from "@/data/matches";
 import { useTournamentPage, useTournamentViewer, useViewerQuery, type TournamentPage } from "@/data/tournament";
 import { FollowButton } from "@/follow/follow-button";
 import { Leaders } from "@/leaders/leaders";
-import { Auction } from "@/tournaments/auction";
 import { Matches } from "@/tournaments/matches";
 import { Overview } from "@/tournaments/overview";
 import { factsOf, statusOf, tabFrom, tabsOf, type TournamentTab } from "@/tournaments/page";
@@ -44,7 +44,7 @@ function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetc
   const tab = tabs.some((x) => x.value === wanted) ? wanted : "overview";
   const openTab = (next: TournamentTab) => setPicked({ asked, tab: next });
   const openSheet = (view: SheetView) => setSheet({ open: true, view });
-  const refresh = () => Promise.all([refetch(), ...[leadersKey("tournament", id), ["app", "tournament-viewer", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))]);
+  const refresh = () => Promise.all([refetch(), ...[leadersKey("tournament", id), ["app", "tournament-viewer", id], entryKey(id)].map((queryKey) => queries.invalidateQueries({ queryKey }))]);
   return (
     <>
       <Stack.Screen options={{ headerRight: () => <><FollowButton kind="tournament" id={id} name={name} /><IconButton icon={Ellipsis} label="More for this tournament" onPress={() => openSheet("menu")} /></> }} />
@@ -53,7 +53,6 @@ function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetc
           : tab === "table" ? <TableTab d={d} onView={openSheet} />
           : tab === "stats" ? <Leaders scope="tournament" id={id} name={name} />
           : tab === "teams" ? <Teams d={d} viewer={viewer} onView={openSheet} />
-          : tab === "auction" ? <Auction d={d} organiser={viewer.organiser} refetch={refetch} />
           : <Overview d={d} viewer={viewer} tabs={tabs} onTab={openTab} onView={openSheet} />}
       </TabbedPage>
       <TournamentSheet {...sheet} onView={openSheet} onClose={() => setSheet((s) => ({ ...s, open: false }))} d={d} viewer={viewer} />

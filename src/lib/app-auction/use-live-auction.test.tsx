@@ -16,14 +16,14 @@ vi.mock("~/lib/firebase/realtime", () => ({
   },
 }));
 
-const who = vi.hoisted(() => ({ user: null as { id: string } | null }));
+const who = vi.hoisted(() => ({ user: null as { id: string } | null, loading: false, viewer: undefined as { organiser: boolean } | null | undefined }));
 const screen = vi.hoisted(() => ({ on: false, warm: false }));
 const line = vi.hoisted(() => ({ down: false, watchers: new Set<() => void>() }));
 const clock = vi.hoisted(() => ({ ahead: null as number | null, watched: 0, heard: [] as string[] }));
-vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: who.user, loading: false }) }));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: who.user, loading: who.loading }) }));
 vi.mock("~/lib/hooks/useWakeLock", () => ({ useWakeLock: (on: boolean) => { screen.on = on; } }));
 vi.mock("~/lib/hooks/useKeepConnectionWarm", () => ({ useKeepConnectionWarm: (on: boolean) => { screen.warm = on; } }));
-vi.mock("../../../mobile/src/data/tournament", () => ({ useViewerQuery: () => ({ data: undefined }) }));
+vi.mock("../../../mobile/src/data/tournament", () => ({ useViewerQuery: () => ({ data: who.viewer }) }));
 vi.mock("../../../mobile/src/matches/line", () => ({
   lineDown: () => line.down,
   watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },
@@ -34,7 +34,7 @@ vi.mock("../../../mobile/src/auction/server-clock", () => ({
   watchServerClock: () => { clock.watched++; return () => { clock.watched--; }; },
 }));
 
-import { useLiveAuction, type LiveAuction } from "../../../mobile/src/auction/use-live-auction";
+import { useLiveAuction, useOrganiser, type LiveAuction } from "../../../mobile/src/auction/use-live-auction";
 
 const auction = (over: Partial<AuctionDoc> = {}) => ({
   tournament_id: "t1", name: "Harvest Cup", status: "live", rules: { ...defaultRules(), owner_bidding: true },
@@ -65,7 +65,7 @@ const here = (now: ReturnType<typeof open>) => { expect(now.current.there).toBe(
 beforeEach(() => {
   ears.clear();
   line.watchers.clear();
-  who.user = null;
+  Object.assign(who, { user: null, viewer: undefined, loading: false });
   line.down = false;
   Object.assign(clock, { ahead: null, watched: 0, heard: [] });
 });
@@ -159,6 +159,17 @@ describe("the auction behind both its pages", () => {
     rerender();
     expect(here(result).mine).toEqual([]);
     expect(screen.on).toBe(false);
+  });
+
+  it("knows an organiser once the server has said so, and nobody by a guess", () => {
+    const organiser = (user: string | null, viewer?: { organiser: boolean } | null, loading = false) => {
+      Object.assign(who, { user: user && { id: user }, viewer, loading });
+      return renderHook(() => useOrganiser("t1")).result.current;
+    };
+    expect([organiser(null, undefined, true), organiser("asha")]).toEqual([undefined, undefined]);
+    expect([organiser("asha", { organiser: true }), organiser("asha", { organiser: false }), organiser("asha", null)]).toEqual([true, false, false]);
+    // Signed out: nobody is asked.
+    expect(organiser(null)).toBe(false);
   });
 
   it("works the lists out once for each player, not again with each bid", () => {
