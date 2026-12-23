@@ -178,16 +178,16 @@ function putResults(
 /**
  * Copies the auction's status onto its tournament (`auction_status`), which
  * the tournament page reads anyway: it then knows whether to offer the
- * Auction tab without another read. Only a tournament that still exists is
- * written (a patch would otherwise create a stub).
+ * Auction tab without another read. Null once it has none. Only a tournament
+ * that still exists is written (a patch would otherwise create a stub).
  */
 async function stageTournamentStatus(
   t: ScoringTx,
   id: string,
-  status: AuctionStatus,
+  status: AuctionStatus | null,
 ): Promise<void> {
   const tournament = await t.getById("tournaments", id);
-  if (tournament && tournament.auction_status !== status) {
+  if (tournament && (tournament.auction_status ?? null) !== status) {
     t.patch("tournaments", id, { auction_status: status });
   }
 }
@@ -1920,8 +1920,11 @@ export async function resetAuction(
   return auction;
 }
 
-/** Removes everything of the auction (with its tournament). */
-export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+/** The auction's documents of its tournament's own id. */
+const OWN_DOCS = [AUCTION_LIVE, AUCTION_RESULTS, AUCTION_POOL, AUCTIONS];
+
+/** What there can be hundreds of: each player's lot, each name sent in. */
+async function deleteLists(ds: DataSource, id: string): Promise<void> {
   await deleteLots(ds, id);
   const registrations = await ds.query(AUCTION_REGISTRATIONS, [
     { field: "auction_id", op: "==", value: id },
@@ -1931,9 +1934,40 @@ export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
     AUCTION_REGISTRATIONS,
     registrations.map((row) => row.id),
   );
-  for (const table of [AUCTION_LIVE, AUCTION_RESULTS, AUCTION_POOL, AUCTIONS]) {
-    await ds.delete(table, id);
+}
+
+/** Removes everything of the auction (with its tournament). */
+export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+  await deleteLists(ds, id);
+  for (const table of OWN_DOCS) await ds.delete(table, id);
+}
+
+/**
+ * Takes an auction that has not begun off its tournament again. Gone already
+ * is no error: on a weak signal the same tap comes twice, and the second one
+ * clears away what the first may have left.
+ */
+export async function discardAuction(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+): Promise<void> {
+  await assertOrganiser(ds, id, uid);
+  await tx(ds, async (t) => {
+    const auction = auctionOf(await t.getById(AUCTIONS, id));
+    if (auction && auction.status !== "setup") {
+      throw new AuctionError("The auction has begun, so it cannot be removed");
+    }
+    await stageTournamentStatus(t, id, null);
+    for (const table of OWN_DOCS) t.delete(table, id);
+  });
+  // The next auction may be set up by now: from here on only what it cannot
+  // have yet. Whoever was named by email and has not signed in would get a
+  // team in it without being named again.
+  for (const owner of await pendingOwners(ds, uid, id)) {
+    await cancelOwnerInvite(ds, uid, id, owner.invite_id, owner.team_id);
   }
+  await deleteLists(ds, id);
 }
 
 // ---------------------------------------------------------------------------
