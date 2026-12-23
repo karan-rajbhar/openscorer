@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Lock, UsersRound } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
@@ -49,9 +49,11 @@ function Form({ team }: { team: Team }) {
     for (const area of ["app", "matches", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
     setSaved(true);
   };
+  // Not while another page lies over this one: that would be the one to go.
+  const inFront = useIsFocused();
   useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
+    if (saved && inFront) router.back();
+  }, [saved, inFront]);
   return (
     <>
       <Stack.Screen options={{ headerRight: () => <Button testID="save-team" size="sm" label="Save" busy={busy} disabled={!changed || !now.name.trim()} onPress={() => void save()} /> }} />

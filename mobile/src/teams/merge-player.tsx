@@ -47,7 +47,7 @@ export function MergePlayers({ d: { team }, from, to, onApart, onView, onClose }
     queryKey: ["app", "merge", team.id, from.id, to.id],
     queryFn: () => compareTwo(team.id, from.id, to.id),
     // Under way there is less and less to compare, and once it is done nobody.
-    enabled: moved === null,
+    enabled: moved === null && !busy,
     retry: false,
   });
   // Each call moves some matches. One that fails leaves every match whole, and asked again it goes on from there.
