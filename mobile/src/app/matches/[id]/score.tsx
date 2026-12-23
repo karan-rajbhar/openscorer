@@ -1,7 +1,9 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
+import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { CircleAlert, Ellipsis, Lock, Trophy } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
 import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, ToolsSheet, UnsavedSheet } from "@/scoring/tool-sheets";
@@ -45,12 +47,22 @@ export default function ScorePage() {
   );
 }
 
+/** A dark clock, battery and buttons on the white page, on a dark phone too. Both go back by themselves. */
+function SunlightBars() {
+  // What the buttons go back to: without this white ones, on a light phone too.
+  useEffect(() => NavigationBar.setStyle("auto"), []);
+  return <><StatusBar style="dark" /><NavigationBar style="dark" /></>;
+}
+
 function Scoring({ s }: { s: LoadedScreen }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const [tools, setTools] = useState(false);
+  // A page opened from here lies over this one, in the phone's own colours.
+  const inFront = useIsFocused();
   const { match } = s;
   const live = match.status === "live";
+  const keypad = live && s.isScorer;
   const over = match.status === "completed" || match.status === "abandoned";
   const swap = () => {
     if (s.strikerId && s.nonStrikerId) {
@@ -62,6 +74,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   useLockScreenScore(s);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {Platform.OS === "android" && s.sunlightMode && inFront ? <SunlightBars /> : null}
       <Stack.Screen
         options={{
           headerStyle: { backgroundColor: colors.background },
@@ -75,7 +88,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
           ),
         }}
       />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: keypad ? 12 : inset.bottom + 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
         <Board s={s} />
         {over ? (
           <Empty icon={Trophy} title={formatMatchResult(match) ?? "Match over"} action="See the scorecard" onAction={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
@@ -89,7 +102,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
           </>
         )}
       </ScrollView>
-      {live && s.isScorer && (
+      {keypad && (
         <View style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, paddingBottom: Math.max(inset.bottom, 10) }}>
           <View style={{ width: "100%", maxWidth: 640, alignSelf: "center" }}>
             <Keypad
