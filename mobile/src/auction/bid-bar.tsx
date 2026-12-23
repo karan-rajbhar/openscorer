@@ -1,12 +1,13 @@
 import { Star } from "lucide-react-native";
-import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View } from "react-native";
+import { useEffect } from "react";
+import { Keyboard, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Swell } from "@/scoring/board-motion";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, radius, useColors, type Colors } from "@/ui/theme";
 import { Amounts } from "./amounts";
+import { NO_RIPPLE, useReadOut, useScale } from "./bar-parts";
 import { whole, type Bar, type Tone } from "./bid-words";
 import { Clock } from "./clock";
 import type { Bids } from "./use-bids";
@@ -14,22 +15,9 @@ import type { LiveAuction } from "./use-live-auction";
 
 const spoken = ({ says }: Bar) => whole(says).replaceAll(" · ", ", ");
 
-/** Android reads a line by itself when it changes; an iPhone has to be told. */
-function useReadOut(text: string | null) {
-  const last = useRef(text);
-  useEffect(() => {
-    if (last.current === text) return;
-    last.current = text;
-    if (text && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
-  }, [text]);
-}
-
 /** From the corner of an eye. The words say it too. */
 const tintOf = (tone: Tone, colors: Colors) =>
   tone === "good" ? colors.soft : tone === "warn" ? alpha(colors.warning, 0.14) : tone === "off" ? colors.muted : undefined;
-
-/** By how much text is larger here than it is written: what holds it grows as much. */
-const useScale = () => Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.4);
 
 /**
  * Docked at the bottom for whoever owns a team. Every part has its height in
@@ -115,9 +103,6 @@ function Stands({ now, bids: { bar, said, wanted } }: { now: LiveAuction; bids: 
     </View>
   );
 }
-
-/** Not none: taken away under a finger, the key would look held from then on. */
-const NO_RIPPLE = { android_ripple: { color: "transparent", foreground: true } };
 
 /**
  * One key, or one for each team. It is there in every state, in one place and
