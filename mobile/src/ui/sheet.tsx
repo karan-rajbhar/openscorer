@@ -6,9 +6,10 @@ import Animated, { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { IconButton } from "./button";
-import { AWAY, BELOW, closes, DOWN_MS, follow, REST } from "./pull-down";
+import { AWAY, BELOW, closes, DOWN_MS, follow, leaning, REST } from "./pull-down";
 import { T } from "./text";
 import { felt } from "@/bridge/haptics";
+import { BackFinger } from "@/links/back-preview";
 import { useColors } from "./theme";
 import { Toaster } from "./toaster";
 
@@ -254,11 +255,20 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
     else scrolled.set(y);
   });
 
+  // A finger that goes back takes the sheet along a little; it closes, or comes back.
+  const leans = ({ nativeEvent: { progress } }: { nativeEvent: { progress: number } }) => {
+    if (open && !still) down.set(leaning(progress));
+  };
+  const stands = () => {
+    if (open && !still) down.set(withSpring(0, REST));
+  };
+
   const dark = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, 1 - down.get())) }));
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: `${down.get() * 100}%` }] }));
   return (
     // A window of its own: fingers are followed there too.
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {BackFinger && <BackFinger onBackProgress={leans} onBackCancel={stands} onBack={onClose} />}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, dark]} />
       {/* On its way down a second tap chooses nothing. (Android's root view above does not know `pointerEvents`.) */}
       <KeyboardAvoidingView behavior="height" pointerEvents={open ? "auto" : "none"} style={{ flex: 1, justifyContent: "flex-end", paddingTop: inset.top + 12 }}>

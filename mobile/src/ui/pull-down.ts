@@ -23,6 +23,9 @@ const THROWN = 500;
 /** On its way back up: they changed their mind. */
 const BACK = 200;
 
+/** How far down a sheet leans while a finger goes back (0 to 1): most of it at once, and never so far that it looks closed. */
+export const leaning = (progress: number): number => 0.16 * (1 - (1 - Math.min(1, Math.max(0, progress))) ** 2);
+
 /** Whether a sheet of this height, pulled down so far and let go at this speed, closes. */
 export function closes(pulled: number, speed: number, height: number): boolean {
   "worklet";

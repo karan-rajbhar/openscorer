@@ -112,9 +112,19 @@ Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a ma
 
 An iPhone keeps the system's own slide. With less motion asked for, windows fade and pages change at once.
 
-Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`. So was Android's predictive back: React Native hears it on Android 16 and later only, and before that "back" would leave the app.
+Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`.
 
 Pages move as the phone's own do. A swipe between tabs starts 24 dp from the side on Android, where a finger means "back".
+
+### What is seen while a finger goes back (Android 16)
+
+Our own module, `mobile/modules/back-preview`, with `plugins/with-back-preview.js`:
+
+- **On the first page** the home screen shows behind the app. Android does that itself, but only when nothing in the app waits for "back", and React Native always waits. `BackGate` stands between the two: it passes on what waits as long as there is a page to go back to (`useCanGoBack`), and holds it on the first one. It goes in on `ON_CREATE`, after AndroidX has put the phone's own there and before the first that waits registers.
+- **In a sheet** `BackFinger` hears the finger all along its way, and the sheet leans with it.
+- **Between two pages** nothing is shown before the finger lets go: react-native-screens cannot show the page below without its new stack, which has no header buttons and no modal pages yet.
+
+Before Android 16 all of it is off, by a resource with a value for each version (`values-v36/bools.xml`) and `BackGate.SINCE`: React Native does not answer Android's new "back" there, and it would close the app. Change both together, and try "back" everywhere on that version first.
 
 ## Where an iPhone differs from Android
 

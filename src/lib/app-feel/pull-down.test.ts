@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AWAY, BELOW, closes, DOWN_MS, follow, putAway, REST, tappedTwice } from "../../../mobile/src/ui/pull-down";
+import { AWAY, BELOW, closes, DOWN_MS, follow, leaning, putAway, REST, tappedTwice } from "../../../mobile/src/ui/pull-down";
 
 describe("a sheet that is let go of", () => {
   it("closes when it was pulled far enough, or thrown", () => {
@@ -19,6 +19,16 @@ describe("a sheet that is let go of", () => {
   it("needs less of a low one", () => {
     expect(closes(70, 0, 180)).toBe(true);
     expect(closes(50, 0, 180)).toBe(false);
+  });
+});
+
+describe("a sheet while a finger goes back", () => {
+  it("leans at once, and never looks closed", () => {
+    expect(leaning(0)).toBe(0);
+    expect(leaning(0.3)).toBeGreaterThan(0.05);
+    expect(leaning(1)).toBeCloseTo(0.16);
+    // A phone may say a little less than nothing, or more than all.
+    expect([leaning(-0.2), leaning(1.4)]).toEqual([0, leaning(1)]);
   });
 });
 
