@@ -1,12 +1,11 @@
-import { useState, type ComponentRef, type Ref } from "react";
-import { Image, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { Crest, pictureUrl } from "@/ui/avatar";
+import type { ComponentRef, Ref } from "react";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Crest, PictureFace } from "@/ui/avatar";
 import { Card } from "@/ui/card";
 import { Num } from "@/ui/num";
 import { Press } from "@/ui/press";
 import { T, type TProps } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
-import { initialsOf } from "~/lib/utils";
 import type { Standing } from "@/data/tournament";
 import { changesOf, columnsOf, fits, isOut, isThrough, nameIn, nameOf, nrrText, sayRow, WIDE, type TableOf } from "./table";
 
@@ -61,20 +60,6 @@ export function TableNotes({ rows }: { rows: Standing[] }) {
 export const TABLE_PICTURE_WIDTH = 400;
 const P = (props: TProps) => <T allowFontScaling={false} {...props} />;
 
-/** `expo-image` cannot be in a view that is made a picture (`score-picture.tsx`). */
-function PictureCrest({ row }: { row: Standing }) {
-  const colors = useColors();
-  const [missing, setMissing] = useState(false);
-  return (
-    <View style={{ width: 28, height: 28, borderRadius: 8, overflow: "hidden", backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
-      <P v="tiny" c="onSoft" style={{ fontSize: 10 }}>{initialsOf(row.team?.short_name?.trim() || nameOf(row), 2)}</P>
-      {row.team?.logo_url && !missing ? (
-        <Image source={{ uri: pictureUrl(row.team.logo_url, 28) }} fadeDuration={0} onError={() => setMissing(true)} style={{ position: "absolute", width: 28, height: 28 }} />
-      ) : null}
-    </View>
-  );
-}
-
 /** The table as it is sent to a group: names whole, however long. */
 export function TablePicture({ title, facts, tables, ref, onLayout }: { title: string; facts: string; tables: TableOf[]; ref?: Ref<ComponentRef<typeof View>>; onLayout?: (e: LayoutChangeEvent) => void }) {
   const colors = useColors();
@@ -97,7 +82,7 @@ export function TablePicture({ title, facts, tables, ref, onLayout }: { title: s
               <View key={r.team_id} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>
                 {isThrough(r) ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand }} /> : null}
                 <P v="small" c="muted" figures style={{ width: 20 }}>{i + 1}</P>
-                <PictureCrest row={r} />
+                <PictureFace name={r.team?.short_name?.trim() || nameOf(r)} url={r.team?.logo_url} size={28} />
                 <P v="label" c={isOut(r) ? "muted" : "foreground"} style={{ flex: 1, marginLeft: 4 }}>{nameOf(r)}</P>
                 {columns.map((c) => cell(c.key, WIDE.figure, r[c.key] ?? 0))}
                 {cell("nrr", WIDE.nrr, nrrText(r.net_run_rate))}

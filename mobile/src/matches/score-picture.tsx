@@ -1,10 +1,9 @@
-import { useState, type ComponentRef, type Ref } from "react";
-import { Image, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
-import { pictureUrl } from "@/ui/avatar";
+import type { ComponentRef, Ref } from "react";
+import { View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { PictureFace } from "@/ui/avatar";
 import { T, type TProps } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import type { Match } from "~/lib/match-types";
-import { initialsOf } from "~/lib/utils";
 import { StatusChip } from "./match-card";
 import { pictureOf, type PictureFigure, type PictureSide } from "./picture-data";
 
@@ -13,24 +12,6 @@ export const PICTURE_WIDTH = 360;
 export const P = (props: TProps) => <T allowFontScaling={false} {...props} />;
 
 const CREST = 40;
-
-/**
- * Not the app's `Crest` or `Avatar`: `expo-image` keeps pictures in the
- * graphics memory of an Android phone, and a view with one in it cannot be
- * made a picture.
- */
-export function PictureFace({ name, url, size, round = false }: { name: string; url?: string | null; size: number; round?: boolean }) {
-  const colors = useColors();
-  const [missing, setMissing] = useState(false);
-  return (
-    <View style={{ width: size, height: size, borderRadius: round ? size / 2 : size * 0.28, overflow: "hidden", backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
-      <P c="onSoft" style={{ fontSize: size * 0.36, lineHeight: size * 0.5 }}>{initialsOf(name, 2)}</P>
-      {url && !missing ? (
-        <Image source={{ uri: pictureUrl(url, size) }} fadeDuration={0} resizeMode="cover" onError={() => setMissing(true)} style={{ position: "absolute", width: size, height: size }} />
-      ) : null}
-    </View>
-  );
-}
 
 function Side({ side }: { side: PictureSide }) {
   const c = side.quiet ? "muted" : "foreground";

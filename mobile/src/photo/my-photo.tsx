@@ -38,7 +38,6 @@ export function MyPhoto({ name, url, size = 84 }: { name: string; url: string | 
       <PhotoSheet
         open={open}
         onClose={() => setOpen(false)}
-        title="Your photo"
         hasPhoto={Boolean(shown)}
         onSave={async (cut) => {
           const problem = await sendPhoto({ kind: "player" }, cut);

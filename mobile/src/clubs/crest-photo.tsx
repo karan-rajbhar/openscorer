@@ -34,7 +34,7 @@ export function CrestSheet({ of, hasCrest, open, onClose, onSaved }: CrestSheetP
     <PhotoSheet
       open={open}
       onClose={onClose}
-      title="Crest"
+      logo
       hasPhoto={hasCrest}
       onSave={async (cut) => {
         const problem = await sendPhoto(of, cut);
