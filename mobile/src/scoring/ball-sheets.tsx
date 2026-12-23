@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, UserX } from "lucide-react-native";
 import { play } from "@/bridge/haptics";
 import { useMemo, useState } from "react";
@@ -143,8 +143,13 @@ export function WicketSheet({ s }: { s: LoadedScreen }) {
 }
 
 /** Every ball of the match, one read per change of it (shared with the site's own views of it). */
-export const useBallLog = (s: LoadedScreen) =>
-  useQuery({ queryKey: s.ballLogKey, queryFn: s.fetchBallLog, enabled: !s.isOffline, staleTime: Infinity, placeholderData: keepPreviousData });
+export function useBallLog(s: LoadedScreen) {
+  const queries = useQueryClient();
+  // Until they are read again: as they were last read, also by a sheet closed since.
+  const before = (kept: LoggedBall[] | undefined) =>
+    kept ?? (queries.getQueryCache().findAll({ queryKey: s.ballLogKey.slice(0, 2) }).filter((q) => q.state.data).sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as LoggedBall[] | undefined);
+  return useQuery({ queryKey: s.ballLogKey, queryFn: s.fetchBallLog as () => Promise<LoggedBall[]>, enabled: !s.isOffline, staleTime: Infinity, placeholderData: before });
+}
 
 /** Each player's line as it is and as it will be. */
 export function Changes({ s, changes }: { s: LoadedScreen; changes: FigureChange[] | null | undefined }) {
@@ -191,7 +196,8 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
   const at = position(delivery);
   const inningsId = delivery.innings_id ?? s.currentInnings?.id;
 
-  const log = useBallLog(s).data as LoggedBall[] | undefined;
+  const read = useBallLog(s);
+  const log = read.isPlaceholderData ? undefined : read.data;
   const checked = useMemo(
     () => editPreviewOf({ rules: match, teamId, finished: match.status === "completed", nameOf: String }, log, delivery, correctionOf(delivery, form), laterId),
     [match, teamId, log, delivery, form, laterId],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { changeWords, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
+import { bowlersOf, changeWords, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "../../../mobile/src/scoring/fix";
 
 const innings = (n: number, team: "t1" | "t2", extra = {}) => makeInnings({ id: `i${n}`, innings_number: n, team_id: team, total_balls: 6, ...extra });
 const ball = (id: string, over: number, extra: Partial<LoggedBall> = {}): LoggedBall => ({ id, innings_id: "i1", over_number: over, seq: 9, ...extra });
@@ -42,6 +42,14 @@ describe("the balls listed", () => {
     // Looking at the other innings meanwhile: that one from its end.
     expect(from("elsewhere")).toEqual({ over: 2, count: 2 });
     expect(listFrom([], null, 2)).toEqual({ over: undefined, count: 2 });
+  });
+
+  it("names both bowlers of an over that the second had to finish", () => {
+    const names: Record<string, string> = { u1: "Nia Colt", u2: "Zed North" };
+    const nameOf = (id: string | null | undefined) => names[id ?? ""] ?? "Unknown";
+    const by = (...ids: string[]) => bowlersOf(ids.map((id, i) => ball(`b${i}`, 4, { bowler_id: id })), nameOf);
+    expect(by("u1", "u1", "u2")).toBe("Nia Colt, Zed North");
+    expect(by("u1", "u1")).toBe("Nia Colt");
   });
 
   it("says what is missing without a signal", () => {

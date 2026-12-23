@@ -20,7 +20,7 @@ import { useSave, useSavesOnWay } from "~/app/matches/[id]/score/useSave";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel } from "~/lib/cricket";
 import { Changes, nameOfPlayer, sidesIn, useBallLog } from "./ball-sheets";
-import { firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "./fix";
+import { bowlersOf, firstInnings, inningsTabs, listFrom, missingOvers, withThisOver } from "./fix";
 import { PlayerPicker, regularsOf } from "./player-picker";
 import { SAVING_LAST, SENT_LATER, stillSaving } from "./words";
 
@@ -43,7 +43,7 @@ function Fix({ s }: { s: LoadedScreen }) {
   const [open, setOpen] = useState<number | null>(null);
   const [many, setMany] = useState(FEW);
   const read = useBallLog(s);
-  const saved = read.data as LoggedBall[] | undefined;
+  const saved = read.data;
   const tabs = useMemo(() => inningsTabs(match), [match]);
   const overs = useMemo(
     () => (inningsId ? oversToCorrect(withThisOver(saved ?? [], s.rawDeliveries as LoggedBall[], s.currentInnings?.id), inningsId) : []),
@@ -78,6 +78,7 @@ function Fix({ s }: { s: LoadedScreen }) {
   // What a fix does is worked out from every ball, as they are now.
   const all = step.at !== "list" && saved && inningsId && !read.isPlaceholderData ? inningsLog(saved, inningsId) : null;
   const has = all && step.at === "bowler" ? overBowlerOf(all, step.over) : null;
+  const had = has && step.at === "bowler" ? bowlersOf(all!.filter((b) => b.over_number === step.over), nameOf) : null;
   // And the ball or the over it is about must be there: only this phone may have it yet.
   const log = has || (step.at === "swap" && all?.some((b) => b.id === step.ballId)) ? all : null;
   const waiting = read.isError ? (
@@ -95,7 +96,7 @@ function Fix({ s }: { s: LoadedScreen }) {
   if (step.at === "bowler") {
     // The list's own sheet: another would slide this one away first.
     return (
-      <Sheet open tall={!step.id} onClose={back} title={`Who bowled over ${step.over + 1}?`} note={has ? `The scorecard has ${nameOf(has)}` : undefined}>
+      <Sheet open tall={!step.id} onClose={back} title={`Who bowled over ${step.over + 1}?`} note={had ? `The scorecard has ${had}` : undefined}>
         <OverBowler {...fixing} id={overId(step.over)} over={step.over} has={has} picked={step.id} onPick={(id) => setStep({ ...step, id })} />
       </Sheet>
     );
@@ -116,7 +117,7 @@ function Fix({ s }: { s: LoadedScreen }) {
       {overs.length > 0 ? (
         <List>
           {overs.slice(0, count).map((o) => (
-            <Over key={o.over} over={o.over} balls={o.balls} bowler={nameOf(o.balls[0]?.bowler_id)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => askBowler(o.over)} />
+            <Over key={o.over} over={o.over} balls={o.balls} bowler={bowlersOf(o.balls, nameOf)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => askBowler(o.over)} />
           ))}
         </List>
       ) : null}
