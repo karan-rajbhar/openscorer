@@ -47,6 +47,12 @@ const PHONE = /** @type {const} */ ([412, 880, true]);
 const sleep = (/** @type {number} */ ms) =>
   new Promise((r) => setTimeout(r, ms));
 
+/**
+ * As long as a person looks before they tap: what has just changed on the
+ * screen takes no tap yet (`src/lib/auction/aim.ts`).
+ */
+const look = () => sleep(800);
+
 /** @type {Page[]} */
 const browsers = [];
 /** @param {string} who */
@@ -143,6 +149,28 @@ async function bringUp(page, player) {
     );
   }
   await page.waitForText("Tap the team that bids", 60_000);
+  await look();
+}
+
+/**
+ * Puts a finger down on a button and leaves it there. Lifted by what this
+ * answers, on the same spot, whatever the button says by then.
+ * @param {Page} page
+ * @param {string} name
+ */
+async function fingerOn(page, name) {
+  const spot = await page.eval(
+    `(() => { const box = [...document.querySelectorAll("button")].filter((b) => b.innerText.includes(${JSON.stringify(name)})).map((b) => b.getBoundingClientRect()).find((r) => r.width > 0); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
+  );
+  const mouse = (/** @type {string} */ type) =>
+    page.cdp("Input.dispatchMouseEvent", {
+      type,
+      ...spot,
+      button: "left",
+      clickCount: 1,
+    });
+  await mouse("mousePressed");
+  return () => mouse("mouseReleased");
 }
 
 /**
@@ -180,11 +208,19 @@ async function main() {
   const organiser = await open("organiser");
   step(
     "Organiser",
-    "signs in and sets the auction up from the tournament's tab",
+    "signs in and sets the auction up from the tournament's tab, removes it again and sets it up anew",
   );
   await signIn(organiser, ORGANISER, `/tournaments/${T}?tab=auction`);
   await organiser.goto(TAB);
   await organiser.waitForText("Run a player auction", 120_000);
+  await organiser.click("Set up the auction");
+  await organiser.waitForText("Not started", 60_000);
+
+  await organiser.click("Remove the auction", { exact: true });
+  await organiser.waitForText("Its rules go with it.", 30_000);
+  await shot(organiser, "00-remove");
+  await organiser.click("Remove", { exact: true, within: "[role=dialog]" });
+  await organiser.waitForText("The auction is removed", 60_000);
   await organiser.click("Set up the auction");
   await organiser.waitForText("Not started", 60_000);
 
@@ -436,16 +472,29 @@ async function main() {
   await owner.waitForText("Most you can bid", 30_000);
   await owner.waitForText("Strike rate", 30_000);
   await shot(owner, "06-owner-bid", true);
+  await look();
   await owner.click("Bid 200 pts");
   await owner.waitForText("You hold the bid", 30_000);
 
-  step("Invited owner", "outbids her from his phone");
+  step(
+    "Invited owner",
+    "outbids her from his phone, though a bid from the room moves the price under the finger first",
+  );
   await newOwner.waitForText("Bid 300 pts", 30_000);
-  await newOwner.click("Bid 300 pts");
+  await organiser.waitForText(`Sold to ${WARRIORS} for 200 pts`, 30_000);
+  await look();
+  const lift = await fingerOn(newOwner, "Bid 300 pts");
+  await organiser.click(THUNDER, { role: "button" });
+  await newOwner.waitForText("Bid 400 pts", 30_000);
+  await lift();
+  await newOwner.waitForText("Now 400 pts. Tap again", 10_000);
+  await shot(newOwner, "06a-price-moved");
+  await look();
+  await newOwner.click("Bid 400 pts");
   await newOwner.waitForText("You hold the bid", 30_000);
 
   await owner.waitFor(
-    `document.querySelector('[aria-label="Your bid"]')?.innerText.includes("Outbid by ${TITANS} at 300 pts")`,
+    `document.querySelector('[aria-label="Your bid"]')?.innerText.includes("Outbid by ${TITANS} at 400 pts")`,
     30_000,
     "who outbid her, in her bar",
   );
@@ -453,20 +502,21 @@ async function main() {
 
   step("Spectator", "sees the bid arrive without reloading");
   await visitor.waitFor(
-    `document.body.innerText.includes("300 pts") && document.body.innerText.includes("Held by")`,
+    `document.body.innerText.includes("400 pts") && document.body.innerText.includes("Held by")`,
     30_000,
     "the standing bid on the spectator's board",
   );
   await shot(visitor, "07-spectator-board", true);
 
   step("Organiser", "takes a bid called in the room, then sells");
-  await organiser.waitForText(`Sold to ${TITANS} for 300 pts`, 30_000);
+  await organiser.waitForText(`Sold to ${TITANS} for 400 pts`, 30_000);
+  await look();
   await organiser.click(THUNDER, { role: "button" });
-  await organiser.waitForText(`Sold to ${THUNDER} for 400 pts`, 30_000);
+  await organiser.waitForText(`Sold to ${THUNDER} for 500 pts`, 30_000);
   await shot(organiser, "08-auctioneer", true);
-  await organiser.click(`Sold to ${THUNDER} for 400 pts`);
-  await organiser.waitForText(`sold to ${THUNDER} for 400 pts`, 60_000);
-  await owner.waitForText(`sold to ${THUNDER} for 400 pts`, 30_000);
+  await organiser.click(`Sold to ${THUNDER} for 500 pts`);
+  await organiser.waitForText(`sold to ${THUNDER} for 500 pts`, 60_000);
+  await owner.waitForText(`sold to ${THUNDER} for 500 pts`, 30_000);
 
   step(
     "Organiser",
