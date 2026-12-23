@@ -13,6 +13,7 @@ export interface SetupTeam {
   id: string;
   name: string;
   short_name?: string | null;
+  logo_url?: string | null;
   club_id?: string | null;
   created_by?: string | null;
   captain_id?: string | null;
@@ -276,6 +277,31 @@ export function teamGroups(input: EligibilityInput): {
   const nonEmpty = (groups: TeamGroup[]) =>
     groups.filter((g) => g.teams.length > 0);
   return { myTeamIds, team1: nonEmpty(team1), team2: nonEmpty(team2) };
+}
+
+/**
+ * Whether a match hosted by `team1` may be put in the club, as `createMatch`
+ * asks: the user runs the club, or that team is in it.
+ */
+export function mayPlayForClub(
+  clubId: string,
+  team1: SetupTeam | undefined,
+  clubAdminIds: ReadonlySet<string>,
+): boolean {
+  return clubAdminIds.has(clubId) || team1?.club_id === clubId;
+}
+
+/**
+ * Whether `createMatch` takes `team` as the opponent in the club's match: a
+ * team of the club, or one the user leads. Playing in it is not enough
+ * there, as it is in a friendly.
+ */
+export function mayMeetInClub(
+  clubId: string,
+  team: SetupTeam,
+  userId: string,
+): boolean {
+  return team.club_id === clubId || leadsTeam(team, userId);
 }
 
 /** Recently used teams first (most recent first), then the rest by name. */
