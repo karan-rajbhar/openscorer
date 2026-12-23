@@ -278,6 +278,8 @@ export interface LiveJournalEntry {
   status: string | null;
   inningsNumber: number | null;
   matchRev: string | null;
+  /** `client_action`: the phone's action that wrote it (null: none, or not said). */
+  action: string | null;
 }
 
 /** The journal entry of a `live_state` document. */
@@ -295,6 +297,7 @@ export function liveJournalEntry(
     inningsNumber:
       typeof doc?.innings_number === "number" ? doc.innings_number : null,
     matchRev: typeof doc?.match_rev === "string" ? doc.match_rev : null,
+    action: typeof doc?.client_action === "string" ? doc.client_action : null,
   };
 }
 

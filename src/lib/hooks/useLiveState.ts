@@ -160,6 +160,7 @@ const DOC_ONLY_FIELDS = [
   "innings_changed",
   "match_rev",
   "last_change",
+  "client_action",
 ] as const;
 
 function rowOf(doc: Record<string, unknown>): LiveMatchState {
@@ -205,6 +206,24 @@ export function liveChangesBetween(
 ): LiveChanges | null {
   const journal = journals.get(matchId);
   return journal ? liveChangesOf(journal, from, to) : null;
+}
+
+/**
+ * Whether each of versions `from + 1 .. to` of a match's live_state was seen
+ * and written by an action that is `mine`: then nothing changed elsewhere.
+ */
+export function onlyOwnChanges(
+  matchId: string,
+  from: number,
+  to: number,
+  mine: (action: string) => boolean,
+): boolean {
+  const journal = journals.get(matchId);
+  for (let v = from + 1; v <= to; v += 1) {
+    const action = journal?.get(v)?.action;
+    if (!action || !mine(action)) return false;
+  }
+  return to >= from;
 }
 
 /**

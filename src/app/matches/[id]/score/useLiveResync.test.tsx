@@ -18,6 +18,7 @@ vi.mock("~/lib/firebase/realtime", () => ({
 }));
 
 import { LIVE_REFETCH_DELAY_MS } from "~/lib/hooks/useLiveState";
+import { noteSent } from "~/lib/offline-queue";
 import { useLiveResync } from "./useLiveResync";
 
 let seq = 0;
@@ -26,32 +27,48 @@ function newMatchId() {
   return `11111111-2222-4333-8444-${String(seq).padStart(12, "0")}`;
 }
 
-function liveDoc(id: string, version: number, uid: string | null) {
+/** `uid` recorded the last ball; `action` is what this version was written by. */
+function liveDoc(
+  id: string,
+  version: number,
+  uid: string | null,
+  action: string | null = null,
+) {
   return {
     match_id: id,
     status: "live",
     total_runs: version,
     version,
+    client_action: action,
     last_change: uid ? { uid, name: null, at: new Date().toISOString() } : null,
   };
 }
 
-function setup(userId: string | null, busy = false) {
+/** This screen saves `action`. */
+function save(hook: { rerender: (p: { busy: boolean }) => void }, action: string) {
+  hook.rerender({ busy: true });
+  noteSent([action]);
+  hook.rerender({ busy: false });
+}
+
+function setup(busy = false) {
   const matchId = newMatchId();
   const sync = vi.fn(async () => {});
   const hook = renderHook(
     (props: { busy: boolean }) =>
-      useLiveResync({ matchId, userId, busy: props.busy, sync }),
+      useLiveResync({ matchId, busy: props.busy, sync }),
     { initialProps: { busy } },
   );
   const watch = watches.find((w) => w.id === matchId && w.table === "live_state")!;
-  const emit = async (version: number, uid: string | null) => {
-    act(() => watch.next(liveDoc(matchId, version, uid)));
+  const show = (version: number, uid: string | null, action?: string) =>
+    act(() => watch.next(liveDoc(matchId, version, uid, action)));
+  const emit = async (version: number, uid: string | null, action?: string) => {
+    show(version, uid, action);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LIVE_REFETCH_DELAY_MS + 10);
     });
   };
-  return { sync, hook, emit };
+  return { sync, hook, show, emit };
 }
 
 describe("useLiveResync", () => {
@@ -59,7 +76,7 @@ describe("useLiveResync", () => {
   afterEach(() => vi.useRealTimers());
 
   it("re-reads the scoring state for a signed-out viewer on every new ball", async () => {
-    const { sync, emit } = setup(null);
+    const { sync, emit } = setup();
     await emit(1, "scorer"); // first snapshot: baseline
     expect(sync).not.toHaveBeenCalled();
     await emit(2, "scorer");
@@ -69,18 +86,55 @@ describe("useLiveResync", () => {
   });
 
   it("follows a co-scorer but skips the echo of this screen's own ball", async () => {
-    const { sync, hook, emit } = setup("me");
+    const { sync, hook, emit } = setup();
     await emit(1, "me");
-    hook.rerender({ busy: true });
-    hook.rerender({ busy: false });
-    await emit(2, "me");
+    save(hook, "my-ball");
+    await emit(2, "me", "my-ball");
     expect(sync).not.toHaveBeenCalled();
-    await emit(3, "other-scorer");
+    await emit(3, "other-scorer", "their-ball");
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  // The last ball stays mine when they pick a batter or a bowler: only the
+  // action says whose change it is.
+  it("follows a co-scorer who picks the next batter right after this screen's own wicket", async () => {
+    const { sync, hook, emit } = setup();
+    await emit(1, "me");
+    save(hook, "my-wicket");
+    await emit(2, "me", "my-wicket");
+    expect(sync).not.toHaveBeenCalled();
+    await emit(3, "me", "their-batter");
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a change that is seen together with this screen's own", async () => {
+    const { sync, hook, show, emit } = setup();
+    await emit(1, "me");
+    save(hook, "my-single");
+    show(2, "me", "their-bowler");
+    await emit(3, "me", "my-single");
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows what it did not see, though the latest change is its own", async () => {
+    const { sync, hook, emit } = setup();
+    await emit(1, "me");
+    save(hook, "my-four");
+    await emit(3, "me", "my-four");
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a change that no action is behind: a squad, the settings", async () => {
+    const { sync, hook, emit } = setup();
+    await emit(1, "me");
+    save(hook, "my-dot");
+    await emit(2, "me", "my-dot");
+    await emit(3, "me");
     expect(sync).toHaveBeenCalledTimes(1);
   });
 
   it("waits until this screen is idle (queued offline actions)", async () => {
-    const { sync, hook, emit } = setup(null, true);
+    const { sync, hook, emit } = setup(true);
     await emit(1, "scorer");
     await emit(2, "scorer");
     expect(sync).not.toHaveBeenCalled();
@@ -96,7 +150,7 @@ describe("useLiveResync", () => {
     const sync = vi.fn(async () => {});
     const syncLive = vi.fn(async () => true);
     renderHook(() =>
-      useLiveResync({ matchId, userId: "me", busy: false, sync, syncLive }),
+      useLiveResync({ matchId, busy: false, sync, syncLive }),
     );
     const watch = watches.find(
       (w) => w.id === matchId && w.table === "live_state",

@@ -115,6 +115,14 @@ export type LiveStateDoc = LiveMatchStateRow & {
    * someone else is scoring the same match.
    */
   last_change?: LiveStateLastChange | null;
+  /**
+   * The phone's action behind this version (its `p_client_action_id`), or
+   * null: not one of a scorer's queue (a squad, the settings, a rebuild). A
+   * scoring screen knows its own by it and follows every other
+   * (`useLiveResync`); `last_change` cannot tell, as a crease or bowler
+   * change keeps it.
+   */
+  client_action?: string | null;
 };
 
 /**
@@ -304,6 +312,7 @@ export async function stageLiveState(
     innings_changed: stagedIds(t, "innings"),
     match_rev: matchRevOf(parts.match),
     last_change: lastChange ?? prev?.last_change ?? null,
+    client_action: t.clientAction,
   };
   t.put(LIVE_STATE_COLLECTION, parts.match.id, doc);
   return doc;
@@ -334,6 +343,7 @@ export async function writeLiveState(
   lastChange?: LiveStateLastChange | null,
   inningsChanged: string[] | null = null,
   delivery = false,
+  clientAction: string | null = null,
 ): Promise<LiveStateDoc | null> {
   const loaded = await loadLiveStateParts(ds, matchId);
   if (!loaded) return null;
@@ -369,6 +379,7 @@ export async function writeLiveState(
       innings_changed: inningsChanged ? [...inningsChanged].sort() : null,
       match_rev: matchRevOf(loaded.parts.match),
       last_change: lastChange ?? prev?.last_change ?? null,
+      client_action: clientAction,
     };
     t.put(LIVE_STATE_COLLECTION, matchId, doc);
     await stageFullLiveScorecard(t, matchId);
@@ -428,6 +439,7 @@ export async function bumpLiveState(
       version: (prev.version ?? 0) + 1,
       overs_changed: [],
       innings_changed: [],
+      client_action: null,
     };
     t.put(LIVE_STATE_COLLECTION, matchId, doc);
     return doc;
@@ -461,6 +473,7 @@ export function liveRowOf(doc: LiveStateDoc): LiveMatchStateRow {
   delete row.innings_changed;
   delete row.match_rev;
   delete row.last_change;
+  delete row.client_action;
   delete row.id;
   return row as unknown as LiveMatchStateRow;
 }

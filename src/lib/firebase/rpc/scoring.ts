@@ -321,6 +321,7 @@ async function guardClientAction(
   // After the replay check: an action already applied has moved the score
   // itself, and its retry must still read as applied.
   assertScoreBasis(ctx.basis, innings);
+  t.clientAction = id;
   t.beforeCommit(() => stageClientActions(t, match, innings, id));
 }
 
@@ -1120,6 +1121,7 @@ async function finishQuietly(
       lastChange,
       changed.innings,
       delivery,
+      ctx.clientActionId ?? null,
     ),
   );
   return after;

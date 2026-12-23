@@ -259,7 +259,6 @@ export function useScoringScreen() {
   );
   useLiveResync({
     matchId,
-    userId: user?.id,
     busy: isProcessing || pendingCount > 0,
     sync: remoteSync,
     syncLive: remoteSyncLive,

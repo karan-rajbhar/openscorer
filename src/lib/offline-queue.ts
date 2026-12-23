@@ -430,6 +430,23 @@ export function newActionId(): string {
   return generateQueueId();
 }
 
+/** The latest actions this page sent, however they were answered. */
+const sent = new Set<string>();
+const SENT_KEPT = 200;
+
+export function noteSent(ids: readonly string[]): void {
+  for (const id of ids) {
+    sent.delete(id);
+    sent.add(id);
+  }
+  while (sent.size > SENT_KEPT) sent.delete(sent.values().next().value!);
+}
+
+/** Whether this page sent the action `id`: the change it made is not news here. */
+export function sentFromHere(id: string): boolean {
+  return sent.has(id);
+}
+
 // ---------------------------------------------------------------------------
 // Unified actions queue
 // ---------------------------------------------------------------------------
@@ -1037,6 +1054,7 @@ export function replayTimeoutMs(actions: number): number {
  * network failure) when no reply comes within {@link replayTimeoutMs}.
  */
 export const postReplayBatch: ReplayTransport = async (batch) => {
+  noteSent(batch.actions.map((action) => action.id));
   const body = JSON.stringify(batch);
   const controller = new AbortController();
   const timer = setTimeout(
