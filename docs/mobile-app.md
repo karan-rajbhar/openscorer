@@ -86,6 +86,19 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
 
+## Android's own bars and keyboard
+
+A page is drawn behind the clock and the phone's own bar, and Android no longer makes the window smaller for the keyboard. So:
+
+- **The keyboard** lies over the page. `useKeyboardRoom` (`ui/keyboard-room.ts`; its sums: `keyboard-sums.ts`) says how much of it is covered. `Screen`, `ListPage` and the Matches tab add that at their end, and a `Field` in a `Screen` comes up above it with its hint. A new page that scrolls and has a field needs one of these. Sheets have their own way (`ui/sheet.tsx`), an iPhone does it by itself.
+- **The end of a page.** A page adds `useSafeAreaInsets().bottom`. A tab's page takes `useTabInsets` (`ui/screen.tsx`): on Android it ends above the tab bar already, and the room would be there twice.
+- **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
+- **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
+- **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
+- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+
+New match takes `?tournamentId=`, as the site's page does, and uses the site's rules for who may play (`src/app/matches/create/match-setup.ts`).
+
 ## Running it
 
 ```bash

@@ -5,13 +5,16 @@ import { ActivityIndicator } from "react-native";
 import { Avatar, Crest } from "@/ui/avatar";
 import { SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
+import { ON_DRAG } from "@/ui/keyboard-room";
 import { List, Row, SectionTitle } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { CouldNotLoad, Empty } from "@/ui/states";
+import { useColors } from "@/ui/theme";
 import { globalSearch } from "~/app/search/actions";
 import { formatStatus } from "~/lib/cricket";
 
 export default function Search() {
+  const colors = useColors();
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
@@ -22,10 +25,10 @@ export default function Search() {
   const r = found.data;
   const none = r && !r.players.length && !r.teams.length && !r.matches.length && !r.clubs.length && !r.tournaments.length;
   return (
-    <Screen>
+    <Screen keyboardDismissMode={ON_DRAG}>
       <SearchField autoFocus value={typed} onChange={setTyped} placeholder="Player, team, match, club" />
       {q.length < 2 ? <Empty icon={SearchIcon} title="Find anyone or anything" note="Type at least two letters." /> : null}
-      {found.isLoading && <ActivityIndicator />}
+      {found.isLoading && <ActivityIndicator color={colors.brand} />}
       {found.error && !r ? <CouldNotLoad what="results" error={found.error} onRetry={() => void found.refetch()} /> : null}
       {none ? <Empty icon={SearchIcon} title={`Nothing found for "${q}"`} note="Try a shorter name." /> : null}
       {r?.players.length ? <><SectionTitle title="Players" /><List>{r.players.map((p) => <Row key={p.id} title={p.full_name} note={p.username ? `@${p.username}` : null} lead={<Avatar name={p.full_name} url={p.avatar_url} size={36} />} onPress={() => go(`/players/${p.id}`)} />)}</List></> : null}
