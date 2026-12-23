@@ -63,7 +63,7 @@ function HonourForm({ d: { club }, person, now: { kind, title, figure, year, wor
     <>
       <List><Row title={person.full_name} note="Tap to choose someone else" lead={<Avatar name={person.full_name} url={person.avatar_url} size={40} />} end={<ChevronDown size={18} color={colors.mutedText} />} onPress={() => set({ person: null })} /></List>
       <Choices label="What for" items={HONOURS} value={kind} onChange={(v) => set({ kind: v || kind })} />
-      <Field testID="honour-title" label="Honour" value={name} onChangeText={(v) => set({ title: v })} maxLength={120} autoCapitalize="sentences" returnKeyType="done" />
+      <Field testID="honour-title" label="Honour" value={name} selectTextOnFocus={title === null} onChangeText={(v) => set({ title: v })} maxLength={120} autoCapitalize="sentences" returnKeyType="done" />
       <Field testID="honour-figure" label="Figure, if there is one" value={figure} onChangeText={(v) => set({ figure: v })} maxLength={120} placeholder="1,420 runs" autoCapitalize="none" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => yearField.current?.focus()} />
       <Field ref={yearField} testID="honour-year" label="Year or season" value={year} onChangeText={(v) => set({ year: v })} maxLength={40} placeholder="2024/25" autoCapitalize="none" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => wordsField.current?.focus()} />
       <Field ref={wordsField} testID="honour-words" label="A few words about it" value={words} onChangeText={(v) => set({ words: v })} maxLength={500} multiline textAlignVertical="top" style={{ minHeight: 84 }} />
