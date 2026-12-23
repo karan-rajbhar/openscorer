@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 /** Each document the board follows, by table: a test pushes a change. */
@@ -568,6 +568,117 @@ describe("for a team's owner", () => {
       expect(screen.queryByRole("button", { name: /^Shortlist/ })).toBeNull();
       expect(screen.queryByText(/your shortlist/i)).toBeNull();
     });
+  });
+});
+
+describe("an owner's tap while the price moves", () => {
+  const options: FixtureOptions = {
+    rules: { owner_bidding: true },
+    teams: [
+      team("ta", "Lions", "owner-a"),
+      team("tb", "Tigers"),
+      team("tc", "Bears"),
+    ],
+    lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+  };
+  /** The state after the one on show, as it comes to every phone. */
+  const push = (next: ReturnType<typeof lot>, by = 1) => {
+    const live = auctionData({ ...options, lot: next }).live!;
+    act(() =>
+      watching.get("auction_live")!({
+        ...live,
+        rev: live.rev + by,
+        version: live.version + by,
+      }),
+    );
+  };
+  const rivalBids = () => push(lot({ amount: 400, bids: 3, team_id: "tc" }));
+  const key = (name: string) => screen.getByRole("button", { name });
+  const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const note = () =>
+    within(screen.getByRole("region", { name: "Your bid" })).queryByText(
+      /Tap again/,
+    );
+
+  beforeEach(() => {
+    viewer.user = { id: "owner-a" };
+    vi.useFakeTimers();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("sends nothing when a rival's bid lands under the finger", () => {
+    show(options);
+    fireEvent.pointerDown(key("Bid 400 pts"));
+    rivalBids();
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    expect(note()).toHaveTextContent("Now 500 pts. Tap again");
+    expect(note()).toHaveAttribute("role", "alert");
+    // Read by now: the next tap is a bid at what the button says.
+    later(400);
+    fireEvent.pointerDown(key("Bid 500 pts"));
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand.mock.calls).toEqual([
+      [T, { type: "bid", team_id: "ta", amount: 500 }, 8],
+    ]);
+    expect(note()).toBeNull();
+  });
+
+  it("counts a quick tap from the moment the price could be read", () => {
+    show(options);
+    rivalBids();
+    later(399);
+    fireEvent.pointerDown(key("Bid 500 pts"));
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    later(1);
+    fireEvent.pointerDown(key("Bid 500 pts"));
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives another player longer, and names them", () => {
+    show(options);
+    fireEvent.pointerDown(key("Bid 400 pts"));
+    push(lot({ seq: 2, player_id: "p2", name: "Bala Iyer" }), 2);
+    fireEvent.click(key("Bid 200 pts"));
+    expect(note()).toHaveTextContent("Now Bala Iyer, 200 pts. Tap again");
+    later(400);
+    fireEvent.click(key("Bid 200 pts"));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    later(300);
+    fireEvent.click(key("Bid 200 pts"));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds for the keyboard, and for a tap without a finger (a screen reader)", () => {
+    show(options);
+    // The space bar bids as it comes up; held down, it came down once.
+    fireEvent.keyDown(key("Bid 400 pts"), { key: " " });
+    rivalBids();
+    later(500);
+    fireEvent.keyDown(key("Bid 500 pts"), { key: " ", repeat: true });
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    push(lot({ amount: 500, bids: 4, team_id: "tb" }), 2);
+    fireEvent.click(key("Bid 600 pts"));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    later(400);
+    fireEvent.click(key("Bid 600 pts"));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes another amount with the player it was opened for", () => {
+    show(options);
+    fireEvent.click(key("Other amount"));
+    fireEvent.change(screen.getByLabelText(/^Bid \(/), {
+      target: { value: "1,000" },
+    });
+    // A bid on the same player leaves it open, with what was typed.
+    rivalBids();
+    expect(screen.getByRole("textbox")).toHaveValue("1,000");
+    push(lot({ seq: 2, player_id: "p2", name: "Bala Iyer" }), 2);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
