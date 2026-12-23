@@ -3,6 +3,7 @@ import { isLateFixture, shortDate } from "~/lib/dates";
 import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
 import { buildExportSummary, matchSituation, type ExportTeamStats } from "~/lib/match-report";
 import { competitionNameOf, type Match } from "~/lib/match-types";
+import { initialAndSurname } from "~/lib/surname";
 import { bpoOf, isLive, isQuiet, matchNote } from "./match-words";
 
 export interface PictureSide {
@@ -37,12 +38,6 @@ export interface PictureData {
 /** A list's match has the scores only; the picture needs who made them. */
 export const isWhole = (match: Match): boolean => (match.innings ?? []).every((i) => i.batting_performances && i.bowling_performances);
 
-/** "A Mehta" for "Arjun Mehta": half a picture is no room for more. */
-export function shortName(name: string): string {
-  const words = name.trim().split(/\s+/);
-  return words.length > 1 ? `${words[0]!.charAt(0)} ${words.at(-1)}` : name.trim();
-}
-
 function lineOf(match: Match, sides: MatchSide[]): string | null {
   if (match.status === "scheduled") return matchNote(match, sides);
   if (!isLive(match)) return formatMatchResult(match) || `Match ${formatStatus(match.status).toLowerCase()}`;
@@ -70,8 +65,8 @@ const codeOf = ({ team }: MatchSide) => team.short_name?.trim() || team.name;
 const inningsOf = (from: ExportTeamStats, batting: MatchSide, bowling: MatchSide): PictureInnings => ({
   batting: codeOf(batting),
   bowling: codeOf(bowling),
-  batters: from.batters.map((b) => ({ name: shortName(b.name), figure: `${b.runs}${b.notOut ? "*" : ""}`, small: `(${b.balls})` })),
-  bowlers: from.bowlers.map((b) => ({ name: shortName(b.name), figure: `${b.wickets}/${b.runs}`, small: `(${b.overs})` })),
+  batters: from.batters.map((b) => ({ name: initialAndSurname(b.name), figure: `${b.runs}${b.notOut ? "*" : ""}`, small: `(${b.balls})` })),
+  bowlers: from.bowlers.map((b) => ({ name: initialAndSurname(b.name), figure: `${b.wickets}/${b.runs}`, small: `(${b.overs})` })),
 });
 
 /** The same figures as the site's picture, which the site draws its own way. */

@@ -12,6 +12,7 @@ import type {
   MatchTeam,
   TeamPlayer,
 } from "~/lib/match-types";
+import { surnameOf as shortSurname } from "~/lib/surname";
 import { battingSide, teamCode } from "../../overlay-kit";
 import type { ChaseLine } from "../shared/derive";
 import { sidesOf } from "../../score-bug";
@@ -129,7 +130,9 @@ function nameIn(innings: Innings, id: string | null | undefined): string | null 
 /** A surname for dismissals: "Owen Hughes" → "Hughes". */
 export function surnameOf(full: string | null | undefined): string {
   const parts = (full ?? "").trim().split(/\s+/).filter(Boolean);
-  return parts.length > 1 ? parts.slice(1).join(" ") : (parts[0] ?? "");
+  // "Arjun 2": nothing after the first name is a name by itself.
+  const whole = parts.length < 2 || shortSurname(full).startsWith(`${parts[0]} `);
+  return (whole ? parts : parts.slice(1)).join(" ");
 }
 
 /**
@@ -224,9 +227,9 @@ export function winnerSide(state: LiveMatchState): 1 | 2 | null {
 
 /** A name as the score bug sets it: "Arjun Mehta" → "A Mehta". */
 export function bugName(full: string | null | undefined): string {
-  const parts = (full ?? "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return parts[0] ?? "";
-  return `${parts[0]![0]} ${parts.slice(1).join(" ")}`;
+  const name = (full ?? "").trim().split(/\s+/).join(" ");
+  const surname = surnameOf(name);
+  return surname === name ? name : `${name[0]} ${surname}`;
 }
 
 /** "142-4": the world feed's runs-wickets. */

@@ -14,6 +14,7 @@ import {
   type DeliveryLabelKind,
 } from "~/lib/cricket";
 import type { Innings, Match } from "~/lib/match-types";
+import { surnameOf } from "~/lib/surname";
 import { winPredictorFromLive, type WinEstimate } from "~/lib/win-predictor";
 import type { LiveMatchState } from "../../types";
 
@@ -450,8 +451,8 @@ export function monogramOf(name: string | null | undefined, code: string): strin
 export function shortName(name: string | null | undefined, max = 18): string {
   const full = (name ?? "").trim().replace(/\s+/g, " ");
   if (full.length <= max) return full;
-  const parts = full.split(" ");
-  const last = parts[parts.length - 1]!;
+  const last = surnameOf(full);
+  const parts = [...full.slice(0, -last.length).trim().split(" ").filter(Boolean), last];
   if (parts.length > 1) {
     const initials = parts
       .slice(0, -1)

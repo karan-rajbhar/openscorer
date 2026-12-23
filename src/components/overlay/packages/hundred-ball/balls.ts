@@ -138,11 +138,8 @@ export function ballOfOvers(overs: number, bpo: number): number {
   return whole * bpo + part;
 }
 
-/** "Arjun Mehta" → "Mehta" (single names stay as they are): the bug's strip. */
-export function surnameOf(name: string | null | undefined): string {
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  return parts.length ? parts[parts.length - 1]! : "";
-}
+/** The bug's strip has room for a surname. */
+export { surnameOf } from "~/lib/surname";
 
 /**
  * Legal balls bowled in a phase that runs from ball `from` to ball `to`

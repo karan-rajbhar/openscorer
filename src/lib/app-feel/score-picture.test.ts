@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isWhole, pictureOf, shortName } from "../../../mobile/src/matches/picture-data";
+import { initialAndSurname } from "~/lib/surname";
+import { isWhole, pictureOf } from "../../../mobile/src/matches/picture-data";
 import type { BattingPerformance, BowlingPerformance, Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -94,7 +95,7 @@ describe("the picture of a match", () => {
   });
 
   it("shortens a name to what fits", () => {
-    expect(["Arjun Mehta", "Ann Lee Brook", "Sam", " Jo  Hill "].map(shortName)).toEqual(["A Mehta", "A Brook", "Sam", "J Hill"]);
+    expect(["Arjun Mehta", "Ann Lee Brook", "Sam", " Jo  Hill "].map(initialAndSurname)).toEqual(["A Mehta", "A Brook", "Sam", "J Hill"]);
   });
 
   it("knows a list's match has not all of it", () => {
