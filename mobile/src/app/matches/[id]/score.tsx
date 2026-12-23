@@ -17,6 +17,7 @@ import { Keypad } from "@/scoring/keypad";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
+import { SettingsSheet } from "@/scoring/settings-sheet";
 import { openShare } from "@/matches/match-sheet-store";
 import { useRememberScoring } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
@@ -136,6 +137,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <UnsavedSheet s={s} />
       <SuperOverSheet s={s} />
       <PotmSheet s={s} />
+      <SettingsSheet s={s} />
       <ScorersSheet s={s} open={scorers} onClose={() => setScorers(false)} />
       <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} onScorers={() => setScorers(true)} />
     </View>

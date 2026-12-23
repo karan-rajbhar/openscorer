@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Users, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, SlidersHorizontal, Sun, Table2, Target, UserMinus, Users, Volume2, Zap } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -40,6 +40,7 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
           <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
           <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
           {s.isScorer ? <Row testID="tool-scorers" icon={Users} title="Scorers" note="Who may score this match" onPress={then(onScorers)} /> : null}
+          {s.isScorer ? <Row testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} /> : null}
         </List>
         {live && atCrease.length > 0 && (
           <List>
