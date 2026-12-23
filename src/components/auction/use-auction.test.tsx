@@ -1,10 +1,12 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Watch {
   table: string;
   id: string;
   next: (data: Record<string, unknown> | null) => void;
+  status?: (status: string) => void;
   options: { pauseWhenHiddenMs?: number | null; staleCheck?: unknown };
   stopped: boolean;
 }
@@ -16,17 +18,13 @@ vi.mock("~/lib/firebase/realtime", () => ({
     _db: unknown,
     table: string,
     id: string,
-    handlers: { next: Watch["next"] },
+    handlers: Pick<Watch, "next" | "status">,
     options: Watch["options"] = {},
   ) => {
-    const watch: Watch = {
-      table,
-      id,
-      next: handlers.next,
-      options,
-      stopped: false,
-    };
+    const watch: Watch = { table, id, ...handlers, options, stopped: false };
     watches.push(watch);
+    // As the real one does while it starts.
+    handlers.status?.("connecting");
     return () => {
       watch.stopped = true;
     };
@@ -52,6 +50,7 @@ import {
   useAuctionCommands,
   useAutoClose,
   useCountdown,
+  type Send,
 } from "./use-auction";
 
 const EMPTY: AuctionData = {
@@ -144,6 +143,22 @@ describe("useAuction", () => {
     expect(result.current.live?.rev).toBe(2);
   });
 
+  it("calls the line down when nothing answers, not while it only starts", () => {
+    const { result } = renderHook(() => useAuction("t1", EMPTY));
+    const say = (status: string) =>
+      act(() =>
+        watches.filter((w) => w.table === "auction_live").at(-1)!.status!(status),
+      );
+    expect(result.current.status).toBe("idle");
+    say("connected");
+    // A refused tap has everything read again: the line is fine.
+    act(() => result.current.refresh());
+    expect(watches).toHaveLength(8);
+    expect(result.current.status).toBe("connected");
+    say("connecting");
+    expect(result.current.status).toBe("connecting");
+  });
+
   it("stops listening when the screen goes away", () => {
     const { unmount } = renderHook(() => useAuction("t1", EMPTY));
     unmount();
@@ -215,6 +230,46 @@ describe("useAuctionCommands", () => {
       "The auction moved on before this arrived",
     );
     expect(result.current.busy).toBeNull();
+  });
+});
+
+describe("useAuctionCommands, for a screen with taps waiting", () => {
+  it("says by its name why a quiet one was not taken", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    sendAuctionCommand.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const { result } = renderHook(() => useAuctionCommands("t1", live(5)));
+    const refused = vi.fn();
+    const send = () =>
+      result.current.send({ type: "sell" }, { quiet: true, refused });
+    let first: Promise<boolean>;
+    act(() => void (first = send()));
+    // Nothing was sent: it can go once the first one is through.
+    await act(async () => expect(await send()).toBe(false));
+    expect(refused.mock.calls).toEqual([["busy"]]);
+    finish({ ok: false, code: "no_bid", message: "Nobody has bid yet" });
+    await act(async () => expect(await first).toBe(false));
+    expect(refused.mock.calls).toEqual([["busy"], ["no_bid"]]);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("sends against the new state from a part that has only just seen it", async () => {
+    sendAuctionCommand.mockResolvedValue({ ok: true, status: "applied" });
+    // Effects run from the inside out: the part's comes before the page's.
+    function Next({ rev, send }: { rev: number; send: Send }) {
+      useEffect(() => {
+        if (rev === 6) void send({ type: "sell" });
+      }, [rev, send]);
+      return null;
+    }
+    function Page({ doc }: { doc: LiveDoc }) {
+      const { send } = useAuctionCommands("t1", doc);
+      return <Next rev={doc.rev} send={send} />;
+    }
+    const { rerender } = render(<Page doc={live(5)} />);
+    await act(async () => rerender(<Page doc={live(6)} />));
+    expect(sendAuctionCommand).toHaveBeenCalledWith("t1", { type: "sell" }, 6);
   });
 });
 

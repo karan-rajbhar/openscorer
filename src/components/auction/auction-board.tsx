@@ -1,6 +1,6 @@
 "use client";
 
-import { Gavel, WifiOff } from "lucide-react";
+import { Gavel } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { TeamCrest } from "~/components/ds/avatar";
@@ -10,7 +10,6 @@ import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
 import { SearchField } from "~/components/ds/field";
 import { figCell, figHead, figTable } from "~/components/ds/fig-table";
-import { Alert, AlertDescription } from "~/components/ui/alert";
 import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { ownedTeamIds } from "~/lib/auction/engine";
 import { shortRefusal } from "~/lib/auction/errors";
@@ -55,6 +54,7 @@ import { ShortlistSection, ShortlistStar } from "./shortlist";
 import {
   AuctionStatusLine,
   CommandNote,
+  LineNote,
   LotCard,
   PlayerRow,
   TeamList,
@@ -816,14 +816,7 @@ export function AuctionBoard({
             status={live?.status ?? auction.status}
             summary={summary}
           />
-          {snap.status === "error" && (
-            <Alert role="status" className="rounded-xl">
-              <WifiOff className="h-4 w-4" aria-hidden="true" />
-              <AlertDescription>
-                Reconnecting to the auction. What you see may be a moment old.
-              </AlertDescription>
-            </Alert>
-          )}
+          <LineNote status={snap.status} />
 
           {!started && (
             <p

@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, Star } from "lucide-react";
+import { ChevronDown, ExternalLink, Star, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
@@ -6,6 +6,7 @@ import { Chip, LiveChip } from "~/components/ds/chip";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { StatTile } from "~/components/ds/stat-tile";
 import { FigureGrid } from "~/components/players/player-profile";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { formatAmount } from "~/lib/auction/format";
 import { teamCodeAmong } from "~/lib/auction/team-code";
 import {
@@ -29,7 +30,7 @@ import type {
 } from "~/lib/auction/types";
 import { cn } from "~/lib/utils";
 import type { Aimed } from "./use-aim";
-import type { CommandNotice } from "./use-auction";
+import type { AuctionSnapshot, CommandNotice } from "./use-auction";
 import { useLoadedPhoto } from "./use-photos";
 
 /**
@@ -377,6 +378,19 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
         ))}
       </div>
     </details>
+  );
+}
+
+/** While the line to the server is down: an old price must not look live. */
+export function LineNote({ status }: { status: AuctionSnapshot["status"] }) {
+  if (status !== "connecting" && status !== "error") return null;
+  return (
+    <Alert role="status" className="rounded-xl">
+      <WifiOff className="h-4 w-4" aria-hidden="true" />
+      <AlertDescription>
+        Reconnecting to the auction. What you see may be a moment old.
+      </AlertDescription>
+    </Alert>
   );
 }
 

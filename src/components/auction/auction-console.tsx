@@ -1,6 +1,6 @@
 "use client";
 
-import { Gavel, WifiOff } from "lucide-react";
+import { Gavel } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,6 @@ import { ChoiceGroup, SearchField } from "~/components/ds/field";
 import { TeamCrest } from "~/components/ds/avatar";
 import { ListCard, SectionHeader } from "~/components/ds/list";
 import { ScreenBar } from "~/components/ds/screen";
-import { Alert, AlertDescription } from "~/components/ui/alert";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
@@ -46,6 +45,7 @@ import type {
   PoolDoc,
   PoolPlayer,
 } from "~/lib/auction/types";
+import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { cn } from "~/lib/utils";
 import { asideFigure, dockBleed, keyCap, wrapLabel } from "./classes";
@@ -53,6 +53,7 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   CommandNote,
   AuctionStatusLine,
+  LineNote,
   LotCard,
   PlayerRow,
   TeamList,
@@ -1246,6 +1247,8 @@ export function AuctionConsole({
   });
   const seconds = useCountdown(lot?.deadline, snap.offset);
   useWakeLock(live?.status === "live");
+  // The first tap after a long talk between two players must not wait.
+  useKeepConnectionWarm(live?.status === "live");
   useAutoClose(auction, live, seconds, send, true);
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
@@ -1330,7 +1333,6 @@ export function AuctionConsole({
     if (ok) await send({ type: "finish" });
   };
 
-  const lost = snap.status === "error";
   // While players come up, the screen takes a laptop's width.
   const bidding =
     !!live && auction.status !== "setup" && live.status !== "finished";
@@ -1379,14 +1381,7 @@ export function AuctionConsole({
           summary={summary}
         />
       </div>
-      {lost && (
-        <Alert role="status" className="rounded-xl">
-          <WifiOff className="h-4 w-4" aria-hidden="true" />
-          <AlertDescription>
-            Reconnecting to the auction. What you see may be a moment old.
-          </AlertDescription>
-        </Alert>
-      )}
+      <LineNote status={snap.status} />
 
       {!live || auction.status === "setup" ? (
         <StartCard
