@@ -37,12 +37,12 @@ export function LabelBall({ label, size }: { label: string; size?: number }) {
 }
 
 /** The balls of an over, and rings for those still to come. */
-export function OverStrip({ balls, perOver = 6 }: { balls: readonly string[]; perOver?: number }) {
+export function OverStrip({ balls, perOver = 6, title = "This over" }: { balls: readonly string[]; perOver?: number; title?: string }) {
   const colors = useColors();
   const legal = balls.filter(isLegalDeliveryLabel).length;
   const left = Math.max(0, perOver - legal);
   return (
-    <View accessible accessibilityLabel={balls.length ? `This over: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+    <View accessible accessibilityLabel={balls.length ? `${title}: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
       {balls.map((b, i) => <LabelBall key={i} label={b} />)}
       {Array.from({ length: left }, (_, i) => (
         <View key={`left${i}`} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.input }} />

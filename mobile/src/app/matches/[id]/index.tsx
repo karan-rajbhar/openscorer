@@ -8,7 +8,7 @@ import { feelOfBall } from "@/feel/patterns";
 import { Balls } from "@/matches/balls";
 import { SideLine, StatusChip } from "@/matches/match-card";
 import { openShare } from "@/matches/match-sheet-store";
-import { isLive, matchNote } from "@/matches/match-words";
+import { inningsInPlayOf, isLive, isPlaying, matchNote, quietSince } from "@/matches/match-words";
 import { Scorecard } from "@/matches/scorecard";
 import { Squads } from "@/matches/squads";
 import { Stats } from "@/matches/stats";
@@ -22,6 +22,7 @@ import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { matchFormatLabel, sidesInBattingOrder } from "~/lib/cricket";
+import { useLiveState } from "~/lib/hooks/useLiveState";
 import { useMatchAdminQuery, useMatchBallLogQuery, useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
 import { matchTabFrom, matchTabsOf, type MatchTab } from "~/lib/match-tabs";
@@ -69,9 +70,23 @@ function Score({ match }: { match: Match }) {
       </View>
       {sides.map((s) => <SideLine key={s.team.id} side={s} match={match} big />)}
       <T v="label" style={{ color: isLive(match) ? colors.danger : colors.foreground }}>{matchNote(match, sides)}</T>
+      {isPlaying(match) && <Quiet matchId={match.id} />}
       {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${match.id}/score`)} /> : null}
     </Card>
   );
+}
+
+/** Only when no ball came for some minutes, or the line is down: a pause in play is not a frozen page. */
+function Quiet({ matchId }: { matchId: string }) {
+  const { status, loaded, lastChange } = useLiveState(matchId);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(tick);
+  }, []);
+  const down = loaded && (status === "connecting" || status === "error");
+  const said = down ? "Reconnecting…" : quietSince(lastChange?.at, now);
+  return said ? <T v="small" c="muted" accessibilityLiveRegion={down ? "polite" : "none"}>{said}</T> : null;
 }
 
 interface LoggedBall { id: string; innings_id?: string; over_number?: number; runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }
@@ -93,7 +108,7 @@ function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
 /** The balls of the innings in play, felt on whichever tab is open. */
 function Follow({ match }: { match: Match }) {
   const log = useMatchBallLogQuery(match.id);
-  const inn = match.innings?.find((i) => !i.is_completed) ?? match.innings?.at(-1);
+  const inn = inningsInPlayOf(match);
   useBallFeel(((log.data ?? []) as unknown as LoggedBall[]).filter((b) => b.innings_id === inn?.id), log.data !== undefined);
   return null;
 }

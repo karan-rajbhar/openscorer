@@ -14,9 +14,9 @@ export function personOf(match: Match, id: string, known?: UserRef | null): { na
   return { name: known?.full_name || squad?.full_name || "Player", url: known?.avatar_url ?? squad?.avatar_url ?? null };
 }
 
-/** Each side with its best with the bat and its best with the ball. */
+/** Each side with its best with the bat and its best with the ball; none for a side that has nobody yet. */
 export function bestOf(match: Match): BestSide[] {
-  return (sidesInBattingOrder(match) as MatchSide[]).map(({ team, innings, earlier }) => {
+  return (sidesInBattingOrder(match) as MatchSide[]).flatMap(({ team, innings, earlier }) => {
     const { bat, bowl } = performersOf(match, team.id);
     const rows: BestRow[] = [];
     if (bat) {
@@ -27,6 +27,7 @@ export function bestOf(match: Match): BestSide[] {
       const overs = formatBowlerOvers(bowl, bpoOf(match)).replace(/\.0$/, "");
       rows.push({ id: bowl.user_id, ...personOf(match, bowl.user_id, bowl.user), figure: `${bowl.wickets_taken}/${bowl.runs_conceded}`, under: `in ${overs} ov`, spoken: `${bowl.wickets_taken} for ${bowl.runs_conceded} in ${overs} overs` });
     }
+    if (rows.length === 0) return [];
     return { team: team as Match["team1"], score: innings ? scoreFigures(ref(innings, bpoOf(match), earlier)) : null, rows };
   });
 }

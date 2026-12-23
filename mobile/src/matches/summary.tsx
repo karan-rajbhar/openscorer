@@ -27,7 +27,7 @@ export function Summary({ match }: { match: Match }) {
       {isLive(match) ? <LiveNow match={match} /> : (
         <>
           <AwardCard match={match} />
-          <BestSides sides={bestOf(match).filter((s) => s.rows.length > 0)} />
+          <BestSides sides={bestOf(match)} />
         </>
       )}
       <SectionTitle title="Match details" />
