@@ -14,6 +14,7 @@ import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
 import { FixSheet } from "@/scoring/fix-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
+import { useOtherScorer } from "@/scoring/other-scorer";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
@@ -77,6 +78,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   // One reason at a time, and none the banner above already gives.
   const waiting = s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
   useLockScreenScore(s);
+  useOtherScorer(s);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {Platform.OS === "android" && s.sunlightMode && inFront ? <SunlightBars /> : null}
