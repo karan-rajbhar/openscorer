@@ -24,7 +24,7 @@ import { rescheduleMatch } from "~/app/matches/reschedule";
 import { useAuth } from "~/lib/auth";
 import { clubSideOptions } from "~/lib/club-side-text";
 import type { ClubSide } from "~/lib/firebase/types";
-import { useCanDeleteMatchQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices } from "~/lib/hooks/useMatchQueries";
+import { useCanDeleteMatchQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -163,9 +163,10 @@ function Move({ match }: { match: Match }) {
 
 function Club({ match }: { match: Match }) {
   const { user } = useAuth();
-  const { choosable, loading } = useMatchClubChoices(match, user?.id, true, true);
-  if (loading) return <><Bone height={160} round={radius.lg} /><Back /></>;
-  if (choosable.length > 0 || match.club_id) return <ClubForm match={match} clubs={choosable} />;
+  // Not by `useMatchClubChoices`: it takes a failed look at who may for a no, and then never reads them.
+  const { data: clubs } = useMyClubsQuery(user?.id, true);
+  if (!clubs) return <><Bone height={160} round={radius.lg} /><Back /></>;
+  if (clubs.length > 0 || match.club_id) return <ClubForm match={match} clubs={clubs} />;
   return (
     <>
       <T c="muted">Only members of a club can add matches to it. Join yours from its page, or ask one of its admins to add this match.</T>
