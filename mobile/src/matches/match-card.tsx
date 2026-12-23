@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { memo } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Crest } from "@/ui/avatar";
 import { Card } from "@/ui/card";
 import { Chip } from "@/ui/chip";
@@ -25,12 +25,15 @@ export function SideLine({ side, match, big = false }: { side: MatchSide; match:
   const inn = side.innings;
   const score = inn ? ref(inn, bpoOf(match), side.earlier) : null;
   const quiet = isQuiet(match, side);
+  // On a narrow phone or in large letters the overs go below: the name needs the room.
+  const { width, fontScale } = useWindowDimensions();
+  const below = width / fontScale < 330;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <Crest name={side.team.name} short={side.team.short_name} url={side.team.logo_url} size={big ? 40 : 32} />
-      <T v="strong" c={quiet ? "muted" : "foreground"} numberOfLines={1} style={{ flex: 1 }}>{side.team.name}</T>
+      <T v="strong" c={quiet ? "muted" : "foreground"} numberOfLines={2} style={{ flex: 1 }}>{side.team.name}</T>
       {score ? (
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+        <View style={below ? { alignItems: "flex-end" } : { flexDirection: "row", alignItems: "baseline", gap: 6 }}>
           <T v="heading" figures c={quiet ? "muted" : "foreground"} style={big ? { fontSize: 26, lineHeight: 32 } : { fontSize: 20 }}>
             {score.earlier ? `${score.earlier} & ` : ""}{score.runs}/{score.wickets}{score.declared ? "d" : ""}
           </T>
