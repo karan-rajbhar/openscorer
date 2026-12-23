@@ -4,9 +4,9 @@ import { useAct } from "@/data/use-act";
 import type { Club } from "@/data/club";
 import { Crest, pictureUrl } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { EntityHead } from "@/ui/entity";
 import { go } from "@/ui/go";
 import { Bone } from "@/ui/states";
-import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { joinClub } from "~/app/clubs/actions";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
@@ -39,16 +39,17 @@ export function ClubHead({ club, viewer }: { club: Club; viewer: ClubViewerInfo 
       {banner ? (
         <Image source={{ uri: pictureUrl(banner, 640) }} contentFit="cover" transition={120} accessible={false} style={{ height: 104, borderRadius: radius.lg, backgroundColor: colors.soft }} />
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: banner ? "flex-start" : "center", gap: 14 }}>
-        {/* Over the picture's edge; the words stay on the page, where they can be read. */}
-        <View style={banner ? { marginTop: -12 - OVER, borderWidth: 4, borderColor: colors.background, borderRadius: radius.md + 4 } : undefined}>
-          <Crest name={club.name} short={club.short_name} url={club.logo_url} size={CREST} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <T v="title" accessibilityRole="header" numberOfLines={2}>{club.name}</T>
-          {club.location || part ? <T v="small" c="muted" numberOfLines={2}>{[club.location, part].filter(Boolean).join(" · ")}</T> : null}
-        </View>
-      </View>
+      <EntityHead
+        title={club.name}
+        note={[club.location, part].filter(Boolean).join(" · ")}
+        top={Boolean(banner)}
+        lead={
+          // Over the picture's edge; the words stay on the page, where they can be read.
+          <View style={banner ? { marginTop: -12 - OVER, borderWidth: 4, borderColor: colors.background, borderRadius: radius.md + 4 } : undefined}>
+            <Crest name={club.name} short={club.short_name} url={club.logo_url} size={CREST} />
+          </View>
+        }
+      />
       {links.length ? <ContactRow links={links}>{join}</ContactRow> : join}
     </View>
   );
