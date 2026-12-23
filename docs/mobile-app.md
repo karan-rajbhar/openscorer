@@ -101,6 +101,22 @@ Two parts the club and tournament pages share.
 
 **`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
 
+## A club, and a team
+
+The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `mobile/src/teams`. What they show to whom, and in which words, is in `clubs/club.ts`, `clubs/match-parts.ts` and `teams/team.ts`, without phone code: tests in `src/lib/app-clubs` and `src/lib/app-teams`.
+
+- **Who may do what**: `getClubViewer(id)` and `getTeamViewer(id)`, one question a page, answered with the site's own checks. Without an answer (no signal, an older site) it is a visitor's page. The app only hides; the server checks again whatever is asked of it.
+- **A private club**: the rules let anybody read a club, so the app asks the server first and shows it to its members only.
+- **Tabs** are there when something is in them. Who runs the club gets the empty ones too, each with the way to begin. They have the names of the site's links (`?tab=hall-of-fame`).
+- **One sheet a page** (`club-sheet.tsx`, `team-sheet.tsx`). What it shows changes: `onView({ at: "member", member })`. A phone will not open a second sheet while the first one closes. What an iPhone shows over the app (its share sheet, the browser) stands on ours and would go with it, so ours closes afterwards.
+- **Matches** (`data/match-pages.ts`, for clubs and teams): a team is on either side of a match and no query asks for both. Each side is read by itself, and what is older than the side read least far waits. The first page reads on until five matches are over, for the form. A fixture hours past its time stands with the results.
+- **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
+- **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
+- **A new club** needs a name. `createClub` takes no year, links or "who sees it": those are saved right after.
+- **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two.
+
+On the website only: a club's banner (our cutter makes circles and squares), its live stream settings, a team's colours. A season is made current, and a club closed or opened to all, only in the app.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:

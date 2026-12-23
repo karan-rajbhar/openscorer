@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { callAction } from "../bridge/call-action";
 import { battingRowsOfPlayerMatch, bowlingRowsOfPlayerMatch } from "~/lib/firebase/scorecard";
 import { attachMatchTeams, MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
 import type { PlayerMatchesRow } from "~/lib/firebase/types";
@@ -13,7 +12,7 @@ import { seasonFigures, seasonsOf, type SeasonBatting, type SeasonBowling, type 
  * site's pages do the same on its server.
  */
 
-const MATCH_COLUMNS = `
+export const MATCH_COLUMNS = `
   id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, balls_per_over, status, venue, scheduled_at,
   result_type, win_margin, win_margin_type, result_description, winning_team_id, team1_id, team2_id,
   tournament_id, tournament:tournaments(id, name),
@@ -27,43 +26,21 @@ interface Answer<T> {
 }
 
 /** The rows, or the error thrown, so a page can say it did not load. */
-async function read<T>(query: PromiseLike<unknown>): Promise<T | null> {
+export async function read<T>(query: PromiseLike<unknown>): Promise<T | null> {
   const { data, error } = (await query) as Answer<T>;
   if (error) throw new Error(error.message);
   return data;
 }
 
 /** Matches with both sides filled in (a match holds a copy of each). */
-async function readMatches(query: PromiseLike<unknown>): Promise<Match[]> {
+export async function readMatches(query: PromiseLike<unknown>): Promise<Match[]> {
   const rows = (await read<Match[]>(query)) ?? [];
   await attachMatchTeams(createClient(), rows as never);
   return rows;
 }
 
-const newestFirst = (rows: Match[]) =>
+export const newestFirst = (rows: Match[]) =>
   [...new Map(rows.map((m) => [m.id, m])).values()].sort((a, b) => String(b.scheduled_at ?? "").localeCompare(String(a.scheduled_at ?? "")));
-
-export interface TeamPage {
-  team: { id: string; name: string; short_name: string | null; logo_url: string | null; description: string | null; created_by: string | null; club: { id: string; name: string } | null };
-  squad: { id: string; user_id: string; role_in_team: string | null; jersey_number: number | null; batting_order: number | null; user: { id: string; full_name: string; avatar_url: string | null; username: string | null } | null }[];
-  matches: Match[];
-}
-
-export function useTeamPage(id: string) {
-  return useQuery({
-    queryKey: ["app", "team", id],
-    queryFn: async (): Promise<TeamPage | null> => {
-      const db = createClient();
-      const [team, squad, home, away] = await Promise.all([
-        read<TeamPage["team"]>(db.from("teams").select("id, name, short_name, logo_url, description, created_by, club:clubs(id, name)").eq("id", id).maybeSingle()),
-        read<TeamPage["squad"]>(db.from("team_players").select("id, user_id, role_in_team, jersey_number, batting_order, user:users(id, full_name, avatar_url, username)").eq("team_id", id)),
-        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("team1_id", id).order("scheduled_at", { ascending: false }).limit(20)),
-        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("team2_id", id).order("scheduled_at", { ascending: false }).limit(20)),
-      ]);
-      return team && { team, squad: squad ?? [], matches: newestFirst([...home, ...away]) };
-    },
-  });
-}
 
 export interface PlayerPage {
   user: { id: string; full_name: string; avatar_url: string | null; username: string | null; location: string | null; playing_role: string | null; batting_hand: string | null; bowling_style: string | null };
@@ -120,46 +97,6 @@ export function usePlayerPage(raw: string) {
 }
 
 export { seasonFigures };
-
-export interface ClubRow { id: string; name: string; short_name: string | null; location: string | null; logo_url: string | null; description?: string | null; team_count?: number | null; is_public?: boolean | null }
-export interface ClubMember { id: string; role: string; user: { id: string; full_name: string; avatar_url: string | null } | null }
-
-export const useClubs = () =>
-  useQuery({
-    queryKey: ["app", "clubs"],
-    queryFn: async () =>
-      (await read<ClubRow[]>(createClient().from("clubs").select("id, name, short_name, location, club_type, logo_url, is_public, team_count, name_lower").eq("is_public", true).order("name_lower").limit(60))) ?? [],
-  });
-
-export interface ClubPage {
-  club: ClubRow;
-  teams: { id: string; name: string; short_name: string | null; logo_url: string | null }[];
-  matches: Match[];
-}
-
-/** Read by the server: a phone may not read the memberships itself. */
-const clubMembers = callAction("clubs", "getClubMembers") as (id: string) => Promise<{ members: ClubMember[]; more: boolean } | null>;
-
-export const useClubMembers = (id: string) =>
-  useQuery({ queryKey: ["app", "club-members", id], queryFn: () => clubMembers(id) });
-
-export function useClubPage(id: string) {
-  return useQuery({
-    queryKey: ["app", "club", id],
-    queryFn: async (): Promise<ClubPage | null> => {
-      const db = createClient();
-      const club = await read<ClubRow>(db.from("clubs").select("*").eq("id", id).maybeSingle());
-      if (!club) return null;
-      // A private club is there for its owner and members only: the server knows who they are.
-      if (club.is_public === false && !(await clubMembers(id))) return null;
-      const [teams, matches] = await Promise.all([
-        read<ClubPage["teams"]>(db.from("teams").select("id, name, short_name, logo_url").eq("club_id", id).order("name").limit(60)),
-        readMatches(db.from("matches").select(MATCH_COLUMNS).eq("club_id", id).order("scheduled_at", { ascending: false }).limit(30)),
-      ]);
-      return { club, teams: teams ?? [], matches };
-    },
-  });
-}
 
 export interface TournamentRow { id: string; name: string; status: string | null; start_date: string | null; end_date: string | null; venue: string | null; match_format: string | null; tournament_format: string | null; overs_per_innings: number | null; description?: string | null }
 

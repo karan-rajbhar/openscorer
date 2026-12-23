@@ -24,16 +24,31 @@ vi.mock("../../../mobile/src/bridge/call-action", () => ({
 // A hook here only hands back what it would load.
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: unknown) => options,
+  useInfiniteQuery: (options: unknown) => options,
 }));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("~/app/teams/actions", () => ({}));
 
+import * as club from "../../../mobile/src/data/club";
+import { matchPages } from "../../../mobile/src/data/match-pages";
 import * as pages from "../../../mobile/src/data/pages";
+import * as team from "../../../mobile/src/data/team";
 
-type Load = { queryFn: () => Promise<unknown> };
+type Load = { queryFn: (from: { pageParam: unknown }) => Promise<unknown> };
+/** Where a list goes on after its first page. */
+const AFTER = [{ value: "2026-01-01T00:00:00Z", id: ID }];
 const PAGES: Record<string, () => unknown> = {
-  team: () => pages.useTeamPage(ID),
+  teams: () => team.useTeams(""),
+  "teams by name": () => team.useTeams("riv"),
+  team: () => team.useTeam(ID),
+  "a team's matches": () => matchPages("team", ID),
+  "a team's older matches": () => ({ queryFn: () => matchPages("team", ID).queryFn({ pageParam: [...AFTER, ...AFTER] }) }),
   player: () => pages.usePlayerPage(ID),
-  clubs: () => pages.useClubs(),
-  club: () => pages.useClubPage(ID),
+  clubs: () => club.useClubs(""),
+  "clubs by name": () => club.useClubs("riv"),
+  club: () => club.useClub(ID),
+  "a club's matches": () => matchPages("club", ID),
+  "a club's older matches": () => ({ queryFn: () => matchPages("club", ID).queryFn({ pageParam: AFTER }) }),
   tournaments: () => pages.useTournaments(),
   tournament: () => pages.useTournamentPage(ID),
 };
@@ -74,10 +89,12 @@ describe("what the phone app's pages ask the database", () => {
       team_players: [],
       player_matches: [],
       tournament_standings: [],
+      club_seasons: [],
+      club_hall_of_fame: [],
     });
     ds.current = memory;
     const query = vi.spyOn(memory, "query");
-    expect(await (PAGES[page]!() as Load).queryFn()).toBeTruthy();
+    expect(await (PAGES[page]!() as Load).queryFn({ pageParam: null })).toBeTruthy();
     expect(query).toHaveBeenCalled();
     for (const [table, filters, options] of query.mock.calls) {
       const [order] = options?.orderBy ?? [];
