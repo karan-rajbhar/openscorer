@@ -1090,8 +1090,8 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
     try {
       json = await res.json();
     } catch (err) {
-      // The body stalled: no reply.
-      if (controller.signal.aborted) throw err;
+      // The body stalled or broke off: no reply.
+      if (controller.signal.aborted || res.ok) throw err;
       // Not JSON (a proxy error page): handled below by status.
     }
     // An answer, whatever it says: the connection was in use, and how long
