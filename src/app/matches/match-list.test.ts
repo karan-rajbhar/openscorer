@@ -464,6 +464,14 @@ describe("my matches in parts", () => {
     expect(lists.length).toBeGreaterThan(1);
   });
 
+  it("has last weekend's among them, though a season before it never started either", async () => {
+    const season = Array.from({ length: 30 }, (_, i) => of(`week-${i}`, "scheduled", hoursOn(-30 - 7 * 24 * i), HOW[0]));
+    const { lists, reads } = await parts(season, {}, (db, place) => fetchMyMatchPart(db, { id: ME, teamIds: [] }, "scheduled", place, 20, NOW));
+    expect(lists).toEqual([ids(season).reverse()]);
+    // One more to ask for what is still to come.
+    expect(reads).toEqual([31]);
+  });
+
   it("costs somebody with nothing a read for each question", async () => {
     const empty = { matches: [], player_matches: [] };
     const next = await parts([], empty, (db) => fetchMyMatchPart(db, { id: ME, teamIds: [] }, "scheduled", null, 20, NOW));

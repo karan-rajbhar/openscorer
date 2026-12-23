@@ -29,8 +29,11 @@ export interface Place {
 
 /** Teams one query can name; more squads than this is nobody's Sunday. */
 const MAX_TEAMS = 30;
-/** Of the fixtures a person scores that never started. */
-const MAX_NEVER_STARTED = 10;
+/**
+ * Of the fixtures a person scores that never started. The index gives the
+ * oldest first: enough of them that last weekend's is there too.
+ */
+const MAX_NEVER_STARTED = 50;
 
 interface MatchListClient {
   from<T extends SourceName>(table: T): QueryBuilder<T>;
