@@ -1,9 +1,9 @@
 import type { CommandNotice } from "~/components/auction/use-auction";
 import { auctionMessage } from "~/lib/auction/errors";
 import { formatAmount, typedAmount, type AmountStyle } from "~/lib/auction/format";
-import { isAmount, quickBids } from "~/lib/auction/rules";
-import type { AuctionSummary, SquadPlayer } from "~/lib/auction/summary";
-import type { AuctionRules, AuctionStatus, AuctionTeam, LiveLast, LiveLot } from "~/lib/auction/types";
+import { isAmount, quickBids, type Standing } from "~/lib/auction/rules";
+import { describePlayer, type AuctionSummary, type SquadPlayer } from "~/lib/auction/summary";
+import type { AuctionRules, AuctionStatus, AuctionTeam, LiveLast, LiveLot, PoolPlayer } from "~/lib/auction/types";
 
 /** The player auction in words. No phone code: tested in `src/lib/app-auction`. */
 
@@ -31,6 +31,19 @@ export function lastSaid(last: LiveLast, teams: Pick<AuctionTeam, "id" | "name">
 
 /** What a team paid; one it was given has no price. */
 export const priceOf = ({ price }: Pick<SquadPlayer, "price">, rules: AmountStyle): string => (price > 0 ? formatAmount(price, rules) : "Placed");
+
+/** Under the name of who is up: "All-rounder · Right-hand bat · Marquee". */
+export function upNote({ reoffer, category_id }: Pick<LiveLot, "reoffer" | "category_id">, player: PoolPlayer | null, rules: Pick<AuctionRules, "categories">): string {
+  const nothing = { role: null, batting_hand: null, bowling_style: null };
+  return [describePlayer(rules, { ...(player ?? nothing), category_id }), reoffer && "Unsold before"].filter(Boolean).join(" · ");
+}
+
+/** "62,000 pts left · 5 of 15 players". */
+export const purseSaid = ({ left, count }: Pick<Standing, "left" | "count">, rules: AuctionRules): string => `${amountOf(left, rules)} left · ${count} of ${rules.max_squad} players`;
+
+/** What a team can do with it. */
+export const reachSaid = ({ slots, max_bid }: Pick<Standing, "slots" | "max_bid">, rules: AuctionRules): string =>
+  slots === 0 ? "Squad full" : max_bid > 0 ? `Up to ${amountOf(max_bid, rules)} for one player` : "Cannot bid any more";
 
 /**
  * What to choose a bid from, the next step first, and what is chosen: `value`,

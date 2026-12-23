@@ -28,6 +28,7 @@ import type {
   PoolPlayer,
 } from "~/lib/auction/types";
 import { cn } from "~/lib/utils";
+import type { Aimed } from "./use-aim";
 import type { CommandNotice } from "./use-auction";
 import { useLoadedPhoto } from "./use-photos";
 
@@ -381,24 +382,44 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
 
 /**
  * A tap slow to get through, or why it was refused, said beside the docked
- * buttons that sent it (`useAuctionCommands`' notice).
+ * buttons that sent it (`useAuctionCommands`' notice). `again` goes before
+ * it: the last tap was not sent, as the button changed under it (`useAim`).
  */
-export function CommandNote({ notice }: { notice: CommandNotice | null }) {
-  if (!notice) return null;
+export function CommandNote({
+  notice,
+  again = null,
+}: {
+  notice: CommandNotice | null;
+  again?: string | null;
+}) {
+  const text = again ?? notice?.text;
+  if (!text) return null;
+  const refused = again === null && notice?.tone === "error";
   return (
     <p
-      role={notice.tone === "error" ? "alert" : "status"}
+      role={refused || again !== null ? "alert" : "status"}
       className={cn(
         "rounded-lg px-3 py-2 text-sm font-medium",
-        notice.tone === "error"
+        refused
           ? "bg-destructive/10 text-destructive"
           : "bg-warning/10 text-warning",
       )}
     >
-      {notice.text}
+      {text}
     </p>
   );
 }
+
+/**
+ * For the part around the buttons that `useAim` guards, as a greyed-out one
+ * is told of no finger. A key held down repeats, but it came down once.
+ */
+export const fingerDown = ({ onPressIn }: Pick<Aimed, "onPressIn">) => ({
+  onPointerDown: onPressIn,
+  onKeyDown: (event: React.KeyboardEvent) => {
+    if (!event.repeat) onPressIn();
+  },
+});
 
 /** "Asha sold to Lions for 1,200 pts", or that nobody bid. */
 export function outcomeText(
