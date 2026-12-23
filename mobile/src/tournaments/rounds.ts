@@ -23,7 +23,7 @@ export function byStage(matches: CupMatch[]): { stage: string | null; matches: C
 export function nextRoundOf({ tournament, entries, matches, table }: TournamentPage): NextRound | null {
   if (!isBracketFormat(tournament.tournament_format)) return null;
   const seeds = entries.filter((e) => e.status === "confirmed").map((e) => e.team_id);
-  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds });
+  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
 /** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */

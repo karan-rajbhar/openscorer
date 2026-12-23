@@ -253,12 +253,17 @@ export function NextRoundDialog({
             <div aria-live="polite" aria-busy={loading}>
               {loading && !preview ? (
                 <p className="text-sm text-muted-foreground">Working it out…</p>
-              ) : preview?.message ? (
+              ) : preview?.message && !canCreate ? (
                 <p className="rounded-xl bg-muted p-3 text-sm text-foreground">
                   {preview.message}
                 </p>
               ) : preview && canCreate ? (
                 <div className="space-y-3">
+                  {preview.message && (
+                    <p className="text-sm text-muted-foreground">
+                      {preview.message}
+                    </p>
+                  )}
                   <h3 className="text-sm font-semibold text-foreground">
                     {preview.label}
                   </h3>

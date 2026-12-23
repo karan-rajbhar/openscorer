@@ -316,6 +316,8 @@ export interface TournamentsRow {
    * made before they were kept.
    */
   knockout_seeds?: string[] | null;
+  /** When that was: a match made by hand since can stand in for one of it. */
+  knockout_made_at?: string | null;
   name_lower?: string;
   search_prefixes?: string[];
   created_at: string | null;

@@ -108,6 +108,8 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
   if (round?.kind === "groups") return { key: "round", title: "Make the groups", note: `${teams.length} teams are in` };
   if (round?.kind === "undecided") return { key: "round", title: "A match has no winner", note: "Decide it before the next round" };
   if (round?.kind !== "knockout") return null;
+  const n = round.fixtures.length;
+  if (round.again) return { key: "round", title: `Make ${n === 1 ? "a match" : `${n} matches`} again`, note: round.again };
   return matches.some((m) => m.stage)
     ? { key: "round", title: "Make the next round", note: `${round.label}: everything before it is played` }
     : { key: "round", title: "Make the first round", note: `${teams.length} teams are in` };

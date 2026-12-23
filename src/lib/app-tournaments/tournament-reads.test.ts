@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => option
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
 
 import * as cups from "../../../mobile/src/data/tournament";
-import { teamsIn } from "../../../mobile/src/tournaments/page";
+import { teamsIn, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
 import { fixturesToMake, nextRoundOf } from "../../../mobile/src/tournaments/rounds";
 import { tablesOf } from "../../../mobile/src/tournaments/table";
 
@@ -65,7 +65,10 @@ const won = (home: string, away: string, by = 10) => ({
   innings_summary: inningsSummaryOf([[home, 100 + by], [away, 100]].map(([team_id, total_runs], i) => ({ id: `${home}${away}${i}`, team_id, innings_number: i + 1, total_runs, total_wickets: 5, total_balls: 120, is_completed: true }))),
 });
 
-beforeEach(() => cup("mixed"));
+beforeEach(() => {
+  vi.useRealTimers();
+  cup("mixed");
+});
 
 describe("what a tournament's page reads", () => {
   it("is each entry with its team, each row of the table and each match, once", async () => {
@@ -104,6 +107,15 @@ describe("a cup's group tables, the points table and the next round", () => {
     await recalculateTournamentStandings(ds(), CUP);
   }
   const FIGURES = ["matches_played", "wins", "losses", "ties", "draws", "no_results", "points", "net_run_rate"] as const;
+  /** Who plays next, or why nobody does: by the app, and by the site. */
+  async function next() {
+    const round = nextRoundOf(await open());
+    const { data: site } = await previewNextRound(CUP);
+    return {
+      app: round?.kind === "knockout" ? round.fixtures.map((f) => `Team ${f.homeTeamId} v Team ${f.awayTeamId}`) : round?.kind,
+      site: site?.matches.length ? site.matches.map((m) => `${m.home} v ${m.away}`) : site?.kind,
+    };
+  }
   /** All three as they are now, one beside the other. */
   async function now() {
     await recalculateTournamentStandings(ds(), CUP);
@@ -114,13 +126,7 @@ describe("a cup's group tables, the points table and the next round", () => {
       const kept = stored.get(row.team_id)!;
       expect([row.team_id, ...FIGURES.map((f) => row[f] ?? 0)]).toEqual([row.team_id, ...FIGURES.map((f) => kept[f] ?? 0)]);
     }
-    const next = nextRoundOf(page);
-    const { data: site } = await previewNextRound(CUP);
-    return {
-      tables: Object.fromEntries(tables.map((t) => [t.name, t.rows.map((r) => r.team_id)])),
-      app: next?.kind === "knockout" ? next.fixtures.map((f) => `Team ${f.homeTeamId} v Team ${f.awayTeamId}`) : next?.kind,
-      site: site?.matches.length ? site.matches.map((m) => `${m.home} v ${m.away}`) : site?.kind,
-    };
+    return { tables: Object.fromEntries(tables.map((t) => [t.name, t.rows.map((r) => r.team_id)])), ...(await next()) };
   }
   const semis = (...pairs: [string, string][]) => { const said = pairs.map(([a, b]) => `Team ${a} v Team ${b}`); return { app: said, site: said }; };
 
@@ -155,6 +161,33 @@ describe("a cup's group tables, the points table and the next round", () => {
     const final = nextRoundOf(page);
     expect(final).toMatchObject({ kind: "knockout", label: "Final" });
     expect((await previewNextRound(CUP)).data?.matches).toEqual([{ label: "Final", home: "Team t2", away: "Team t3" }]);
+  });
+
+  it("say the same of a match of the knockout that was deleted, and take one made with New match for it", async () => {
+    const later = () => vi.setSystemTime(Date.now() + 60_000);
+    const said = async () => [todosOf(await open()).find((t) => t.key === "round")?.note, (await previewNextRound(CUP)).data!.message];
+    await groupsPlayed();
+    // Two groups, and their winners in the final: that is the whole knockout.
+    expect((await createNextRound(CUP, { qualifiersPerGroup: 1 })).data).toEqual({ count: 1, label: "Final" });
+    const last = async () => String((await between("t1", "t2")).at(-1)!.id);
+    await ds().delete("matches", await last());
+    later();
+    const final = await byHand("t2", "t1");
+    expect(await next()).toEqual({ app: "waiting", site: "waiting" });
+    await ds().update("matches", final, won("t2", "t1"));
+    expect([winnerOf(await open()), (await previewNextRound(CUP)).data!.message]).toEqual([{ teamId: "t2", words: "Winners" }, "Team t2 won the tournament."]);
+
+    // All of it is gone: made afresh, with two of each group.
+    await ds().delete("matches", final);
+    expect((await createNextRound(CUP)).data).toEqual({ count: 2, label: "Semi-final" });
+    await ds().delete("matches", String((await between("t2", "t4"))[0]!.id));
+    expect([await next(), await said()]).toEqual([semis(["t2", "t4"]), ["Semi-final 2 was deleted", "Semi-final 2 was deleted"]]);
+    later();
+    const semi = await byHand("t4", "t2");
+    expect(await next()).toEqual({ app: "waiting", site: "waiting" });
+    await ds().update("matches", semi, won("t4", "t2"));
+    await ds().update("matches", String((await between("t1", "t3"))[0]!.id), won("t1", "t3"));
+    expect(await next()).toEqual(semis(["t1", "t4"]));
   });
 
   it("has a side that came late in a table of its own", async () => {
