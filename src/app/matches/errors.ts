@@ -52,23 +52,23 @@ export const ERROR_MESSAGES: Record<string, string> = {
     "That would put a batter at the crease after they were out. Check the ball where the mix-up starts and the ball where it ends.",
   over_not_found: "That over has no balls to correct.",
   ball_not_found:
-    "That ball is no longer in the log, perhaps undone meanwhile. Reload and try again.",
-  innings_not_found: "That innings could not be found. Reload and try again.",
+    "That ball is no longer in the log, perhaps undone meanwhile.",
+  innings_not_found: "That innings could not be found. Open the match again.",
   too_many_batsmen: "All 11 batsmen have already batted.",
   match_not_live: "The match is not live.",
   super_over_needs_tie:
-    "A super over starts only after a tied match. It may have started already: reload to see the latest score.",
+    "A super over starts only after a tied match. It may have started already on another phone.",
   no_open_innings: "No open innings found.",
   draw_needs_two_innings:
     "Only a two-innings match (a Test) can be drawn. End a limited-overs match early instead.",
   follow_on_unavailable:
-    "The follow-on can be decided only before the third innings' first ball, when the side batting first leads by enough. Reload to see the latest score.",
+    "The follow-on can be decided only before the third innings' first ball, when the side batting first leads by enough.",
   nothing_to_undo: "Nothing to undo.",
   innings_not_migrated:
     "This innings is still in the old storage format. Run the stage 2 migration, then retry.",
   not_authorized: "You do not have permission to score this match.",
   "ON CONFLICT specification":
-    "A scoring synchronization issue occurred. Please refresh the match and try again.",
+    "A scoring synchronization issue occurred. Open the match again and try once more.",
   "violates unique constraint":
     "This player already has a record in this innings.",
   "violates foreign key constraint":
