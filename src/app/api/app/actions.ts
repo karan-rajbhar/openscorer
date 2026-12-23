@@ -1,5 +1,6 @@
 import * as clubs from "~/app/clubs/actions";
 import { getClubMembers } from "~/app/clubs/club-members";
+import * as clubTeams from "~/app/clubs/club-teams";
 import * as dashboard from "~/app/dashboard/actions";
 import * as follows from "~/app/follows/actions";
 import * as invitations from "~/app/invitations/actions";
@@ -11,6 +12,7 @@ import * as players from "~/app/players/actions";
 import * as search from "~/app/search/actions";
 import * as teams from "~/app/teams/actions";
 import * as tournaments from "~/app/tournaments/actions";
+import * as brackets from "~/app/tournaments/bracket-actions";
 
 /**
  * What the phone apps may call: the website's own server actions, under
@@ -22,7 +24,7 @@ import * as tournaments from "~/app/tournaments/actions";
  * or change what it takes, while such an app is in use.
  */
 export const APP_ACTIONS = {
-  clubs: { ...clubs, getClubMembers },
+  clubs: { ...clubs, ...clubTeams, getClubMembers },
   dashboard,
   follows,
   invitations,
@@ -30,7 +32,7 @@ export const APP_ACTIONS = {
   players,
   search,
   teams,
-  tournaments,
+  tournaments: { ...tournaments, ...brackets },
 };
 
 export type AppActions = typeof APP_ACTIONS;
