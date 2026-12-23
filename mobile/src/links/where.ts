@@ -23,8 +23,11 @@ const APP_PAGES = [
 /** What the site has in an id's place ("/clubs/create"): never somebody's id. */
 const NOT_AN_ID = ["create"];
 
+/** An id or a player's "@handle". Anything else ("a%2Fb") would name another document. */
+const isId = (part: string) => /^[\w@.-]+$/.test(part) && !NOT_AN_ID.includes(part);
+
 const inApp = (path: string[]) =>
-  APP_PAGES.some((page) => page.length === path.length && page.every((part, i) => (part === "[id]" ? !NOT_AN_ID.includes(path[i]!) : part === path[i])));
+  APP_PAGES.some((page) => page.length === path.length && page.every((part, i) => (part === "[id]" ? isId(path[i]!) : part === path[i])));
 
 export interface Landing {
   /** The app's page to open, with what the link asked of it (`?tab=`). */

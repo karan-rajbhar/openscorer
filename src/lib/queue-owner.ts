@@ -47,6 +47,9 @@ export function onQueueFree(listener: () => void): () => void {
   return () => void freed.delete(listener);
 }
 
+/** Whether something else sends a match's queue once its page has closed (the phone app). */
+export const isSentWhenClosed = (): boolean => freed.size > 0;
+
 /**
  * Sends for a match nobody has open; null (and `send` is not called) when
  * its page is, or when it is being sent already. `tooLate` rejects once a

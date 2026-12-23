@@ -135,7 +135,13 @@ async function renewCopy(matchId: string, refused: boolean, phone: Phone): Promi
   const now = await phone.read(matchId).catch(() => null);
   stop();
   if (opened || ownerOf(matchId)) return;
-  if (now) cacheConfirmedState(matchId, now);
+  if (now) {
+    // It holds also what the page itself sent as it closed. The older copy
+    // goes first, so that the app may end at any line of this.
+    noteSentElsewhere(matchId);
+    setSavedUnread(matchId, []);
+    cacheConfirmedState(matchId, now);
+  }
   // It would reopen as the page last showed it, with the refused balls.
   else if (refused && !(await getConfirmedState(matchId))) await clearMatchCache(matchId);
 }

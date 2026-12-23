@@ -5,9 +5,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendWaiting, type Phone } from "../../../../../mobile/src/sending/send-waiting";
-import { rememberScorer } from "~/lib/offline-match-cache";
-import { enqueueAction, getPendingActions } from "~/lib/offline-queue";
-import { ownerOf } from "~/lib/queue-owner";
+import { getConfirmedState, rememberScorer } from "~/lib/offline-match-cache";
+import { enqueueAction, getPendingActions, getSavedUnread } from "~/lib/offline-queue";
+import { onQueueFree, ownerOf } from "~/lib/queue-owner";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { getScoringState, getTeamPlayers } from "../../queries";
 import { useScoring } from "./useScoring";
@@ -166,5 +166,102 @@ describe("useScoring: opened while the app sends its balls", () => {
     expect(getPendingActions(M)).toEqual([]);
     unmount();
     expect(ownerOf(M)).toBeUndefined();
+  });
+});
+
+describe("useScoring: closed again before everything has an answer", () => {
+  /** The match as the server has it when asked. */
+  const now = () => vi.mocked(getScoringState).getMockImplementation()!(M);
+  const reading: Phone = {
+    ...phone,
+    read: async () => {
+      const { data, base } = (await now()) as unknown as { data: unknown; base: unknown };
+      return { snapshot: data, base };
+    },
+  };
+  const kept = async () =>
+    (await getConfirmedState<{ snapshot: { match: { innings: Array<{ total_runs: number }> } } }>(M))?.snapshot.match.innings[0]!.total_runs;
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+  // Reopened without signal, the score was without the ball the app had sent.
+  it("does not keep a late first read over what the app sent and read since", async () => {
+    ball("a1");
+    let arrive = () => undefined as void;
+    const early = await now();
+    vi.mocked(getScoringState).mockReturnValueOnce(new Promise((r) => (arrive = () => r(early))) as never);
+    const { unmount } = renderHook(() => useScoring(M));
+    await waitFor(() => expect(getScoringState).toHaveBeenCalled());
+    unmount();
+    const round = sendWaiting(reading);
+    await waitFor(() => expect(requests).toEqual([["a1"]]));
+    answer();
+    await round;
+    await waitFor(async () => expect(await kept()).toBe(1));
+    arrive();
+    await settle();
+    expect(await kept()).toBe(1);
+  });
+
+  // The app joins the page's own send, and reads the match after it.
+  it("does not count a ball twice that the page sent and the app read back", async () => {
+    const { result, unmount } = renderHook(() => useScoring(M));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    ball("a1");
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    vi.mocked(getScoringState).mockImplementationOnce(async () => {
+      throw new Error("No signal");
+    });
+    unmount();
+    const round = sendWaiting({
+      ...reading,
+      read: async () => ({ snapshot: { match: { innings: [{ total_runs: log.length }] } }, base: null }),
+    });
+    answer();
+    await round;
+    await settle();
+    expect(await kept()).toBe(1);
+    expect(getSavedUnread(M)).toEqual([]);
+  });
+
+  // It went on trying, whoever had signed in on the phone since.
+  it("leaves what got no reply to the app, which asks who is signed in", async () => {
+    const stop = onQueueFree(() => undefined);
+    const { result, unmount } = renderHook(() => useScoring(M));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    ball("a1");
+    let fail = () => undefined as void;
+    vi.mocked(fetch).mockImplementation(() => new Promise((_, no) => (fail = () => no(new TypeError("Network request failed")))));
+    vi.mocked(fetch).mockClear();
+    void ownerOf(M)!();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    unmount();
+    vi.useFakeTimers();
+    fail();
+    await vi.advanceTimersByTimeAsync(120_000);
+    vi.useRealTimers();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(getPendingActions(M)).toHaveLength(1);
+    stop();
+  });
+});
+
+describe("useScoring: opened by somebody who may not score the match", () => {
+  it("sends nothing of what waits until it is known that they may", async () => {
+    ball("a1");
+    let may = false;
+    const options = { maySend: () => may };
+    const { result } = renderHook(() => useScoring(M, options));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    await act(async () => void (await ownerOf(M)!()));
+    expect(requests).toEqual([]);
+    expect(getPendingActions(M)).toHaveLength(1);
+
+    may = true;
+    act(() => void result.current.sendQueued());
+    await waitFor(() => expect(requests).toEqual([["a1"]]));
+    await act(async () => answer());
+    await waitFor(() => expect(getPendingActions(M)).toEqual([]));
   });
 });

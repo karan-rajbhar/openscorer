@@ -160,6 +160,7 @@ export function useScoringScreen() {
     () => ({
       onNeedsBowler: handleNeedsBowler,
       onNeedsBatsman: handleNeedsBatsman,
+      maySend: () => isScorerRef.current,
     }),
     [handleNeedsBowler, handleNeedsBatsman],
   );
@@ -189,6 +190,7 @@ export function useScoringScreen() {
     refusedHead,
     awaitingServer,
     flushOfflineQueue,
+    sendQueued,
     handleSkipHeadAction,
     handleResendDeadLetters,
     handleDiscardDeadLetter,
@@ -270,7 +272,8 @@ export function useScoringScreen() {
   useEffect(() => {
     if (!user?.id) return;
     if (isAdminData === true) rememberScorer(matchId, user.id);
-    else if (isAdminData === false && !isOffline) forgetScorer(matchId);
+    // Only their own: another person's balls may wait for that one.
+    else if (isAdminData === false && !isOffline && wasScorer(matchId, user.id)) forgetScorer(matchId);
   }, [isAdminData, isOffline, matchId, user?.id]);
   const isAuthorized = resolveScorerAccess({
     hasUser: Boolean(user),
@@ -295,7 +298,8 @@ export function useScoringScreen() {
   }, [spectator, router, matchId]);
   useEffect(() => {
     isScorerRef.current = isScorer;
-  }, [isScorer]);
+    if (isScorer) void sendQueued();
+  }, [isScorer, sendQueued]);
 
   // Load every scoring dialog while online so none of them is missing
   // offline, then ask the service worker to keep what the page loaded.

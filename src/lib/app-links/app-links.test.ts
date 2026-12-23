@@ -75,6 +75,13 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(link)).toEqual({ page: "/teams/abc123", site: link });
   });
 
+  // Such an id names another document, or none: the page would only break.
+  it("does not take what cannot be an id for one", () => {
+    for (const odd of ["a%2Fb", "a%20b", "..%2f..", "a%00"]) {
+      expect(landingOf(`${SITE}/matches/${odd}/score`)).toEqual({ page: "/matches", site: `${SITE}/matches/${odd}/score` });
+    }
+  });
+
   it("reads links as people send them", () => {
     expect(landingOf(`${SITE}/matches/abc123/`)?.page).toBe("/matches/abc123");
     expect(landingOf("HTTPS://OpenScorer.in/matches/abc123")?.page).toBe("/matches/abc123");

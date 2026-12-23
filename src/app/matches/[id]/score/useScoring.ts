@@ -46,7 +46,7 @@ import {
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
-import { ownQueue, sentElsewhere } from "~/lib/queue-owner";
+import { isSentWhenClosed, ownQueue, sentElsewhere } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -206,6 +206,12 @@ export function useScoring(
      * nobody in and no ball bowled (the screen shows its break card first).
      */
     onNeedsBatsman?: (at: { inningsBreak: boolean }) => void;
+    /**
+     * Whether who is signed in is known to score this match. What waits here
+     * may be another person's: opened by somebody else, it is not sent (it
+     * would be theirs, or refused). Once known, `sendQueued`.
+     */
+    maySend?: () => boolean;
   },
 ) {
   const optionsRef = useRef(options);
@@ -410,6 +416,16 @@ export function useScoring(
   const flushRef = useRef<Promise<FlushResult> | null>(null);
   const flushQueueRef = useRef<(() => Promise<FlushResult>) | null>(null);
   const flushesRef = useRef(0);
+  /**
+   * The screen is closed. What it still hears is not kept: the device's copy
+   * with what was saved since is right, and the phone app may have read a
+   * newer one meanwhile.
+   */
+  const closedRef = useRef(false);
+  useEffect(() => {
+    closedRef.current = false;
+    return () => void (closedRef.current = true);
+  }, []);
   // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
   // the phone app was sending may have been refused just now.
   useEffect(() => {
@@ -699,6 +715,7 @@ export function useScoring(
   /** A new confirmed state from the server, shown with what is still queued. */
   const applySnapshot = useCallback(
     async (data: Snapshot, base: PredictionBase | null): Promise<void> => {
+      if (closedRef.current) return;
       const prev = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
@@ -771,7 +788,7 @@ export function useScoring(
     }
     if (result.error || !result.data) return false;
     // A newer state came in while this one was read: never back to it.
-    if (snapshotRef.current !== shownBefore || !mayShow()) return false;
+    if (snapshotRef.current !== shownBefore || !mayShow() || closedRef.current) return false;
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
@@ -1130,6 +1147,8 @@ export function useScoring(
     const state = retryRef.current;
     if (state.timer) clearTimeout(state.timer);
     state.timer = null;
+    // Closed: nothing is read any more, and the phone app sends the rest.
+    if (closedRef.current && (!stuck || isSentWhenClosed())) return;
     const unread = savedRef.current.length > 0;
     if (!stuck && !unread) {
       state.attempt = 0;
@@ -1352,6 +1371,9 @@ export function useScoring(
   const flushQueue = useCallback(
     (options?: { manual?: boolean }): Promise<FlushResult> => {
       if (flushRef.current) return flushRef.current;
+      if (optionsRef.current?.maySend?.() === false) {
+        return Promise.resolve({ synced: 0, failed: getPendingCount(matchId) });
+      }
       flushesRef.current += 1;
       const run = (async () => {
         let res = await flushPass(options?.manual ?? false);
@@ -1360,6 +1382,7 @@ export function useScoring(
         while (
           getPendingCount(matchId) > 0 &&
           !isOfflineNow() &&
+          !(closedRef.current && isSentWhenClosed()) &&
           res.synced > 0 &&
           res.failed === 0 &&
           !res.errorCode &&
@@ -1402,6 +1425,12 @@ export function useScoring(
     if (loading || isOffline || pendingCount === 0) return;
     if (!flushRef.current && !retryRef.current.timer) retryIfStuck(true, true);
   }, [loading, isOffline, pendingCount, retryIfStuck]);
+
+  /** Sends what waits, now that `maySend` says yes. */
+  const sendQueued = useCallback(async (): Promise<void> => {
+    // Before the first state shows, that is when it is sent (above).
+    if (sentOnOpenRef.current && getPendingCount(matchId) > 0 && !isOfflineNow()) await flushQueue();
+  }, [matchId, flushQueue]);
 
   /** The "Sync now" button. */
   const flushOfflineQueue = useCallback(
@@ -3500,6 +3529,7 @@ export function useScoring(
     /** A ball or action is waiting for the server's answer to show. */
     awaitingServer: waitsForServer,
     flushOfflineQueue,
+    sendQueued,
     handleSkipHeadAction,
     handleResendDeadLetters,
     handleDiscardDeadLetter,
