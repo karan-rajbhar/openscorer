@@ -14,7 +14,6 @@ import { serverClientFor } from "~/lib/firebase/server-client";
 import {
   getClubFigures,
   getClubViewer,
-  setClubVisibility,
   setCurrentSeason,
 } from "./club-viewer";
 
@@ -147,27 +146,16 @@ describe("a club in figures", () => {
   });
 });
 
-describe("a club's settings that only the app has", () => {
-  it("are for its admins", async () => {
+describe("a club's current season", () => {
+  it("is set by its admins", async () => {
     for (const who of [null, "bat"]) {
       look(who);
-      expect((await setClubVisibility(OPEN, false)).error).toMatch(/admins/);
       expect((await setCurrentSeason(OPEN, "s2")).error).toMatch(/admins/);
     }
-    expect((await ds.getById("clubs", OPEN))?.is_public).toBe(true);
     expect((await ds.getById("club_seasons", "s2"))?.is_current).toBe(false);
   });
 
-  it("make the club private and public again", async () => {
-    look("helper");
-    expect(await setClubVisibility(OPEN, false)).toEqual({ error: null });
-    expect((await ds.getById("clubs", OPEN))?.is_public).toBe(false);
-    expect((await setClubVisibility(OPEN, "yes" as never)).error).toBeTruthy();
-    expect(await setClubVisibility(OPEN, true)).toEqual({ error: null });
-    expect((await ds.getById("clubs", OPEN))?.is_public).toBe(true);
-  });
-
-  it("make one season the current one, of the same club", async () => {
+  it("is one, of the same club", async () => {
     look("sec");
     expect(await setCurrentSeason(OPEN, "s2")).toEqual({ error: null });
     expect((await ds.getById("club_seasons", "s1"))?.is_current).toBe(false);

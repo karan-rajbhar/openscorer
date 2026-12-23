@@ -12,6 +12,7 @@ import {
   inMemberOrder,
   inviteText,
   memberActs,
+  membersAsked,
   nextSeasonName,
   roleWord,
   seasonChoices,
@@ -95,6 +96,12 @@ describe("a club's people", () => {
     expect([roleWord("admin"), roleWord("team_manager"), roleWord("member"), roleWord(null)]).toEqual(["Admin", "Team manager", null, null]);
   });
 
+  it("are asked for once by who runs the club: the first answer has everybody", () => {
+    expect([30, 130, 1000].map((shown) => membersAsked({ isAdmin: true }, shown))).toEqual([undefined, undefined, undefined]);
+    expect([30, 100, 130, 1000].map((shown) => membersAsked({ isAdmin: false }, shown))).toEqual([undefined, undefined, 130, 1000]);
+    expect(membersAsked(null, 130)).toBe(130);
+  });
+
   it("are changed by who the server lets change them", () => {
     const owner = { isOwner: true, isAdmin: true };
     const admin = { isOwner: false, isAdmin: true };
@@ -152,12 +159,12 @@ describe("a club's seasons", () => {
 });
 
 describe("making and changing a club", () => {
-  const stored = { name: "Riverside CC", short_name: "RCC", location: null, club_type: "school", founded_year: 1998, is_public: false, social_links: { instagram: "riverside", facebook: "riverside" } };
+  const stored = { name: "Riverside CC", short_name: "RCC", location: null, club_type: "school", founded_year: 1998, social_links: { instagram: "riverside", facebook: "riverside" } };
   const form = clubFormOf(stored);
 
-  it("begins with what is stored; a new one is open to all", () => {
-    expect(form).toMatchObject({ name: "Riverside CC", short: "RCC", place: "", kind: "school", founded: "1998", instagram: "riverside", open: false });
-    expect(clubFormOf()).toMatchObject({ name: "", kind: "community", founded: "", open: true });
+  it("begins with what is stored", () => {
+    expect(form).toMatchObject({ name: "Riverside CC", short: "RCC", place: "", kind: "school", founded: "1998", instagram: "riverside" });
+    expect(clubFormOf()).toMatchObject({ name: "", kind: "community", founded: "" });
   });
 
   it("sends all of it, since the server empties what is left out", () => {
@@ -169,9 +176,9 @@ describe("making and changing a club", () => {
   });
 
   it("saves only the parts that changed", () => {
-    expect(clubChanges(form, { ...form, name: "Riverside CC " })).toEqual({ fields: false, socials: false, open: false });
-    expect(clubChanges(form, { ...form, place: "Pune" })).toEqual({ fields: true, socials: false, open: false });
-    expect(clubChanges(form, { ...form, youtube: "x", open: true })).toEqual({ fields: false, socials: true, open: true });
+    expect(clubChanges(form, { ...form, name: "Riverside CC " })).toEqual({ fields: false, socials: false });
+    expect(clubChanges(form, { ...form, place: "Pune" })).toEqual({ fields: true, socials: false });
+    expect(clubChanges(form, { ...form, youtube: "x" })).toEqual({ fields: false, socials: true });
   });
 
   it("says what cannot be saved", () => {

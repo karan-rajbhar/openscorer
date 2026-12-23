@@ -26,7 +26,9 @@ export function CrestSheet({ of, hasCrest, open, onClose, onSaved }: CrestSheetP
   const queries = useQueryClient();
   const saved = (uri: string | null) => {
     onSaved?.(uri);
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    // A team's stands beside its matches, and where a new one is set up.
+    const areas = of.kind === "team" ? ["app", "matches", "matchWizardData", "matchWizardScope"] : ["app"];
+    for (const area of areas) void queries.invalidateQueries({ queryKey: [area] });
   };
   return (
     <PhotoSheet

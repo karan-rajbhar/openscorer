@@ -45,7 +45,8 @@ function Form({ team }: { team: Team }) {
     if (error) return void toast.error(error);
     play("sent");
     toast.success("Saved");
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    // Its matches name it too, and so does what a new match is set up from.
+    for (const area of ["app", "matches", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
     setSaved(true);
   };
   useEffect(() => {

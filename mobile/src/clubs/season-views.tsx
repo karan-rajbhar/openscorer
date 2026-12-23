@@ -1,5 +1,4 @@
 import { CalendarCheck, Plus, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { View } from "react-native";
 import { callAction } from "@/bridge/call-action";
 import type { ClubSeason } from "@/data/club";
@@ -15,6 +14,7 @@ import type { setCurrentSeason } from "~/app/clubs/club-viewer";
 import { dateRange } from "~/lib/dates";
 import { nextSeasonName } from "./club";
 import type { ViewProps } from "./club-sheet";
+import { useDraft } from "./use-draft";
 
 const makeCurrent = callAction("clubs", "setCurrentSeason") as typeof setCurrentSeason;
 
@@ -61,22 +61,26 @@ export function DropSeason({ d: { club }, season, onView }: ViewProps & { season
   );
 }
 
+const EMPTY = { typed: null as string | null, from: "", to: "", current: true };
+const drafts = new Map<string, typeof EMPTY>();
+
 export function NewSeason({ d: { club, seasons }, onView }: ViewProps) {
   const { act, busy } = useAct();
-  const [typed, setTyped] = useState<string | null>(null);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [current, setCurrent] = useState(true);
+  const { now: { typed, from, to, current }, set, done } = useDraft(drafts, club.id, EMPTY);
   const name = (typed ?? nextSeasonName(seasons, new Date().getFullYear())).trim();
   const backwards = Boolean(from && to && to < from);
-  const add = () => act(() => createSeason(club.id, name, from || null, to || null, current), `${name} is added`).then((done) => done && onView({ at: "seasons" }));
+  const add = () => act(() => createSeason(club.id, name, from || null, to || null, current), `${name} is added`).then((added) => {
+    if (!added) return;
+    done();
+    onView({ at: "seasons" });
+  });
   return (
     <>
-      <Field testID="season-name" label="Name" value={typed ?? name} onChangeText={setTyped} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
-      <DateField label="First day" value={from} onChange={setFrom} optional />
-      <DateField label="Last day" value={to} onChange={setTo} from={from || undefined} error={backwards ? "Before the first day" : null} optional />
+      <Field testID="season-name" label="Name" value={typed ?? name} onChangeText={(v) => set({ typed: v })} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
+      <DateField label="First day" value={from} onChange={(v) => set({ from: v })} optional />
+      <DateField label="Last day" value={to} onChange={(v) => set({ to: v })} from={from || undefined} error={backwards ? "Before the first day" : null} optional />
       <T v="small" c="muted">With its days set, matches find their season by themselves.</T>
-      <List><SwitchRow title="It is the current season" on={current} onToggle={() => setCurrent(!current)} /></List>
+      <List><SwitchRow title="It is the current season" on={current} onToggle={() => set({ current: !current })} /></List>
       <Button testID="add-season" wide label="Add the season" busy={busy} disabled={!name || backwards} onPress={() => void add()} />
     </>
   );

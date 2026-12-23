@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { getTeams } from "~/app/teams/actions";
+import { isTryAgain } from "~/app/matches/errors";
+import { getTeams, previewMergePlayer } from "~/app/teams/actions";
 import type { TeamViewerInfo } from "~/app/teams/team-viewer";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
@@ -7,6 +8,7 @@ import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import { FINISHED_STATUSES, teamRecordFromCounts } from "~/lib/team-record";
 import { callAction } from "../bridge/call-action";
+import type { Compared } from "../teams/team";
 import { listQuery, SLOW, type Listed } from "./list-query";
 import { read } from "./pages";
 
@@ -58,13 +60,17 @@ export interface SquadPlayer {
 }
 export interface TeamPage { team: Team; squad: SquadPlayer[] }
 
+/** The squad through its team, whose document holds a copy: two reads, not two for each player. */
 export async function loadTeam(id: string): Promise<TeamPage | null> {
-  const db = createClient();
-  const [team, squad] = await Promise.all([
-    read<Team>(db.from("teams").select("id, name, short_name, logo_url, description, club_id, club:clubs(id, name)").eq("id", id).maybeSingle()),
-    read<SquadPlayer[]>(db.from("team_players").select("id, user_id, role_in_team, jersey_number, batting_order, user:users(id, full_name, avatar_url, username)").eq("team_id", id)),
-  ]);
-  return team && { team, squad: squad ?? [] };
+  const found = await read<Team & { squad: SquadPlayer[] }>(
+    createClient().from("teams").select(`
+      id, name, short_name, logo_url, description, club_id, club:clubs(id, name),
+      squad:team_players(id, user_id, role_in_team, jersey_number, batting_order, user:users(id, full_name, avatar_url, username))
+    `).eq("id", id).maybeSingle(),
+  );
+  if (!found) return null;
+  const { squad, ...team } = found;
+  return { team, squad };
 }
 
 export const useTeam = (id: string) => useQuery({ queryKey: ["app", "team", id], queryFn: () => loadTeam(id) });
@@ -79,6 +85,15 @@ export function useTeamViewer(id: string): TeamViewerInfo | undefined {
   const { data, isError } = useQuery({ queryKey: ["app", "team-viewer", id, user?.id ?? null], queryFn: () => viewerOf(id), enabled: Boolean(user) });
   if (!user) return loading ? undefined : VISITOR;
   return data ?? (isError ? VISITOR : undefined);
+}
+
+/** Before one player is merged into another. A no is an answer; a database that gave none is asked again. */
+export async function compareTwo(teamId: string, from: string, to: string): Promise<Compared> {
+  const { data, error } = await previewMergePlayer(teamId, from, to);
+  if (data) return data;
+  const refused = error ?? "These players could not be compared";
+  if (isTryAgain(refused)) throw new Error(refused);
+  return { refused };
 }
 
 const SIDES = ["team1_id", "team2_id"] as const;

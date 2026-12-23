@@ -111,6 +111,10 @@ describe("two profiles of one person", () => {
     expect(mergeWords("Amit", "Amit Rao", { matches: 4, together: 1 })).toEqual({ can: false, words: "Amit and Amit Rao played in the same match, so they are two people." });
   });
 
+  it("are not put together when the server will not have it, and it says why", () => {
+    expect(mergeWords("Amit", "Amit Rao", { refused: "Only an admin of every team this player is in can merge them" })).toEqual({ can: false, words: "Only an admin of every team this player is in can merge them" });
+  });
+
   it("say what moves and what goes", () => {
     expect(mergeWords("Amit", "Amit Rao", { matches: 1, together: 0 })).toEqual({ can: true, words: "1 match of Amit and their places in squads go to Amit Rao, and the figures add up. The profile of Amit is removed. This cannot be undone." });
     expect(mergeWords("Amit", "Amit Rao", { matches: 0, together: 0 }).words).toMatch(/^Amit has played no matches/);

@@ -22,10 +22,12 @@ export function useNames(words: string) {
       const [players, teams, clubs, tournaments] = await Promise.all([
         find<PlayerFound>("users", words, "id, full_name, username, avatar_url"),
         find<TeamFound>("teams", words, "id, name, short_name, logo_url"),
-        find<ClubFound>("clubs", words, "id, name, short_name, location, logo_url"),
+        find<ClubFound & { is_public: boolean | null }>("clubs", words, "id, name, short_name, location, logo_url, is_public"),
         find<TournamentFound>("tournaments", words, "id, name, status, start_date, end_date"),
       ]);
-      return { players: players.map(playerItem), teams: teams.map(teamItem), clubs: clubs.map(clubItem), tournaments: tournaments.map(tournamentItem) };
+      // A private club is for its members, who have it under Clubs.
+      const open = clubs.filter((c) => c.is_public !== false);
+      return { players: players.map(playerItem), teams: teams.map(teamItem), clubs: open.map(clubItem), tournaments: tournaments.map(tournamentItem) };
     },
     enabled: words !== "",
     placeholderData: keepPreviousData,

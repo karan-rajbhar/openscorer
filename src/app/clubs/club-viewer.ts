@@ -19,7 +19,7 @@ import { clubViewer } from "./[id]/club-view";
 
 /**
  * What the phone apps' club page needs the server for: who is looking, the
- * club's figures, and two settings the website has no switch for.
+ * club's figures, and a setting the website has no switch for.
  */
 
 export interface ClubInvite {
@@ -126,24 +126,6 @@ async function adminOf(clubId: unknown) {
   return viewer?.isAdmin
     ? { viewer, error: null }
     : { viewer: null, error: "Only the club's admins can change this" };
-}
-
-/** Whether everybody sees the club's page, or its members only. */
-export async function setClubVisibility(
-  clubId: string,
-  isPublic: boolean,
-): Promise<{ error: string | null }> {
-  if (typeof isPublic !== "boolean") return { error: "Choose who sees the club" };
-  const { viewer, error } = await adminOf(clubId);
-  if (!viewer) return { error };
-  const { error: failed } = await viewer.db
-    .from("clubs")
-    .update({ is_public: isPublic, updated_at: new Date().toISOString() })
-    .eq("id", viewer.club.id);
-  if (failed) return { error: failed.message };
-  revalidatePath(`/clubs/${viewer.club.id}`);
-  revalidatePath("/clubs");
-  return { error: null };
 }
 
 /** Makes one of the club's seasons the current one. */

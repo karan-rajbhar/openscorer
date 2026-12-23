@@ -19,7 +19,7 @@ export default function EditClub() {
   const viewer = useClubViewer(id);
   return (
     <Detail query={useClub(id)} what="club" icon={Shield}>
-      {({ club }) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin ? <Form club={club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
+      {(d) => (viewer === undefined ? <Bone height={320} /> : viewer?.isAdmin && d !== "private" ? <Form club={d.club} /> : <Empty icon={Lock} title="Only its admins can change a club" />)}
     </Detail>
   );
 }
@@ -37,7 +37,8 @@ function Form({ club }: { club: Club }) {
     if (problem) return void toast.error(problem);
     play("sent");
     toast.success("Saved");
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    // Its name stands in the lists of clubs one runs or is in as well, and those are kept for minutes.
+    for (const area of ["app", "userManagedClubs", "myClubs", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
     setSaved(true);
   };
   useEffect(() => {
