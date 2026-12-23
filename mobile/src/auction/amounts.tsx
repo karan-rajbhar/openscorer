@@ -54,7 +54,7 @@ function Choose({ rules, lot, value, onChange, most, disabled = false, label = "
       <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: 6 }}>
         {amounts.map((amount) => (
           <Amount
-            key={amount} testID={`amount-${amount}`} text={amountOnKey(amount, rules)} spoken={amountOf(amount, rules)}
+            key={amount} grows testID={`amount-${amount}`} text={amountOnKey(amount, rules)} spoken={amountOf(amount, rules)}
             on={amount === chosen} disabled={disabled} onPress={() => choose(amount)}
           />
         ))}
@@ -68,13 +68,24 @@ function Choose({ rules, lot, value, onChange, most, disabled = false, label = "
   );
 }
 
-function Amount({ text, spoken, on, disabled, onPress, testID }: { text: string; spoken: string; on: boolean; disabled: boolean; onPress: () => void; testID: string }) {
+interface AmountOf {
+  text: string;
+  spoken: string;
+  on: boolean;
+  disabled: boolean;
+  /** Shares the room that is left. "Other" does not: it would take half of it from the amounts. */
+  grows?: boolean;
+  onPress: () => void;
+  testID: string;
+}
+
+function Amount({ text, spoken, on, disabled, grows = false, onPress, testID }: AmountOf) {
   const colors = useColors();
   return (
     <Press
       testID={testID} ink={on ? colors.onSoft : colors.foreground} disabled={disabled} onPress={onPress} hitSlop={{ top: 2, bottom: 2 }}
       accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} accessibilityLabel={spoken}
-      style={{ flexGrow: 1, minWidth: 54, height: HIGH, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? colors.onSoft : colors.input, backgroundColor: on ? colors.soft : colors.card }}
+      style={{ flexGrow: grows ? 1 : 0, minWidth: 54, height: HIGH, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? colors.onSoft : colors.input, backgroundColor: on ? colors.soft : colors.card }}
     >
       <T v="label" figures c={on ? "onSoft" : "foreground"} numberOfLines={1}>{text}</T>
     </Press>

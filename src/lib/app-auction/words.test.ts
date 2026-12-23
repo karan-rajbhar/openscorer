@@ -31,6 +31,7 @@ describe("the player auction in words", () => {
     expect([amountOf(12_500, points), amountOf(2_000_000, money)]).toEqual(["12,500\u00a0pts", "₹20\u00a0L"]);
     expect([12_500, 125_000].map((n) => amountOnKey(n, points))).toEqual(["12,500", "1,25,000"]);
     expect([25_000, 9_750_000].map((n) => amountOnKey(n, money))).toEqual(["₹25,000", "₹97.5\u00a0L"]);
+    expect([12_250_000, 12_275_000].map((n) => amountOnKey(n, money))).toEqual(["₹1,22,50,000", "₹1,22,75,000"]);
   });
 });
 

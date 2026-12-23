@@ -10,8 +10,8 @@ import type { AuctionRules, AuctionStatus, AuctionTeam, LiveLast, LiveLot, PoolP
 /** "1,200 pts". A line never ends within it. */
 export const amountOf = (value: number, rules: AmountStyle): string => formatAmount(value, rules).replace(/ /g, "\u00a0");
 
-/** On a small key, where all the others beside it are of the same kind: "1,200". */
-export const amountOnKey = (value: number, rules: AmountStyle): string => formatAmount(value, rules, { compact: true }).replace(/ pts$/, "");
+/** On a small key, where all the others beside it are of the same kind: "1,200". Never rounded: two of them would read the same. */
+export const amountOnKey = (value: number, rules: AmountStyle): string => formatAmount(value, rules).replace(/ pts$/, "");
 
 /** "12 taken · 30 to come · 2 unsold". Taken, not sold: some were given to a team without a bid. */
 export function countsOf({ sold, waiting, unsold }: Pick<AuctionSummary, "sold" | "waiting" | "unsold">, status: AuctionStatus): string {
