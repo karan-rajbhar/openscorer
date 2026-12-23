@@ -12,10 +12,7 @@ export function usePull(refresh?: () => Promise<unknown>) {
   const onRefresh = useCallback(async () => {
     play("pull");
     setPulling(true);
-    try {
-      await refresh?.();
-      play("fresh");
-    } finally { setPulling(false); }
+    try { await refresh?.(); } finally { setPulling(false); }
   }, [refresh]);
   return refresh ? (
     <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={colors.brand} colors={[colors.brand]} progressBackgroundColor={colors.card} />
