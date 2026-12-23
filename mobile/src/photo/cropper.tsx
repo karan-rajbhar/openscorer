@@ -1,21 +1,21 @@
-import { Image } from "expo-image";
 import { Minus, Plus } from "lucide-react-native";
-import { useRef } from "react";
-import { View, type GestureResponderEvent } from "react-native";
+import { useRef, type ComponentRef, type Ref } from "react";
+import { Image, View, type GestureResponderEvent } from "react-native";
 import { play } from "@/bridge/haptics";
 import { IconButton } from "@/ui/button";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { dragPhoto, MAX_ZOOM, minZoomOf, SHARP_PX, zoomOf, zoomPhoto, type Crop, type Point } from "~/lib/photo-crop";
-import type { Opened } from "./picture";
+import { staysClear, type Opened } from "./crop-box";
 
 const STEP = 0.5;
 
 /**
  * The photo under a round window: one finger moves it, two zoom, and the
- * buttons do for whoever cannot pinch. The same sums as the site's.
+ * buttons do for whoever cannot pinch. The same sums as the site's. `paper`:
+ * the picture as it stands in the frame, without the window (`cutPicture`).
  */
-export function Cropper({ picture, crop, side, onChange }: { picture: Opened; crop: Crop; side: number; onChange: (crop: Crop) => void }) {
+export function Cropper({ picture, crop, side, paper, onChange }: { picture: Opened; crop: Crop; side: number; paper: Ref<ComponentRef<typeof View>>; onChange: (crop: Crop) => void }) {
   const colors = useColors();
   const start = useRef<{ crop: Crop; from: Point[] } | null>(null);
   // Nothing inside takes a touch, so each is told from the frame's own corner.
@@ -40,7 +40,7 @@ export function Cropper({ picture, crop, side, onChange }: { picture: Opened; cr
         testID="crop-frame"
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Your photo in a circle"
+        accessibilityLabel={picture.whole ? "The crest in a circle" : "Your photo in a circle"}
         accessibilityHint="Swipe up or down to zoom"
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(e) => by(e.nativeEvent.actionName === "increment" ? STEP : -STEP)}
@@ -52,15 +52,19 @@ export function Cropper({ picture, crop, side, onChange }: { picture: Opened; cr
         onResponderStart={begin}
         onResponderEnd={begin}
         onResponderMove={move}
-        style={{ width: side, height: side, borderRadius: radius.lg, overflow: "hidden", backgroundColor: "#000" }}
+        style={{ width: side, height: side, borderRadius: radius.lg, overflow: "hidden", backgroundColor: "#fff" }}
       >
         <View pointerEvents="none" style={{ position: "absolute", width: side, height: side }}>
-          <Image
-            source={{ uri: picture.uri }}
-            contentFit="fill"
-            allowDownscaling={false}
-            style={{ position: "absolute", left: -crop.x * scale, top: -crop.y * scale, width: picture.width * scale, height: picture.height * scale }}
-          />
+          <View ref={paper} collapsable={false} style={{ position: "absolute", width: side, height: side, overflow: "hidden", backgroundColor: staysClear(picture) ? undefined : "#fff" }}>
+            {/* Not `expo-image`: a view with one in it cannot be drawn (`PictureFace`). */}
+            <Image
+              source={{ uri: picture.uri }}
+              resizeMode="stretch"
+              resizeMethod="scale"
+              fadeDuration={0}
+              style={{ position: "absolute", left: -crop.x * scale, top: -crop.y * scale, width: picture.width * scale, height: picture.height * scale }}
+            />
+          </View>
           <View style={{ position: "absolute", left: (side - ring) / 2, top: (side - ring) / 2, width: ring, height: ring, borderRadius: ring / 2, borderWidth: (ring - side) / 2 + 4, borderColor: "rgba(8, 9, 20, 0.55)" }} />
           <View style={{ position: "absolute", left: 4, top: 4, width: side - 8, height: side - 8, borderRadius: side / 2, borderWidth: 2, borderColor: "#fff" }} />
         </View>

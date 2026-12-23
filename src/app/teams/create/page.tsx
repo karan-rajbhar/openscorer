@@ -19,7 +19,10 @@ import { ScreenBar } from "~/components/ds/screen";
 import { useFieldErrors } from "~/lib/hooks/useFieldErrors";
 import { createTeam } from "../actions";
 import { useAuth } from "~/lib/auth";
-import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
+import {
+  useForgetMine,
+  useUserManagedClubsQuery,
+} from "~/lib/hooks/useMatchQueries";
 import { ChevronDown, Loader2, Shield } from "lucide-react";
 import { TeamColourPicker } from "~/components/teams/team-colour-picker";
 import { isTeamColor } from "~/lib/team-colors";
@@ -34,6 +37,7 @@ function CreateTeamForm() {
   const { user } = useAuth();
 
   const [saving, setSaving] = useState(false);
+  const forgetMine = useForgetMine();
   const { errors, show, clear } = useFieldErrors<"name" | "short_name" | "colours">();
   const { data: clubsData } = useUserManagedClubsQuery(
     user?.id,
@@ -93,6 +97,9 @@ function CreateTeamForm() {
       unstable_rethrow(err);
       show(form, { form: NETWORK_ERROR_MESSAGE });
       setSaving(false);
+    } finally {
+      // Also when the browser is sent on: that comes as an error too.
+      forgetMine();
     }
   };
 

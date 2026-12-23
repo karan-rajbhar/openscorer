@@ -21,7 +21,9 @@ import type { BallEvent } from "~/app/matches/types";
 import { isDatabaseFailure } from "~/lib/db-errors";
 import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
+import { forgetMyPlayer } from "~/lib/my-players";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
+import { forgetRecentPlayer } from "~/lib/recent-players";
 import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 import {
@@ -129,7 +131,8 @@ export interface QueuedEndInnings extends QueuedActionBase {
 
 export interface QueuedUndoLastBall extends QueuedActionBase {
   type: "undoLastBall";
-  payload: Record<string, never>;
+  /** `ballId`: the ball it takes back, where known; for this device only. */
+  payload: { ballId?: string };
 }
 
 export interface QueuedStartSuperOver extends QueuedActionBase {
@@ -209,6 +212,8 @@ export interface SwapBattersPayload {
   inningsId: string;
   fromBallId: string;
   toBallId: string | null;
+  /** Who faces the first of them before it; for this device only. */
+  strikerId?: string | null;
 }
 
 export interface QueuedSwapBatters extends QueuedActionBase {
@@ -773,13 +778,20 @@ function deadLetter(
     ...moved.map((m) => deadLetterItem(m.action, m.error)),
   ];
   const kept = pending.filter((a) => !ids.has(a.queueId));
-  return moveBetween(
+  const done = moveBetween(
     { key: getDlqKey(matchId), value: JSON.stringify(list) },
     {
       key: getActionsKey(matchId),
       after: kept.length ? JSON.stringify(kept) : null,
     },
   );
+  // The server has no such player: not one to offer for the next squad.
+  for (const { action } of done ? moved : []) {
+    if (action.type !== "addSquadPlayer" || !action.payload.isNew) continue;
+    forgetRecentPlayer(action.payload.userId);
+    forgetMyPlayer(action.payload.userId);
+  }
+  return done;
 }
 
 /**

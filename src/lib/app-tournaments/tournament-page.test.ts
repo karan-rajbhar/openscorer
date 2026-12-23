@@ -168,6 +168,23 @@ describe("what waits for the organiser", () => {
     const over = final({ status: "completed", result_type: "win", winning_team_id: "a" });
     expect([winnerOf(over)?.teamId, todos(over)]).toEqual(["a", ["close"]]);
   });
+
+  it("goes on in a cup with those who had a bye, and names no winner while a semi-final is gone", () => {
+    // Group A: a1, a2, a3 in this order; group B the same.
+    const groups = ["a", "b"].flatMap((g) => [[1, 2], [1, 3], [2, 3]].map(([x, y]) => won(`${g}${x}`, `${g}${y}`, { stage: "group", round: 1, group_name: g.toUpperCase() })));
+    const teams = ["a1", "b1", "a2", "b2", "a3", "b3"];
+    const knockout = (matches: CupMatch[], knockout_seeds?: string[]) => cup({ entries: teams.map((t) => entry(t)), table: teams.map((t) => row(t, 0, 2)), matches, tournament: { tournament_format: "mixed", knockout_seeds } });
+    const first = (home: string, away: string, name: string) => won(home, away, { stage: "knockout", round: 1, title: `${name}: ${home} vs ${away}` });
+    const six = [first("a2", "b3", "First round 1"), first("b2", "a3", "First round 2")];
+    const semis = [{ key: "round", title: "Make the next round", note: "Semi-final: everything before it is played" }];
+    expect(todosOf(knockout([...groups, ...six]), NOW)).toEqual(semis);
+    // A result put right since changes who was first: the teams were kept with the round.
+    const corrected = groups.map((m) => (m.id === "a1a2" ? { ...m, winning_team_id: "a2" } : m));
+    expect([todos(knockout([...corrected, ...six])), todosOf(knockout([...corrected, ...six], teams), NOW)]).toEqual([[], semis]);
+    // The other was washed out, and deleted to be played again.
+    const half = knockout([...groups, first("a1", "b2", "Semi-final 1")]);
+    expect([winnerOf(half), todos(half)]).toEqual([null, []]);
+  });
 });
 
 describe("the rounds of a cup", () => {

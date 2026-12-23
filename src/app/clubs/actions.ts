@@ -223,6 +223,14 @@ export async function updateMemberRole(
   return { success: true };
 }
 
+/**
+ * A season and an honour go without a request id (`~/lib/made-once`): asked
+ * for again after a lost answer, they are known by their words. Capitals
+ * and the spaces around them make no difference.
+ */
+const plain = (words: string | null | undefined) =>
+  (words ?? "").trim().toLowerCase();
+
 export async function createSeason(
   clubId: string,
   name: string,
@@ -242,32 +250,48 @@ export async function createSeason(
     return { error: "You are not authorized to manage seasons for this club" };
   }
 
-  const refusal = await allowanceRefusal(db, "entry");
-  if (refusal) return { error: refusal };
-
-  if (isCurrent) {
-    // Reset previous is_current flags for this club
-    await db
+  return inTurn(db, `seasons-${clubId}`, async () => {
+    const { data: seasons, error: readError } = await db
       .from("club_seasons")
-      .update({ is_current: false })
+      .select("name")
       .eq("club_id", clubId);
-  }
+    if (readError) return { error: readError.message };
+    const same = seasons?.find((s) => plain(s.name) === plain(name));
+    if (same) {
+      // The page may not show it yet: the answer that said so was lost.
+      revalidatePath(`/clubs/${clubId}`);
+      return {
+        error: `This club already has a season called ${same.name.trim()}`,
+      };
+    }
 
-  const { error } = await db.from("club_seasons").insert({
-    club_id: clubId,
-    name: name.trim(),
-    start_date: startDate || null,
-    end_date: endDate || null,
-    is_current: isCurrent ?? false,
+    const refusal = await allowanceRefusal(db, "entry");
+    if (refusal) return { error: refusal };
+
+    if (isCurrent) {
+      // Reset previous is_current flags for this club
+      await db
+        .from("club_seasons")
+        .update({ is_current: false })
+        .eq("club_id", clubId);
+    }
+
+    const { error } = await db.from("club_seasons").insert({
+      club_id: clubId,
+      name: name.trim(),
+      start_date: startDate || null,
+      end_date: endDate || null,
+      is_current: isCurrent ?? false,
+    });
+
+    if (error) {
+      console.error("createSeason error:", error);
+      return { error: error.message };
+    }
+
+    revalidatePath(`/clubs/${clubId}`);
+    return { success: true };
   });
-
-  if (error) {
-    console.error("createSeason error:", error);
-    return { error: error.message };
-  }
-
-  revalidatePath(`/clubs/${clubId}`);
-  return { success: true };
 }
 
 export async function inductHallOfFame(
@@ -298,27 +322,47 @@ export async function inductHallOfFame(
     };
   }
 
-  const refusal = await allowanceRefusal(db, "entry");
-  if (refusal) return { error: refusal };
+  return inTurn(db, `honours-${clubId}`, async () => {
+    const { data: honours, error: readError } = await db
+      .from("club_hall_of_fame")
+      .select("title, season_or_year, record_metric")
+      .eq("club_id", clubId)
+      .eq("player_id", data.playerId);
+    if (readError) return { error: readError.message };
+    const same = honours?.some(
+      (h) =>
+        plain(h.title) === plain(data.title) &&
+        plain(h.season_or_year) === plain(data.seasonOrYear) &&
+        // Two records of one player may differ in nothing else.
+        plain(h.record_metric) === plain(data.recordMetric),
+    );
+    if (same) {
+      revalidatePath(`/clubs/${clubId}`);
+      return { error: "This player already has this honour" };
+    }
 
-  const { error } = await db.from("club_hall_of_fame").insert({
-    club_id: clubId,
-    player_id: data.playerId,
-    category: data.category,
-    title: data.title.trim(),
-    description: data.description?.trim() || null,
-    season_or_year: data.seasonOrYear?.trim() || null,
-    record_metric: data.recordMetric?.trim() || null,
-    created_by: user.id,
+    const refusal = await allowanceRefusal(db, "entry");
+    if (refusal) return { error: refusal };
+
+    const { error } = await db.from("club_hall_of_fame").insert({
+      club_id: clubId,
+      player_id: data.playerId,
+      category: data.category,
+      title: data.title.trim(),
+      description: data.description?.trim() || null,
+      season_or_year: data.seasonOrYear?.trim() || null,
+      record_metric: data.recordMetric?.trim() || null,
+      created_by: user.id,
+    });
+
+    if (error) {
+      console.error("inductHallOfFame error:", error);
+      return { error: error.message };
+    }
+
+    revalidatePath(`/clubs/${clubId}`);
+    return { success: true };
   });
-
-  if (error) {
-    console.error("inductHallOfFame error:", error);
-    return { error: error.message };
-  }
-
-  revalidatePath(`/clubs/${clubId}`);
-  return { success: true };
 }
 
 export async function updateClubSocialLinks(

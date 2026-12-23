@@ -76,6 +76,16 @@ const DEV_NO_CACHE = [
   },
 ];
 
+/** Where the storage emulator keeps the pictures of local development. */
+const EMULATED_PICTURES =
+  process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATOR === "true"
+    ? ["127.0.0.1", "localhost"].map((hostname) => ({
+        protocol: /** @type {const} */ ("http"),
+        hostname,
+        port: process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT || "9199",
+      }))
+    : [];
+
 /** @type {import("next").NextConfig} */
 const config = {
   output: "standalone",
@@ -111,9 +121,10 @@ const config = {
         hostname: "firebasestorage.googleapis.com",
         pathname: `/v0/b/${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}/o/**`,
       },
-      { protocol: "http", hostname: "127.0.0.1", port: "9199" },
-      { protocol: "http", hostname: "localhost", port: "9199" },
+      ...EMULATED_PICTURES,
     ],
+    // This computer is asked for pictures only while it plays Firebase.
+    dangerouslyAllowLocalIP: EMULATED_PICTURES.length > 0,
   },
   async headers() {
     // The worker and its kill switch must never come from a cache.

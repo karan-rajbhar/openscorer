@@ -94,6 +94,14 @@ describe("the points table", () => {
   });
 });
 
+it("a group's table has teams level on everything in the order in which the server takes them", () => {
+  const washedOut = (home: string, away: string, id: string) => match(home, away, { ...inGroup("A"), id, status: "abandoned", result_type: "abandoned" });
+  const order = (matches: CupMatch[]) => tables("mixed", ["a", "b", "c"].map((t) => row(t, 2)), matches)[0]!.rows.map((r) => r.team_id);
+  // It reads them by their ids, the app the first played first.
+  const played = [washedOut("a", "b", "3"), washedOut("c", "a", "1"), washedOut("b", "c", "2")];
+  expect([order(played), order([...played].reverse())]).toEqual([["c", "a", "b"], ["c", "a", "b"]]);
+});
+
 describe("who can still qualify", () => {
   const words = (rows: Standing[], left: Record<string, number>, spots: number) =>
     chancesOf({ name: null, rows, left: new Map(Object.entries(left)) }, spots).map((c) => `${c.row.team_id} ${c.state}: ${c.words}`);

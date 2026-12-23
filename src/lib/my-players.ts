@@ -279,7 +279,22 @@ export function noteMyPlayers(
   for (const listener of noted) listener();
 }
 
-/** Hears every {@link noteMyPlayers} that changed the list; returns how to stop. */
+/** Out of the kept list again (the server never got them): not offered any more. */
+export function forgetMyPlayer(id: string): void {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as Kept | null;
+    if (!Array.isArray(kept?.players)) return;
+    const players = kept.players.filter((p) => p.id !== id);
+    if (players.length === kept.players.length) return;
+    localStorage.setItem(KEY, JSON.stringify({ ...kept, players } satisfies Kept));
+  } catch {
+    // No storage: they were not kept.
+    return;
+  }
+  for (const listener of noted) listener();
+}
+
+/** Hears every change this device made to the list; returns how to stop. */
 export function onMyPlayersNoted(listener: () => void): () => void {
   noted.add(listener);
   return () => {

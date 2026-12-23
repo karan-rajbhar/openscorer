@@ -1,7 +1,7 @@
 "use client";
 
 import { sideRuleOf } from "~/lib/match-players";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -30,11 +30,11 @@ import {
   newActionId,
   postReplayBatch,
   toReplayBatch,
-  type AddSquadPlayerPayload,
   type AwardPenaltyPayload,
   type DeadLetterItem,
   type FlushResult,
   type QueuedAction,
+  type QueuedAddSquadPlayer,
   type ReplaceBatterPayload,
   type SwapBattersPayload,
   type CorrectOverBowlerPayload,
@@ -45,6 +45,7 @@ import {
   baseWithDocs,
   foldPending,
   isPendingBallId,
+  PENDING_BALL_MARK,
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
@@ -109,7 +110,7 @@ import {
 } from "~/lib/scoring-delta";
 import { getFirebaseDb } from "~/lib/firebase/client";
 import { readDoc } from "~/lib/firebase/realtime";
-import type { OversRow } from "~/lib/firebase/scorecard";
+import { bySeq, overDocIdOfBall, type OversRow } from "~/lib/firebase/scorecard";
 import type { InningsRow } from "~/lib/firebase/types";
 import {
   type ShownState,
@@ -127,6 +128,7 @@ import {
   isSquadAddition,
   queuedAdditions,
 } from "./saving/queueing";
+import { isCorrection, withCorrections } from "./saving/corrections";
 import { eventNotice, type UndoNotice } from "./saving/undo-notice";
 import {
   retireLocally,
@@ -214,6 +216,8 @@ export function useScoring(
      * would be theirs, or refused). Once known, `sendQueued`.
      */
     maySend?: () => boolean;
+    /** The server has `action`; what was read before does not hold it. */
+    onSaved?: (action: QueuedAction) => void;
   },
 ) {
   const optionsRef = useRef(options);
@@ -251,12 +255,6 @@ export function useScoring(
   const [refusedHead, setRefusedHead] = useState<QueuedAction | null>(() =>
     refusedHeadAction(matchId),
   );
-  /** Re-read the queue's counts, dead letters and refused head. */
-  const refreshQueueState = useCallback(() => {
-    setPendingCount(getPendingCount(matchId));
-    setDeadLetters(getDeadLetterActions(matchId));
-    setRefusedHead(refusedHeadAction(matchId));
-  }, [matchId]);
   const localCtxRef = useRef<LocalScoringContext | null>(null);
   const playersRef = useRef<{ batting: Player[]; bowling: Player[] }>({
     batting: [],
@@ -367,10 +365,34 @@ export function useScoring(
   }, [resolveSquadTeamIds, matchId]);
 
   /**
+   * Whoever was put in a squad here by an action given up is out of it again,
+   * at once: picked, their balls would be nobody's.
+   */
+  const takeOut = useCallback((givenUp: QueuedAddSquadPlayer[]) => {
+    if (givenUp.length === 0) return;
+    const ids = new Set(givenUp.map((a) => a.payload.userId));
+    for (const id of ids) addedHereRef.current.delete(id);
+    // The rows made here go by the player's id, the server's by their own.
+    const stays = (p: Player) => !ids.has(p.id);
+    const { batting, bowling } = playersRef.current;
+    playersRef.current = {
+      batting: batting.filter(stays),
+      bowling: bowling.filter(stays),
+    };
+    setBattingTeamPlayers(playersRef.current.batting);
+    setBowlingTeamPlayers(playersRef.current.bowling);
+  }, []);
+
+  /**
    * The server's confirmed state (`getScoringState` or built from a reply's
    * delta) and the stored documents behind it (instant scoring's base).
    */
   const snapshotRef = useRef<Snapshot | null>(null);
+  /** The squads as the server has them now, behind the screen. */
+  const readSquads = useCallback(() => {
+    const shown = snapshotRef.current?.match;
+    if (shown) void loadPlayers(shown);
+  }, [loadPlayers]);
   /**
    * Whether the session's user may score, as the server answered with the
    * state (`getScoringState`'s `access`); null until it has.
@@ -396,19 +418,67 @@ export function useScoring(
    * server refused it as if another phone had scored.
    */
   const savedRef = useRef<QueuedAction[]>([]);
-  /** Kept on the device too, for a page opened again without signal. */
-  const setSaved = useCallback(
-    (actions: QueuedAction[]) => {
-      savedRef.current = actions;
-      setSavedUnread(matchId, actions);
-    },
-    [matchId],
-  );
   /** Everything the confirmed state does not hold yet, in order. */
   const notConfirmed = useCallback(
     () => [...savedRef.current, ...getPendingActions(matchId)],
     [matchId],
   );
+  /**
+   * The corrections among it, shown on the balls that were read before them.
+   * Taken back or refused, one is gone from here, and so from the screen.
+   */
+  const [corrections, setCorrections] = useState<QueuedAction[]>([]);
+  const noteCorrections = useCallback(() => {
+    const now = notConfirmed().filter(isCorrection);
+    setCorrections((was) => (was.length || now.length ? now : was));
+  }, [notConfirmed]);
+  const shownDeliveries = useMemo(
+    () => withCorrections(rawDeliveries, corrections),
+    [rawDeliveries, corrections],
+  );
+  /** Kept on the device too, for a page opened again without signal. */
+  const setSaved = useCallback(
+    (actions: QueuedAction[]) => {
+      savedRef.current = actions;
+      setSavedUnread(matchId, actions);
+      noteCorrections();
+    },
+    [matchId, noteCorrections],
+  );
+  /** What the server has of this screen's, by queue id. */
+  const appliedRef = useRef(new Set<string>());
+  const hearSaved = useCallback((action: QueuedAction) => {
+    appliedRef.current.add(action.queueId);
+    const added = isSquadAddition(action)
+      ? addedHereRef.current.get(action.payload.userId)
+      : null;
+    if (added) added.confirmedAt = Date.now();
+    optionsRef.current?.onSaved?.(action);
+  }, []);
+  /** The server has `action`; the confirmed state does not hold it yet. */
+  const noteSaved = useCallback(
+    (action: QueuedAction) => {
+      setSaved([...savedRef.current, action]);
+      hearSaved(action);
+    },
+    [setSaved, hearSaved],
+  );
+  /** Where in its over a ball stood before it was saved, by the id it had until then. */
+  const placesRef = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const d of rawDeliveries) {
+      if (!isPendingBallId(d.id)) continue;
+      const over = rawDeliveries.filter((x) => x.over_number === d.over_number);
+      placesRef.current.set(d.id, over.indexOf(d));
+    }
+  }, [rawDeliveries]);
+  /** Re-read the queue's counts, dead letters, refused head and corrections. */
+  const refreshQueueState = useCallback(() => {
+    setPendingCount(getPendingCount(matchId));
+    setDeadLetters(getDeadLetterActions(matchId));
+    setRefusedHead(refusedHeadAction(matchId));
+    noteCorrections();
+  }, [matchId, noteCorrections]);
   /** Whether the server may have an action still queued: its reply is missing. */
   const unanswered = useCallback(
     () => getPendingActions(matchId).some((a) => a.sentAt && !a.refused),
@@ -811,14 +881,16 @@ export function useScoring(
       return read(undefined, mayShow);
     }
     // What it holds of the queue goes first (its reply was lost).
-    if (dropSaved(matchId, applied).length > 0) refreshQueueState();
+    const held = dropSaved(matchId, applied);
+    held.forEach(hearSaved);
+    if (held.length > 0) refreshQueueState();
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
     );
     return true;
     },
-    [matchId, applySnapshot, refreshQueueState],
+    [matchId, applySnapshot, refreshQueueState, hearSaved],
   );
 
   /**
@@ -982,6 +1054,8 @@ export function useScoring(
       setMatch(cached.match);
       setBattingTeamPlayers(cachedBatting);
       setBowlingTeamPlayers(cachedBowling);
+      // Given up while no page was open.
+      takeOut(getDeadLetterActions(matchId).map((d) => d.action).filter(isSquadAddition));
       setStrikerId(cached.strikerId);
       setNonStrikerId(cached.nonStrikerId);
       setCurrentBowlerId(cached.bowlerId);
@@ -1030,6 +1104,7 @@ export function useScoring(
           .catch(() => 0);
         pruneOldDeadLetters(matchId);
         savedRef.current = getSavedUnread(matchId);
+        noteCorrections();
         requestPersistentStorage();
         reportStorageFilling();
         const history = restoreUndoHistory();
@@ -1067,7 +1142,7 @@ export function useScoring(
     return () => {
       cancelled = true;
     };
-  }, [readFromServer, matchId, restoreUndoHistory, notConfirmed, renderShown, resolveSquadTeamIds]);
+  }, [readFromServer, matchId, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut]);
 
   useEffect(() => {
     if (!match) return;
@@ -1223,6 +1298,8 @@ export function useScoring(
       // An earlier save is still to be read back (that read failed): this
       // one's documents alone do not bring the state up to date.
       const behind = savedRef.current.length > 0;
+      const notSaved = () => getDeadLetterActions(matchId);
+      const already = new Set(notSaved().map((d) => d.action.queueId));
       let res: FlushResult = { synced: 0, failed: 1 };
       // Whatever happens below, the save status settles: a reply the
       // screen could not show left it on "Saving" for good.
@@ -1236,7 +1313,7 @@ export function useScoring(
         res = await flushPendingActions(matchId, postReplayBatch, {
           onApplied: (action) => {
             left += 1;
-            if (!closedRef.current) return setSaved([...savedRef.current, action]);
+            if (!closedRef.current) return noteSaved(action);
             // For the page that opens next, or has already (it may have
             // heard of it too).
             const unread = getSavedUnread(matchId);
@@ -1251,22 +1328,11 @@ export function useScoring(
         // Every applied action is one this pass knew of (not one queued while
         // it ran): only then can its prediction be compared.
         const knownAll = !behind && applied.length === appliedIds.size && left === appliedIds.size;
-        // Players put in a squad: the server has those it applied; those it
-        // gave up on (refused, or failed for good) are not in the squad.
-        const queuedNow = new Set(
-          getPendingActions(matchId).map((a) => a.queueId),
-        );
-        const dropped: AddSquadPlayerPayload[] = [];
-        for (const a of sent) {
-          if (a.type !== "addSquadPlayer") continue;
-          if (appliedIds.has(a.queueId)) {
-            const entry = addedHereRef.current.get(a.payload.userId);
-            if (entry) entry.confirmedAt = Date.now();
-          } else if (!queuedNow.has(a.queueId)) {
-            addedHereRef.current.delete(a.payload.userId);
-            dropped.push(a.payload);
-          }
-        }
+        // Given up by this pass: refused, or made after what was (also while
+        // the pass ran).
+        const givenUp = notSaved().filter((d) => !already.has(d.action.queueId));
+        const dropped = givenUp.map((d) => d.action).filter(isSquadAddition);
+        takeOut(dropped);
         if (res.rejected) {
           const { dependents } = res.rejected;
           const error = res.rejected.error.replace(/\.?\s*$/, ".");
@@ -1278,12 +1344,6 @@ export function useScoring(
           // Refused: perhaps this scorer no longer may. Asked with the read.
           accessAnsweredAtRef.current = null;
           await readBack();
-          // A player this screen showed in a squad may not be in it: the
-          // squads as the server has them.
-          const shownMatch = snapshotRef.current?.match;
-          if (shownMatch && sent.some(isSquadAddition)) {
-            await loadPlayers(shownMatch);
-          }
         } else if (res.synced > 0) {
           if (applied.some((a) => !a.instant && !isSquadAddition(a))) {
             toast.success(
@@ -1326,20 +1386,29 @@ export function useScoring(
             announceChange(before.snapshot, snapshotRef.current);
           }
         }
+        const refused = givenUp.find((d) => !isSquadAddition(d.action));
+        if (refused && !res.rejected) {
+          // On its own (offline mode): what was queued after it went on.
+          toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
+          accessAnsweredAtRef.current = null;
+          await readBack();
+        }
         if (dropped.length > 0 && !res.rejected) {
           // Given up without the pass being rejected as a whole (work
-          // queued in offline mode): said here, and the squads read again,
-          // so nobody goes on choosing a player the server does not have.
-          const why = getDeadLetterActions(matchId).find(
-            (d) =>
-              d.action.type === "addSquadPlayer" &&
-              d.action.payload.userId === dropped[0]!.userId,
-          )?.error;
+          // queued in offline mode): said here.
+          const why = givenUp.find((d) => d.action === dropped[0])!.error;
           toast.error(
-            `${dropped.map((p) => p.name).join(", ")} could not be added to the squad${why ? `: ${why.replace(/\.?\s*$/, "")}` : ""}. Choose someone else, or add them again.`,
+            `${dropped.map((a) => a.payload.name).join(", ")} could not be added to the squad: ${why.replace(/\.?\s*$/, "")}. Choose someone else, or add them again.`,
           );
-          const shownMatch = snapshotRef.current?.match;
-          if (shownMatch) await loadPlayers(shownMatch);
+        }
+        // Refused for somebody who is in no squad, perhaps, or in one after
+        // all ("Send them again").
+        const isIn = (id: string) => squadNames().has(id);
+        if (
+          givenUp.length > 0 ||
+          applied.some((a) => isSquadAddition(a) && !isIn(a.payload.userId))
+        ) {
+          readSquads();
         }
         if (res.errorCode) {
           toast.error(
@@ -1349,7 +1418,7 @@ export function useScoring(
                 ? "The server cannot accept this app version's queued actions yet. They are kept on this device."
                 : `Could not sync queued actions (${res.errorMessage ?? res.errorCode}). They are kept on this device.`,
           );
-        } else if (res.failed > 0 && !res.rejected && loud) {
+        } else if (res.failed > 0 && !res.rejected && loud && getPendingCount(matchId) > 0) {
           toast.error(
             "Not saved yet. What you scored is kept on this device and will be sent again by itself.",
           );
@@ -1397,9 +1466,11 @@ export function useScoring(
       announceChange,
       refreshQueueState,
       retryIfStuck,
-      loadPlayers,
+      takeOut,
+      readSquads,
       notConfirmed,
       setSaved,
+      noteSaved,
     ],
   );
 
@@ -1545,7 +1616,7 @@ export function useScoring(
         }
         const result = out.response.results[0];
         if (result?.status === "applied" || result?.status === "duplicate") {
-          setSaved([...savedRef.current, action]);
+          noteSaved(action);
           return {
             error: null,
             delta: out.response.delta ?? null,
@@ -1567,7 +1638,7 @@ export function useScoring(
         return { error: null, delta: null, offline: true, queueId };
       }
     },
-    [matchId, syncFromDb, setSaved],
+    [matchId, syncFromDb, noteSaved],
   );
 
   /**
@@ -2300,7 +2371,7 @@ export function useScoring(
     enqueueAction(
       matchId,
       "undoLastBall",
-      {} as Record<string, never>,
+      { ballId: shown.base?.innings.last_ball?.id },
       queueId,
       { instant: true, basis: basisOf(shown.snapshot) },
     );
@@ -2311,7 +2382,7 @@ export function useScoring(
       return false;
     }
     undoTargetsRef.current.set(queueId, entry.before);
-    setPendingCount(getPendingCount(matchId));
+    refreshQueueState();
     noteUndone(entry.ball, false, sideEffectsOf(shown, entry.before));
     scheduleUndoSave();
     await renderShown();
@@ -2343,7 +2414,7 @@ export function useScoring(
    * the state the server last confirmed plus what is still queued.
    */
   const showUndoneOnDevice = (undone: QueuedAction, confirmed: Snapshot) => {
-    setPendingCount(getPendingCount(matchId));
+    refreshQueueState();
     const ctx = replayOnDevice(
       buildContextFromMatch(
         confirmed.match,
@@ -2410,7 +2481,7 @@ export function useScoring(
       return;
     }
     if (queuedLast.sentAt && LOG_ENTRY_TYPES.has(queuedLast.type)) {
-      if (!queueAction(matchId, "undoLastBall", {} as Record<string, never>)) {
+      if (!queueAction(matchId, "undoLastBall", {})) {
         toast.error(NOT_KEPT_ON_PHONE);
         setUndoNotice(null);
         return;
@@ -2473,7 +2544,8 @@ export function useScoring(
         return { data: null, error: null };
       }
 
-      const res = await sendNow("undoLastBall", {});
+      const undo = { ballId: lastBall?.id };
+      const res = await sendNow("undoLastBall", undo);
       // The state after an undo is the server's to say (the crease and
       // bowler the undone ball was bowled with): from the documents it
       // committed, or a fresh read; not run through the after-a-ball
@@ -2481,14 +2553,10 @@ export function useScoring(
       // bowler or batter).
       if (res.offline) {
         // Same id: if the server did undo it, the replay is a no-op.
-        const kept = queueAction(
-          matchId,
-          "undoLastBall",
-          {} as Record<string, never>,
-          res.queueId,
-          { sent: true },
-        );
-        setPendingCount(getPendingCount(matchId));
+        const kept = queueAction(matchId, "undoLastBall", undo, res.queueId, {
+          sent: true,
+        });
+        refreshQueueState();
         if (kept) {
           noteUndone(undoneBall, true);
         } else {
@@ -2540,26 +2608,20 @@ export function useScoring(
     bowlerId?: string | null;
   }): Promise<{ data: null; error: string | null; queued?: boolean }> => {
     clearUndone();
-    // Still being saved (instant scoring): wait for it, then edit the saved
-    // ball at the same place in the over.
-    if (isPendingBallId(params.ballId) && !isOfflineNow()) {
-      const shownBall = rawDeliveries.find((d) => d.id === params.ballId);
-      const sameOver = rawDeliveries.filter(
-        (d) => d.over_number === shownBall?.over_number,
+    setIsProcessing(true);
+    // Opened before it was saved (instant scoring): wait for it, then edit
+    // the saved ball at the same place in the over.
+    const queueId = params.ballId.split(PENDING_BALL_MARK)[1];
+    if (queueId) {
+      if (!isOfflineNow()) await flushQueue();
+      const over = baseRef.current?.overs.find(
+        (o) => o.id === overDocIdOfBall(params.ballId),
       );
-      const index = sameOver.findIndex((d) => d.id === params.ballId);
-      setIsProcessing(true);
-      await flushQueue();
-      const saved = (snapshotRef.current?.thisOverDeliveries ?? []).filter(
-        (d) => d.over_number === shownBall?.over_number,
-      )[index];
-      if (!saved || isPendingBallId(saved.id) || getPendingCount(matchId) > 0) {
-        setIsProcessing(false);
-        const err = "This delivery is still being saved. Try again in a moment.";
-        toast.error(err);
-        return { data: null, error: err };
-      }
-      params = { ...params, ballId: saved.id };
+      // Refused, that place is the other scorer's ball's.
+      const saved = appliedRef.current.has(queueId)
+        ? [...(over?.balls ?? [])].sort(bySeq)[placesRef.current.get(params.ballId) ?? -1]
+        : undefined;
+      if (saved) params = { ...params, ballId: saved.id };
     }
     // A delivery recorded offline has no server id yet: it cannot be edited
     // until it has synced (undo it and score it again instead).
@@ -2567,12 +2629,16 @@ export function useScoring(
       params.ballId.startsWith("offline-ball-") ||
       isPendingBallId(params.ballId)
     ) {
-      const err =
-        "This delivery has not synced yet. Undo it and score it again instead.";
+      const gone = queueId && !notConfirmed().some((a) => a.queueId === queueId);
+      const err = gone
+        ? "This ball is no longer there. Open the one to correct."
+        : queueId && !isOfflineNow()
+          ? "This delivery is still being saved. Try again in a moment."
+          : "This delivery has not synced yet. Undo it and score it again instead.";
       toast.error(err);
+      setIsProcessing(false);
       return { data: null, error: err };
     }
-    setIsProcessing(true);
     const queueIt = (sent?: { queueId: string }) => {
       const kept = queueAction(matchId, "updateBall", params, sent?.queueId, {
         sent: Boolean(sent),
@@ -2582,28 +2648,7 @@ export function useScoring(
         setIsProcessing(false);
         return { data: null, error: NOT_KEPT_ON_PHONE };
       }
-      setPendingCount(getPendingCount(matchId));
-      setRawDeliveries((prev) =>
-        prev.map((d) =>
-          d.id === params.ballId
-            ? {
-                ...d,
-                runs_scored: params.runsScored,
-                extras: params.extras,
-                extra_type: params.extraType,
-                is_wicket: params.isWicket,
-                dismissal_type: params.dismissalType,
-                fielder_id: params.isWicket ? (params.fielderId ?? null) : null,
-                no_ball_runs: params.noBallRuns ?? null,
-                dismissed_player_id: params.isWicket
-                  ? (params.dismissedPlayerId ?? params.batsmanId ?? d.batsman_id)
-                  : null,
-                batsman_id: params.batsmanId ?? d.batsman_id,
-                bowler_id: params.bowlerId ?? d.bowler_id,
-              }
-            : d,
-        ),
-      );
+      refreshQueueState();
       setIsProcessing(false);
       return { data: null, error: null, queued: true };
     };
@@ -2636,7 +2681,7 @@ export function useScoring(
     const actionId = newActionId();
     const queueIt = (sent = false) => {
       const kept = queue(actionId, { sent });
-      setPendingCount(getPendingCount(matchId));
+      refreshQueueState();
       setIsProcessing(false);
       // The screen shows the error (a toast, or the dialog).
       return kept
@@ -2934,9 +2979,11 @@ export function useScoring(
       toast.error(err);
       return { error: err };
     }
+    // As they are now: the tap that adds somebody goes on to pick them.
+    const squads = playersRef.current;
     const fieldingOnly = (id: string) =>
-      bowlingTeamPlayers.some((p) => p.user_id === id) &&
-      !battingTeamPlayers.some((p) => p.user_id === id);
+      squads.bowling.some((p) => p.user_id === id) &&
+      !squads.batting.some((p) => p.user_id === id);
     const battingTeamId = match ? resolveSquadTeamIds(match).batting : null;
     const battingRule =
       match && battingTeamId ? sideRuleOf(match, battingTeamId) : null;
@@ -2988,7 +3035,7 @@ export function useScoring(
             is_striker: b.user_id === sId,
           }));
           if (sId && !bps.some((b) => b.user_id === sId)) {
-            const p = battingTeamPlayers.find((tp) => tp.user_id === sId);
+            const p = squads.batting.find((tp) => tp.user_id === sId);
             bps.push({
               id: sId,
               match_id: prev.id,
@@ -3005,7 +3052,7 @@ export function useScoring(
             });
           }
           if (nsId && !bps.some((b) => b.user_id === nsId)) {
-            const p = battingTeamPlayers.find((tp) => tp.user_id === nsId);
+            const p = squads.batting.find((tp) => tp.user_id === nsId);
             bps.push({
               id: nsId,
               match_id: prev.id,
@@ -3029,8 +3076,8 @@ export function useScoring(
       if (match) {
         cacheMatchData(matchId, {
           match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
+          battingTeamPlayers: squads.batting,
+          bowlingTeamPlayers: squads.bowling,
           strikerId: sId,
           nonStrikerId: nsId,
           bowlerId: currentBowlerId,
@@ -3080,9 +3127,10 @@ export function useScoring(
     }
     // As the engine: not someone in the batting squad alone, and (here)
     // not someone who has played for the batting side in this match.
+    const squads = playersRef.current;
     const battingOnly =
-      battingTeamPlayers.some((p) => p.user_id === bowlerId) &&
-      !bowlingTeamPlayers.some((p) => p.user_id === bowlerId);
+      squads.batting.some((p) => p.user_id === bowlerId) &&
+      !squads.bowling.some((p) => p.user_id === bowlerId);
     const bowlingTeamId = match ? resolveSquadTeamIds(match).bowling : null;
     const playedForBatting =
       match && bowlingTeamId ? sideRuleOf(match, bowlingTeamId)(bowlerId) : null;
@@ -3137,7 +3185,7 @@ export function useScoring(
         const innings = prev.innings?.map((inn) => {
           if (inn.innings_number !== prev.current_innings) return inn;
 
-          const bowlerPlayer = bowlingTeamPlayers.find((p) => p.user_id === bowlerId);
+          const bowlerPlayer = squads.bowling.find((p) => p.user_id === bowlerId);
           let updatedBowling = inn.bowling_performances ?? [];
           const exists = updatedBowling.some((bp) => bp.user_id === bowlerId);
 
@@ -3196,8 +3244,8 @@ export function useScoring(
       if (match) {
         cacheMatchData(matchId, {
           match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
+          battingTeamPlayers: squads.batting,
+          bowlingTeamPlayers: squads.bowling,
           strikerId,
           nonStrikerId,
           bowlerId,
@@ -3527,6 +3575,10 @@ export function useScoring(
       return null;
     }
     const skipped = skipHeadAction(matchId);
+    if (skipped && isSquadAddition(skipped)) {
+      takeOut([skipped]);
+      readSquads();
+    }
     refreshQueueState();
     if (getPendingCount(matchId) > 0 && !isOfflineNow()) {
       await flushQueue({ manual: true });
@@ -3568,7 +3620,8 @@ export function useScoring(
     currentBowlerId,
     lastOverBowlerId,
     lastBalls,
-    rawDeliveries,
+    rawDeliveries: shownDeliveries,
+    corrections,
     // Waiting for the server (an action it must decide) blocks scoring too.
     isProcessing: isProcessing || waitsForServer,
     /** Undo is unavailable (a blocking action or a server undo runs). */

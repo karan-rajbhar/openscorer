@@ -4,6 +4,7 @@ import { readBallLabel } from "~/lib/ball-label";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import type { Innings, Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
+import { isPendingBallId } from "~/lib/scoring-prediction";
 
 /** Correcting a ball or an over: what is listed, and what a change is said to do. No phone code: tested with the site. */
 
@@ -41,6 +42,16 @@ export function withThisOver(log: readonly LoggedBall[], shown: readonly LoggedB
     ...log.filter((b) => b.innings_id !== inningsId || !overs.has(b.over_number ?? 0)),
     ...shown.map((b, i) => ({ ...b, innings_id: inningsId, seq: i })),
   ];
+}
+
+/**
+ * A ball that is being corrected, as it is now; null while the balls are read
+ * again (`waiting`) and may say otherwise. From how it was when it was tapped,
+ * it would get back what was put right since, here or by the other scorer.
+ */
+export function ballNow(tapped: LoggedBall, shown: readonly LoggedBall[], log: readonly LoggedBall[] | undefined, waiting: boolean): LoggedBall | null {
+  const now = [...shown, ...(log ?? [])].find((b) => b.id === tapped.id);
+  return now ?? (waiting && !isPendingBallId(tapped.id) ? null : tapped);
 }
 
 /** Who bowled an over: two where the second had to finish it. */

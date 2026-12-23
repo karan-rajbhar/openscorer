@@ -226,6 +226,7 @@ export function FixMistakeDialog({
             inningsId: current.id,
             fromBallId: view.ballId,
             toBallId,
+            strikerId: ballOf(view.ballId)?.batsman_id,
           });
           if (!res.error) {
             toast.success(done);

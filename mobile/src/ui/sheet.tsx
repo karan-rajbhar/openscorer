@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { X } from "lucide-react-native";
 import { Fragment, memo, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -313,5 +314,14 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
   );
 }
 
-/** Comes up from the bottom, where the thumb is. Back, a tap beside it or a pull down closes it. */
-export const Sheet = Platform.OS === "android" ? AndroidSheet : PhoneSheet;
+const OnThisPhone = Platform.OS === "android" ? AndroidSheet : PhoneSheet;
+
+/**
+ * Comes up from the bottom, where the thumb is. Back, a tap beside it or a
+ * pull down closes it. It belongs to its page: when a link from another app
+ * puts one before that, it goes, and is there again when that one is closed.
+ */
+export function Sheet({ open, ...sheet }: SheetProps) {
+  const inFront = useIsFocused();
+  return <OnThisPhone {...sheet} open={open && inFront} />;
+}

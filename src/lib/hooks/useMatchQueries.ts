@@ -581,6 +581,26 @@ export function useUserManagedClubsQuery(
 }
 
 /**
+ * What this browser keeps of one's clubs, teams and tournaments for the
+ * forms, some minutes each, is read again when it is next needed. For when
+ * one was made: the next form offers it.
+ */
+export function useForgetMine() {
+  const queries = useQueryClient();
+  return () => {
+    for (const area of [
+      "userManagedClubs",
+      "userAdminClubIds",
+      "myClubs",
+      "matchWizardData",
+      "matchWizardScope",
+    ]) {
+      void queries.invalidateQueries({ queryKey: [area], refetchType: "none" });
+    }
+  };
+}
+
+/**
  * TanStack Query hook for Set of Club IDs where user is owner/admin.
  * Powers canScoreMatch() in Dashboard and MatchesPage without redundant queries.
  */

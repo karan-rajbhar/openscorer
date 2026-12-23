@@ -73,3 +73,43 @@ describe("QualificationCalculator before a ball is bowled", () => {
     expect(screen.getAllByText(/Level on points with others for the top 2/)).toHaveLength(3);
   });
 });
+
+describe("QualificationCalculator and what the organisers set", () => {
+  const row = (teamId: string, points: number, remainingMatches = 0, qualificationStatus = "in_contention") => ({
+    teamId,
+    teamName: teamId,
+    matchesPlayed: 4 - remainingMatches,
+    points,
+    netRunRate: 0,
+    remainingMatches,
+    qualificationStatus,
+  });
+  const card = (team: string) => screen.getByText(team).closest("div.rounded-lg");
+
+  it("gives the place of a team they put out to the others", () => {
+    show([row("Lions", 8), row("Kings", 8, 0, "eliminated"), row("Tigers", 4, 1), row("Bears", 2, 1)]);
+    expect(card("Lions")).toHaveTextContent(/Qualified \(Q\).*Top 2 is certain\.$/);
+    expect(card("Kings")).toHaveTextContent(/Eliminated \(E\).*Set by the organiser\.$/);
+    expect(card("Tigers")).toHaveTextContent(/In contention.*In the top 2 now, with 1 game left to stay there/);
+    expect(card("Bears")).toHaveTextContent(/In contention.*Needs 1 win from 1 game/);
+  });
+
+  it("is sure of nobody whose place a team they put through may take", () => {
+    show([row("Lions", 8), row("Kings", 6), row("Tigers", 4), row("Bears", 2, 0, "qualified")]);
+    expect(card("Lions")).toHaveTextContent(/Qualified \(Q\).*Top 2 is certain\.$/);
+    expect(card("Kings")).toHaveTextContent(/In contention.*reach: 6 pointsNo games left\.$/);
+    expect(card("Tigers")).toHaveTextContent(/Eliminated \(E\).*Cannot reach the top 2\.$/);
+    expect(card("Bears")).toHaveTextContent(/Qualified \(Q\).*Set by the organiser\.$/);
+  });
+
+  it("has the others play for the places that are left", () => {
+    show([row("Lions", 6, 1), row("Kings", 4, 1), row("Bears", 2, 1, "qualified")]);
+    expect(card("Lions")).toHaveTextContent(/In contention.*In the top 2 now, with 1 game left to stay there/);
+    expect(card("Kings")).toHaveTextContent(/In contention.*Needs 1 win from 1 game/);
+  });
+
+  it("does not say what is needed for a place when all are given", () => {
+    show([row("Lions", 6, 1), row("Kings", 4, 0, "qualified"), row("Bears", 2, 1, "qualified")]);
+    expect(card("Lions")).toHaveTextContent(/In contention.*reach: 8 points1 game left\.$/);
+  });
+});

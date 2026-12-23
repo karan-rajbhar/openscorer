@@ -37,9 +37,9 @@ const ORGANISER = "550e8400-e29b-41d4-a716-446655440002";
 
 let ds: MemoryDataSource;
 
-async function knockoutMatches() {
+async function knockoutMatches(tournament = KNOCKOUT) {
   return (await ds.query("matches", [
-    { field: "tournament_id", op: "==", value: KNOCKOUT },
+    { field: "tournament_id", op: "==", value: tournament },
   ])).filter((m) => m.stage === "knockout");
 }
 
@@ -227,21 +227,21 @@ describe("group net run rate", () => {
   });
 });
 
+/** Group A: t1, t4, t5 in this order; group B: t2, t3, t6. */
+async function playedGroups() {
+  const result = await mixedCupGroups();
+  await result("t1", "t4", "t1");
+  await result("t1", "t5", "t1");
+  await result("t4", "t5", "t4");
+  await result("t2", "t3", "t2");
+  await result("t2", "t6", "t2");
+  await result("t3", "t6", "t3");
+  await recalculateTournamentStandings(ds, MIXED);
+}
+
 describe("who goes through", () => {
   const semis = async () =>
     (await previewNextRound(MIXED)).data?.matches.map((m) => `${m.home} v ${m.away}`);
-
-  /** Group A: t1, t4, t5 in this order; group B: t2, t3, t6. */
-  async function playedGroups() {
-    const result = await mixedCupGroups();
-    await result("t1", "t4", "t1");
-    await result("t1", "t5", "t1");
-    await result("t4", "t5", "t4");
-    await result("t2", "t3", "t2");
-    await result("t2", "t6", "t2");
-    await result("t3", "t6", "t3");
-    await recalculateTournamentStandings(ds, MIXED);
-  }
 
   it("counts a group's match made again with New match, and waits for it", async () => {
     await playedGroups();
@@ -274,5 +274,69 @@ describe("who goes through", () => {
     expect((await createNextRound(MIXED)).error).toBeNull();
     await overridePointsTableEntry(MIXED, "t3", 0, null, "eliminated");
     expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "2 matches of the current round still to finish." });
+  });
+});
+
+describe("the rounds after the first", () => {
+  /** The matches of a round, won by the side that is named first. */
+  async function wonAtHome(matches: Doc[]) {
+    for (const m of matches) await ds.update("matches", m.id, { status: "completed", result_type: "win", winning_team_id: m.team1_id });
+    await recalculateTournamentStandings(ds, MIXED);
+  }
+
+  it("takes those who had a bye into the next round, three going through from each group", async () => {
+    await playedGroups();
+    const first = await previewNextRound(MIXED, { qualifiersPerGroup: 3 });
+    expect(first.data).toMatchObject({ label: "First round", byes: ["T1", "T2"] });
+    expect((await createNextRound(MIXED, { qualifiersPerGroup: 3 })).error).toBeNull();
+    await wonAtHome(await knockoutMatches(MIXED));
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ label: "Semi-final", matches: [{ home: "T1", away: "T3" }, { home: "T2", away: "T4" }] });
+  });
+
+  it("names no winner when a semi-final is washed out and deleted", async () => {
+    await playedGroups();
+    expect((await createNextRound(MIXED)).error).toBeNull();
+    const [washedOut, other] = await knockoutMatches(MIXED);
+    await wonAtHome([other!]);
+    await ds.update("matches", washedOut!.id, { status: "abandoned", result_type: "abandoned" });
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "undecided", message: "1 match has no winner yet. Decide it (a super over or a replay) first." });
+    await ds.delete("matches", washedOut!.id);
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "invalid", message: "The teams no longer match the first round; schedule the next match by hand" });
+  });
+
+  const seedsKept = async (tournament: string) => (await ds.getById("tournaments", tournament))?.knockout_seeds ?? null;
+
+  it("keeps the cup's teams with its first round, and goes by them from then on", async () => {
+    await playedGroups();
+    expect(await seedsKept(MIXED)).toBeNull();
+    await createNextRound(MIXED, { qualifiersPerGroup: 3 });
+    expect(await seedsKept(MIXED)).toEqual(["t1", "t2", "t4", "t3", "t5", "t6"]);
+    // The groups' results are put right, and the round is called something else.
+    for (const m of await ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }])) {
+      await ds.update("matches", m.id, m.stage === "group" ? { winning_team_id: m.winning_team_id === m.team1_id ? m.team2_id : m.team1_id } : { title: "Quarter-final 1: here" });
+    }
+    await wonAtHome(await knockoutMatches(MIXED));
+    expect((await createNextRound(MIXED)).data).toEqual({ count: 2, label: "Semi-final" });
+    const semiFinals = (await knockoutMatches(MIXED)).filter((m) => m.round === 2);
+    expect(semiFinals.map((m) => [m.team1_id, m.team2_id])).toEqual([["t1", "t3"], ["t2", "t4"]]);
+    expect(await seedsKept(MIXED)).toEqual(["t1", "t2", "t4", "t3", "t5", "t6"]);
+  });
+
+  it("goes on without a team that came late, and not with one that has left", async () => {
+    await createNextRound(KNOCKOUT);
+    const [bye, home] = (await seedsKept(KNOCKOUT)) as string[];
+    const [first] = await knockoutMatches();
+    await ds.update("matches", first!.id, { status: "completed", result_type: "win", winning_team_id: home });
+    await ds.insert("tournament_registrations", [{ id: "late", tournament_id: KNOCKOUT, team_id: "late", status: "confirmed", registered_at: "2026-12-01T00:00:00.000Z" }]);
+    const final = (await previewNextRound(KNOCKOUT)).data;
+    expect(final).toMatchObject({ kind: "knockout", label: "Final" });
+    // Neither has a match yet, so they can still be taken out.
+    const entries = await ds.query("tournament_registrations", [{ field: "tournament_id", op: "==", value: KNOCKOUT }]);
+    for (const e of entries) if (["late", bye].includes(e.team_id as string)) await ds.update("tournament_registrations", e.id, { status: "rejected" });
+    const changed = { kind: "invalid", message: "The teams no longer match the first round; schedule the next match by hand" };
+    expect((await previewNextRound(KNOCKOUT)).data).toMatchObject(changed);
+    // Made before its teams were kept: its match is called "First round", and was not the final.
+    await ds.update("tournaments", KNOCKOUT, { knockout_seeds: null });
+    expect((await previewNextRound(KNOCKOUT)).data).toMatchObject(changed);
   });
 });

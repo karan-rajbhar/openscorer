@@ -122,7 +122,7 @@ function Batters({ s }: { s: LoadedScreen }) {
     Boolean(perf && ((perf.balls_faced ?? 0) > 0 || (perf.runs_scored ?? 0) > 0)) ||
     Boolean(s.currentInnings?.partnerships?.some((p) => p.batsman1_id === leavingId || p.batsman2_id === leavingId));
 
-  const pick = (id: string) => {
+  const pick = (id: string, name: string) => {
     if (s.isProcessing) return;
     if (both && leavingId) {
       if (id === leavingId) return;
@@ -132,7 +132,7 @@ function Batters({ s }: { s: LoadedScreen }) {
             toast.error(res.error);
             return;
           }
-          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`, res.queued ? { description: SENT_LATER } : undefined);
+          toast.success(`${leaving}'s runs and balls now go to ${name}`, res.queued ? { description: SENT_LATER } : undefined);
           close();
         });
         return;

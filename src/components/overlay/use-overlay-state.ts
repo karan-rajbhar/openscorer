@@ -73,7 +73,11 @@ export function useOverlayStateDoc(
           })),
         status: (status) => setSnap((s) => ({ ...s, status })),
       },
-      { pauseWhenHiddenMs: null },
+      {
+        pauseWhenHiddenMs: null,
+        // What this device has stored was on air the last time.
+        stored: () => undefined,
+      },
     );
   }, [matchId, enabled]);
   return enabled ? snap : IDLE;

@@ -90,6 +90,24 @@ describe("a list of matches that was read on", () => {
     expect(list().matches.map((m) => m.id)).toEqual(Array.from({ length: 20 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
   });
 
+  it("has its news before its next part, when that is asked for meanwhile, and reads each once", async () => {
+    const { list, reads } = await readOn();
+    await source.update("matches", "m00", { status: "completed" });
+    await reads();
+    const query = source.query.bind(source);
+    vi.spyOn(source, "query").mockImplementation(async (...asked) => {
+      await new Promise((r) => setTimeout(r, 100));
+      return query(...asked);
+    });
+    act(() => void list().refetch());
+    await waitFor(() => expect(list().isRefetching).toBe(true));
+    // Tapped twice, as nothing seems to happen.
+    act(() => { for (let taps = 0; taps < 2; taps++) void list().fetchNextPage(); });
+    await waitFor(() => expect(list().matches).toHaveLength(40));
+    expect(list().matches[0]!.id).toBe("m01");
+    expect(await reads()).toBe(2 * 21);
+  });
+
   it("stays whole while there is no network to read it by", async () => {
     const { list, reads } = await readOn();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);

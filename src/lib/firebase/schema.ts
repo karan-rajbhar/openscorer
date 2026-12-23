@@ -229,6 +229,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "created_by",
     "sponsors",
     "auction_status",
+    "knockout_seeds",
     "name_lower",
     "search_prefixes",
     "created_at",
@@ -970,7 +971,7 @@ const STRUCTURED_COLUMNS: {
   club_hall_of_fame: {},
   teams: { search_prefixes: true, roster: true },
   team_players: {},
-  tournaments: { search_prefixes: true, sponsors: true },
+  tournaments: { search_prefixes: true, sponsors: true, knockout_seeds: true },
   tournament_registrations: {},
   tournament_standings: {},
   matches: {

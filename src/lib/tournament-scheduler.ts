@@ -261,6 +261,7 @@ export function knockoutFirstRound(seeds: string[]): {
 /** A match of a tournament as it is stored, with its innings. */
 export interface TournamentMatch extends NrrMatch {
   id: string;
+  title?: string | null;
   status: string;
   team1_id: string;
   team2_id: string;
@@ -332,6 +333,7 @@ export function bracketMatches(
       ? [
           {
             id: m.id,
+            title: m.title ?? null,
             stage: m.stage,
             round: m.round ?? null,
             group: m.group_name ?? null,
@@ -350,6 +352,7 @@ export function bracketMatches(
 /** A tournament match as the planner sees it. */
 export interface BracketMatch {
   id: string;
+  title?: string | null;
   stage: "group" | "knockout";
   /** Null for a group's match made by hand. */
   round: number | null;
@@ -492,12 +495,15 @@ export function qualifiersFromGroups(
   return seeds;
 }
 
-/** Groups as the group-stage matches recorded them. */
+/**
+ * Groups as the group-stage matches recorded them. Their teams' order parts
+ * those level on everything: by the matches' ids, whatever order they come in.
+ */
 export function groupsOfMatches(
   matches: BracketMatch[],
 ): { name: string; teamIds: string[] }[] {
   const groups = new Map<string, string[]>();
-  for (const m of matches) {
+  for (const m of [...matches].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (m.stage !== "group" || !m.group) continue;
     const teams = groups.get(m.group) ?? [];
     for (const t of [m.team1Id, m.team2Id]) if (!teams.includes(t)) teams.push(t);
@@ -518,6 +524,8 @@ export type NextRound =
       kind: "knockout";
       round: number;
       label: string;
+      /** Who is still in it, best seed first. */
+      seeds: string[];
       fixtures: KnockoutFixture[];
       byes: string[];
     }
@@ -535,6 +543,8 @@ export interface PlanInput {
   matches: BracketMatch[];
   /** The points table: what the organisers set in it decides who goes on. */
   table?: readonly TableMark[];
+  /** The knockout's teams, kept when its first round was made. */
+  knockoutSeeds?: string[] | null;
   /** Mixed: groups to create (default 2). */
   groupCount?: number;
   /** Mixed: teams from each group into the knockout (default 2). */
@@ -580,6 +590,7 @@ function nextKnockoutRound(
       kind: "knockout",
       round: 1,
       label: knockoutRoundLabel(entrants.length),
+      seeds: entrants,
       fixtures: first.fixtures,
       byes: first.byes,
     };
@@ -614,39 +625,77 @@ function nextKnockoutRound(
     kind: "knockout",
     round: current + 1,
     label,
+    seeds: alive,
     fixtures: pairBestWorst(alive, current + 1, label),
     byes: [],
   };
 }
 
-/** The next round of a knockout for the first of `fields` that gives its first. */
-function carryOn(fields: string[][], knockout: BracketMatch[]): NextRound {
+/** A round's name at the head of a title, unless somebody edited it. */
+const ROUND_NAME =
+  /^(Final|Semi-final|Quarter-final|Round of \d+|First round)(?: \d+)?: /;
+
+/**
+ * Who a knockout made before its teams were kept may have begun with, the
+ * likeliest first: what the organisers set did not count then, nor a match
+ * made by hand (one may stand in for a match that is gone). How many they were
+ * is in the name of its first round: with matches gone, the pairs that are
+ * left can be those of a smaller knockout.
+ */
+function guessesOf(
+  { format, seeds, matches }: PlanInput,
+  knockout: BracketMatch[],
+): string[][] {
+  const names = knockout
+    .filter((m) => (m.round ?? 1) === 1)
+    .flatMap((m) => ROUND_NAME.exec(m.title ?? "")?.[1] ?? []);
+  const its = matches.filter((m) => m.stage === "group");
+  const fields =
+    format === "knockout"
+      ? [seeds]
+      : [its.filter((m) => m.round !== null), its].flatMap((played) => {
+          const groups = groupsOfMatches(played);
+          const standings = groupStandings(groups, played);
+          const smallest = Math.min(...groups.map((g) => g.teamIds.length));
+          return Array.from({ length: smallest }, (_, i) =>
+            qualifiersFromGroups(standings, i + 1),
+          );
+        });
+  return fields.filter(
+    (f) => !names.length || names.includes(knockoutRoundLabel(f.length)),
+  );
+}
+
+/**
+ * The next round of a knockout that has begun. It stays as it was made,
+ * whatever was set or put right since.
+ */
+function carryOn(input: PlanInput, knockout: BracketMatch[]): NextRound {
+  const fields = input.knockoutSeeds?.length
+    ? [input.knockoutSeeds]
+    : guessesOf(input, knockout);
   const entrants = fields.find((f) => matchesFirstRound(f, knockout));
-  return entrants
-    ? nextKnockoutRound(entrants, knockout)
-    : { kind: "invalid", reason: CHANGED };
+  const next = entrants && nextKnockoutRound(entrants, knockout);
+  // A team that was taken out since does not play on.
+  const gone =
+    next?.kind === "knockout" &&
+    next.seeds.some((t) => !input.seeds.includes(t));
+  return next && !gone ? next : { kind: "invalid", reason: CHANGED };
 }
 
 /** What "Create next round" creates for a knockout or mixed tournament. */
 export function planNextRound(input: PlanInput): NextRound {
   const groupMatches = input.matches.filter((m) => m.stage === "group");
   const knockout = input.matches.filter((m) => m.stage === "knockout");
-  // Whoever plays in the knockout went through, whatever was set since.
-  const inIt = new Set<string | null>(
-    knockout.flatMap((m) => [m.team1Id, m.team2Id]),
-  );
-  const table = (input.table ?? []).map((t) =>
-    inIt.has(t.team_id) ? { ...t, qualification_status: "qualified" } : t,
-  );
   const out = new Set(
-    table
+    (input.table ?? [])
       .filter((t) => t.qualification_status === "eliminated")
       .map((t) => t.team_id),
   );
   const seeds = input.seeds.filter((t) => !out.has(t));
   if (input.format === "knockout") {
     return knockout.length > 0
-      ? carryOn([seeds, input.seeds], knockout)
+      ? carryOn(input, knockout)
       : nextKnockoutRound(seeds, knockout);
   }
   if (input.format !== "mixed") {
@@ -677,24 +726,9 @@ export function planNextRound(input: PlanInput): NextRound {
   if (unfinished.length > 0) {
     return { kind: "waiting", matchIds: unfinished.map((m) => m.id) };
   }
+  if (knockout.length > 0) return carryOn(input, knockout);
   const groups = groupsOfMatches(groupMatches);
-  const standings = groupStandings(groups, groupMatches, table);
-  if (knockout.length > 0) {
-    // It stays as it was made: by this table, or by one without what the
-    // organisers set, or without the matches made by hand (neither counted
-    // at first). How many went through is whatever produced the first round.
-    const smallest = Math.min(...groups.map((g) => g.teamIds.length));
-    const fields = [
-      standings,
-      groupStandings(groups, groupMatches),
-      groupStandings(groups, planned),
-    ].flatMap((rows) =>
-      Array.from({ length: smallest }, (_, i) =>
-        qualifiersFromGroups(rows, i + 1),
-      ),
-    );
-    return carryOn(fields, knockout);
-  }
+  const standings = groupStandings(groups, groupMatches, input.table);
   const perGroup = input.qualifiersPerGroup ?? 2;
   const most = Math.min(
     ...[...standings.values()].map((rows) => rows.filter(playsOn).length),

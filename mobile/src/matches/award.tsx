@@ -1,7 +1,7 @@
 import { Share2, Trophy } from "lucide-react-native";
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { View, type LayoutChangeEvent, type ViewStyle } from "react-native";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, PictureFace } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
@@ -11,7 +11,7 @@ import { alpha, radius, useColors, useIsDark } from "@/ui/theme";
 import type { Match } from "~/lib/match-types";
 import { awardMatch, type Award, type AwardFigures } from "./award-words";
 import { openAward } from "./match-sheet-store";
-import { P, PICTURE_WIDTH, PictureFace } from "./score-picture";
+import { P, PICTURE_WIDTH } from "./score-picture";
 
 const PHOTO = 52;
 

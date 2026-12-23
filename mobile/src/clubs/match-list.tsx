@@ -2,6 +2,7 @@ import { CalendarPlus, Plus } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { ClubSeason } from "@/data/club";
+import { nextPart } from "@/data/list-query";
 import { useMatchPages } from "@/data/match-pages";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows } from "@/matches/match-rows";
@@ -82,8 +83,8 @@ export function MatchList({ of, id, seasons = [], onNew }: MatchListProps) {
         </>
       )}
       {seeking ? <Bone height={280} round={radius.lg} />
-        : isError ? <Button wide look="soft" label="Try again" onPress={() => void fetchNextPage()} />
-        : !end ? <Button testID="older-matches" wide look="soft" label="Show older matches" busy={query.isFetchingNextPage} onPress={() => void fetchNextPage()} />
+        : isError ? <Button wide look="soft" label="Try again" onPress={() => void nextPart(query)} />
+        : !end ? <Button testID="older-matches" wide look="soft" label="Show older matches" busy={query.isFetchingNextPage} onPress={() => void nextPart(query)} />
         : shown.length === 0 ? <T c="muted" center>No matches in this season.</T> : null}
     </>
   );
