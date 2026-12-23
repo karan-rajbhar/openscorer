@@ -3,7 +3,8 @@ name: Android app
 # Every change on main that reaches the app becomes an APK on the Releases
 # page: open it on a phone, download, install. It is signed with the same key
 # every time, so a new one installs over the old one and Google sign-in
-# (tied to that key) works. "Run workflow" on main does the same by hand.
+# (tied to that key) works. "Run workflow" on main does the same by hand; on
+# another branch it only shows whether the app builds, and how fast.
 on:
   push:
     branches: [main]
@@ -15,7 +16,7 @@ on:
 
 # Only the newest matters: a later merge stops the build of an older one.
 concurrency:
-  group: android-apk
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +26,6 @@ jobs:
   # Runs the code of many packages, so it is given no key and no write access.
   build:
     name: Build
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -43,6 +43,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      # Gradle, the libraries it fetches, and what was compiled of them. Most
+      # merges change none of it. With other packages the last one still helps:
+      # what is in it is found by its content.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.cache/ccache
+          key: android-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/plugins/**', 'mobile/modules/**') }}
+          restore-keys: android-
 
       # The app runs the site's own code, so both sets of packages.
       - name: Install dependencies
@@ -62,10 +74,20 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: "1"
           NODE_ENV: production
+          # The compiler is unpacked anew each time: known by its name, not its date.
+          CCACHE_COMPILERCHECK: "%compiler% --version"
+        # The template's 2 GB were not enough: Gradle ran out of memory, and the
+        # last step alone took three minutes. Its check of the native code for
+        # mistakes (lint) is left out: that is the packages' code, not ours.
         run: |
+          sudo apt-get install -y --no-install-recommends ccache > /dev/null || echo "::warning::no ccache"
           npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+          ./gradlew :app:assembleRelease -x :app:lintVitalRelease --build-cache \
+            -PreactNativeArchitectures=arm64-v8a \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g" "-Pkotlin.daemon.jvmargs=-Xmx3g" \
+            --no-daemon --console=plain
+          ccache --show-stats || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -77,6 +99,7 @@ jobs:
   # Holds the signing key; runs nothing but Android's own tools and gh.
   release:
     name: Sign and release
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 10
