@@ -3683,7 +3683,10 @@ export function useScoring(
   const waitsForServer =
     awaitingServer && !(awaiting === "innings_end" && isOffline);
   // A ball undone goes with its label: `ballBehind` counts both from the end.
-  const undone = rawDeliveries.length - shownDeliveries.length;
+  const labels = lastBalls.filter((_, i) => {
+    const ball = rawDeliveries.at(i - lastBalls.length);
+    return !ball || shownDeliveries.some((b) => b.id === ball.id);
+  });
 
   return {
     match,
@@ -3696,7 +3699,7 @@ export function useScoring(
     nonStrikerId,
     currentBowlerId,
     lastOverBowlerId,
-    lastBalls: undone ? lastBalls.slice(0, -undone) : lastBalls,
+    lastBalls: labels,
     rawDeliveries: shownDeliveries,
     corrections,
     // Waiting for the server (an action it must decide) blocks scoring too.

@@ -2545,6 +2545,11 @@ describe("useScoring: instant scoring", () => {
       });
       expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
       expect(opens(result.current)).toEqual(same(["2", "4", "6"]));
+      // The right one, entered before the line is back.
+      await act(async () => {
+        await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+      });
+      expect(opens(result.current)).toEqual(same(["2", "4", "6", "1"]));
     });
 
     it("open themselves while the score after an undo cannot be read", async () => {
