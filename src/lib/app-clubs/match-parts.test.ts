@@ -4,7 +4,7 @@ vi.mock("@tanstack/react-query", () => ({}));
 vi.mock("~/lib/firebase/client", () => ({ createClient: () => ({}) }));
 vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: () => async () => null }));
 
-import { inChunks, inParts } from "../../../mobile/src/clubs/match-parts";
+import { inChunks, inParts, isBefore } from "../../../mobile/src/clubs/match-parts";
 import { matchesSoFar } from "../../../mobile/src/data/match-pages";
 import type { Match } from "~/lib/match-types";
 import { makeMatch } from "~/test/factories";
@@ -36,6 +36,26 @@ describe("the matches of a club or a team", () => {
     // One day has more than fit: it is cut all the same.
     expect(inChunks(list.slice(1, 3), 1).map(ids)).toEqual([["b"], ["c"]]);
     expect(inChunks([], 2)).toEqual([]);
+  });
+});
+
+describe("a season looked for among the matches", () => {
+  const season = { id: "s26", start_date: "2026-12-15", end_date: "2027-03-31" };
+  const of = (season_id: string | null, day: number) => ({ ...match("m", at(day)), season_id });
+
+  it("ends with the first match from before its first day", () => {
+    expect([at(20), at(15, 0), at(14, 23), null].map((day) => isBefore(match("m", day), season))).toEqual([false, false, true, true]);
+    expect(isBefore(of("s25", 3), season)).toBe(true);
+  });
+
+  it("goes on while a match says that it is of it, as those of a cup that began early", () => {
+    expect(isBefore(of("s26", 3), season)).toBe(false);
+  });
+
+  it("goes on to the end when nothing tells where it begins", () => {
+    expect(isBefore(match("m", at(3)), { ...season, start_date: null })).toBe(false);
+    expect(isBefore(match("m", at(3)), undefined)).toBe(false);
+    expect(isBefore(undefined, season)).toBe(false);
   });
 });
 

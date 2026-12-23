@@ -10,6 +10,7 @@ import { MatchList } from "@/clubs/match-list";
 import { Overview } from "@/clubs/overview";
 import { Members, Stats, Teams, Tournaments } from "@/clubs/tabs";
 import { useClub, useClubViewer, type ClubPage } from "@/data/club";
+import { readAgain } from "@/data/match-pages";
 import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
@@ -70,8 +71,7 @@ function Page({ d, asked, onTab }: { d: ClubPage; asked?: string; onTab: (tab: C
         tabs={tabs}
         value={tab}
         onChange={onTab}
-        // All that was asked about this club, who leads in it too.
-        refresh={() => queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "app" && queryKey.includes(club.id) })}
+        refresh={() => readAgain(queries, "club", club.id)}
       >
         {tab === "matches" ? <MatchList of="club" id={club.id} seasons={d.seasons} onNew={viewer?.isAdmin ? () => go(`/matches/create?clubId=${club.id}`) : undefined} />
           : tab === "teams" ? <Teams {...parts} />
