@@ -1539,7 +1539,7 @@ describe("useScoring: instant scoring", () => {
     // This phone says why, and shows the score the server has.
     expect(getDeadLetterCount(M)).toBe(1);
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringMatching(/^Not saved: The score had changed on another phone/),
+      expect.stringMatching(/^Not saved: The score changed on another phone/),
     );
     await waitFor(() =>
       expect(currentInnings(result.current.match)).toMatchObject({
@@ -1631,7 +1631,7 @@ describe("useScoring: instant scoring", () => {
     );
     expect(getDeadLetterCount(M)).toBe(2);
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringMatching(/^Not saved: not_authorized.*1 later action/),
+      expect.stringMatching(/^Not saved: not_authorized.*after it was not saved either/),
     );
   });
 
