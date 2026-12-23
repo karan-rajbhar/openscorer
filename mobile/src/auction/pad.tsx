@@ -259,7 +259,8 @@ function End({ id, wide, icon: Icon, main = false, look, said, what, own, feel, 
       }}
       {...(on ? null : NO_RIPPLE)}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {/* Without a limit the row is as wide as its words, and they stick out of the key. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
         {Icon ? <Icon size={14} color={colors[c]} /> : null}
         <T v="label" c={c} center numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ flexShrink: 1, lineHeight: 16 }}>{said.does}</T>
       </View>
