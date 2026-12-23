@@ -1,6 +1,7 @@
 import { ChevronRight, type LucideIcon } from "lucide-react-native";
 import { Children, Fragment, type ReactNode } from "react";
 import { Switch, View } from "react-native";
+import { play } from "@/bridge/haptics";
 import { Card, Divider } from "./card";
 import { Press } from "./press";
 import { T } from "./text";
@@ -58,7 +59,7 @@ export function Row({ title, note, lead, icon: Icon, end, onPress, chosen, disab
 /** A setting that is on or off: the whole row turns it, not the switch alone. */
 export function SwitchRow({ on, onToggle, title, ...row }: Pick<RowProps, "title" | "note" | "icon" | "testID"> & { on: boolean; onToggle: () => void }) {
   return (
-    <Press onPress={onToggle} testID={row.testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={[title, row.note].filter(Boolean).join(", ")}>
+    <Press onPress={() => { onToggle(); play(on ? "off" : "on"); }} testID={row.testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={[title, row.note].filter(Boolean).join(", ")}>
       <Row {...row} title={title} end={<View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Switch value={on} /></View>} />
     </Press>
   );

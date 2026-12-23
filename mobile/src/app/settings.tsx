@@ -1,12 +1,13 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { BellRing, ExternalLink, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { BellRing, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
+import { FeelSheet } from "@/feel/feel-sheet";
 import { Button } from "@/ui/button";
 import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Screen } from "@/ui/screen";
@@ -21,6 +22,7 @@ export default function Settings() {
   const vibrate = usePreferencesStore((p) => p.hapticFeedback);
   const toggleVibrate = usePreferencesStore((p) => p.toggleHaptic);
   const lock = useLockScreenSwitch();
+  const [trying, setTrying] = useState(false);
   const [asking, setAsking] = useState<null | "unsent" | "everywhere">(null);
   const unsent = asking === "unsent" ? getTotalPendingCount() : 0;
   const leave = async (work: () => Promise<unknown>) => {
@@ -35,7 +37,8 @@ export default function Settings() {
     <Screen>
       <SectionTitle title="This phone" />
       <List>
-        <SwitchRow icon={Smartphone} title="Vibrate on each ball" on={vibrate} onToggle={toggleVibrate} />
+        <SwitchRow icon={Smartphone} title="Vibrate while scoring" note="Score without looking at the phone" on={vibrate} onToggle={toggleVibrate} />
+        {vibrate ? <Row testID="try-feel" icon={Hand} title="Feel the difference" note="What a run, a four, a six and a wicket feel like" onPress={() => setTrying(true)} /> : null}
         <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
       </List>
       {user && (
@@ -53,6 +56,7 @@ export default function Settings() {
         <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void Linking.openURL(SITE_URL)} />
       </List>
       <T v="small" c="muted" center>Version {Constants.expoConfig?.version}</T>
+      <FeelSheet open={trying} onClose={() => setTrying(false)} />
       <Sheet
         open={asking === "unsent"}
         onClose={() => setAsking(null)}

@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { FeelPlayer } from "@/feel/player";
 import { startLockScreen } from "@/live/use-lock-screen";
 import { retryEvery } from "@/ui/load-state";
 import { Toaster } from "@/ui/toaster";
@@ -71,6 +72,7 @@ export default function RootLayout() {
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
             <Toaster />
+            <FeelPlayer />
             <StatusBar style="auto" />
           </ThemeProvider>
         </AuthProvider>

@@ -1,10 +1,23 @@
 import { Check, CircleAlert, CloudOff } from "lucide-react-native";
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { play } from "@/bridge/haptics";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useTakingLong } from "~/lib/hooks/useTakingLong";
+
+/** Felt once the balls scored without internet have all arrived. */
+function useKeptBallsSent(waiting: number, offline: boolean, failed: number): void {
+  const kept = useRef(false);
+  useEffect(() => {
+    if (offline && waiting > 0) kept.current = true;
+    if (!kept.current || offline || waiting > 0) return;
+    kept.current = false;
+    if (failed === 0) play("sent");
+  }, [waiting, offline, failed]);
+}
 
 /** Whether the balls are safe: quiet when they are, clear when they are not. */
 export function SaveState({ s }: { s: LoadedScreen }) {
@@ -12,6 +25,7 @@ export function SaveState({ s }: { s: LoadedScreen }) {
   const saving = s.pendingCount > 0 || s.isSaving || s.isProcessing;
   const slow = useTakingLong(saving, 2_000);
   const n = s.pendingCount;
+  useKeptBallsSent(n, s.isOffline, s.deadLetterCount);
   // Balls that did not get there show whatever became of the match since: it
   // may have been finished, or the scorer taken off it, from another phone.
   const scoring = s.match.status === "live" && s.isScorer;

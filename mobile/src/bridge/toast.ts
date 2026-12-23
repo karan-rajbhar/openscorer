@@ -4,6 +4,7 @@
  */
 import { AccessibilityInfo } from "react-native";
 import { create } from "zustand";
+import { play } from "./haptics";
 
 export type ToastKind = "plain" | "success" | "error" | "info" | "warning" | "loading";
 
@@ -53,6 +54,7 @@ function show(kind: ToastKind, message: unknown, options: ToastOptions = {}) {
     toasts: [...toasts.filter((t) => t.id !== id && t.message !== text), toast].slice(-2),
   }));
   AccessibilityInfo.announceForAccessibility(text);
+  if (kind === "error") play("refused");
   return id;
 }
 

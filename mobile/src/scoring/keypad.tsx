@@ -1,13 +1,13 @@
 import { ArrowLeftRight, Undo2 } from "lucide-react-native";
 import { memo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { hapticRuns, play } from "@/bridge/haptics";
 import { Button } from "@/ui/button";
 import { Press } from "@/ui/press";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { alpha, radius, useColors, type Colors } from "@/ui/theme";
-import { hapticBall, hapticBoundary, hapticUndo, hapticWicket, triggerHaptic } from "~/lib/haptics";
 import { armedPrompt, keyCaption, keypadBall, needsRun, type KeypadExtra, type NoBallRunsKind } from "~/lib/keypad";
 
 interface KeypadProps {
@@ -56,8 +56,7 @@ export function Keypad({ onScore, onWicket, onUndo, onSwapEnds, disabled, undoDi
   };
   const run = (runs: number) => {
     if (needsRun(extra) && runs === 0) return;
-    if (runs === 4 || runs === 6) hapticBoundary();
-    else hapticBall();
+    hapticRuns(runs);
     const ball = keypadBall(runs, extra, noBallRuns);
     onScore(ball.effectiveRuns, ball.extra);
     arm(null);
@@ -77,25 +76,25 @@ export function Keypad({ onScore, onWicket, onUndo, onSwapEnds, disabled, undoDi
       <View style={ROW}>
         {key(4, "four")}
         {key(6, "six")}
-        <Key testID="run-more" height={heights.run} label="5+" caption="More" disabled={disabled} onPress={() => { triggerHaptic(); setMore(true); }} spoken="Five or more runs" />
-        <Key testID="wicket" height={heights.run} label="Out" look="wicket" disabled={disabled} onPress={() => { hapticWicket(); onWicket(extra); arm(null); }} spoken="Wicket" />
+        <Key testID="run-more" height={heights.run} label="5+" caption="More" disabled={disabled} onPress={() => { play("tick"); setMore(true); }} spoken="Five or more runs" />
+        <Key testID="wicket" height={heights.run} label="Out" look="wicket" disabled={disabled} onPress={() => { play("tick"); onWicket(extra); arm(null); }} spoken="Wicket" />
       </View>
       <View style={ROW}>
         {EXTRAS.map((e) => (
-          <Key key={e.type} height={heights.small} testID={`extra-${e.type}`} label={e.label} small armed={extra === e.type} disabled={disabled} onPress={() => { triggerHaptic(); arm(e.type); }} spoken={e.label} />
+          <Key key={e.type} height={heights.small} testID={`extra-${e.type}`} label={e.label} small armed={extra === e.type} disabled={disabled} onPress={() => { play(extra === e.type ? "off" : "on"); arm(e.type); }} spoken={e.label} />
         ))}
       </View>
       <View style={ROW}>
         <Press
           testID="undo"
-          onPress={() => { hapticUndo(); if (extra) arm(null); else onUndo(); }}
+          onPress={() => { play(extra ? "off" : "undo"); if (extra) arm(null); else onUndo(); }}
           disabled={!extra && undoDisabled}
           accessibilityLabel={extra ? "Cancel the extra" : "Undo the last ball"}
           style={{ flex: 1, minHeight: heights.small, borderRadius: radius.md, backgroundColor: colors.muted }}
         >
           <View style={INSIDE}><Undo2 size={18} color={colors.foreground} /><T v="label">{extra ? "Cancel" : "Undo"}</T></View>
         </Press>
-        <Press testID="swap-ends" onPress={() => { triggerHaptic(); onSwapEnds(); }} disabled={disabled} accessibilityLabel="Swap ends: the other batter faces" style={{ flex: 1, minHeight: heights.small, borderRadius: radius.md, backgroundColor: colors.muted }}>
+        <Press testID="swap-ends" onPress={() => { play("swap"); onSwapEnds(); }} disabled={disabled} accessibilityLabel="Swap ends: the other batter faces" style={{ flex: 1, minHeight: heights.small, borderRadius: radius.md, backgroundColor: colors.muted }}>
           <View style={INSIDE}><ArrowLeftRight size={18} color={colors.foreground} /><T v="label">Swap ends</T></View>
         </Press>
       </View>

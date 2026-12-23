@@ -1,0 +1,97 @@
+/**
+ * What each thing feels like in the hand. A scorer watches the game, not the
+ * phone, so results are told apart by touch: runs are counted, a four rolls
+ * to the rope, a six goes up and lands, a wicket cracks.
+ *
+ * Times in milliseconds; strength and sharpness from 0 to 1. A ball's feel is
+ * over before the next tap can come (`MOST_MS`); only the rare moments (a
+ * fifty, a result) last longer.
+ */
+interface Tap {
+  time: number;
+  amplitude: number;
+  frequency: number;
+}
+
+/** `react-native-pulsar`'s own shape, said here so tests need no phone code. */
+export interface Pattern {
+  discretePattern: Tap[];
+  continuousPattern: Record<"amplitude" | "frequency", { time: number; value: number }[]>;
+}
+
+const tap = (time: number, amplitude: number, frequency: number): Tap => ({ time, amplitude, frequency });
+const taps = (...discretePattern: Tap[]): Pattern => ({
+  discretePattern,
+  continuousPattern: { amplitude: [], frequency: [] },
+});
+
+export const PATTERNS = {
+  /** Something chosen, a tab changed. */
+  tick: taps(tap(0, 0.35, 0.6)),
+  on: taps(tap(0, 0.35, 0.4), tap(70, 0.6, 0.8)),
+  off: taps(tap(0, 0.5, 0.6), tap(70, 0.3, 0.2)),
+
+  dot: taps(tap(0, 0.45, 0.15)),
+  one: taps(tap(0, 0.65, 0.5)),
+  two: taps(tap(0, 0.65, 0.5), tap(95, 0.65, 0.5)),
+  three: taps(tap(0, 0.65, 0.5), tap(95, 0.65, 0.5), tap(190, 0.65, 0.5)),
+  /** Five and more: a burst nobody needs to count. */
+  many: taps(tap(0, 0.6, 0.5), tap(60, 0.65, 0.5), tap(120, 0.7, 0.5), tap(210, 0.9, 0.4)),
+  /** Along the ground, quicker and quicker, into the rope. */
+  four: taps(tap(0, 0.35, 0.3), tap(75, 0.45, 0.4), tap(135, 0.6, 0.5), tap(185, 0.75, 0.6), tap(260, 1, 0.8)),
+  /** Up, a wait, and down. */
+  six: {
+    discretePattern: [tap(0, 0.8, 0.9), tap(330, 1, 0.2), tap(400, 0.45, 0.15)],
+    continuousPattern: {
+      amplitude: [{ time: 0, value: 0.15 }, { time: 190, value: 0.65 }, { time: 230, value: 0 }],
+      frequency: [{ time: 0, value: 0.2 }, { time: 230, value: 0.9 }],
+    },
+  },
+  /** The crack, and the bails. */
+  wicket: taps(tap(0, 1, 1), tap(85, 0.55, 0.9), tap(140, 0.4, 0.8), tap(280, 1, 0.1)),
+  undo: taps(tap(0, 0.6, 0.6), tap(90, 0.35, 0.2)),
+  /** From one end to the other. */
+  swap: taps(tap(0, 0.5, 0.15), tap(80, 0.5, 0.9)),
+
+  over: taps(tap(0, 0.45, 0.3), tap(120, 0.45, 0.3), tap(240, 0.8, 0.5)),
+  innings: taps(tap(0, 0.7, 0.3), tap(180, 0.7, 0.3), tap(360, 1, 0.3)),
+  fifty: taps(tap(0, 0.5, 0.4), tap(90, 0.65, 0.5), tap(180, 0.8, 0.6), tap(330, 1, 0.8), tap(450, 1, 0.8)),
+  hundred: {
+    discretePattern: [tap(420, 1, 0.8), tap(540, 1, 0.8), tap(660, 1, 0.8), tap(860, 1, 0.4)],
+    continuousPattern: {
+      amplitude: [{ time: 0, value: 0.1 }, { time: 380, value: 0.8 }, { time: 420, value: 0 }],
+      frequency: [{ time: 0, value: 0.2 }, { time: 420, value: 0.9 }],
+    },
+  },
+  result: {
+    discretePattern: [tap(0, 0.8, 0.5), tap(140, 0.8, 0.5), tap(280, 1, 0.7), tap(620, 1, 0.3)],
+    continuousPattern: {
+      amplitude: [{ time: 280, value: 0.2 }, { time: 600, value: 0.7 }, { time: 860, value: 0 }],
+      frequency: [{ time: 280, value: 0.3 }, { time: 860, value: 0.7 }],
+    },
+  },
+
+  /** Balls kept on the phone have reached the server. */
+  sent: taps(tap(0, 0.3, 0.3), tap(110, 0.55, 0.6)),
+  /** Refused, or did not work. */
+  refused: taps(tap(0, 0.9, 0.9), tap(110, 0.9, 0.9)),
+} satisfies Record<string, Pattern>;
+
+export type Feel = keyof typeof PATTERNS;
+
+/** A ball's own feels, which must not run into the next tap. */
+export const BALL_FEELS = ["dot", "one", "two", "three", "many", "four", "six", "wicket", "undo", "swap"] as const satisfies readonly Feel[];
+export const MOST_MS = 420;
+
+/** When a pattern is over, from its start. */
+export function lengthOf(feel: Feel): number {
+  const { discretePattern, continuousPattern }: Pattern = PATTERNS[feel];
+  return Math.max(0, ...discretePattern.map((p) => p.time), ...continuousPattern.amplitude.map((p) => p.time));
+}
+
+/** What a run key feels like. */
+export function feelOfRuns(runs: number): Feel {
+  if (runs === 4) return "four";
+  if (runs === 6) return "six";
+  return (["dot", "one", "two", "three"] as const)[runs] ?? "many";
+}

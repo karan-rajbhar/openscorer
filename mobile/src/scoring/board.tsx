@@ -1,11 +1,14 @@
 import { ChevronDown, Zap } from "lucide-react-native";
 import { View } from "react-native";
+import Animated, { FadeInRight, FadeOut } from "react-native-reanimated";
+import { useMoments } from "@/feel/use-moments";
 import { OverStrip } from "@/ui/ball";
 import { Card } from "@/ui/card";
 import { Chip } from "@/ui/chip";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { font, radius, useColors } from "@/ui/theme";
+import { Swell, Wash } from "./board-motion";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
@@ -14,24 +17,29 @@ import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBall
 export function Board({ s }: { s: LoadedScreen }) {
   const colors = useColors();
   const { match, currentInnings: inn, battingTeam } = s;
+  const moment = useMoments(s);
   if (!inn) return null;
   const bpo = match.balls_per_over ?? 6;
   const balls = inningsBalls(inn, bpo);
   const overs = inningsOvers(match, inn.innings_number);
   const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
   return (
-    <View style={{ backgroundColor: colors.board, borderRadius: radius.lg, padding: 16, gap: 12 }}>
+    <View style={{ backgroundColor: colors.board, borderRadius: radius.lg, padding: 16, gap: 12, overflow: "hidden" }}>
+      <Wash key={inn.id} runs={inn.total_runs ?? 0} wickets={inn.total_wickets ?? 0} balls={s.lastBalls} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <T v="label" c="boardMuted" numberOfLines={1} style={{ flex: 1 }}>
           {battingTeam?.name} · {inningsName(match, inn)}
         </T>
+        {moment ? <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOut.duration(180)} accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}><Chip label={moment} tone="good" /></Animated.View> : null}
         {s.isFreeHit && <Chip label="Free hit" tone="warn" />}
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 }} accessible accessibilityLabel={`${inn.total_runs} for ${inn.total_wickets}, ${oversFromBalls(balls, bpo)} overs`}>
-          <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: 46, lineHeight: 52 }}>
-            {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
-          </T>
+          <Swell on={`${inn.total_runs}/${inn.total_wickets}`}>
+            <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: 46, lineHeight: 52 }}>
+              {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
+            </T>
+          </Swell>
           <T v="strong" c="boardMuted" figures testID="overs">{oversFromBalls(balls, bpo)}{overs ? `/${overs}` : ""} ov</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>

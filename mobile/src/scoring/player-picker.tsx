@@ -1,3 +1,4 @@
+import { play } from "@/bridge/haptics";
 import { Check, UserPlus } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Keyboard, View } from "react-native";
@@ -71,7 +72,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
               chosen={r.id === chosen}
               disabled={stopped || Boolean(r.disabledReason)}
               end={r.id === chosen ? <Check size={20} color={colors.onSoft} /> : <View />}
-              onPress={() => onPick(r.id)}
+              onPress={() => { play("tick"); onPick(r.id); }}
             />
           ))}
         </List>
