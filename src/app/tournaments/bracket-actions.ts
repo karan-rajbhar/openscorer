@@ -26,7 +26,8 @@ import { fixtureRulesOf, isTournamentOver } from "./rules";
  * Matches are created only between known teams (no "winner of" slots), so
  * the organiser runs this again after each round. Reads: the tournament, its
  * confirmed registrations, its matches and its points table (what the
- * organisers set in it); writes: the new matches.
+ * organisers set in it); writes: the new matches, and with the first knockout
+ * round its teams (`knockout_seeds`), which the rounds after it go by.
  */
 
 export interface NextRoundOptions {
@@ -102,7 +103,7 @@ async function open(
   const { data: tournament } = await db
     .from("tournaments")
     .select(
-      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, season_id, wickets_per_innings, last_man_stands, golden_ball, created_by",
+      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, season_id, wickets_per_innings, last_man_stands, golden_ball, created_by, knockout_seeds",
     )
     .eq("id", tournamentId)
     .maybeSingle();
@@ -139,7 +140,7 @@ async function load({
     db
       .from("matches")
       .select(
-        "id, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, scheduled_at, created_at, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
+        "id, title, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, scheduled_at, created_at, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
       )
       .eq("tournament_id", tournamentId),
     db
@@ -186,6 +187,7 @@ function plan(loaded: Loaded, options: NextRoundOptions): NextRound {
     seeds: loaded.seeds,
     matches: loaded.matches,
     table: loaded.table,
+    knockoutSeeds: loaded.tournament.knockout_seeds as string[] | null,
     groupCount: options.groupCount,
     qualifiersPerGroup: options.qualifiersPerGroup,
   });
@@ -325,6 +327,23 @@ export async function createNextRound(
   }
 }
 
+/**
+ * Keeps the teams of a knockout as its first round is made: before its
+ * matches, for once they are there the rounds after it go by these. Why it
+ * could not, or null.
+ */
+async function keepSeeds(
+  { db, tournament }: Loaded,
+  next: NextRound,
+): Promise<string | null> {
+  if (next.kind !== "knockout" || next.round > 1) return null;
+  const { error } = await db
+    .from("tournaments")
+    .update({ knockout_seeds: next.seeds })
+    .eq("id", tournament.id);
+  return error?.message ?? null;
+}
+
 /** What `createNextRound` does when it is its turn. */
 async function makeRound(
   its: Opened,
@@ -376,7 +395,9 @@ async function makeRound(
             group_name: null,
           };
         });
-  const refusal = await allowanceRefusal(loaded.db, "fixture", rows.length);
+  const refusal =
+    (await allowanceRefusal(loaded.db, "fixture", rows.length)) ??
+    (await keepSeeds(loaded, next));
   if (refusal) return { data: null, error: refusal };
   const { error: insertError } = await loaded.db.from("matches").insert(rows);
   if (insertError) return { data: null, error: insertError.message };

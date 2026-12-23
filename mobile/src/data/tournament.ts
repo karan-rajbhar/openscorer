@@ -110,6 +110,7 @@ export interface TournamentPage {
     season_id?: string | null;
     club_id: string | null;
     auction_status?: "setup" | "live" | "paused" | "finished" | null;
+    knockout_seeds?: string[] | null;
     club: { id: string; name: string } | null;
   };
   table: Standing[];

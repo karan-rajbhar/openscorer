@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import {
+  bracketMatches,
+  generateGroupFixtures,
+  planNextRound,
+  splitIntoGroups,
+  type TableMark,
+  type TournamentMatch,
+} from "./tournament-scheduler";
+
+/**
+ * Cups of every shape, each played from its groups to its winner. As in a real
+ * one, every team has a row in the points table, and what comes next is told
+ * from what is stored.
+ */
+
+interface Cup {
+  teams: number;
+  groups: number;
+  through: number;
+}
+
+/** 2 to 8 groups, 1 to 4 through: nobody left over, one team more, and groups of two sizes. */
+const CUPS = [2, 3, 4, 5, 6, 7, 8].flatMap((groups) =>
+  [1, 2, 3, 4].flatMap((through) => {
+    const least = groups * Math.max(through, 2);
+    return [least, least + 1, least + 2 * groups - 1].map((teams): Cup => ({ teams, groups, through }));
+  }),
+);
+
+interface Round {
+  label: string;
+  /** Those who play in it or have a bye. */
+  inIt: string[];
+  left: string[];
+}
+
+interface Way {
+  /** Its teams were kept with its first round. If not, what the organisers had set did not count for it either. */
+  kept: boolean;
+  /** Before the knockout the organisers put one team out, one through, and take points from a third. */
+  marks?: boolean;
+  /** What is changed after each round. */
+  since?: (round: Round, table: TableMark[], rows: TournamentMatch[]) => void;
+  /** What becomes of a title. */
+  titled?: (title: string, i: number) => string;
+}
+
+const CHANGED = { kind: "invalid", reason: "The teams no longer match the first round; schedule the next match by hand" };
+const sorted = (teams: string[]) => [...teams].sort().join(" ");
+const nameOf = (cup: Cup) => `${cup.teams} teams, ${cup.groups} groups, ${cup.through} through`;
+
+/** The cup with its groups played, and a way to play on. */
+function begin({ teams, groups, through }: Cup, { kept, marks, titled = (t) => t }: Way) {
+  const seeds = Array.from({ length: teams }, (_, i) => `t${i + 1}`);
+  const drawn = splitIntoGroups(seeds, groups);
+  const table = seeds.map((team_id): TableMark => ({ team_id, points_adjustment: 0, qualification_status: "in_contention" }));
+  const rows: TournamentMatch[] = [];
+  let knockoutSeeds: string[] | null = null;
+  /** A match and its result: two in five are won by the side that comes second. */
+  const play = (home: string, away: string, more: Partial<TournamentMatch>) => {
+    const n = rows.length + 1;
+    const winning_team_id = (n * 7919) % 5 < 2 ? away : home;
+    rows.push({
+      // In no order, as ids are.
+      id: String((n * 7919) % 10007).padStart(5, "0"),
+      status: "completed", result_type: "win", winning_team_id, team1_id: home, team2_id: away,
+      created_at: new Date(Date.UTC(2026, 6, 1) + n * 60_000).toISOString(), ...more,
+    });
+    return winning_team_id;
+  };
+  for (const f of generateGroupFixtures(drawn)) play(f.homeTeamId, f.awayTeamId, { stage: "group", round: f.round, group_name: f.group });
+  if (marks) {
+    const rowOf = (group: number, place: number) => table.find((t) => t.team_id === drawn.at(group)!.teamIds.at(place))!;
+    // One out only where another can take its place.
+    if (drawn[0]!.teamIds.length > through) rowOf(0, 0).qualification_status = "eliminated";
+    rowOf(1, -1).qualification_status = "qualified";
+    rowOf(-1, 1).points_adjustment = -2;
+  }
+  /** The database gives the site the matches by their ids, and the app the first played first. */
+  const next = (matches = rows, order: "site" | "app" = "site") =>
+    planNextRound({
+      format: "mixed", seeds, knockoutSeeds, qualifiersPerGroup: through,
+      table: kept || matches.some((m) => m.stage === "knockout") ? table : [],
+      matches: bracketMatches(order === "app" ? matches : [...matches].sort((a, b) => (a.id < b.id ? -1 : 1))),
+    });
+  /** The next round, made and played. */
+  const playRound = (): Round | null => {
+    const plan = next();
+    if (plan.kind !== "knockout") return null;
+    if (kept && plan.round === 1) knockoutSeeds = plan.seeds;
+    const winners = plan.fixtures.map((f, i) => play(f.homeTeamId, f.awayTeamId, { stage: "knockout", round: f.round, title: titled(`${f.label}: ${f.homeTeamId} vs ${f.awayTeamId}`, i) }));
+    return { label: plan.label, inIt: [...plan.byes, ...plan.fixtures.flatMap((f) => [f.homeTeamId, f.awayTeamId])], left: [...plan.byes, ...winners] };
+  };
+  return { table, rows, next, playRound };
+}
+
+/** Plays it to its end. Where it goes wrong, or null. */
+function faultOf(cup: Cup, way: Way): string | null {
+  const { table, rows, next, playRound } = begin(cup, way);
+  let left: string[] = [];
+  for (let round = playRound(); round; round = playRound()) {
+    if (left.length && sorted(left) !== sorted(round.inIt)) return `${nameOf(cup)}: ${sorted(left)} are left, and the ${round.label} has ${sorted(round.inIt)}`;
+    left = round.left;
+    way.since?.(round, table, rows);
+  }
+  const end = next();
+  const right = left.length === 1 && end.kind === "complete" && end.championId === left[0];
+  return right ? null : `${nameOf(cup)}: ends with ${JSON.stringify(end)}`;
+}
+
+const faults = (way: Way) => CUPS.map((cup) => faultOf(cup, way)).filter(Boolean);
+
+const losersOut: Way["since"] = ({ inIt, left }, table) => {
+  for (const t of table) if (inIt.includes(t.team_id!) && !left.includes(t.team_id!)) t.qualification_status = "eliminated";
+};
+const onlyThoseLeftIn: Way["since"] = ({ left }, table) => {
+  for (const t of table) t.qualification_status = left.includes(t.team_id!) ? "qualified" : "eliminated";
+};
+const groupResultsTurned: Way["since"] = (_, __, rows) => {
+  for (const m of rows) if (m.stage === "group") m.winning_team_id = m.winning_team_id === m.team1_id ? m.team2_id : m.team1_id;
+};
+const renamed = (title: string, i: number) => title.replace(/^[^:]+/, `Eliminator ${i + 1}`);
+
+describe.each([
+  { made: "with its teams kept", kept: true },
+  { made: "before they were kept", kept: false },
+])("a cup made $made, from its groups to its winner", ({ kept }) => {
+  it("forgets nobody, however many groups there are and teams go through", () => {
+    expect(faults({ kept })).toEqual([]);
+  });
+
+  it("goes on as it was made, whatever the organisers set before and since", () => {
+    expect(faults({ kept, marks: true })).toEqual([]);
+    expect(faults({ kept, since: losersOut })).toEqual([]);
+    expect(faults({ kept, since: onlyThoseLeftIn })).toEqual([]);
+  });
+
+  it("goes on whatever its matches are called", () => {
+    expect(faults({ kept, titled: (t, i) => (i === 0 ? renamed(t, i) : t) })).toEqual([]);
+    expect(faults({ kept, titled: renamed })).toEqual([]);
+    expect(faults({ kept, titled: (t) => t.replace(/^[^:]+: /, "") })).toEqual([]);
+  });
+
+  it("has no winner and no next round while a match of its first round is gone", () => {
+    for (const cup of CUPS) {
+      const { rows, next, playRound } = begin(cup, { kept, titled: kept ? renamed : undefined });
+      const first = next();
+      playRound();
+      const made = rows.filter((m) => m.stage === "knockout");
+      for (const gone of made.length > 1 ? made : []) {
+        expect(next(rows.filter((m) => m !== gone)), nameOf(cup)).toEqual(CHANGED);
+      }
+      // All of it gone: it is made again.
+      expect(next(rows.filter((m) => !made.includes(m))), nameOf(cup)).toEqual(first);
+    }
+  });
+
+  it("is the same on the site and in the app, which read the matches in another order", () => {
+    for (const cup of CUPS) {
+      const { rows, next, playRound } = begin(cup, { kept });
+      do expect(next(rows, "app"), nameOf(cup)).toEqual(next());
+      while (playRound());
+    }
+  });
+});
+
+it("the quarter-finals that are left when others are gone are not taken for a first round with byes", () => {
+  for (const way of [{ kept: false }, { kept: true, titled: renamed }]) {
+    const { rows, next, playRound } = begin({ teams: 8, groups: 2, through: 4 }, way);
+    playRound();
+    // Those of the two group winners are washed out, and deleted to be played again.
+    const [one, two] = rows.filter((m) => m.stage === "knockout");
+    expect(next(rows.filter((m) => m !== one && m !== two))).toEqual(CHANGED);
+  }
+});
+
+it("a cup with its teams kept goes on when results of its groups are put right, or a round gets another one's name", () => {
+  expect(faults({ kept: true, since: groupResultsTurned })).toEqual([]);
+  expect(faults({ kept: true, titled: (t, i) => t.replace(/^[^:]+/, `Quarter-final ${i + 1}`) })).toEqual([]);
+});

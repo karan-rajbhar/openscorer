@@ -531,8 +531,8 @@ describe("planNextRound: what the organisers set in the table", () => {
   ];
   const groups = [...league("a"), ...league("b")];
   const seeds = ["a1", "b1", "a2", "b2", "a3", "b3"];
-  const next = (matches: BracketMatch[], table: TableMark[] = [], qualifiersPerGroup = 2) =>
-    planNextRound({ format: "mixed", seeds, matches, table, qualifiersPerGroup });
+  const next = (matches: BracketMatch[], table: TableMark[] = [], qualifiersPerGroup = 2, knockoutSeeds?: string[]) =>
+    planNextRound({ format: "mixed", seeds, matches, table, qualifiersPerGroup, knockoutSeeds });
   const planned = (...of: Parameters<typeof next>) => {
     const plan = next(...of);
     return plan.kind === "knockout" ? pairs(plan.fixtures) : plan;
@@ -595,14 +595,19 @@ describe("planNextRound: what the organisers set in the table", () => {
         { round: 1, slot: 1, label: "", homeTeamId: "a1", awayTeamId: "b2" },
         { round: 1, slot: 2, label: "", homeTeamId: "b1", awayTeamId: "a3" },
       ]);
-      expect(planned([...groups, ...other], [out("a2")])).toEqual(["a1-b1"]);
-      expect(planned([...groups, ...other], [out("a2"), out("a3"), out("b2")])).toEqual(["a1-b1"]);
+      const kept = ["a1", "b1", "a3", "b2"];
+      expect(planned([...groups, ...other], [out("a2")], 2, kept)).toEqual(["a1-b1"]);
+      expect(planned([...groups, ...other], [out("a2"), out("a3"), out("b2")], 2, kept)).toEqual(["a1-b1"]);
     });
 
     it("stays as it was made when matches made by hand did not count yet", () => {
       // Made with New match before the knockout; then a3 would have been second.
-      const byHand = [1, 2].map(() => played("group", "a3", "a2", "a3", { group: "A", round: null }));
+      const wins = (winner: string, loser: string) => [1, 2].map(() => played("group", winner, loser, winner, { group: "A", round: null }));
+      const byHand = wins("a3", "a2");
       expect(next([...groups, ...byHand, ...semis, final])).toEqual(over);
+      // One of each of three groups: a1 went straight into the final, though by them a2 was first.
+      const [first] = playRound([{ round: 1, slot: 1, label: "", homeTeamId: "b1", awayTeamId: "c1" }]);
+      expect(planned([...groups, ...league("c"), ...wins("a2", "a1"), first!])).toEqual(["a1-b1"]);
       // One of them was never played: nobody waits for it now.
       const never = { ...byHand[0]!, status: "scheduled", winnerId: null, resultType: null };
       expect(planned([...groups, never])).toEqual({ kind: "waiting", matchIds: [never.id] });
