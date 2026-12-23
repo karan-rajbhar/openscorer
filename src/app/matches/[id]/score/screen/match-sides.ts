@@ -1,4 +1,4 @@
-import type { FixInnings } from "../components/FixMistakeDialog";
+import type { FixInnings } from "../fix-mistake";
 import type { ScoringSide } from "../scoring-views";
 import { inningsName } from "./innings-name";
 import type { LoadedScreen } from "./use-scoring-screen";

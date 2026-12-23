@@ -1,6 +1,6 @@
 "use client";
 
-import type { FixStart } from "../components/FixMistakeDialog";
+import type { FixStart } from "../fix-mistake";
 import { TabsContent } from "~/components/ui/tabs";
 import {
   ScoringBalls,

@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { Tabs } from "~/components/ui/tabs";
 import type { Innings, Match, TeamPlayer } from "~/lib/match-types";
 import type { ScoringSide } from "../scoring-views";
-import type { FixInnings, LoggedBall } from "./FixMistakeDialog";
+import type { LoggedBall } from "../ball-correction";
+import type { FixInnings } from "../fix-mistake";
 import {
   ScoringBalls,
   ScoringScoreLine,
