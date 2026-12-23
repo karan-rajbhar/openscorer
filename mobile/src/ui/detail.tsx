@@ -1,6 +1,8 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { useLocalSearchParams } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { forgetGone } from "@/search/opened";
 import { loadState } from "./load-state";
 import { Screen, usePull } from "./screen";
 import { Bone, CouldNotLoad, Empty } from "./states";
@@ -11,6 +13,11 @@ type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "er
 export function Detail<D>({ query, what, icon, whole = false, children }: { query: Query<D>; what: string; icon: LucideIcon; whole?: boolean; children: (data: D) => ReactNode }) {
   const pull = usePull(query.refetch);
   const state = loadState(query);
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const gone = state === "missing" ? id : undefined;
+  useEffect(() => {
+    if (gone) forgetGone(gone);
+  }, [gone]);
   if (whole && query.data) return children(query.data);
   return (
     <Screen refreshControl={pull}>

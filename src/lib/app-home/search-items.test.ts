@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clubItem, listPath, matchItem, playerItem, teamItem, tournamentItem, withOpened, type Item } from "../../../mobile/src/search/items";
+import { forgetGone, rememberOpened } from "../../../mobile/src/search/opened";
 import { makeMatch } from "~/test/factories";
 
 describe("what a search finds, as rows", () => {
@@ -30,6 +31,13 @@ describe("what was opened from the search", () => {
     const seven = [1, 2, 3, 4, 5, 6, 7].reduce<Item[]>((before, n) => withOpened(before, item(n)), []);
     expect(seven.map((i) => i.title)).toEqual(["Team 7", "Team 6", "Team 5", "Team 4", "Team 3", "Team 2"]);
     expect(withOpened(seven, item(4)).map((i) => i.title)).toEqual(["Team 4", "Team 7", "Team 6", "Team 5", "Team 3", "Team 2"]);
+  });
+
+  it("loses what is found deleted, and nothing else", () => {
+    [1, 11, 2].forEach((n) => rememberOpened(item(n)));
+    forgetGone("1");
+    const kept = JSON.parse(localStorage.getItem("openscorer-search-opened")!) as { state: { items: Item[] } };
+    expect(kept.state.items.map((i) => i.title)).toEqual(["Team 2", "Team 11"]);
   });
 });
 
