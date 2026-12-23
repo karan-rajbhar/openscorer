@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { awardMatch, awardMessage, awardOf } from "../../../mobile/src/matches/award-words";
-import { bestOf } from "../../../mobile/src/matches/best";
 import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -46,13 +45,5 @@ describe("the player of the match", () => {
 
   it("says which match, on their picture", () => {
     expect(awardMatch(match())).toEqual({ teams: "Royal Tigers v Coastal Kings", result: "Royal Tigers won by 12 runs", foot: "15 Jul 2026 · Mill Lane" });
-  });
-});
-
-describe("who did it for each side", () => {
-  it("has the best with the bat and with the ball, and nobody who did nothing", () => {
-    const [tigers, kings] = bestOf(match({ team1: { id: "t1", name: "Royal Tigers", team_players: [{ id: "p", team_id: "t1", user_id: "Sam Field", user: { id: "Sam Field", full_name: "Sam Field", avatar_url: "a.jpg" } }] } }));
-    expect(tigers).toMatchObject({ score: "156/7", rows: [{ name: "Sam Field", url: "a.jpg", figure: "64*", under: "off 38", spoken: "64 not out off 38" }, { name: "Lee Brook", url: null, figure: "3/4", under: "in 1 ov" }] });
-    expect(kings!.rows.map((r) => r.figure)).toEqual(["3/31"]);
   });
 });

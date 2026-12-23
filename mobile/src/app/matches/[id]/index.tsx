@@ -38,6 +38,10 @@ export default function MatchPage() {
   // The tab the link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: MatchTab }>();
   const shown = picked && picked.asked === tab ? picked.tab : matchTabFrom(tab);
+  const [innings, setInnings] = useState<string | null>(null);
+  // "Full scorecard", tapped far down the summary: the page anew, so that the innings is read from its start.
+  const [turn, setTurn] = useState(0);
+  const openInnings = (inningsId: string) => { setInnings(inningsId); setPicked({ asked: tab, tab: "scorecard" }); setTurn(turn + 1); };
   const refresh = () => Promise.all([found.refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]);
   return (
     <Detail<Match> query={found} what="match" icon={CircleAlert} whole>
@@ -48,8 +52,8 @@ export default function MatchPage() {
           <>
             <Stack.Screen options={{ title: [match.team1, match.team2].map((t) => t.short_name?.trim() || t.name).join(" v "), headerRight: () => <MatchButtons match={match} /> }} />
             {isLive(match) && <Follow match={match} />}
-            <TabbedPage head={<Score match={match} />} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
-              {open === "scorecard" ? <Scorecard match={match} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} />}
+            <TabbedPage key={turn} head={<Score match={match} />} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
+              {open === "scorecard" ? <Scorecard match={match} picked={innings} onPick={setInnings} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} onInnings={openInnings} />}
             </TabbedPage>
           </>
         );

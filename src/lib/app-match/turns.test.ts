@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { competitionOf, detailsOf } from "../../../mobile/src/matches/details";
 import { recordOf } from "../../../mobile/src/matches/record";
-import { collapseOf, turnsOf } from "../../../mobile/src/matches/turns";
+import { chiefTurns, collapseOf, turnsOf } from "../../../mobile/src/matches/turns";
 import type { HistoricalMatchSummary } from "~/lib/hooks/useMatchQueries";
 import type { BattingPerformance, BowlingPerformance, Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
@@ -44,19 +44,32 @@ describe("what a match turned on", () => {
 
   it("goes in the order it was played", () => {
     expect(turnsOf(match)).toEqual([
-      { id: "standinn-1", kind: "stand", title: "A Mehta and L Brook put on 72", note: "2nd wicket, off 48 balls, for Royal Tigers" },
-      { id: "batinn-1Arjun Mehta", kind: "bat", playerId: "Arjun Mehta", title: "Arjun Mehta 64 off 40", note: "For Royal Tigers" },
-      { id: "batinn-1Lee Brook", kind: "bat", playerId: "Lee Brook", title: "Lee Brook 52* off 40", note: "For Royal Tigers" },
-      { id: "ballinn-1Max Stone", kind: "ball", playerId: "Max Stone", title: "Max Stone 3/18 in 4 overs", note: "Against Royal Tigers" },
-      { id: "fallinn-2", kind: "collapse", title: "Coastal Kings lost 5 for 18", note: "From 88/1 to 106/6, overs 2.2 to 6.2" },
-      { id: "ballinn-2Sam Field", kind: "ball", playerId: "Sam Field", title: "Sam Field 4/18 in 4 overs", note: "Against Coastal Kings" },
+      { id: "standinn-1", kind: "stand", weight: 72, title: "A Mehta and L Brook put on 72", note: "2nd wicket, off 48 balls, for Royal Tigers" },
+      { id: "fallinn-2", kind: "collapse", weight: 100, title: "Coastal Kings lost 5 for 18", note: "From 88/1 to 106/6, overs 2.2 to 6.2" },
     ]);
   });
 
-  it("does not repeat what the page has told", () => {
-    expect(turnsOf(match, ["batArjun Mehta", "ballMax Stone", "ballSam Field"]).map((t) => t.id)).toEqual(["standinn-1", "batinn-1Lee Brook", "fallinn-2"]);
-    // Three wickets of a batter are news still.
-    expect(turnsOf(match, ["batMax Stone"]).map((t) => t.id)).toContain("ballinn-1Max Stone");
+  it("has a fifty or a haul only of somebody who is not among the innings' best", () => {
+    const others = { batting_performances: ["A", "B", "C"].map((n) => bat(n, 80)), bowling_performances: ["D", "E", "F"].map((n) => bowl(n, 5)) };
+    const many = { ...first, partnerships: [], batting_performances: [bat("Lee Brook", 52, { is_out: false }), bat("Jo Hill", 49), ...others.batting_performances], bowling_performances: [bowl("Max Stone", 3), bowl("Sam Field", 2), ...others.bowling_performances] };
+    expect(turnsOf(makeMatch({ status: "completed", innings: [many] }))).toEqual([
+      { id: "batinn-1Lee Brook", kind: "bat", weight: 52, playerId: "Lee Brook", title: "Lee Brook 52* off 40", note: "For Royal Tigers" },
+      { id: "ballinn-1Max Stone", kind: "ball", weight: 60, playerId: "Max Stone", title: "Max Stone 3/18 in 4 overs", note: "Against Royal Tigers" },
+    ]);
+    // Still in the middle: the live figures have them.
+    const live = { ...many, is_completed: false, batting_performances: many.batting_performances.map((b) => ({ ...b, is_current_batsman: true })), bowling_performances: many.bowling_performances.map((b) => ({ ...b, is_current_bowler: true })) };
+    expect(turnsOf(makeMatch({ innings: [live] }))).toEqual([]);
+  });
+
+  it("does not count a stand that still goes on", () => {
+    const now = { ...first, is_completed: false, partnerships: [stand(1, 20), { ...stand(2, 72), wicket_number: null, is_current: true }] };
+    expect(turnsOf(makeMatch({ innings: [now] }))).toEqual([]);
+  });
+
+  it("shows the five that decided most, in their order", () => {
+    const turns = [40, 90, 30, 60, 100, 35, 80].map((weight) => ({ id: `${weight}`, kind: "stand" as const, title: "", note: "", weight }));
+    expect(chiefTurns(turns).map((t) => t.weight)).toEqual([40, 90, 60, 100, 80]);
+    expect(chiefTurns(turns.slice(0, 3))).toHaveLength(3);
   });
 
   it("leaves out a small stand, and a super over", () => {

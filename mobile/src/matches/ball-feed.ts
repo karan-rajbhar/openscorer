@@ -34,6 +34,7 @@ export interface FeedBall {
 export interface FeedOver {
   /** The first is 1. */
   over: number;
+  runs: number;
   /** "9 runs, 1 wicket", "Maiden". */
   sum: string;
   /** "87/3" at its end, or so far. */
@@ -176,7 +177,7 @@ export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | und
       : [count(runs, "run"), wickets && count(wickets, "wicket")].filter(Boolean).join(", ");
     const score = start ? `${total.runs}/${total.wickets}` : null;
     return {
-      over, sum, score, bowlers: said, balls: balls.reverse(),
+      over, runs, sum, score, bowlers: said, balls: balls.reverse(),
       spoken: [`Over ${over}`, sum, score && outLoud(score), said.replace(/(\d)\/(\d)/g, "$1 for $2").replace(/ \((.*?)\)/g, " in $1 overs")].filter(Boolean).join(". "),
     };
   }).reverse();

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, CircleDot, TrendingDown, Trophy, Users } from "lucide-react-native";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Card, Divider } from "@/ui/card";
 import { go } from "@/ui/go";
@@ -9,31 +9,29 @@ import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { TOUCH, useColors } from "@/ui/theme";
 import { createClient } from "~/lib/firebase/client";
+import { inningsBestOf } from "~/lib/innings-best";
 import type { Match } from "~/lib/match-types";
 import { AwardCard } from "./award";
 import { awardOf } from "./award-words";
-import { bestOf } from "./best";
-import { BestSides } from "./best-sides";
+import { BestCard } from "./best-card";
 import { detailsOf } from "./details";
-import { liveFiguresOf, waitingFor } from "./live-figures";
 import { LiveNow } from "./live-now";
 import { isLive } from "./match-words";
 import { Meetings } from "./meetings";
-import { turnsOf, type Turn } from "./turns";
+import { chiefTurns, turnsOf, type Turn } from "./turns";
 
-/** What matters of a match now: the play itself, or who and what decided it; then the facts. */
-export function Summary({ match }: { match: Match }) {
-  // While balls are bowled the two at the crease come first, not the best so far.
-  const playing = isLive(match) && !waitingFor(match) && liveFiguresOf(match) !== null;
+/** What matters of a match now: the play itself, or who decided it and each innings by its best; then what it turned on, and the facts. */
+export function Summary({ match, onInnings }: { match: Match; onInnings: (id: string) => void }) {
   const award = awardOf(match);
-  const best = playing ? [] : bestOf(match);
-  const told = [...best.flatMap((s) => s.rows.map((r) => `${r.by}${r.id}`)), ...(award?.figures.map((f) => `${f.key}${award.userId}`) ?? [])];
   return (
     <>
-      {isLive(match) && <LiveNow match={match} />}
-      {award && <AwardCard match={match} award={award} />}
-      <BestSides sides={best} />
-      <Turns turns={turnsOf(match, told)} />
+      {isLive(match) ? <LiveNow match={match} onInnings={onInnings} /> : (
+        <>
+          {award && <AwardCard match={match} award={award} />}
+          {inningsBestOf(match).map((b) => <BestCard key={b.inn.id} match={match} best={b} onFull={() => onInnings(b.inn.id)} />)}
+        </>
+      )}
+      <Turns turns={turnsOf(match)} />
       <Details match={match} />
       {match.status === "scheduled" && <Meetings match={match} asked />}
     </>
@@ -43,12 +41,14 @@ export function Summary({ match }: { match: Match }) {
 const ICON = { stand: Users, collapse: TrendingDown, bat: Trophy, ball: CircleDot };
 
 function Turns({ turns }: { turns: Turn[] }) {
+  const [all, setAll] = useState(false);
+  const chief = chiefTurns(turns);
   if (turns.length === 0) return null;
   return (
     <>
-      <SectionTitle title="Key moments" />
+      <SectionTitle title="Key moments" action={!all && chief.length < turns.length ? "Show all" : undefined} onAction={() => setAll(true)} />
       <List>
-        {turns.map(({ id, kind, title, note, playerId }) =>
+        {(all ? turns : chief).map(({ id, kind, title, note, playerId }) =>
           playerId ? <Row key={id} icon={ICON[kind]} title={title} note={note} onPress={() => go(`/players/${playerId}`)} /> : (
             <View key={id} accessible accessibilityLabel={`${title}. ${note}`.replace(/(\d)\/(\d)/g, "$1 for $2")}><Row icon={ICON[kind]} title={title} note={note} /></View>
           ))}

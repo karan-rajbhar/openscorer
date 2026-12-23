@@ -1,25 +1,34 @@
-import { CircleDot } from "lucide-react-native";
-import type { ReactNode } from "react";
 import { View } from "react-native";
-import { OverStrip } from "@/ui/ball";
-import { Bat } from "@/ui/bat";
+import { LabelBall, OverStrip } from "@/ui/ball";
 import { Card, Divider } from "@/ui/card";
-import { go } from "@/ui/go";
-import { Press, SCROLL_DELAY } from "@/ui/press";
+import { Bone } from "@/ui/states";
 import { T } from "@/ui/text";
-import { alpha, TOUCH, useColors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
+import { inningsBestOf } from "~/lib/innings-best";
 import type { BallEvent, Match } from "~/lib/match-types";
-import { liveFiguresOf, waitingFor, type LiveFigures, type Waiting } from "./live-figures";
-import { bpoOf } from "./match-words";
+import { BestCard, EarlierCard } from "./best-card";
+import { Batters, Bowlers, ToPlayer, useLines } from "./innings-table";
+import { earlierOf, liveFiguresOf, waitingFor, type LiveFact, type LiveFigures, type Waiting } from "./live-figures";
+import { bpoOf, inningsInPlayOf } from "./match-words";
 
-/** The play itself: who is in, who bowls, this over, and what it takes. At a break: what comes. */
-export function LiveNow({ match }: { match: Match }) {
-  const log = useMatchBallLogQuery(match.id).data as BallEvent[] | undefined;
+/** A match being played: who is in, who bowls, the last overs and what it takes, or at a break what comes; then what went before. */
+export function LiveNow({ match, onInnings }: { match: Match; onInnings: (id: string) => void }) {
+  const log = useMatchBallLogQuery(match.id);
   const waiting = waitingFor(match);
-  if (waiting) return <Next of={waiting} />;
-  const now = liveFiguresOf(match, log);
-  return now && <><Middle now={now} perOver={bpoOf(match)} /><Course now={now} /></>;
+  const now = waiting ? null : liveFiguresOf(match, log.data as BallEvent[] | undefined);
+  const all = inningsBestOf(match);
+  const best = all.find((b) => b.inn.id === inningsInPlayOf(match)?.id);
+  const earlier = now && earlierOf(best, now);
+  return (
+    <>
+      {waiting && <Next of={waiting} />}
+      {now && <Middle now={now} perOver={bpoOf(match)} loading={log.isLoading} />}
+      {now && <Course now={now} />}
+      {all.filter((b) => !b.inn.inProgress).map((b) => <BestCard key={b.inn.id} match={match} best={b} onFull={() => onInnings(b.inn.id)} />)}
+      {best && earlier && <EarlierCard team={best.team} {...earlier} onFull={() => onInnings(best.inn.id)} />}
+    </>
+  );
 }
 
 function Next({ of: { title, line, note } }: { of: Waiting }) {
@@ -32,58 +41,39 @@ function Next({ of: { title, line, note } }: { of: Waiting }) {
   );
 }
 
-/** The two batters, the bowler, and the balls of the over. */
-function Middle({ now: { batters, bowler, over }, perOver }: { now: LiveFigures; perOver: number }) {
-  const colors = useColors();
-  if (batters.length === 0 && !bowler && !over) return null;
+/** The two batters, the two bowlers, and the balls of the last overs. */
+function Middle({ now: { batters, bowlers, over, before }, perOver, loading }: { now: LiveFigures; perOver: number; loading: boolean }) {
+  const { line } = useLines();
+  if (batters.length === 0 && bowlers.length === 0 && !over) return null;
   return (
     <Card style={{ overflow: "hidden" }}>
-      {batters.map((b) => (
-        <Person key={b.id} id={b.id} name={b.name} more={b.more} spoken={b.spoken} strong={b.facing} icon={<Bat color={b.facing ? colors.link : alpha(colors.mutedText, 0.35)} />}>
-          <T v="heading" figures>{b.runs}</T>
-          <T v="small" c="muted" figures>({b.balls})</T>
-        </Person>
-      ))}
-      {bowler && (
-        <>
-          <Divider />
-          <Person id={bowler.id} name={bowler.name} more={bowler.more} spoken={bowler.spoken} icon={<CircleDot size={18} color={colors.mutedText} />}>
-            <T v="heading" figures>{bowler.figures}</T>
-          </Person>
-        </>
-      )}
-      {over && (
-        <View style={{ gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 14 }}>
+      <Batters rows={batters} />
+      <Bowlers rows={bowlers} />
+      {over ? (
+        <View style={{ ...line, flexDirection: "column", alignItems: "stretch", gap: 8, paddingTop: 10, paddingBottom: 12 }}>
           <View style={{ flexDirection: "row", gap: 12 }}>
-            <T v="small" c="muted" style={{ flex: 1 }}>{over.title}</T>
+            <T v="label" style={{ flex: 1 }}>{over.title}</T>
             <T v="small" c="muted" figures>{over.sum}</T>
           </View>
           <OverStrip title={over.title} balls={over.labels} perOver={perOver} />
         </View>
-      )}
+      ) : loading && <View style={{ ...line, paddingVertical: 12 }}><Bone height={64} /></View>}
+      {before.map((o) => (
+        <View key={o.over} accessible accessibilityLabel={o.spoken} style={{ ...line, minHeight: 38, gap: 10, paddingVertical: 6 }}>
+          <T v="small" c="muted" figures style={{ minWidth: 52 }}>Over {o.over}</T>
+          <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+            {o.labels.map((label, i) => <LabelBall key={i} label={label} size={24} />)}
+          </View>
+          <T v="label" figures>{o.runs}</T>
+        </View>
+      ))}
     </Card>
   );
 }
 
-/** One line of what matters and a quiet one; it leads to the player. */
-function Person({ id, name, more, spoken, strong = false, icon, children }: { id: string; name: string; more: string; spoken: string; strong?: boolean; icon: ReactNode; children: ReactNode }) {
-  return (
-    <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${id}`)} accessibilityLabel={spoken}>
-      <View style={{ minHeight: TOUCH + 4, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 7 }}>
-        {icon}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T v={strong ? "strong" : "body"} numberOfLines={2}>{name}</T>
-          <T v="small" c="muted" figures>{more}</T>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}>{children}</View>
-      </View>
-    </Press>
-  );
-}
-
-/** How it goes: the rates, who is likelier to win, and the wicket that fell last. */
-function Course({ now: { rates, chance, lastWicket } }: { now: LiveFigures }) {
-  if (rates.length === 0 && !lastWicket) return null;
+/** How it goes: the rates, who is likelier to win, the two together, the last overs and the last wicket. */
+function Course({ now: { rates, chance, facts } }: { now: LiveFigures }) {
+  if (rates.length + facts.length === 0) return null;
   return (
     <Card style={{ overflow: "hidden" }}>
       {rates.length > 0 && (
@@ -99,22 +89,25 @@ function Course({ now: { rates, chance, lastWicket } }: { now: LiveFigures }) {
           {chance && <Chance chance={chance} />}
         </View>
       )}
-      {lastWicket && (
-        <>
-          {rates.length > 0 && <Divider />}
-          <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${lastWicket.id}`)} accessibilityLabel={lastWicket.spoken}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T v="small" c="muted">Last wicket</T>
-                <T v="label" figures numberOfLines={2}>{lastWicket.name}</T>
-                <T v="small" c="muted" numberOfLines={2}>{lastWicket.how}</T>
-              </View>
-              <T v="heading" figures>{lastWicket.score}</T>
-            </View>
-          </Press>
-        </>
-      )}
+      {facts.map((f, i) => <Fact key={f.label} fact={f} first={i === 0 && rates.length === 0} />)}
     </Card>
+  );
+}
+
+function Fact({ fact: { label, value, under, id, spoken }, first }: { fact: LiveFact; first: boolean }) {
+  return (
+    <>
+      {!first && <Divider />}
+      <ToPlayer id={id} said={spoken}>
+        <View style={{ gap: 2, paddingHorizontal: 16, paddingVertical: 11 }}>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
+            <T v="small" c="muted">{label}</T>
+            <T v="label" figures style={{ flex: 1, textAlign: "right" }}>{value}</T>
+          </View>
+          {under && <T v="small" figures>{under}</T>}
+        </View>
+      </ToPlayer>
+    </>
   );
 }
 

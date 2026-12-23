@@ -1,78 +1,42 @@
-import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Card } from "@/ui/card";
-import { go } from "@/ui/go";
 import { Num } from "@/ui/num";
-import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, useColors } from "@/ui/theme";
 import { allInnings, type ReportInnings } from "~/lib/match-report";
 import type { Match } from "~/lib/match-types";
 import { inningsChoices } from "./ball-feed";
-import { batterSaid, fallenOf, openInnings, paceOf, standsOf, type FallenRow, type StandRow } from "./innings-card";
+import { fallenOf, openInnings, standsOf, type FallenRow, type StandRow } from "./innings-card";
+import { Batters, Bowlers, InningsHead, ToPlayer, useLines } from "./innings-table";
 import { InningsTabs } from "./innings-tabs";
 
-/** One innings at a time, as on paper: batting, bowling, wickets, and who batted together. */
-export function Scorecard({ match }: { match: Match }) {
+/** One innings at a time, as on paper: batting, bowling, wickets, and who batted together. `picked`: the one asked for. */
+export function Scorecard({ match, picked, onPick }: { match: Match; picked: string | null; onPick: (id: string) => void }) {
   const all = allInnings(match);
-  const [picked, setPicked] = useState<string | null>(null);
   const shown = all.find((i) => i.id === picked) ?? openInnings(match);
   const stored = match.innings?.find((i) => i.id === shown?.id);
   if (!shown || !stored) return <T c="muted" center>No innings yet.</T>;
+  const note = [all.length > 2 && shown.heading, shown.target && `Target ${shown.target}`].filter(Boolean).join(" · ");
   return (
     <>
-      <InningsTabs items={inningsChoices(match)} value={shown.id} onChange={setPicked} />
-      <Batting inn={shown} pace={paceOf(shown, all.length > 2)} />
-      {shown.bowlers.length > 0 && <Bowling inn={shown} />}
+      <InningsTabs items={inningsChoices(match)} value={shown.id} onChange={onPick} />
+      <Card style={{ overflow: "hidden" }}>
+        <InningsHead team={stored.team_id === match.team2_id ? match.team2 : match.team1} inn={shown} note={note} />
+        <Batters rows={shown.batters} />
+        <Rest inn={shown} />
+      </Card>
+      {shown.bowlers.length > 0 && <Card style={{ overflow: "hidden" }}><Bowlers rows={shown.bowlers} /></Card>}
       <Fallen rows={fallenOf(match, stored)} />
       <Stands rows={standsOf(match, stored)} />
     </>
   );
 }
 
-const useLines = () => {
-  const colors = useColors();
-  const line = { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, minHeight: 48, borderTopWidth: 1, borderTopColor: colors.border } as const;
-  return { line, head: { ...line, minHeight: 36, borderTopWidth: 0, backgroundColor: colors.muted } as const };
-};
-
-/** A row that leads to its player, unless nobody knows who that is. */
-function ToPlayer({ id, said, children }: { id: string | null; said: string; children: ReactNode }) {
-  return id ? <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => go(`/players/${id}`)} accessibilityLabel={said}>{children}</Press> : <View accessible accessibilityLabel={said}>{children}</View>;
-}
-
-function Batting({ inn, pace }: { inn: ReportInnings; pace: string }) {
-  const { line, head } = useLines();
+/** Extras, and who did not bat, or not yet. */
+function Rest({ inn }: { inn: ReportInnings }) {
+  const { line } = useLines();
   return (
-    <Card style={{ overflow: "hidden" }}>
-      <View style={{ paddingHorizontal: 16, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T v="strong" numberOfLines={2}>{inn.team.name}</T>
-          {pace ? <T v="small" c="muted" figures>{pace}</T> : null}
-        </View>
-        <View style={{ alignItems: "flex-end" }}>
-          <T v="heading" figures>{inn.score}</T>
-          <T v="small" c="muted" figures>{inn.overs} ov</T>
-        </View>
-      </View>
-      {inn.batters.length > 0 && (
-        <View style={head}>
-          <T v="tiny" c="muted" style={{ flex: 1 }}>Batter</T>
-          <Num v="tiny" c="muted">R</Num><Num v="tiny" c="muted">B</Num><Num v="tiny" c="muted">4s</Num><Num v="tiny" c="muted">6s</Num><Num w={46} v="tiny" c="muted">SR</Num>
-        </View>
-      )}
-      {inn.batters.map((b) => (
-        <ToPlayer key={b.userId ?? b.name} id={b.userId} said={batterSaid(b)}>
-          <View style={{ ...line, paddingVertical: 8 }}>
-            <View style={{ flex: 1 }}>
-              <T v="label" numberOfLines={2}>{b.name}</T>
-              {/* Never cut: this is where it says how they were out. */}
-              <T v="tiny" c={b.notOut ? "success" : "muted"}>{b.dismissal}</T>
-            </View>
-            <Num v="strong">{b.runs}</Num><Num v="small">{b.balls}</Num><Num v="small">{b.fours}</Num><Num v="small">{b.sixes}</Num><Num w={46} v="small" c="muted">{b.strikeRate}</Num>
-          </View>
-        </ToPlayer>
-      ))}
+    <>
       {inn.batters.length > 0 && (
         <View style={line}>
           <T v="label" style={{ flex: 1 }}>Extras</T>
@@ -85,27 +49,7 @@ function Batting({ inn, pace }: { inn: ReportInnings; pace: string }) {
           <T v="small" c="muted" style={{ flex: 1 }}>{inn.inProgress ? "Yet to bat" : "Did not bat"}: {inn.didNotBat.join(", ")}</T>
         </View>
       )}
-    </Card>
-  );
-}
-
-function Bowling({ inn }: { inn: ReportInnings }) {
-  const { line, head } = useLines();
-  return (
-    <Card style={{ overflow: "hidden" }}>
-      <View style={head}>
-        <T v="tiny" c="muted" style={{ flex: 1 }}>Bowler</T>
-        <Num w={46} v="tiny" c="muted">O</Num><Num v="tiny" c="muted">M</Num><Num v="tiny" c="muted">R</Num><Num v="tiny" c="muted">W</Num><Num w={46} v="tiny" c="muted">Econ</Num>
-      </View>
-      {inn.bowlers.map((b) => (
-        <ToPlayer key={b.userId ?? b.name} id={b.userId} said={`${b.name}, ${b.wickets} for ${b.runs} in ${b.overs} overs, economy ${b.economy}`}>
-          <View style={line}>
-            <T v="label" numberOfLines={2} style={{ flex: 1 }}>{b.name}</T>
-            <Num w={46} v="small">{b.overs}</Num><Num v="small">{b.maidens}</Num><Num v="small">{b.runs}</Num><Num v="strong">{b.wickets}</Num><Num w={46} v="small" c="muted">{b.economy}</Num>
-          </View>
-        </ToPlayer>
-      ))}
-    </Card>
+    </>
   );
 }
 

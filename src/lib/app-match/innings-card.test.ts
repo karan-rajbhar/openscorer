@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batterSaid, fallenOf, openInnings, paceOf, standsOf } from "../../../mobile/src/matches/innings-card";
+import { batterSaid, bowlerSaid, fallenOf, inningsSaid, openInnings, paceOf, restOf, standsOf } from "../../../mobile/src/matches/innings-card";
 import { allInnings } from "~/lib/match-report";
 import type { BattingPerformance, Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
@@ -32,10 +32,29 @@ describe("the innings to open first", () => {
 });
 
 describe("an innings' lines", () => {
-  it("has the rate and the target, and which innings where there are many", () => {
-    const [one, two] = allInnings(makeMatch({ innings: [first, second({ total_runs: 122, total_balls: 99 })] }));
-    expect(paceOf(one!, false)).toBe("Run rate 7.75");
-    expect(paceOf(two!, true)).toBe("2nd innings · Run rate 7.39 · Target 156");
+  it("has its overs and its rate, and says itself in one sentence", () => {
+    const [one, two, extra] = allInnings(makeMatch({ innings: [first, second({ total_runs: 122, total_balls: 99, total_wickets: 1 }), makeInnings({ id: "x", innings_number: 3, total_runs: 9, total_balls: 6 })] }));
+    expect(paceOf(one!)).toBe("20 ov · RR 7.75");
+    expect(paceOf(two!)).toBe("16.3 ov · RR 7.39");
+    // Nobody counts the rate of one over, or of none.
+    expect(paceOf(extra!, true)).toBe("1 ov");
+    expect(paceOf(allInnings(makeMatch({ innings: [makeInnings()] }))[0]!)).toBe("0 ov");
+    expect(inningsSaid(one!, null, true)).toBe("Royal Tigers, 155 for 7 in 20 overs, won");
+    expect(inningsSaid(two!, "2nd innings")).toBe("Coastal Kings, 122 for 1 in 16.3 overs, 2nd innings");
+  });
+
+  it("has nothing to count when it was forfeited", () => {
+    const [inn] = allInnings(makeMatch({ innings_per_side: 2, innings: [makeInnings({ declared: true, is_completed: true })] }));
+    expect(paceOf(inn!)).toBeNull();
+    expect(inningsSaid(inn!, "1st innings")).toBe("Royal Tigers, forfeited, 1st innings");
+  });
+
+  it("tells the best stand below it, unless that is a key moment", () => {
+    const of = (runs: number) => restOf(makeMatch(), makeInnings({ total_runs: 155, is_completed: true, partnerships: [stand("Arjun Mehta", "Lee Brook", runs, { wicket_number: 1 })] }), 12);
+    expect(of(22)).toBe("Extras 12 · Best stand 22 (23)");
+    expect(of(38)).toBe("Extras 12 · Best stand 38 (39)");
+    expect(of(39)).toBe("Extras 12");
+    expect(restOf(makeMatch(), makeInnings(), 0)).toBe("Extras 0");
   });
 
   it("says a batter in one sentence, with whole names", () => {
@@ -45,7 +64,14 @@ describe("an innings' lines", () => {
         fall_of_wickets: [{ id: "f", match_id: "m1", innings_id: "i", wicket_number: 1, runs_at_fall: 40, overs_at_fall: 5.2, batsman_out_id: "Arjun Mehta", dismissal_type: "caught", bowler: person("Max Stone"), fielder: person("Jo Hill"), bowler_id: "a", fielder_id: "b" }],
       })],
     }));
-    expect(inn!.batters.map(batterSaid)).toEqual(["Arjun Mehta, 37 off 39, 1 four, 0 sixes, Out, caught by Jo Hill", "Lee Brook, 1 off 3, 0 fours, 1 six, not out"]);
+    expect(inn!.batters.map(batterSaid)).toEqual(["Arjun Mehta, 37 off 39, 1 four, 0 sixes, strike rate 94.9, Out, caught by Jo Hill", "Lee Brook, 1 off 3, 0 fours, 1 six, strike rate 33.3, not out"]);
+  });
+
+  it("says a bowler the same way", () => {
+    const row = { userId: "x", name: "Max Stone", overs: "4.0", maidens: 1, runs: 18, wickets: 3, economy: "4.50" };
+    expect(bowlerSaid(row)).toBe("Max Stone, 3 for 18 in 4 overs, 1 maiden, economy 4.50");
+    expect(bowlerSaid({ ...row, bowling: true, overs: "0.0", maidens: 0, runs: 0, wickets: 0, economy: "—" })).toBe("Max Stone, bowling, 0 for 0 in 0 overs");
+    expect(bowlerSaid({ ...row, bowling: false, overs: "1.0", maidens: 0 })).toBe("Max Stone, from the other end, 3 for 18 in 1 over, economy 4.50");
   });
 
   it("lists the wickets in order, each with who to go to", () => {

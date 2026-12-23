@@ -2,7 +2,7 @@ import { ballsFromOvers, economyRate, formatMatchResult, strikeRate } from "~/li
 import { shortDate } from "~/lib/dates";
 import type { Match } from "~/lib/match-types";
 import { playerAwardOf, type PlayerAward } from "~/lib/player-award";
-import { bpoOf } from "./match-words";
+import { bpoOf, oversSaid } from "./match-words";
 
 /** What they did with the bat, or the ball: one figure large, the rest beside it by name. */
 export interface AwardFigures {
@@ -21,9 +21,6 @@ export interface Award extends PlayerAward {
   spoken: string;
 }
 
-/** "4.0" overs are 4. */
-const plain = (overs: string) => overs.replace(/\.0$/, "");
-
 function battingOf(b: NonNullable<PlayerAward["batting"]>): AwardFigures {
   const rest: AwardFigures["rest"] = [["Fours", `${b.fours}`], ["Sixes", `${b.sixes}`]];
   if (b.balls > 0) rest.push(["Strike rate", strikeRate(b.runs, b.balls)]);
@@ -31,12 +28,11 @@ function battingOf(b: NonNullable<PlayerAward["batting"]>): AwardFigures {
 }
 
 function bowlingOf(b: NonNullable<PlayerAward["bowling"]>, bpo: number): AwardFigures {
-  const overs = plain(b.overs);
   const balls = ballsFromOvers(Number(b.overs), bpo);
   const rest: AwardFigures["rest"] = [];
   if (balls > 0) rest.push(["Economy", economyRate(b.runs, balls, bpo)]);
   if (b.maidens > 0) rest.push([b.maidens === 1 ? "Maiden" : "Maidens", `${b.maidens}`]);
-  return { key: "ball", big: `${b.wickets}/${b.runs}`, under: `in ${overs} ${overs === "1" ? "over" : "overs"}`, rest };
+  return { key: "ball", big: `${b.wickets}/${b.runs}`, under: `in ${oversSaid(b.overs)}`, rest };
 }
 
 /** The player of a finished match; null without one. */

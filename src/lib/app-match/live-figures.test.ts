@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { liveFiguresOf, waitingFor } from "../../../mobile/src/matches/live-figures";
+import { earlierOf, liveFiguresOf, waitingFor } from "../../../mobile/src/matches/live-figures";
 import { isPlaying, matchNote, quietSince } from "../../../mobile/src/matches/match-words";
 import { sidesInBattingOrder } from "~/lib/cricket";
+import { inningsBestOf } from "~/lib/innings-best";
 import type { MatchSide } from "~/lib/match-lines";
 import type { BallEvent, BattingPerformance, BowlingPerformance, Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
@@ -36,24 +37,28 @@ const noteOf = (m: Match) => matchNote(m, sidesInBattingOrder(m) as MatchSide[])
 describe("an innings in play", () => {
   it("has both batters with their figures, whoever faces marked, each in their own row", () => {
     expect(liveFiguresOf(live(chase()))!.batters).toEqual([
-      { id: "Arjun Mehta", name: "Arjun Mehta", facing: false, runs: 37, balls: 29, more: "4s 4 · 6s 1 · SR 127.6", spoken: "Arjun Mehta, 37 off 29, 4 fours, 1 six, strike rate 127.6" },
-      { id: "Lee Brook", name: "Lee Brook", facing: true, runs: 12, balls: 9, more: "4s 1 · 6s 0 · SR 133.3", spoken: "Lee Brook, on strike, 12 off 9, 1 four, 0 sixes, strike rate 133.3" },
+      { userId: "Arjun Mehta", name: "Arjun Mehta", facing: false, runs: 37, balls: 29, fours: 4, sixes: 1, strikeRate: "127.6" },
+      { userId: "Lee Brook", name: "Lee Brook", facing: true, runs: 12, balls: 9, fours: 1, sixes: 0, strikeRate: "133.3" },
     ]);
     // Not a ball faced: no strike rate yet.
-    expect(liveFiguresOf(live(chase({ batting_performances: [bat("Jo Hill", 0, 0, { is_current_batsman: true, fours: 0, sixes: 0 })] })))!.batters[0]).toMatchObject({ more: "4s 0 · 6s 0" });
+    expect(liveFiguresOf(live(chase({ batting_performances: [bat("Jo Hill", 0, 0, { is_current_batsman: true, fours: 0, sixes: 0 })] })))!.batters).toMatchObject([{ strikeRate: "—" }]);
   });
 
-  it("has the bowler, also between two overs", () => {
-    const now = liveFiguresOf(live(chase()))!;
-    expect(now.bowler).toMatchObject({ name: "Max Stone", figures: "2/18", more: "3.3 overs · economy 5.14 · 1 maiden", spoken: "Max Stone bowling, 2 for 18, 3.3 overs, economy 5.14, 1 maiden" });
+  it("has who bowls, also between two overs, and who does from the other end", () => {
+    const names = (inn: Innings, log: BallEvent[] = []) => liveFiguresOf(live(inn), log)!.bowlers.map((b) => [b.name, b.bowling]);
+    expect(liveFiguresOf(live(chase()))!.bowlers).toEqual([{ userId: "Max Stone", name: "Max Stone", bowling: true, overs: "3.3", maidens: 1, runs: 18, wickets: 2, economy: "5.14" }]);
+    const log = [ball(14, 6, 0, { bowler_id: "Sam Field" }), ball(15, 6, 1, { bowler_id: "Jo Hill" }), ball(16, 6, 1)];
+    expect(names(chase(), log)).toEqual([["Max Stone", true], ["Jo Hill", false]]);
     const between = chase({ total_balls: 102, bowling_performances: [bowl("Max Stone", 24, 18, 2), bowl("Jo Hill", 24, 30, 1)] });
-    expect(liveFiguresOf(live(between), [ball(15, 6, 1, { bowler_id: "Jo Hill" }), ball(16, 6, 1)])!.bowler).toMatchObject({ name: "Max Stone", more: "4.0 overs · economy 4.50" });
-    expect(liveFiguresOf(live(between))!.bowler).toBeNull();
+    expect(names(between, log)).toEqual([["Max Stone", true], ["Jo Hill", false]]);
+    expect(names(between)).toEqual([]);
+    // The bowlers of the innings before are not this one's.
+    expect(names(chase(), [ball(19, 6, 1, { bowler_id: "Jo Hill", innings_id: "inn-1" }), ball(0, 1, 1)])).toEqual([["Max Stone", true]]);
   });
 
   it("says what a chase takes, and how likely it is", () => {
     const now = liveFiguresOf(live(chase()))!;
-    expect(now.rates).toEqual([["Required", "9.71"], ["Run rate", "7.39"], ["Target", "156"], ["Partnership", "34 off 21"]]);
+    expect(now.rates).toEqual([["Required", "9.71"], ["Run rate", "7.39"], ["Target", "156"]]);
     expect(now.chance!.sides.map((s) => s.name)).toEqual(["CKS", "RTG"]);
     expect(now.chance!.sides[0]!.percent + now.chance!.sides[1]!.percent).toBe(100);
     expect(now.chance!.spoken).toMatch(/^Estimate: Coastal Kings \d+ percent to win$/);
@@ -81,9 +86,28 @@ describe("an innings in play", () => {
     expect(test(4, 100, { target_runs: 230 })).toMatchObject({ rates: [["To win", "130"], ["Run rate", "5.00"], ["Target", "230"]], chance: null });
   });
 
-  it("tells the last wicket", () => {
-    expect(liveFiguresOf(live(chase()))!.lastWicket).toEqual({ id: "Sam Field", name: "Sam Field 20 (14)", how: "c J Hill b M Stone", score: "88/3", spoken: "Last wicket, Sam Field, 20 off 14, c J Hill b M Stone, at 88 for 3" });
-    expect(liveFiguresOf(live(chase({ fall_of_wickets: [] })))!.lastWicket).toBeNull();
+  const factsOf = (inn: Innings, log: BallEvent[] = []) => liveFiguresOf(live(inn), log)!.facts;
+
+  it("tells the two together, and the last wicket with how it fell", () => {
+    expect(factsOf(chase())).toEqual([
+      { label: "Partnership", value: "34 off 21, 9.71 an over", spoken: "Partnership, 34 off 21, 9.71 an over" },
+      { label: "Last wicket", id: "Sam Field", value: "88/3", under: "Sam Field 20 (14), c J Hill b M Stone", spoken: "Last wicket, Sam Field, 20 off 14, c J Hill b M Stone, at 88 for 3" },
+    ]);
+    expect(factsOf(chase({ fall_of_wickets: [], partnerships: [] }))).toEqual([]);
+  });
+
+  it("tells the last five overs, once there were more and no ball is missing", () => {
+    /** Seven overs of a run a ball, a wicket in the first and in the last. */
+    const log = Array.from({ length: 42 }, (_, i) => ball(Math.floor(i / 6), (i % 6) + 1, 1, { is_wicket: i === 2 || i === 40, seq: i + 1 }));
+    const five = (balls: BallEvent[], more: Partial<Innings> = {}) => factsOf(chase({ fall_of_wickets: [], partnerships: [], ...more }), balls).map((f) => f.value);
+    expect(five(log)).toEqual(["30/1, 6.00 an over"]);
+    // From ball to ball, not over to over; a wide belongs to the ball after it.
+    const wide = ball(2, 1, 0, { id: "w", extras: 1, extra_type: "wide", seq: 12.5 });
+    expect(five([...log.slice(0, 12), wide, ...log.slice(12)])).toEqual(["31/1, 6.20 an over"]);
+    expect(five([...log.slice(0, 12), wide, ...log.slice(12, 41)])).toEqual(["31/1, 6.20 an over"]);
+    expect(five(log.slice(0, 30))).toEqual([]);
+    expect(five(log.slice(6))).toEqual([]);
+    expect(five(log.filter((_, i) => i !== 20))).toEqual([]);
   });
 
   it("shows the over, and the one before until its first ball", () => {
@@ -91,6 +115,26 @@ describe("an innings in play", () => {
     expect(liveFiguresOf(live(chase()), log)!.over).toEqual({ title: "This over", sum: "6 runs", labels: ["4", "wd", "0", "1"] });
     expect(liveFiguresOf(live(chase({ total_balls: 102 })), log)!.over).toMatchObject({ title: "Over 17" });
     expect(liveFiguresOf(live(chase()))!.over).toBeNull();
+  });
+
+  it("has the two overs before it in a line each", () => {
+    const log = [ball(13, 1, 6), ball(14, 1, 4), ball(14, 2, 0, { is_wicket: true, dismissal_type: "bowled" }), ball(15, 1, 2), ball(16, 1, 1)];
+    expect(liveFiguresOf(live(chase()), log)!.before).toEqual([
+      { over: 16, runs: 2, labels: ["2"], spoken: "Over 16, 2 runs: 2" },
+      { over: 15, runs: 4, labels: ["4", "W"], spoken: "Over 15, 4 runs, 1 wicket: 4, W" },
+    ]);
+    expect(liveFiguresOf(live(chase()))!.before).toEqual([]);
+  });
+
+  it("names who did well earlier, not those in the middle again", () => {
+    const earlier = (inn: Innings, log: BallEvent[] = []) => {
+      const match = live(inn);
+      const rest = earlierOf(inningsBestOf(match).find((b) => b.inn.id === "inn-2"), liveFiguresOf(match, log)!);
+      return rest && [rest.batters.map((b) => b.name), rest.bowlers.map((b) => b.name)];
+    };
+    expect(earlier(chase())).toEqual([["Sam Field"], ["Jo Hill"]]);
+    expect(earlier(chase(), [ball(15, 6, 1, { bowler_id: "Jo Hill" })])).toEqual([["Sam Field"], []]);
+    expect(earlier(chase({ batting_performances: chase().batting_performances!.slice(0, 2) }), [ball(15, 6, 1, { bowler_id: "Jo Hill" })])).toBeNull();
   });
 
   it("is over when every innings is", () => {
