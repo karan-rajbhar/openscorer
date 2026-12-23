@@ -19,7 +19,7 @@ function Side({ side }: { side: PictureSide }) {
   const long = (side.score?.length ?? 0) > 7;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <PictureFace name={side.short?.trim() || side.name} url={side.logo} size={CREST} />
+      <PictureFace name={side.name} short={side.short} url={side.logo} size={CREST} />
       <P v="strong" c={c} numberOfLines={2} style={{ flex: 1 }}>{side.name}</P>
       {side.score || side.under ? (
         <View style={{ alignItems: "flex-end" }}>
