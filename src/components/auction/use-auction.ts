@@ -141,36 +141,56 @@ export function useAuction(
   useEffect(() => {
     const db = getFirebaseDb();
     const answered = new Set<Key>();
+    /**
+     * As this device last had them, not shown: a price of the last visit
+     * would look like today's. Where nothing is shown they stand in once the
+     * server is found not to answer, and the line is called down with it.
+     */
+    const kept = new Map<Key, () => void>();
     // Each listener says "connecting" as it starts. That is no lost line,
     // above all not when a refused tap has everything read again.
     let starting = true;
-    const stops = TABLES.map(([key, table, parse]) =>
-      watchDoc<Raw>(
+    const stops = TABLES.map(([key, table, parse]) => {
+      const show = (data: Raw | null, over = true) => {
+        kept.delete(key);
+        answered.add(key);
+        // Stored documents carry no id of their own.
+        const value = data ? parse({ ...data, id }) : null;
+        setState((s) =>
+          heard(
+            s,
+            key,
+            over ? value : (s.latest[key] ?? value),
+            answered.size === TABLES.length,
+          ),
+        );
+      };
+      return watchDoc<Raw>(
         db,
         table,
         id,
         {
-          // Stored documents carry no id of their own.
-          next: (data) => {
-            answered.add(key);
-            const value = data ? parse({ ...data, id }) : null;
-            setState((s) =>
-              heard(s, key, value, answered.size === TABLES.length),
-            );
-          },
+          next: (data) => show(data),
           status:
             key === "live"
               ? (status) => {
-                  if (!starting) setState((s) => ({ ...s, status }));
+                  if (starting) return;
+                  if (status === "connecting") [...kept.values()].forEach((stand) => stand());
+                  setState((s) => ({ ...s, status }));
                 }
               : undefined,
         },
         {
           pauseWhenHiddenMs: keepAwake ? null : HIDDEN_PAUSE_MS,
           staleCheck: key === "live" ? { afterMs: STALE_CHECK_MS } : undefined,
+          stored: (copy) => {
+            if (!copy) return null;
+            kept.set(key, () => show(copy, false));
+            return undefined;
+          },
         },
-      ),
-    );
+      );
+    });
     starting = false;
     return () => stops.forEach((stop) => stop());
   }, [id, keepAwake, round]);

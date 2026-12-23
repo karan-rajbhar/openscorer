@@ -7,7 +7,11 @@ interface Watch {
   id: string;
   next: (data: Record<string, unknown> | null) => void;
   status?: (status: string) => void;
-  options: { pauseWhenHiddenMs?: number | null; staleCheck?: unknown };
+  options: {
+    pauseWhenHiddenMs?: number | null;
+    staleCheck?: unknown;
+    stored?: (copy: Record<string, unknown> | null) => unknown;
+  };
   stopped: boolean;
 }
 const watches: Watch[] = [];
@@ -157,6 +161,56 @@ describe("useAuction", () => {
     expect(result.current.status).toBe("connected");
     say("connecting");
     expect(result.current.status).toBe("connecting");
+  });
+
+  describe("opened again, with what the device kept of the last visit", () => {
+    const TABLES = ["auctions", "auction_pool", "auction_results", "auction_live"];
+    const kept = (table: string): Record<string, unknown> =>
+      table === "auction_live" ? { ...live(3) } : { id: "t1", name: "League" };
+    /** What the listener makes of the device's own copy. */
+    const copyOf = (table: string) =>
+      watchOf(table).options.stored!(kept(table));
+
+    it("does not show it as if it were now", () => {
+      const { result } = renderHook(() => useAuction("t1", EMPTY));
+      act(() => {
+        // Undefined: the listener waits for the server.
+        for (const table of TABLES) expect(copyOf(table)).toBeUndefined();
+      });
+      expect(result.current).toMatchObject({ loaded: false, live: null });
+      act(() => {
+        for (const table of TABLES) watchOf(table).next(kept(table));
+        watchOf("auction_live").next({ ...live(9) });
+        watchOf("auction_live").status!("connecting");
+      });
+      expect(result.current.live).toMatchObject({ rev: 9 });
+    });
+
+    it("shows it as old when the server does not answer", () => {
+      const { result } = renderHook(() => useAuction("t1", EMPTY));
+      act(() => TABLES.forEach(copyOf));
+      act(() => watchOf("auction_live").status!("connecting"));
+      expect(result.current).toMatchObject({
+        loaded: true,
+        status: "connecting",
+        auction: { name: "League" },
+        live: { rev: 3 },
+      });
+    });
+
+    it("never shows it over what the server rendered", () => {
+      const { result } = renderHook(() =>
+        useAuction("t1", { ...EMPTY, live: live(5) }),
+      );
+      act(() => TABLES.forEach(copyOf));
+      act(() => watchOf("auction_live").status!("connecting"));
+      expect(result.current.live).toMatchObject({ rev: 5 });
+    });
+
+    it("says that there is nothing when the device has nothing either", () => {
+      renderHook(() => useAuction("t1", EMPTY));
+      expect(watchOf("auction_live").options.stored!(null)).toBeNull();
+    });
   });
 
   it("stops listening when the screen goes away", () => {
