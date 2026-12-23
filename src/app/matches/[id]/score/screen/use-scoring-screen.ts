@@ -25,7 +25,7 @@ import {
   type ScoringView,
 } from "../scoring-views";
 import { freeHitsOn, nextIsFreeHit } from "~/lib/free-hit";
-import { describeQueuedAction } from "../describe-action";
+import { describeQueuedAction, namesWith } from "../describe-action";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
@@ -1142,9 +1142,13 @@ export function useScoringScreen() {
       : null) ??
     teamNameOf(id) ??
     null;
+  const nameOfUnsaved = namesWith(
+    nameOfPlayer,
+    deadLetters.map((d) => d.action),
+  );
   const unsavedItems = deadLetters.map((d) => ({
     id: d.action.queueId,
-    description: describeQueuedAction(d.action, nameOfPlayer),
+    description: describeQueuedAction(d.action, nameOfUnsaved),
     error: d.error.startsWith("Not sent")
       ? "Not sent: an earlier action was refused"
       : `Refused: ${d.error}`,

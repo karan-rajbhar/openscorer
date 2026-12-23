@@ -1,9 +1,23 @@
 import { deliveryLabel } from "~/lib/cricket";
 import type { QueuedAction } from "~/lib/offline-queue";
 import { readBallLabel } from "~/lib/ball-label";
+import { isSquadAddition } from "./saving/queueing";
 import { ALL_DISMISSAL_TYPES } from "./wicket-rules";
 
 type NameOf = (id: string | null | undefined) => string | null;
+
+/**
+ * `nameOf`, which knows the squads, and whoever was to join one with these
+ * actions: refused, a new player is in no squad any more, but is still named
+ * by what was entered for them.
+ */
+export const namesWith =
+  (nameOf: NameOf, actions: readonly QueuedAction[]): NameOf =>
+  (id) =>
+    nameOf(id) ??
+    actions.filter(isSquadAddition).find((a) => a.payload.userId === id)
+      ?.payload.name ??
+    null;
 
 /** "Caught", "Run out", ... (the dismissal's label). */
 function dismissalLabel(type: string | null | undefined): string | null {

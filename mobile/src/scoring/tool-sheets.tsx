@@ -180,7 +180,7 @@ export function UnsavedSheet({ s }: { s: LoadedScreen }) {
             <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onYes={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
           </View>
         ) : (
-          <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
+          <Row key={item.id} title={item.description} note={item.error} noteLines={5} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
         ))}
       </List>
       <Button wide label="Send them again" onPress={() => void s.handleResendDeadLetters().then(() => toast.info("Sending again"))} />
