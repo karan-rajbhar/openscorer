@@ -16,6 +16,8 @@ import {
   enqueueAction,
   getDeadLetterActions,
   getPendingActions,
+  getSavedUnread,
+  setSavedUnread,
 } from "~/lib/offline-queue";
 import { onQueueFree, ownQueue, sentElsewhere } from "~/lib/queue-owner";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
@@ -348,6 +350,19 @@ describe("the copy a match reopens from without signal", () => {
     await vi.waitFor(async () =>
       expect(await getConfirmedState("M1")).toEqual({ snapshot: "M1 as read", base: null }),
     );
+  });
+
+  // The page had an undo saved and no answer to the read after it, and was
+  // closed: that was for the older copy, and the new one holds it.
+  it("does not count twice what its page had saved and not read back", async () => {
+    ball("M1", "a0");
+    setSavedUnread("M1", getPendingActions("M1"));
+    ball("M1", "a1");
+    await sendWaiting(phone);
+    await vi.waitFor(async () =>
+      expect(await getConfirmedState("M1")).toEqual({ snapshot: "M1 as read", base: null }),
+    );
+    expect(getSavedUnread("M1")).toEqual([]);
   });
 
   it("is never the one from before the balls, when it could not be read", async () => {

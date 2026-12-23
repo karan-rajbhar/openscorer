@@ -21,6 +21,7 @@ import {
   getPendingCount,
   matchesWithPendingActions,
   postReplayBatch,
+  setSavedUnread,
   type ReplayTransport,
 } from "~/lib/offline-queue";
 import { onQueueFree, ownerOf, sendUnowned } from "~/lib/queue-owner";
@@ -89,7 +90,11 @@ function requestFor(matchId: string, person: string, phone: Phone, tooLate: Prom
     if (!same || phone.timeUp() || ownerOf(matchId)) return NOT_SENT;
     const out = await Promise.race([postReplayBatch(batch), tooLate]);
     // Before they leave the queue (see there).
-    if (out.ok && out.response.results.some((r) => r.status !== "failed")) noteSentElsewhere(matchId);
+    if (out.ok && out.response.results.some((r) => r.status !== "failed")) {
+      noteSentElsewhere(matchId);
+      // What its page had yet to read back went with that older copy.
+      setSavedUnread(matchId, []);
+    }
     return out;
   };
 }
