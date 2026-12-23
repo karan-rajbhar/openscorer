@@ -102,83 +102,89 @@ export function ClubMatchesTab({
 
   return (
     <div className="space-y-6">
-      {/* Header with action */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Matches</h2>
-          <p className="text-sm text-muted-foreground">
-            Matches the club hosts: live, upcoming and results.
-          </p>
-        </div>
-        {isAdmin && (
-          <Button asChild size="sm" className="w-full gap-1.5 sm:w-auto">
-            <Link href={`/matches/create?clubId=${clubId}`}>
-              <Plus className="h-4 w-4 shrink-0" />
-              Schedule match
-            </Link>
-          </Button>
-        )}
-      </div>
-
-      {/* Filter Controls */}
-      {matches.length > 0 && (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <Input
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Search teams, title, or venue..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8"
-              aria-label="Search matches"
-            />
+      {/* The filters beside the title where there is room for both. */}
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
+        {/* Header with action */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:justify-start xl:gap-5">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Matches</h2>
+            <p className="text-sm text-muted-foreground">
+              Matches the club hosts: live, upcoming and results.
+            </p>
           </div>
+          {isAdmin && (
+            <Button asChild size="sm" className="w-full gap-1.5 sm:w-auto">
+              <Link href={`/matches/create?clubId=${clubId}`}>
+                <Plus className="h-4 w-4 shrink-0" />
+                Schedule match
+              </Link>
+            </Button>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {seasons.length > 0 && (
-              <Select value={selectedSeason} onValueChange={setSelectedSeason}>
-                <SelectTrigger
-                  className="h-8 w-[140px] text-xs"
-                  aria-label="Filter matches by season"
+        {/* Filter Controls */}
+        {matches.length > 0 && (
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between xl:w-xl">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <Input
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Search teams, title, or venue..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8"
+                aria-label="Search matches"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {seasons.length > 0 && (
+                <Select
+                  value={selectedSeason}
+                  onValueChange={setSelectedSeason}
                 >
-                  <Filter className="mr-1.5 h-3 w-3 shrink-0 text-muted-foreground" />
-                  <SelectValue placeholder="Season" />
+                  <SelectTrigger
+                    className="h-8 w-[140px] text-xs"
+                    aria-label="Filter matches by season"
+                  >
+                    <Filter className="mr-1.5 h-3 w-3 shrink-0 text-muted-foreground" />
+                    <SelectValue placeholder="Season" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All seasons</SelectItem>
+                    {seasons.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} {s.is_current ? "(Active)" : ""}
+                      </SelectItem>
+                    ))}
+                    {/* So the choices add up to "All seasons". */}
+                    {someWithout && (
+                      <SelectItem value={NO_SEASON}>No season</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              )}
+
+              <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+                <SelectTrigger
+                  className="h-8 w-[130px] text-xs"
+                  aria-label="Filter by match status"
+                >
+                  <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All seasons</SelectItem>
-                  {seasons.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name} {s.is_current ? "(Active)" : ""}
-                    </SelectItem>
-                  ))}
-                  {/* So the choices add up to "All seasons". */}
-                  {someWithout && (
-                    <SelectItem value={NO_SEASON}>No season</SelectItem>
-                  )}
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="live">Live now</SelectItem>
+                  <SelectItem value="scheduled">Upcoming</SelectItem>
+                  <SelectItem value="completed">Results</SelectItem>
                 </SelectContent>
               </Select>
-            )}
-
-            <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-              <SelectTrigger
-                className="h-8 w-[130px] text-xs"
-                aria-label="Filter by match status"
-              >
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="live">Live now</SelectItem>
-                <SelectItem value="scheduled">Upcoming</SelectItem>
-                <SelectItem value="completed">Results</SelectItem>
-              </SelectContent>
-            </Select>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Matches Grid or Empty State */}
       {matches.length === 0 ? (
@@ -201,7 +207,7 @@ export function ClubMatchesTab({
           No match fits this choice.
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredMatches.map((m) =>
             m.team1 && m.team2 ? (
               <MatchCard

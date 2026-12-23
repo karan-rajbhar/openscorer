@@ -24,9 +24,15 @@ export function LiveHeroCard(props: LiveHeroCardProps) {
 interface LiveHeroCardProps {
   match: Match;
   canScore?: boolean;
+  /** The only one in its row: one low row across it, given the width. */
+  alone?: boolean;
 }
 
-function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
+function LiveMatch({
+  match: fetched,
+  canScore = false,
+  alone = false,
+}: LiveHeroCardProps) {
   const match = useLiveListMatch(fetched);
   const sides = sidesInBattingOrder({
     ...match,
@@ -48,6 +54,7 @@ function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
         sides={sides}
         plain={false}
         performers={false}
+        wide={alone}
         className="h-full"
       >
         <div className="relative z-2 flex gap-2">

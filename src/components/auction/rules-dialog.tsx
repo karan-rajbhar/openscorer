@@ -923,7 +923,7 @@ export function RuleList({
     />
   );
   return (
-    <ListCard role="list" aria-label="Rules">
+    <ListCard columns role="list" aria-label="Rules">
       {PART_ORDER.map((part) => (
         <div key={part} role="listitem">
           <ListRow

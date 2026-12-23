@@ -19,6 +19,7 @@ import {
   useMatchDetailQuery,
   useMatchAdminQuery,
 } from "~/lib/hooks/useMatchQueries";
+import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
 import { useScrolledPast } from "~/lib/hooks/useScrolledPast";
 import { sidesInBattingOrder } from "~/lib/cricket";
 import { matchShareMessage } from "~/lib/share-match";
@@ -155,6 +156,19 @@ export function MatchView({
   const canFollow = !["completed", "abandoned", "cancelled"].includes(
     match.status,
   );
+  // On a wide screen it sits in the bar, which stays: in reach from anywhere
+  // on the page, and the header is that much lower.
+  const actionInBar = useMediaQuery("(min-width: 1024px)");
+  const action = canScore ? (
+    <Button asChild size="sm">
+      <Link href={scoringPath}>
+        <Play className="mr-1.5 h-4 w-4 shrink-0" />
+        {match.status === "scheduled" ? "Start match" : "Continue scoring"}
+      </Link>
+    </Button>
+  ) : canFollow ? (
+    <EntityActions kind="match" id={match.id} name={match.title} />
+  ) : null;
 
   return (
     // Full-bleed page: cancel the app shell's padding so the sticky header
@@ -189,6 +203,7 @@ export function MatchView({
               )}
             />
             <div className="flex shrink-0 items-center gap-2">
+              {actionInBar && action}
               {share(barAction)}
               {moreMenu(barAction)}
             </div>
@@ -197,8 +212,8 @@ export function MatchView({
       </div>
 
       {/* Match header on the wash, Scoreline style */}
-      <div className="container mx-auto px-4 pb-9 pt-3 sm:px-6 md:pb-4 md:pt-8">
-        <div className="mx-auto max-w-3xl">
+      <div className="container mx-auto px-4 pb-9 pt-3 sm:px-6 md:px-4 md:pb-2 md:pt-5">
+        <div>
           {/* Phones: the screen's own bar instead of the header. */}
           <ScreenBar
             className="mb-3 md:hidden"
@@ -213,16 +228,18 @@ export function MatchView({
               </>
             }
           />
-          <h1 className="mb-3 text-balance text-center text-xl font-semibold text-foreground max-md:hidden">
-            {match.title}
-          </h1>
+          {/* The trail in the bar shows it, and the header names both sides. */}
+          <h1 className="sr-only max-md:hidden">{match.title}</h1>
           <MatchHero match={match} sides={[side1, side2]} page>
             {/* While live: when the score last changed, or that the live
                 connection is down (phones have no header). */}
-            {match.status === "live" && canScore && (
-              <LiveFreshness matchId={match.id} className="-mt-2 mb-3" />
+            {match.status === "live" && (canScore || actionInBar) && (
+              <LiveFreshness
+                matchId={match.id}
+                className={actionInBar ? undefined : "-mt-2 mb-3"}
+              />
             )}
-            {(canScore || canFollow) && (
+            {action && !actionInBar && (
               // Someone watching gets both on one line, so the tabs (and
               // the batters under them) start higher.
               <div
@@ -234,22 +251,7 @@ export function MatchView({
                 {match.status === "live" && !canScore && (
                   <LiveFreshness matchId={match.id} />
                 )}
-                {canScore ? (
-                  <Button asChild size="sm">
-                    <Link href={scoringPath}>
-                      <Play className="mr-1.5 h-4 w-4 shrink-0" />
-                      {match.status === "scheduled"
-                        ? "Start match"
-                        : "Continue scoring"}
-                    </Link>
-                  </Button>
-                ) : (
-                  <EntityActions
-                    kind="match"
-                    id={match.id}
-                    name={match.title}
-                  />
-                )}
+                {action}
               </div>
             )}
           </MatchHero>
@@ -258,7 +260,7 @@ export function MatchView({
       </div>
 
       {/* Tabs Content: on phones a white sheet rising over the wash */}
-      <ContentSheet className="container mx-auto max-md:-mt-6 max-md:mx-0 max-md:mb-0 max-md:flex-1 max-md:pt-3 sm:max-md:mx-0 md:px-4 md:py-6">
+      <ContentSheet className="container mx-auto max-md:-mt-6 max-md:mx-0 max-md:mb-0 max-md:flex-1 max-md:pt-3 sm:max-md:mx-0 md:px-4 md:py-3">
         <Tabs
           value={shownTab}
           onValueChange={(value) => onTabChange(matchTabFrom(value))}
@@ -276,17 +278,20 @@ export function MatchView({
                 className="mb-4"
               />
             )}
-            <MatchSummary match={match} creator={creator} />
-            {/* Stats has it once there is a match to look at. */}
-            {tabs.length === 2 && (
-              <div className="mt-4">
-                <HeadToHead
-                  team1={match.team1}
-                  team2={match.team2}
-                  currentMatchId={match.id}
-                />
-              </div>
-            )}
+            <MatchSummary
+              match={match}
+              creator={creator}
+              headToHead={
+                // Stats has it once there is a match to look at.
+                tabs.length === 2 && (
+                  <HeadToHead
+                    team1={match.team1}
+                    team2={match.team2}
+                    currentMatchId={match.id}
+                  />
+                )
+              }
+            />
           </TabsContent>
 
           <TabsContent value="scorecard" className="mt-4">

@@ -156,7 +156,7 @@ export function TeamMatchesView({
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredMatches.map((match) => (
             <MatchCard
               key={match.id}

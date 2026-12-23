@@ -239,29 +239,30 @@ export function MatchBalls({ match }: MatchBallsProps) {
       : sortedInnings.at(-1)?.innings_number;
 
   return (
-    <div className="space-y-4">
-      <Segmented
-        label="Filter deliveries"
-        options={FILTERS}
-        value={filter}
-        onChange={setFilter}
-      />
-
+    <div className="@container">
       <Tabs defaultValue={`innings-${current ?? 1}`} className="w-full">
-        <TabsList aria-label="Innings" className="mb-4">
-          {sortedInnings.map((innings) => (
-            <TabsTrigger
-              key={innings.id}
-              value={`innings-${innings.innings_number}`}
-            >
-              {innings.innings_number > lastMainInningsOf(match)
-                ? "Super over"
-                : isTwoInningsMatch(match)
-                  ? `${teamName(match, innings.team_id)} ${inningsHeading(match, innings)}`
-                  : teamName(match, innings.team_id)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="mb-4 flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+          <Segmented
+            label="Filter deliveries"
+            options={FILTERS}
+            value={filter}
+            onChange={setFilter}
+          />
+          <TabsList aria-label="Innings">
+            {sortedInnings.map((innings) => (
+              <TabsTrigger
+                key={innings.id}
+                value={`innings-${innings.innings_number}`}
+              >
+                {innings.innings_number > lastMainInningsOf(match)
+                  ? "Super over"
+                  : isTwoInningsMatch(match)
+                    ? `${teamName(match, innings.team_id)} ${inningsHeading(match, innings)}`
+                    : teamName(match, innings.team_id)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         {sortedInnings.map((innings) => {
           const balls = ballLog.filter((b) => b.innings_id === innings.id);
@@ -278,7 +279,9 @@ export function MatchBalls({ match }: MatchBallsProps) {
             <TabsContent
               key={innings.id}
               value={`innings-${innings.innings_number}`}
-              className="space-y-2 md:space-y-4"
+              // Two overs beside each other where there is room: twice the
+              // match on a screen.
+              className="grid gap-2 md:gap-4 @4xl:[&:has(details)]:grid-cols-2"
             >
               {balls.length === 0 ? (
                 <Card className="py-12 text-center text-sm text-muted-foreground">

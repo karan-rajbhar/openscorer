@@ -60,7 +60,7 @@ function UpcomingGroups({ matches }: { matches: Match[] }) {
     groups.set(name, [...(groups.get(name) ?? []), m]);
   }
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 @2xl:grid-cols-2">
       {Array.from(groups, ([name, items]) => (
         <CompetitionGroup
           key={name}
@@ -140,9 +140,7 @@ export default function Dashboard() {
   const myLate = mine.filter((m) => isLateFixture(m));
   const myUpcoming = mine.filter((m) => !isLateFixture(m));
   const myUpcomingIds = new Set(mine.map((m) => m.id));
-  const upcoming = (upcomingData ?? []).filter(
-    (m) => !myUpcomingIds.has(m.id),
-  );
+  const upcoming = (upcomingData ?? []).filter((m) => !myUpcomingIds.has(m.id));
   const recentMatches = recentData ?? [];
   const myClubAdminIds = adminClubsSet ?? new Set<string>();
 
@@ -191,108 +189,133 @@ export default function Dashboard() {
         }
       />
 
-      {/* Not a landmark: the carousel is the "Live matches" section (N21). */}
-      <div>
-        {liveLoading && liveMatches.length === 0 ? (
-          <div className={`${cardSurface} h-72 animate-pulse`} />
-        ) : liveFailed && liveMatches.length === 0 ? (
-          // A failed read is not "no live matches" (/design#spec-could-not-load).
-          <CouldNotLoad what="live matches" onRetry={() => void refetchLive()} />
-        ) : liveMatches.length > 0 ? (
-          <Carousel label="Live matches" gridFromMd>
-            {liveMatches.map((m) => (
-              <LiveHeroCard key={m.id} match={m} canScore={canScoreMatch(m)} />
-            ))}
-          </Carousel>
-        ) : (
-          <div className={`${cardSurface} p-5`}>
-            <h2 className="text-balance text-lg font-semibold text-foreground">
-              No live matches right now
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Start a match to score it ball by ball, or follow one when it goes
-              live.
-            </p>
-            <Button asChild className="mt-4 w-full sm:w-auto">
-              <Link href="/matches/create">
-                <Plus />
-                New match
-              </Link>
-            </Button>
+      {/* Given the width, what is on now and the results on the left, and
+          the fixtures beside them. On a phone, one after the other. The
+          fixtures' column is there only when there are any. */}
+      <div className="@container">
+        <div className="grid gap-6 sm:gap-8 @4xl:gap-x-5 @4xl:[&:has([data-fixtures]>*)]:grid-cols-[minmax(0,1fr)_20rem] @4xl:[&:has([data-fixtures]>*)]:grid-rows-[auto_1fr]">
+          <div className="@container min-w-0 space-y-6 sm:space-y-8">
+            {/* Not a landmark: the carousel is the "Live matches" section (N21). */}
+            <div>
+              {liveLoading && liveMatches.length === 0 ? (
+                <div className={`${cardSurface} h-72 animate-pulse`} />
+              ) : liveFailed && liveMatches.length === 0 ? (
+                // A failed read is not "no live matches" (/design#spec-could-not-load).
+                <CouldNotLoad
+                  what="live matches"
+                  onRetry={() => void refetchLive()}
+                />
+              ) : liveMatches.length > 0 ? (
+                <Carousel label="Live matches" gridFromMd>
+                  {liveMatches.map((m) => (
+                    <LiveHeroCard
+                      key={m.id}
+                      match={m}
+                      canScore={canScoreMatch(m)}
+                      alone={liveMatches.length === 1}
+                    />
+                  ))}
+                </Carousel>
+              ) : (
+                <div className={`${cardSurface} p-5`}>
+                  <h2 className="text-balance text-lg font-semibold text-foreground">
+                    No live matches right now
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Start a match to score it ball by ball, or follow one when
+                    it goes live.
+                  </p>
+                  <Button asChild className="mt-4 w-full sm:w-auto">
+                    <Link href="/matches/create">
+                      <Plus />
+                      New match
+                    </Link>
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Under the live matches, not above them (N11). */}
+            {user && <GetStarted userId={user.id} />}
           </div>
-        )}
-      </div>
 
-      {/* Under the live matches, not above them (N11). */}
-      {user && <GetStarted userId={user.id} />}
+          <div
+            data-fixtures=""
+            className="@container min-w-0 space-y-6 empty:hidden sm:space-y-8 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1"
+          >
+            {myUpcoming.length > 0 && (
+              <section className="space-y-4">
+                <SectionHeader title="Your upcoming matches" />
+                <UpcomingGroups matches={myUpcoming} />
+              </section>
+            )}
 
-      {myUpcoming.length > 0 && (
-        <section className="space-y-4">
-          <SectionHeader title="Your upcoming matches" />
-          <UpcomingGroups matches={myUpcoming} />
-        </section>
-      )}
+            {myLate.length > 0 && (
+              <section className="space-y-4">
+                <SectionHeader title="Not started" />
+                <p className="-mt-2 text-sm text-muted-foreground">
+                  Your matches whose start time has passed. Start, reschedule or
+                  cancel them from the match page.
+                </p>
+                <UpcomingGroups matches={myLate} />
+              </section>
+            )}
+            <FollowingMatches />
 
-      {myLate.length > 0 && (
-        <section className="space-y-4">
-          <SectionHeader title="Not started" />
-          <p className="-mt-2 text-sm text-muted-foreground">
-            Your matches whose start time has passed. Start, reschedule or
-            cancel them from the match page.
-          </p>
-          <UpcomingGroups matches={myLate} />
-        </section>
-      )}
-      <FollowingMatches />
-
-      {upcoming.length > 0 && (
-        <section className="space-y-4">
-          <SectionHeader
-            title={myUpcoming.length > 0 ? "Other upcoming matches" : "Upcoming"}
-            href="/matches?status=scheduled"
-            actionLabel="See more"
-          />
-          <UpcomingGroups matches={upcoming} />
-        </section>
-      )}
-
-      <section className="space-y-4">
-        <SectionHeader
-          title="Results"
-          href="/matches?status=completed"
-          actionLabel="See more"
-        />
-        {recentLoading && recentMatches.length === 0 ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <MatchCardSkeleton />
-            <MatchCardSkeleton />
-            <MatchCardSkeleton />
+            {upcoming.length > 0 && (
+              <section className="space-y-4">
+                <SectionHeader
+                  title={
+                    myUpcoming.length > 0
+                      ? "Other upcoming matches"
+                      : "Upcoming"
+                  }
+                  href="/matches?status=scheduled"
+                  actionLabel="See more"
+                />
+                <UpcomingGroups matches={upcoming} />
+              </section>
+            )}
           </div>
-        ) : recentFailed && recentMatches.length === 0 ? (
-          <CouldNotLoad what="results" onRetry={() => void refetchRecent()} />
-        ) : recentMatches.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {recentMatches.map((match) => (
-              <MatchCard
-                key={match.id}
-                match={match}
-                canScore={false}
+
+          <section className="@container min-w-0 space-y-4">
+            <SectionHeader
+              title="Results"
+              href="/matches?status=completed"
+              actionLabel="See more"
+            />
+            {recentLoading && recentMatches.length === 0 ? (
+              <div className="grid gap-4 @xl:grid-cols-2 @5xl:grid-cols-3">
+                <MatchCardSkeleton />
+                <MatchCardSkeleton />
+                <MatchCardSkeleton />
+              </div>
+            ) : recentFailed && recentMatches.length === 0 ? (
+              <CouldNotLoad
+                what="results"
+                onRetry={() => void refetchRecent()}
               />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={Trophy}
-            title="No completed matches yet"
-            description="Completed matches and their scorecards will appear here."
-            primaryAction={{
-              label: "New match",
-              href: "/matches/create",
-              icon: Plus,
-            }}
-          />
-        )}
-      </section>
+            ) : recentMatches.length > 0 ? (
+              <div className="grid gap-4 @xl:grid-cols-2 @5xl:grid-cols-3">
+                {recentMatches.map((match) => (
+                  <MatchCard key={match.id} match={match} canScore={false} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={Trophy}
+                title="No completed matches yet"
+                description="Completed matches and their scorecards will appear here."
+                primaryAction={{
+                  label: "New match",
+                  href: "/matches/create",
+                  icon: Plus,
+                }}
+              />
+            )}
+          </section>
+        </div>
+      </div>
     </PageContainer>
   );
 }

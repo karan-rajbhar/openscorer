@@ -421,7 +421,7 @@ function TeamBidButtons({
   const { rules } = auction;
   const amount = nextBidOf(rules, lot);
   return (
-    <section aria-labelledby="bid-heading" className="space-y-2">
+    <section aria-labelledby="bid-heading" className="@container space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2
           id="bid-heading"
@@ -442,7 +442,7 @@ function TeamBidButtons({
           Other <span className="sr-only">amount</span>
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 max-lg:sm:grid-cols-3 lg:@md:grid-cols-3">
         {auction.teams.map((team, index) => {
           const total = live.teams.find((t) => t.id === team.id);
           const refusal = total
@@ -811,6 +811,7 @@ function Between({
       )}
       {listed.length > 0 && (
         <ListCard
+          columns
           role="list"
           aria-label="Players still to come"
           className={cn(settling && "pointer-events-none")}
@@ -1292,6 +1293,9 @@ export function AuctionConsole({
   };
 
   const lost = snap.status === "error";
+  // While players come up, the screen takes a laptop's width.
+  const bidding =
+    !!live && auction.status !== "setup" && live.status !== "finished";
   const teamList = (
     <TeamList
       summary={summary}
@@ -1317,24 +1321,26 @@ export function AuctionConsole({
   return (
     // On a laptop the player on the block takes the width; the rest keeps
     // the phone's column.
-    <div className="space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
-      {bar(
-        live && auction.status !== "setup" && (
-          <Tools
-            tournamentId={tournamentId}
-            auction={auction}
-            live={live}
-            send={send}
-            busy={busy}
-            onPlace={() => setPlacing("choose")}
-            onFinish={() => void finish()}
-          />
-        ),
-      )}
-      <AuctionStatusLine
-        status={live?.status ?? auction.status}
-        summary={summary}
-      />
+    <div className="@container/console space-y-4 lg:[&>*:not([data-wide])]:mx-auto lg:[&>*:not([data-wide])]:max-w-2xl">
+      <div data-wide={bidding ? "" : undefined} className="space-y-4">
+        {bar(
+          live && auction.status !== "setup" && (
+            <Tools
+              tournamentId={tournamentId}
+              auction={auction}
+              live={live}
+              send={send}
+              busy={busy}
+              onPlace={() => setPlacing("choose")}
+              onFinish={() => void finish()}
+            />
+          ),
+        )}
+        <AuctionStatusLine
+          status={live?.status ?? auction.status}
+          summary={summary}
+        />
+      </div>
       {lost && (
         <Alert role="status" className="rounded-xl">
           <WifiOff className="h-4 w-4" aria-hidden="true" />
@@ -1390,22 +1396,31 @@ export function AuctionConsole({
           teamList={teamList}
         />
       ) : (
-        <Between
-          tournamentId={tournamentId}
-          pool={pool}
-          auction={auction}
-          live={live}
-          summary={summary}
-          send={send}
-          busy={busy}
-          onPlace={setPlacing}
-          settling={settling}
-          from={chosen?.order === order ? chosen.id : null}
-          onFrom={chooseFrom}
-        />
+        // Given the width, the teams stand beside the players to pick from.
+        <div
+          data-wide
+          className="space-y-4 lg:@max-4xl/console:mx-auto lg:@max-4xl/console:max-w-2xl @4xl/console:grid @4xl/console:grid-cols-[minmax(0,1fr)_24rem] @4xl/console:items-start @4xl/console:gap-6 @4xl/console:space-y-0"
+        >
+          <div className="min-w-0 space-y-4">
+            <Between
+              tournamentId={tournamentId}
+              pool={pool}
+              auction={auction}
+              live={live}
+              summary={summary}
+              send={send}
+              busy={busy}
+              onPlace={setPlacing}
+              settling={settling}
+              from={chosen?.order === order ? chosen.id : null}
+              onFrom={chooseFrom}
+            />
+          </div>
+          {teamList}
+        </div>
       )}
 
-      {live && auction.status !== "setup" && !live.lot && teamList}
+      {live?.status === "finished" && teamList}
 
       {placing && (
         <PlaceDialog

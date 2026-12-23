@@ -18,7 +18,10 @@ export function StatTile({
   value: React.ReactNode;
   hint?: React.ReactNode;
   icon?: LucideIcon;
-  /** On phones: the figure over its label, in a `StatGrid compact` row. */
+  /**
+   * Above a page's tabs, in a `StatGrid compact`: on phones the figure over
+   * its label, on a wide screen both on one line, so the tabs start high.
+   */
   compact?: boolean;
   className?: string;
 }) {
@@ -27,7 +30,7 @@ export function StatTile({
       className={cn(
         "min-w-0 rounded-xl bg-muted p-4",
         compact &&
-          "max-md:flex max-md:flex-col-reverse max-md:items-center max-md:gap-1 max-md:px-1 max-md:py-2",
+          "max-md:flex max-md:flex-col-reverse max-md:items-center max-md:gap-1 max-md:px-1 max-md:py-2 @2xl/tiles:grid @2xl/tiles:grid-cols-[minmax(0,1fr)_auto] @2xl/tiles:content-center @2xl/tiles:items-center @2xl/tiles:gap-x-3 @2xl/tiles:py-3",
         className,
       )}
     >
@@ -48,7 +51,8 @@ export function StatTile({
       <div
         className={cn(
           "mt-3 font-score text-[1.75rem] font-medium tabular-nums leading-none text-foreground",
-          compact && "max-md:mt-0 max-md:text-xl max-md:leading-7",
+          compact &&
+            "max-md:mt-0 max-md:text-xl max-md:leading-7 @2xl/tiles:col-start-2 @2xl/tiles:row-span-2 @2xl/tiles:row-start-1 @2xl/tiles:mt-0 @2xl/tiles:text-xl @2xl/tiles:leading-none",
         )}
       >
         {value}
@@ -57,7 +61,7 @@ export function StatTile({
         <div
           className={cn(
             "mt-1.5 truncate text-xs text-muted-foreground",
-            compact && "max-md:hidden",
+            compact && "max-md:hidden @2xl/tiles:col-start-1 @2xl/tiles:mt-0.5",
           )}
         >
           {hint}
@@ -81,7 +85,7 @@ export function StatGrid({
     <div
       className={cn(
         "grid grid-cols-2 gap-3 sm:grid-cols-4",
-        compact && "max-md:grid-cols-4 max-md:gap-2",
+        compact && "@container/tiles max-md:grid-cols-4 max-md:gap-2",
         className,
       )}
       {...props}

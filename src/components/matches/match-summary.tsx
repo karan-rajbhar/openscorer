@@ -7,6 +7,7 @@ import { Coins, Flag, Target, TrendingUp, XCircle } from "lucide-react";
 import { TeamCrest } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
+import { Columns } from "~/components/ds/columns";
 import { PlayerAwardRow } from "~/components/ds/player-award";
 import { PlayerLink } from "~/components/ds/player-link";
 import { Chip } from "~/components/ds/chip";
@@ -35,6 +36,8 @@ interface MatchSummaryProps {
   match: Match;
   /** Who made it, for the match's details. */
   creator?: MatchCreator | null;
+  /** The sides' past meetings, before the start. */
+  headToHead?: React.ReactNode;
 }
 
 type Moment = {
@@ -197,7 +200,7 @@ export function InningsSummaryCard({
   const [score, overs] = stats.scoreLine.replace(")", "").split(" (");
   const played = stats.batters.length > 0 || stats.bowlers.length > 0;
   return (
-    <Card className="overflow-hidden">
+    <Card className="@container overflow-hidden">
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
         <TeamCrest {...teamRef(team)} size="sm" />
         <div className="min-w-0 flex-1">
@@ -230,7 +233,7 @@ export function InningsSummaryCard({
         </span>
       </div>
       {played && (
-        <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-1 md:gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-1 md:gap-4 md:@md:grid-cols-2">
           <FigureColumn
             title="Top batters"
             rows={stats.batters.map((b) => ({
@@ -343,13 +346,15 @@ function BestPerformers({ match }: { match: Match }) {
   if (batters.length === 0 && bowlers.length === 0) return null;
   // Not on phones: each side's card above already names them.
   return (
-    <div className="hidden gap-4 md:grid md:grid-cols-2">
-      {batters.length > 0 && (
-        <RankList title="Top batters" unit="Runs" rows={batters} />
-      )}
-      {bowlers.length > 0 && (
-        <RankList title="Top bowlers" unit="Wickets" rows={bowlers} />
-      )}
+    <div className="@container max-md:hidden">
+      <div className="grid gap-4 @lg:grid-cols-2">
+        {batters.length > 0 && (
+          <RankList title="Top batters" unit="Runs" rows={batters} />
+        )}
+        {bowlers.length > 0 && (
+          <RankList title="Top bowlers" unit="Wickets" rows={bowlers} />
+        )}
+      </div>
     </div>
   );
 }
@@ -423,7 +428,11 @@ function KeyMoments({
  * bowlers. Key moments follow, once there can be any, then the match's
  * details. The result is in the hero above.
  */
-export function MatchSummary({ match, creator }: MatchSummaryProps) {
+export function MatchSummary({
+  match,
+  creator,
+  headToHead,
+}: MatchSummaryProps) {
   const moments = useMemo(() => keyMomentsOf(match), [match]);
   // An innings in play (not a break between innings).
   const live =
@@ -434,39 +443,52 @@ export function MatchSummary({ match, creator }: MatchSummaryProps) {
     .sort((a, b) => a.innings_number - b.innings_number);
   const award = match.status === "completed" ? playerAwardOf(match) : null;
 
+  const over = ["completed", "abandoned", "cancelled"].includes(match.status);
+  // The latest first, live or over: a phone shows five, and they are the
+  // ones that decided it (oldest first, a finished match showed the toss and
+  // the first innings, the chase behind "Show all"). Before the start,
+  // nothing to say.
+  const keyMoments = (match.status !== "scheduled" || moments.length > 0) && {
+    id: "moments",
+    node: <KeyMoments moments={[...moments].reverse()} finished={over} />,
+  };
+  // Before the start they are what the page is for.
+  const details = {
+    id: "details",
+    aside: match.status !== "scheduled",
+    node: <MatchDetails match={match} creator={creator} />,
+  };
+
+  if (live)
+    return <MatchLivePanel match={match} below={[keyMoments, details]} />;
   return (
-    <div className="space-y-4 md:space-y-6">
-      {award && (
-        // Not the page's width: the figures stay beside the name (M19).
-        <PlayerAwardRow
-          award={award}
-          href={playerHrefOf(award.userId)}
-          className="md:max-w-md"
-        />
-      )}
-      {live ? (
-        <MatchLivePanel match={match} />
-      ) : (
-        innings.length > 0 && (
-          <>
-            <InningsSummaries match={match} />
-            <BestPerformers match={match} />
-          </>
-        )
-      )}
-      {/* The latest first, live or over: a phone shows five, and they are
-          the ones that decided it (oldest first, a finished match showed the
-          toss and the first innings, the chase behind "Show all"). Before
-          the start, nothing to say. */}
-      {(match.status !== "scheduled" || moments.length > 0) && (
-        <KeyMoments
-          moments={[...moments].reverse()}
-          finished={["completed", "abandoned", "cancelled"].includes(
-            match.status,
-          )}
-        />
-      )}
-      <MatchDetails match={match} creator={creator} />
-    </div>
+    <Columns
+      items={[
+        award && {
+          id: "award",
+          aside: true,
+          node: (
+            // Not the page's width: the figures stay beside the name (M19).
+            <PlayerAwardRow
+              award={award}
+              href={playerHrefOf(award.userId)}
+              className="md:max-w-md"
+            />
+          ),
+        },
+        innings.length > 0 && {
+          id: "innings",
+          node: <InningsSummaries match={match} />,
+        },
+        innings.length > 0 && {
+          id: "best",
+          aside: true,
+          node: <BestPerformers match={match} />,
+        },
+        keyMoments,
+        details,
+        headToHead ? { id: "h2h", aside: true, node: headToHead } : null,
+      ]}
+    />
   );
 }

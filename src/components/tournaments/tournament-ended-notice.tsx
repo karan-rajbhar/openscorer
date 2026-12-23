@@ -38,7 +38,7 @@ export function TournamentEndedNotice({
   return (
     <div
       role="status"
-      className="mt-4 flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+      className="mt-4 flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:flex-row sm:items-center sm:justify-between lg:py-2"
     >
       <p className="text-foreground">
         Its end date, {endDate}, has passed. Mark it completed to close it, or
@@ -48,7 +48,7 @@ export function TournamentEndedNotice({
         type="button"
         onClick={close}
         disabled={pending}
-        className="shrink-0"
+        className="shrink-0 lg:h-9"
       >
         {pending ? "Closing…" : "Mark completed"}
       </Button>

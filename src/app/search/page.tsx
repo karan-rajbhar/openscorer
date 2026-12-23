@@ -74,15 +74,15 @@ export default async function SearchPage({
       result.tournaments.length > 0);
 
   return (
-    <PageContainer size="narrow">
+    <PageContainer>
       <ScreenBar title="Search" backHref="/" className="md:hidden" />
       <PageHeader
-        className="max-md:hidden"
+        className="max-md:hidden md:mt-0!"
         title="Search"
         description={WHAT}
       />
 
-      <div className="space-y-2">
+      <div className="max-w-3xl space-y-2">
         <LiveSearch
           action="/search"
           name="q"
@@ -123,7 +123,8 @@ export default async function SearchPage({
       )}
 
       {result && hasResults && (
-        <div className="space-y-6">
+        // Beside each other on a laptop: a row is a name and a line.
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start *:min-w-0">
           <Section
             title="Matches"
             moreHref={result.more?.matches ? `/matches?search=${term}` : null}

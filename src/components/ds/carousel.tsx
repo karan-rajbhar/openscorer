@@ -88,7 +88,7 @@ export function Carousel({
     <section
       aria-roledescription="carousel"
       aria-label={label}
-      className={cn("min-w-0", className)}
+      className={cn("@container min-w-0", className)}
     >
       <div
         ref={track}
@@ -96,7 +96,10 @@ export function Carousel({
         className={cn(
           "no-scrollbar relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-6 pt-1",
           gridFromMd &&
-            "md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-1 xl:grid-cols-3",
+            // By its own width, not the screen's: it may share a row.
+            "md:mx-0 md:grid md:gap-4 md:overflow-visible md:px-0 md:pb-1",
+          gridFromMd && slides.length > 1 && "@xl:grid-cols-2",
+          gridFromMd && slides.length > 2 && "@5xl:grid-cols-3",
         )}
       >
         {slides.map((slide, i) => (

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { niceTicks, overTicks } from "~/lib/chart-ticks";
+import { useWidth } from "~/lib/hooks/useWidth";
 import { cn } from "~/lib/utils";
 
 /*
@@ -21,34 +22,14 @@ const SERIES: Record<SeriesKey, { stroke: string; fill: string; bg: string }> =
     2: { stroke: "stroke-series-2", fill: "fill-series-2", bg: "bg-series-2" },
   };
 
-/** Width of an element, kept current with a ResizeObserver. */
-function useWidth<T extends HTMLElement>(): [
-  React.RefObject<T | null>,
-  number,
-] {
-  const ref = React.useRef<T | null>(null);
-  const [width, setWidth] = React.useState(0);
-  React.useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(Math.round(entry.contentRect.width));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, width];
-}
-
 /**
  * The drawing box: a fixed width scales like an image (for print, where the
  * page is laid out at A4 width whatever the screen), else the container's.
  * `k` is screen pixels per chart unit, for the hover layer.
  */
 function useChartBox(fixed?: number) {
-  const [ref, measured] = useWidth<HTMLDivElement>();
+  const [ref, given] = useWidth<HTMLDivElement>();
+  const measured = given ?? 0;
   const width = fixed ?? measured;
   const k = fixed && measured ? measured / fixed : 1;
   const svg = (height: number) =>
