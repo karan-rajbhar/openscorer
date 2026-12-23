@@ -11,6 +11,7 @@ import { EmptyState } from "~/components/ds/empty-state";
 import { SearchField } from "~/components/ds/field";
 import { figCell, figHead, figTable } from "~/components/ds/fig-table";
 import { Alert, AlertDescription } from "~/components/ui/alert";
+import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { ownedTeamIds } from "~/lib/auction/engine";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
@@ -57,8 +58,10 @@ import {
   LotCard,
   PlayerRow,
   TeamList,
+  fingerDown,
   outcomeText,
 } from "./parts";
+import { useAim, type Aimed } from "./use-aim";
 import {
   useAuction,
   useAuctionCommands,
@@ -408,6 +411,7 @@ function BidBar({
   send,
   busy,
   notice,
+  aim,
   placement,
 }: {
   lot: LiveLot;
@@ -418,6 +422,8 @@ function BidBar({
   send: Send;
   busy: boolean;
   notice: CommandNotice | null;
+  /** On the next bid: what a tap on Bid says it will do. */
+  aim: Aimed;
   /** "dock": the bottom of a phone's or tablet's screen; "side": beside the player. */
   placement: "dock" | "side";
 }) {
@@ -441,6 +447,14 @@ function BidBar({
     lot.team_id && mine.includes(lot.team_id)
       ? "your bid"
       : (auction.teams.find((team) => team.id === lot.team_id)?.name ?? "");
+  // The last tap was meant for another price, or for the player before.
+  const again =
+    aim.missed && !paused && !closed
+      ? `Now ${lot.bids === 0 ? `${lot.name}, ` : ""}${formatAmount(amount, rules)}. Tap again`
+      : null;
+  // It must not push Bid away from under the thumb: the docked bar grows
+  // upwards, the panel downwards.
+  const note = <CommandNote notice={notice} again={again} />;
 
   return (
     <div
@@ -457,6 +471,7 @@ function BidBar({
     >
       <section
         aria-label="Your bid"
+        {...fingerDown(aim)}
         className={cn(
           "space-y-2",
           placement === "dock"
@@ -499,7 +514,7 @@ function BidBar({
             </p>
           )}
         </div>
-        <CommandNote notice={notice} />
+        {placement === "dock" && note}
         {teams.map((team, i) => {
           const total = live.teams.find((t) => t.id === team.id);
           if (!total) return null;
@@ -540,7 +555,9 @@ function BidBar({
                   className={wrapLabel.lg}
                   disabled={refusal !== null || closed || paused || busy}
                   loading={busy}
-                  onClick={() => void bid(team.id, amount)}
+                  onClick={() => {
+                    if (aim.mayGo() === "go") void bid(team.id, amount);
+                  }}
                 >
                   {holds
                     ? "You hold the bid"
@@ -577,6 +594,7 @@ function BidBar({
             </div>
           );
         })}
+        {placement === "side" && note}
       </section>
       {custom && (
         <CustomBidDialog
@@ -689,13 +707,19 @@ export function AuctionBoard({
   const signIn = useSignInHref();
   // Only an owner's Bid sends from here: what it needs to say is said in
   // the bar, where their eye and thumb are.
-  const { send, busy, notice } = useAuctionCommands(
+  const { send, busy, own, notice } = useAuctionCommands(
     tournamentId,
     live,
     snap.refresh,
     { inline: true },
   );
-  const seconds = useCountdown(live?.lot?.deadline, snap.offset);
+  const lot = live?.lot ?? null;
+  // A rival's bid or another player under the thumb: that tap is no bid.
+  const aim = useAim(
+    auction && lot ? `${lot.seq}:${nextBidOf(auction.rules, lot)}` : "",
+    { rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS, own: own === "bid" },
+  );
+  const seconds = useCountdown(lot?.deadline, snap.offset);
   // An owner's phone closes the lot only when the auctioneer's has not:
   // a few seconds later, each at a slightly different moment.
   const [closeDelay] = useState(
@@ -711,7 +735,7 @@ export function AuctionBoard({
   const shortlist = useShortlist(tournamentId);
   const shortlists = mine.length > 0 && auction?.status !== "finished";
   const wanted = shortlists ? shortlist.players : NOBODY;
-  useShortlistBuzz(live?.lot ?? null, wanted);
+  useShortlistBuzz(lot, wanted);
   const [query, setQuery] = useState("");
   useAutoClose(auction, live, seconds, send, mayBid, closeDelay);
   // An owner's phone stays awake while the bidding runs: a screen that
@@ -743,7 +767,6 @@ export function AuctionBoard({
     );
   }
   const { rules } = auction;
-  const lot = live?.lot ?? null;
   const started = !!live && auction.status !== "setup";
   const q = query.trim().toLowerCase();
   const waiting = q
@@ -768,6 +791,8 @@ export function AuctionBoard({
     live &&
     lot && (
       <BidBar
+        // Another amount goes with the player it was opened for.
+        key={lot.seq}
         lot={lot}
         auction={auction}
         live={live}
@@ -776,6 +801,7 @@ export function AuctionBoard({
         send={send}
         busy={busy !== null}
         notice={notice}
+        aim={aim}
         placement={placement}
       />
     );
