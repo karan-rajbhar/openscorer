@@ -1,8 +1,12 @@
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
+import { setBackgroundColorAsync } from "expo-system-ui";
 import { useEffect, useMemo, useState } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useReducedMotion } from "react-native-reanimated";
 import { FeelPlayer } from "@/feel/player";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
@@ -21,6 +25,8 @@ export const unstable_settings = { anchor: "(tabs)" };
 
 /** A page whose tabs are swiped: an iPhone goes back from its edge only, not from anywhere. */
 const EDGE_BACK = { fullScreenGestureEnabled: false } as const;
+
+const ANDROID = Platform.OS === "android";
 
 export default function RootLayout() {
   const [client] = useState(
@@ -54,6 +60,11 @@ export default function RootLayout() {
   useEffect(startSitePages, []);
   const colors = useColors();
   const dark = useIsDark();
+  const still = useReducedMotion();
+  // Between two pages Android shows the window, which would be its own grey.
+  useEffect(() => {
+    if (ANDROID) setBackgroundColorAsync(colors.background).catch(() => undefined);
+  }, [colors.background]);
   const theme = useMemo(() => {
     const base = dark ? DarkTheme : DefaultTheme;
     return {
@@ -66,6 +77,9 @@ export default function RootLayout() {
       <QueryClientProvider client={client}>
         <AuthProvider>
           <ThemeProvider value={theme}>
+            {/* Before the pages: the last one mounted wins, and a page may have its own. */}
+            <StatusBar style="auto" />
+            <NavigationBar style="auto" />
             <Stack
               screenOptions={{
                 headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
@@ -75,10 +89,12 @@ export default function RootLayout() {
                 headerTintColor: colors.foreground,
                 headerBackButtonDisplayMode: "minimal",
                 contentStyle: { backgroundColor: colors.background },
+                // From page to page as every app on the phone does. An iPhone minds less motion itself.
+                ...(ANDROID && still && { animation: "none" }),
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
-              <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in" }} />
+              <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in", ...(ANDROID && !still && { animation: "fade_from_bottom" }) }} />
               <Stack.Screen name="search" options={{ title: "Search" }} />
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
@@ -99,7 +115,6 @@ export default function RootLayout() {
             <FeelPlayer />
             <Shortcuts />
             <BackPreview />
-            <StatusBar style="auto" />
           </ThemeProvider>
         </AuthProvider>
       </QueryClientProvider>

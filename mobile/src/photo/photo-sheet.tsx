@@ -91,6 +91,7 @@ export function PhotoSheet({ open, onClose, title, hasPhoto, onSave, onRemove }:
     <Sheet
       open={open}
       onClose={close}
+      byTop={Boolean(placed)}
       title={placed ? "Place your photo" : title}
       note={placed ? "What is in the circle is what everyone sees." : null}
       footer={placed ? (

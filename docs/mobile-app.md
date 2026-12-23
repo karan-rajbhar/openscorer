@@ -101,6 +101,21 @@ Two parts the club and tournament pages share.
 
 **`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
 
+## Sheets and moving between pages
+
+Every sheet is `mobile/src/ui/sheet.tsx`. A sheet that does not close stops a match, so on Android two things are kept apart:
+
+- **Whether its window is up** follows `open` by a clock (`follow` in `ui/pull-down.ts`), whatever an animation does. It comes two frames after `open`, so the score is drawn first, and goes 200 ms after it.
+- **Where the sheet is in that window** is a spring on the phone's own thread. A finger takes it by its top, or by its body if the list there was at its top when the finger came down, and gives it its speed when it lets go.
+
+`onClose` is a question: a sheet whose `open` stays true comes back up (the photo sheet, while it saves). While it goes down it takes no taps and shows its last content. One that is mounted only while it is open has no time to go down; its window fades. `byTop` leaves the body to what is in it (placing a photo).
+
+An iPhone keeps the system's own slide. With less motion asked for, windows fade and pages change at once.
+
+Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`. So was Android's predictive back: React Native hears it on Android 16 and later only, and before that "back" would leave the app.
+
+Pages move as the phone's own do. A swipe between tabs starts 24 dp from the side on Android, where a finger means "back".
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
