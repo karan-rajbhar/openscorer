@@ -40,6 +40,16 @@ export function rememberPlayer(player: RecentPlayer): void {
   }
 }
 
+/** Not offered any more: the server never got them. */
+export function forgetRecentPlayer(id: string): void {
+  try {
+    const rest = recentPlayers().filter((p) => p.id !== id);
+    localStorage.setItem(KEY, JSON.stringify(rest));
+  } catch {
+    // No storage: they were not kept.
+  }
+}
+
 export function clearRecentPlayers(): void {
   try {
     localStorage.removeItem(KEY);

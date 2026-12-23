@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearMyPlayers,
+  forgetMyPlayer,
   keepMyPlayers,
   keptMyPlayers,
   matchMyPlayers,
@@ -146,6 +147,20 @@ describe("kept on the device", () => {
     // Nothing new, nothing said.
     noteMyPlayers([{ id: "new1", name: "Vikram Shinde" }], "Morning A");
     expect(keptMyPlayers("me")!.players).toHaveLength(6);
+  });
+
+  it("lets go of one, and says so", () => {
+    keepMyPlayers("me", myPlayersOf(TEAMS), NOW);
+    const heard: number[] = [];
+    const stop = onMyPlayersNoted(() => heard.push(1));
+    forgetMyPlayer("u1");
+    forgetMyPlayer("never-there");
+    stop();
+    const kept = keptMyPlayers("me")!;
+    expect(kept.at).toBe(NOW);
+    expect(kept.players).toHaveLength(4);
+    expect(kept.players.map((p) => p.id)).not.toContain("u1");
+    expect(heard).toEqual([1]);
   });
 
   it("keeps a new player even when the list is full, and notes nothing on a device with no copy", () => {
