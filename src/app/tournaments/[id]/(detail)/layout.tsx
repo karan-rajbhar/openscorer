@@ -79,6 +79,7 @@ import {
 import { TournamentEndedNotice } from "~/components/tournaments/tournament-ended-notice";
 import { dateRange, shortDate } from "~/lib/dates";
 import { SponsorLogosDialog } from "~/components/streaming/sponsor-logos-manager";
+import { cn } from "~/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -139,6 +140,9 @@ const standingsOf = (
     .eq("tournament_id", tournamentId)
     .order("points", { ascending: false })
     .order("net_run_rate", { ascending: false });
+
+/** Match cards: one, two or three across. */
+const MATCH_GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
 
 /**
  * The tournament's header and the tabs that need no costly read: it runs once,
@@ -331,6 +335,8 @@ export default async function TournamentLayout({
     noResult: noResultMatches,
   } = matchGroupsOf(typedMatches);
 
+  const liveBeside = liveMatches.length === 1 && upcomingMatches.length > 0;
+
   const trail = tournamentTrail({
     club: tournament.club as { id: string; name: string } | null,
   });
@@ -399,7 +405,7 @@ export default async function TournamentLayout({
 
   // The way to the auction from the tournament's own actions, so an
   // organiser finds it without looking along the tabs.
-  const auctionAction = (inSheet: boolean) => {
+  const auctionAction = () => {
     if (!isTournamentAdmin || over) return null;
     const link = (
       <Button asChild size="sm" variant="outline" className="gap-1.5">
@@ -410,7 +416,7 @@ export default async function TournamentLayout({
       </Button>
     );
     // The tab is on this page: the sheet closes as it opens.
-    return inSheet ? <DialogClose asChild>{link}</DialogClose> : link;
+    return <DialogClose asChild>{link}</DialogClose>;
   };
 
   // Stats have nothing to show until a match has finished.
@@ -443,7 +449,7 @@ export default async function TournamentLayout({
               {/* In a menu every entry looks the same. */}
               {maySchedule && scheduleMatchWith("outline")}
               {hasTeams && !over && registerTeamWith("outline")}
-              {auctionAction(true)}
+              {auctionAction()}
               <EntityActions
                 kind="tournament"
                 id={tournament.id}
@@ -513,30 +519,34 @@ export default async function TournamentLayout({
             )}
           </>
         }
+        // One primary action, first: Schedule match for an organiser, else
+        // Register team. An organiser's tools are behind ⋯, as on a club
+        // (T8): seven buttons in a row hid the one that matters.
         actions={
           <>
+            {maySchedule && scheduleMatchWith("default")}
+            {hasTeams && !over && !maySchedule && registerTeamWith("primary")}
             <EntityActions
               kind="tournament"
               id={tournament.id}
               name={tournament.name}
               only={over ? "calendar" : undefined}
             />
-            {/* One primary action: Schedule match for an organiser, else
-                Register team. */}
-            {hasTeams &&
-              !over &&
-              registerTeamWith(maySchedule ? "outline" : "primary")}
-            {auctionAction(false)}
-            {sponsors}
-            {maySchedule && scheduleMatchWith("default")}
-            {manage}
+            {isTournamentAdmin && (
+              <ActionsSheet title={tournament.name} label="Tournament tools">
+                {hasTeams && maySchedule && registerTeamWith("outline")}
+                {auctionAction()}
+                {sponsors}
+                {manage}
+              </ActionsSheet>
+            )}
           </>
         }
       />
 
       <PinnedTitle>{tournament.name}</PinnedTitle>
 
-      <ContentSheet className="mt-4 sm:mt-8">
+      <ContentSheet className="mt-4 sm:mt-5">
       <StatGrid compact>
         <StatTile
           compact
@@ -567,7 +577,7 @@ export default async function TournamentLayout({
             icon={Swords}
             label="Live"
             value={liveMatches.length}
-            className="md:hidden"
+            className="md:hidden md:@2xl/tiles:hidden"
           />
         )}
         <StatTile compact
@@ -583,7 +593,7 @@ export default async function TournamentLayout({
         fallback="standings"
         tabs={tournamentTabs.map((t) => t.value)}
         onDemand={["analysis", "auction"]}
-        className="mt-3 sm:mt-8"
+        className="mt-3 sm:mt-8 lg:mt-5"
       >
         <PinnedTabs label="Tournament sections" tabs={tournamentTabs} />
 
@@ -702,7 +712,15 @@ export default async function TournamentLayout({
             </p>
           )}
           {isTournamentAdmin && !over && confirmedRegistrations.length > 1 && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            // From tablets up the header has Schedule match.
+            <div
+              className={cn(
+                "flex flex-wrap items-center justify-end gap-2",
+                typedMatches.length > 0 &&
+                  !isBracketFormat(tournament.tournament_format) &&
+                  "md:hidden",
+              )}
+            >
               {typedMatches.length === 0 &&
                 !isBracketFormat(tournament.tournament_format) && (
                 <GenerateFixturesButton
@@ -728,7 +746,7 @@ export default async function TournamentLayout({
                     ? "outline"
                     : "default"
                 }
-                className="gap-1.5"
+                className="gap-1.5 md:hidden"
               >
                 <Link href={`/matches/create?tournamentId=${tournament.id}`}>
                   <Plus className="h-4 w-4 shrink-0" />
@@ -738,66 +756,79 @@ export default async function TournamentLayout({
             </div>
           )}
 
-          {/* Live Matches Section */}
-          {liveMatches.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                <span
-                  className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-live motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                Live now
-              </h3>
-              <div className="grid gap-4 md:grid-cols-2">
-                {liveMatches.map((m) => (
-                  <MatchCard
-                    key={m.id}
-                    match={m as unknown as Match}
-                    showActions={false}
+          {/* One match on: the next ones beside it, not a row below. */}
+          <div
+            className={cn(
+              "space-y-6",
+              liveBeside &&
+                "xl:grid xl:grid-cols-3 xl:items-start xl:gap-4 xl:space-y-0",
+            )}
+          >
+            {/* Live Matches Section */}
+            {liveMatches.length > 0 && (
+              <div className="min-w-0 space-y-3">
+                <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  <span
+                    className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-live motion-reduce:animate-none"
+                    aria-hidden="true"
                   />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Upcoming Fixtures */}
-          <div className="space-y-3">
-            <h3 className="text-base font-semibold text-foreground">
-              Upcoming
-            </h3>
-            {upcomingMatches.length === 0 ? (
-              <EmptyState
-                icon={Calendar}
-                title="No upcoming fixtures"
-                description="Scheduled matches appear here."
-              />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {upcomingMatches.map((m) =>
-                  isTournamentAdmin ? (
-                    <div key={m.id} className="flex min-w-0 flex-col gap-2">
-                      {/* The card fills what the button leaves: at the full
-                          height it pushed it onto the next match. */}
-                      <div className="min-w-0 flex-1">
-                        <MatchCard
-                          match={m as unknown as Match}
-                          showActions={false}
-                        />
-                      </div>
-                      <div>
-                        <RescheduleMatchDialog match={m} />
-                      </div>
-                    </div>
-                  ) : (
+                  Live now
+                </h3>
+                <div className={liveBeside ? "grid gap-4" : MATCH_GRID}>
+                  {liveMatches.map((m) => (
                     <MatchCard
                       key={m.id}
                       match={m as unknown as Match}
                       showActions={false}
                     />
-                  ),
-                )}
+                  ))}
+                </div>
               </div>
             )}
+
+            {/* Upcoming Fixtures */}
+            <div className={cn("min-w-0 space-y-3", liveBeside && "xl:col-span-2")}>
+              <h3 className="text-base font-semibold text-foreground">
+                Upcoming
+              </h3>
+              {upcomingMatches.length === 0 ? (
+                <EmptyState
+                  icon={Calendar}
+                  title="No upcoming fixtures"
+                  description="Scheduled matches appear here."
+                />
+              ) : (
+                <div
+                  className={
+                    liveBeside ? "grid gap-4 md:grid-cols-2" : MATCH_GRID
+                  }
+                >
+                  {upcomingMatches.map((m) =>
+                    isTournamentAdmin ? (
+                      <div key={m.id} className="flex min-w-0 flex-col gap-2">
+                        {/* The card fills what the button leaves: at the full
+                            height it pushed it onto the next match. */}
+                        <div className="min-w-0 flex-1">
+                          <MatchCard
+                            match={m as unknown as Match}
+                            showActions={false}
+                          />
+                        </div>
+                        <div>
+                          <RescheduleMatchDialog match={m} />
+                        </div>
+                      </div>
+                    ) : (
+                      <MatchCard
+                        key={m.id}
+                        match={m as unknown as Match}
+                        showActions={false}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Completed Matches */}
@@ -806,7 +837,7 @@ export default async function TournamentLayout({
               <h3 className="text-base font-semibold text-foreground">
                 Results
               </h3>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className={MATCH_GRID}>
                 {completedMatches.map((m) => (
                   <MatchCard
                     key={m.id}
@@ -824,7 +855,7 @@ export default async function TournamentLayout({
               <h3 className="text-base font-semibold text-foreground">
                 No result
               </h3>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className={MATCH_GRID}>
                 {noResultMatches.map((m) => (
                   <MatchCard
                     key={m.id}
@@ -923,7 +954,7 @@ export default async function TournamentLayout({
               }
             />
           ) : (
-            <ListCard aria-label="Teams in the tournament">
+            <ListCard columns aria-label="Teams in the tournament">
               {confirmedRegistrations.map((r) => {
                 const team = r.team as {
                   id: string;

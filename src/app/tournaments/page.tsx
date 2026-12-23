@@ -102,7 +102,7 @@ export default async function TournamentsPage({
           }}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {tournaments.map((t) => (
             <TournamentCard
               key={t.id}

@@ -77,7 +77,7 @@ export default async function PlayersPage({
       />
 
       {players.length > 0 && (
-        <ListCard>
+        <ListCard columns>
           {players.map((p) => (
             <ListRow
               key={p.id}

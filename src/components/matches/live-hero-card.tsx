@@ -24,9 +24,15 @@ export function LiveHeroCard(props: LiveHeroCardProps) {
 interface LiveHeroCardProps {
   match: Match;
   canScore?: boolean;
+  /** The only one in its row: one low row across it, given the width. */
+  alone?: boolean;
 }
 
-function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
+function LiveMatch({
+  match: fetched,
+  canScore = false,
+  alone = false,
+}: LiveHeroCardProps) {
   const match = useLiveListMatch(fetched);
   const sides = sidesInBattingOrder({
     ...match,
@@ -36,8 +42,9 @@ function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
   const href = `/matches/${match.id}`;
   return (
     // The whole card opens the match, like every other match card (N9): a
-    // link stretched over it, under the buttons.
-    <div className="relative h-full">
+    // link stretched over it, under the buttons. The hero's container is out
+    // here, with the link inside it (`ScoreHero wide`).
+    <div className="@container/hero relative h-full">
       <Link
         href={href}
         aria-label={`${match.team1.name} versus ${match.team2.name}, live: open the match`}
@@ -48,6 +55,7 @@ function LiveMatch({ match: fetched, canScore = false }: LiveHeroCardProps) {
         sides={sides}
         plain={false}
         performers={false}
+        wide={alone}
         className="h-full"
       >
         <div className="relative z-2 flex gap-2">

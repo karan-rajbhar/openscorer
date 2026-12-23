@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "~/components/ds/card";
+import { Columns } from "~/components/ds/columns";
 import { Disclosure } from "~/components/ds/disclosure";
 import { PartnershipList, type StandData } from "~/components/ds/partnership";
 import {
@@ -144,49 +145,79 @@ export function MatchScorecard({ match, links = true }: MatchScorecardProps) {
           ? standDataOf(source, inningsInPlay(match, source))
           : [];
         return (
-          <TabsContent key={inn.id} value={inn.id} className="space-y-3 md:space-y-4">
-            <BattingCard
-              title="Batting"
-              rows={inn.batters.map((b) => ({ ...b, href: hrefOf(b.userId) }))}
-              extras={inn.extras}
-              total={{
-                label: `${inn.score} (${inn.overs} ov)`,
-                runRate: inn.runRate,
-              }}
-              didNotBat={inn.didNotBat}
-              didNotBatLabel={inn.inProgress ? "Yet to bat" : "Did not bat"}
-              milestones
-              expandable
-              dense
-              className="[contain-intrinsic-size:auto_30rem] [content-visibility:auto]"
+          <TabsContent key={inn.id} value={inn.id}>
+            <Columns
+              items={[
+                {
+                  id: "batting",
+                  node: (
+                    <BattingCard
+                      title="Batting"
+                      rows={inn.batters.map((b) => ({
+                        ...b,
+                        href: hrefOf(b.userId),
+                      }))}
+                      extras={inn.extras}
+                      total={{
+                        label: `${inn.score} (${inn.overs} ov)`,
+                        runRate: inn.runRate,
+                      }}
+                      didNotBat={inn.didNotBat}
+                      didNotBatLabel={
+                        inn.inProgress ? "Yet to bat" : "Did not bat"
+                      }
+                      milestones
+                      expandable
+                      dense
+                      className="[contain-intrinsic-size:auto_30rem] [content-visibility:auto]"
+                    />
+                  ),
+                },
+                {
+                  id: "bowling",
+                  node: (
+                    <BowlingCard
+                      title="Bowling"
+                      rows={inn.bowlers.map((b) => ({
+                        ...b,
+                        href: hrefOf(b.userId),
+                      }))}
+                      dense
+                    />
+                  ),
+                },
+                inn.fallOfWickets.length > 0 && {
+                  id: "wickets",
+                  aside: true,
+                  node: (
+                    <Card className="p-4 sm:p-5">
+                      <h3 className="mb-1.5 text-sm font-semibold text-foreground md:mb-3">
+                        Fall of wickets
+                      </h3>
+                      <FallOfWickets wickets={inn.fallOfWickets} dense />
+                    </Card>
+                  ),
+                },
+                stands.length > 0 && {
+                  id: "stands",
+                  aside: true,
+                  node: (
+                    <Disclosure
+                      title="Partnerships"
+                      aside={<BestStand stands={stands} />}
+                    >
+                      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+                        <PartnershipList
+                          stands={stands}
+                          inningsTotal={source?.total_runs ?? undefined}
+                          aria-label="Partnerships"
+                        />
+                      </div>
+                    </Disclosure>
+                  ),
+                },
+              ]}
             />
-            <BowlingCard
-              title="Bowling"
-              rows={inn.bowlers.map((b) => ({ ...b, href: hrefOf(b.userId) }))}
-              dense
-            />
-            {inn.fallOfWickets.length > 0 && (
-              <Card className="p-4 sm:p-5">
-                <h3 className="mb-1.5 text-sm font-semibold text-foreground md:mb-3">
-                  Fall of wickets
-                </h3>
-                <FallOfWickets wickets={inn.fallOfWickets} dense />
-              </Card>
-            )}
-            {stands.length > 0 && (
-              <Disclosure
-                title="Partnerships"
-                aside={<BestStand stands={stands} />}
-              >
-                <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-                  <PartnershipList
-                    stands={stands}
-                    inningsTotal={source?.total_runs ?? undefined}
-                    aria-label="Partnerships"
-                  />
-                </div>
-              </Disclosure>
-            )}
           </TabsContent>
         );
       })}

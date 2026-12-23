@@ -312,7 +312,7 @@ export default async function ClubLayout({
       />
       <PinnedTitle>{club.name}</PinnedTitle>
 
-      <ContentSheet className="mt-4 sm:mt-8">
+      <ContentSheet className="mt-4 sm:mt-5">
       {/* A visitor sees only figures there are; the club's admins see the
           empty ones too, as theirs to fill. */}
       <StatGrid compact>
@@ -333,7 +333,7 @@ export default async function ClubLayout({
         fallback={clubTabs[0]?.value ?? "matches"}
         tabs={clubTabs.map((t) => t.value)}
         onDemand={["matches", "stats", "members"]}
-        className="mt-3 sm:mt-8"
+        className="mt-3 sm:mt-8 lg:mt-5"
       >
         <PinnedTabs label="Club sections" tabs={clubTabs} />
 
@@ -381,7 +381,7 @@ export default async function ClubLayout({
               }
             />
           ) : (
-            <ListCard aria-label={`${club.name} teams`}>
+            <ListCard columns aria-label={`${club.name} teams`}>
               {typedTeams.map((team) => {
                 const players = team.team_players?.[0]?.count ?? 0;
                 return (

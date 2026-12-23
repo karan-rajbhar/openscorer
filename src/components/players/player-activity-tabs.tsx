@@ -695,7 +695,7 @@ export function PlayerActivityTabs({
             description="Matches scheduled or played by this player and their teams will appear here."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {matches.map((m) => {
               const figures = [
                 m.playerBatting &&
@@ -738,7 +738,7 @@ export function PlayerActivityTabs({
             description="Teams appear here once a team adds this player to its squad."
           />
         ) : (
-          <ListCard aria-label="Teams">
+          <ListCard columns aria-label="Teams">
             {teams.map((tm) => {
               // The role in words, once; nothing for a plain player (P7).
               const role =

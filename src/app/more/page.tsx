@@ -9,6 +9,7 @@ import {
 } from "~/components/layout/account-sections";
 import { PageContainer, PageHeader } from "~/components/layout/page";
 import { useAuth } from "~/lib/auth";
+import { cn } from "~/lib/utils";
 
 /**
  * The last tab: a real page, so Back, reload and sharing work. It holds what
@@ -18,13 +19,25 @@ import { useAuth } from "~/lib/auth";
 export default function MorePage() {
   const { user } = useAuth();
   return (
-    <PageContainer size="narrow">
+    // Who you are and where to go; beside it on a laptop, the settings.
+    <PageContainer className="max-w-3xl lg:max-w-5xl">
       <PageHeader title="More" search />
-      <AccountCard />
-      <PlacesSection />
-      {user && <CreateSection />}
-      {user && <InvitesSection />}
-      <SettingsSection />
+      <div
+        className={cn(
+          "space-y-6 sm:space-y-8",
+          user && "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0",
+        )}
+      >
+        <div className="space-y-6 sm:space-y-8">
+          <AccountCard />
+          <PlacesSection />
+          {user && <CreateSection />}
+        </div>
+        <div className="space-y-6 sm:space-y-8">
+          {user && <InvitesSection />}
+          <SettingsSection />
+        </div>
+      </div>
     </PageContainer>
   );
 }

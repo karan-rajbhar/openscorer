@@ -393,7 +393,7 @@ export function TeamsSection({
           }
         />
       ) : (
-        <ListCard role="list" aria-label="Teams in the auction">
+        <ListCard columns="wide" role="list" aria-label="Teams in the auction">
           {summary.teams.map(({ team, standing }) => (
             <div key={team.id} role="listitem">
               <ListRow

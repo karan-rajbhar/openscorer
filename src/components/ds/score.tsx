@@ -110,7 +110,7 @@ export function MatchNote({
 /** Centre of a live header: the batting side's score, big, with its overs. */
 export function HeroScore({ innings }: { innings: InningsRef }) {
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2 @2xl/hero:flex-row @2xl/hero:gap-3">
       {innings.earlier && (
         <span className="font-score text-sm font-semibold tabular-nums text-muted-foreground">
           {innings.earlier} &amp;
@@ -163,41 +163,82 @@ function HeroSide({
   extra,
   dim,
   compact,
-}: HeroSideProps & { compact: boolean }) {
+  wide,
+}: HeroSideProps & {
+  compact: boolean;
+  /** In a wide row: which end of it. */
+  wide?: "start" | "end";
+}) {
   return (
     <div
       className={cn(
         "flex min-w-0 flex-col items-center text-center",
         compact ? "gap-1.5" : "gap-2",
+        wide &&
+          "@2xl/hero:row-span-4 @2xl/hero:row-start-1 @2xl/hero:gap-3 @4xl/hero:gap-4",
+        wide === "start" &&
+          "@2xl/hero:col-start-1 @2xl/hero:flex-row @2xl/hero:text-left",
+        wide === "end" &&
+          "@2xl/hero:col-start-3 @2xl/hero:flex-row-reverse @2xl/hero:text-right",
       )}
     >
-      <TeamCrest {...team} size={compact ? "md" : "lg"} />
-      <div className="min-w-0">
-        <p
-          className={cn(
-            "line-clamp-2 text-sm font-semibold leading-snug",
-            dim ? "text-muted-foreground" : "text-foreground",
+      <TeamCrest
+        {...team}
+        size={compact ? "md" : "lg"}
+        className={
+          wide
+            ? "@2xl/hero:h-11 @2xl/hero:w-11 @4xl/hero:h-14 @4xl/hero:w-14 @4xl/hero:text-base"
+            : undefined
+        }
+      />
+      {/* In the row: the performers under the name, and with more room
+          towards the middle, beside the score. */}
+      <div
+        className={cn(
+          "contents",
+          wide &&
+            "@2xl/hero:block @2xl/hero:min-w-0 @2xl/hero:flex-1 @5xl/hero:flex @5xl/hero:items-center @5xl/hero:justify-between @5xl/hero:gap-4",
+          wide === "end" && "@5xl/hero:flex-row-reverse",
+        )}
+      >
+        <div className="min-w-0">
+          <p
+            className={cn(
+              "line-clamp-2 text-sm font-semibold leading-snug",
+              wide &&
+                "wrap-break-word @4xl/hero:text-base @5xl/hero:text-lg @5xl/hero:leading-snug",
+              dim ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
+            {href ? (
+              <Link
+                href={href}
+                prefetch={false}
+                className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {team.name}
+              </Link>
+            ) : (
+              team.name
+            )}
+          </p>
+          {detail && (
+            <div className="mt-0.5 text-xs text-muted-foreground">{detail}</div>
           )}
-        >
-          {href ? (
-            <Link
-              href={href}
-              prefetch={false}
-              className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {team.name}
-            </Link>
-          ) : (
-            team.name
-          )}
-        </p>
-        {detail && (
-          <div className="mt-0.5 text-xs text-muted-foreground">{detail}</div>
+        </div>
+        {extra && (
+          <div
+            className={cn(
+              "space-y-0.5 text-xs text-muted-foreground",
+              wide && "@2xl/hero:mt-1 @5xl/hero:mt-0 @5xl/hero:shrink-0",
+              wide === "start" && "@5xl/hero:text-right",
+              wide === "end" && "@5xl/hero:text-left",
+            )}
+          >
+            {extra}
+          </div>
         )}
       </div>
-      {extra && (
-        <div className="space-y-0.5 text-xs text-muted-foreground">{extra}</div>
-      )}
     </div>
   );
 }
@@ -220,6 +261,7 @@ export function ScoreHero({
   note,
   plain = false,
   compact = false,
+  wide = false,
   children,
   className,
 }: {
@@ -239,6 +281,15 @@ export function ScoreHero({
   plain?: boolean;
   /** Smaller crests: the top of a screen, where the tabs should start high. */
   compact?: boolean;
+  /**
+   * Given the width (its own, not the screen's), one low row on a card: a
+   * side at each end, the score between them. A stack of centred lines took
+   * half a laptop's screen and left its sides empty. The caller wraps it in
+   * `@container/hero`, around everything that is layered with it: browsers
+   * before 2025 make a container a layer of its own, and a link stretched
+   * over the card from outside it would cover the buttons.
+   */
+  wide?: boolean;
   children?: React.ReactNode;
   className?: string;
 }) {
@@ -246,6 +297,8 @@ export function ScoreHero({
   return (
     <section
       className={cn(
+        wide &&
+          "@2xl/hero:grid @2xl/hero:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @2xl/hero:items-center @2xl/hero:gap-x-6 @2xl/hero:rounded-xl @2xl/hero:bg-card @2xl/hero:px-6 @2xl/hero:py-4 @2xl/hero:shadow-soft @2xl/hero:ring-1 @2xl/hero:ring-border/40 dark:@2xl/hero:ring-border",
         !plain &&
           "rounded-panel bg-card/85 p-4 shadow-soft ring-1 ring-white/70 dark:bg-card/80 dark:ring-border sm:p-5",
         className,
@@ -261,6 +314,8 @@ export function ScoreHero({
             "flex items-center gap-3",
             competition ? "justify-between" : "justify-center",
             plain && "md:justify-center md:gap-2",
+            wide &&
+              "@2xl/hero:col-start-2 @2xl/hero:row-start-1 @2xl/hero:max-w-80 @5xl/hero:max-w-96",
           )}
         >
           {competition && (
@@ -299,19 +354,50 @@ export function ScoreHero({
           middle
             ? "grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
             : "grid-cols-2",
+          wide && "@2xl/hero:contents",
         )}
       >
-        <HeroSide {...home} compact={compact} />
+        <HeroSide
+          {...home}
+          compact={compact}
+          wide={wide ? "start" : undefined}
+        />
         {middle && (
-          <div className="flex min-w-26 flex-col items-center gap-2 pt-2 text-center">
+          <div
+            className={cn(
+              "flex min-w-26 flex-col items-center gap-2 pt-2 text-center",
+              wide &&
+                "@2xl/hero:col-start-2 @2xl/hero:row-start-2 @2xl/hero:flex-row @2xl/hero:justify-center @2xl/hero:gap-3 @2xl/hero:pt-2",
+            )}
+          >
             {status && <MatchStatusChip status={status} />}
             {centre}
           </div>
         )}
-        <HeroSide {...away} compact={compact} />
+        <HeroSide {...away} compact={compact} wide={wide ? "end" : undefined} />
       </div>
-      {note && <div className="mt-3 text-center">{note}</div>}
-      {children && <div className="mt-4">{children}</div>}
+      {note && (
+        <div
+          className={cn(
+            "mt-3 text-center",
+            wide &&
+              "@2xl/hero:col-start-2 @2xl/hero:row-start-3 @2xl/hero:mt-2",
+          )}
+        >
+          {note}
+        </div>
+      )}
+      {children && (
+        <div
+          className={cn(
+            "mt-4",
+            wide &&
+              "@2xl/hero:col-start-2 @2xl/hero:row-start-4 @2xl/hero:mt-1.5",
+          )}
+        >
+          {children}
+        </div>
+      )}
     </section>
   );
 }

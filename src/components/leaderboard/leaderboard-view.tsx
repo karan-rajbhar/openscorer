@@ -5,6 +5,7 @@ import { playerHrefOf } from "~/lib/player-href";
 import { useState, useMemo } from "react";
 import { Initials } from "~/components/ui/initials";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { cn } from "~/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -616,7 +617,8 @@ function TabDownloads({
 }) {
   return (
     <div
-      className="mb-4 flex flex-wrap items-center justify-end gap-2"
+      // On a laptop at the end of the ranking's own row, not on one above it.
+      className="mb-4 flex flex-wrap items-center justify-end gap-2 @min-[68rem]/leaders:absolute @min-[68rem]/leaders:right-0 @min-[68rem]/leaders:top-0.5 @min-[68rem]/leaders:mb-0"
       role="group"
       aria-label={`Download the ${label} statistics`}
     >
@@ -788,7 +790,7 @@ function OverviewTab({ view }: { view: LeaderboardState }) {
       {/* Highlight cards: one look, titles saying what they count, not
           a league's nicknames ("Orange cap"), T9. */}
       {showHighlights && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <HighlightCard
             title="Most runs"
             name={data.highlights.orangeCap?.name}
@@ -887,7 +889,7 @@ function OverviewTab({ view }: { view: LeaderboardState }) {
                 {data.batting.slice(0, 5).map((b, idx) => (
                   <div
                     key={b.userId}
-                    className="flex items-center justify-between p-3"
+                    className="flex items-center justify-between p-3 sm:px-5"
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted font-semibold text-xs text-muted-foreground">
@@ -943,7 +945,7 @@ function OverviewTab({ view }: { view: LeaderboardState }) {
                 {data.bowling.slice(0, 5).map((bw, idx) => (
                   <div
                     key={bw.userId}
-                    className="flex items-center justify-between p-3"
+                    className="flex items-center justify-between p-3 sm:px-5"
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted font-semibold text-xs text-muted-foreground">
@@ -979,12 +981,27 @@ function OverviewTab({ view }: { view: LeaderboardState }) {
   );
 }
 
-function BattingTab({ view }: { view: LeaderboardState }) {
+interface RankingTabProps {
+  view: LeaderboardState;
+  /** The tab's downloads are there: its first row leaves them their place. */
+  beside: boolean;
+}
+
+/** A ranking's first row, clear of the downloads at its end (TabDownloads). */
+const BESIDE_DOWNLOADS = "@min-[68rem]/leaders:pr-72";
+
+function BattingTab({ view, beside }: RankingTabProps) {
   const { battingSort, setBattingSort, battingTableMode, setBattingTableMode, filteredBatting } = view;
   return (
     <div className="space-y-4">
       {/* Filter & Sort Chips + Table View Mode Toggle */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        className={cn(
+          "flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between",
+          "@min-[68rem]/leaders:flex-wrap",
+          beside && BESIDE_DOWNLOADS,
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-sm text-muted-foreground">
             Rank by
@@ -1398,12 +1415,18 @@ function BattingTab({ view }: { view: LeaderboardState }) {
   );
 }
 
-function BowlingTab({ view }: { view: LeaderboardState }) {
+function BowlingTab({ view, beside }: RankingTabProps) {
   const { bowlingSort, setBowlingSort, bowlingTableMode, setBowlingTableMode, filteredBowling } = view;
   return (
     <div className="space-y-4">
       {/* Filter & Sort Chips + Table View Mode Toggle */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        className={cn(
+          "flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between",
+          "@min-[68rem]/leaders:flex-wrap",
+          beside && BESIDE_DOWNLOADS,
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-sm text-muted-foreground">
             Rank by
@@ -1798,12 +1821,17 @@ function BowlingTab({ view }: { view: LeaderboardState }) {
   );
 }
 
-function FieldingTab({ view }: { view: LeaderboardState }) {
+function FieldingTab({ view, beside }: RankingTabProps) {
   const { fieldingSort, setFieldingSort, filteredFielding } = view;
   return (
     <div className="space-y-4">
       {/* Filter & Sort Chips */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          beside && BESIDE_DOWNLOADS,
+        )}
+      >
         <span className="shrink-0 mr-1 text-xs font-semibold text-muted-foreground">
           Rank by:
         </span>
@@ -2003,12 +2031,17 @@ function FieldingTab({ view }: { view: LeaderboardState }) {
   );
 }
 
-function MvpTab({ view }: { view: LeaderboardState }) {
+function MvpTab({ view, beside }: RankingTabProps) {
   const { mvpSort, setMvpSort, filteredMvp } = view;
   return (
     <div className="space-y-4">
       {/* Filter & Sort Chips */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          beside && BESIDE_DOWNLOADS,
+        )}
+      >
         <span className="shrink-0 mr-1 text-xs font-semibold text-muted-foreground">
           Rank by:
         </span>
@@ -2237,73 +2270,75 @@ export function LeaderboardView({
 
   return (
     <div className="space-y-6">
-      {/* Header with Title and Search */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-foreground text-balance">
-            {title}
-          </h2>
-          <p className="text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search player name..."
-            aria-label="Search players"
-            type="search"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8 sm:pointer-fine:text-xs"
-          />
-        </div>
-      </div>
-
       {/* Main Tabs Navigation (arrow keys move between tabs) */}
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as typeof activeTab)}
-        className="space-y-6"
+        className="@container/leaders space-y-6"
       >
-        <div>
-          <TabsList className="flex w-full justify-start">
-            {LEADERBOARD_TABS.map((tab) => (
-              <TabsTrigger key={tab.id} value={tab.id}>
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+        {/* Title, search and tabs on one row where there is room. */}
+        <div className="flex flex-col gap-6 xl:flex-row xl:items-center">
+          {/* Header with Title and Search */}
+          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between xl:flex-1">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground text-balance">
+                {title}
+              </h2>
+              <p className="text-xs text-muted-foreground">{subtitle}</p>
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search player name..."
+                aria-label="Search players"
+                type="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 sm:pointer-fine:text-xs"
+              />
+            </div>
+          </div>
+          <div className="min-w-0 xl:shrink-0">
+            <TabsList className="flex w-full justify-start xl:w-auto">
+              {LEADERBOARD_TABS.map((tab) => (
+                <TabsTrigger key={tab.id} value={tab.id}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
         </div>
 
         <TabsContent value="overview" className="mt-0">
           <OverviewTab view={view} />
         </TabsContent>
-        <TabsContent value="batting" className="mt-0">
+        <TabsContent value="batting" className="relative mt-0">
           {downloads && (
             <TabDownloads label="Batting" links={downloads("batting")} />
           )}
-          <BattingTab view={view} />
+          <BattingTab view={view} beside={!!downloads} />
         </TabsContent>
-        <TabsContent value="bowling" className="mt-0">
+        <TabsContent value="bowling" className="relative mt-0">
           {downloads && (
             <TabDownloads label="Bowling" links={downloads("bowling")} />
           )}
-          <BowlingTab view={view} />
+          <BowlingTab view={view} beside={!!downloads} />
         </TabsContent>
-        <TabsContent value="fielding" className="mt-0">
+        <TabsContent value="fielding" className="relative mt-0">
           {downloads && (
             <TabDownloads label="Fielding" links={downloads("fielding")} />
           )}
-          <FieldingTab view={view} />
+          <FieldingTab view={view} beside={!!downloads} />
         </TabsContent>
-        <TabsContent value="mvp" className="mt-0">
+        <TabsContent value="mvp" className="relative mt-0">
           {downloads && (
             <TabDownloads label="Points" links={downloads("mvp")} />
           )}
-          <MvpTab view={view} />
+          <MvpTab view={view} beside={!!downloads} />
         </TabsContent>
       </Tabs>
     </div>

@@ -118,11 +118,12 @@ describe("the organiser's Auction tab, in parts", () => {
         initial={{ ...data, pool: { ...data.pool!, players: [first!] } }}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^Players: 1 player: \d+ fill every team's smallest squad$/,
-      }),
-    );
+    const row = screen.getByRole("button", {
+      name: /^Players: 1 player: \d+ fill every team's smallest squad$/,
+    });
+    // No button beside the status names it: the row is there on a laptop too.
+    expect(row.closest(".lg\\:hidden")).toBeNull();
+    fireEvent.click(row);
     expect(selected()).toMatch(/^Players/);
   });
 

@@ -574,4 +574,28 @@ describe("MatchLivePanel between and before innings", () => {
     expect(hidden()).toBe(0);
     expect(moments.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
+
+  it("keeps them all shown when the innings ends under the reader", () => {
+    const wickets = Array.from({ length: 7 }, (_, i) => ({
+      id: `w${i}`,
+      wicket_number: i + 1,
+      runs_at_fall: 10 * (i + 1),
+      overs_at_fall: i + 1,
+      batsman_id: `u${i}`,
+      batsman: { id: `u${i}`, full_name: `Batter ${i}` },
+      dismissal_type: "bowled",
+    }));
+    const at = (is_completed: boolean) =>
+      makeMatch({
+        status: "live",
+        innings: [
+          makeInnings({ is_completed, fall_of_wickets: wickets as never }),
+        ],
+      });
+    const { rerender } = render(<MatchSummary match={at(false)} />);
+    fireEvent.click(screen.getByRole("button", { name: /Show all \d+ moments/ }));
+    // The live panel gives way to the innings' summary.
+    rerender(<MatchSummary match={at(true)} />);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
 });

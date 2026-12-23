@@ -130,16 +130,10 @@ function Clock({ seconds }: { seconds: number }) {
 
 /**
  * The four figures a player is picked for, as the profile's tiles, in one
- * row: two to a row on the smallest phones, where four would squeeze them.
+ * row: two to a row on the smallest phones and in a laptop's column too
+ * narrow for the larger tiles, where four would squeeze them.
  */
-function KeyFigures({
-  player,
-  narrow,
-}: {
-  player: PoolPlayer | null;
-  /** Two to a row from laptops up too: the card is half the screen. */
-  narrow: boolean;
-}) {
+function KeyFigures({ player }: { player: PoolPlayer | null }) {
   const figures = player ? playerFigures(player) : null;
   if (!figures) {
     return (
@@ -149,17 +143,16 @@ function KeyFigures({
     );
   }
   return (
-    <div
-      role="group"
-      aria-label="Career figures"
-      className={cn(
-        "mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 min-[360px]:gap-1.5 sm:gap-2",
-        narrow && "lg:grid-cols-2",
-      )}
-    >
-      {figures.key.map(([label, value]) => (
-        <StatTile key={label} compact label={label} value={value} />
-      ))}
+    <div className="@container mt-3">
+      <div
+        role="group"
+        aria-label="Career figures"
+        className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 min-[360px]:gap-1.5 sm:gap-2 lg:@max-lg:grid-cols-2"
+      >
+        {figures.key.map(([label, value]) => (
+          <StatTile key={label} compact label={label} value={value} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -294,7 +287,7 @@ export function LotCard({
         )}
       </div>
 
-      <KeyFigures player={player} narrow={narrow} />
+      <KeyFigures player={player} />
       <MoreFigures player={player} />
 
       {/* The bid, who holds it and the clock share a line where there is
@@ -398,10 +391,7 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
             <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {group.title}
             </h3>
-            <FigureGrid
-              figures={group.figures}
-              className="grid-cols-2 sm:grid-cols-3 [&>div]:bg-card"
-            />
+            <FigureGrid figures={group.figures} className="max-sm:grid-cols-2! [&>div]:bg-card" />
           </section>
         ))}
       </div>
@@ -451,6 +441,7 @@ export function TeamList({
   rules,
   leaderId = null,
   mine = [],
+  columns = false,
   action,
 }: {
   summary: AuctionSummary;
@@ -459,11 +450,13 @@ export function TeamList({
   leaderId?: string | null;
   /** Teams the viewer bids for. */
   mine?: string[];
+  /** On a page of its own width: two teams beside each other. */
+  columns?: boolean;
   /** A control beside a player (the auctioneer's "Put back"). */
   action?: (player: { id: string; name: string }) => React.ReactNode;
 }) {
   return (
-    <ListCard role="list" aria-label="Teams">
+    <ListCard columns={columns ? "wide" : false} role="list" aria-label="Teams">
       {summary.teams.map(({ team, players, standing }) => {
         const row = (
           <ListRow

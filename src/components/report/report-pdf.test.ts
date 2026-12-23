@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildReportPdf } from "./report-pdf";
+import { buildReportPdf, plainColours } from "./report-pdf";
 
 /** The sheets html2canvas was asked to draw, by id. */
 let drawn: string[];
@@ -65,5 +65,41 @@ describe("buildReportPdf", () => {
     const file = await buildReportPdf("report.pdf", shown);
     expect(file.name).toBe("report.pdf");
     expect(drawn).toEqual(["shown-1", "shown-2"]);
+  });
+});
+
+describe("plainColours", () => {
+  // Tailwind 4 mixes a faded colour (`bg-extra/60`) in oklab; html2canvas
+  // stops at the first one, and "Share PDF" never showed.
+  const toRgb = (colour: string) => `<${colour}>`;
+
+  it("replaces every colour html2canvas cannot read", () => {
+    expect(plainColours("oklab(0.62 0.1 -0.02 / 0.45)", toRgb)).toBe(
+      "<oklab(0.62 0.1 -0.02 / 0.45)>",
+    );
+    expect(plainColours("oklch(0.92 0.004 286)", toRgb)).toBe(
+      "<oklch(0.92 0.004 286)>",
+    );
+    expect(plainColours("lab(50 40 59.5)", toRgb)).toBe("<lab(50 40 59.5)>");
+    expect(plainColours("color(srgb 0.1 0.2 0.3 / 0.5)", toRgb)).toBe(
+      "<color(srgb 0.1 0.2 0.3 / 0.5)>",
+    );
+  });
+
+  it("replaces each colour of a shadow and a gradient", () => {
+    expect(
+      plainColours(
+        "oklab(0 0 0 / 0.1) 0px 1px 3px 0px, rgb(0, 0, 0) 0px 0px 0px 1px, lab(1 2 3) 0px 0px",
+        toRgb,
+      ),
+    ).toBe(
+      "<oklab(0 0 0 / 0.1)> 0px 1px 3px 0px, rgb(0, 0, 0) 0px 0px 0px 1px, <lab(1 2 3)> 0px 0px",
+    );
+  });
+
+  it("leaves what it can read alone", () => {
+    for (const value of ["rgb(1, 2, 3)", "rgba(0, 0, 0, 0)", "none"]) {
+      expect(plainColours(value, toRgb)).toBe(value);
+    }
   });
 });

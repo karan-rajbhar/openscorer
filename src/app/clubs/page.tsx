@@ -71,7 +71,7 @@ function ClubCard({ club }: { club: ClubRow }) {
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="truncate font-semibold">{club.name}</h3>
+                <h3 className="min-w-0 truncate font-semibold">{club.name}</h3>
                 {club.short_name && (
                   <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                     {club.short_name}
@@ -209,7 +209,7 @@ async function myClubs(db: Db, userId: string) {
     );
   }
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {clubs.map((club) => (
         <ClubCard key={club.id} club={club} />
       ))}
@@ -240,7 +240,7 @@ async function foundClubs(db: Db, query: string) {
     );
   }
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {clubs.map((club) => (
         <ClubCard key={club.id} club={club} />
       ))}
@@ -286,7 +286,7 @@ async function allClubs(
   }
   return (
     <section className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {clubs.map((club) => (
           <ClubCard key={club.id} club={club} />
         ))}

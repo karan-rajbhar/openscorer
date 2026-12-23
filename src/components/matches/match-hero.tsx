@@ -76,6 +76,7 @@ export function MatchHero({
   plain = true,
   performers = true,
   page = false,
+  wide = page,
   quiet = false,
   className,
   children,
@@ -94,6 +95,8 @@ export function MatchHero({
    * time needs no chip.
    */
   page?: boolean;
+  /** One low row where there is the width for it (`ScoreHero`). */
+  wide?: boolean;
   /**
    * Under a header that already names the competition and the format (the
    * report's first page): no row for them, and a finished match's result
@@ -235,6 +238,7 @@ export function MatchHero({
       stage={quiet ? undefined : stage}
       status={noChip ? undefined : displayStatusOf(match)}
       compact={page}
+      wide={wide}
       home={withPerformers(sides[0], 0)}
       away={withPerformers(sides[1], 1)}
       centre={centre}

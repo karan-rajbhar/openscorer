@@ -191,7 +191,14 @@ export function PointsTable({
       aside={aside ?? (qualify > 0 ? `Top ${qualify} qualify` : undefined)}
       className={className}
     >
-      <table className={figTable}>
+      {/* Given the width the figures take more of it: huddled at the far
+          end they were hard to follow back to a team. */}
+      <table
+        className={cn(
+          figTable,
+          "@4xl/table:[&_:is(th,td):not(:first-child):not(:last-child)]:px-9",
+        )}
+      >
         <thead>
           <tr>
             {columns.map(([short, full], i) => (

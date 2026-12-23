@@ -13,7 +13,7 @@ import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
 import { Field, Input, SearchField } from "~/components/ds/field";
-import { ListCard, ListRow } from "~/components/ds/list";
+import { ListCard, ListRow, wideRowColumns } from "~/components/ds/list";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   amountHint,
@@ -427,7 +427,7 @@ function CategoryBlock({
       ) : (
         <ul
           aria-label={`Players in ${category.name}`}
-          className="divide-y divide-border border-t border-border"
+          className={cn(wideRowColumns, "border-t border-border")}
         >
           {members.map((player) => {
             const why = locked.get(player.id);

@@ -78,11 +78,11 @@ export default async function StreamMatchPage({
         backHref={`/matches/${id}`}
         backLabel="Back to the match"
       />
-      <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty">
+      <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty xl:max-w-none">
         {match.title}: add the live score to your stream. It updates by itself
         after every ball.
       </p>
-      <div className="mx-auto flex max-w-3xl flex-wrap gap-2">
+      <div className="mx-auto flex max-w-3xl flex-wrap gap-2 xl:max-w-none">
         {producer && (
           <Button asChild variant="soft" size="sm">
             <Link href={`/overlay/${id}/control`}>Open the control room</Link>

@@ -7,8 +7,8 @@ import {
 
 /**
  * Home while it loads, shaped like Home (N32): the greeting with its round
- * buttons, the live card, then a section of match cards, so nothing jumps
- * when the page arrives.
+ * buttons, the live card, then a section of match cards, with a second
+ * column on a laptop, so nothing jumps when the page arrives.
  */
 export default function DashboardLoading() {
   return (
@@ -23,13 +23,22 @@ export default function DashboardLoading() {
           <Skeleton className="h-11 w-11 shrink-0 rounded-full md:hidden" />
           <Skeleton className="h-11 w-11 shrink-0 rounded-full md:hidden" />
         </div>
-        <Skeleton className="h-72 rounded-xl" />
-        <div className="space-y-4">
-          <Skeleton className="h-6 w-44" />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <MatchCardSkeleton />
-            <MatchCardSkeleton />
-            <MatchCardSkeleton />
+        <div className="@container">
+          <div className="space-y-8 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:gap-6 @4xl:space-y-0">
+            <div className="space-y-8">
+              <Skeleton className="h-72 rounded-xl @4xl:h-48" />
+              <div className="space-y-4">
+                <Skeleton className="h-6 w-44" />
+                <div className="grid gap-4 md:grid-cols-2">
+                  <MatchCardSkeleton />
+                  <MatchCardSkeleton />
+                </div>
+              </div>
+            </div>
+            <div className="hidden space-y-4 @4xl:block">
+              <Skeleton className="h-6 w-32" />
+              <MatchCardSkeleton />
+            </div>
           </div>
         </div>
       </PageContainer>
