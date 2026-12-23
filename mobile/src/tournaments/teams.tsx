@@ -31,7 +31,7 @@ function TeamRow({ entry: e, note, end }: { entry: Entry; note: string; end?: Re
 
 /** A team that asked for a place: the organiser's word. */
 function Request({ entry: e, tournamentId }: { entry: Entry; tournamentId: string }) {
-  const { busy, send } = useSend();
+  const { busy, send } = useSend(e.id);
   const decide = (status: "confirmed" | "rejected", said: string) => () => void send(status, () => updateRegistrationStatus(e.id, tournamentId, status), () => toast.success(said));
   const asked = e.registered_at ? `asked ${cardDate(e.registered_at)}` : null;
   return (

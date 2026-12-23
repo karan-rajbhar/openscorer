@@ -20,12 +20,14 @@ import {
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { createMatch } from "~/app/matches/mutations";
 import {
+  completeTournament,
   createTournament,
   createTournamentTeam,
   deleteTournament,
   generateTournamentFixtures,
   getRegistrableTeams,
   registerTeamForTournament,
+  reopenTournament,
   updateRegistrationStatus,
   updateTournament,
 } from "./actions";
@@ -96,6 +98,7 @@ describe("createTournamentTeam", () => {
       error: null,
     });
     expect(await registrationOf(res.team!.id)).toMatchObject({
+      id: res.entryId,
       status: "confirmed",
     });
     expect(await standingOf(res.team!.id)).toBeDefined();
@@ -141,7 +144,8 @@ describe("registerTeamForTournament", () => {
   it("keeps a captain's request waiting, out of the points table", async () => {
     signIn("cap");
     const res = await registerTeamForTournament("tour", "lions");
-    expect(res).toEqual({ success: true, status: "pending" });
+    const { id: entryId } = (await registrationOf("lions"))!;
+    expect(res).toEqual({ success: true, status: "pending", entryId });
     expect(await registrationOf("lions")).toMatchObject({ status: "pending" });
 
     // Another team's confirmation recalculates the table: still not there.
@@ -154,7 +158,8 @@ describe("registerTeamForTournament", () => {
   it("adds an organiser's team straight away", async () => {
     signIn("org");
     const res = await registerTeamForTournament("tour", "tigers");
-    expect(res).toEqual({ success: true, status: "confirmed" });
+    const { id: entryId } = (await registrationOf("tigers"))!;
+    expect(res).toEqual({ success: true, status: "confirmed", entryId });
     expect(await registrationOf("tigers")).toMatchObject({ status: "confirmed" });
     expect(await standingOf("tigers")).toBeDefined();
   });
@@ -192,6 +197,7 @@ describe("registerTeamForTournament", () => {
     expect(await registerTeamForTournament("tour", "lions")).toEqual({
       success: true,
       status: "confirmed",
+      entryId: reg!.id,
     });
 
     signIn("cap");
@@ -292,6 +298,7 @@ describe("a rejected registration", () => {
     expect(await registerTeamForTournament("tour", "lions")).toEqual({
       success: true,
       status: "pending",
+      entryId: reg!.id,
     });
     const rows = await ds.query("tournament_registrations", [
       { field: "team_id", op: "==", value: "lions" },
@@ -317,6 +324,7 @@ describe("a rejected registration", () => {
     expect(await registerTeamForTournament("tour", "tigers")).toEqual({
       success: true,
       status: "confirmed",
+      entryId: reg!.id,
     });
     expect(await standingOf("tigers")).toBeDefined();
   });
@@ -411,6 +419,20 @@ describe("a completed tournament", () => {
     expect(
       await ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]),
     ).toEqual([]);
+  });
+
+  it("is opened again without undoing what somebody else changed", async () => {
+    signIn("org");
+    expect(await completeTournament("tour")).toEqual({ success: true });
+    const changed = { name: "Winter Cup", venue: "Mill Lane", end_date: "2026-12-30" };
+    await ds.update("tournaments", "tour", changed);
+
+    signIn("cap");
+    expect((await reopenTournament("tour")).error).toMatch(/only tournament organizers/i);
+    expect(await ds.getById("tournaments", "tour")).toMatchObject({ status: "completed" });
+    signIn("org");
+    expect(await reopenTournament("tour")).toEqual({ success: true });
+    expect(await ds.getById("tournaments", "tour")).toMatchObject({ ...changed, status: "ongoing" });
   });
 });
 

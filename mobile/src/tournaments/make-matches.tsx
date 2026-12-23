@@ -42,7 +42,7 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const { matches: n, rounds } = fixturesToMake(teamsIn(d.entries).map((e) => e.team_id), d.matches);
   const at = localDateTimeToIso(when.day, when.time);
   const make = () => {
-    if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), () => { toast.success(`${matchesOf(n)} made`); onClose(); });
+    if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
   };
   if (!n) return <T c="muted">Every pair of teams has a match already. You can still add one with New match.</T>;
   return (
@@ -81,7 +81,7 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
   }
   const make = () => {
     const at = localDateTimeToIso(when.day, when.time);
-    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup }, at), (res) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); onClose(); });
+    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup }, at), (res, there) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); if (there) onClose(); });
   };
   return (
     <>
@@ -111,7 +111,7 @@ export function MoveView({ match, onClose }: { match: CupMatch; onClose: () => v
   const [venue, setVenue] = useState(match.venue ?? "");
   const at = localDateTimeToIso(when.day, when.time);
   // The umpires go along: what is not sent is taken off the match.
-  const move = () => at && void send("move", () => rescheduleMatch(match.id, { scheduledAt: at, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null }), () => { toast.success("The match is moved"); onClose(); });
+  const move = () => at && void send("move", () => rescheduleMatch(match.id, { scheduledAt: at, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null }), (_, there) => { toast.success("The match is moved"); if (there) onClose(); });
   return (
     <>
       <WhenFields day="Day" value={when} onChange={setWhen} />

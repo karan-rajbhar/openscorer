@@ -126,6 +126,7 @@ export const tournamentKey = (id: string) => ["matches", "tournament", id] as co
 /** Told each time and not when it is read: a match that is put in later (`putMatch`) comes without its group. */
 const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(d.matches) };
 
+/** The page in front keeps it fresh (`useKeptFresh`): behind the scoring page it would be read for nobody. */
 export function useTournamentPage(id: string) {
   return useQuery({
     queryKey: tournamentKey(id),
@@ -133,7 +134,7 @@ export function useTournamentPage(id: string) {
       const db = createClient();
       const tournament = await read<TournamentPage["tournament"]>(db.from("tournaments").select("*, club:clubs(id, name)").eq("id", id).maybeSingle());
       if (!tournament) return null;
-      const readTable = () => read<Standing[]>(db.from("tournament_standings").select("*, team:teams(id, name, short_name, logo_url)").eq("tournament_id", id));
+      const readTable = () => read<Standing[]>(db.from("tournament_standings").select("*").eq("tournament_id", id));
       const [stored, entries, matches] = await Promise.all([
         readTable(),
         read<Entry[]>(db.from("tournament_registrations").select("*, team:teams(id, name, short_name, logo_url, team_players(count), captain:users!teams_captain_id_fkey(full_name))").eq("tournament_id", id)),
@@ -141,14 +142,19 @@ export function useTournamentPage(id: string) {
       ]);
       // A result whose update of the table failed: the server puts it in.
       const behind = hasMissedResult(stored ?? [], matches) && (await catchUpTable(id).catch(() => false));
+      const table = (behind ? await readTable() : stored) ?? [];
+      // The table's teams have come already: with their entry, or with a match of a side that plays without one.
+      const sides = [...matches.flatMap((m) => [m.team1, m.team2]), ...(entries ?? []).map((e) => e.team)].flatMap((t) => t ?? []);
+      const teams = new Map(sides.map(({ id: teamId, name, short_name = null, logo_url = null }) => [teamId, { id: teamId, name, short_name, logo_url }] as const));
       return {
         tournament,
-        table: inTableOrder((behind ? await readTable() : stored) ?? []),
+        table: inTableOrder(table.map((r) => ({ ...r, team: teams.get(r.team_id) ?? null }))),
         entries: (entries ?? []).sort(byEntry),
         matches: matches as CupMatch[],
       };
     },
     select: inGroups,
+    ...SLOW,
   });
 }
 
@@ -156,13 +162,14 @@ const getTournamentViewer = callAction("tournaments", "getTournamentViewer") as 
 
 const VISITOR: TournamentViewer = { organiser: false, teams: [], seasons: [] };
 
-/** What the server says about who is looking. */
+/** What the server says about who is looking. Kept fresh as the page is. */
 export function useViewerQuery(id: string) {
   const { user } = useAuth();
   return useQuery({
     queryKey: ["app", "tournament-viewer", id, user?.id],
     queryFn: () => getTournamentViewer(id),
     enabled: Boolean(user),
+    ...SLOW,
   });
 }
 

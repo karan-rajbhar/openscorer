@@ -201,7 +201,7 @@ export async function getRegistrableTeams(
 /**
  * Writes a team's registration: a new row, or the old one of a team
  * rejected or withdrawn before. Refuses a team already in or waiting.
- * Answers the error to show, if any.
+ * Answers its id, or the error to show.
  */
 async function saveRegistration(
   db: Awaited<ReturnType<typeof createServerClient>>,
@@ -210,7 +210,7 @@ async function saveRegistration(
   fields: { registered_by: string; status: string; payment_status: string },
   /** The caller runs the team; else it must have been registered before. */
   runsTeam: boolean,
-): Promise<string | null> {
+): Promise<{ id: string | null; error: string | null }> {
   const { data: previous } = await db
     .from("tournament_registrations")
     .select("id, status")
@@ -218,14 +218,18 @@ async function saveRegistration(
     .eq("team_id", teamId)
     .maybeSingle();
   if (previous?.status === "pending" || previous?.status === "confirmed") {
-    return "This team is already registered";
+    return { id: null, error: "This team is already registered" };
   }
   // An organiser scores the tournament's matches, and they count in the
   // players' figures: a team is put in by the people who run it.
   if (!previous && !runsTeam) {
-    return "Only the people who run this team can enter it. Send its captain the tournament's link: they register the team and you confirm it";
+    return {
+      id: null,
+      error:
+        "Only the people who run this team can enter it. Send its captain the tournament's link: they register the team and you confirm it",
+    };
   }
-  const { error } = previous
+  const { data: added, error } = previous
     ? await db
         .from("tournament_registrations")
         .update({
@@ -237,12 +241,14 @@ async function saveRegistration(
         .eq("id", previous.id)
     : await db
         .from("tournament_registrations")
-        .insert({ tournament_id: tournamentId, team_id: teamId, ...fields });
+        .insert({ tournament_id: tournamentId, team_id: teamId, ...fields })
+        .select("id")
+        .single();
   if (error) {
     console.error("registerTeamForTournament error:", error);
-    return error.message;
+    return { id: null, error: error.message };
   }
-  return null;
+  return { id: (previous ?? added)?.id ?? null, error: null };
 }
 
 export async function registerTeamForTournament(
@@ -279,7 +285,7 @@ export async function registerTeamForTournament(
 
   // Organisers add their teams directly; anyone else's request waits.
   const status = isTournAdmin ? "confirmed" : "pending";
-  const regError = await saveRegistration(
+  const { id: entryId, error: regError } = await saveRegistration(
     db,
     tournamentId,
     teamId,
@@ -297,7 +303,7 @@ export async function registerTeamForTournament(
 
   revalidatePath(`/tournaments/${tournamentId}`);
   if (tourn.clubId) revalidatePath(`/clubs/${tourn.clubId}`);
-  return { success: true, status };
+  return { success: true, status, ...(entryId ? { entryId } : {}) };
 }
 
 /**
@@ -314,6 +320,7 @@ export async function createTournamentTeam(
 ): Promise<{
   team: { id: string; name: string; short_name: string | null } | null;
   status?: string;
+  entryId?: string;
   error: string | null;
 }> {
   // Asked first: a team is not made for a tournament that takes none.
@@ -333,7 +340,7 @@ export async function createTournamentTeam(
     // Two of one name could not be told apart in the points table.
     const { data: entries } = await db
       .from("tournament_registrations")
-      .select("team_id, status, team:teams(id, name, short_name)")
+      .select("id, team_id, status, team:teams(id, name, short_name)")
       .eq("tournament_id", tournamentId)
       .in("status", ["pending", "confirmed"]);
     const teamOf = (e: { team?: unknown }) =>
@@ -343,7 +350,12 @@ export async function createTournamentTeam(
       (e) => request.id && e.team_id === request.id,
     );
     if (before) {
-      return { team: teamOf(before), status: String(before.status), error: null };
+      return {
+        team: teamOf(before),
+        status: String(before.status),
+        entryId: before.id,
+        error: null,
+      };
     }
     const wanted = name.trim().toLowerCase();
     const same = (entries ?? [])
@@ -363,6 +375,7 @@ export async function createTournamentTeam(
     return {
       team: { id: team.id, name: team.name, short_name: team.short_name },
       status: "status" in entered ? entered.status : undefined,
+      entryId: "entryId" in entered ? entered.entryId : undefined,
       error: entered.error ?? null,
     };
   });
@@ -767,12 +780,12 @@ export async function updateTournament(
   return { success: true };
 }
 
-/**
- * Closes a tournament whose end date has passed (T12): its status only.
- * Registrations, generated fixtures and new rounds stop, as for any
- * completed tournament (`isTournamentOver`).
- */
-export async function completeTournament(tournamentId: string) {
+/** Writes a tournament's status and nothing else, for its organisers. */
+async function setStatus(
+  tournamentId: string,
+  status: "completed" | "ongoing",
+  refusal: string,
+) {
   const db = await createServerClient();
   const {
     data: { user },
@@ -784,11 +797,7 @@ export async function completeTournament(tournamentId: string) {
     tournamentId,
     user.id,
   );
-  if (!isTournAdmin) {
-    return {
-      error: "Only tournament organizers or club admins can close this tournament",
-    };
-  }
+  if (!isTournAdmin) return { error: refusal };
 
   const { data: current } = await db
     .from("tournaments")
@@ -798,10 +807,10 @@ export async function completeTournament(tournamentId: string) {
 
   const { error } = await db
     .from("tournaments")
-    .update({ status: "completed", updated_at: new Date().toISOString() })
+    .update({ status, updated_at: new Date().toISOString() })
     .eq("id", tournamentId);
   if (error) {
-    console.error("completeTournament error:", error);
+    console.error(`A tournament was not set to ${status}:`, error);
     return { error: error.message };
   }
 
@@ -810,6 +819,28 @@ export async function completeTournament(tournamentId: string) {
   revalidatePath("/tournaments");
   if (current?.club_id) revalidatePath(`/clubs/${current.club_id}`);
   return { success: true as const };
+}
+
+/**
+ * Closes a tournament whose end date has passed (T12). Registrations,
+ * generated fixtures and new rounds stop, as for any completed tournament
+ * (`isTournamentOver`).
+ */
+export async function completeTournament(tournamentId: string) {
+  return setStatus(
+    tournamentId,
+    "completed",
+    "Only tournament organizers or club admins can close this tournament",
+  );
+}
+
+/** Opens one that is over again. What others changed meanwhile stays. */
+export async function reopenTournament(tournamentId: string) {
+  return setStatus(
+    tournamentId,
+    "ongoing",
+    "Only tournament organizers or club admins can open this tournament again",
+  );
 }
 
 /**
