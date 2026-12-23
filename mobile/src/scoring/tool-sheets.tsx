@@ -1,5 +1,5 @@
-import { Ban, BellRing, CircleStop, Flag, PencilLine, Share2, Sun, Table2, Target, UserMinus, Volume2, Zap } from "lucide-react-native";
-import { useState } from "react";
+import { Ban, BellRing, CircleStop, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Button } from "@/ui/button";
@@ -12,7 +12,9 @@ import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { inningsOvers } from "~/lib/cricket";
-import { ChooseBallSheet, Tiles } from "./ball-sheets";
+import { AskDiscard } from "./ask";
+import { Tiles } from "./ball-sheets";
+import { endTitle, toolGroups, type Tool } from "./tools";
 
 const teamsOf = (s: LoadedScreen) => [
   { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
@@ -20,10 +22,9 @@ const teamsOf = (s: LoadedScreen) => [
 ];
 
 /** Everything that is not a ball, in one place and in plain words. */
-export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void }) {
-  const [fixing, setFixing] = useState(false);
+export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void; onScorers: () => void }) {
   const lock = useLockScreenSwitch();
-  const live = s.match.status === "live";
+  const { match, isScorer } = s;
   const atCrease = [
     { playerId: s.strikerId, playerName: s.strikerDisplay?.name },
     { playerId: s.nonStrikerId, playerName: s.nonStrikerDisplay?.name },
@@ -32,35 +33,34 @@ export function ToolsSheet({ s, open, onClose, onShare }: { s: LoadedScreen; ope
     onClose();
     work();
   };
+  const rows: Record<Tool, ReactNode> = {
+    fix: <Row key="fix" testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra, wicket or player" onPress={then(() => s.setShowFixMistake(true))} />,
+    penalty: <Row key="penalty" icon={Zap} title="Penalty or bonus runs" onPress={then(() => s.setShowPenaltyBonusDialog(true))} />,
+    retire: atCrease.map((b) => <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />),
+    end: <Row key="end" testID="tool-end" icon={CircleStop} title={endTitle(match)} note="Declared, or everyone is out" onPress={then(() => s.setShowEndInnings(true))} />,
+    target: <Row key="target" icon={Target} title="Change the target" note="After rain, or by agreement" onPress={then(() => s.setShowReviseTargetDialog(true))} />,
+    break: <Row key="break" testID="tool-break" icon={Coffee} title="Lunch, tea or stumps" onPress={then(() => s.setShowPlayBreak(true))} />,
+    superOver: <Row key="superOver" testID="tool-super-over" icon={Swords} title="Super over" note="The match ended as a tie" onPress={then(() => s.setConfirmSuperOver(true))} />,
+    scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
+    share: <Row key="share" icon={Share2} title="Share the match" onPress={then(onShare)} />,
+    squads: <Row key="squads" testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} />,
+    settings: <Row key="settings" testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} />,
+    scorers: <Row key="scorers" testID="tool-scorers" icon={UserPen} title="Scorers" note="Who may score this match" onPress={then(onScorers)} />,
+    draw: <Row key="draw" testID="tool-draw" icon={Handshake} title="Draw the match" note="Time is up" onPress={then(() => s.setConfirmDraw(true))} />,
+    abandon: <Row key="abandon" testID="tool-abandon" icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />,
+    sunlight: <SwitchRow key="sunlight" testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />,
+    voice: <SwitchRow key="voice" icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />,
+    lockScreen: <SwitchRow key="lockScreen" testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />,
+  };
   return (
-    <>
-      <Sheet open={open} tall onClose={onClose} title="Match tools">
-        <List>
-          <Row testID="tool-fix" icon={PencilLine} title="Correct a ball" note="Wrong runs, extra or wicket" disabled={!live} onPress={then(() => setFixing(true))} />
-          <Row icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />
-          <Row icon={Share2} title="Share the match" onPress={then(onShare)} />
-        </List>
-        {live && atCrease.length > 0 && (
-          <List>
-            {atCrease.map((b) => (
-              <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />
-            ))}
-          </List>
-        )}
-        <List>
-          <SwitchRow testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />
-          <SwitchRow testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />
-          <SwitchRow icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />
-        </List>
-        <List>
-          <Row icon={Zap} title="Penalty or bonus runs" disabled={!live} onPress={then(() => s.setShowPenaltyBonusDialog(true))} />
-          <Row icon={Target} title="Change the target" note="After rain, or by agreement" disabled={!live || !s.currentInnings?.target_runs} onPress={then(() => s.setShowReviseTargetDialog(true))} />
-          <Row testID="tool-end" icon={CircleStop} title="End this innings" note="Declared, or everyone is out" disabled={!live || !s.currentInnings} onPress={then(() => s.setShowEndInnings(true))} />
-          <Row icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />
-        </List>
-      </Sheet>
-      <ChooseBallSheet s={s} open={fixing} onClose={() => setFixing(false)} />
-    </>
+    <Sheet open={open} tall onClose={onClose} title="Match tools">
+      {toolGroups({ match, isScorer, inningsOver: s.isInningsComplete }).map((group) => (
+        <View key={group.title} style={{ gap: 6 }}>
+          <T v="label" c="muted" accessibilityRole="header">{group.title}</T>
+          <List>{group.tools.map((tool) => rows[tool])}</List>
+        </View>
+      ))}
+    </Sheet>
   );
 }
 
@@ -174,22 +174,14 @@ function Abandon({ s }: { s: LoadedScreen }) {
 
 /** Changes the server refused: sent again, or let go one by one. */
 export function UnsavedSheet({ s }: { s: LoadedScreen }) {
-  /** The one asked about: a ball let go is gone for good. */
+  /** The one asked about. */
   const [asked, setAsked] = useState<string | null>(null);
   return (
     <Sheet open={s.showUnsaved} tall onClose={() => { setAsked(null); s.setShowUnsaved(false); }} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
-          <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}>
-            <View accessible accessibilityLiveRegion="polite">
-              <T v="strong">{`Discard "${item.description}"?`}</T>
-              <T v="small" c="muted">It will not be on the scorecard, and cannot be brought back.</T>
-            </View>
-            {/* On the left, away from the "Discard" just tapped: a double tap must not answer this. */}
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button testID="keep-unsaved" size="sm" look="outline" label="Keep" onPress={() => setAsked(null)} />
-              <Button testID="discard-unsaved" size="sm" look="danger" label="Discard" onPress={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
-            </View>
+          <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onYes={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
           </View>
         ) : (
           <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />

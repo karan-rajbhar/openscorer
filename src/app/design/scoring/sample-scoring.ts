@@ -6,7 +6,7 @@ import type {
   Match,
   TeamPlayer,
 } from "~/lib/match-types";
-import type { LoggedBall } from "~/app/matches/[id]/score/components/FixMistakeDialog";
+import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import type { ScoringSide } from "~/app/matches/[id]/score/scoring-views";
 
 /*

@@ -173,7 +173,10 @@ function oversRefusal(
 }
 
 /** The match's overs set the innings' length (not a super over or DLS). */
-function oversGovern(match: SettingsMatch, inningsNumber: number): boolean {
+export function oversGovern(
+  match: Pick<SettingsMatch, "dls_revision" | "innings_per_side" | "match_format">,
+  inningsNumber: number,
+): boolean {
   return (
     !isSuperOverInnings(match, inningsNumber) &&
     match.dls_revision?.innings_number !== inningsNumber

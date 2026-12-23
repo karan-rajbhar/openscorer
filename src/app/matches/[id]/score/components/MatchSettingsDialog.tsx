@@ -26,6 +26,7 @@ import { ClubSideChoice } from "~/components/matches/club-side-choice";
 import type { ClubSide } from "~/lib/firebase/types";
 import type { Match } from "~/lib/match-types";
 import type { MatchSettingsUpdate } from "~/lib/match-changes";
+import { settingsOf } from "../match-settings";
 
 interface MatchSettingsDialogProps {
   open: boolean;
@@ -66,47 +67,34 @@ function MatchSettingsForm({
   const shownTarget =
     currentInnings?.target_runs != null ? String(currentInnings.target_runs) : "";
 
-  const [title, setTitle] = useState(match.title || "");
-  const [matchFormat, setMatchFormat] = useState(match.match_format || "T20");
-  const [oversPerInnings, setOversPerInnings] = useState<number>(
-    match.overs_per_innings || 20,
+  const now = settingsOf(match);
+  const [title, setTitle] = useState(now.title);
+  const [matchFormat, setMatchFormat] = useState(now.matchFormat);
+  const [oversPerInnings, setOversPerInnings] = useState(now.oversPerInnings);
+  const [ballsPerOver, setBallsPerOver] = useState(now.ballsPerOver);
+  const [maxBallsPerOver, setMaxBallsPerOver] = useState(
+    String(now.maxBallsPerOver ?? "unlimited"),
   );
-  const [ballsPerOver, setBallsPerOver] = useState<number>(
-    match.balls_per_over || 6,
+  const [wideCountsAsBallFaced, setWideCountsAsBallFaced] = useState(
+    now.wideCountsAsBallFaced,
   );
-  const [maxBallsPerOver, setMaxBallsPerOver] = useState<string>(
-    match.max_balls_per_over !== null && match.max_balls_per_over !== undefined
-      ? String(match.max_balls_per_over)
-      : "unlimited",
+  const [noBallCountsAsBallFaced, setNoBallCountsAsBallFaced] = useState(
+    now.noBallCountsAsBallFaced,
   );
-  const [wideCountsAsBallFaced, setWideCountsAsBallFaced] = useState<boolean>(
-    Boolean(match.wide_counts_as_ball_faced),
+  const [wideRunsToBatsman, setWideRunsToBatsman] = useState(
+    now.wideRunsToBatsman,
   );
-  // On unless switched off (the Laws' convention; older matches too).
-  const [noBallCountsAsBallFaced, setNoBallCountsAsBallFaced] =
-    useState<boolean>(match.noball_counts_as_ball_faced !== false);
-  const [wideRunsToBatsman, setWideRunsToBatsman] = useState<boolean>(
-    Boolean(match.wide_runs_to_batsman),
-  );
-  const [noballExtrasToBatsman, setNoballExtrasToBatsman] = useState<boolean>(
-    Boolean(match.noball_extras_to_batsman),
+  const [noballExtrasToBatsman, setNoballExtrasToBatsman] = useState(
+    now.noballExtrasToBatsman,
   );
   const [targetRuns, setTargetRuns] = useState<string>(shownTarget);
-  const [wicketsPerInnings, setWicketsPerInnings] = useState<number>(
-    match.wickets_per_innings || 10,
+  const [wicketsPerInnings, setWicketsPerInnings] = useState(
+    now.wicketsPerInnings,
   );
-  const [lastManStands, setLastManStands] = useState<boolean>(
-    Boolean(match.last_man_stands),
-  );
-  const [goldenBall, setGoldenBall] = useState<boolean>(
-    Boolean(match.golden_ball),
-  );
-  // On unless switched off (matches made before the setting play them).
-  const [freeHit, setFreeHit] = useState<boolean>(match.free_hit !== false);
-  // Both sides unless set (older club matches count both).
-  const [clubSide, setClubSide] = useState<ClubSide>(
-    match.club_side ?? "both",
-  );
+  const [lastManStands, setLastManStands] = useState(now.lastManStands);
+  const [goldenBall, setGoldenBall] = useState(now.goldenBall);
+  const [freeHit, setFreeHit] = useState(now.freeHit);
+  const [clubSide, setClubSide] = useState<ClubSide>(now.clubSide);
 
   // Sent only when edited: the server treats a target as set by hand,
   // which replaces a DLS revision.

@@ -1,9 +1,10 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowLeftRight, UserX } from "lucide-react-native";
 import { play } from "@/bridge/haptics";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { Avatar } from "@/ui/avatar";
-import { LabelBall } from "@/ui/ball";
 import { Button } from "@/ui/button";
 import { List, Row } from "@/ui/list";
 import { Press } from "@/ui/press";
@@ -11,12 +12,19 @@ import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
-import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, type DeliveryToEdit, type Form } from "~/app/matches/[id]/score/ball-correction";
+import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, type Form, type LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { buildFielderRows } from "~/app/matches/[id]/score/components/player-rows";
+import type { FigureChange } from "~/app/matches/[id]/score/correction-preview";
+import { canGoToOtherBatter, editMissing, editPreviewOf } from "~/app/matches/[id]/score/edit-check";
+import { position } from "~/app/matches/[id]/score/fix-mistake";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDER, wicketMissing } from "~/app/matches/[id]/score/wicket-rules";
+import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
+import { changeWords } from "./fix";
 import { PlayerPicker, regularsOf } from "./player-picker";
+import { Stepper } from "./stepper";
+import { SENT_LATER } from "./words";
 
 /** Choices as tiles, two or more on a line, each a full thumb wide. */
 export function Tiles<V extends string | number>({ items, value, onChange, across = 2 }: { items: readonly { value: V; label: string }[]; value: V | null; onChange: (v: V) => void; across?: number }) {
@@ -41,11 +49,21 @@ export function Tiles<V extends string | number>({ items, value, onChange, acros
 
 const RUNS = [0, 1, 2, 3, 4, 5, 6].map((value) => ({ value, label: String(value) }));
 
-function Fielders({ s, value, onPick, stumping }: { s: LoadedScreen; value: string; onPick: (id: string) => void; stumping: boolean }) {
-  const rows = useMemo(
-    () => buildFielderRows({ players: s.bowlingTeamPlayers, bowlerId: s.currentBowlerId, side: s.fieldingSide }),
-    [s.bowlingTeamPlayers, s.currentBowlerId, s.fieldingSide],
-  );
+/** Who batted and who bowled in an innings: the other way round than now in the one before. */
+export function sidesIn(s: LoadedScreen, battingTeamId?: string | null) {
+  const now = { side: "batting" as const, players: s.battingTeamPlayers, rules: s.battingSide };
+  const other = { side: "bowling" as const, players: s.bowlingTeamPlayers, rules: s.fieldingSide };
+  return battingTeamId && battingTeamId !== s.battingTeam?.id ? { bat: other, bowl: now } : { bat: now, bowl: other };
+}
+type Side = ReturnType<typeof sidesIn>["bat"];
+
+/** A name of either squad. */
+export const nameOfPlayer = (s: LoadedScreen, id: string | null | undefined) =>
+  [...s.battingTeamPlayers, ...s.bowlingTeamPlayers].find((p) => p.user_id === id)?.user?.full_name ?? "Unknown player";
+
+function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScreen; side: Side; bowlerId: string | null; value: string; onPick: (id: string) => void; stumping: boolean }) {
+  const { players, rules } = side;
+  const rows = useMemo(() => buildFielderRows({ players, bowlerId, side: rules }), [players, bowlerId, rules]);
   const [changing, setChanging] = useState(false);
   const pick = (id: string) => {
     setChanging(false);
@@ -62,7 +80,7 @@ function Fielders({ s, value, onPick, stumping }: { s: LoadedScreen; value: stri
   return (
     <>
       <Button wide testID="unknown-fielder" look={value === UNKNOWN_FIELDER ? "primary" : "soft"} label={stumping ? "Not sure who kept" : "Not sure who"} onPress={() => pick(UNKNOWN_FIELDER)} />
-      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer("bowling")} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
     </>
   );
 }
@@ -116,85 +134,180 @@ export function WicketSheet({ s }: { s: LoadedScreen }) {
       {fielding && (
         <>
           <T v="label" c="muted">{how === "caught" ? "Who took the catch?" : how === "stumped" ? "Who kept wicket?" : "Who ran them out?"}</T>
-          <Fielders s={s} value={s.fielderId} onPick={s.setFielderId} stumping={how === "stumped"} />
+          <Fielders s={s} side={sidesIn(s).bowl} bowlerId={s.currentBowlerId} value={s.fielderId} onPick={s.setFielderId} stumping={how === "stumped"} />
         </>
       )}
     </Sheet>
+  );
+}
+
+/** Every ball of the match, one read per change of it (shared with the site's own views of it). */
+export const useBallLog = (s: LoadedScreen) =>
+  useQuery({ queryKey: s.ballLogKey, queryFn: s.fetchBallLog, enabled: !s.isOffline, staleTime: Infinity, placeholderData: keepPreviousData });
+
+/** Each player's line as it is and as it will be. */
+export function Changes({ s, changes }: { s: LoadedScreen; changes: FigureChange[] | null | undefined }) {
+  const colors = useColors();
+  if (!changes?.length) return null;
+  return (
+    <View style={{ backgroundColor: colors.soft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, gap: 8 }}>
+      {changes.map((c) => {
+        const who = `${nameOfPlayer(s, c.playerId)}${c.role === "bowling" ? ", bowling" : ""}`;
+        return (
+          <View key={`${c.playerId}-${c.role}`} accessible accessibilityLabel={`${who}: ${c.before ?? "no figures"} becomes ${c.after ?? "no figures"}`}>
+            <T v="label">{who}</T>
+            <T v="small" c="muted" figures>{c.before ?? "No figures"} → {c.after ?? "no figures"}</T>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
 /** Correct a ball: as it should have been tapped. */
 export function EditBallSheet({ s }: { s: LoadedScreen }) {
-  const d = s.editingDelivery as DeliveryToEdit | null;
+  const d = s.editingDelivery as LoggedBall | null;
   return s.showEditBallDialog && d ? <EditBall key={d.id} s={s} delivery={d} /> : null;
 }
 
-function EditBall({ s, delivery }: { s: LoadedScreen; delivery: DeliveryToEdit }) {
-  const [form, setForm] = useState<Form>(() => formOfDelivery(delivery));
+/** From seven on they are counted. */
+const MORE = 7;
+
+function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
+  const { match } = s;
+  const before = useMemo(() => formOfDelivery(delivery), [delivery]);
+  const [form, setForm] = useState<Form>(before);
+  const [asking, setAsking] = useState<"batter" | "bowler" | "later" | null>(null);
+  /** A wicket added where the batter batted on: who came in. */
+  const [laterId, setLaterId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
-  const missing = correctionMissing(form);
-  const close = () => s.setShowEditBallDialog(false);
-  const save = async () => {
-    setSaving(true);
-    const res = await s.handleCorrectBall(correctionOf(delivery, form));
-    setSaving(false);
-    if (res && res.error) toast.error(res.error);
-    else close();
+  const set = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setLaterId(null);
   };
-  const nameOf = (id?: string | null) => s.battingTeamPlayers.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
+  const teamId = s.editingBattingTeamId ?? s.battingTeam?.id ?? null;
+  const { bat, bowl } = sidesIn(s, teamId);
+  const nameOf = (id?: string | null) => nameOfPlayer(s, id);
+  const at = position(delivery);
+  const inningsId = delivery.innings_id ?? s.currentInnings?.id;
+
+  const log = useBallLog(s).data as LoggedBall[] | undefined;
+  const checked = useMemo(
+    () => editPreviewOf({ rules: match, teamId, finished: match.status === "completed", nameOf: String }, log, delivery, correctionOf(delivery, form), laterId),
+    [match, teamId, log, delivery, form, laterId],
+  );
+  const conflict = checked?.conflict ?? null;
+  const same = JSON.stringify(form) === JSON.stringify(before);
+  const missing = editMissing(form, checked, laterId);
+  const correction = correctionOf(delivery, form);
+  const now = deliveryLabel({ runs_scored: correction.runsScored, extras: correction.extras, extra_type: correction.extraType, is_wicket: correction.isWicket, dismissal_type: correction.dismissalType, no_ball_runs: correction.noBallRuns });
+  const says = same || missing ? null : changeWords(match, inningsId, deliveryLabel(delivery), now, checked?.result?.total);
+  const endsFrom = same || missing ? null : (checked?.endsFrom ?? null);
+
+  const close = () => {
+    s.setShowEditBallDialog(false);
+    s.setEditingBattingTeamId(null);
+  };
+  /** Back to the overs, or on to what else can be wrong with a ball: that reaches further than it. */
+  const fix = (ballId: string, mode: "ball" | "ends" | "wrong_batter_out") => {
+    close();
+    if (!inningsId) return;
+    s.setFixStart({ inningsId, ballId, mode });
+    s.setShowFixMistake(true);
+  };
+  const save = async (then?: () => void) => {
+    setSaving(true);
+    // It says itself what went wrong.
+    const res = await s.handleCorrectBall({ ...correction, laterBatterId: conflict ? laterId : null });
+    setSaving(false);
+    if (res.error) return;
+    close();
+    toast.success(`Ball ${at} corrected`, s.isOffline ? { description: SENT_LATER } : undefined);
+    then?.();
+  };
+
+  if (asking) {
+    const bowling = asking === "bowler";
+    const side = bowling ? bowl : bat;
+    const rows = buildFielderRows({ players: side.players, bowlerId: bowling ? form.bowlerId : null, side: side.rules });
+    const pick = (id: string) => {
+      if (asking === "later") setLaterId(id);
+      else if (bowling) set({ bowlerId: id });
+      // Out, they are still the one out.
+      else set({ batsmanId: id, dismissedPlayerId: form.dismissedPlayerId === form.batsmanId ? id : form.dismissedPlayerId });
+      setAsking(null);
+    };
+    return (
+      <Sheet open tall onClose={() => setAsking(null)} title={asking === "later" ? "Who came in?" : bowling ? `Who bowled ball ${at}?` : `Who faced ball ${at}?`} note={asking === "later" && conflict ? `In the place of ${nameOf(conflict.outId)}` : undefined}>
+        <PlayerPicker
+          rows={asking === "later" ? rows.filter((r) => conflict?.canComeIn(r.id)) : bowling ? rows : rows.map((r) => (r.id === delivery.non_striker_id ? { ...r, disabledReason: "At the other end" } : r))}
+          chosen={asking === "later" ? laterId : bowling ? form.bowlerId : form.batsmanId}
+          onPick={pick}
+          onAdd={s.createPickedPlayer(side.side)}
+          addDisabled={s.addPlayerDisabledReason}
+          find={s.findPlayers}
+          regulars={regularsOf(s)}
+          busy={s.isProcessing}
+          empty={asking === "later" ? "Everybody in the squad has batted. Type who came in." : undefined}
+        />
+      </Sheet>
+    );
+  }
+
+  const byes = form.kind === "bye" || form.kind === "leg_bye";
+  const partner = delivery.non_striker_id ? nameOf(delivery.non_striker_id) : null;
   return (
     <Sheet
       open
       tall
-      onClose={close}
-      title="Correct this ball"
-      note={`Over ${(delivery.over_number ?? 0) + 1} · recorded as ${deliveryLabel(delivery as never)}`}
-      footer={<Button testID="save-ball" wide label={missing ?? "Save the change"} busy={saving} disabled={Boolean(missing)} onPress={() => void save()} />}
+      onClose={() => fix(delivery.id, "ball")}
+      title={`Correct ball ${at}`}
+      note={`Recorded as ${readBallLabel(deliveryLabel(delivery)).spoken.toLowerCase()}, ${nameOf(delivery.bowler_id)} to ${nameOf(delivery.batsman_id)}`}
+      footer={
+        <>
+          {says ? <T v="small" c="muted" center figures accessibilityLiveRegion="polite">{says}</T> : null}
+          {conflict && !laterId && !correctionMissing(form) ? (
+            <Button testID="save-ball" wide label="Choose who came in" onPress={() => setAsking("later")} />
+          ) : (
+            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={saving} disabled={same || Boolean(missing)} onPress={() => void save()} />
+          )}
+          {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => void save(() => fix(endsFrom.id, "ends"))} /> : null}
+        </>
+      }
     >
-      <Tiles across={3} items={KINDS.map(([value, label]) => ({ value, label }))} value={form.kind} onChange={(kind) => set({ kind, runs: (kind === "bye" || kind === "leg_bye") && form.runs < 1 ? 1 : form.runs })} />
+      <Tiles across={3} items={KINDS.map(([value, label]) => ({ value, label }))} value={form.kind} onChange={(kind) => set({ kind, runs: (kind === "bye" || kind === "leg_bye") && form.runs < 1 ? 1 : form.runs, noBallRuns: "bat", dismissalType: "", fielderId: "" })} />
       {form.kind === "no_ball" && (
         <Segmented label="What the runs were" value={form.noBallRuns} onChange={(noBallRuns) => set({ noBallRuns })} items={[{ value: "bat", label: "Off the bat" }, { value: "bye", label: "Byes" }, { value: "leg_bye", label: "Leg byes" }]} />
       )}
       <T v="label" c="muted">{runsLabelOf(form)}</T>
-      <Tiles across={4} items={RUNS} value={form.runs} onChange={(runs) => set({ runs })} />
+      <Tiles across={4} items={[...(byes ? RUNS.slice(1) : RUNS), { value: MORE, label: `${MORE}+` }]} value={Math.min(form.runs, MORE)} onChange={(runs) => set({ runs })} />
+      {form.runs >= MORE && <List><Stepper title="Runs" one="run" value={form.runs} min={MORE} max={99} onChange={(runs) => set({ runs })} /></List>}
       <T v="label" c="muted">Wicket</T>
-      <Segmented label="Was it a wicket" value={form.isWicket ? "yes" : "no"} onChange={(v) => set({ isWicket: v === "yes" })} items={[{ value: "no", label: "Not out" }, { value: "yes", label: "Out" }]} />
+      <Segmented label="Was it a wicket" value={form.isWicket ? "yes" : "no"} onChange={(v) => set({ isWicket: v === "yes", dismissalType: "", fielderId: "" })} items={[{ value: "no", label: "Not out" }, { value: "yes", label: "Out" }]} />
       {form.isWicket && (
         <>
-          <Tiles items={dismissalsFor(form.kind, form.dismissalType)} value={form.dismissalType || null} onChange={(dismissalType) => set({ dismissalType, fielderId: "" })} />
+          <Tiles items={dismissalsFor(form.kind, form.dismissalType)} value={form.dismissalType || null} onChange={(dismissalType) => set({ dismissalType, fielderId: "", dismissedPlayerId: dismissesEitherBatter(dismissalType) ? form.dismissedPlayerId : form.batsmanId })} />
           {dismissesEitherBatter(form.dismissalType) && delivery.non_striker_id ? (
-            <Segmented label="Who is out" value={form.dismissedPlayerId} onChange={(dismissedPlayerId) => set({ dismissedPlayerId })} items={[{ value: delivery.batsman_id ?? "s", label: nameOf(delivery.batsman_id) }, { value: delivery.non_striker_id, label: nameOf(delivery.non_striker_id) }]} />
+            <Segmented label="Who is out" value={form.dismissedPlayerId ?? form.batsmanId} onChange={(dismissedPlayerId) => set({ dismissedPlayerId })} items={[{ value: form.batsmanId ?? "s", label: nameOf(form.batsmanId) }, { value: delivery.non_striker_id, label: nameOf(delivery.non_striker_id) }]} />
           ) : null}
-          {needsFielder(form.dismissalType) && <Fielders s={s} value={form.fielderId} onPick={(fielderId) => set({ fielderId })} stumping={form.dismissalType === "stumped"} />}
+          {needsFielder(form.dismissalType) && <Fielders s={s} side={bowl} bowlerId={form.bowlerId} value={form.fielderId} onPick={(fielderId) => set({ fielderId })} stumping={form.dismissalType === "stumped"} />}
+          {conflict && laterId ? <List><Row testID="later-batter" title={nameOf(laterId)} note={`Came in for ${nameOf(conflict.outId)}`} lead={<Avatar name={nameOf(laterId)} size={36} />} onPress={() => setAsking("later")} /></List> : null}
+          {conflict && !laterId && !correctionMissing(form) ? <T v="small" c="muted">{nameOf(conflict.outId)} is still batting at {conflict.positions.slice(0, 3).join(", ")}{conflict.positions.length > 3 ? " and later" : ""}: whoever came in had those balls.</T> : null}
         </>
       )}
-    </Sheet>
-  );
-}
-
-/** The balls of this over (and the last), to tap the one that is wrong. */
-export function ChooseBallSheet({ s, open, onClose }: { s: LoadedScreen; open: boolean; onClose: () => void }) {
-  const overs = useMemo(() => {
-    const by = new Map<number, LoadedScreen["rawDeliveries"]>();
-    for (const d of s.rawDeliveries) by.set(d.over_number ?? 0, [...(by.get(d.over_number ?? 0) ?? []), d]);
-    return [...by].sort((a, b) => b[0] - a[0]);
-  }, [s.rawDeliveries]);
-  return (
-    <Sheet open={open} onClose={onClose} title="Which ball is wrong?" note="Tap it to correct it. The score works itself out again.">
-      {overs.map(([over, balls]) => (
-        <View key={over} style={{ gap: 8 }}>
-          <T v="label" c="muted">Over {over + 1}</T>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {balls.map((b) => (
-              <Press key={b.id} accessibilityLabel={`Correct ${deliveryLabel(b as never)}`} onPress={() => { onClose(); s.setEditingDelivery(b as never); s.setShowEditBallDialog(true); }} style={{ borderRadius: radius.full }}>
-                <LabelBall label={deliveryLabel(b as never)} size={46} />
-              </Press>
-            ))}
-          </View>
-        </View>
-      ))}
-      {overs.length === 0 && <T c="muted" center>No ball has been bowled in this over yet.</T>}
+      {checked?.blocked ? <T v="small" c="danger" accessibilityLiveRegion="polite">That would leave a batter in after they were out. Correct the later balls first.</T> : null}
+      <List>
+        <Row testID="ball-batter" title={nameOf(form.batsmanId)} note="Faced it" lead={<Avatar name={nameOf(form.batsmanId)} size={36} />} onPress={() => setAsking("batter")} />
+        <Row testID="ball-bowler" title={nameOf(form.bowlerId)} note="Bowled it" lead={<Avatar name={nameOf(form.bowlerId)} size={36} />} onPress={() => setAsking("bowler")} />
+      </List>
+      {same ? null : <Changes s={s} changes={missing ? null : checked?.result?.changes} />}
+      {/* What was changed here would be lost on the way: offered while nothing is. */}
+      {same && partner && s.isScorer && log?.some((b) => b.id === delivery.id) ? (
+        <List>
+          <Row testID="wrong-ends" icon={ArrowLeftRight} title="The batters were at the wrong ends" note="From this ball on" onPress={() => fix(delivery.id, "ends")} />
+          {canGoToOtherBatter(delivery) ? <Row testID="wrong-out" icon={UserX} title={`${partner} was out, not ${nameOf(delivery.batsman_id)}`} onPress={() => fix(delivery.id, "wrong_batter_out")} /> : null}
+        </List>
+      ) : null}
     </Sheet>
   );
 }

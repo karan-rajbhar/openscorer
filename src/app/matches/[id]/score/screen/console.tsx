@@ -13,6 +13,7 @@ import {
   playBreakName,
   standingLine,
 } from "~/lib/multi-innings";
+import { offersSuperOver } from "../after-match";
 import { inningsOverNotice } from "../innings-notice";
 import { cn } from "~/lib/utils";
 import { Lock, Clock } from "lucide-react";
@@ -537,13 +538,9 @@ export function TieActions({ s }: { s: LoadedScreen }) {
     confirmSuperOver,
     setConfirmSuperOver,
   } = s;
-  const tied =
-    match.result_type === "tie" ||
-    Boolean(match.result_description?.toLowerCase().includes("tie"));
   return (
     <>
-      {/* A tied Test stays tied: no super over in a two-innings match. */}
-      {match.status === "completed" && tied && isScorer && !isTwoInningsMatch(match) && (
+      {offersSuperOver(match) && isScorer && (
         <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-center">
           <h4 className="text-base font-semibold text-warning">Match tied</h4>
           <p className="mt-1 text-xs text-muted-foreground">

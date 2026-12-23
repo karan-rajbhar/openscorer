@@ -13,7 +13,7 @@ import type {
   DeliveryToEdit,
   LoggedBall,
 } from "../components/EditBallDialog";
-import type { FixStart } from "../components/FixMistakeDialog";
+import type { FixStart } from "../fix-mistake";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import { isAtInningsBreak } from "../innings-break";

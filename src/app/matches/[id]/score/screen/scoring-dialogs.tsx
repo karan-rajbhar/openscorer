@@ -33,7 +33,7 @@ import {
 } from "./dialogs";
 import { callServer } from "./call-server";
 import type { LoadedScreen } from "./use-scoring-screen";
-import { matchSidesOf } from "./match-views";
+import { matchSidesOf } from "./match-sides";
 
 /** "Add to club" from Match tools (`MatchClubDialog`), mounted while open. */
 function ScoringClubDialog({

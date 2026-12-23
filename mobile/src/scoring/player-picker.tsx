@@ -15,14 +15,20 @@ import { textHas } from "~/lib/utils";
 interface PickerProps {
   rows: PickerRow[];
   chosen?: string | null;
-  onPick: (id: string) => void;
+  onPick?: (id: string) => void;
+  /** Opens one of the squad, where nobody is being picked. */
+  onOpen?: (id: string) => void;
   /** Adds someone to the squad (a new name, or a registered player) and gives their id. */
   onAdd: (name: string, existingId?: string) => Promise<string | null>;
+  /** Once they are in; without it they are picked. */
+  onAdded?: (name: string) => void;
   addDisabled: string | null;
   find: (query: string) => Promise<PlayerSearchResult>;
   /** The scorer's regulars, offered before anything is typed. */
   regulars: readonly FoundPlayer[];
   busy: boolean;
+  /** Said where the list has nobody. */
+  empty?: string;
 }
 
 /** The scorer's regulars, as people to pick. */
@@ -34,7 +40,7 @@ export const regularsOf = (s: Pick<LoadedScreen, "myPlayers" | "describePlayer">
  * people already on OpenScorer come up before a new name is offered, so a
  * regular's figures stay with one person.
  */
-export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled, find, regulars, busy }: PickerProps) {
+export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, onAdd, onAdded, addDisabled, find, regulars, busy, empty = "Nobody is in this squad yet. Type a name to add them." }: PickerProps) {
   const colors = useColors();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
@@ -45,7 +51,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
   const known = (typed ? found.players : regulars).filter((p) => !inSquad.has(p.id)).slice(0, typed ? 6 : 5);
   const onPick = (id: string) => {
     Keyboard.dismiss();
-    picked(id);
+    picked?.(id);
   };
   const exact = shown.some((r) => r.name.toLowerCase() === typed.toLowerCase());
 
@@ -55,6 +61,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
     if (!added) return;
     setQuery("");
     onPick(added);
+    onAdded?.(name);
   };
   const stopped = busy || adding;
   return (
@@ -69,10 +76,10 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
               title={[r.name, r.role].filter(Boolean).join(" ")}
               note={r.disabledReason ?? ([r.tag, r.detail, r.note].filter(Boolean).join(" · ") || null)}
               lead={<Avatar name={r.name} size={36} />}
-              chosen={r.id === chosen}
+              chosen={onOpen ? undefined : r.id === chosen}
               disabled={stopped || Boolean(r.disabledReason)}
-              end={r.id === chosen ? <Check size={20} color={colors.onSoft} /> : <View />}
-              onPress={() => { play("tick"); onPick(r.id); }}
+              end={onOpen ? undefined : r.id === chosen ? <Check size={20} color={colors.onSoft} /> : <View />}
+              onPress={onOpen ? () => onOpen(r.id) : picked && (() => { play("tick"); onPick(r.id); })}
             />
           ))}
         </List>
@@ -103,7 +110,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onAdd, addDisabled,
           </List>
         )
       )}
-      {!typed && rows.length === 0 && <T c="muted" center>Nobody is in this squad yet. Type a name to add them.</T>}
+      {!typed && rows.length === 0 && <T c="muted" center>{empty}</T>}
     </View>
   );
 }

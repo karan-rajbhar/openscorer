@@ -1,0 +1,58 @@
+import { OTHER_SCORER_WINDOW_MS } from "~/app/matches/[id]/score/other-scorer";
+import type { LiveLastChange } from "~/lib/hooks/useLiveState";
+import { describeCorrection } from "~/lib/scoring-correction";
+
+/** What the scoring page's sheets and notes say. No phone code: tested with the site. */
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Without its full stop, to go on in a sentence of ours. */
+const bare = (text: string) => text.trim().replace(/[.\s]+$/, "");
+
+/**
+ * What the server said no to and all that waits behind it. `pending` counts
+ * the refused one too.
+ */
+export function refusedWords(named: string | null, why: string | null | undefined, pending: number) {
+  const what = named ?? "This change";
+  const behind = pending - 1;
+  return {
+    what,
+    title: `"${what}" was not saved`,
+    text: [
+      why ? `The server refused it: ${bare(why)}.` : "The server refused it.",
+      behind > 0 ? `${count(behind, "change")} after it ${behind === 1 ? "waits" : "wait"} for this.` : null,
+    ].filter(Boolean).join(" "),
+    /** What letting it go does for the rest. */
+    after: behind > 0 ? "What you entered after it is sent now." : null,
+  };
+}
+
+/** Done without a signal, by what the phone keeps and sends by itself. */
+export const SENT_LATER = "Kept on this phone, and sent when there is a signal.";
+
+/** On the button of what only the server can do. */
+export const NO_SIGNAL = "Needs a signal: try again later";
+
+/** As much of the live score as tells whether a ball was taken back. */
+interface Score { innings_number?: number | null; last_ball_seq?: number | null }
+
+const wentBack = (was: Score, is: Score) =>
+  was.innings_number === is.innings_number
+    ? (is.last_ball_seq ?? 0) < (was.last_ball_seq ?? 0)
+    : (is.innings_number ?? 0) < (was.innings_number ?? 0);
+
+/**
+ * What another scorer did just now, from the live score before and after it.
+ * Their balls show on the board: that they score too is said once, until they
+ * have been quiet for a while (`told`: the change of theirs seen before).
+ */
+export function otherScorerWords({ change, was, is, told, nameOf }: {
+  change: LiveLastChange; was: Score | null; is: Score; told: LiveLastChange | null; nameOf: (id: string) => string | null | undefined;
+}): string | null {
+  const who = change.name?.trim() || "Another scorer";
+  if (change.correction) return `${who} ${describeCorrection(change.correction, nameOf)}`;
+  if (was && wentBack(was, is)) return `${who} took back the last ball`;
+  const since = told?.uid === change.uid ? Date.parse(change.at) - Date.parse(told.at) : Infinity;
+  return since >= OTHER_SCORER_WINDOW_MS ? `${who} is scoring this match too` : null;
+}

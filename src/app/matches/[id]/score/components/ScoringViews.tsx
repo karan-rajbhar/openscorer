@@ -15,12 +15,9 @@ import {
   scorecardMatchOf,
   type ScoringSide,
 } from "../scoring-views";
-import {
-  OverList,
-  oversToCorrect,
-  type FixInnings,
-  type LoggedBall,
-} from "./FixMistakeDialog";
+import type { LoggedBall } from "../ball-correction";
+import { oversToCorrect, type FixInnings } from "../fix-mistake";
+import { OverList } from "./FixMistakeDialog";
 
 /**
  * Score / Scorecard / Balls: a segmented control in the screen's top bar
