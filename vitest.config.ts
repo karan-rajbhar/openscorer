@@ -9,8 +9,6 @@ export default defineConfig({
     dedupe: ["@tanstack/react-query"],
     alias: {
       "~": fileURLToPath(new URL("./src", import.meta.url)),
-      // The phone app's own code, for the tests that run it.
-      "@": fileURLToPath(new URL("./mobile/src", import.meta.url)),
     },
   },
   test: {

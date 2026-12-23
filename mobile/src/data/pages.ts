@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { callAction } from "@/bridge/call-action";
+import { callAction } from "../bridge/call-action";
 import { battingRowsOfPlayerMatch, bowlingRowsOfPlayerMatch } from "~/lib/firebase/scorecard";
 import { attachMatchTeams, MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
 import type { PlayerMatchesRow } from "~/lib/firebase/types";
