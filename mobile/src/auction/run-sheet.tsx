@@ -20,7 +20,7 @@ import type { AuctionAction, AuctionScreen, PoolPlayer, Sale } from "~/lib/aucti
 import { textHas } from "~/lib/utils";
 import { toTournament, useAuctionSite } from "./entry";
 import { bidFor } from "./entry-words";
-import { bigScreenUrl } from "./links";
+import { auctionUrl, bigScreenUrl } from "./links";
 import { finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "./sheet-words";
 import type { LiveAuction } from "./use-live-auction";
 import { amountOf, priceOf, purseSaid, reachSaid } from "./words";
@@ -54,6 +54,8 @@ function Menu({ now, onView, onClose }: PageOf) {
   const bid = status === "finished" ? null : bidFor(now.auction, now.mine);
   const waits = waitsFor(now);
   const off = now.busy !== null || now.line === "none";
+  // An iPhone's share sheet stands on this one, and would go with it.
+  const sendLink = () => Share.share({ message: `${now.auction.name}, the player auction\n${auctionUrl(now.id)}` });
   // What becomes of it is said on the page, beside its keys.
   const sends = (type: "pause" | "resume" | "reopen") => () => { onClose(); void now.send({ type }); };
   return (
@@ -69,6 +71,7 @@ function Menu({ now, onView, onClose }: PageOf) {
         <Row testID="auction-screen" icon={MonitorPlay} title="Big screen" note="Its link, and what it shows" onPress={() => onView("screen")} />
         {status === "finished" ? null : <Row testID="auction-rules" icon={ScrollText} title="Rules, teams and players" note="On the website" onPress={() => void site("rules", onClose)} />}
         <Row testID="auction-board" icon={bid ? Gavel : Eye} title={bid ?? "What everybody sees"} onPress={() => { onClose(); router.replace(`/tournaments/${now.id}/auction`); }} />
+        <Row testID="auction-link" icon={Share2} title="Send the link" note="To the page that everybody sees" onPress={() => void sendLink().then(onClose, onClose)} />
       </List>
       {status === "live" || status === "paused" ? (
         <>

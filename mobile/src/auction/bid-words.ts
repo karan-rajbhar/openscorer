@@ -42,6 +42,8 @@ export interface Bar {
   small: string[];
   /** One for each of their teams; none where the auctioneer takes the bids. */
   keys: BidKey[];
+  /** There is something to set an amount for. */
+  choose: boolean;
 }
 
 interface Known {
@@ -56,8 +58,8 @@ export interface AtBar extends Known {
   line: "good" | "old" | "none";
   /** The clock has run out. */
   up: boolean;
-  /** Their bid on its way. */
-  sending: { team_id: string; amount: number } | null;
+  /** Their bid on its way: one at a time. */
+  sending: Pick<Sent, "seq" | "team_id" | "amount"> | null;
   /** What was set beside the key; null: the next step. */
   chosen: number | null;
 }
@@ -160,6 +162,8 @@ export function barOf({ live, line, up, sending, chosen, ...known }: AtBar): Bar
       return [line === "none" ? `Last seen: ${stood ?? "no bid yet"}` : (stood ?? "No bid yet")];
     }
     if (line === "none" && last) return [`Last seen: ${lastSaid(last, teams, rules)}`];
+    // With somebody up it stands where the seconds were.
+    if (line === "old" && !lot) return ["Reconnecting"];
     return own.flatMap((one) => {
       const lines = lot ? chanceOf(one, lot, whyNot(one.total), rules) : [purseOf(one, rules)];
       return one.code ? lines.map((text) => `${one.code} · ${text}`) : lines;
@@ -171,7 +175,7 @@ export function barOf({ live, line, up, sending, chosen, ...known }: AtBar): Bar
     if (off || !lot || value === null) return { ...key, says: off ?? "" };
     // The server has said so: that counts more than an answer still on its way.
     if (lot.team_id === team.id) return { ...key, says: "You hold the bid", look: "yours" };
-    if (sending?.team_id === team.id) return { ...key, says: `Sending ${amountOf(sending.amount, rules)}`, look: "sending" };
+    if (sending?.team_id === team.id && sending.seq === lot.seq) return { ...key, says: `Sending ${amountOf(sending.amount, rules)}`, look: "sending" };
     if (over) return { ...key, says: "Time is up" };
     const why = whyNot(total);
     if (why) return { ...key, says: shortRefusal(why) };
@@ -179,7 +183,11 @@ export function barOf({ live, line, up, sending, chosen, ...known }: AtBar): Bar
     return sending ? { ...key, says } : { ...key, says, bid: value, look: "go" };
   };
 
-  return { player: lot?.name ?? null, ...head(), small: small(), keys: rules.owner_bidding ? own.map(keyOf) : [] };
+  return {
+    player: lot?.name ?? null, ...head(), small: small(),
+    keys: rules.owner_bidding ? own.map(keyOf) : [],
+    choose: !off && !over && !sending && own.some(({ team }) => team.id !== lot?.team_id),
+  };
 }
 
 /** An amount set beside the key: for this player only. */
@@ -220,7 +228,7 @@ export function tapSaid({ missed, sending, sent, notice, lot, rules, teams, mine
   if (missed !== null) return { text: `Now ${amountOf(missed, rules)}. Tap again`, brief: false };
   // Theirs after all: the large line says it.
   if (!notice || !lot || isOne(lot.team_id, mine)) return null;
-  if (notice.tone === "slow") return sending ? { text: "Weak signal, still sending. It counts once.", brief: false } : null;
+  if (notice.tone === "slow") return sending ? { text: "Weak signal, still sending. It counts once.", brief: false } : { text: notice.text, brief: true };
   const moved = sent?.seq === lot.seq && lot.bids > sent.bids;
   if (notice.code === "no_connection") {
     // With the next bid one sees whether theirs is among them.

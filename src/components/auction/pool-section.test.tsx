@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
+  lot,
   player,
   sale,
   T,
@@ -81,6 +82,40 @@ describe("the pool", () => {
       screen.getByRole("button", { name: "Asha Rao: category, price and more" })
         .textContent,
     ).toMatch(/200 pts/);
+  });
+
+  it("leaves the category of a player who is in a team or on the block", async () => {
+    actions.updateAuctionPlayer.mockResolvedValue(ok(true));
+    show({
+      status: "live",
+      rules: {
+        categories: [
+          { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 },
+        ],
+      },
+      sales: [sale("p4", "Dev Patel", "ta", 500)],
+      lot: lot(),
+    });
+    const open = (name: string) =>
+      fireEvent.click(
+        screen.getByRole("button", { name: `${name}: category, price and more` }),
+      );
+    const category = () => screen.getByRole("combobox", { name: "Category" });
+
+    open("Asha Rao");
+    expect(category()).toHaveProperty("disabled", true);
+    expect(category()).toHaveAccessibleDescription("On the block, so it stays");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    open("Bala Iyer");
+    expect(category()).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    open("Dev Patel");
+    expect(category()).toHaveProperty("disabled", true);
+    expect(category()).toHaveAccessibleDescription(
+      "Already in a team, so it stays",
+    );
   });
 
   it("adds a player found on OpenScorer, looking among the club first", async () => {

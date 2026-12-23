@@ -25,6 +25,8 @@ const theirs = bidding(by("tb", 2_000));
 const mine = bidding(by("tb", 2_000), by("ta", 2_100));
 const passed = bidding(by("ta", 2_000), by("tb", 2_100));
 const sold = (team_id: string | null, price: number | null, over: Partial<LiveLast> = {}): LiveLast => ({ seq: 1, player_id: "p1", name: "Asha Rao", outcome: team_id ? "sold" : "unsold", team_id, price, at: "2026-12-16T10:05:00.000Z", ...over });
+/** A bid of theirs that has not been answered. */
+const sending = { seq: 1, team_id: "ta", amount: 2_100 };
 const PURSE = "10,000 pts left · up to 9,800 for one player · 0 of 4";
 
 describe("the owner's bar, state by state", () => {
@@ -57,9 +59,13 @@ describe("the owner's bar, state by state", () => {
   });
 
   it("on its way", () => {
-    const sending = { team_id: "ta", amount: 2_100 };
     expect(read({ lot: theirs }, { sending })).toEqual(["2,000 pts · Tigers", null, PURSE, "Sending 2,100 pts"]);
     expect(bids({ lot: theirs }, { sending })).toEqual([null]);
+  });
+
+  it("on its way as the next player comes up: nothing is sent for them, and nothing says so", () => {
+    expect(read({ lot: lot({ seq: 2, player_id: "p2", name: "Bala Iyer" }) }, { sending }).slice(0, 4)).toEqual(["Opens at 200 pts", null, PURSE, "Bid 200 pts"]);
+    expect(bids({ lot: lot({ seq: 2 }) }, { sending })).toEqual([null]);
   });
 
   it("theirs", () => {
@@ -114,16 +120,16 @@ describe("when two are true, the first counts", () => {
 
   it("a pause before a bid of theirs, on its way or standing", () => {
     expect(large({ status: "paused", lot: mine })[0]).toMatch(/^Paused/);
-    expect(large({ status: "paused", lot: theirs }, { sending: { team_id: "ta", amount: 2_100 } })[1]).toBe("Paused");
+    expect(large({ status: "paused", lot: theirs }, { sending })[1]).toBe("Paused");
   });
 
   it("what the server says is theirs, before the answer to their tap and before the clock", () => {
-    const over = { up: true, sending: { team_id: "ta", amount: 2_100 } };
+    const over = { up: true, sending };
     expect(large({ lot: mine }, over)).toEqual(["Yours at 2,100 pts", "You hold the bid"]);
   });
 
   it("a bid on its way before the clock, as it may have come in time", () => {
-    expect(large({ lot: theirs }, { up: true, sending: { team_id: "ta", amount: 2_100 } })[1]).toBe("Sending 2,100 pts");
+    expect(large({ lot: theirs }, { up: true, sending })[1]).toBe("Sending 2,100 pts");
   });
 
   it("the clock before what they may bid, and before who went past them", () => {
@@ -137,6 +143,8 @@ describe("when two are true, the first counts", () => {
     expect(read({ lot: passed }, { line: "old", up: true })).toEqual(["Outbid by Tigers: 2,100 pts", "off", PURSE, "Bid 2,200 pts"]);
     expect(bids({ lot: passed }, { line: "old", up: true })).toEqual([2_200]);
     expect(read({ lot: mine }, { line: "old" }).slice(0, 2)).toEqual(["Yours at 2,100 pts", "off"]);
+    // Beside the name stand no seconds then, but the word. Between two players there is no name.
+    expect(read({ last: sold("tb", 2_000) }, { line: "old" }).slice(0, 3)).toEqual(["Asha Rao went to Tigers for 2,000 pts", "off", "Reconnecting"]);
   });
 });
 
@@ -152,7 +160,7 @@ describe("one person with two teams", () => {
   });
 
   it("sends one bid at a time", () => {
-    const { keys } = barOf(at({ teams, lot: theirs }, { ...both, sending: { team_id: "tc", amount: 2_100 } }));
+    const { keys } = barOf(at({ teams, lot: theirs }, { ...both, sending: { ...sending, team_id: "tc" } }));
     expect(keys.map((k) => [plain(k.says), k.bid, k.look])).toEqual([["Bid 2,100 pts", null, "off"], ["Sending 2,100 pts", null, "sending"]]);
   });
 
@@ -177,7 +185,7 @@ describe("where the auctioneer takes the bids", () => {
 });
 
 it("money in lakhs, whole and on one line", () => {
-  const money = { rules: { unit: "money", currency: "₹", purse: 10_000_000, base_price: 100_000, increments: [{ from: 0, step: 50_000 }] } } as const;
+  const money: FixtureOptions = { rules: { unit: "money", currency: "₹", purse: 10_000_000, base_price: 100_000, increments: [{ from: 0, step: 50_000 }] } };
   const bar = barOf(at({ ...money, lot: { ...bidding(by("tb", 2_050_000)), base: 100_000 } }));
   expect(bar.says).toEqual({ before: "", price: "₹20.5\u00a0L", after: "· Tigers" });
   expect(bar.small).toEqual(["₹1\u00a0Cr left · up to ₹99\u00a0L for one player · 0 of 4"]);
@@ -206,6 +214,15 @@ describe("an amount set beside the key", () => {
     expect(stillChosen(jump, { ...theirs, seq: 2 }, rules)).toBeNull();
     expect(stillChosen(jump, null, rules)).toBeNull();
     expect(stillChosen(null, theirs, rules)).toBeNull();
+  });
+
+  it("can be set while there is something to bid", () => {
+    const may = (options: FixtureOptions, over?: Partial<AtBar>) => barOf(at(options, over)).choose;
+    expect([may({ lot: theirs }), may({ lot: lot() }), may({ lot: passed }), may({ lot: theirs }, { line: "old" })]).toEqual([true, true, true, true]);
+    expect([may({ lot: mine }), may({ lot: null }), may({ lot: theirs, status: "paused" }), may({ lot: theirs }, { line: "none" }), may({ lot: theirs }, { up: true })]).toEqual([false, false, false, false, false]);
+    expect(may({ lot: theirs }, { sending })).toBe(false);
+    // Their other team can still go on.
+    expect(may({ lot: mine }, { mine: ["ta", "tb"] })).toBe(true);
   });
 
   it("is refused by the site's own rules when it is too much", () => {
@@ -238,9 +255,10 @@ describe("what became of the last tap", () => {
   });
 
   it("slow: it counts once, and only while it is on its way", () => {
-    const notice = { tone: "slow" as const, text: "" };
+    const notice = { tone: "slow" as const, text: "One moment" };
     expect(said({ notice, sending: true })).toEqual(["Weak signal, still sending. It counts once.", false]);
-    expect(said({ notice })).toBeNull();
+    // Not theirs is on its way, but what this phone sent by itself: the tap was dropped.
+    expect(said({ notice })).toEqual(["One moment", true]);
   });
 
   it("a tap on a key that had just changed", () => {

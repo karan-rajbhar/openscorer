@@ -31,6 +31,7 @@ import {
 import type { AuctionSummary, TeamSummary } from "~/lib/auction/summary";
 import type { AuctionRules } from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { newRequestId } from "./send-command";
 
 /**
  * A trade between two teams after the bidding: players change sides and
@@ -159,8 +160,8 @@ export function TradeDialog({
     payer,
     amount,
   ]);
-  const [readBack, setReadBack] = useState<string | null>(null);
-  const confirming = readBack === tradeKey;
+  const [readBack, setReadBack] = useState({ trade: "", id: "" });
+  const confirming = readBack.trade === tradeKey;
   const namesOf = (team: string, ids: Set<string>) =>
     summary.teams
       .find((t) => t.team.id === team)
@@ -183,12 +184,16 @@ export function TradeDialog({
     setBusy(true);
     setError(null);
     try {
-      const result = await recordAuctionTrade(tournamentId, {
-        a: { team_id: a, player_ids: [...fromA] },
-        b: { team_id: b, player_ids: [...fromB] },
-        a_pays_b: payer === "a" ? paid : payer === "b" ? -paid : 0,
-        note: note.trim() || null,
-      });
+      const result = await recordAuctionTrade(
+        tournamentId,
+        {
+          a: { team_id: a, player_ids: [...fromA] },
+          b: { team_id: b, player_ids: [...fromB] },
+          a_pays_b: payer === "a" ? paid : payer === "b" ? -paid : 0,
+          note: note.trim() || null,
+        },
+        readBack.id,
+      );
       if (result.error !== null) setError(result.error);
       else {
         toast.success("Trade recorded");
@@ -321,7 +326,12 @@ export function TradeDialog({
               Yes, record it
             </Button>
           ) : (
-            <Button onClick={() => setReadBack(tradeKey)} disabled={!ready}>
+            <Button
+              onClick={() =>
+                setReadBack({ trade: tradeKey, id: newRequestId() })
+              }
+              disabled={!ready}
+            >
               {/* While it cannot be pressed it says what is still missing. */}
               {a === "" || b === ""
                 ? "Choose both teams"
