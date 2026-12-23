@@ -2,12 +2,22 @@ import { chaseLine, displayStatusOf, formatMatchResult, inningsOvers, teamName }
 import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { liveLine, type MatchSide } from "~/lib/match-lines";
-import type { Innings, Match } from "~/lib/match-types";
+import type { Innings, Match, UserRef } from "~/lib/match-types";
 import { updatedAgo } from "~/lib/updated-ago";
 
 export const bpoOf = (m: Match) => (m.balls_per_over && m.balls_per_over > 0 ? m.balls_per_over : 6);
 
 export const isLive = (m: Match) => m.status === "live" || m.status === "innings_break";
+
+/** "4.0" overs are 4. */
+export const plainOvers = (overs: string) => overs.replace(/\.0$/, "");
+
+/** "4 overs", "3.3 overs", "1 over". */
+export const oversSaid = (overs: string) => `${plainOvers(overs)} ${plainOvers(overs) === "1" ? "over" : "overs"}`;
+
+/** The name of somebody of the match: a live scorecard has it, or only the squads. */
+export const nameOf = (match: Match, id: string, known?: UserRef | null): string =>
+  known?.full_name || [...(match.team1.team_players ?? []), ...(match.team2.team_players ?? [])].find((p) => p.user_id === id)?.user?.full_name || "Player";
 
 /** Said quietly: the side not batting, or the one that lost. */
 export const isQuiet = (m: Match, { team, innings }: MatchSide) =>

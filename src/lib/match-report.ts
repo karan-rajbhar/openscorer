@@ -22,6 +22,7 @@ import {
 type FacedRules = Parameters<typeof ballFaced>[0];
 import { dismissalDetailOf, type DismissalDetail } from "./dismissal-detail";
 import { playerAwardOf, type PlayerAward } from "./player-award";
+import { initialAndSurname } from "./surname";
 import {
   bowlerEconomy,
   byBattingOrder,
@@ -712,7 +713,10 @@ export interface ReportTeam {
 export interface ReportBatter {
   name: string;
   userId: string | null;
+  /** "c Sam Field b Max Stone". */
   dismissal: string;
+  /** "c S Field b M Stone", under a name in a narrow table. */
+  dismissalShort: string;
   /** How the wicket fell, for the scorecard's dropdown (null: not out). */
   detail: DismissalDetail | null;
   notOut: boolean;
@@ -836,6 +840,7 @@ function reportBatters(inn: InningsRow, ballsPerOver = 6): ReportBatter[] {
       name: b.user?.full_name ?? "—",
       userId: b.user_id ?? null,
       dismissal: dismissalText(b, inn.fall_of_wickets ?? []),
+      dismissalShort: dismissalText(b, inn.fall_of_wickets ?? [], initialAndSurname),
       detail: b.is_out
         ? dismissalDetailOf(
             b.user?.full_name ?? "Batter",

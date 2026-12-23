@@ -63,3 +63,7 @@ export function standDataOf(innings: Innings, inPlay: boolean): StandData[] {
   const best = Math.max(0, ...stands.map((s) => s.runs));
   return stands.map((s) => ({ ...s, best: best > 0 && s.runs === best }));
 }
+
+/** The best stand of an innings; the first of two as good. */
+export const bestStandOf = (innings: Innings, inPlay: boolean): StandData | undefined =>
+  standDataOf(innings, inPlay).find((s) => s.best);
