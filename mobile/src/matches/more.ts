@@ -1,0 +1,116 @@
+import type { RescheduleInput } from "~/app/matches/reschedule";
+import { clubSideOptions } from "~/lib/club-side-text";
+import { inningsBalls, rankPlayersByImpact } from "~/lib/cricket";
+import type { ClubSide } from "~/lib/firebase/types";
+import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
+import type { Match } from "~/lib/match-types";
+import { bpoOf, isLive } from "./match-words";
+
+/** What "⋯" on a match's page leads on to: each is a step inside the same sheet. */
+export const STEPS = ["wrong", "when", "club", "delete"] as const;
+export type Step = (typeof STEPS)[number];
+
+/** A step's name, on its row and above what it shows. */
+export function stepName(step: Step, match: Match): string {
+  switch (step) {
+    case "wrong": return "Something wrong?";
+    case "when": return "Another day, time or ground";
+    case "club": return match.club_id ? "Change its club" : "Add it to a club";
+    case "delete": return "Delete the match";
+  }
+}
+
+export interface MoreItem { key: Step | "report" | "fix"; title: string; note?: string }
+
+const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
+
+/** What the one looking may: score it, delete it, say which club it is for. */
+interface Rights { scorer: boolean; organiser: boolean; club: boolean }
+
+/** What "⋯" offers: first what is for reading, then what changes the match. */
+export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreItem[][] {
+  const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
+  const read: MoreItem[] = [];
+  if (isOver(match) && match.innings?.length) read.push({ key: "report", title: "Full match report", note: "To print or save as a PDF" });
+  if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
+  const change: MoreItem[] = [];
+  if (organiser && match.status === "scheduled") change.push(step("when"));
+  if (club) change.push(step("club"));
+  if (organiser) change.push(step("delete"));
+  return [read, change].filter((group) => group.length > 0);
+}
+
+/** Whether "⋯" is there at all, by what the page knows already: what an organiser may is asked only once it is open. */
+export const offersMore = (match: Match, scorer: boolean): boolean =>
+  scorer || moreOf(match, { scorer: false, organiser: false, club: false }).length > 0;
+
+/** For a scorer. A chat opens with the cursor at the end: there goes what is wrong. */
+export const mistakeMessage = (match: Match, site: string): string =>
+  `Something looks wrong in the scorecard of ${match.team1.name} v ${match.team2.name}:\n${site}/matches/${match.id}?tab=scorecard\nWhat is wrong: `;
+
+export interface When { day: string; time: string; venue: string }
+
+/** When and where it is to be, by this phone's clock, as the site has it. */
+export function whenOf(match: Match): When {
+  const [day = "", time = "10:00"] = toLocalDateTimeInput(match.scheduled_at).split("T");
+  return { day, time, venue: match.venue ?? "" };
+}
+
+/** What the server is sent; null as long as there is no day, or nothing new. The umpires go along: who is not sent is taken off the match. */
+export function moveOf(match: Match, { day, time, venue }: When): RescheduleInput | null {
+  const was = whenOf(match);
+  const scheduledAt = localDateTimeToIso(day, time);
+  if (!scheduledAt || (day === was.day && time === was.time && venue.trim() === was.venue.trim())) return null;
+  return { scheduledAt, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null };
+}
+
+/** Chosen to take a match out of its club. */
+export const NO_CLUB = "none";
+
+interface ClubChange {
+  /** The club, and whose players count for it; null while there is nothing to save. */
+  change: { club: string | null; side: ClubSide } | null;
+  button: string;
+  /** Said once it is done. */
+  done: string;
+  /** What it means, under the choice. */
+  note: string | null;
+}
+
+/** What saving would do to a match's club. `club`: an id, `NO_CLUB`, or empty while none is chosen. */
+export function clubChangeOf(match: Match, clubs: readonly { id: string; name: string }[], club: string, side: ClubSide | null): ClubChange {
+  const now = match.club_id ?? null;
+  const called = (id: string | null) => clubs.find((c) => c.id === id)?.name ?? match.club?.name ?? "the club";
+  if (club === NO_CLUB) {
+    return { change: now ? { club: null, side: "both" } : null, button: `Take it out of ${called(now)}`, done: `Taken out of ${called(now)}`, note: `The match leaves the figures of ${called(now)}.` };
+  }
+  if (!club) return { change: null, button: "Choose a club", done: "", note: null };
+  const same = club === now && side === (match.club_side ?? "both");
+  return {
+    change: side && !same ? { club, side } : null,
+    button: club === now ? "Save" : `Add to ${called(club)}`,
+    done: club === now ? "Saved" : `Added to ${called(club)}`,
+    note: clubSideOptions(match.team1.name, match.team2.name).find((o) => o.value === side)?.description ?? null,
+  };
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** What goes with a match that is deleted, by name. */
+export function lostWith(match: Match): string {
+  const balls = (match.innings ?? []).reduce((sum, inn) => sum + inningsBalls(inn, bpoOf(match)), 0);
+  const players = rankPlayersByImpact(match).length;
+  const cup = match.tournament?.name ?? match.tournament_snapshot?.name;
+  return [
+    isLive(match) && "It is being played now.",
+    balls ? `Its scorecard and ${count(balls, "ball")} go${players ? `, and what ${count(players, "player")} did in it leaves their figures` : ""}.` : "No ball was bowled in it.",
+    cup && (isOver(match) ? `The table of ${cup} is worked out again without it.` : `It leaves the matches of ${cup}.`),
+    "This cannot be undone.",
+  ].filter(Boolean).join(" ");
+}
+
+/** How many of the open pages, from the top, are of this match: its scoring page may lie under its own. */
+export function pagesOnTop(match: Match, open: readonly { params?: object }[]): number {
+  const other = [...open].reverse().findIndex((page) => (page.params as { id?: string } | undefined)?.id !== match.id);
+  return other < 0 ? open.length : other;
+}

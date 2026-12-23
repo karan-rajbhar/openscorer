@@ -92,6 +92,17 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## On a match's page
+
+**Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
+
+- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
+- After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
+- Still only on the site: other umpires, another player in a team, the ball-by-ball file.
+
+**Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.
+
 ## What is felt in the hand
 
 Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<Press>` gives a tap its feel, and gives none when what it does had one: one action, one feel.

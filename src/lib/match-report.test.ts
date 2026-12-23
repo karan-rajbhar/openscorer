@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allInnings,
   buildExportSummary,
   buildMatchReport,
   phaseBoundaries,
@@ -9,9 +10,15 @@ import { makeInnings, makeMatch } from "~/test/factories";
 import type { Innings, Match } from "./match-types";
 
 describe("overs of another length", () => {
+  const bowler = { id: "b", match_id: "m1", innings_id: "inn-1", user_id: "u", overs_bowled: 0, balls_bowled: 23, runs_conceded: 23, wickets_taken: 1 };
+  const innings = [makeInnings({ total_runs: 90, total_wickets: 2, total_balls: 98, bowling_performances: [bowler as never] })];
+
+  it("are counted as such on the scorecard", () => {
+    const [inn] = allInnings(makeMatch({ balls_per_over: 5, innings }));
+    expect(inn).toMatchObject({ overs: "19.3", runRate: "4.59", bowlers: [{ overs: "4.3", economy: "5.00" }] });
+  });
+
   it("are counted as such in the summary", () => {
-    const bowler = { id: "b", match_id: "m1", innings_id: "inn-1", user_id: "u", overs_bowled: 0, balls_bowled: 23, runs_conceded: 23, wickets_taken: 1 };
-    const innings = [makeInnings({ total_runs: 90, total_wickets: 2, total_balls: 98, bowling_performances: [bowler as never] })];
     const { team1 } = buildExportSummary(makeMatch({ balls_per_over: 5, innings }), "");
     expect(team1.scoreLine).toBe("90/2 (19.3)");
     expect(team1.bowlers[0]).toMatchObject({ overs: "4.3", econ: "5.00" });

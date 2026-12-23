@@ -476,18 +476,23 @@ export function formatHowOut(
   }
 }
 
-/** Full dismissal text, e.g. "c Sharma b Patel", "b Jones", "run out (Kumar)". */
+/**
+ * Full dismissal text, e.g. "c Sharma b Patel", "b Jones", "run out (Kumar)".
+ * `named`: how the bowler and the fielder are written, where whole names are
+ * too long.
+ */
 export function dismissalText(
   batter: Pick<BattingPerformance, "user_id" | "is_out" | "dismissal_type">,
   fow: FallOfWicket[],
+  named: (name: string | null | undefined) => string | null | undefined = (name) => name,
 ): string {
   const entry = fow.find((f) => f.batsman_out_id === batter.user_id);
   const type = batter.dismissal_type ?? entry?.dismissal_type;
   return formatHowOut(
     batter.is_out,
     type,
-    entry?.bowler?.full_name,
-    entry?.fielder?.full_name,
+    named(entry?.bowler?.full_name),
+    named(entry?.fielder?.full_name),
     isCaughtAndBowled(type, entry?.fielder_id, entry?.bowler_id),
   );
 }

@@ -120,7 +120,7 @@ export function playerAwardOf(match: Match): PlayerAward | null {
       ? {
           wickets: bowl.wickets_taken ?? 0,
           runs: bowl.runs_conceded ?? 0,
-          overs: formatBowlerOvers(bowl),
+          overs: formatBowlerOvers(bowl, match.balls_per_over ?? 6),
           maidens: bowl.maidens ?? 0,
         }
       : null,

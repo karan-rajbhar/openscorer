@@ -13,20 +13,27 @@ import { useAuth } from "~/lib/auth";
 import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { matchShareMessage } from "~/lib/share-match";
+import { AwardPicture } from "./award";
+import { awardMessage, awardOf, type Award } from "./award-words";
 import { menuOf, type MenuItem } from "./match-menu";
-import { closeMatchSheet, openShare, useMatchSheet } from "./match-sheet-store";
+import { closeMatchSheet, isStep, leaveMatchSheet, openShare, useMatchSheet } from "./match-sheet-store";
+import { stepName } from "./more";
+import { More, StepView } from "./more-sheet";
 import { isWhole } from "./picture-data";
 import { PICTURE_WIDTH, ScorePicture } from "./score-picture";
 import { shareMatch, sharePicture } from "./share";
 
-/** What a held match offers, and its picture to send: one sheet, for all the cards of all the pages. */
+/** What a held match offers, what is behind "⋯" on its page, and its picture to send: one sheet, for all the cards of all the pages. */
 export function MatchSheet() {
   const { open, match, view } = useMatchSheet();
   if (!match) return null;
   const teams = `${match.team1.name} v ${match.team2.name}`;
+  if (isStep(view)) {
+    return <Sheet open={open} onClose={leaveMatchSheet} title={`${stepName(view, match)}${view === "delete" ? "?" : ""}`} note={teams}><StepView step={view} match={match} /></Sheet>;
+  }
   return (
-    <Sheet open={open} onClose={closeMatchSheet} title={view === "menu" ? teams : "Share the match"}>
-      {view === "menu" ? <Menu match={match} /> : <Picture key={match.id} listed={match} />}
+    <Sheet open={open} onClose={closeMatchSheet} title={view === "award" ? "Player of the match" : view === "picture" ? "Share the match" : teams}>
+      {view === "menu" ? <Menu match={match} /> : view === "more" ? <More match={match} /> : <Picture key={`${match.id}${view}`} listed={match} award={view === "award" ? awardOf(match) : null} />}
     </Sheet>
   );
 }
@@ -47,7 +54,8 @@ function Menu({ match }: { match: Match }) {
   );
 }
 
-function Picture({ listed }: { listed: Match }) {
+/** The score, or the `award` of the match, as it will be sent. */
+function Picture({ listed, award }: { listed: Match; award: Award | null }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const picture = useRef<ComponentRef<typeof View>>(null);
@@ -55,6 +63,7 @@ function Picture({ listed }: { listed: Match }) {
   const [busy, setBusy] = useState(false);
   const found = useMatchDetailQuery(isWhole(listed) ? null : listed.id, { liveScorecard: true });
   const match = isWhole(listed) ? listed : found.data;
+  const said = award ? awardMessage(award) : undefined;
   const failed = !match && loadState(found) !== "loading";
   // All of it in sight, with the buttons below.
   const scale = Math.min(1, (Math.min(width, 640) - 32) / PICTURE_WIDTH, tall ? (height * 0.55) / tall : 1);
@@ -69,16 +78,17 @@ function Picture({ listed }: { listed: Match }) {
   return (
     <>
       {match ? (
-        <View accessible accessibilityRole="image" accessibilityLabel={matchShareMessage(match)} style={{ alignSelf: "center", width: PICTURE_WIDTH * scale + 2, height: tall * scale + 2, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }}>
+        <View accessible accessibilityRole="image" accessibilityLabel={said ?? matchShareMessage(match)} style={{ alignSelf: "center", width: PICTURE_WIDTH * scale + 2, height: tall * scale + 2, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }}>
           <View style={{ position: "absolute", top: 0, left: 0, width: PICTURE_WIDTH, transformOrigin: "top left", transform: [{ scale }] }}>
-            <ScorePicture ref={picture} match={match} onLayout={(e) => setTall(e.nativeEvent.layout.height)} />
+            {award ? <AwardPicture ref={picture} match={match} award={award} onLayout={(e) => setTall(e.nativeEvent.layout.height)} />
+              : <ScorePicture ref={picture} match={match} onLayout={(e) => setTall(e.nativeEvent.layout.height)} />}
           </View>
         </View>
       ) : failed ? (
         <T c="muted" center>The picture could not be made. You can still share the link.</T>
       ) : <Bone height={height * 0.45} round={radius.md} />}
-      {failed ? null : <Button testID="share-picture" wide icon={ImageIcon} label="Share the picture" busy={busy} disabled={!match} onPress={() => match && send(sharePicture(picture, match))} />}
-      <Button testID="share-link" wide look={failed ? "primary" : "outline"} icon={Link2} label="Share the link" disabled={busy} onPress={() => send(shareMatch(match ?? listed))} />
+      {failed ? null : <Button testID="share-picture" wide icon={ImageIcon} label="Share the picture" busy={busy} disabled={!match} onPress={() => match && send(sharePicture(picture, match, said))} />}
+      <Button testID="share-link" wide look={failed ? "primary" : "outline"} icon={Link2} label="Share the link" disabled={busy} onPress={() => send(shareMatch(match ?? listed, said))} />
     </>
   );
 }
