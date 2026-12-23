@@ -54,14 +54,13 @@ function Squads({ s }: { s: LoadedScreen }) {
     <Sheet open tall onClose={() => s.setShowAddPlayerDialog(false)} title="Squads" note="Somebody added can bat or bowl at once">
       <Segmented label="Side" value={team.id} onChange={setTeamId} items={[battingTeam, bowlingTeam].flatMap((t) => (t ? [{ value: t.id, label: t.name }] : []))} />
       <T v="small" c="muted" figures>{squadCount(rows.length)}</T>
-      {s.isOffline && !s.addPlayerDisabledReason ? <T v="small" c="muted">No signal: somebody you add is kept on this phone and sent later.</T> : null}
+      {s.isOffline ? <T v="small" c="muted">No signal: somebody you add is kept on this phone and sent later.</T> : null}
       <PlayerPicker
         key={team.id}
         rows={rows}
         onOpen={manages ? setOpenId : undefined}
         onAdd={s.createPickedPlayer(batting ? "batting" : "bowling")}
         onAdded={(name) => toast.success(`${name} is in ${team.name} now`)}
-        addDisabled={s.addPlayerDisabledReason}
         find={s.findPlayers}
         regulars={regularsOf(s)}
         busy={s.isProcessing}

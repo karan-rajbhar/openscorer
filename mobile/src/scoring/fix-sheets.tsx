@@ -189,7 +189,7 @@ function OverBowler({ s, log, id, over, has, picked, onPick, teamId, waiting, on
   const plan = useMemo(() => (picked && log ? planOverBowler(s.match, teamId, log, over, picked) : null), [picked, log, s.match, teamId, over]);
   const name = nameOfPlayer(s, picked);
   if (!log) return waiting;
-  if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} onAdd={s.createPickedPlayer(bowl.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />;
+  if (!picked) return <PlayerPicker rows={buildFielderRows({ players: bowl.players, bowlerId: has, side: bowl.rules })} chosen={has} onPick={onPick} onAdd={s.createPickedPlayer(bowl.side)} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />;
   const save = () => run(() => s.handleCorrectOverBowler({ inningsId: log[0]!.innings_id!, overNumber: over, bowlerId: picked }), `Over ${over + 1} given to ${name}`);
   return (
     <>

@@ -66,8 +66,6 @@ export interface PickerAddPlayer {
    * `existingId`. Resolves to their id, or null on failure.
    */
   onAdd: (name: string, existingId?: string) => Promise<string | null>;
-  /** When set (e.g. offline), adding is disabled and this is shown instead. */
-  disabledReason?: string | null;
 }
 
 interface PlayerPickerProps {
@@ -194,7 +192,7 @@ export function PlayerPicker({
   const showSearch = Boolean(addPlayer) || rows.length > searchThreshold;
   const q = normalize(query);
   const handle = typedHandle(q);
-  const canAdd = Boolean(addPlayer && q && !addPlayer.disabledReason);
+  const canAdd = Boolean(addPlayer && q);
 
   // Registered players matching what is typed, so the scorer adds the
   // person who already has a profile instead of a second one.
@@ -226,7 +224,7 @@ export function PlayerPicker({
   // The scorer's own players (kept on the phone): offered before anything
   // is typed and narrowed as a name is, with no request to wait for.
   const yours = useYourPlayers(
-    addPlayer && !addPlayer.disabledReason ? q : "",
+    addPlayer ? q : "",
     addPlayer?.teamName ?? "",
     listedIds,
   );
@@ -320,7 +318,7 @@ export function PlayerPicker({
 
   const add = async (existing?: FoundPlayer) => {
     const usable = addPlayer && (canAdd || existing);
-    if (!usable || adding || addPlayer.disabledReason) return;
+    if (!usable || adding) return;
     if (!existing && !sameName.allow()) return;
     const name = existing?.name ?? query.trim().replace(/\s+/g, " ");
     setAdding(existing?.id ?? "new");
@@ -410,15 +408,14 @@ export function PlayerPicker({
     }
   };
 
-  const adds = addPlayer && !addPlayer.disabledReason ? addPlayer : null;
   const typed = query.trim().replace(/\s+/g, " ");
   const twin = sameName.asking ? sameName.twin : null;
   const twinInSquad = twin !== null && listedIds.has(twin.id);
-  const yourPlayers = adds && (q || boxUsed || rows.length === 0) && (
+  const yourPlayers = addPlayer && (q || boxUsed || rows.length === 0) && (
     <YourPlayers
       rows={yours}
       label={q ? "From your teams" : "Your players"}
-      teamName={adds.teamName}
+      teamName={addPlayer.teamName}
       disabled={Boolean(adding)}
       adding={adding}
       onPick={(p) => void add(p)}
@@ -473,24 +470,19 @@ export function PlayerPicker({
           </div>
         </div>
       )}
-      {adds && <PlayerAddedNote name={added?.name ?? null} teamName={adds.teamName} />}
+      {addPlayer && <PlayerAddedNote name={added?.name ?? null} teamName={addPlayer.teamName} />}
       {/* What to do in the box, once it is in use: "Not in the list?" must
           visibly lead somewhere. */}
-      {adds && boxUsed && !q && !added && (
+      {addPlayer && boxUsed && !q && !added && (
         <p className="px-1 text-xs text-muted-foreground">
           Type the {noun}&apos;s name. If they are on OpenScorer already you can
           pick them; if not, add them as a new player.
         </p>
       )}
-      {addPlayer?.disabledReason && (q || rows.length === 0) && (
-        <p className="px-1 text-xs text-muted-foreground">
-          {addPlayer.disabledReason}
-        </p>
-      )}
 
       {!q && yourPlayers}
-      {q && adds && visible.length > 0 && (
-        <PeopleHeading>In {adds.teamName}</PeopleHeading>
+      {q && addPlayer && visible.length > 0 && (
+        <PeopleHeading>In {addPlayer.teamName}</PeopleHeading>
       )}
       <div
         ref={listRef}
@@ -593,7 +585,7 @@ export function PlayerPicker({
         {rows.length === 0 && (
           <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
             {emptyMessage ??
-              (addPlayer && !addPlayer.disabledReason
+              (addPlayer
                 ? `No players in ${addPlayer.teamName} yet. Type a name to add one.`
                 : "No players in this squad yet.")}
           </p>
@@ -606,7 +598,7 @@ export function PlayerPicker({
       </div>
 
       {q && yourPlayers}
-      {q && adds && (
+      {q && addPlayer && (
         <>
           {suggestions.length > 0 && (
             <PeopleGroup
@@ -617,8 +609,8 @@ export function PlayerPicker({
                 <ExistingPlayerRow
                   key={p.id}
                   player={p}
-                  blocked={whyNotAddable(p, adds.teamName)}
-                  teamName={adds.teamName}
+                  blocked={whyNotAddable(p, addPlayer.teamName)}
+                  teamName={addPlayer.teamName}
                   adding={adding === p.id}
                   disabled={Boolean(adding)}
                   onPick={(found) => void add(found)}
@@ -640,12 +632,12 @@ export function PlayerPicker({
                 twin={twin}
                 name={typed}
                 exact={sameName.exact}
-                teamName={adds.teamName}
+                teamName={addPlayer.teamName}
                 inSquad={twinInSquad}
                 blocked={
                   twinInSquad
                     ? twin.unavailable
-                    : whyNotAddable(twin, adds.teamName)
+                    : whyNotAddable(twin, addPlayer.teamName)
                 }
                 adding={adding}
                 onPick={() => (twinInSquad ? pick(twin.id) : void add(twin))}
@@ -657,7 +649,7 @@ export function PlayerPicker({
                 {found > 0 && <PeopleHeading>Not one of them?</PeopleHeading>}
                 <NewPlayerRow
                   name={typed}
-                  teamName={adds.teamName}
+                  teamName={addPlayer.teamName}
                   adding={adding === "new"}
                   disabled={!canAddNew || Boolean(adding)}
                   onAdd={() => void add()}
@@ -670,7 +662,6 @@ export function PlayerPicker({
       {/* The way to someone who is not in the squad, said where the
           scorer ends up after reading the list without finding them. */}
       {addPlayer &&
-        !addPlayer.disabledReason &&
         rows.length > 0 &&
         !q &&
         !boxUsed && (

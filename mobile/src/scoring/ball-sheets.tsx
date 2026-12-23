@@ -81,7 +81,7 @@ function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScr
   return (
     <>
       <Button wide testID="unknown-fielder" look={value === UNKNOWN_FIELDER ? "primary" : "soft"} label={stumping ? "Not sure who kept" : "Not sure who"} onPress={() => pick(UNKNOWN_FIELDER)} />
-      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+      <PlayerPicker rows={rows} chosen={value} onPick={pick} onAdd={s.createPickedPlayer(side.side)} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
     </>
   );
 }
@@ -241,7 +241,6 @@ function EditBall({ s, delivery }: { s: LoadedScreen; delivery: LoggedBall }) {
           chosen={asking === "later" ? laterId : bowling ? form.bowlerId : form.batsmanId}
           onPick={pick}
           onAdd={s.createPickedPlayer(side.side)}
-          addDisabled={s.addPlayerDisabledReason}
           find={s.findPlayers}
           regulars={regularsOf(s)}
           busy={s.isProcessing}

@@ -202,29 +202,6 @@ describe("BowlerDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith("user-rahul");
   });
 
-  it("offers no adding while it cannot be done, and says why", () => {
-    render(
-      <BowlerDialog
-        open={true}
-        onOpenChange={vi.fn()}
-        bowlingTeamPlayers={mockPlayers}
-        bowlingTeamName="Chennai"
-        currentBowlerId={null}
-        onConfirm={vi.fn()}
-        isProcessing={false}
-        onCreatePlayer={vi.fn()}
-        addPlayerDisabledReason="Adding players needs a connection."
-      />,
-    );
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "Ashwin" },
-    });
-    expect(screen.queryByRole("button", { name: /Add .Ashwin./ })).toBeNull();
-    expect(
-      screen.getByText("Adding players needs a connection."),
-    ).toBeInTheDocument();
-  });
-
   describe("mid-over, with balls already bowled", () => {
     const squad: TeamPlayer[] = [
       ...mockPlayers,

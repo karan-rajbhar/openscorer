@@ -50,8 +50,6 @@ interface WicketDialogProps {
   bowlerId?: string | null;
   /** Adds a (substitute) fielder to the bowling side; resolves to their id. */
   onCreateFielder?: PickerAddPlayer["onAdd"];
-  /** Set while adding is impossible (e.g. offline). */
-  addPlayerDisabledReason?: string | null;
   strikerId?: string | null;
   nonStrikerId?: string | null;
   strikerName?: string | null;
@@ -85,7 +83,6 @@ export function WicketDialog({
   bowlingTeamName,
   bowlerId,
   onCreateFielder,
-  addPlayerDisabledReason,
   strikerId,
   nonStrikerId,
   strikerName,
@@ -442,7 +439,6 @@ export function WicketDialog({
                     ? {
                         teamName: bowlingTeamName ?? "the fielding side",
                         onAdd: onCreateFielder,
-                        disabledReason: addPlayerDisabledReason,
                       }
                     : undefined
                 }

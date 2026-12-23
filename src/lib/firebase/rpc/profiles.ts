@@ -741,7 +741,7 @@ export async function createTeamPlayer(
 
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
 
-  const id = requestId ? await squadPlayerIdOf(teamId, requestId) : undefined;
+  const id = requestId ? squadPlayerIdOf(teamId, requestId) : undefined;
   const { userId, username } = await createPlaceholderProfile(ds, name, {}, id);
   // Under a request's id this may be a repeat: the squad entry is there.
   const already = id
@@ -759,7 +759,7 @@ export async function createTeamPlayer(
       {
         // Under a request's id the entry has an id of its own too: asked
         // twice at once, it is written once.
-        id: id ? await squadEntryIdOf(teamId, userId) : newId(),
+        id: id ? squadEntryIdOf(teamId, userId) : newId(),
         team_id: teamId,
         user_id: userId,
         jersey_number: jerseyNumber ?? null,
@@ -853,19 +853,17 @@ export async function addTeamPlayers(
     const now = new Date().toISOString();
     await ds.insert(
       "team_players",
-      await Promise.all(
-        fresh.map(async (p) => ({
-          id: await squadEntryIdOf(teamId, p.user_id),
-          team_id: teamId,
-          user_id: p.user_id,
-          jersey_number: null,
-          batting_order: null,
-          is_playing_xi: true,
-          role_in_team: null,
-          added_by: callerId,
-          created_at: now,
-        })),
-      ),
+      fresh.map((p) => ({
+        id: squadEntryIdOf(teamId, p.user_id),
+        team_id: teamId,
+        user_id: p.user_id,
+        jersey_number: null,
+        batting_order: null,
+        is_playing_xi: true,
+        role_in_team: null,
+        added_by: callerId,
+        created_at: now,
+      })),
     );
   }
   return { added, refused };

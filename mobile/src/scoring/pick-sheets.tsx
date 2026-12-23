@@ -182,7 +182,6 @@ function Batters({ s }: { s: LoadedScreen }) {
           rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: "Faces the first ball" } : r))}
           onPick={pick}
           onAdd={s.createPickedPlayer("batting")}
-          addDisabled={s.addPlayerDisabledReason}
           find={s.findPlayers}
           regulars={regularsOf(s)}
           busy={s.isProcessing}
@@ -244,7 +243,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
           <Button wide look="outline" label="Back to the list" onPress={() => setChosen(null)} />
         </>
       ) : (
-        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} onAdd={s.createPickedPlayer("bowling")} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} onAdd={s.createPickedPlayer("bowling")} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
       )}
     </Sheet>
   );

@@ -832,9 +832,22 @@ describe("useScoring: instant scoring", () => {
       );
     });
 
-    it("asks the server directly where the phone cannot work the id out, and never leaves the screen locked", async () => {
+    // The phone app is no browser: it has no WebCrypto to work the id out with.
+    it("is there at once without signal in the phone app too", async () => {
       const { result } = await open();
-      vi.stubGlobal("crypto", {});
+      vi.stubGlobal("crypto", undefined);
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        const res = await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+        expect(res?.data?.user_id).toBeTruthy();
+      });
+      expect(result.current.bowlingTeamPlayers.map((p) => p.user?.full_name)).toContain("Sam Lee");
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["addSquadPlayer"]);
+    });
+
+    it("is asked of the server when the phone's storage is full, and never leaves the screen locked", async () => {
+      const { result } = await open();
+      fillStorageWithNothingToFree();
       vi.mocked(createPlayerQuick).mockRejectedValueOnce(new TypeError("Failed to fetch"));
       await act(async () => {
         const res = await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());

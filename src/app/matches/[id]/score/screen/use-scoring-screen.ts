@@ -55,7 +55,6 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
-import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import {
   abandonMatch,
   setPlayBreak,
@@ -963,19 +962,14 @@ export function useScoringScreen() {
   ) => handleAddPlayerInline(side, name, match, existingId);
 
   // Pickers add a player (a new one, or a registered one by id) and select
-  // them in the slot being filled.
+  // them in the slot being filled. Without signal too: they are shown at once
+  // and sent with the queue.
   const createPickedPlayer =
     (side: "batting" | "bowling") =>
     async (name: string, existingId?: string) => {
       const res = await handleAddPlayerInline(side, name, match, existingId);
       return res?.data?.user_id ?? null;
     };
-  // Without signal a player is still added by name (shown at once, sent
-  // with the queue); only a phone that cannot work their id out has to wait.
-  const addPlayerDisabledReason =
-    isOffline && !canDeriveSquadPlayerId()
-      ? "Adding players needs a connection. Use the squad you have or reconnect."
-      : null;
 
   const refreshSquads = async () => {
     if (match) await loadPlayers(match);
@@ -1164,7 +1158,6 @@ export function useScoringScreen() {
 
   return {
     actionsMenuOpen,
-    addPlayerDisabledReason,
     awaitingServer,
     confirmSkip,
     confirmSuperOver,

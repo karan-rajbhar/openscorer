@@ -106,7 +106,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
     handleConfirmBatsmen,
     setShowSelectBowler,
     createPickedPlayer,
-    addPlayerDisabledReason,
     isScorer,
     setRetireTarget,
     handleEndInnings,
@@ -295,7 +294,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         }}
         isProcessing={isProcessing}
         onCreatePlayer={createPickedPlayer("batting")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
         onReplace={
           isScorer && match.status === "live"
             ? async (fromId, toId) => {
@@ -377,7 +375,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         }}
         isProcessing={isProcessing}
         onCreatePlayer={createPickedPlayer("bowling")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
       />
 
       <SquadManagerDialog
@@ -422,7 +419,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         bowlerId={currentBowlerId}
         side={fieldingSide}
         onCreateFielder={createPickedPlayer("bowling")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
         strikerId={strikerId}
         nonStrikerId={nonStrikerId}
         strikerName={

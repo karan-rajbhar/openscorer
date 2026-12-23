@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { canDeriveSquadPlayerId, squadPlayerIdOf } from "~/lib/squad-player-id";
+import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import { startMatch } from "../../mutations";
 import {
   enqueuePendingBall,
@@ -3298,47 +3298,43 @@ export function useScoring(
     // without signal). The request's id is what a new player's profile id
     // is worked out from, the same here and on the server.
     const requestId = newActionId();
-    if (existingUserId || canDeriveSquadPlayerId()) {
-      const userId =
-        existingUserId ?? (await squadPlayerIdOf(targetTeamId, requestId));
-      const pending = getPendingActions(matchId);
-      const queued = queueAction(
-        matchId,
-        "addSquadPlayer",
-        {
-          teamId: targetTeamId,
-          userId,
-          name: fullName,
-          isNew: !existingUserId,
+    const userId = existingUserId ?? squadPlayerIdOf(targetTeamId, requestId);
+    const pending = getPendingActions(matchId);
+    const queued = queueAction(
+      matchId,
+      "addSquadPlayer",
+      {
+        teamId: targetTeamId,
+        userId,
+        name: fullName,
+        isNew: !existingUserId,
+      },
+      requestId,
+      {
+        // Among actions shown at once it is one of them (it changes
+        // nothing on the score); otherwise it waits its turn like the rest.
+        instant:
+          INSTANT_SCORING &&
+          Boolean(snapshotRef.current && baseRef.current) &&
+          pending.every((a) => a.instant),
+      },
+    );
+    if (queued) {
+      showInSquad(userId, fullName);
+      addedHereRef.current.set(userId, {
+        player: {
+          id: userId,
+          team_id: targetTeamId,
+          user_id: userId,
+          user: { id: userId, full_name: fullName },
         },
-        requestId,
-        {
-          // Among actions shown at once it is one of them (it changes
-          // nothing on the score); otherwise it waits its turn like the rest.
-          instant:
-            INSTANT_SCORING &&
-            Boolean(snapshotRef.current && baseRef.current) &&
-            pending.every((a) => a.instant),
-        },
-      );
-      if (queued) {
-        showInSquad(userId, fullName);
-        addedHereRef.current.set(userId, {
-          player: {
-            id: userId,
-            team_id: targetTeamId,
-            user_id: userId,
-            user: { id: userId, full_name: fullName },
-          },
-          confirmedAt: null,
-        });
-        setPendingCount(getPendingCount(matchId));
-        if (!isOfflineNow()) void flushQueue();
-        return { data: { user_id: userId, full_name: fullName }, error: null };
-      }
-      // Not kept on this phone (its storage is full): asked of the server
-      // directly, below.
+        confirmedAt: null,
+      });
+      setPendingCount(getPendingCount(matchId));
+      if (!isOfflineNow()) void flushQueue();
+      return { data: { user_id: userId, full_name: fullName }, error: null };
     }
+    // Not kept on this phone (its storage is full): asked of the server.
     if (isOfflineNow()) {
       toast.error(
         "Adding players needs a connection on this phone. Use the squad you have or reconnect.",
