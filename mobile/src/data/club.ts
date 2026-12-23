@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
 import { useAuth } from "~/lib/auth";
@@ -10,7 +10,7 @@ import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import type { Match } from "~/lib/match-types";
 import { compareNames } from "~/lib/player-order";
 import { callAction } from "../bridge/call-action";
-import { listQuery, SLOW, type Listed } from "./list-query";
+import { SLOW, useNames, type Listed } from "./list-query";
 import { MATCH_COLUMNS, read, readMatches } from "./pages";
 
 /** What the clubs' pages read. What a phone may not read itself (who is in a club) the server answers. */
@@ -33,7 +33,7 @@ export async function findClubs(words: string): Promise<Listed<ClubRow>> {
 }
 
 /** All public clubs, or those with these words in their name. */
-export const useClubs = (words: string, on: boolean) => useInfiniteQuery({ ...listQuery("clubs", words, words ? () => findClubs(words) : readClubs), enabled: on });
+export const useClubs = (words: string, on: boolean) => useNames("clubs", words, words ? () => findClubs(words) : readClubs, on);
 
 /** Those this person owns or belongs to. */
 export function useMyClubs(on: boolean) {

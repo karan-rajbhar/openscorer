@@ -1,11 +1,11 @@
-import type { InfiniteData, UseInfiniteQueryResult, UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { router, useLocalSearchParams, useScrollToTop } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeptFresh } from "@/data/in-front";
-import { SLOW_MS, type Listed } from "@/data/list-query";
+import { partsMs, SLOW_MS, type useNames } from "@/data/list-query";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Divider } from "@/ui/card";
@@ -56,7 +56,7 @@ interface DirectoryProps<R extends Named> {
   what: string;
   icon: LucideIcon;
   look: ReturnType<typeof useWords>;
-  from: UseInfiniteQueryResult<InfiniteData<Listed<R>>>;
+  from: ReturnType<typeof useNames<R>>;
   /** This person's own, on top. */
   mine: UseQueryResult<R[]>;
   noteOf: (row: R) => string | null | undefined;
@@ -81,8 +81,7 @@ export function Directory<R extends Named>({ title, actions, what, icon, look, f
   // Of what was found, one's own are said once: on top.
   const said = new Set(words ? own.map((r) => r.id) : []);
   const rows = state === "failed" ? [] : (from.data?.pages.flatMap((p) => p.rows) ?? []).filter((r) => !said.has(r.id));
-  // One that was read on is left alone: it would begin anew under the finger.
-  const { refresh } = useKeptFresh([[from, (from.data?.pages.length ?? 0) > 1 ? Infinity : SLOW_MS], [mine, SLOW_MS]]);
+  const { refresh } = useKeptFresh([[from, partsMs(from)], [mine, SLOW_MS]]);
   const pull = usePull(refresh);
   const row = (r: R) => <Row title={r.name} note={noteOf(r)} lead={<Crest name={r.name} short={r.short_name} url={r.logo_url} size={40} />} onPress={() => onOpen(r)} />;
   return (

@@ -16,7 +16,8 @@ vi.mock("~/lib/firebase/client", () => ({
 vi.mock("~/app/matches/queries", () => ({}));
 vi.mock("~/app/follows/actions", () => ({}));
 
-import { partsMs, useMyMatches } from "../../../mobile/src/data/matches";
+import { partsMs } from "../../../mobile/src/data/list-query";
+import { useMyMatches } from "../../../mobile/src/data/matches";
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-24T09:00:00Z");

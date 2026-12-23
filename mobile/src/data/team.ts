@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { isTryAgain } from "~/app/matches/errors";
 import { getTeams, previewMergePlayer } from "~/app/teams/actions";
 import type { TeamViewerInfo } from "~/app/teams/team-viewer";
@@ -9,7 +9,7 @@ import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import { FINISHED_STATUSES, teamRecordFromCounts } from "~/lib/team-record";
 import { callAction } from "../bridge/call-action";
 import type { Compared } from "../teams/team";
-import { listQuery, SLOW, type Listed } from "./list-query";
+import { SLOW, useNames, type Listed } from "./list-query";
 import { read } from "./pages";
 
 /** What the teams' pages read. */
@@ -32,7 +32,7 @@ export async function findTeams(words: string): Promise<Listed<TeamRow>> {
 }
 
 /** All teams, or those with these words in their name. */
-export const useTeams = (words: string) => useInfiniteQuery(listQuery("teams", words, words ? () => findTeams(words) : readTeams));
+export const useTeams = (words: string) => useNames("teams", words, words ? () => findTeams(words) : readTeams);
 
 /** Those this person made, leads or plays in. */
 export function useMyTeams() {

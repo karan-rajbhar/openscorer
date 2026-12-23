@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getFollowingFeed } from "~/app/follows/actions";
 import { fetchMatchPart, fetchMyMatchPart, fetchMyTeamIds, fetchTeamResults, searchMatchList, type Place } from "~/app/matches/match-list";
@@ -9,7 +9,7 @@ import { useMatchesQuery } from "~/lib/hooks/useMatchQueries";
 import type { Who } from "~/lib/listed-match";
 import type { Match } from "~/lib/match-types";
 import { loadState } from "../ui/load-state";
-import { SLOW, SLOW_MS } from "./list-query";
+import { SLOW, useLongList } from "./list-query";
 
 /**
  * The lists of Home and the Matches tab, read straight from the database
@@ -34,44 +34,15 @@ interface Part {
   next: Place | null;
 }
 
-const isReadOn = (data?: { pages: unknown[] }): boolean => (data?.pages.length ?? 0) > 1;
-
-/** A long list, read a part at a time. */
+/** Matches in a long list. */
 function useParts(queryKey: QueryKey, load: (place: Place | null) => Promise<unknown>, enabled: boolean) {
-  const queries = useQueryClient();
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam }) => load(pageParam) as Promise<Part>,
-    initialPageParam: null as Place | null,
-    getNextPageParam: (last) => last.next,
-    enabled,
-    ...SLOW,
-    // By itself it would read every part again. Once read on, only `refetch` below does it.
-    staleTime: (q) => (isReadOn(q.state.data) ? Infinity : SLOW_MS),
-  });
+  const query = useLongList(queryKey, load as (place: Place | null) => Promise<Part>, { enabled });
   const { data } = query;
   // Where two parts meet, some matches are in both.
   const matches = useMemo(() => [...new Map(data?.pages.flatMap((p) => p.matches).map((m) => [m.id, m])).values()], [data]);
-  return {
-    ...query,
-    matches,
-    /** From the first part on: the others would cost as much again, and who pulls the page down is at its top. */
-    refetch: (options?: { cancelRefetch?: boolean }) => {
-      // Nothing would come, and what was read on would be gone.
-      if (!navigator.onLine) return Promise.resolve(query);
-      queries.setQueryData<InfiniteData<Part, Place | null>>(
-        queryKey,
-        (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
-        { updatedAt: query.dataUpdatedAt },
-      );
-      return query.refetch(options);
-    },
-  };
+  return { ...query, matches };
 }
 export type Parts = ReturnType<typeof useParts>;
-
-/** After how long one is read again. One that was read on is left alone for longer: it begins anew under the finger. */
-export const partsMs = (q: Parts): number => (isReadOn(q.data) ? 60 * 60_000 : SLOW_MS);
 
 /** Everybody's fixtures, soonest first, or all that is over, latest first. */
 export const useAllMatches = (status: "scheduled" | "finished", on: boolean) =>
