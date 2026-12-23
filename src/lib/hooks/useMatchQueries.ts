@@ -862,7 +862,8 @@ export function useCanDeleteMatchQuery(
  *   scorecard yet) it is also refetched once per change (debounced) while
  *   `refetchOnChange` is true; a skipped change marks the data dirty and
  *   the next `refetchOnChange` flip catches up once.
- * - A 30s poll runs only while the listener is in error.
+ * - A 30s poll runs only while the listener is in error, or a live match
+ *   could not be read again (its end is the last change there is).
  */
 export function useMatchDetailQuery(
   matchId?: string | null,
@@ -899,7 +900,8 @@ export function useMatchDetailQuery(
     enabled: Boolean(matchId),
     staleTime: 30 * 1000,
     refetchInterval: (q) =>
-      live.status === "error" && q.state.data?.status === "live"
+      (live.status === "error" || q.state.status === "error") &&
+      q.state.data?.status === "live"
         ? LIVE_FALLBACK_POLL_MS
         : false,
   });
@@ -908,7 +910,8 @@ export function useMatchDetailQuery(
   const card = useLiveScorecardWhileLive(
     matchId,
     options.liveScorecard ?? false,
-    status,
+    // It has the last figures too, until the match is read after its end.
+    query.data?.status === "live" ? "live" : status,
   );
   const cardRef = useRef(card);
   useEffect(() => {
@@ -955,7 +958,7 @@ export function useMatchDetailQuery(
   const data = useMemo(
     () =>
       query.data
-        ? applyLiveScorecard(applyLiveState(query.data, live.state), card)
+        ? applyLiveState(applyLiveScorecard(query.data, card), live.state)
         : query.data,
     [query.data, live.state, card],
   );

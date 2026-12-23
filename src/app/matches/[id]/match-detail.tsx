@@ -389,11 +389,11 @@ function MatchDetailsPageContent({
     return <MatchDetailLoading preview={preview} />;
   }
 
-  // Gone while open (deleted), or a read that failed: never the database's
-  // own words, and Try again only where it can help (N6).
-  const gone =
-    !error || (matchQueryError as { code?: string } | null)?.code === "PGRST116";
-  if (error || !match) {
+  // Gone, also while open (deleted), or no match to show: never the
+  // database's own words, and Try again only where it can help (N6). A read
+  // that failed behind a match on screen takes nothing away from it.
+  const gone = error ? /\(or no\) rows/.test(error) : !match;
+  if (gone || !match) {
     return (
       <div className="container mx-auto flex min-h-[60vh] max-w-lg items-center justify-center px-4 py-12">
         <h1 className="sr-only">{gone ? "Match not found" : "Could not load match"}</h1>

@@ -41,12 +41,13 @@ vi.mock("~/components/matches/match-scorecard", () => ({
   ),
 }));
 vi.mock("~/components/matches/match-balls", () => ({ MatchBalls: () => null }));
+const read = vi.hoisted(() => ({ now: {} as { data?: unknown; error?: Error } }));
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
-  useMatchDetailQuery: () => ({}),
+  useMatchDetailQuery: () => read.now,
   useMatchAdminQuery: () => ({}),
 }));
 
-import { MatchView } from "./match-detail";
+import { MatchDetailsPage, MatchView } from "./match-detail";
 
 const finished = () =>
   makeMatch({
@@ -68,6 +69,33 @@ const show = (match: Match, isScorer = false) =>
 
 const tabNames = () =>
   screen.getAllByRole("tab").map((t) => t.textContent?.trim());
+
+describe("the page, when the match cannot be read", () => {
+  const open = (now: typeof read.now) => {
+    read.now = now;
+    render(<MatchDetailsPage />);
+  };
+  const noLine = new Error("Failed to fetch");
+
+  it("keeps the match it has: only a read in the background failed", () => {
+    open({ data: finished(), error: noLine });
+    expect(screen.getByText(/^Summary panel/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not load/i)).toBeNull();
+  });
+
+  it("says so when there is none, and tries again", () => {
+    open({ error: noLine });
+    expect(screen.getByRole("heading", { name: "Could not load match" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it("says that it is gone, also when it was deleted while the page was open", () => {
+    // In the database's words, as `getMatch` hands them on.
+    open({ data: finished(), error: new Error("JSON object requested, multiple (or no) rows returned") });
+    expect(screen.getByText("This match is not here")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  });
+});
 
 describe("who made the match", () => {
   const view = (match: Match, creator?: { id: string; name: string } | null) =>

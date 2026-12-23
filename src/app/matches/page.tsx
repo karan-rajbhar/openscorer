@@ -248,7 +248,7 @@ function Matches() {
             <MatchCardSkeleton />
             <MatchCardSkeleton />
           </div>
-        ) : error ? (
+        ) : error && matches.length === 0 ? (
           <CouldNotLoad what="matches" onRetry={() => void refetch()} />
         ) : mine && !user ? (
           <EmptyState

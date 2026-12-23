@@ -726,7 +726,8 @@ export function applyLiveScorecard(
   const innings = liveScorecardViewOf(doc).innings.map((inn) => {
     const was = fetched.get(inn.id as string);
     fetched.delete(inn.id as string);
-    return (newer && was?.is_completed
+    // Over, and this copy has it in play still: read since it ended.
+    return (newer && was?.is_completed && !inn.is_completed
       ? was
       : { ...was, ...inn }) as unknown as Innings;
   });
