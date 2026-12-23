@@ -353,7 +353,11 @@ export async function getScoringState(
       no_ball_runs?: string | null;
     }> = [];
     let lastOverBowlerId: string | null = null;
-    let displayOverDoc: OversRow | null = null;
+    /**
+     * The over on the screen and the one before it: with both, the screen
+     * can tell who may bowl now, also in the middle of an over.
+     */
+    let oversAtHand: OversRow[] = [];
     if (current) {
       const bpo = match?.balls_per_over || 6;
       const totalBalls = current.total_balls ?? 0;
@@ -363,43 +367,43 @@ export async function getScoringState(
       // Only when NO bowler is assigned yet (at over boundary, awaiting bowler selection) do we show the completed over for review.
       const displayOver = isOverBoundary && !bowler ? ongoingOver - 1 : ongoingOver;
 
-      // Whole rows: the over document is rebuilt from them for the base.
-      const { data: balls } = await db
-        .from("ball_by_ball")
-        .select("*")
-        .eq("innings_id", current.id)
-        .eq("over_number", displayOver)
-        .order("seq");
-      const rows = (balls ?? []) as unknown as BallByBallRow[];
+      // Whole rows: the over documents are rebuilt from them for the base.
+      const ballsOf = async (over: number) => {
+        const { data: balls } = await db
+          .from("ball_by_ball")
+          .select("*")
+          .eq("innings_id", current.id)
+          .eq("over_number", over)
+          .order("seq");
+        return (balls ?? []) as unknown as BallByBallRow[];
+      };
+      const overBefore = ongoingOver - 1;
+      const [rows, rowsBefore] = await Promise.all([
+        ballsOf(displayOver),
+        overBefore >= 0 && overBefore !== displayOver ? ballsOf(overBefore) : [],
+      ]);
       thisOverDeliveries = rows.map((b) => {
         const out: Record<string, unknown> = {};
         for (const f of OVER_DELIVERY_FIELDS)
           out[f] = (b as unknown as Record<string, unknown>)[f] ?? null;
         return out as unknown as (typeof thisOverDeliveries)[number];
       });
-      if (rows.length) {
-        displayOverDoc = {
-          id: overDocId(current.id, displayOver),
-          match_id: rows[0]!.match_id ?? matchId,
+      oversAtHand = [
+        { over: overBefore, balls: rowsBefore },
+        { over: displayOver, balls: rows },
+      ]
+        .filter(({ balls }) => balls.length > 0)
+        .map(({ over, balls }) => ({
+          id: overDocId(current.id, over),
+          match_id: balls[0]!.match_id ?? matchId,
           innings_id: current.id,
-          over_number: displayOver,
-          balls: rows.map(toBallEntry),
+          over_number: over,
+          balls: balls.map(toBallEntry),
           updated_at: null,
-        };
-      }
-
-      if (ongoingOver > 0 || isOverBoundary) {
-        const overToCheck = ongoingOver > 0 ? ongoingOver - 1 : 0;
-        const { data: lastOverBall } = await db
-          .from("ball_by_ball")
-          .select("bowler_id")
-          .eq("innings_id", current.id)
-          .eq("over_number", overToCheck)
-          .order("seq", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        lastOverBowlerId = lastOverBall?.bowler_id ?? null;
-      }
+        }));
+      lastOverBowlerId =
+        (overBefore === displayOver ? rows : rowsBefore).at(-1)?.bowler_id ??
+        null;
     }
     return {
       data: {
@@ -411,7 +415,7 @@ export async function getScoringState(
         thisOverDeliveries,
       },
       base: (baseInnings && current && baseInnings.id === current.id
-        ? { innings: baseInnings, overs: displayOverDoc ? [displayOverDoc] : [] }
+        ? { innings: baseInnings, overs: oversAtHand }
         : null) satisfies PredictionBase | null,
       ...(applied.length > 0 ? { applied } : {}),
       // Only when asked for and known.

@@ -956,7 +956,7 @@ export function hasPendingBalls(matchId: string): boolean {
 export function enqueuePendingBall(
   params: PendingBallParams,
   queueId?: string,
-  options?: { sent?: boolean },
+  options?: { sent?: boolean; basis?: ScoreBasis | null },
 ): QueuedBall {
   const action = enqueueAction(
     params.matchId,

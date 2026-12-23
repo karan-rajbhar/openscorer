@@ -795,6 +795,72 @@ describe("useScoring: instant scoring", () => {
       expect(server.squad.map((p) => p.name)).toEqual(["Sam Lee"]);
     });
 
+    it.each([
+      ["", true],
+      [", also when the over before is not at hand", false],
+    ])("bowls without signal in the middle of an over, and is checked against the score%s", async (_, overBefore) => {
+      // One over and a ball of the next are bowled, all of it saved.
+      const first = await open();
+      let { result } = first;
+      const play = async (bowlerId: string, striker: string, other: string, runs: number) => {
+        await act(async () => {
+          await result.current.handleScore(bowlerId, striker, other, { runsScored: runs });
+        });
+        await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      };
+      for (let i = 0; i < 6; i += 1) await play("b1", "p1", "p2", 0);
+      await act(async () => {
+        await result.current.handleConfirmBowler("b2");
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      await play("b2", "p2", "p1", 2);
+      if (!overBefore) {
+        first.unmount();
+        localStorage.clear();
+        vi.mocked(getScoringState).mockImplementation(async () => {
+          const state = server.state();
+          return { ...state, base: { ...state.base, overs: state.base.overs.slice(-1) } } as never;
+        });
+        result = (await open()).result;
+      }
+
+      // The signal goes; a new player takes the over on.
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      let id = "";
+      await act(async () => {
+        const res = await result.current.handleAddPlayerInline("bowling", "Sam Lee", bowlingMatch());
+        id = res!.data!.user_id!;
+      });
+      await act(async () => {
+        await result.current.handleConfirmBowler(id);
+      });
+      await act(async () => {
+        await result.current.handleScore(id, "p2", "p1", { runsScored: 1 });
+      });
+      const basis = { innings: 1, balls: 7, runs: 2, wickets: 0 };
+      expect(getPendingActions(M)).toMatchObject([
+        { type: "addSquadPlayer" },
+        { type: "setBowler", basis },
+        { type: "recordBall", basis },
+      ]);
+
+      // The other scorer scored that delivery meanwhile: it is not on twice.
+      server.recordElsewhere({
+        matchId: M,
+        bowlerId: "b2",
+        batsmanId: "p2",
+        nonStrikerId: "p1",
+        event: { runsScored: 0 },
+      });
+      online.mockReturnValue(true);
+      await act(async () => {
+        await result.current.flushOfflineQueue();
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.innings).toMatchObject({ total_balls: 8, total_runs: 2 });
+      expect(getDeadLetterCount(M)).toBe(2);
+    });
+
     it("bowls or bats at once, by the tap that takes them from the other side's squad", async () => {
       const { result } = await open();
       // The tap goes on with the handlers it began with.

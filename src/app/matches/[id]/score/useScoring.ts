@@ -40,6 +40,7 @@ import {
   type CorrectOverBowlerPayload,
   type RetireBatterPayload,
 } from "~/lib/offline-queue";
+import type { ScoreBasis } from "~/lib/score-basis";
 import {
   baseWithDelta,
   baseWithDocs,
@@ -148,6 +149,13 @@ import {
  * `NEXT_PUBLIC_INSTANT_SCORING=false` to wait for the server instead.
  */
 const INSTANT_SCORING = process.env.NEXT_PUBLIC_INSTANT_SCORING !== "false";
+
+/** Actions after which the innings has the same balls, runs and wickets. */
+const LEAVES_THE_SCORE: ReadonlySet<QueuedAction["type"]> = new Set([
+  "setBowler",
+  "setBatsmen",
+  "addSquadPlayer",
+]);
 
 /** A server action that got no answer (the toss needs a connection). */
 export const NO_CONNECTION_TOSS =
@@ -1594,6 +1602,8 @@ export function useScoring(
       delta: ScoringDelta | null;
       offline: boolean;
       queueId: string;
+      /** The score it was sent against: kept with it when it has to wait. */
+      basis?: ScoreBasis;
     }> => {
       const action = withBasis(
         { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction,
@@ -1635,7 +1645,7 @@ export function useScoring(
           queueId,
         };
       } catch {
-        return { error: null, delta: null, offline: true, queueId };
+        return { error: null, delta: null, offline: true, queueId, basis: action.basis };
       }
     },
     [matchId, syncFromDb, noteSaved],
@@ -1944,6 +1954,29 @@ export function useScoring(
   };
 
   /**
+   * The score on the screen, when it is known for sure (all that waits is
+   * predicted, or leaves the score alone). An action the screen cannot
+   * predict is kept with it too:
+   * without it the server could not tell that another phone scored
+   * meanwhile, and the same delivery would be on the card twice.
+   */
+  const basisNow = (): ScoreBasis | null => {
+    const confirmed = snapshotRef.current;
+    if (!confirmed) return null;
+    const pending = notConfirmed();
+    const shown = foldPending(
+      { snapshot: confirmed, base: baseRef.current },
+      pending,
+      squadNames(),
+      undefined,
+      undoTargetsRef.current,
+    );
+    return pending.slice(shown.applied).every((a) => LEAVES_THE_SCORE.has(a.type))
+      ? basisOf(shown.state.snapshot)
+      : null;
+  };
+
+  /**
    * Instant scoring: queue the action and show it at once, when the screen
    * can predict it exactly (the engine's own functions over the confirmed
    * state and everything queued before it, `foldPending`). Null when it
@@ -2057,6 +2090,8 @@ export function useScoring(
     actionId?: string,
     /** Sent already, with no reply: the server may have it. */
     sent = false,
+    /** The score it was entered against (`basisNow`). */
+    basis: ScoreBasis | null = null,
   ) => {
     if (!bowlerId) {
       toast.error("Choose the bowler before scoring");
@@ -2119,7 +2154,7 @@ export function useScoring(
           event,
         },
         actionId,
-        { sent },
+        { sent, basis },
       );
       // The phone could not keep it (storage full): shown, it would never
       // be sent.
@@ -2194,9 +2229,10 @@ export function useScoring(
     if (instant) return { data: null, ...instant };
 
     setIsProcessing(true);
+    const basis = basisNow();
 
     if (isOfflineNow()) {
-      return scoreOffline(bowlerId, batsmanId, nonStriker, event);
+      return scoreOffline(bowlerId, batsmanId, nonStriker, event, undefined, false, basis);
     }
 
     // Sent with the request so that, should the reply be lost, the queued
@@ -2205,7 +2241,7 @@ export function useScoring(
     // Queued deliveries go first; if some could not be sent, this one
     // waits behind them.
     if (!(await drainQueue())) {
-      return scoreOffline(bowlerId, batsmanId, nonStriker, event, actionId);
+      return scoreOffline(bowlerId, batsmanId, nonStriker, event, actionId, false, basis);
     }
     const before: ShownState | null = snapshotRef.current
       ? { snapshot: snapshotRef.current, base: baseRef.current }
@@ -2218,7 +2254,7 @@ export function useScoring(
     if (res.offline) {
       // Same id, marked sent: if the server did record it, the replay is a
       // no-op, and an undo is queued behind it rather than dropping it.
-      return scoreOffline(bowlerId, batsmanId, nonStriker, event, actionId, true);
+      return scoreOffline(bowlerId, batsmanId, nonStriker, event, actionId, true, res.basis);
     }
     if (res.error) {
       toast.error(res.error);
@@ -2481,7 +2517,7 @@ export function useScoring(
       return;
     }
     if (queuedLast.sentAt && LOG_ENTRY_TYPES.has(queuedLast.type)) {
-      if (!queueAction(matchId, "undoLastBall", {})) {
+      if (!queueAction(matchId, "undoLastBall", {}, undefined, { basis: basisNow() })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setUndoNotice(null);
         return;
@@ -2555,6 +2591,7 @@ export function useScoring(
         // Same id: if the server did undo it, the replay is a no-op.
         const kept = queueAction(matchId, "undoLastBall", undo, res.queueId, {
           sent: true,
+          basis: res.basis,
         });
         refreshQueueState();
         if (kept) {
@@ -2674,13 +2711,17 @@ export function useScoring(
     type: QueuedAction["type"],
     payload: QueuedAction["payload"],
     /** Queues it and shows it on the device; false when the phone could not keep it. */
-    queue: (actionId: string, options: { sent: boolean }) => boolean,
+    queue: (
+      actionId: string,
+      options: { sent: boolean; basis?: ScoreBasis | null },
+    ) => boolean,
   ): Promise<{ error: string | null; queued: boolean }> => {
     clearUndone();
     setIsProcessing(true);
     const actionId = newActionId();
-    const queueIt = (sent = false) => {
-      const kept = queue(actionId, { sent });
+    const entered = basisNow();
+    const queueIt = (sent = false, basis: ScoreBasis | null | undefined = entered) => {
+      const kept = queue(actionId, { sent, basis });
       refreshQueueState();
       setIsProcessing(false);
       // The screen shows the error (a toast, or the dialog).
@@ -2691,7 +2732,7 @@ export function useScoring(
     if (isOfflineNow() || !(await drainQueue())) return queueIt();
     const res = await sendNow(type, payload, actionId);
     // No reply: queued as sent (the server may have it).
-    if (res.offline) return queueIt(true);
+    if (res.offline) return queueIt(true, res.basis);
     if (!res.error) await confirmChange(res.delta);
     setIsProcessing(false);
     return { error: res.error, queued: false };
@@ -3007,12 +3048,19 @@ export function useScoring(
     if (instant) return instant;
 
     setIsProcessing(true);
+    const basis = basisNow();
 
     if (isOfflineNow() || !(await drainQueue())) {
       // Shown only once the phone keeps it to send (`queueAction` says so
       // when it cannot).
       if (
-        !queueAction(matchId, "setBatsmen", { strikerId: sId, nonStrikerId: nsId })
+        !queueAction(
+          matchId,
+          "setBatsmen",
+          { strikerId: sId, nonStrikerId: nsId },
+          undefined,
+          { basis },
+        )
       ) {
         toast.error(NOT_KEPT_ON_PHONE);
         setIsProcessing(false);
@@ -3096,7 +3144,7 @@ export function useScoring(
         "setBatsmen",
         { strikerId: sId, nonStrikerId: nsId },
         res.queueId,
-        { sent: true },
+        { sent: true, basis: res.basis },
       );
       if (!kept) toast.error(NOT_KEPT_ON_PHONE);
       if (kept) {
@@ -3147,6 +3195,7 @@ export function useScoring(
     if (instant) return instant;
 
     setIsProcessing(true);
+    const basis = basisNow();
 
     // Shown on this device before the server has it: only when it is
     // queued (offline). Online, the screen shows what the server confirms.
@@ -3234,7 +3283,7 @@ export function useScoring(
     if (isOfflineNow() || !(await drainQueue())) {
       // Shown only once the phone keeps it to send (`queueAction` says so
       // when it cannot).
-      if (!queueAction(matchId, "setBowler", { bowlerId })) {
+      if (!queueAction(matchId, "setBowler", { bowlerId }, undefined, { basis })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setIsProcessing(false);
         return { error: NOT_KEPT_ON_PHONE };
@@ -3262,6 +3311,7 @@ export function useScoring(
       if (
         queueAction(matchId, "setBowler", { bowlerId }, res.queueId, {
           sent: true,
+          basis: res.basis,
         })
       ) {
         showLocally();
