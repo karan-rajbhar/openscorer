@@ -1,8 +1,8 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { BellRing, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { BellRing, Check, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone, SunMoon } from "lucide-react-native";
 import { useState } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
@@ -14,6 +14,7 @@ import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
+import { setLook, useColors, useLook, type Look } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
@@ -21,8 +22,13 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 /** Android answers a finger with its own feedback, which has a switch of its own in the phone's settings. */
 const VIBRATES = Platform.OS === "android" ? "Every ball, and touches if your phone has them on" : "Taps, swipes and every ball, felt in the hand";
 
+const LOOKS: [Look, string][] = [["auto", "Same as the phone"], ["light", "Light"], ["dark", "Dark"]];
+
 export default function Settings() {
+  const colors = useColors();
   const { user, signOut } = useAuth();
+  const look = useLook();
+  const [looking, setLooking] = useState(false);
   const vibrate = usePreferencesStore((p) => p.hapticFeedback);
   const toggleVibrate = usePreferencesStore((p) => p.toggleHaptic);
   const lock = useLockScreenSwitch();
@@ -41,6 +47,7 @@ export default function Settings() {
     <Screen>
       <SectionTitle title="This phone" />
       <List>
+        <Row testID="look" icon={SunMoon} title="Look" note={LOOKS.find(([l]) => l === look)?.[1]} onPress={() => setLooking(true)} />
         <SwitchRow icon={Smartphone} title="Vibration" note={VIBRATES} on={vibrate} onToggle={toggleVibrate} />
         {vibrate ? <Row testID="try-feel" icon={Hand} title="Feel the difference" note="What a run, a four, a six and a wicket feel like" onPress={() => setTrying(true)} /> : null}
         <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
@@ -60,6 +67,11 @@ export default function Settings() {
         <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void openSitePage(SITE_URL)} />
       </List>
       <T v="small" c="muted" center>Version {Constants.expoConfig?.version}</T>
+      <Sheet open={looking} onClose={() => setLooking(false)} title="Look">
+        <List>
+          {LOOKS.map(([l, title]) => <Row key={l} testID={`look-${l}`} title={title} chosen={l === look} end={l === look ? <Check size={20} color={colors.onSoft} /> : <View />} onPress={() => { setLook(l); setLooking(false); }} />)}
+        </List>
+      </Sheet>
       <FeelSheet open={trying} onClose={() => setTrying(false)} />
       <Sheet
         open={asking === "unsent"}

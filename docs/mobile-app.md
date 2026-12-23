@@ -169,6 +169,7 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **Room for the clock and the tab bar.** The pages leave it themselves (`useSafeAreaInsets`). An iPhone adds it again on tab pages, so that is off there (`disableAutomaticContentInsets` in `(tabs)/_layout.tsx`).
 - **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
+- **A calendar or a clock** has a day or a time chosen from the start, and says nothing when that one is tapped. So `ui/date-field.tsx` takes it as chosen when it opens. Android asks for an OK.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
 
 ## Android's own bars and keyboard
@@ -181,8 +182,15 @@ A page is drawn behind the clock and the phone's own bar, and Android no longer 
 - **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
 - **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
 - **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+- **Light, dark or as the phone is** (`setLook` in `ui/theme.ts`) is the phone's own switch for one app, so its bars, keyboard and pickers follow. It is set again each time the app comes to the front: with every new window `expo-system-ui` goes back to how the phone is. The splash screen always follows the phone.
 
-New match takes `?tournamentId=`, as the site's page does, and uses the site's rules for who may play (`src/app/matches/create/match-setup.ts`).
+## New match
+
+`mobile/src/new-match`: what is chosen and what is asked of the server in `use-new-match.ts`, sums and words in `setup.ts` (tests: `src/lib/app-new-match`). Who may play whom is the site's (`src/app/matches/create/match-setup.ts`), and what `createMatch` would refuse is not offered.
+
+- **It begins as the last match was** (`loadSetup`, kept on the phone), with the teams of last time a tap each. `?tournamentId=` and `?clubId=` open it for one of those. A club that somebody does not run goes with their own team.
+- **The button is the next thing to do**: it says what is missing and opens it. It is grey only while there is nothing to do, with the reason in it.
+- **No answer to `createMatch` can still mean a match**: the request carries no number of its own, as a new player's does. So the page says to look first, and never sends it again by itself.
 
 ## Running it
 

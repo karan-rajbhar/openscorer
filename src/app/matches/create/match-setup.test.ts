@@ -4,6 +4,8 @@ import {
   formatForOvers,
   loadSetup,
   matchesTeamQuery,
+  mayMeetInClub,
+  mayPlayForClub,
   saveSetup,
   SETUP_STORAGE_KEY,
   setupBlocker,
@@ -209,5 +211,24 @@ describe("tournamentFormatLabel", () => {
     // Older tournaments keep their overs in custom_overs.
     expect(tournamentFormatLabel({ match_format: "Custom", custom_overs: 12 })).toBe("12 overs");
     expect(tournamentFormatLabel({ match_format: "Custom" })).toBeNull();
+  });
+});
+
+describe("a club's match, as createMatch takes it", () => {
+  const inClub = { id: "a", name: "Lions", club_id: "c1" };
+  const mine = { id: "b", name: "Tigers", club_id: "c2", captain_id: "u1" };
+  const playedIn = { id: "c", name: "Hawks", club_id: "c2" };
+
+  it("is hosted by a team of the club, or by whoever runs it", () => {
+    expect(mayPlayForClub("c1", inClub, new Set())).toBe(true);
+    expect(mayPlayForClub("c1", mine, new Set(["c2"]))).toBe(false);
+    expect(mayPlayForClub("c1", mine, new Set(["c1"]))).toBe(true);
+    expect(mayPlayForClub("c1", undefined, new Set())).toBe(false);
+  });
+
+  it("is against a team of the club, or one the user leads", () => {
+    expect(mayMeetInClub("c1", inClub, "u1")).toBe(true);
+    expect(mayMeetInClub("c1", mine, "u1")).toBe(true);
+    expect(mayMeetInClub("c1", playedIn, "u1")).toBe(false);
   });
 });
