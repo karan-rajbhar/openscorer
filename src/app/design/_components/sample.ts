@@ -2,12 +2,14 @@
  * Made-up clubs and players for the design reference. One consistent story:
  * a Summer League T20 where Hilltop Hawks are chasing Riverside's 168.
  */
+import type * as React from "react";
 import { CalendarDays, Home, Menu, Shield, Trophy } from "lucide-react";
 import type { TabBarItem } from "~/components/ds/app-bar";
 import type { BallKind } from "~/components/ds/ball";
 import type { InningsRef, TeamRef } from "~/components/ds/score";
 import type { StandingRow } from "~/components/ds/standings";
-import type { ExportTeamStats } from "~/lib/match-report";
+import type { InningsSummaryCard } from "~/components/matches/match-summary";
+import type { ReportBatter, ReportBowler } from "~/lib/match-report";
 import type { PlayerAward } from "~/lib/player-award";
 
 /* A stand-in uploaded logo: a navy shield with a white monogram. */
@@ -138,43 +140,105 @@ export const RESULT_AWARD: PlayerAward = {
   bowling: { wickets: 2, runs: 21, overs: "3.0", maidens: 0 },
 };
 
-/**
- * The two innings of `RESULT`, as the Summary tab shows them: each side's
- * batters beside the bowlers who bowled at them, the other side's.
- */
-export const RESULT_FIRST_INNINGS: ExportTeamStats = {
-  name: TEAMS.bay.name,
-  shortName: "BAY",
-  scoreLine: "151/8 (20.0)",
-  batters: [
-    { name: "Joshi Nair", runs: 52, balls: 35, notOut: false, sr: "148.6" },
-    { name: "Aryan Pillai", runs: 34, balls: 28, notOut: false, sr: "121.4" },
-    { name: "Farhan Ali", runs: 19, balls: 14, notOut: true, sr: "135.7" },
-  ],
-  bowlers: [
-    { name: "Rohan Desai", overs: "3.0", runs: 21, wickets: 2, econ: "7.00" },
-    { name: "Nikhil Joshi", overs: "4.0", runs: 28, wickets: 2, econ: "7.00" },
-    { name: "Omar Sheikh", overs: "4.0", runs: 35, wickets: 1, econ: "8.75" },
-  ],
-  bowlingSide: TEAMS.oldTown.name,
-};
+const batter = (
+  name: string,
+  dismissal: string,
+  runs: number,
+  balls: number,
+  fours: number,
+  sixes: number,
+  strikeRate: string,
+): ReportBatter => ({
+  name,
+  userId: null,
+  dismissal,
+  dismissalShort: dismissal,
+  detail: null,
+  notOut: dismissal === "not out",
+  runs,
+  balls,
+  fours,
+  sixes,
+  strikeRate,
+});
 
-export const RESULT_SIDE: ExportTeamStats = {
-  name: TEAMS.oldTown.name,
-  shortName: "OTC",
-  scoreLine: "152/5 (18.4)",
-  batters: [
-    { name: "Rohan Desai", runs: 74, balls: 48, notOut: true, sr: "154.2" },
-    { name: "Sameer Rao", runs: 31, balls: 26, notOut: false, sr: "119.2" },
-    { name: "Dev Kulkarni", runs: 22, balls: 15, notOut: false, sr: "146.7" },
-  ],
-  bowlers: [
-    { name: "Qureshi Khan", overs: "4.0", runs: 31, wickets: 2, econ: "7.75" },
-    { name: "Ishaan Mehta", overs: "3.4", runs: 29, wickets: 1, econ: "7.91" },
-    { name: "Tariq Ansari", overs: "4.0", runs: 33, wickets: 1, econ: "8.25" },
-  ],
-  bowlingSide: TEAMS.bay.name,
-};
+const bowler = (
+  name: string,
+  overs: string,
+  maidens: number,
+  runs: number,
+  wickets: number,
+  economy: string,
+): ReportBowler => ({
+  name,
+  userId: null,
+  overs,
+  maidens,
+  runs,
+  wickets,
+  economy,
+  dots: null,
+  fours: null,
+  sixes: null,
+  wides: 0,
+  noBalls: 0,
+});
+
+/** The two innings of `RESULT` by those who did most, as on Summary. */
+export const RESULT_INNINGS: React.ComponentProps<
+  typeof InningsSummaryCard
+>[] = [
+  {
+    best: {
+      team: { id: "bay", name: TEAMS.bay.name, short_name: "BAY" },
+      inn: {
+        score: "151/8",
+        overs: "20.0",
+        runRate: "7.55",
+        extras: { total: 9, detail: "" },
+      },
+      which: null,
+      won: false,
+      extra: false,
+      batters: [
+        batter("Joshi Nair", "c Rao b Joshi", 52, 35, 5, 2, "148.6"),
+        batter("Aryan Pillai", "b Sheikh", 34, 28, 3, 1, "121.4"),
+        batter("Farhan Ali", "not out", 19, 14, 2, 0, "135.7"),
+      ],
+      bowlers: [
+        bowler("Rohan Desai", "3.0", 0, 21, 2, "7.00"),
+        bowler("Nikhil Joshi", "4.0", 0, 28, 2, "7.00"),
+        bowler("Omar Sheikh", "4.0", 0, 35, 1, "8.75"),
+      ],
+    },
+    stand: { runs: 62, balls: 44 },
+  },
+  {
+    best: {
+      team: { id: "oldTown", name: TEAMS.oldTown.name, short_name: "OTC" },
+      inn: {
+        score: "152/5",
+        overs: "18.4",
+        runRate: "8.14",
+        extras: { total: 7, detail: "" },
+      },
+      which: null,
+      won: true,
+      extra: false,
+      batters: [
+        batter("Rohan Desai", "not out", 74, 48, 7, 3, "154.2"),
+        batter("Sameer Rao", "c Pillai b Mehta", 31, 26, 3, 1, "119.2"),
+        batter("Dev Kulkarni", "lbw b Khan", 22, 15, 2, 1, "146.7"),
+      ],
+      bowlers: [
+        bowler("Qureshi Khan", "4.0", 0, 31, 2, "7.75"),
+        bowler("Ishaan Mehta", "3.4", 0, 29, 1, "7.91"),
+        bowler("Tariq Ansari", "4.0", 0, 33, 1, "8.25"),
+      ],
+    },
+    stand: { runs: 71, balls: 48 },
+  },
+];
 
 export const FIXTURE = {
   competition: "Summer League",
@@ -409,39 +473,6 @@ export const STANDINGS: StandingRow[] = [
     noResult: 1,
     points: 1,
     netRunRate: "−1.390",
-  },
-];
-
-export const TOP_RUNS = [
-  {
-    name: "Aditya Joshi",
-    team: "Riverside Warriors",
-    value: 312,
-    detail: "6 inns · SR 141.8",
-  },
-  {
-    name: "Arjun Mehta",
-    team: "Hilltop Hawks",
-    value: 287,
-    detail: "6 inns · SR 136.6",
-  },
-  {
-    name: "Farhan Ali",
-    team: "Old Town CC",
-    value: 254,
-    detail: "5 inns · SR 128.3",
-  },
-  {
-    name: "Rohan Iyer",
-    team: "Riverside Warriors",
-    value: 231,
-    detail: "6 inns · SR 131.2",
-  },
-  {
-    name: "Neel Bhatt",
-    team: "Bay Strikers",
-    value: 198,
-    detail: "6 inns · SR 119.3",
   },
 ];
 

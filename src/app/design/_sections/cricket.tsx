@@ -15,13 +15,14 @@ import { PlayerHeader } from "~/components/ds/player-header";
 import { MatchNote, ScoreLine } from "~/components/ds/score";
 import {
   BattingCard,
+  BestFigures,
   BowlingCard,
   CreaseTable,
   FallOfWickets,
 } from "~/components/ds/scorecard";
 import { ScreenWash, Sheet } from "~/components/ds/screen";
 import { ShareMenu } from "~/components/ds/share-menu";
-import { PointsTable, RankList } from "~/components/ds/standings";
+import { PointsTable } from "~/components/ds/standings";
 import { PinnedTabs, Tabs, TabsContent } from "~/components/ds/tabs";
 import { middleCrop } from "~/lib/photo-crop";
 import { Caption, DocSection, Specimen } from "../_components/doc";
@@ -46,12 +47,12 @@ import {
   PLAYER,
   RESULT,
   RESULT_AWARD,
+  RESULT_INNINGS,
   SAMPLE_LOGO,
   SAMPLE_PHOTO,
   STANDINGS,
   TEAMS,
   THIS_OVER,
-  TOP_RUNS,
 } from "../_components/sample";
 
 const SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
@@ -349,6 +350,20 @@ function Scorecards() {
   );
 }
 
+function Best() {
+  const { batters, bowlers } = RESULT_INNINGS[1]!.best;
+  return (
+    <Specimen
+      title="Best of an innings"
+      usage="On a match's Summary, each innings by those who did most: a batter never without balls, boundaries, strike rate and how they were out, a bowler never without overs, maidens and economy, in the Scorecard's columns. Bowlers under the batters, or beside them once each table has 360px. Fifties and three-wicket hauls in green."
+    >
+      <Card className="overflow-hidden">
+        <BestFigures batters={batters} bowlers={bowlers} />
+      </Card>
+    </Specimen>
+  );
+}
+
 function DismissalDetail() {
   return (
     <Specimen
@@ -548,12 +563,10 @@ function Charts() {
 function Standings() {
   return (
     <Specimen
-      title="Points table and leaderboard"
-      usage="Qualifying places get a green rank and a line under the last of them. Leaderboards rank by one figure; no medals."
-      bodyClassName="grid gap-4 xl:grid-cols-2"
+      title="Points table"
+      usage="Qualifying places get a green rank and a line under the last of them."
     >
       <PointsTable title="Summer League 2026" rows={STANDINGS} qualify={4} />
-      <RankList title="Most runs" unit="Runs" rows={TOP_RUNS} />
     </Specimen>
   );
 }
@@ -607,6 +620,7 @@ export function CricketSection() {
       </div>
       <Keypad />
       <Scorecards />
+      <Best />
       <DismissalDetail />
       <Award />
       <Partnerships />

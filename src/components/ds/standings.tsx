@@ -1,7 +1,7 @@
 import type * as React from "react";
 import Link from "next/link";
 import { cn } from "~/lib/utils";
-import { Avatar, TeamCrest } from "~/components/ds/avatar";
+import { TeamCrest } from "~/components/ds/avatar";
 import { Abbr, TableCard } from "~/components/ds/scorecard";
 // The class strings come from fig-table, not the "use client" scorecard:
 // a server page importing them through it got client references, and its
@@ -227,87 +227,6 @@ export function PointsTable({
           ))}
         </tbody>
       </table>
-    </TableCard>
-  );
-}
-
-/**
- * Leaderboard: rank, player, team and the one figure being ranked. No
- * medals or crowns; the order says it.
- */
-export function RankList({
-  title,
-  unit,
-  rows,
-  className,
-}: {
-  title: string;
-  /** What the figure counts ("Runs", "Wickets"). */
-  unit: string;
-  rows: readonly {
-    name: string;
-    team: string;
-    value: string | number;
-    detail?: string;
-    avatarUrl?: string | null;
-    /** The player's profile: the row opens it. */
-    href?: string;
-  }[];
-  className?: string;
-}) {
-  return (
-    <TableCard title={title} aside={unit} className={className}>
-      <ol>
-        {rows.map((r, i) => {
-          const rowClass = "flex items-center gap-3 px-4 py-3 first:border-t-0";
-          const body = (
-            <>
-              <span className="w-5 shrink-0 text-right font-score text-sm tabular-nums text-muted-foreground">
-                {i + 1}
-              </span>
-              <Avatar name={r.name} src={r.avatarUrl} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">
-                  {r.name}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {r.team}
-                </span>
-              </span>
-              <span className="shrink-0 text-right">
-                <span className="block font-score text-lg font-semibold tabular-nums leading-tight text-foreground">
-                  {r.value}
-                </span>
-                {r.detail && (
-                  <span className="block font-score text-xs tabular-nums text-muted-foreground">
-                    {r.detail}
-                  </span>
-                )}
-              </span>
-            </>
-          );
-          return (
-            <li
-              key={r.name}
-              className="border-t border-border first:border-t-0"
-            >
-              {r.href ? (
-                <Link
-                  href={r.href}
-                  className={cn(
-                    rowClass,
-                    "transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-hidden",
-                  )}
-                >
-                  {body}
-                </Link>
-              ) : (
-                <div className={rowClass}>{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
     </TableCard>
   );
 }

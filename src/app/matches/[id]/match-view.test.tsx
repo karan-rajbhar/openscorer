@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { makeInnings, makeMatch } from "~/test/factories";
+import type { MatchTab } from "~/lib/match-tabs";
 import type { Match } from "~/lib/match-types";
 
 vi.mock("next/navigation", () => ({
@@ -18,12 +20,25 @@ vi.mock("~/components/matches/live-freshness", () => ({
   LiveFreshness: () => null,
 }));
 vi.mock("~/components/matches/match-summary", () => ({
-  MatchSummary: ({ creator }: { creator?: { name: string } | null }) => (
-    <p>Summary panel{creator && `, made by ${creator.name}`}</p>
+  MatchSummary: ({
+    creator,
+    onInnings,
+  }: {
+    creator?: { name: string } | null;
+    onInnings: (id: string) => void;
+  }) => (
+    <>
+      <p>Summary panel{creator && `, made by ${creator.name}`}</p>
+      <button type="button" onClick={() => onInnings("inn-1")}>
+        Full scorecard
+      </button>
+    </>
   ),
 }));
 vi.mock("~/components/matches/match-scorecard", () => ({
-  MatchScorecard: () => null,
+  MatchScorecard: ({ opens }: { opens?: string }) => (
+    <p>Scorecard of {opens ?? "now"}</p>
+  ),
 }));
 vi.mock("~/components/matches/match-balls", () => ({ MatchBalls: () => null }));
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
@@ -137,6 +152,28 @@ describe("MatchView", () => {
       "Stats",
       "Squads",
     ]);
+  });
+
+  it("opens the Scorecard at the innings a card led to, and at its own choice by its tab", () => {
+    function Page() {
+      const [tab, setTab] = useState<MatchTab>("summary");
+      return (
+        <MatchView
+          match={finished()}
+          isScorer={false}
+          activeTab={tab}
+          onTabChange={setTab}
+        />
+      );
+    }
+    render(<Page />);
+    const open = (name: string) =>
+      fireEvent.mouseDown(screen.getByRole("tab", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Full scorecard" }));
+    expect(screen.getByText("Scorecard of inn-1")).toBeInTheDocument();
+    open("Summary");
+    open("Scorecard");
+    expect(screen.getByText("Scorecard of now")).toBeInTheDocument();
   });
 
   it("shows Summary when a link names a tab this match does not have yet", () => {
