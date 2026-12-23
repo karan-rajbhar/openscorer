@@ -2,10 +2,10 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import { BellRing, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
-import { Linking } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
+import { openSitePage } from "@/links/site-page";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
 import { FeelSheet } from "@/feel/feel-sheet";
 import { Button } from "@/ui/button";
@@ -53,7 +53,7 @@ export default function Settings() {
       )}
       <SectionTitle title="About" />
       <List>
-        <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void Linking.openURL(SITE_URL)} />
+        <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void openSitePage(SITE_URL)} />
       </List>
       <T v="small" c="muted" center>Version {Constants.expoConfig?.version}</T>
       <FeelSheet open={trying} onClose={() => setTrying(false)} />

@@ -1,0 +1,51 @@
+/** Where a tapped link to the site goes in the app. No phone code: tested with the site. */
+
+/** The site whose links the phone gives us; `app.json` names the same host, and the folders. */
+const SITE = "https://openscorer.in";
+
+/** The site's pages that the app has too, at the same path. All others open in the in-app browser. */
+const APP_PAGES = [
+  "/",
+  "/matches",
+  "/matches/create",
+  "/matches/[id]",
+  "/matches/[id]/score",
+  "/players",
+  "/players/[id]",
+  "/teams",
+  "/teams/[id]",
+  "/clubs",
+  "/clubs/[id]",
+  "/tournaments",
+  "/tournaments/[id]",
+].map((page) => page.split("/").filter(Boolean));
+
+/** What the site has in an id's place ("/clubs/create"): never somebody's id. */
+const NOT_AN_ID = ["create"];
+
+const inApp = (path: string[]) =>
+  APP_PAGES.some((page) => page.length === path.length && page.every((part, i) => (part === "[id]" ? !NOT_AN_ID.includes(path[i]!) : part === path[i])));
+
+export interface Landing {
+  /** The app's page to open, with what the link asked of it (`?tab=`). */
+  page: string;
+  /** Only the site has what was asked for: this address, in the in-app browser over `page`. */
+  site: string | null;
+}
+
+/** Null: not a link to the site, so not for us to change. */
+export function landingOf(link: string): Landing | null {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (url.origin !== SITE) return null;
+  const path = url.pathname.split("/").filter(Boolean);
+  if (inApp(path)) return { page: `/${path.join("/")}${url.search}`, site: null };
+  // Behind the browser: the nearest page above it, at the least Home.
+  let above = path.slice(0, -1);
+  while (!inApp(above)) above = above.slice(0, -1);
+  return { page: `/${above.join("/")}`, site: url.href };
+}

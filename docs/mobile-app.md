@@ -34,6 +34,22 @@ The function marked `"widget"` runs outside the app. It sees its arguments and n
 
 The Live Activity brings its own dark ground. A lock screen can be black while the phone reports light colours, and dark words were lost on it.
 
+## Links to the site
+
+On Android a link such as `https://openscorer.in/matches/<id>` opens in the app. Three things make that work:
+
+- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
+- **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (an auction, a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+
+A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
+
+To open a page of the site from the app use `openSitePage` (`mobile/src/links/site-page.ts`), not `Linking.openURL`: Android would hand our own link straight back to the app.
+
+On a phone with Android 12 or later, `adb shell pm get-app-links in.openscorer.app` says `verified` beside the site when all is well. `adb shell pm verify-app-links --re-verify in.openscorer.app` asks again.
+
+An iPhone still opens these links in Safari. Missing for it: an Apple team id, `associatedDomains` (`applinks:openscorer.in`) under `ios` in `app.json`, and `/.well-known/apple-app-site-association` on the site with `<team id>.in.openscorer.app` and the same folders. `+native-intent.ts` is ready for them.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
