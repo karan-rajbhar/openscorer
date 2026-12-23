@@ -4,8 +4,8 @@ import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { ClubSuggestionCard } from "~/components/matches/club-suggestion";
 import { Loader2, Award, Play, Eye, Share2, Pencil } from "lucide-react";
-import { oversFromBalls } from "~/lib/cricket";
 import { LiveIndicator } from "~/components/matches/live-indicator";
+import { totalsLine } from "../after-match";
 import type { LoadedScreen } from "./use-scoring-screen";
 
 /** Notices for a match not started, finished, or watched. */
@@ -24,14 +24,7 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
     bowlingTeamPlayers,
   } = s;
   // The finished card's line: each side's total, then who was named best.
-  const bpo = match.balls_per_over ?? 6;
-  const totals = [...(match.innings ?? [])]
-    .sort((a, b) => a.innings_number - b.innings_number)
-    .map((inn) => {
-      const team = inn.team_id === match.team2_id ? match.team2 : match.team1;
-      return `${team.short_name || team.name} ${inn.total_runs ?? 0}/${inn.total_wickets ?? 0}${inn.declared ? "d" : ""} (${oversFromBalls(inn.total_balls ?? 0, bpo)})`;
-    })
-    .join(" · ");
+  const totals = totalsLine(match);
   const potmName = match.player_of_the_match_id
     ? [...battingTeamPlayers, ...bowlingTeamPlayers].find(
         (p) => p.user_id === match.player_of_the_match_id,

@@ -5,6 +5,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
 import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, ToolsSheet, UnsavedSheet } from "@/scoring/tool-sheets";
+import { AfterMatch, PotmSheet, SuperOverSheet } from "@/scoring/after-match";
 import { Banners, DiscardSheet, Refused } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
@@ -19,7 +20,6 @@ import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
 import { SunlightColors, useColors } from "@/ui/theme";
 import { useScoringScreen, type LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
-import { formatMatchResult } from "~/lib/cricket";
 import { freeHitsOn } from "~/lib/free-hit";
 
 export default function ScorePage() {
@@ -79,7 +79,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
         <Board s={s} />
         <Refused s={s} />
         {over ? (
-          <Empty icon={Trophy} title={formatMatchResult(match) ?? "Match over"} action="See the scorecard" onAction={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
+          <AfterMatch s={s} onShare={() => openShare(match)} />
         ) : match.status === "scheduled" ? (
           <Empty icon={Trophy} title="Ready to start" note="Record the toss, then choose who opens." action="Record the toss" onAction={() => s.setTossDialogDismissed(false)} />
         ) : (
@@ -118,6 +118,8 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <AbandonSheet s={s} />
       <UnsavedSheet s={s} />
       <DiscardSheet s={s} />
+      <SuperOverSheet s={s} />
+      <PotmSheet s={s} />
       <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} />
     </View>
   );

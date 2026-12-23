@@ -23,3 +23,6 @@ export function refusedWords(what: string | null, why: string | null | undefined
 /** What letting the refused one go means. */
 export const discardWords = (pending: number): string =>
   `It will not be on the scorecard.${pending > 1 ? " What you entered after it is sent now." : ""}`;
+
+/** On the button of what only the server can do. */
+export const NO_SIGNAL = "Needs a signal: try again later";

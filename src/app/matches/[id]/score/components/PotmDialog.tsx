@@ -15,23 +15,14 @@ import { Badge } from "~/components/ui/badge";
 import { Award, Check } from "lucide-react";
 import { toast } from "sonner";
 import { setPlayerOfTheMatch } from "~/app/matches/mutations";
-import { rankPlayersByImpact } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
-
-interface PlayerOption {
-  id: string;
-  name: string;
-  avatarUrl?: string | null;
-  teamName: string;
-  stats?: string;
-  impactPoints?: number;
-}
+import { potmChoices, type PotmOption } from "../after-match";
 
 interface PotmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   matchId: string;
-  players: PlayerOption[];
+  players: PotmOption[];
   currentPotmId?: string | null;
   onSuccess?: (potmId: string) => void;
   match?: Match | null;
@@ -46,18 +37,15 @@ export function PotmDialog({
   onSuccess,
   match,
 }: PotmDialogProps) {
-  const rankedImpact = useMemo(() => {
-    if (!match) return [];
-    return rankPlayersByImpact(match);
-  }, [match]);
-
-  const topPerformer = rankedImpact[0] ?? null;
+  // The suggestion first, then by what they did in the match.
+  const choices = useMemo(() => potmChoices(match, players), [match, players]);
+  const topPerformer = choices.find((c) => c.suggested) ?? null;
 
   const [overridePlayerId, setOverridePlayerId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const selectedPlayerId =
-    overridePlayerId ?? currentPotmId ?? topPerformer?.playerId ?? "";
+    overridePlayerId ?? currentPotmId ?? topPerformer?.id ?? "";
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -65,28 +53,6 @@ export function PotmDialog({
     }
     onOpenChange(nextOpen);
   };
-
-  // Combine player list with algorithmic rankings and performance stats
-  const enrichedPlayers = useMemo(() => {
-    const impactMap = new Map(rankedImpact.map((r) => [r.playerId, r]));
-
-    return [...players]
-      .map((p) => {
-        const impact = impactMap.get(p.id);
-        return {
-          ...p,
-          impactPoints: impact?.totalPoints ?? 0,
-          stats: impact?.summary ?? p.stats,
-          isTopRecommendation: impact?.playerId === topPerformer?.playerId,
-        };
-      })
-      .sort((a, b) => {
-        // Top recommended first, then by impact points, then by name
-        if (a.isTopRecommendation) return -1;
-        if (b.isTopRecommendation) return 1;
-        return (b.impactPoints ?? 0) - (a.impactPoints ?? 0);
-      });
-  }, [players, rankedImpact, topPerformer]);
 
   const handleSave = async () => {
     if (!selectedPlayerId) {
@@ -113,7 +79,7 @@ export function PotmDialog({
   };
 
   const handleAutoAward = async () => {
-    const targetId = topPerformer?.playerId || enrichedPlayers[0]?.id;
+    const targetId = topPerformer?.id || choices[0]?.id;
     if (!targetId) {
       toast.error("No player performance data available to auto-award");
       return;
@@ -127,7 +93,7 @@ export function PotmDialog({
         toast.error(res.error);
       } else {
         const winnerName =
-          topPerformer?.playerName || enrichedPlayers[0]?.name || "Player";
+          topPerformer?.name || choices[0]?.name || "Player";
         toast.success(`Player of the match: ${winnerName}`);
         handleOpenChange(false);
         onSuccess?.(targetId);
@@ -161,12 +127,12 @@ export function PotmDialog({
         </DialogHeader>
 
         <div className="space-y-2 py-2 sm:max-h-[320px] sm:overflow-y-auto sm:pr-1">
-          {enrichedPlayers.length === 0 ? (
+          {choices.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               No players available to award.
             </p>
           ) : (
-            enrichedPlayers.map((p) => {
+            choices.map((p) => {
               const isSelected = selectedPlayerId === p.id;
               return (
                 <button
@@ -186,7 +152,7 @@ export function PotmDialog({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="truncate text-sm font-medium">{p.name}</p>
-                        {p.isTopRecommendation && (
+                        {p.suggested && (
                           <Badge variant="outline" size="sm">
                             Suggested
                           </Badge>
@@ -206,7 +172,7 @@ export function PotmDialog({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {p.impactPoints != null && p.impactPoints > 0 && (
+                    {p.impactPoints > 0 && (
                       <span className="text-xs font-semibold tabular-nums text-warning">
                         {p.impactPoints} pts
                       </span>
