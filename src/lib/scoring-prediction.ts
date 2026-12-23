@@ -38,6 +38,7 @@ import {
   creaseChangeError,
   eventDocsAfter,
   inningsComplete,
+  isOut,
   newEventBall,
   penaltyFields,
   retirementFields,
@@ -313,6 +314,7 @@ export function predictEvent<M extends SnapshotMatch, D>(
     const { playerId, type, reason } = action.payload;
     if (type !== "retired_hurt" && type !== "retired_out")
       return fail("invalid_input");
+    if (isOut(innings.batting, playerId)) return fail("player_already_out");
     fields = retirementFields(innings, playerId, type, reason);
   } else {
     const { teamId, runs, type, reason } = action.payload;

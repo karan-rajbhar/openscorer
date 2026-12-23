@@ -35,9 +35,9 @@ export default function Players() {
   // The box emptied shows everybody again at once.
   const words = isWord(typed) && isWord(asked) ? asked.trim() : "";
   const players = usePlayers(words);
-  const { isPlaceholderData: earlier, errorUpdateCount } = players;
+  const { isPlaceholderData: earlier, errorUpdateCount, fetchStatus } = players;
   // What was shown before stays in sight meanwhile, but it is no answer to this.
-  const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount } : players);
+  const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount, fetchStatus } : players);
   const rows = state === "failed" ? [] : (players.data?.pages.flatMap((p) => p.rows) ?? []);
   const pull = usePull(players.refetch);
   return (

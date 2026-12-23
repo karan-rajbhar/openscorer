@@ -4,9 +4,10 @@ import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { setBackgroundColorAsync } from "expo-system-ui";
 import { useEffect, useMemo, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useReducedMotion } from "react-native-reanimated";
+import { followApp } from "@/bridge/app-focus";
 import { FeelPlayer } from "@/feel/player";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
@@ -27,6 +28,8 @@ export const unstable_settings = { anchor: "(tabs)" };
 const EDGE_BACK = { fullScreenGestureEnabled: false } as const;
 
 const ANDROID = Platform.OS === "android";
+
+followApp((tell) => AppState.addEventListener("change", tell));
 
 export default function RootLayout() {
   const [client] = useState(

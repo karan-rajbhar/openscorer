@@ -2,7 +2,9 @@ import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from
 import { Platform, RefreshControl, ScrollView, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
+import { toast } from "@/bridge/toast";
 import { UnderKeyboard, useKeyboardRoom } from "./keyboard-room";
+import { whyFailed } from "./load-state";
 import { T } from "./text";
 import { useColors } from "./theme";
 
@@ -12,6 +14,8 @@ export function usePull(refresh?: () => Promise<unknown>) {
   const [pulling, setPulling] = useState(false);
   const onRefresh = useCallback(async () => {
     play("pull");
+    // Without a network a query waits for one, and the wheel would turn until then.
+    if (!navigator.onLine) return void toast.error("Could not refresh", { description: whyFailed(null) });
     setPulling(true);
     try { await refresh?.(); } finally { setPulling(false); }
   }, [refresh]);

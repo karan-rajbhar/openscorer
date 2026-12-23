@@ -159,11 +159,17 @@ export const answered = (board: LeaderboardData): By[] => ALL.filter((by) => ran
 
 export interface PlaysFor { name: string; logo_url: string | null }
 
-/** Each player's team in a tournament. Listed by two of them, it is not known for which they made their runs. */
-export function teamsOfPlayers(teams: readonly (PlaysFor & { roster?: { user_id: string }[] | null })[]): Record<string, PlaysFor> {
+/**
+ * Each player's team in a tournament. Listed by two of them, it is not known
+ * for which they made their runs; nor by one they joined after its last day.
+ */
+export function teamsOfPlayers(teams: readonly (PlaysFor & { roster?: { user_id: string; created_at?: string | null }[] | null })[], lastDay?: string | null): Record<string, PlaysFor> {
   const found = new Map<string, PlaysFor | null>();
   for (const { name, logo_url, roster } of teams) {
-    for (const { user_id } of roster ?? []) found.set(user_id, found.has(user_id) ? null : { name, logo_url });
+    for (const { user_id, created_at } of roster ?? []) {
+      if (lastDay && created_at && created_at.slice(0, 10) > lastDay.slice(0, 10)) continue;
+      found.set(user_id, found.has(user_id) ? null : { name, logo_url });
+    }
   }
   return Object.fromEntries([...found].filter((e): e is [string, PlaysFor] => e[1] !== null));
 }

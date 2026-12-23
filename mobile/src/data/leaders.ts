@@ -79,7 +79,11 @@ export const useTeamsOfPlayers = (scope: Scope, id: string) =>
     enabled: scope === "tournament",
     staleTime: 15 * 60_000,
     queryFn: async (): Promise<Record<string, PlaysFor>> => {
-      const { data } = await strictClient().from("tournament_registrations").select("id, team:teams(id, name, logo_url, roster)").eq("tournament_id", id);
-      return teamsOfPlayers(((data ?? []) as unknown as Registered).flatMap((r) => r.team ?? []));
+      const db = strictClient();
+      const [{ data }, { data: about }] = await Promise.all([
+        db.from("tournament_registrations").select("id, team:teams(id, name, logo_url, roster)").eq("tournament_id", id).eq("status", "confirmed"),
+        db.from("tournaments").select("id, end_date").eq("id", id).maybeSingle(),
+      ]);
+      return teamsOfPlayers(((data ?? []) as unknown as Registered).flatMap((r) => r.team ?? []), about?.end_date);
     },
   });

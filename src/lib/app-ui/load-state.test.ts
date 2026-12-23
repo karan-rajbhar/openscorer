@@ -11,6 +11,8 @@ describe("what a page of the phone app says when it has nothing to show", () => 
       new TypeError("Network request failed"),
       new Error("Aborted"),
       Object.assign(new Error("Failed to get document because the client is offline."), { code: "unavailable" }),
+      // A ground's Wi-Fi that carries nothing: the site's client throws this, and its code is lost on the way.
+      new Error("Could not reach the server"),
     ]) {
       expect(whyFailed(error), error.message).toMatch(/connection/i);
       expect(isOurFault(error), error.message).toBe(false);
@@ -25,10 +27,24 @@ describe("what a page of the phone app says when it has nothing to show", () => 
     expect(isOurFault(new Error("clubs/getClubMembers: HTTP 500"))).toBe(true);
   });
 
+  it("takes no blame while it does not know: an error is gone each time the page tries again by itself", () => {
+    expect(isOurFault(null)).toBe(false);
+    expect(whyFailed(undefined)).toBe("Check your connection and try again.");
+  });
+
   it("without signal it is the connection, whatever the error says", () => {
     vi.stubGlobal("navigator", { onLine: false });
     expect(whyFailed(new Error("internal"))).toMatch(/connection/i);
     expect(isOurFault(new Error("internal"))).toBe(false);
+  });
+
+  it("says so when it waits for a connection, instead of pulsing in silence", () => {
+    const waiting = { data: undefined, status: "pending" as const, errorUpdateCount: 0, error: null };
+    expect(loadState({ ...waiting, fetchStatus: "fetching" })).toBe("loading");
+    expect(loadState({ ...waiting, fetchStatus: "paused" })).toBe("failed");
+    // It goes on by itself once there is one.
+    expect(retryEvery({ ...waiting, fetchStatus: "paused" })).toBe(false);
+    expect(loadState({ ...waiting, data: [], status: "success", fetchStatus: "paused" })).toBe("ready");
   });
 
   it("says that a deleted match does not exist, and stops asking for it", () => {

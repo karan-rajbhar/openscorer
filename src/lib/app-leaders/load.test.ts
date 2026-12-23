@@ -33,7 +33,7 @@ beforeEach(() => {
   mocks.members.mockReset().mockResolvedValue(null);
   memory = new MemoryDataSource({
     clubs: [{ id: "open", name: "Open CC", is_public: true }, { id: "quiet", name: "Quiet CC", is_public: false }],
-    tournaments: [{ id: "cup", name: "Winter Cup" }],
+    tournaments: [{ id: "cup", name: "Winter Cup", end_date: null }, { id: "old", name: "Last Winter Cup", end_date: "2025-12-20" }],
     matches: [
       { id: "m1", status: "live", tournament_id: "cup", club_id: null, team1_id: "t1", team2_id: "t2", innings_summary: [{ id: "i1", is_completed: false }] },
       { id: "m2", status: "completed", tournament_id: "cup", club_id: null, team1_id: "t1", team2_id: "t2", innings_summary: [] },
@@ -42,8 +42,15 @@ beforeEach(() => {
     teams: [
       { id: "t1", name: "Riverside", logo_url: "r.png", roster: [{ user_id: "new", user: { id: "new", full_name: "New Batter", avatar_url: null } }] },
       { id: "t2", name: "Lakeside", logo_url: null, roster: [] },
+      { id: "t3", name: "Riverside B", logo_url: null, roster: [{ user_id: "new" }, { user_id: "other" }] },
+      { id: "t4", name: "Hill Top", logo_url: null, roster: [{ user_id: "stayed", created_at: "2025-12-20T09:00:00.000Z" }, { user_id: "came", created_at: "2026-02-01T09:00:00.000Z" }, { user_id: "always", created_at: null }] },
     ],
-    tournament_registrations: [{ id: "r1", tournament_id: "cup", team_id: "t1" }, { id: "r2", tournament_id: "cup", team_id: "t2" }],
+    tournament_registrations: [
+      { id: "r1", tournament_id: "cup", team_id: "t1", status: "confirmed" },
+      { id: "r2", tournament_id: "cup", team_id: "t2", status: "confirmed" },
+      { id: "r3", tournament_id: "cup", team_id: "t3", status: "rejected" },
+      { id: "r4", tournament_id: "old", team_id: "t4", status: "confirmed" },
+    ],
     leaderboards: [shard("tournament", "cup", "bat", 12), shard("club", "open", "bat", 50), shard("club", "quiet", "bat", 70)],
     users: [],
   });
@@ -84,7 +91,11 @@ describe("the figures behind the app's Stats", () => {
     await expect(load("tournament", "cup")).rejects.toThrow("Could not reach the server");
   });
 
-  it("knows each player's team in a tournament", async () => {
+  it("knows each player's team in a tournament, by the teams that are in it", async () => {
     expect(await teams("cup")).toEqual({ new: { name: "Riverside", logo_url: "r.png" } });
+  });
+
+  it("does not give an old tournament's runs to a team joined since", async () => {
+    expect(Object.keys((await teams("old")) as object).sort()).toEqual(["always", "stayed"]);
   });
 });

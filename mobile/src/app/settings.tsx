@@ -19,8 +19,8 @@ import { useAuth } from "~/lib/auth";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 
-/** Android answers a finger with its own feedback, which has a switch of its own in the phone's settings. */
-const VIBRATES = Platform.OS === "android" ? "Every ball, and touches if your phone has them on" : "Taps, swipes and every ball, felt in the hand";
+/** Android takes a short pattern of ours for a touch too: both follow the switch in the phone's settings. */
+const VIBRATES = Platform.OS === "android" ? "Balls and touches, if touch vibration is on in your phone's settings" : "Taps, swipes and every ball, felt in the hand";
 
 const LOOKS: [Look, string][] = [["auto", "Same as the phone"], ["light", "Light"], ["dark", "Dark"]];
 

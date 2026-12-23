@@ -94,7 +94,7 @@ Mostly screens on the engine that exists, plus two engine operations built on `c
 - On a ball: *The batters were at the wrong ends from here*. The scorer picks until when: the end of this over, the next wicket, the end of the innings, or a ball they tap. The sheet shows each batter's figures before and after (`recomputeInnings` on the phone, from the ball log the dialog has read).
 - What it does: on every entry in the range the two batters at the crease on the first ball (A and B) change places: wherever the log names A it names B and the other way round (striker, non-striker, batter out). A wicket in the range moves with them, and after it the batter left in carries on under their real name.
 - Engine: `swap_batters` `{ p_match_id, p_innings_id, p_from_ball_id, p_to_ball_id | null }` (null: the end of the innings), computed on the server from the log, applied with `correctBallPlayers`.
-- Refused (engine, so every caller is covered): a batter named on a ball after being out (except a retired-hurt batter who resumes), the same batter at both ends.
+- Refused (engine, so every caller is covered): a batter named on a ball after being out (except a retired-hurt batter who resumes), the same batter at both ends, a retirement of a batter who is out already.
 
 #### 1.4 The wrong batter was given out
 

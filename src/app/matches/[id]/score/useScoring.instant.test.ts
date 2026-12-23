@@ -913,6 +913,32 @@ describe("useScoring: instant scoring", () => {
     expect(getScoringState).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["retired_out", "retired_hurt"] as const)(
+    "retires a batter once when the button is tapped twice (%s)",
+    async (type) => {
+      const { result } = await open();
+      await act(async () => {
+        await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      const before = server.batches.flatMap((b) => b.actions).length;
+      await act(async () => {
+        const { handleRetireBatter } = result.current;
+        const taps = [1, 2].map(() => handleRetireBatter({ playerId: "p1", type }));
+        // The second one is told nothing: what they asked for has happened.
+        expect(await Promise.all(taps)).toEqual([
+          { error: null, queued: false },
+          { error: null, queued: false },
+        ]);
+      });
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.batches.flatMap((b) => b.actions)).toHaveLength(before + 1);
+      expect(currentInnings(result.current.match)?.total_wickets).toBe(
+        type === "retired_out" ? 1 : 0,
+      );
+    },
+  );
+
   it("undoes a retirement at once and says so in words", async () => {
     const { result } = await open();
     await act(async () => {

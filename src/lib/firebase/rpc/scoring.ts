@@ -109,6 +109,7 @@ import {
   EXTRA_TYPES,
   fielderOf,
   inningsComplete,
+  isOut,
   newBall,
   newEventBall,
   overBowlingOf,
@@ -2763,6 +2764,8 @@ export async function retireBatter(
     ctx,
     args.p_match_id,
     ({ match, innings, bundle, now }) => {
+      if (isOut(bundle.batting, args.p_player_id))
+        throw new DbQueryError("player_already_out", "22000");
       const ball = eventBall(
         match,
         innings,
