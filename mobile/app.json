@@ -50,6 +50,14 @@
       ],
       "expo-sqlite",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "OpenScorer opens your photos when you choose one for your profile, team or club.",
+          "cameraPermission": "OpenScorer uses the camera when you take a photo for your profile, team or club.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.974951388185-sc5tifr4s1c0mk1tbd9ilv662ai1ps12"

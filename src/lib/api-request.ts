@@ -48,9 +48,18 @@ export async function readCapped(
   request: NextRequest,
   max: number,
 ): Promise<string | null> {
+  const bytes = await readCappedBytes(request, max);
+  return bytes && new TextDecoder().decode(bytes);
+}
+
+/** The body as it was sent, or null once it exceeds `max` bytes. */
+export async function readCappedBytes(
+  request: NextRequest,
+  max: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > max) return null;
-  if (!request.body) return "";
+  if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -70,5 +79,5 @@ export async function readCapped(
     bytes.set(c, offset);
     offset += c.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
