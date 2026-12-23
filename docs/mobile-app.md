@@ -88,6 +88,19 @@ Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<P
 
 "Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
 
+## Who leads, and long lists of matches
+
+Two parts the club and tournament pages share.
+
+**`mobile/src/leaders`**: a card per question ("Most runs"), the full list at `/leaders/{club|tournament}/{id}?by=runs`, and three lines for an Overview. Which questions, in which words: `rankings.ts`. The figures and their order are the site's (`src/lib/leaderboard.ts`).
+
+- The phone runs the site's `loadScopeLeaderboard` with its own client: 8 stored documents, however many matches, and the innings in play. No server request. The rules already let anybody read them; for a private club the app still asks the server first (`getClubMembers`) and shows nothing to others.
+- That loader takes a read that failed for an empty board, so `data/leaders.ts` hands it a client whose failed reads are errors.
+- The same figure is the same place. A rate (strike rate, economy, an average) asks for enough balls, overs or innings: the highest step that ten players clear, else the lowest. The others follow under their own heading, without a place.
+- A page that is pulled down refreshes `leadersKey(scope, id)` with its own data.
+
+**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
