@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
-import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
+import { askedBy, factsOf, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
 import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
@@ -151,6 +151,9 @@ describe("what waits for the organiser", () => {
     const eight = [..."abcdefgh"];
     const wet = cup({ entries: eight.map((t) => entry(t)), matches: [won("c", "f", semi)], tournament: { tournament_format: "knockout", knockout_seeds: eight } });
     expect(todosOf(wet, NOW)[0]).toEqual({ key: "round", title: "Make 3 matches again", note: "Quarter-final 1, 2 and 4 were deleted" });
+    // The one match before the final was deleted, and played as one made by hand.
+    const three = cup({ entries: four.slice(0, 3), matches: [won("b", "c", { created_at: "2026-07-18T10:00:00.000Z" })], tournament: { tournament_format: "knockout", knockout_seeds: ["a", "b", "c"], knockout_made_at: "2026-07-17T10:00:00.000Z" } });
+    expect([todosOf(three, NOW)[0]?.title, roundTitle(three)]).toEqual(["Make the next round", "Next round"]);
   });
 
   it("wants enough teams for two groups first", () => {

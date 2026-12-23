@@ -97,6 +97,9 @@ export interface Todo {
   note: string;
 }
 
+/** Whether a cup has its first step behind it. All of a first round can be made by hand, and then only the plan tells. */
+const hasBegun = (matches: TournamentPage["matches"], round: NextRound | null) => matches.some((m) => m.stage) || (round?.kind === "knockout" && round.round > 1);
+
 /** The matches to make now: all of a league's, or a round of a knockout. */
 function matchesToMake({ tournament: t, entries, matches }: TournamentPage, round: NextRound | null): Todo | null {
   const teams = teamsIn(entries);
@@ -110,14 +113,14 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
   if (round?.kind !== "knockout") return null;
   const n = round.fixtures.length;
   if (round.again) return { key: "round", title: `Make ${n === 1 ? "a match" : `${n} matches`} again`, note: round.again };
-  return matches.some((m) => m.stage)
+  return hasBegun(matches, round)
     ? { key: "round", title: "Make the next round", note: `${round.label}: everything before it is played` }
     : { key: "round", title: "Make the first round", note: `${teams.length} teams are in` };
 }
 
 /** What is to be made next in a cup. */
-export const roundTitle = ({ tournament, matches }: Pick<TournamentPage, "tournament" | "matches">): string =>
-  matches.some((m) => m.stage) ? "Next round" : tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
+export const roundTitle = (d: TournamentPage): string =>
+  hasBegun(d.matches, nextRoundOf(d)) ? "Next round" : d.tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
 
 /** Who won the knockout. The site's planner does not follow a first round drawn by hand: then the final says it. */
 function championOf(d: TournamentPage): string | null {
