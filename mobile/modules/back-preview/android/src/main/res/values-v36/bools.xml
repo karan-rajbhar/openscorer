@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- From Android 16 on: React Native answers "back" there with this on. On an older phone it would not, and "back" would close the app. -->
+  <bool name="back_preview">true</bool>
+</resources>

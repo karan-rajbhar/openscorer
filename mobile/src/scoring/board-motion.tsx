@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import { REST } from "@/ui/pull-down";
 import { useColors } from "@/ui/theme";
 import { deliveryLabelKind } from "~/lib/cricket";
 
@@ -49,7 +50,7 @@ export function StrikeMark({ row, children }: { row: 0 | 1 | null; children: Rea
   const last = useRef(row);
   useEffect(() => {
     // From nowhere it is simply there: only from row to row does it slide.
-    if (row !== null) at.set(last.current === null ? row : withTiming(row, { duration: 220, ...calm }));
+    if (row !== null) at.set(last.current === null ? row : withSpring(row, { ...REST, ...calm }));
     last.current = row;
   }, [row, at]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: (at.get() * height) / 2 }] }));
