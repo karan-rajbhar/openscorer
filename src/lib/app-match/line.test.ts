@@ -20,6 +20,8 @@ class Question {
     this.onloadend?.();
   }
   abort() { this.end(0); }
+  /** Nothing came in the time it was given. */
+  late() { vi.advanceTimersByTime(this.timeout); this.end(0); }
 }
 
 const phone = { online: true, hidden: false };
@@ -64,7 +66,7 @@ describe("the line live scores come by", () => {
     line.watchLine(changed);
     pass(10_000);
     expect(Question.last.timeout).toBe(5_000);
-    Question.last.end(0);
+    Question.last.late();
     expect(line.lineDown()).toBe(true);
     expect(changed).toHaveBeenCalledTimes(1);
     pass(3_000);
@@ -74,17 +76,32 @@ describe("the line live scores come by", () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
+  it("is not down for a connection the other side had closed: that fails at once, and is asked again on a new one", () => {
+    line.watchLine(changed);
+    pass(10_000);
+    Question.last.end(0);
+    expect(Question.all).toHaveLength(2);
+    Question.last.end(404);
+    expect(changed).not.toHaveBeenCalled();
+    // Twice in a row is no accident.
+    pass(10_000);
+    Question.last.end(0);
+    Question.last.end(0);
+    expect(Question.all).toHaveLength(4);
+    expect(line.lineDown()).toBe(true);
+  });
+
   it("wakes the listeners after a longer silence, not each time a slow line is late", () => {
     const woken = vi.fn();
     signals.addListener("online", woken);
     line.watchLine(changed);
     pass(10_000);
-    Question.last.end(0);
+    Question.last.late();
     pass(3_000);
     Question.last.end(404);
     expect(woken).not.toHaveBeenCalled();
     pass(10_000);
-    for (let i = 0; i < 3; i += 1) { Question.last.end(0); pass(3_000); }
+    for (let i = 0; i < 3; i += 1) { Question.last.late(); pass(3_000); }
     Question.last.end(404);
     expect(woken).toHaveBeenCalledTimes(1);
   });
@@ -128,14 +145,14 @@ describe("the line live scores come by", () => {
   it("is still down on the page opened from this one, and not on one opened later", () => {
     const card = line.watchLine(changed);
     pass(10_000);
-    Question.last.end(0);
+    Question.last.late();
     card();
     pass(1_000);
     expect(line.lineDown()).toBe(true);
     const page = line.watchLine(changed);
     pass(0);
     expect(Question.all).toHaveLength(2);
-    Question.last.end(0);
+    Question.last.late();
     expect(line.lineDown()).toBe(true);
     page();
     // By then it may well be up.

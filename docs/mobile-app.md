@@ -171,6 +171,7 @@ An action is given up after 30 seconds, and what it asked for may be there all t
 - **What is changed between two tries**: a form for a team, a club or a tournament stays one request, and what the first try may have made gets the new words (`data/use-making.ts`). In a sheet each name is a request of its own. A match with something changed is another match: one too many can be deleted.
 - **What is being sent is kept with the page, not in its sheet** (`data/under-way.ts`). Closed and opened again, the button is still busy and a second tap does nothing. `useAct` (clubs, teams) and `useSend` (tournaments) do that for whoever uses them.
 - **A late answer moves nobody.** A sheet closes, and a page opens, only for who is still there (`act` is true, `send` tells `done`). Who has gone on is told, with "Open" when there is a page.
+- **A line that died is found out.** All that Android sends to one computer goes over one open connection. After a dead spot that one can be gone without the phone knowing, and every new request still takes it: without our own module `mobile/modules/sign-of-life` nothing got through for minutes. It has the network library ask each open connection for a sign of life every 15 seconds. An iPhone does so itself. To see it: `adb shell setprop log.tag.okhttp.Http2 DEBUG`, start the app, and look for `PING` in `adb logcat -s okhttp.Http2`.
 
 ## A club, and a team
 

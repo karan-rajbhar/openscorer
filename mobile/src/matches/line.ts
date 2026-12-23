@@ -16,6 +16,8 @@ const EVERY_MS = 10_000;
 const AGAIN_MS = 3_000;
 /** An answer that takes longer is none. */
 const LATE_MS = 5_000;
+/** One that fails sooner found a connection that the other side had closed meanwhile. The next question has a new one. */
+const AT_ONCE_MS = 1_000;
 
 const watchers = new Set<() => void>();
 const tell = () => watchers.forEach((changed) => changed());
@@ -33,15 +35,17 @@ function rest(): void {
   before?.abort();
 }
 
-function look(): void {
+function look(again = false): void {
   rest();
   // Without a network the phone says itself when there is one again.
   if (!watchers.size || isPageHidden() || !navigator.onLine) return;
   const question = (asked = new XMLHttpRequest());
+  const since = Date.now();
   question.open("HEAD", HOST);
   question.timeout = LATE_MS;
   question.onloadend = () => {
     if (asked !== question) return;
+    if (!question.status && !again && Date.now() - since < AT_ONCE_MS) return look(true);
     const before = missed;
     // Any answer will do. This one is "not found".
     missed = question.status ? 0 : before + 1;
@@ -56,7 +60,7 @@ function look(): void {
 
 addListener("offline", tell);
 addListener("online", () => { tell(); look(); });
-addListener("visibilitychange", look);
+addListener("visibilitychange", () => look());
 
 /** Told when `lineDown` changes. Asks only while somebody wants to know. */
 export function watchLine(changed: () => void): () => void {
