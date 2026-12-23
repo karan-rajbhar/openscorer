@@ -31,12 +31,13 @@ export const PATTERNS = {
   on: taps(tap(0, 0.35, 0.4), tap(70, 0.6, 0.8)),
   off: taps(tap(0, 0.5, 0.6), tap(70, 0.3, 0.2)),
 
-  dot: taps(tap(0, 0.45, 0.15)),
-  one: taps(tap(0, 0.65, 0.5)),
-  two: taps(tap(0, 0.65, 0.5), tap(95, 0.65, 0.5)),
-  three: taps(tap(0, 0.65, 0.5), tap(95, 0.65, 0.5), tap(190, 0.65, 0.5)),
+  /** Dull, where a run is crisp. */
+  dot: taps(tap(0, 0.7, 0.15)),
+  one: taps(tap(0, 0.75, 0.7)),
+  two: taps(tap(0, 0.75, 0.7), tap(95, 0.75, 0.7)),
+  three: taps(tap(0, 0.75, 0.7), tap(95, 0.75, 0.7), tap(190, 0.75, 0.7)),
   /** Five and more: a burst nobody needs to count. */
-  many: taps(tap(0, 0.6, 0.5), tap(60, 0.65, 0.5), tap(120, 0.7, 0.5), tap(210, 0.9, 0.4)),
+  many: taps(tap(0, 0.7, 0.7), tap(60, 0.7, 0.7), tap(120, 0.7, 0.7), tap(210, 1, 0.7)),
   /** Along the ground, quicker and quicker, into the rope. */
   four: taps(tap(0, 0.35, 0.3), tap(75, 0.45, 0.4), tap(135, 0.6, 0.5), tap(185, 0.75, 0.6), tap(260, 1, 0.8)),
   /** Up, a wait, and down. */
@@ -72,7 +73,7 @@ export const PATTERNS = {
   },
 
   /** Balls kept on the phone have reached the server. */
-  sent: taps(tap(0, 0.3, 0.3), tap(110, 0.55, 0.6)),
+  sent: taps(tap(0, 0.45, 0.3), tap(110, 0.65, 0.6)),
   /** Refused, or did not work. */
   refused: taps(tap(0, 0.9, 0.9), tap(110, 0.9, 0.9)),
 } satisfies Record<string, Pattern>;
@@ -82,6 +83,42 @@ export type Feel = keyof typeof PATTERNS;
 /** A ball's own feels, which must not run into the next tap. */
 export const BALL_FEELS = ["dot", "one", "two", "three", "many", "four", "six", "wicket", "undo", "swap"] as const satisfies readonly Feel[];
 export const MOST_MS = 420;
+
+/** The faintest tap still felt on Android, and where its strong one starts. */
+const FELT = 0.35;
+const STRONG = { from: 0.9, frequency: 0.8 };
+const STEP_MS = 55;
+
+/**
+ * The same on Android, where a tap is one of three: very light, light and one
+ * strong click, chosen by sharpness. Heavy taps are made sharp enough to be
+ * the click. A smooth part would be mixed with the taps in coarse steps, and
+ * a six lost its landing: it becomes a run of taps along the same line.
+ */
+export function forAndroid({ discretePattern, continuousPattern }: Pattern): Pattern {
+  const { amplitude, frequency } = continuousPattern;
+  const run: Tap[] = [];
+  const start = amplitude[0]?.time ?? 0;
+  const end = amplitude.at(-1)?.time ?? 0;
+  for (let time = start; time <= end; time += STEP_MS) {
+    const strength = valueAt(amplitude, time);
+    const clear = discretePattern.every((p) => Math.abs(p.time - time) >= STEP_MS);
+    if (clear && strength >= 0.2) run.push(tap(time, strength, valueAt(frequency, time)));
+  }
+  return taps(
+    ...[...discretePattern, ...run]
+      .sort((a, b) => a.time - b.time)
+      .map((p) => tap(p.time, Math.max(FELT, p.amplitude), p.amplitude >= STRONG.from ? Math.max(STRONG.frequency, p.frequency) : p.frequency)),
+  );
+}
+
+function valueAt(line: { time: number; value: number }[], time: number): number {
+  const next = line.findIndex((p) => p.time >= time);
+  const b = line[next];
+  const a = line[next - 1] ?? b;
+  if (!a || !b) return line.at(-1)?.value ?? 0;
+  return a === b ? b.value : a.value + ((b.value - a.value) * (time - a.time)) / (b.time - a.time);
+}
 
 /** When a pattern is over, from its start. */
 export function lengthOf(feel: Feel): number {

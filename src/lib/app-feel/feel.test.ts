@@ -1,13 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BALL_FEELS,
   feelOfRuns,
+  forAndroid,
   lengthOf,
   MOST_MS,
   PATTERNS,
   type Feel,
+  type Pattern,
 } from "../../../mobile/src/feel/patterns";
 import { momentBetween, type Seen } from "../../../mobile/src/feel/moments";
+import { takeTurns } from "../../../mobile/src/feel/turns";
 
 const FEELS = Object.keys(PATTERNS) as Feel[];
 
@@ -37,9 +40,35 @@ describe("how the phone app feels", () => {
     }
   });
 
-  it("gives no two results the same feel", () => {
-    const seen = new Set(FEELS.map((f) => JSON.stringify(PATTERNS[f])));
-    expect(seen.size).toBe(FEELS.length);
+  it("gives no two results the same feel, on either kind of phone", () => {
+    for (const kind of [(p: Pattern) => p, forAndroid]) {
+      const seen = new Set(FEELS.map((f) => JSON.stringify(kind(PATTERNS[f]))));
+      expect(seen.size).toBe(FEELS.length);
+    }
+  });
+
+  // Android mixes a smooth part with taps in steps of 76 ms: a six lost its
+  // landing. And its one strong tap is the sharp one.
+  it("is all taps on Android, and the heavy ones are strong", () => {
+    for (const feel of FEELS) {
+      const { discretePattern, continuousPattern } = forAndroid(PATTERNS[feel]);
+      expect(continuousPattern, feel).toEqual({ amplitude: [], frequency: [] });
+      for (const p of discretePattern) {
+        expect(p.amplitude, feel).toBeGreaterThanOrEqual(0.35);
+        if (p.amplitude >= 0.9) expect(p.frequency, feel).toBeGreaterThan(0.66);
+      }
+      const gaps = discretePattern.slice(1).map((p, i) => p.time - discretePattern[i]!.time);
+      expect(Math.min(...gaps, 100), feel).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it("lands a six on Android after it went up", () => {
+    const taps = forAndroid(PATTERNS.six).discretePattern;
+    const landing = taps.findIndex((p) => p.time > 0 && p.amplitude === 1);
+    const up = taps.slice(1, landing);
+    expect(up.length).toBeGreaterThanOrEqual(3);
+    expect(up.map((p) => p.amplitude)).toEqual(up.map((p) => p.amplitude).sort((a, b) => a - b));
+    expect(taps[landing]!.time - up.at(-1)!.time).toBeGreaterThanOrEqual(100);
   });
 });
 
@@ -101,5 +130,42 @@ describe("what a ball brought besides its runs", () => {
     expect(momentBetween(at(), last)).toEqual({ kind: "innings" });
     expect(momentBetween(last, { ...last, status: "completed" })).toEqual({ kind: "result" });
     expect(momentBetween(at(), at({ status: "abandoned" }))).toBeNull();
+  });
+});
+
+describe("one feel at a time", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("a moment waits for the ball it came with", () => {
+    const played: [Feel, number][] = [];
+    const t0 = Date.now();
+    const turns = takeTurns((feel) => played.push([feel, Date.now() - t0]));
+    turns.now("four");
+    turns.next("over");
+    vi.advanceTimersByTime(2_000);
+    expect(played.map(([feel]) => feel)).toEqual(["four", "over"]);
+    expect(played[1]![1]).toBeGreaterThan(lengthOf("four") + 100);
+  });
+
+  it("the match won takes the place of the innings that ended with it", () => {
+    const played: Feel[] = [];
+    const turns = takeTurns((feel) => played.push(feel));
+    turns.now("six");
+    turns.next("innings");
+    vi.advanceTimersByTime(80);
+    turns.next("result");
+    vi.advanceTimersByTime(3_000);
+    expect(played).toEqual(["six", "result"]);
+  });
+
+  it("the next ball does not wait for a moment, nor is cut off by it", () => {
+    const played: Feel[] = [];
+    const turns = takeTurns((feel) => played.push(feel));
+    turns.now("one");
+    turns.next("over");
+    turns.now("four");
+    vi.advanceTimersByTime(lengthOf("four"));
+    expect(played).toEqual(["one", "four"]);
   });
 });

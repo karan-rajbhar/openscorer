@@ -1,9 +1,12 @@
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { HapticSupport, Settings, usePatternComposer } from "react-native-pulsar";
 import { setPlayer } from "@/bridge/haptics";
-import { PATTERNS, type Feel } from "./patterns";
+import { forAndroid, PATTERNS, type Feel, type Pattern } from "./patterns";
 
 const FEELS = Object.keys(PATTERNS) as Feel[];
+const own = (pattern: Pattern) => (Platform.OS === "android" ? forAndroid(pattern) : pattern);
+const HERE = Object.fromEntries(FEELS.map((f) => [f, own(PATTERNS[f])])) as Record<Feel, Pattern>;
 
 /** Strength can be told apart: from "standard" up. */
 function isRich(): boolean {
@@ -20,7 +23,7 @@ export function FeelPlayer() {
 }
 
 function Ready({ feel }: { feel: Feel }) {
-  const { play } = usePatternComposer(PATTERNS[feel]);
+  const { play } = usePatternComposer(HERE[feel]);
   useEffect(() => {
     setPlayer(feel, play);
     return () => setPlayer(feel, null);

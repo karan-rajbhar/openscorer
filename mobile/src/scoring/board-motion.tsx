@@ -14,7 +14,7 @@ export function Swell({ on, children }: { on: string; children: ReactNode }) {
   useEffect(() => {
     if (last.current === on) return;
     last.current = on;
-    scale.set(withSequence(calm.reduceMotion, withTiming(1.07, { duration: 70, ...calm }), withTiming(1, { duration: 190, ...calm })));
+    scale.set(withSequence(calm.reduceMotion, withTiming(1.04, { duration: 70, ...calm }), withTiming(1, { duration: 190, ...calm })));
   }, [on, scale]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return <Animated.View style={[{ transformOrigin: "left bottom" }, style]}>{children}</Animated.View>;

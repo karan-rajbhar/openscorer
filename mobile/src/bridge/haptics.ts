@@ -5,7 +5,8 @@
  * patterns would all be the same buzz there. Off by the same preference.
  */
 import * as Haptics from "expo-haptics";
-import { feelOfRuns, lengthOf, type Feel } from "@/feel/patterns";
+import { feelOfRuns, type Feel } from "@/feel/patterns";
+import { takeTurns } from "@/feel/turns";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 
 const { ImpactFeedbackStyle: Impact, NotificationFeedbackType: Notice } = Haptics;
@@ -32,12 +33,8 @@ export function setPlayer(feel: Feel, play: (() => void) | null): void {
   else rich.delete(feel);
 }
 
-/** When what is being played is over. */
-let busyUntil = 0;
-
-export function play(feel: Feel): void {
+const turns = takeTurns((feel) => {
   if (!usePreferencesStore.getState().hapticFeedback) return;
-  busyUntil = Date.now() + lengthOf(feel);
   const ready = rich.get(feel);
   try {
     if (ready) ready();
@@ -45,13 +42,11 @@ export function play(feel: Feel): void {
   } catch {
     // A phone that cannot is still a phone that scores.
   }
-}
+});
 
+export const play = turns.now;
 /** After the ball's own feel, so that the two are not one long buzz. */
-export function playNext(feel: Feel): () => void {
-  const timer = setTimeout(() => play(feel), Math.max(0, busyUntil - Date.now()) + 160);
-  return () => clearTimeout(timer);
-}
+export const playNext = turns.next;
 
 export const hapticRuns = (runs: number): void => play(feelOfRuns(runs));
 
