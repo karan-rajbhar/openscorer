@@ -53,6 +53,10 @@ describe("who is up, and what a team has", () => {
     // All that is left is kept for the players still needed.
     expect(has(99_000, 9)).toEqual(["1,000\u00a0pts left · 9 of 15 players", "Cannot bid any more"]);
   });
+
+  it("says of who holds the bid how far they can go too", () => {
+    expect(reachSaid(standingOf(rules, { spent: 38_000, count: 5 }), rules, true)).toBe("Holds the bid · up to 57,000\u00a0pts");
+  });
 });
 
 describe("what to choose a bid from", () => {

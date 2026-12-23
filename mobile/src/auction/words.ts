@@ -41,9 +41,9 @@ export function upNote({ reoffer, category_id }: Pick<LiveLot, "reoffer" | "cate
 /** "62,000 pts left · 5 of 15 players". */
 export const purseSaid = ({ left, count }: Pick<Standing, "left" | "count">, rules: AuctionRules): string => `${amountOf(left, rules)} left · ${count} of ${rules.max_squad} players`;
 
-/** What a team can do with it. */
-export const reachSaid = ({ slots, max_bid }: Pick<Standing, "slots" | "max_bid">, rules: AuctionRules): string =>
-  slots === 0 ? "Squad full" : max_bid > 0 ? `Up to ${amountOf(max_bid, rules)} for one player` : "Cannot bid any more";
+/** What a team can do with it. As long for who holds the bid as for the others: no row changes its height with one. */
+export const reachSaid = ({ slots, max_bid }: Pick<Standing, "slots" | "max_bid">, rules: AuctionRules, holds = false): string =>
+  slots === 0 ? "Squad full" : max_bid <= 0 ? "Cannot bid any more" : holds ? `Holds the bid · up to ${amountOf(max_bid, rules)}` : `Up to ${amountOf(max_bid, rules)} for one player`;
 
 /**
  * What to choose a bid from, the next step first, and what is chosen: `value`,
