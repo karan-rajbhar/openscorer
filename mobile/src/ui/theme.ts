@@ -4,7 +4,7 @@
  * colours are the same to the digit: `src/styles/colours.test.ts` checks.
  */
 import { createContext, useContext } from "react";
-import { Appearance, AppState, Platform, useColorScheme } from "react-native";
+import { Appearance, AppState, DeviceEventEmitter, Platform, useColorScheme } from "react-native";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -119,6 +119,21 @@ wear();
 AppState.addEventListener("change", (state) => {
   if (state === "active") wear();
 });
+
+/**
+ * React Native keeps what it was told last, and no window hears of a change
+ * while there is none: closed with Back by day, the app was still light at
+ * night. So each window that comes to the front asks the phone again.
+ */
+const lookAgain = () => {
+  if (chosen.getState().look !== "auto") return;
+  const before = Appearance.getColorScheme();
+  Appearance.setColorScheme("auto");
+  const colorScheme = Appearance.getColorScheme();
+  // What Android's own window would say: all that follows it hears it here too.
+  if (colorScheme !== before) DeviceEventEmitter.emit("appearanceChanged", { colorScheme });
+};
+if (Platform.OS === "android") AppState.addEventListener("focus", lookAgain);
 
 /** Everything inside is drawn for full sun, dark mode or not. */
 const Sunlight = createContext(false);
