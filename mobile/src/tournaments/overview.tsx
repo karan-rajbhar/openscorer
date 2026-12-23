@@ -1,4 +1,5 @@
-import { CalendarPlus, CircleCheckBig, Gavel, Swords, Trophy, UserPlus, Users, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Swords, Trophy, UserPlus, Users, type LucideIcon } from "lucide-react-native";
+import { AuctionEntry } from "@/auction/entry";
 import type { TournamentPage } from "@/data/tournament";
 import { LeadersBrief } from "@/leaders/leaders";
 import { isOverdue } from "@/matches/list-parts";
@@ -56,6 +57,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const about = t.description?.trim();
   return (
     <>
+      <AuctionEntry d={d} viewer={viewer} at="overview" />
       {todos.length > 0 ? (
         <List>
           {todos.map(({ key, title, note }) => {
@@ -63,9 +65,6 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
             return <Row key={key} testID={`todo-${key}`} title={title} note={note} lead={<Icon size={22} color={colors.onSoft} />} onPress={() => { if (tab) onTab(tab); if (view) onView(view); }} />;
           })}
         </List>
-      ) : null}
-      {has("auction") && (t.auction_status === "live" || t.auction_status === "paused") ? (
-        <List><Row title="The player auction is on" note="Follow the bids as they come" lead={<Gavel size={22} color={colors.onSoft} />} onPress={() => onTab("auction")} /></List>
       ) : null}
       {champion ? (
         <List><Row title={champion.name} note={winner.words} lead={<Crest name={champion.name} short={champion.short_name} url={champion.logo_url} size={48} />} end={<Trophy size={24} color={colors.brand} />} onPress={() => go(`/teams/${champion.id}`)} /></List>

@@ -69,6 +69,16 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(behind("/dashboard")).toBe("/");
   });
 
+  // The site has it in a tab, the app on a page of its own.
+  it("opens the auction for a link to its tab", () => {
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=auction`)).toEqual({ page: "/tournaments/abc123/auction", site: null });
+    // It is set up on the site alone: that part of it, with the auction behind.
+    const part = `${SITE}/tournaments/abc123?tab=auction&part=players`;
+    expect(landingOf(part)).toEqual({ page: "/tournaments/abc123/auction", site: part });
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=teams`)?.page).toBe("/tournaments/abc123?tab=teams");
+    expect(landingOf(`${SITE}/tournaments/create?tab=auction`)?.page).toBe("/tournaments/create?tab=auction");
+  });
+
   it("never ends on a page the app does not have, however deep the link", () => {
     const link = `${SITE}/teams/abc123/something/new?x=1#there`;
     expect(landingOf(link)).toEqual({ page: "/teams/abc123", site: link });

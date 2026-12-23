@@ -8,10 +8,10 @@ import { fixturesToMake, nextRoundOf, stageOf } from "./rounds";
 
 /** What a tournament's page shows, to whom. No phone code: tested in `src/lib/app-tournaments`. */
 
-export type TournamentTab = "overview" | "matches" | "table" | "stats" | "teams" | "auction";
+export type TournamentTab = "overview" | "matches" | "table" | "stats" | "teams";
 
 /** The site's names for them, as in the links people send. */
-const SITE_TABS: readonly (readonly [site: string, tab: TournamentTab])[] = [["fixtures", "matches"], ["standings", "table"], ["analysis", "stats"], ["teams", "teams"], ["auction", "auction"]];
+const SITE_TABS: readonly (readonly [site: string, tab: TournamentTab])[] = [["fixtures", "matches"], ["standings", "table"], ["analysis", "stats"], ["teams", "teams"]];
 
 /** The tab a link asks for; any other text is the overview. */
 export const tabFrom = (asked?: string | string[]): TournamentTab => SITE_TABS.find(([site]) => site === asked)?.[1] ?? "overview";
@@ -46,11 +46,7 @@ export function withEntry(d: TournamentPage, team: TournamentViewer["teams"][num
 
 const someonePlayed = (d: TournamentPage) => d.table.some((r) => r.matches_played > 0);
 
-/**
- * A tab with nothing in it is only there for the organiser who can fill it.
- * Not the auction's: most tournaments never hold one, so it is begun from the
- * menu, and has its tab from then on.
- */
+/** A tab with nothing in it is only there for the organiser who can fill it. */
 export function tabsOf(d: TournamentPage, organiser: boolean): { value: TournamentTab; label: string }[] {
   const { tournament: t, table, entries, matches } = d;
   const open = !isTournamentOver(t.status);
@@ -62,7 +58,6 @@ export function tabsOf(d: TournamentPage, organiser: boolean): { value: Tourname
     ...tab("table", "Table", table.length > 0 && (t.tournament_format !== "knockout" || someonePlayed(d))),
     ...tab("stats", "Stats", matches.some((m) => m.status === "completed")),
     ...tab("teams", "Teams", open || teamsIn(entries).length > 0),
-    ...tab("auction", "Auction", Boolean(t.auction_status) && (organiser || t.auction_status !== "setup")),
   ];
 }
 
