@@ -62,9 +62,9 @@ function MatchState({ s, onUndo }: { s: LoadedScreen; onUndo?: () => void }) {
   if (!inn?.total_balls) return null;
   const last = s.lastBalls.at(-1);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.board, borderRadius: radius.md, paddingLeft: 14, paddingRight: 6, minHeight: 52 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.muted, borderRadius: radius.md, paddingLeft: 14, paddingRight: 6, minHeight: 52 }}>
       <T v="heading" figures>{inn.total_runs ?? 0}/{inn.total_wickets ?? 0}</T>
-      <T v="small" c="boardMuted" figures style={{ flex: 1 }}>{oversFromBalls(inn.total_balls, s.match.balls_per_over ?? 6)} overs</T>
+      <T v="small" c="muted" figures style={{ flex: 1 }}>{oversFromBalls(inn.total_balls, s.match.balls_per_over ?? 6)} overs</T>
       {last ? <LabelBall label={last} size={30} /> : null}
       {onUndo ? <Button testID="sheet-undo" size="sm" look="outline" style={{ alignSelf: "center" }} icon={Undo2} label="Undo" disabled={s.undoBusy} onPress={onUndo} /> : null}
     </View>

@@ -53,7 +53,7 @@ function rule(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
   ctx.stroke();
 }
 
-/** A round lavender crest with the team's short code. */
+/** A round soft green crest with the team's short code. */
 function crest(
   ctx: CanvasRenderingContext2D,
   cx: number,

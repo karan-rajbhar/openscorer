@@ -178,7 +178,7 @@ export function ClubMediaDialog({
                 />
                 {uploadingLogo && (
                   <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/80">
-                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                    <Loader2 className="h-5 w-5 animate-spin text-link" />
                   </div>
                 )}
               </div>
@@ -246,7 +246,7 @@ export function ClubMediaDialog({
 
               {uploadingBanner && (
                 <div className="absolute inset-0 flex items-center justify-center bg-background/80">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <Loader2 className="h-6 w-6 animate-spin text-link" />
                 </div>
               )}
             </div>

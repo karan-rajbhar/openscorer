@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "~/lib/utils";
 
-/** Position dots; the current one is a navy bar. Tapping one jumps there. */
+/** Position dots; the current one is a dark bar. Tapping one jumps there. */
 function CarouselDots({
   count,
   index,

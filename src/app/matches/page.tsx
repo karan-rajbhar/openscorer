@@ -281,7 +281,7 @@ function Matches() {
                 Only the latest matches are listed here.{" "}
                 <Link
                   href={searchAll}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
+                  className="font-medium text-link underline-offset-4 hover:underline"
                 >
                   Search all matches for {`"${searchQuery.trim()}"`}
                 </Link>

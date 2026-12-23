@@ -8,7 +8,7 @@ import { cn } from "~/lib/utils";
 import { Tabs, useEdgeFade } from "~/components/ui/tabs";
 
 /*
- * Pill tabs, as in Scoreline: the selected tab is a filled navy pill, the
+ * Pill tabs, as in Scoreline: the selected tab is a filled black pill, the
  * rest are white pills with a hairline. The row scrolls sideways on phones
  * instead of wrapping.
  */
@@ -49,7 +49,7 @@ const TabsTrigger = React.forwardRef<
     data-tab-value={props.value}
     className={cn(
       pillTab,
-      "bg-card ring-1 ring-inset ring-border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_6px_14px_-8px_hsl(var(--primary)/0.7)] data-[state=active]:ring-0",
+      "bg-card ring-1 ring-inset ring-border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_6px_14px_-8px_hsl(var(--shadow-color)/0.45)] data-[state=active]:ring-0",
       className,
     )}
     {...props}
@@ -150,7 +150,8 @@ function Segmented<T extends string>({
             pillTab,
             "h-8 px-3.5 max-sm:h-11",
             o.value === value &&
-              "bg-card text-foreground shadow-xs hover:text-foreground",
+              // Lighter than its track in the dark too.
+              "bg-card text-foreground shadow-xs hover:text-foreground dark:bg-input",
           )}
         >
           {o.label}

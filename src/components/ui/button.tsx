@@ -18,7 +18,7 @@ const buttonVariants = cva(
         secondary:
           "bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/70",
         ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-link underline-offset-4 hover:underline",
       },
       size: {
         // At least 44px to tap on phones (N16); 40px from sm up.

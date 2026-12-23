@@ -5,7 +5,7 @@ import { BackLink } from "~/components/ds/back-link";
 import { buttonVariants } from "~/components/ds/button";
 
 /**
- * The top of a screen on the wash: the pink-to-lavender gradient sits
+ * The top of a screen on the wash: the wash sits
  * behind the children and fades into the page, as in Scoreline. Only for the
  * top of a screen (greeting, match header, profile header).
  */

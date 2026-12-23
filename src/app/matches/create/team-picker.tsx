@@ -311,7 +311,7 @@ function TeamList({
                         </span>
                         {isSelected && (
                           <Check
-                            className="h-4 w-4 shrink-0 text-primary"
+                            className="h-4 w-4 shrink-0 text-link"
                             aria-hidden="true"
                           />
                         )}

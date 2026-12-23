@@ -68,7 +68,7 @@ function StandingTableRow({
   const name = row.href ? (
     <Link
       href={row.href}
-      className={cn(nameClass, "hover:text-primary hover:underline")}
+      className={cn(nameClass, "hover:text-link hover:underline")}
     >
       {row.team.name}
     </Link>
@@ -151,8 +151,8 @@ function StandingTableRow({
 }
 
 /**
- * Points table. The qualifying places get a navy rank and a line under the
- * last of them (or each row marked qualified its navy rank and a "Q").
+ * Points table. The qualifying places get a green rank and a line under the
+ * last of them (or each row marked qualified its green rank and a "Q").
  * T and NR show (on phones too) once any team has a tie or a no result,
  * so played always adds up; headings are read out in full.
  */

@@ -211,7 +211,7 @@ export function MetaItem({
   );
 }
 
-/** Sidebar / menu entry; the current page gets the lavender fill. */
+/** Sidebar / menu entry; the current page gets the soft green fill. */
 export function NavItem({
   href,
   icon: Icon,

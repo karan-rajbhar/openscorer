@@ -91,7 +91,7 @@ export function QualificationCalculatorButton({
         size="sm"
         onClick={() => setOpen(true)}
       >
-        <Calculator className="h-3.5 w-3.5 text-primary" />
+        <Calculator className="h-3.5 w-3.5 text-link" />
         Qualification calculator
       </Button>
       <QualificationCalculator

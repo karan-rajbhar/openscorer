@@ -82,7 +82,7 @@ export function SyncBanner({ s }: { s: LoadedScreen }) {
             "flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs font-medium sm:px-6",
             isOffline
               ? "border-warning/40 bg-warning/10 text-warning dark:bg-warning/20"
-              : "border-primary/40 bg-primary/10 text-primary dark:bg-primary/20",
+              : "border-primary/40 bg-primary/10 text-link dark:bg-primary/20",
           )}
         >
           <div className="flex min-w-0 items-center gap-2">

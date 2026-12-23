@@ -69,7 +69,7 @@ export function ThemeProvider({
       for (const meta of document.querySelectorAll<HTMLMetaElement>(
         'meta[name="theme-color"]',
       )) {
-        meta.content = effectiveTheme === "dark" ? "#0b0c19" : "#fafafd";
+        meta.content = effectiveTheme === "dark" ? "#000000" : "#fafafa";
       }
       setResolvedTheme(effectiveTheme);
     };

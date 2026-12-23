@@ -36,7 +36,7 @@ export function ShortlistStar({
     >
       <Star
         className={cn(
-          on ? "fill-current text-primary" : "text-muted-foreground",
+          on ? "fill-current text-link" : "text-muted-foreground",
         )}
         aria-hidden="true"
       />

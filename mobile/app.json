@@ -17,7 +17,7 @@
     "android": {
       "package": "in.openscorer.app",
       "adaptiveIcon": {
-        "backgroundColor": "#2e449e",
+        "backgroundColor": "#00985f",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -39,11 +39,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#fafafd",
+          "backgroundColor": "#fafafa",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 96,
           "dark": {
-            "backgroundColor": "#0b0c19",
+            "backgroundColor": "#000000",
             "image": "./assets/images/splash-icon.png"
           }
         }
@@ -67,7 +67,7 @@
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",
-          "color": "#2e449e",
+          "color": "#00985f",
           "enableRemoteNotifications": false
         }
       ],

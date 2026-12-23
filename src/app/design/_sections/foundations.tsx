@@ -25,15 +25,15 @@ const PRINCIPLES = [
   ],
   [
     "Soft and floating",
-    "White cards float on a near-white page with soft, wide shadows. A pink-to-lavender wash sits behind the top of each screen, nowhere else.",
+    "White cards float on a near-white page with soft, wide shadows. In the dark, grey cards on black.",
   ],
   [
-    "One navy, used sparingly",
-    "Navy marks the primary action, the selected tab and the current page. Lavender is its soft form for selected rows and second actions.",
+    "Black to press, green to notice",
+    "Black (white in the dark) fills the primary action and the selected tab. Green is for links, the mark of who is on strike and, softened, selected rows and second actions.",
   ],
   [
     "Colour means state",
-    "Red is live or a wicket, green a four or a win, violet a six, amber extras. Nothing else is coloured.",
+    "Red is live or a wicket, green a four or a win, violet a six, amber extras. Everything else is grey, black or the one green.",
   ],
   [
     "Round and light",
@@ -67,7 +67,7 @@ const COLOURS: { group: string; swatches: Swatch[] }[] = [
       {
         token: "--hero",
         className: "bg-hero",
-        use: "Flat lavender tint",
+        use: "Flat grey band",
       },
       { token: "--border", className: "bg-border", use: "Hairlines" },
       {
@@ -83,39 +83,20 @@ const COLOURS: { group: string; swatches: Swatch[] }[] = [
     ],
   },
   {
-    group: "Wash (top of screens)",
-    swatches: [
-      {
-        token: "--wash-1",
-        className: "bg-[hsl(var(--wash-1))]",
-        use: "Top left: pink",
-      },
-      {
-        token: "--wash-2",
-        className: "bg-[hsl(var(--wash-2))]",
-        use: "Middle: lavender",
-      },
-      {
-        token: "--wash-3",
-        className: "bg-[hsl(var(--wash-3))]",
-        use: "Right: periwinkle",
-      },
-    ],
-  },
-  {
     group: "Action and brand",
     swatches: [
       {
         token: "--primary",
         className: "bg-primary",
-        use: "Primary button, selected tab, links",
+        use: "Primary button, selected tab",
       },
       {
         token: "--primary-soft",
         className: "bg-primary-soft",
-        use: "Selected row, active nav, soft button",
+        use: "Selected row, on strike, soft button",
       },
-      { token: "--brand", className: "bg-brand", use: "Logo only" },
+      { token: "--link", className: "bg-link", use: "Links, small green text" },
+      { token: "--brand", className: "bg-brand", use: "Logo, marks, focus ring" },
       { token: "--ring", className: "bg-ring", use: "Focus ring-3" },
     ],
   },
@@ -196,7 +177,7 @@ function ColourSection() {
   return (
     <Specimen
       title="Colour"
-      usage="White carries the page, the wash colours the top of each screen, navy and lavender carry action and selection, and the rest only ever means a state. Every token has a dark-mode value (switch the theme above)."
+      usage="FotMob's colours, in the app and on the site: greys carry the page, black fills what is pressed or selected (white in the dark), one green marks what matters, and the rest only ever means a state. Green text and quiet grey are a shade deeper than FotMob's, so that small text reads at 4.5:1. Every token has a dark-mode value (switch the theme above)."
       bodyClassName="space-y-6"
     >
       {COLOURS.map((g) => (
@@ -224,19 +205,6 @@ function ColourSection() {
           </ul>
         </div>
       ))}
-      <div>
-        <h4 className="mb-3 text-sm font-semibold text-foreground">The wash</h4>
-        <div className="relative h-36 overflow-hidden rounded-panel border border-border bg-background">
-          <div className="absolute inset-x-0 top-0 h-full bg-wash mask-[linear-gradient(to_bottom,#000_55%,transparent)]" />
-          <div className="absolute inset-x-4 bottom-4 rounded-xl bg-card p-3 text-sm shadow-soft">
-            A card floating on the wash
-          </div>
-        </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          bg-wash behind the top of a screen (ScreenWash), fading into the page.
-          Not on cards, buttons or lists.
-        </p>
-      </div>
     </Specimen>
   );
 }
@@ -365,7 +333,7 @@ const RADII = [
     name: "sheet",
     className: "rounded-t-[1.75rem]",
     px: "28px top",
-    use: "Sheet over the wash",
+    use: "Sheet at the top of a page",
   },
   {
     name: "full",
@@ -423,7 +391,7 @@ function ShapeSection() {
       </Specimen>
       <Specimen
         title="Elevation"
-        usage="Soft, wide shadows tinted navy, so white cards float on the near-white page. In dark mode cards add a hairline instead."
+        usage="Soft, wide shadows, so white cards float on the near-white page. In dark mode cards add a hairline instead."
         bodyClassName="space-y-4"
       >
         <div className="rounded-xl bg-card p-3 text-sm shadow-soft">
@@ -485,7 +453,7 @@ export function FoundationsSection() {
     <DocSection
       id="foundations"
       title="Foundations"
-      description="The decisions every component builds on, taken from Scoreline: white cards floating on a soft pink-to-lavender wash, a deep navy, pill shapes, a light round typeface and one big score."
+      description="The decisions every component builds on, taken from Scoreline (shapes and type) and FotMob (colours): white cards on a near-white page, grey cards on black in the dark, one green, pill shapes, a light round typeface and one big score."
     >
       <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {PRINCIPLES.map(([title, body], i) => (

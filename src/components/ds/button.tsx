@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "~/lib/utils";
 
 /*
- * Pill buttons. One primary (navy, with a soft navy shadow) action per view;
+ * Pill buttons. One primary (black, white in the dark) action per view;
  * "soft" for the second most likely action; "surface" for the round white
  * buttons on the wash (search, notifications, back, share).
  */
@@ -24,7 +24,7 @@ const buttonVariants = cva(
           "bg-card text-foreground shadow-soft ring-1 ring-border/60 hover:bg-accent",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-link underline-offset-4 hover:underline",
       },
       size: {
         // 36px drawn, 44px to tap on phones (into the gaps around it).

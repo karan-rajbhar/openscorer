@@ -160,7 +160,7 @@ function FixtureSide({ team }: { team: TeamRef }) {
 
 /**
  * Upcoming fixture, Scoreline style: the date above, then crest, start time
- * in navy, crest; the venue below. Inside a CompetitionGroup it drops its
+ * large, crest; the venue below. Inside a CompetitionGroup it drops its
  * own card (`bare`).
  */
 export function FixtureCard({
@@ -203,7 +203,7 @@ export function FixtureCard({
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <FixtureSide team={home} />
         <div className="px-1 text-center">
-          <p className="whitespace-nowrap font-score text-xl font-semibold tabular-nums text-primary">
+          <p className="whitespace-nowrap font-score text-xl font-semibold tabular-nums text-foreground">
             {time}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">{status}</p>

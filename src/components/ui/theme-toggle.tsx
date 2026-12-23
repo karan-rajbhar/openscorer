@@ -45,7 +45,7 @@ export function ThemeToggle() {
           aria-label={`Current theme: ${theme}. Click to change theme`}
         >
           {resolvedTheme === "dark" ? (
-            <Moon className="h-4 w-4 text-primary transition-all duration-200" />
+            <Moon className="h-4 w-4 text-link transition-all duration-200" />
           ) : (
             <Sun className="h-4 w-4 text-warning transition-all duration-200" />
           )}
@@ -64,7 +64,7 @@ export function ThemeToggle() {
             <Sun className="h-3.5 w-3.5 text-muted-foreground" />
             <span>Light</span>
           </div>
-          {theme === "light" && <Check className="h-3.5 w-3.5 text-primary" />}
+          {theme === "light" && <Check className="h-3.5 w-3.5 text-link" />}
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => setTheme("dark")}
@@ -74,7 +74,7 @@ export function ThemeToggle() {
             <Moon className="h-3.5 w-3.5 text-muted-foreground" />
             <span>Dark</span>
           </div>
-          {theme === "dark" && <Check className="h-3.5 w-3.5 text-primary" />}
+          {theme === "dark" && <Check className="h-3.5 w-3.5 text-link" />}
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => setTheme("system")}
@@ -84,7 +84,7 @@ export function ThemeToggle() {
             <Laptop className="h-3.5 w-3.5 text-muted-foreground" />
             <span>System</span>
           </div>
-          {theme === "system" && <Check className="h-3.5 w-3.5 text-primary" />}
+          {theme === "system" && <Check className="h-3.5 w-3.5 text-link" />}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const linkClass = "text-sm font-medium text-primary hover:underline";
+const linkClass = "text-sm font-medium text-link hover:underline";
 
 /**
  * "First page" / "Next page" links under a keyset-paged list

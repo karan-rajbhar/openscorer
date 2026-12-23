@@ -14,11 +14,11 @@ export default function TabsLayout() {
   const colors = useColors();
   return (
     <NativeTabs
-      tintColor={colors.primary}
+      tintColor={colors.link}
       backgroundColor={colors.card}
       indicatorColor={colors.soft}
-      labelStyle={{ default: { fontFamily: font.semibold, color: colors.mutedText }, selected: { fontFamily: font.bold, color: colors.primary } }}
-      iconColor={{ default: colors.mutedText, selected: colors.primary }}
+      labelStyle={{ default: { fontFamily: font.semibold, color: colors.mutedText }, selected: { fontFamily: font.bold, color: colors.link } }}
+      iconColor={{ default: colors.mutedText, selected: colors.link }}
       labelVisibilityMode="labeled"
       minimizeBehavior="onScrollDown"
     >

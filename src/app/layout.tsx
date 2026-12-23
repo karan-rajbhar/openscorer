@@ -61,8 +61,8 @@ export const viewport: Viewport = {
   // dialogs stay visible. iOS ignores this; ViewportVars covers it there.
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafafd" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0c19" },
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 

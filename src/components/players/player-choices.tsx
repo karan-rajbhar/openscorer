@@ -148,7 +148,7 @@ export function NewPlayerRow({
     >
       <span
         aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-dashed border-primary/60 text-primary"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-dashed border-primary/60 text-link"
       >
         {adding ? (
           <Loader2 className="h-4 w-4 animate-spin" />

@@ -121,7 +121,7 @@ function TabFace({ item }: { item: TabBarItem }) {
 
 /**
  * Phone navigation, after Scoreline's floating bar: the current tab is a
- * navy circle. Every tab keeps its label (icons alone are guesswork), and
+ * black circle. Every tab keeps its label (icons alone are guesswork), and
  * the bar sits where a thumb reaches.
  */
 export function TabBar({

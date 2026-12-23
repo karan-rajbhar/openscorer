@@ -321,7 +321,7 @@ function Partnerships({ inn }: { inn: ReportInnings }) {
                   </span>
                 )}
                 {p.runs === best && best > 0 && (
-                  <span className="rounded-full border border-primary/30 px-1.5 text-axis font-semibold text-primary">
+                  <span className="rounded-full border border-primary/30 px-1.5 text-axis font-semibold text-link">
                     Best
                   </span>
                 )}

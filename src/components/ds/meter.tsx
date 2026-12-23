@@ -1,7 +1,7 @@
 import { cn } from "~/lib/utils";
 
 /**
- * Scoreline's statistics block, as bars: each attribute is a navy bar on a
+ * Scoreline's statistics block, as bars: each attribute is a dark bar on a
  * muted track with its value written out. Bars instead of a radar, because
  * radar areas exaggerate differences and are hard to read at a glance.
  */

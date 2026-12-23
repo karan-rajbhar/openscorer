@@ -232,7 +232,7 @@ function AddPlayersDialog({
                             />
                           ) : (
                             <UserPlus
-                              className="h-4 w-4 text-primary"
+                              className="h-4 w-4 text-link"
                               aria-hidden="true"
                             />
                           )

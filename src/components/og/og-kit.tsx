@@ -11,14 +11,14 @@ export const OG_SIZE = { width: 1200, height: 630 };
 
 // The light theme's tokens (src/styles/globals.css).
 export const OG_COLORS = {
-  background: "hsl(230 40% 98.5%)",
+  background: "hsl(0 0% 98%)",
   card: "#ffffff",
-  border: "hsl(230 25% 91%)",
-  foreground: "hsl(236 45% 12%)",
-  muted: "hsl(233 12% 44%)",
-  brand: "hsl(228 55% 40%)",
-  brandSoft: "hsl(236 80% 96.5%)",
-  live: "hsl(0 72% 51%)",
+  border: "hsl(0 0% 91%)",
+  foreground: "hsl(0 0% 13.3%)",
+  muted: "hsl(0 0% 42%)",
+  brand: "hsl(157.5 100% 29.8%)",
+  brandSoft: "hsl(151.8 43.6% 92.4%)",
+  live: "hsl(0 71.1% 53.7%)",
 };
 const C = OG_COLORS;
 

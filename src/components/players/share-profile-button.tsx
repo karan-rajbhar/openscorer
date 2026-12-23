@@ -49,7 +49,7 @@ export function ShareProfileButton({
       size="sm"
       onClick={() => void share()}
     >
-      <Share2 className="h-3.5 w-3.5 text-primary" />
+      <Share2 className="h-3.5 w-3.5 text-link" />
       <span>Share</span>
     </Button>
   );

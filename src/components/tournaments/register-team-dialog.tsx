@@ -228,7 +228,7 @@ export function RegisterTeamDialog({
   const action = isOrganiser ? "Add teams" : "Register team";
   const doneIcon = (
     <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground">
-      <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+      <Check className="h-4 w-4 text-link" aria-hidden="true" />
       {isOrganiser ? "Added" : "Requested"}
     </span>
   );
@@ -322,7 +322,7 @@ export function RegisterTeamDialog({
                                 />
                               ) : (
                                 <Plus
-                                  className="h-4 w-4 text-primary"
+                                  className="h-4 w-4 text-link"
                                   aria-hidden="true"
                                 />
                               )
