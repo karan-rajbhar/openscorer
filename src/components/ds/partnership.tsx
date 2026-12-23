@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { ordinal } from "~/lib/stands";
 import { cn } from "~/lib/utils";
 import { Chip, LiveChip } from "./chip";
 
@@ -30,12 +31,6 @@ export type StandData = {
 };
 
 const SWATCH = ["bg-primary", "bg-primary/40"] as const;
-
-function ordinal(n: number): string {
-  const v = n % 100;
-  const s = ["th", "st", "nd", "rd"];
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
-}
 
 function extrasOf(s: StandData): number {
   return s.shares

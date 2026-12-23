@@ -912,7 +912,7 @@ function fallOfWicketsOf(
     }));
 }
 
-function reportBowlers(inn: InningsRow): ReportBowler[] {
+function reportBowlers(inn: InningsRow, ballsPerOver = 6): ReportBowler[] {
   // In the order they came on (the stored order), as on a scorecard.
   const log = inn.ball_by_ball ?? [];
   return (inn.bowling_performances ?? [])
@@ -929,11 +929,11 @@ function reportBowlers(inn: InningsRow): ReportBowler[] {
       return {
         name: b.user?.full_name ?? "—",
         userId: b.user_id ?? null,
-        overs: formatBowlerOvers(b),
+        overs: formatBowlerOvers(b, ballsPerOver),
         maidens: b.maidens ?? 0,
         runs: b.runs_conceded ?? 0,
         wickets: b.wickets_taken ?? 0,
-        economy: bowlerEconomy(b),
+        economy: bowlerEconomy(b, ballsPerOver),
         dots: count((d) => (d.runs_scored ?? 0) === 0 && (d.extras ?? 0) === 0),
         fours: count((d) => (d.runs_scored ?? 0) === 4),
         sixes: count((d) => (d.runs_scored ?? 0) === 6),
@@ -952,7 +952,8 @@ function reportInnings(
     innings_per_side?: number | null;
   } = {},
 ): ReportInnings {
-  const balls = inningsBalls(inn);
+  const bpo = rules.balls_per_over || 6;
+  const balls = inningsBalls(inn, bpo);
   return {
     id: inn.id,
     heading,
@@ -964,22 +965,21 @@ function reportInnings(
     wickets: inn.total_wickets ?? 0,
     declared: Boolean(inn.declared),
     forfeited: isForfeited(inn),
-    overs: oversFromBalls(balls),
-    runRate:
-      balls > 0 ? ((inn.total_runs ?? 0) / (balls / 6)).toFixed(2) : "0.00",
+    overs: oversFromBalls(balls, bpo),
+    runRate: runRate(inn.total_runs, balls, bpo),
     // The chase's (a two-innings match's fourth innings; a pair's second).
     target:
       inn.target_runs && isDecidingInnings(rules, inn.innings_number)
         ? inn.target_runs
         : null,
     inProgress: !inn.is_completed,
-    batters: reportBatters(inn, rules.balls_per_over ?? 6),
+    batters: reportBatters(inn, bpo),
     extras: extrasOf(inn),
     boundaries: boundariesOf(inn),
     didNotBat: didNotBatOf(inn, team),
-    fallOfWickets: fallOfWicketsOf(inn, rules.balls_per_over ?? 6),
+    fallOfWickets: fallOfWicketsOf(inn, bpo),
     partnerships: getInningsPartnerships(inn, rules),
-    bowlers: reportBowlers(inn),
+    bowlers: reportBowlers(inn, bpo),
   };
 }
 
