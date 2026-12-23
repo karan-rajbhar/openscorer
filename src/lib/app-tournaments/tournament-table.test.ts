@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { fieldsOf, formOfTournament, newForm, problemOf } from "../../../mobile/src/tournaments/form";
-import { chancesOf, changesOf, columnsOf, fits, formOf, inTableOrder, nameIn, nrrText, placesToAsk, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
+import { chancesOf, changesOf, columnsOf, fits, formOf, nameIn, nrrText, placesToAsk, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
 import { tournamentRulesFrom, tournamentShapeFrom } from "~/app/tournaments/rules";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -18,11 +18,6 @@ const tables = (tournament_format: string, table: Standing[], matches: CupMatch[
   tablesOf({ tournament: { tournament_format } as TournamentPage["tournament"], entries, table, matches });
 
 describe("the points table", () => {
-  it("is in the order of points, net run rate, wins", () => {
-    const rows = [row("a", 2, { net_run_rate: -1 }), row("b", 2, { net_run_rate: 0.5 }), row("c", 4), row("d", 0, { net_run_rate: null })];
-    expect(inTableOrder(rows).map((r) => r.team_id)).toEqual(["c", "b", "a", "d"]);
-  });
-
   it("has a column for ties and matches without a result only once there is one", () => {
     expect(columnsOf([row("a")]).map((c) => c.label)).toEqual(["P", "W", "L"]);
     expect(columnsOf([row("a", 1, { ties: 1 }), row("b", 1, { no_results: 1 })]).map((c) => c.label)).toEqual(["P", "W", "L", "T", "NR"]);

@@ -4,10 +4,7 @@ import { bracketMatches, groupsOfMatches, groupStandings, remainingMatchesByTeam
 import { evaluateQualification } from "~/lib/tournament-standings";
 import { teamsIn } from "./page";
 
-/** The points table: its order, its columns and what it says. No phone code: tested in `src/lib/app-tournaments`. */
-
-export const inTableOrder = (rows: Standing[]): Standing[] =>
-  [...rows].sort((a, b) => b.points - a.points || (b.net_run_rate ?? 0) - (a.net_run_rate ?? 0) || b.wins - a.wins);
+/** The points table: its columns and what it says. No phone code: tested in `src/lib/app-tournaments`. */
 
 export const nameOf = (row: Standing) => row.team?.name ?? "Team";
 export const isThrough = (row: Standing) => row.qualification_status === "qualified";

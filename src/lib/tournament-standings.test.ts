@@ -1,8 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { evaluateQualification } from "./tournament-standings";
+import { evaluateQualification, inTableOrder } from "./tournament-standings";
 import { generateRoundRobinFixtures } from "./tournament-scheduler";
 
 describe("tournament-standings", () => {
+  it("puts a table in the order of points, net run rate, wins, the same whichever way its rows come", () => {
+    const row = (team_id: string, points: number, net_run_rate: number | null, wins = 0) => ({ team_id, points, net_run_rate, wins });
+    const rows = [
+      row("washed-out", 2, null),
+      row("given", 2, null, 1),
+      row("behind", 2, -1, 1),
+      row("ahead", 2, 0.5),
+      row("top", 4, 0),
+      row("also-washed-out", 2, 0),
+    ];
+    const order = ["top", "ahead", "given", "also-washed-out", "washed-out", "behind"];
+    expect(inTableOrder(rows).map((r) => r.team_id)).toEqual(order);
+    expect(inTableOrder([...rows].reverse()).map((r) => r.team_id)).toEqual(order);
+  });
+
   describe("evaluateQualification", () => {
     it("correctly identifies qualified and eliminated teams", () => {
       const teams = [
