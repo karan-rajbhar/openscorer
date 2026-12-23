@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Lock, UsersRound } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
@@ -11,6 +11,7 @@ import { useTeam, useTeamViewer, type Team } from "@/data/team";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { Field, type FieldRef } from "@/ui/field";
+import { useBackOnce } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
 import { updateTeam } from "~/app/teams/actions";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -49,11 +50,7 @@ function Form({ team }: { team: Team }) {
     for (const area of ["app", "matches", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
     setSaved(true);
   };
-  // Not while another page lies over this one: that would be the one to go.
-  const inFront = useIsFocused();
-  useEffect(() => {
-    if (saved && inFront) router.back();
-  }, [saved, inFront]);
+  useBackOnce(saved);
   return (
     <>
       <Stack.Screen options={{ headerRight: () => <Button testID="save-team" size="sm" label="Save" busy={busy} disabled={!changed || !now.name.trim()} onPress={() => void save()} /> }} />
