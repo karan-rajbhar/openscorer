@@ -10,22 +10,23 @@ import { pictureOf, type PictureFigure, type PictureSide } from "./picture-data"
 
 /** The same on every phone, whatever its width and text size. */
 export const PICTURE_WIDTH = 360;
-const P = (props: TProps) => <T allowFontScaling={false} {...props} />;
+export const P = (props: TProps) => <T allowFontScaling={false} {...props} />;
 
 const CREST = 40;
 
 /**
- * Not the app's `Crest`: `expo-image` keeps pictures in the graphics memory
- * of an Android phone, and a view with one in it cannot be made a picture.
+ * Not the app's `Crest` or `Avatar`: `expo-image` keeps pictures in the
+ * graphics memory of an Android phone, and a view with one in it cannot be
+ * made a picture.
  */
-function PictureCrest({ side }: { side: PictureSide }) {
+export function PictureFace({ name, url, size, round = false }: { name: string; url?: string | null; size: number; round?: boolean }) {
   const colors = useColors();
   const [missing, setMissing] = useState(false);
   return (
-    <View style={{ width: CREST, height: CREST, borderRadius: 11, overflow: "hidden", backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
-      <P c="onSoft" style={{ fontSize: 14, lineHeight: 20 }}>{initialsOf(side.short?.trim() || side.name, 2)}</P>
-      {side.logo && !missing ? (
-        <Image source={{ uri: pictureUrl(side.logo, CREST) }} fadeDuration={0} resizeMode="cover" onError={() => setMissing(true)} style={{ position: "absolute", width: CREST, height: CREST }} />
+    <View style={{ width: size, height: size, borderRadius: round ? size / 2 : size * 0.28, overflow: "hidden", backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+      <P c="onSoft" style={{ fontSize: size * 0.36, lineHeight: size * 0.5 }}>{initialsOf(name, 2)}</P>
+      {url && !missing ? (
+        <Image source={{ uri: pictureUrl(url, size) }} fadeDuration={0} resizeMode="cover" onError={() => setMissing(true)} style={{ position: "absolute", width: size, height: size }} />
       ) : null}
     </View>
   );
@@ -37,7 +38,7 @@ function Side({ side }: { side: PictureSide }) {
   const long = (side.score?.length ?? 0) > 7;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <PictureCrest side={side} />
+      <PictureFace name={side.short?.trim() || side.name} url={side.logo} size={CREST} />
       <P v="strong" c={c} numberOfLines={2} style={{ flex: 1 }}>{side.name}</P>
       {side.score || side.under ? (
         <View style={{ alignItems: "flex-end" }}>

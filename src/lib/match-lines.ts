@@ -5,7 +5,13 @@
 
 import type { InningsRef, ScoreLineSide, TeamRef } from "~/components/ds/score";
 import { chaseLine, inningsBalls, oversFromBalls, runRate } from "~/lib/cricket";
-import type { Innings, Match, Team } from "~/lib/match-types";
+import type {
+  BattingPerformance,
+  BowlingPerformance,
+  Innings,
+  Match,
+  Team,
+} from "~/lib/match-types";
 import {
   dayLine,
   inningsScoreText,
@@ -142,6 +148,37 @@ export function scoreLineSides(
 const surname = (name?: string | null) => (name ? surnameOf(name) : null);
 
 /**
+ * A side's best with the bat, and with the ball in the innings it bowled in:
+ * the match proper (a Test's four innings), the best single innings and the
+ * best figures in one. Neither without a run or a wicket.
+ */
+export function performersOf(
+  match: Pick<Match, "innings"> & Partial<Pick<Match, "innings_per_side">>,
+  teamId: string,
+): { bat: BattingPerformance | null; bowl: BowlingPerformance | null } {
+  const main = (match.innings ?? []).filter(
+    (i) => i.innings_number <= lastMainInningsOf(match),
+  );
+  const bat = main
+    .filter((i) => i.team_id === teamId)
+    .flatMap((i) => i.batting_performances ?? [])
+    .sort(
+      (a, b) => b.runs_scored - a.runs_scored || a.balls_faced - b.balls_faced,
+    )[0];
+  const bowl = main
+    .filter((i) => i.team_id !== teamId)
+    .flatMap((i) => i.bowling_performances ?? [])
+    .sort(
+      (a, b) =>
+        b.wickets_taken - a.wickets_taken || a.runs_conceded - b.runs_conceded,
+    )[0];
+  return {
+    bat: bat && bat.runs_scored > 0 ? bat : null,
+    bowl: bowl && bowl.wickets_taken > 0 ? bowl : null,
+  };
+}
+
+/**
  * Under a side in the hero: its top scorer ("Mehta 58* (41)") and its best
  * bowler, from the innings it bowled in ("Desai 1/24").
  */
@@ -150,28 +187,15 @@ export function performerLines(
     Partial<Pick<Match, "innings_per_side">>,
   teamId: string,
 ): { text: string; href?: string }[] {
-  // The match proper (a Test's four innings): the best single innings with
-  // the bat, and the best figures in an innings with the ball.
-  const main = (match.innings ?? []).filter(
-    (i) => i.innings_number <= lastMainInningsOf(match),
-  );
-  const batted = main.filter((i) => i.team_id === teamId);
-  const bowled = main.filter((i) => i.team_id !== teamId);
+  const { bat, bowl } = performersOf(match, teamId);
   const lines: { text: string; href?: string }[] = [];
-  const bat = batted.flatMap((i) => i.batting_performances ?? []).sort(
-    (a, b) => b.runs_scored - a.runs_scored || a.balls_faced - b.balls_faced,
-  )[0];
-  if (bat && bat.runs_scored > 0 && surname(bat.user?.full_name)) {
+  if (bat && surname(bat.user?.full_name)) {
     lines.push({
       text: `${surname(bat.user?.full_name)} ${bat.runs_scored}${bat.is_out ? "" : "*"} (${bat.balls_faced})`,
       href: playerHrefOf(bat.user_id),
     });
   }
-  const bowl = bowled.flatMap((i) => i.bowling_performances ?? []).sort(
-    (a, b) =>
-      b.wickets_taken - a.wickets_taken || a.runs_conceded - b.runs_conceded,
-  )[0];
-  if (bowl && bowl.wickets_taken > 0 && surname(bowl.user?.full_name)) {
+  if (bowl && surname(bowl.user?.full_name)) {
     lines.push({
       text: `${surname(bowl.user?.full_name)} ${bowl.wickets_taken}/${bowl.runs_conceded}`,
       href: playerHrefOf(bowl.user_id),
