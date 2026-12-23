@@ -276,7 +276,7 @@ function EditBall({ s, tapped }: { s: LoadedScreen; tapped: LoggedBall }) {
           {conflict && !laterId && !correctionMissing(form) ? (
             <Button testID="save-ball" wide label="Choose who came in" onPress={() => setAsking("later")} />
           ) : (
-            <Button testID="save-ball" wide label={missing ?? (same ? "Nothing changed yet" : "Save the change")} busy={waiting} disabled={same || Boolean(missing)} onPress={() => save(correct)} />
+            <Button testID="save-ball" wide label={missing ?? (same && !saving ? "Nothing changed yet" : "Save the change")} busy={waiting} disabled={same || Boolean(missing)} onPress={() => save(correct)} />
           )}
           {endsFrom ? <Button testID="save-and-ends" wide look="outline" label={`Save, then fix the ends from ${endsFrom.position}`} disabled={saving} onPress={() => save(correct, () => fix(endsFrom.id, "ends"))} /> : null}
         </>
