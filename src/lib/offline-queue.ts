@@ -287,6 +287,7 @@ export type QueuedAction =
 const STORAGE_KEY_PREFIX = "cric_pending_balls_";
 const ACTIONS_KEY_PREFIX = "cric_pending_actions_";
 const DLQ_KEY_PREFIX = "cric_dead_letter_actions_";
+const UNREAD_KEY_PREFIX = "cric_saved_unread_";
 
 function getDlqKey(matchId: string): string {
   return `${DLQ_KEY_PREFIX}${matchId}`;
@@ -330,7 +331,7 @@ function setItem(key: string, value: string): unknown {
 
 /** The match a queue key (pending or not-saved actions) belongs to. */
 function matchIdOfKey(key: string): string | null {
-  for (const prefix of [ACTIONS_KEY_PREFIX, DLQ_KEY_PREFIX, STORAGE_KEY_PREFIX]) {
+  for (const prefix of [ACTIONS_KEY_PREFIX, DLQ_KEY_PREFIX, UNREAD_KEY_PREFIX, STORAGE_KEY_PREFIX]) {
     if (key.startsWith(prefix)) return key.slice(prefix.length);
   }
   return null;
@@ -485,6 +486,33 @@ export function getPendingActions(matchId: string): QueuedAction[] {
   }
 
   return actions;
+}
+
+/**
+ * Actions the server has saved that the confirmed state kept on this device
+ * (`cacheConfirmedState`) does not hold: the read after them got no answer.
+ * No longer queued, yet part of the score, so a page opened without signal
+ * counts them too.
+ */
+export function getSavedUnread(matchId: string): QueuedAction[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      safeGetItem(`${UNREAD_KEY_PREFIX}${matchId}`) ?? "[]",
+    );
+    return Array.isArray(parsed) ? (parsed as QueuedAction[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Keeps them; none: the confirmed state holds everything saved. */
+export function setSavedUnread(
+  matchId: string,
+  actions: readonly QueuedAction[],
+): void {
+  const key = `${UNREAD_KEY_PREFIX}${matchId}`;
+  if (actions.length > 0) safeSetItem(key, JSON.stringify(actions));
+  else if (safeGetItem(key) !== null) safeRemoveItem(key);
 }
 
 /**
@@ -931,6 +959,12 @@ export interface FlushOptions {
   maxRetries?: number;
   /** Actions per request (at most MAX_REPLAY_ACTIONS). */
   batchSize?: number;
+  /**
+   * The server has `action`, and it has just left the queue; more may be
+   * sent before the flush ends. Whoever shows the score as "what the server
+   * had, plus the queue" keeps it until what they hold of the server has it.
+   */
+  onApplied?: (action: QueuedAction) => void;
 }
 
 export interface FlushResult {
@@ -1267,6 +1301,7 @@ async function flushSequentially(
       if (!res) break;
       if (res.status === "applied" || res.status === "duplicate") {
         removeAction(matchId, action.queueId);
+        options?.onApplied?.(action);
         synced++;
         applied.push(action.queueId);
         progressed = true;

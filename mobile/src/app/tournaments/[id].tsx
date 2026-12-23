@@ -9,6 +9,7 @@ import { span } from "@/ui/dates";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
 import { Press } from "@/ui/press";
+import { Swipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { Num } from "@/ui/num";
 import { T } from "@/ui/text";
@@ -20,6 +21,8 @@ export default function Tournament() {
   return <Detail query={useTournamentPage(id)} what="tournament" icon={Trophy}>{(d) => <Page {...d} />}</Detail>;
 }
 
+const TABS = [{ value: "matches", label: "Matches" }, { value: "table", label: "Points table" }] as const;
+
 function Page({ tournament: t, table, matches }: TournamentPage) {
   const [tab, setTab] = useState<"matches" | "table">("matches");
   const facts = [span(t.start_date, t.end_date), t.venue, matchFormatLabel(t as never)].filter(Boolean).join(" · ");
@@ -29,8 +32,10 @@ function Page({ tournament: t, table, matches }: TournamentPage) {
         <T v="title" accessibilityRole="header">{t.name}</T>
         <T v="small" c="muted">{facts}</T>
       </View>
-      {table.length > 0 && <Segmented label="What to show" value={tab} onChange={setTab} items={[{ value: "matches", label: "Matches" }, { value: "table", label: "Points table" }]} />}
-      {tab === "table" ? <Table rows={table} /> : matches.length ? matches.map((m) => <MatchCard key={m.id} match={m} />) : <T c="muted" center>No matches yet.</T>}
+      {table.length > 0 && <Segmented label="What to show" value={tab} onChange={setTab} items={TABS} />}
+      <Swipe items={table.length > 0 ? TABS : []} value={tab} onChange={setTab} style={{ gap: 14 }}>
+        {tab === "table" ? <Table rows={table} /> : matches.length ? matches.map((m) => <MatchCard key={m.id} match={m} />) : <T c="muted" center>No matches yet.</T>}
+      </Swipe>
     </>
   );
 }

@@ -37,7 +37,7 @@ export default function Settings() {
     <Screen>
       <SectionTitle title="This phone" />
       <List>
-        <SwitchRow icon={Smartphone} title="Vibrate while scoring" note="Score without looking at the phone" on={vibrate} onToggle={toggleVibrate} />
+        <SwitchRow icon={Smartphone} title="Vibration" note="Taps, swipes and every ball, felt in the hand" on={vibrate} onToggle={toggleVibrate} />
         {vibrate ? <Row testID="try-feel" icon={Hand} title="Feel the difference" note="What a run, a four, a six and a wicket feel like" onPress={() => setTrying(true)} /> : null}
         <SwitchRow icon={BellRing} title="Score on the lock screen" note="Of the match you are scoring" on={lock.on} onToggle={lock.toggle} />
       </List>

@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    // The app has its own copy: one for both, so a test can stand in for it.
+    dedupe: ["@tanstack/react-query"],
     alias: {
       "~": fileURLToPath(new URL("./src", import.meta.url)),
     },

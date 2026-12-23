@@ -26,7 +26,7 @@ export default function Search() {
       <SearchField autoFocus value={typed} onChange={setTyped} placeholder="Player, team, match, club" />
       {q.length < 2 ? <Empty icon={SearchIcon} title="Find anyone or anything" note="Type at least two letters." /> : null}
       {found.isLoading && <ActivityIndicator />}
-      {found.error && !r ? <CouldNotLoad what="results" onRetry={() => void found.refetch()} /> : null}
+      {found.error && !r ? <CouldNotLoad what="results" error={found.error} onRetry={() => void found.refetch()} /> : null}
       {none ? <Empty icon={SearchIcon} title={`Nothing found for "${q}"`} note="Try a shorter name." /> : null}
       {r?.players.length ? <><SectionTitle title="Players" /><List>{r.players.map((p) => <Row key={p.id} title={p.full_name} note={p.username ? `@${p.username}` : null} lead={<Avatar name={p.full_name} url={p.avatar_url} size={36} />} onPress={() => go(`/players/${p.id}`)} />)}</List></> : null}
       {r?.teams.length ? <><SectionTitle title="Teams" /><List>{r.teams.map((t) => <Row key={t.id} title={t.name} lead={<Crest name={t.name} short={t.short_name} url={t.logo_url} size={36} />} onPress={() => go(`/teams/${t.id}`)} />)}</List></> : null}

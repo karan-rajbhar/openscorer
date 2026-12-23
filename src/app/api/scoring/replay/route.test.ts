@@ -429,7 +429,7 @@ describe("POST /api/scoring/replay", () => {
     vi.mocked(mutations.recordBall).mockResolvedValueOnce({
       data: null,
       error:
-        "The score had changed on another phone before this was saved: check the score and enter only what is missing.",
+        "The score changed on another phone first. Check it and enter only what is missing.",
     });
     const res = await POST(
       request(

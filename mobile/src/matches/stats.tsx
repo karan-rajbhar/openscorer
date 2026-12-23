@@ -18,7 +18,7 @@ export function Stats({ match }: { match: Match }) {
   const [over, setOver] = useState<number | null>(null);
   if (!sides.some((s) => s.overs.length > 0)) {
     if (log.isLoading) return <><Bone height={300} /><Bone height={300} /></>;
-    if (log.isError) return <CouldNotLoad what="stats" onRetry={() => void log.refetch()} />;
+    if (log.isError) return <CouldNotLoad what="stats" error={log.error} onRetry={() => void log.refetch()} />;
     return <Empty icon={ChartColumn} title="No balls to draw yet" note="The charts grow with every over." />;
   }
   // The first two innings race each other; a Test's others have their own figures below.

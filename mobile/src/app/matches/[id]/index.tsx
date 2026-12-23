@@ -1,9 +1,11 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { CircleAlert, Radio, Share2 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
+import { play } from "@/bridge/haptics";
+import { feelOfBall } from "@/feel/patterns";
 import { Balls } from "@/matches/balls";
 import { matchNote, SideLine, StatusChip } from "@/matches/match-card";
 import { Scorecard } from "@/matches/scorecard";
@@ -16,9 +18,10 @@ import { Card } from "@/ui/card";
 import { Figures } from "@/ui/figures";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
-import { loadState } from "@/ui/load-state";
+import { loadState, whyFailed } from "@/ui/load-state";
 import { usePull } from "@/ui/screen";
 import { Bone, Empty } from "@/ui/states";
+import { Swipe } from "@/ui/swipe";
 import { Tabs } from "@/ui/tabs";
 import { Bat } from "@/ui/bat";
 import { T } from "@/ui/text";
@@ -47,7 +50,14 @@ export default function MatchPage() {
   // The tab the link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: MatchTab }>();
   const shown = picked && picked.asked === tab ? picked.tab : matchTabFrom(tab);
-  const setShown = (next: MatchTab) => setPicked({ asked: tab, tab: next });
+  // Each tab from its top: the score scrolled away stays away.
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrolled = useRef(0);
+  const [room, setRoom] = useState({ page: 0, score: 0, tabs: 0 });
+  const setShown = (next: MatchTab) => {
+    setPicked({ asked: tab, tab: next });
+    if (scrolled.current > room.score) page.current?.scrollTo({ y: room.score, animated: false });
+  };
   const pull = usePull(() => Promise.all([refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]));
 
   if (!match) {
@@ -55,7 +65,7 @@ export default function MatchPage() {
     return (
       <View style={{ flex: 1, padding: 16, gap: 14, backgroundColor: colors.background }}>
         {loadState(found) === "loading" ? <><Bone height={180} /><Bone height={44} /><Bone height={220} /></> : (
-          <Empty icon={CircleAlert} title={failed ? "The match did not open" : "This match does not exist"} note={failed ? "Check your connection and try again." : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
+          <Empty icon={CircleAlert} title={failed ? "The match did not open" : "This match does not exist"} note={failed ? whyFailed(found.error) : "It may have been deleted."} action="Try again" onAction={() => void refetch()} />
         )}
       </View>
     );
@@ -64,11 +74,20 @@ export default function MatchPage() {
   const live = match.status === "live" || match.status === "innings_break";
   const tabs = matchTabsOf(match);
   const over = match.status === "completed" || match.status === "abandoned";
+  const open = tabs.some((t) => t.value === shown) ? shown : "summary";
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen options={{ title: competitionNameOf(match) || "Match", headerRight: () => <IconButton icon={Share2} label="Share the match" onPress={() => void shareMatch(match)} /> }} />
-      <ScrollView refreshControl={pull} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}>
-        <View style={{ padding: 16, paddingTop: 4 }}>
+      <ScrollView
+        ref={page}
+        refreshControl={pull}
+        stickyHeaderIndices={[1]}
+        scrollEventThrottle={32}
+        onScroll={(e) => { scrolled.current = e.nativeEvent.contentOffset.y; }}
+        onLayout={(e) => { const { height } = e.nativeEvent.layout; setRoom((r) => ({ ...r, page: height })); }}
+        contentContainerStyle={{ paddingBottom: inset.bottom + 32 }}
+      >
+        <View onLayout={(e) => { const { height } = e.nativeEvent.layout; setRoom((r) => ({ ...r, score: height })); }} style={{ padding: 16, paddingTop: 4 }}>
           <Card style={{ padding: 18, gap: 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <T v="small" c="muted" numberOfLines={1} style={{ flex: 1 }}>{[matchFormatLabel(match), match.venue].filter(Boolean).join(" · ")}</T>
@@ -79,12 +98,13 @@ export default function MatchPage() {
             {mayScore && !over ? <Button testID="score-match" wide icon={Radio} label={match.status === "scheduled" ? "Start scoring" : "Score this match"} onPress={() => go(`/matches/${id}/score`)} /> : null}
           </Card>
         </View>
-        <View style={{ backgroundColor: colors.background }}>
-          <Tabs items={tabs} value={tabs.some((t) => t.value === shown) ? shown : "summary"} onChange={setShown} />
+        <View onLayout={(e) => { const { height } = e.nativeEvent.layout; setRoom((r) => ({ ...r, tabs: height })); }} style={{ backgroundColor: colors.background }}>
+          <Tabs items={tabs} value={open} onChange={setShown} />
         </View>
-        <View style={{ padding: 16, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}>
-          {shown === "scorecard" ? <Scorecard match={match} /> : shown === "balls" ? <Balls match={match} /> : shown === "stats" ? <Stats match={match} /> : shown === "squads" ? <Squads match={match} /> : <Summary match={match} live={live} />}
-        </View>
+        {/* As high as the screen: a short tab can be swiped anywhere, and keeps its place under the tabs. */}
+        <Swipe items={tabs} value={open} onChange={setShown} style={{ minHeight: Math.max(0, room.page - room.tabs - inset.bottom - 32), padding: 16, gap: 14, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+          {open === "scorecard" ? <Scorecard match={match} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} live={live} />}
+        </Swipe>
       </ScrollView>
     </View>
   );
@@ -135,17 +155,34 @@ function Summary({ match, live }: { match: Match; live: boolean }) {
   );
 }
 
+interface LoggedBall { id: string; innings_id?: string; over_number?: number; runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }
+
+/** Following a match, each new ball is felt as the scorer felt it. */
+function useBallFeel(balls: readonly LoggedBall[], ready: boolean) {
+  // Not under the scoring screen, which has its own.
+  const watching = useIsFocused();
+  const seen = useRef<number | null>(null);
+  const last = balls.at(-1);
+  useEffect(() => {
+    if (!ready) return;
+    const before = seen.current;
+    seen.current = balls.length;
+    if (watching && last && before !== null && balls.length === before + 1) play(feelOfBall(last));
+  }, [ready, watching, balls.length, last]);
+}
+
 /** Who is in, who bowls, and the balls of this over. */
 function LiveNow({ match }: { match: Match }) {
   const colors = useColors();
   const log = useMatchBallLogQuery(match.id);
   const inn = match.innings?.find((i) => !i.is_completed) ?? match.innings?.at(-1);
+  const balls = ((log.data ?? []) as unknown as LoggedBall[]).filter((b) => b.innings_id === inn?.id);
+  useBallFeel(balls, log.data !== undefined);
   if (!inn) return null;
   const nameOf = (id: string) => [...(match.team1?.team_players ?? []), ...(match.team2?.team_players ?? [])].find((p) => p.user_id === id)?.user?.full_name ?? "Player";
   const crease = (inn.batting_performances ?? []).filter((b) => b.is_current_batsman);
   const bat = creaseOrder(inn, crease.find((b) => b.is_striker)?.user_id, crease.find((b) => !b.is_striker)?.user_id).flatMap((id) => crease.find((b) => b.user_id === id) ?? []);
   const bowl = (inn.bowling_performances ?? []).find((b) => b.is_current_bowler);
-  const balls = ((log.data ?? []) as unknown as { innings_id?: string; over_number?: number }[]).filter((b) => b.innings_id === inn.id);
   const last = balls.at(-1)?.over_number;
   const strip = balls.filter((b) => b.over_number === last).map((b) => deliveryLabel(b as never));
   return (

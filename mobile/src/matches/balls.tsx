@@ -28,7 +28,7 @@ export function Balls({ match }: { match: Match }) {
     return [...by.values()].reverse();
   }, [log.data]);
   if (log.isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;
-  if (log.error && !log.data) return <CouldNotLoad what="balls" onRetry={() => void log.refetch()} />;
+  if (log.error && !log.data) return <CouldNotLoad what="balls" error={log.error} onRetry={() => void log.refetch()} />;
   if (!overs.length) return <T c="muted" center>This match was not scored ball by ball.</T>;
   const teamOf = (inningsId: string) => {
     const inn = match.innings?.find((i) => i.id === inningsId);

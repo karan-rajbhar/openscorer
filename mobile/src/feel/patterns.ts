@@ -26,6 +26,13 @@ const taps = (...discretePattern: Tap[]): Pattern => ({
 });
 
 export const PATTERNS = {
+  /** Something opened: the faintest of all, as it is felt all day. */
+  tap: taps(tap(0, 0.35, 0.25)),
+  /** A button that does something. */
+  press: taps(tap(0, 0.6, 0.5)),
+  /** Pulled far enough to read again, and then: it is new. */
+  pull: taps(tap(0, 0.5, 0.35)),
+  fresh: taps(tap(0, 0.35, 0.5), tap(80, 0.5, 0.75)),
   /** Something chosen, a tab changed. */
   tick: taps(tap(0, 0.35, 0.6)),
   on: taps(tap(0, 0.35, 0.4), tap(70, 0.6, 0.8)),
@@ -125,6 +132,10 @@ export function lengthOf(feel: Feel): number {
   const { discretePattern, continuousPattern }: Pattern = PATTERNS[feel];
   return Math.max(0, ...discretePattern.map((p) => p.time), ...continuousPattern.amplitude.map((p) => p.time));
 }
+
+/** A ball somebody else scored, from the match's log. */
+export const feelOfBall = (b: { runs_scored?: number | null; extras?: number | null; is_wicket?: boolean | null }): Feel =>
+  b.is_wicket ? "wicket" : feelOfRuns((b.runs_scored ?? 0) + (b.extras ?? 0));
 
 /** What a run key feels like. */
 export function feelOfRuns(runs: number): Feel {

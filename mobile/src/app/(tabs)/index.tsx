@@ -69,7 +69,7 @@ export default function Home() {
         {loadState(all) === "loading" ? (
           <><MatchCardBone /><MatchCardBone /></>
         ) : loadState(all) === "failed" ? (
-          <CouldNotLoad what="matches" onRetry={() => void all.refetch()} />
+          <CouldNotLoad what="matches" error={all.error} onRetry={() => void all.refetch()} />
         ) : !all.data?.length ? (
           <Empty icon={CalendarPlus} title="No matches yet" note="Start one and score it ball by ball. People can follow it live." />
         ) : (

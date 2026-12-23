@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { play } from "@/bridge/haptics";
 import { T } from "./text";
 import { useColors } from "./theme";
 
@@ -9,8 +10,12 @@ export function usePull(refresh?: () => Promise<unknown>) {
   const colors = useColors();
   const [pulling, setPulling] = useState(false);
   const onRefresh = useCallback(async () => {
+    play("pull");
     setPulling(true);
-    try { await refresh?.(); } finally { setPulling(false); }
+    try {
+      await refresh?.();
+      play("fresh");
+    } finally { setPulling(false); }
   }, [refresh]);
   return refresh ? (
     <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={colors.brand} colors={[colors.brand]} progressBackgroundColor={colors.card} />

@@ -14,7 +14,7 @@ interface ListPageProps<R> {
   /** With a title the page draws its own top (a tab); without, under a bar. */
   title?: string;
   actions?: ReactNode;
-  from: Pick<UseQueryResult<R[]>, "data" | "status" | "errorUpdateCount" | "refetch">;
+  from: Pick<UseQueryResult<R[]>, "data" | "status" | "error" | "errorUpdateCount" | "refetch">;
   what: string;
   icon: LucideIcon;
   search: string;
@@ -49,7 +49,7 @@ export function ListPage<R>({ title, actions, from, what, icon, search, textOf, 
       }
       ListEmptyComponent={
         state === "loading" ? <View style={{ gap: 12 }}><MatchCardBone /><MatchCardBone /></View>
-        : state === "failed" ? <CouldNotLoad what={what} onRetry={() => void from.refetch()} />
+        : state === "failed" ? <CouldNotLoad what={what} error={from.error} onRetry={() => void from.refetch()} />
         : <Empty icon={icon} title={q ? `Nothing found for "${q}"` : `No ${what} yet`} />
       }
     />

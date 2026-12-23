@@ -12,6 +12,8 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 const { ImpactFeedbackStyle: Impact, NotificationFeedbackType: Notice } = Haptics;
 
 const SIMPLE: Partial<Record<Feel, () => Promise<void>>> = {
+  tap: () => Haptics.selectionAsync(),
+  fresh: () => Haptics.selectionAsync(),
   tick: () => Haptics.selectionAsync(),
   on: () => Haptics.selectionAsync(),
   off: () => Haptics.selectionAsync(),
@@ -44,7 +46,26 @@ const turns = takeTurns((feel) => {
   }
 });
 
-export const play = turns.now;
+let plays = 0;
+let lastAt = 0;
+export function play(feel: Feel): void {
+  plays += 1;
+  lastAt = Date.now();
+  turns.now(feel);
+}
+
+/** Does `what`, and gives it `feel` unless it had one of its own. */
+export function felt(feel: Feel | null, what: () => void): void {
+  const before = plays;
+  what();
+  if (feel && plays === before) play(feel);
+}
+
+/** With what was just felt, a second feel would be a blur. */
+export const playIfQuiet = (feel: Feel): void => {
+  if (Date.now() - lastAt > 300) play(feel);
+};
+
 /** After the ball's own feel, so that the two are not one long buzz. */
 export const playNext = turns.next;
 
