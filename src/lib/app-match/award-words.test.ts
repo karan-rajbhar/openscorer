@@ -27,6 +27,16 @@ describe("the player of the match", () => {
     expect(awardMessage(award)).toBe("Player of the match: Sam Field, 64* off 38 and 3/18 in 4 overs");
   });
 
+  it("fits each figure in one line on the page, without what was not done", () => {
+    const rows = (m: Match) => awardOf(m)!.figures.map((f) => `${f.big} ${f.row}`);
+    expect(rows(match())).toEqual(["64* off 38 · 5 fours · 3 sixes · SR 168.4", "3/18 in 4 overs · 1 maiden · Econ 4.50"]);
+    const small = (fours: number, balls: number) => match({
+      innings: [makeInnings({ total_runs: 4, total_wickets: 1, total_balls: 6, is_completed: true, batting_performances: [bat("Sam Field", fours * 4, balls, { fours, sixes: 0 })], bowling_performances: [] })],
+    });
+    expect(rows(small(1, 3))).toEqual(["4 off 3 · 1 four · SR 133.3"]);
+    expect(rows(small(0, 2))).toEqual(["0 off 2 · SR 0.0"]);
+  });
+
   it("has one block for who only bowled, and none for who did neither", () => {
     expect(awardOf(match({ player_of_the_match: { id: "Lee Brook", full_name: "Lee Brook" } }))).toMatchObject({ team: "Royal Tigers", figures: [{ big: "3/4", under: "in 1 over", rest: [["Economy", "4.00"]] }] });
     const field = awardOf(match({ player_of_the_match: { id: "x", full_name: "Jo Hill" } }))!;

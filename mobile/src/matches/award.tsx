@@ -1,24 +1,24 @@
 import { Share2, Trophy } from "lucide-react-native";
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { View, type LayoutChangeEvent, type ViewStyle } from "react-native";
-import { Avatar, Crest } from "@/ui/avatar";
+import { Avatar } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
 import { Press, SCROLL_DELAY } from "@/ui/press";
-import { T, type TProps } from "@/ui/text";
-import { alpha, radius, useColors } from "@/ui/theme";
+import { T } from "@/ui/text";
+import { alpha, radius, useColors, useIsDark } from "@/ui/theme";
 import type { Match } from "~/lib/match-types";
 import { awardMatch, type Award, type AwardFigures } from "./award-words";
 import { openAward } from "./match-sheet-store";
 import { P, PICTURE_WIDTH, PictureFace } from "./score-picture";
 
-const PHOTO = 92;
+const PHOTO = 52;
 
 /** The player in a ring, with the medal on it: as much an emblem with two letters as with a photo. */
 function Medal({ size, children }: { size: number; children: ReactNode }) {
   const colors = useColors();
-  const pin = Math.round(size * 0.32);
+  const pin = Math.max(24, Math.round(size * 0.32));
   return (
     <View style={{ width: size + 12, height: size + 12, borderRadius: size, borderWidth: 3, borderColor: colors.brand, padding: 3, backgroundColor: colors.card }}>
       {children}
@@ -29,64 +29,63 @@ function Medal({ size, children }: { size: number; children: ReactNode }) {
   );
 }
 
-/** "64*" large with "off 38" below it, then fours, sixes and strike rate by name. `Text`: the picture's does not grow. */
-function FiguresLine({ of, Text = T }: { of: AwardFigures; Text?: (props: TProps) => ReactNode }) {
+/** The picture's: "64*" large with "off 38" below it, then fours, sixes and strike rate by name. */
+function Figures({ of }: { of: AwardFigures }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", columnGap: 20, rowGap: 8 }}>
       <View style={{ minWidth: 96 }}>
-        <Text v="title" figures numberOfLines={1} style={{ fontSize: 40, lineHeight: 44 }}>{of.big}</Text>
-        <Text v="small" c="muted" figures>{of.under}</Text>
+        <P v="title" figures numberOfLines={1} style={{ fontSize: 40, lineHeight: 44 }}>{of.big}</P>
+        <P v="small" c="muted" figures>{of.under}</P>
       </View>
       {of.rest.map(([label, value]) => (
         <View key={label}>
-          <Text v="heading" figures>{value}</Text>
-          <Text v="small" c="muted">{label}</Text>
+          <P v="heading" figures>{value}</P>
+          <P v="small" c="muted">{label}</P>
         </View>
       ))}
     </View>
   );
 }
 
-/** The player of the match, on top of a finished match. It leads to them; the button beside it sends it as a picture. */
+/**
+ * The player of the match, on top of a finished match, low enough to leave
+ * the innings in sight. It leads to them; the button beside it sends it as a
+ * picture, which has the room this has not.
+ */
 export function AwardCard({ match, award }: { match: Match; award: Award }) {
   const colors = useColors();
-  const { side } = award;
+  const dark = useIsDark();
   const ground: ViewStyle = {
+    // A gradient begins anew under a line that cannot be seen.
+    borderWidth: dark ? 1 : 0,
     backgroundColor: colors.card,
-    backgroundImage: [{ type: "linear-gradient", direction: "150deg", colorStops: [{ color: alpha(colors.brand, 0.24), positions: ["0%"] }, { color: alpha(colors.brand, 0.05), positions: ["85%"] }] }],
+    backgroundImage: [{ type: "linear-gradient", direction: "120deg", colorStops: [{ color: alpha(colors.brand, 0.2), positions: ["0%"] }, { color: alpha(colors.brand, 0.04), positions: ["80%"] }] }],
   };
   return (
     <Card style={{ overflow: "hidden", ...ground }}>
-      <View pointerEvents="none" style={{ position: "absolute", right: -26, bottom: -22, transform: [{ rotate: "-14deg" }] }}>
-        <Trophy size={150} color={alpha(colors.brand, 0.09)} strokeWidth={1.6} />
-      </View>
       <Press
         testID="award"
         unstable_pressDelay={SCROLL_DELAY}
         onPress={() => go(`/players/${award.userId}`)}
         accessibilityLabel={["Player of the match", award.name, award.team, award.spoken].filter(Boolean).join(", ")}
-        style={{ padding: 16, gap: 16 }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 14, paddingVertical: 12 }}
       >
-        <T v="label" c="link" style={{ paddingRight: 44 }}>Player of the match</T>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-          <Medal size={PHOTO}><Avatar name={award.name} url={award.avatarUrl} size={PHOTO} /></Medal>
-          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-            <T v="title" numberOfLines={3} style={{ fontSize: 24, lineHeight: 29 }}>{award.name}</T>
-            {award.team && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Crest name={award.team} short={side?.short_name} url={side?.logo_url} size={24} />
-                <T v="small" c="muted" numberOfLines={2} style={{ flex: 1 }}>{award.team}</T>
-              </View>
-            )}
+        <Medal size={PHOTO}><Avatar name={award.name} url={award.avatarUrl} size={PHOTO} /></Medal>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {/* Clear of the button in the corner. */}
+          <View style={{ paddingRight: 32 }}>
+            <T v="tiny" c="link">Player of the match</T>
+            <T v="heading" numberOfLines={2}>{award.name}</T>
+            {award.team && <T v="small" c="muted" numberOfLines={2}>{award.team}</T>}
           </View>
+          {award.figures.map((f) => (
+            <T key={f.key} v="small" c="muted" figures style={{ lineHeight: 24 }}>
+              <T v="heading" figures>{f.big}</T>{`  ${f.row}`}
+            </T>
+          ))}
         </View>
-        {award.figures.map((f, i) => (
-          <View key={f.key} style={i > 0 && { borderTopWidth: 1, borderTopColor: alpha(colors.brand, 0.2), paddingTop: 12 }}>
-            <FiguresLine of={f} />
-          </View>
-        ))}
       </Press>
-      <View style={{ position: "absolute", top: 6, right: 6 }}>
+      <View style={{ position: "absolute", top: 2, right: 2 }}>
         <IconButton icon={Share2} label="Share the player of the match" onPress={() => openAward(match)} />
       </View>
     </Card>
@@ -108,7 +107,7 @@ export function AwardPicture({ match, award, ref, onLayout }: { match: Match; aw
         </View>
         {award.figures.map((f) => (
           <View key={f.key} style={{ alignSelf: "stretch", borderRadius: radius.md, padding: 14, backgroundColor: colors.card }}>
-            <FiguresLine of={f} Text={P} />
+            <Figures of={f} />
           </View>
         ))}
       </View>
