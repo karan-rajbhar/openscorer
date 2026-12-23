@@ -14,6 +14,7 @@ import {
   MemberActions,
 } from "~/components/clubs/member-role-action";
 import { ShowMoreLink } from "~/components/layout/pager";
+import { OnDemandPage } from "~/components/ui/on-demand-tabs";
 import { Avatar } from "~/components/ds/avatar";
 import { Chip } from "~/components/ds/chip";
 import { LocalDate } from "~/components/ds/local-date";
@@ -79,9 +80,17 @@ export default async function ClubTabPage({
   const tab = shown?.tab;
   if (tab !== "matches" && tab !== "stats" && tab !== "members") return null;
   const viewer = await loadClubViewer(id);
-  if (tab === "matches") return <MatchesTab viewer={viewer} raw={shown?.matches} />;
-  if (tab === "stats") return <StatsTab viewer={viewer} />;
-  return <MembersTab viewer={viewer} raw={shown?.members} />;
+  return (
+    <OnDemandPage tab={tab}>
+      {tab === "matches" ? (
+        <MatchesTab viewer={viewer} raw={shown?.matches} />
+      ) : tab === "stats" ? (
+        <StatsTab viewer={viewer} />
+      ) : (
+        <MembersTab viewer={viewer} raw={shown?.members} />
+      )}
+    </OnDemandPage>
+  );
 }
 
 async function MatchesTab({ viewer, raw }: { viewer: ClubViewer; raw?: string }) {
