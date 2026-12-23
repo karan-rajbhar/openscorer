@@ -1,70 +1,103 @@
-import { useLocalSearchParams } from "expo-router";
-import { Pencil, UserRound } from "lucide-react-native";
-import { useState } from "react";
-import { seasonFigures, usePlayerPage, type PlayerPage } from "@/data/pages";
+import { useQueryClient } from "@tanstack/react-query";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { Pencil, Share2, UserRound } from "lucide-react-native";
+import { useMemo, useState } from "react";
+import { Share, useWindowDimensions } from "react-native";
+import { SITE_URL } from "@/bridge/env";
+import { usePlayerPage, type PlayerPage } from "@/data/player";
 import { MyPhoto } from "@/photo/my-photo";
+import { Batting, Bowling, Fielding } from "@/players/figure-tabs";
+import { careerOf, inAll, inYear, playerTabs, yearsOf, type PlayerTab } from "@/players/figures";
+import { Matches } from "@/players/matches";
+import { Overview } from "@/players/overview";
+import { SeasonPicker } from "@/players/season-picker";
 import { Avatar, Crest } from "@/ui/avatar";
-import { Button } from "@/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { EntityHead } from "@/ui/entity";
-import { Figures, type FigureRow } from "@/ui/figures";
 import { go } from "@/ui/go";
-import { List, Row, SectionTitle } from "@/ui/list";
-import { Segmented } from "@/ui/tabs";
-import { T } from "@/ui/text";
+import { List, Row } from "@/ui/list";
+import { TabbedPage } from "@/ui/tabbed-page";
 import { useAuth } from "~/lib/auth";
-import { cardDate } from "~/lib/dates";
+import { formatPlayerRole } from "~/lib/cricket";
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
-import { inSeason } from "~/lib/season-stats";
+import { playerPath } from "~/lib/player-ref";
 
-const TEAMS_SHOWN = 3;
 
 export default function Player() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <Detail query={usePlayerPage(id)} what="player" icon={UserRound}>{(d) => <Profile {...d} />}</Detail>;
-}
-
-function Profile({ user, teams, seasons, batting, bowling, fielding, form }: PlayerPage) {
-  const [season, setSeason] = useState("all");
-  const [allTeams, setAllTeams] = useState(false);
-  const mine = useAuth().user?.id === user.id;
-  const of = <R extends Parameters<typeof inSeason>[0][number]>(rows: R[]) => (season === "all" ? rows : inSeason(rows, Number(season)));
-  const bat = of(batting);
-  const bowl = of(bowling);
-  const f = seasonFigures(bat, bowl, of(fielding));
-  const dash = (n: number | string | null) => n ?? "–";
-  const batRows: FigureRow[] = [["Innings", f.innings], ["Highest", dash(f.highest)], ["Average", dash(f.average)], ["Strike rate", dash(f.strikeRate)], ["Fours", f.fours], ["Sixes", f.sixes]];
-  const bowlRows: FigureRow[] = [["Overs", f.overs], ["Best", dash(f.best)], ["Economy", dash(f.economy)]];
-  const detail = playerDetailLine(user as never, [playingRoleLabel(user.playing_role)]);
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const page = usePlayerPage(id);
   return (
     <>
-      <EntityHead title={user.full_name} note={[user.username ? `@${user.username}` : null, detail].filter(Boolean).join("\n")} lead={mine ? <MyPhoto name={user.full_name} url={user.avatar_url} /> : <Avatar name={user.full_name} url={user.avatar_url} size={84} />}>
-        {mine ? <Button testID="edit-profile" size="sm" look="soft" icon={Pencil} label="Edit profile" onPress={() => go("/players/edit")} /> : null}
-      </EntityHead>
-      {seasons.length > 1 && <Segmented label="Season" value={season} onChange={setSeason} items={[{ value: "all", label: "All time" }, ...seasons.slice(0, 3).map((y) => ({ value: String(y), label: String(y) }))]} />}
-      <Figures big rows={[["Matches", f.matches], ["Runs", f.runs], ["Wickets", f.wickets], ["Catches", f.catches]]} />
-      {bat.length > 0 && <Figures title="Batting" rows={batRows} />}
-      {bowl.some((b) => b.balls_bowled > 0) && <Figures title="Bowling" rows={bowlRows} />}
-      {form.length > 0 && (
-        <>
-          <SectionTitle title="Latest matches" />
-          <List>
-            {form.map((r) => (
-              <Row key={r.matchId} title={[r.bat, r.bowl].filter(Boolean).join("  ·  ") || "Did not bat or bowl"} note={r.date ? cardDate(r.date) : null} onPress={() => go(`/matches/${r.matchId}?tab=scorecard`)} />
-            ))}
-          </List>
-        </>
-      )}
-      {teams.length > 0 && (
-        <>
-          <SectionTitle title="Teams" />
-          <List>
-            {teams.slice(0, allTeams ? undefined : TEAMS_SHOWN).map((t) => <Row key={t.id} title={t.name} lead={<Crest name={t.name} short={t.short_name} url={t.logo_url} size={36} />} onPress={() => go(`/teams/${t.id}`)} />)}
-          </List>
-          {teams.length > TEAMS_SHOWN && !allTeams && <Button wide look="soft" label={`All ${teams.length} teams`} onPress={() => setAllTeams(true)} />}
-        </>
-      )}
-      {form.length === 0 && <T c="muted" center>No matches yet.</T>}
+      {/* Its tabs are swiped: an iPhone goes back from its edge only. */}
+      <Stack.Screen options={{ fullScreenGestureEnabled: false }} />
+      <Detail whole query={page} what="player" icon={UserRound}>{(d) => <Profile page={d} asked={tab} refresh={page.refetch} />}</Detail>
     </>
   );
 }
+
+function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; refresh: () => Promise<unknown> }) {
+  const { user, teams, records } = page;
+  const queries = useQueryClient();
+  const mine = useAuth().user?.id === user.id;
+  /** Null: all time. It rules every tab. */
+  const [year, setYear] = useState<number | null>(null);
+  const [picked, setPicked] = useState(asked);
+  const { width, fontScale } = useWindowDimensions();
+  // Narrow, or with large text: more of it for the name.
+  const photo = width / Math.min(fontScale, 1.4) < 340 ? 72 : 96;
+  const teamIds = useMemo(() => new Set(teams.map((t) => t.team.id)), [teams]);
+  const years = useMemo(() => yearsOf(records), [records]);
+  const all = useMemo(() => careerOf(records), [records]);
+  const shown = useMemo(() => (year === null ? records : inYear(records, year)), [records, year]);
+  const career = useMemo(() => (year === null ? all : careerOf(shown)), [all, shown, year]);
+  const tabs = playerTabs(all, { matches: records.length > 0, teams: teams.length > 0 });
+  const tab: PlayerTab = tabs.find((t) => t.value === picked)?.value ?? "overview";
+  const share = () => {
+    const message = [user.full_name, inAll(all.figures), `${SITE_URL}${playerPath(user)}`].filter(Boolean).join("\n");
+    void Share.share({ message }).catch(() => undefined);
+  };
+  const about = [playingRoleLabel(user.playing_role), playerDetailLine(user as never)].filter(Boolean).join(" · ");
+  const figures = { career, year, records, onYear: setYear };
+  return (
+    <>
+      <Stack.Screen options={{ headerRight: () => <IconButton icon={Share2} label="Share this player" onPress={share} /> }} />
+      <TabbedPage
+        tabs={tabs}
+        value={tab}
+        onChange={setPicked}
+        refresh={() => Promise.all([refresh(), queries.invalidateQueries({ queryKey: ["app", "played"] })])}
+        head={
+          <EntityHead
+            title={user.full_name}
+            note={[user.username ? `@${user.username}` : null, about].filter(Boolean).join("\n")}
+            lead={mine ? <MyPhoto name={user.full_name} url={user.avatar_url} size={photo} /> : <Avatar name={user.full_name} url={user.avatar_url} size={photo} />}
+          >
+            {mine ? <Button testID="edit-profile" size="sm" look="soft" icon={Pencil} label="Edit profile" onPress={() => go("/players/edit")} /> : null}
+            {years.length > 1 ? <SeasonPicker years={years} value={year} onChange={setYear} /> : null}
+          </EntityHead>
+        }
+      >
+        {tab === "matches" ? <Matches key={year} records={shown} teamIds={teamIds} />
+          : tab === "batting" ? <><Batting {...figures} />{all.bowled ? null : <Fielding career={career} />}</>
+          : tab === "bowling" ? <Bowling {...figures} />
+          : tab === "teams" ? <Teams teams={teams} />
+          : <><Overview page={page} records={shown} career={career} teamIds={teamIds} allTime={year === null} mine={mine} />{all.batting.length || all.bowled ? null : <Fielding career={career} />}</>}
+      </TabbedPage>
+    </>
+  );
+}
+
+const Teams = ({ teams }: Pick<PlayerPage, "teams">) => (
+  <List>
+    {teams.map(({ team, role_in_team: role, jersey_number: number }) => (
+      <Row
+        key={team.id}
+        title={team.name}
+        note={[role && role !== "player" ? formatPlayerRole(role) : null, typeof number === "number" ? `No. ${number}` : null, team.club?.name].filter(Boolean).join(" · ")}
+        lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={36} />}
+        onPress={() => go(`/teams/${team.id}`)}
+      />
+    ))}
+  </List>
+);

@@ -2,7 +2,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { CircleAlert, Ellipsis, Lock, Trophy } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
@@ -47,12 +47,8 @@ export default function ScorePage() {
   );
 }
 
-/** A dark clock, battery and buttons on the white page, on a dark phone too. Both go back by themselves. */
-function SunlightBars() {
-  // What the buttons go back to: without this white ones, on a light phone too.
-  useEffect(() => NavigationBar.setStyle("auto"), []);
-  return <><StatusBar style="dark" /><NavigationBar style="dark" /></>;
-}
+/** A dark clock, battery and buttons on the white page, on a dark phone too. Taken away, those of the root layout are back. */
+const SunlightBars = () => <><StatusBar style="dark" /><NavigationBar style="dark" /></>;
 
 function Scoring({ s }: { s: LoadedScreen }) {
   const colors = useColors();
