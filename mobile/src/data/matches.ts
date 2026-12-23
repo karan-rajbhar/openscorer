@@ -34,6 +34,8 @@ interface Part {
   next: Place | null;
 }
 
+const isReadOn = (data?: { pages: unknown[] }): boolean => (data?.pages.length ?? 0) > 1;
+
 /** A long list, read a part at a time. */
 function useParts(queryKey: QueryKey, load: (place: Place | null) => Promise<unknown>, enabled: boolean) {
   const queries = useQueryClient();
@@ -44,6 +46,8 @@ function useParts(queryKey: QueryKey, load: (place: Place | null) => Promise<unk
     getNextPageParam: (last) => last.next,
     enabled,
     ...SLOW,
+    // By itself it would read every part again. Once read on, only `refetch` below does it.
+    staleTime: (q) => (isReadOn(q.state.data) ? Infinity : SLOW_MS),
   });
   const { data } = query;
   // Where two parts meet, some matches are in both.
@@ -53,6 +57,8 @@ function useParts(queryKey: QueryKey, load: (place: Place | null) => Promise<unk
     matches,
     /** From the first part on: the others would cost as much again, and who pulls the page down is at its top. */
     refetch: (options?: { cancelRefetch?: boolean }) => {
+      // Nothing would come, and what was read on would be gone.
+      if (!navigator.onLine) return Promise.resolve(query);
       queries.setQueryData<InfiniteData<Part, Place | null>>(
         queryKey,
         (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
@@ -64,8 +70,8 @@ function useParts(queryKey: QueryKey, load: (place: Place | null) => Promise<unk
 }
 export type Parts = ReturnType<typeof useParts>;
 
-/** After how long one is read again. One that was read on is left alone: it would begin anew under the finger. */
-export const partsMs = (q: Parts): number => ((q.data?.pages.length ?? 0) > 1 ? Infinity : SLOW_MS);
+/** After how long one is read again. One that was read on is left alone for longer: it begins anew under the finger. */
+export const partsMs = (q: Parts): number => (isReadOn(q.data) ? 60 * 60_000 : SLOW_MS);
 
 /** Everybody's fixtures, soonest first, or all that is over, latest first. */
 export const useAllMatches = (status: "scheduled" | "finished", on: boolean) =>

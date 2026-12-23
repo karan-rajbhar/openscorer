@@ -5,7 +5,7 @@ import { useRef, type ComponentRef, type ReactNode } from "react";
 import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
 import { useKeptFresh, useOpened } from "@/data/in-front";
 import { SLOW_MS } from "@/data/list-query";
-import { LIVE_MS, partsMs, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
+import { LIVE_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
 import { FirstSteps } from "@/home/first-steps";
 import { actOf, homeParts } from "@/home/home-parts";
 import { MatchCard } from "@/matches/match-card";
@@ -49,7 +49,7 @@ export default function Home() {
   const ofTeams = useTeamResults(near, opened && missed);
 
   const { refresh, now } = useKeptFresh([
-    [live, LIVE_MS], [soon, SLOW_MS], [latest, SLOW_MS], [teams, SLOW_MS], [mine, partsMs(mine)], [feed, SLOW_MS], [ofTeams, SLOW_MS],
+    [live, LIVE_MS], [soon, SLOW_MS], [latest, SLOW_MS], [teams, SLOW_MS], [mine, SLOW_MS], [feed, SLOW_MS], [ofTeams, SLOW_MS],
   ]);
   const pull = usePull(refresh);
 
