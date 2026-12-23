@@ -5,7 +5,7 @@ import { felt } from "@/bridge/haptics";
 import type { Feel } from "@/feel/patterns";
 import { alpha, useColors } from "./theme";
 
-interface PressProps extends Omit<PressableProps, "style" | "children" | "onPressIn" | "onPressOut"> {
+interface PressProps extends Omit<PressableProps, "style" | "children" | "onPressOut"> {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   /** Shrinks a little under the finger (keys, buttons, cards). */
@@ -50,7 +50,7 @@ const Springy = Animated.createAnimatedComponent(Pressable);
 /** Even, without a bounce, and there in 150 ms (half as much again as `duration`). */
 const SPRING = { duration: 100, dampingRatio: 1 };
 
-function Shrinking({ style, disabled, children, ...rest }: Omit<PressableProps, "style" | "children"> & { style: StyleProp<ViewStyle>; children?: ReactNode }) {
+function Shrinking({ style, disabled, children, onPressIn, ...rest }: Omit<PressableProps, "style" | "children"> & { style: StyleProp<ViewStyle>; children?: ReactNode }) {
   const [held, setHeld] = useState(false);
   const scale = useSharedValue(1);
   const size = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
@@ -59,7 +59,7 @@ function Shrinking({ style, disabled, children, ...rest }: Omit<PressableProps, 
     if (!ANDROID) setHeld(down);
   };
   return (
-    <Springy {...rest} disabled={disabled} onPressIn={() => to(true)} onPressOut={() => to(false)} style={[style, held && HELD, disabled && OFF, size]}>
+    <Springy {...rest} disabled={disabled} onPressIn={(e) => { onPressIn?.(e); to(true); }} onPressOut={() => to(false)} style={[style, held && HELD, disabled && OFF, size]}>
       {children}
     </Springy>
   );
