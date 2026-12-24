@@ -28,6 +28,7 @@ for (const file of [
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
 vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));
+vi.doMock("@/auction/organisers", () => vi.importActual(`${APP}/src/auction/organisers`));
 vi.doMock(`${APP}/src/matches/line`, () => ({
   lineDown: () => line.down,
   watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },

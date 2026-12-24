@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "../../../mobile/src/auction/sheet-words";
+import { copiedSaid, finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "../../../mobile/src/auction/sheet-words";
 import type { LiveAuction } from "../../../mobile/src/auction/use-live-auction";
 import { shortRefusal } from "~/lib/auction/errors";
 import { defaultRules } from "~/lib/auction/rules";
@@ -58,5 +58,25 @@ describe("what is asked once", () => {
     expect(removeSaid(96)).toBe("Its rules, the list of 96 players and any names sent in go with it. The teams and the players' own pages stay.");
     expect(removeSaid(1)).toContain("the list of 1 player and");
     expect(removeSaid(0)).toBe("Its rules and any names sent in go with it. The teams and the players' own pages stay.");
+  });
+});
+
+describe("after the squads went into the teams", () => {
+  const sync = { added: 0, removed: 0, missing: [], skipped: [], team_ids: [], covered: 4 };
+
+  it("says what was done", () => {
+    expect(copiedSaid({ ...sync, added: 12 })).toEqual({ done: "12 added to squads", left: [] });
+    expect(copiedSaid({ ...sync, added: 2, removed: 1 }).done).toBe("2 added to squads, 1 moved out");
+    expect(copiedSaid(sync).done).toBe("The squads are as the auction left them");
+  });
+
+  it("names whom it left out, and says nothing was done where nothing was", () => {
+    const said = copiedSaid({ ...sync, covered: 0, skipped: [{ team_id: "a", name: "Ash Rooks" }, { team_id: "b", name: "Bay Crows" }], missing: ["Ola Reed"] });
+    expect(said.done).toBeNull();
+    expect(said.left).toEqual([
+      "Not yours to change: Ash Rooks, Bay Crows. Whoever runs one of them can do it from the auction's page.",
+      "Their profile is gone: Ola Reed.",
+    ]);
+    expect(copiedSaid({ ...sync, skipped: [{ team_id: "a", name: "Ash Rooks" }] }).left[0]).toContain("Whoever runs that team");
   });
 });

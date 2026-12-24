@@ -9,24 +9,25 @@ import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field, SearchField } from "@/ui/field";
+import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
-import { removeAuction } from "~/app/tournaments/auction-actions";
+import { copyAuctionSquads, removeAuction } from "~/app/tournaments/auction-actions";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { amountHint, typedAmount, unitSuffix } from "~/lib/auction/format";
 import { describePlayer, shortSquads } from "~/lib/auction/summary";
 import type { AuctionAction, AuctionScreen, PoolPlayer, Sale } from "~/lib/auction/types";
 import { textHas } from "~/lib/utils";
-import { toTournament, useAuctionSite } from "./entry";
+import { toTournament } from "./entry";
 import { bidFor } from "./entry-words";
 import { auctionUrl, bigScreenUrl } from "./links";
-import { finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "./sheet-words";
+import { copiedSaid, finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "./sheet-words";
 import type { LiveAuction } from "./use-live-auction";
 import { amountOf, priceOf, purseSaid, reachSaid } from "./words";
 
 /** What the ⋯ of the auctioneer's page opens: one sheet whose content changes, as an iPhone opens no second one while the first closes. */
-export type RunView = "menu" | "place" | "putBack" | "screen" | "finish" | "remove";
+export type RunView = "menu" | "place" | "putBack" | "screen" | "finish" | "remove" | "squads";
 
 interface PageOf {
   now: LiveAuction;
@@ -41,6 +42,7 @@ const PAGES: Record<RunView, { title?: string; note?: string; tall?: boolean; Pa
   screen: { title: "Big screen", note: "For a projector or a stream", Page: BigScreen },
   finish: { title: "Finish the auction?", Page: Finish },
   remove: { title: "Remove the auction?", Page: Remove },
+  squads: { title: "Put the squads into the teams?", Page: CopySquads },
 };
 
 export function RunSheet({ open, view, ...of }: PageOf & { open: boolean; view: RunView }) {
@@ -50,7 +52,6 @@ export function RunSheet({ open, view, ...of }: PageOf & { open: boolean; view: 
 
 function Menu({ now, onView, onClose }: PageOf) {
   const { status } = now;
-  const site = useAuctionSite(now.id);
   const { ask, said } = useAsk(now, onClose);
   const bid = status === "finished" ? null : bidFor(now.auction, now.mine);
   const waits = waitsFor(now);
@@ -72,7 +73,7 @@ function Menu({ now, onView, onClose }: PageOf) {
       )}
       <List>
         <Row testID="auction-screen" icon={MonitorPlay} title="Big screen" note="Its link, and what it shows" onPress={() => onView("screen")} />
-        {status === "finished" ? null : <Row testID="auction-rules" icon={ScrollText} title="Rules, teams and players" note="On the website" onPress={() => void site("rules", onClose)} />}
+        {status === "finished" ? null : <Row testID="auction-rules" icon={ScrollText} title="Rules, teams and players" onPress={() => { onClose(); go(`/tournaments/${now.id}/auction/setup`); }} />}
         <Row testID="auction-board" icon={bid ? Gavel : Eye} title={bid ?? "What everybody sees"} onPress={() => { onClose(); router.replace(`/tournaments/${now.id}/auction`); }} />
         <Row testID="auction-link" icon={Share2} title="Send the link" note="To the page that everybody sees" onPress={() => void sendLink().then(onClose, onClose)} />
       </List>
@@ -272,6 +273,26 @@ function Remove({ now: { id, pool }, onClose }: PageOf) {
       <T c="muted">{removeSaid(pool?.players.length ?? 0)}</T>
       <Button testID="remove-auction" wide look="danger" label={busy === null ? "Remove it" : "Removing"} busy={busy !== null} onPress={() => void send("remove", () => removeAuction(id), gone)} />
       <Button wide look="ghost" label="Keep it" onPress={onClose} />
+    </>
+  );
+}
+
+/** What did not go in stays to be read; all of it in, the sheet is done. */
+function CopySquads({ now, onClose }: PageOf) {
+  const { send, busy } = useSend();
+  const [left, setLeft] = useState<string[]>([]);
+  const copied = ({ data }: Awaited<ReturnType<typeof copyAuctionSquads>>, there: boolean) => {
+    const said = copiedSaid(data!);
+    if (said.done) toast.success(said.done);
+    setLeft(said.left);
+    if (there && said.left.length === 0) onClose();
+  };
+  return (
+    <>
+      <T c="muted">Everybody the auction gave a team joins its squad. Nobody else in a squad is touched, and you can do it again after a change.</T>
+      {left.map((l) => <T key={l} c="danger" accessibilityLiveRegion="polite">{l}</T>)}
+      <Button testID="copy-squads" wide label={busy === null ? "Put them in" : "Putting them in"} busy={busy !== null} onPress={() => void send("squads", () => copyAuctionSquads(now.id), copied)} />
+      <Button wide look="ghost" label={left.length ? "Close" : "Not now"} onPress={onClose} />
     </>
   );
 }

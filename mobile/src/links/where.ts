@@ -1,5 +1,7 @@
 /** Where a tapped link to the site goes in the app. No phone code: tested with the site. */
 
+import { PARTS, partPath } from "../auction/links";
+
 /** The site whose links the phone gives us; `app.json` names the same host, and the folders. */
 const SITE = "https://openscorer.in";
 
@@ -23,6 +25,8 @@ const APP_PAGES = [
   "/tournaments/[id]",
   "/tournaments/[id]/auction",
   "/tournaments/[id]/auction/run",
+  "/tournaments/[id]/auction/setup",
+  ...PARTS.map((part) => partPath("[id]", part)),
   "/join/[id]",
 ].map((page) => page.split("/").filter(Boolean));
 
@@ -53,9 +57,10 @@ export function landingOf(link: string): Landing | null {
   if (url.origin !== SITE) return null;
   // "%40handle" is "@handle", as some apps write it.
   const path = url.pathname.replace(/%40/g, "@").split("/").filter(Boolean);
-  // A tab there, a page of its own here; what is set up in its parts only the site has.
+  // A tab there, a page of its own here, and one for each part of the tab.
   if (path[0] === "tournaments" && path.length === 2 && isId(path[1]!) && url.searchParams.get("tab") === "auction") {
-    return { page: `/${path.join("/")}/auction`, site: url.searchParams.has("part") ? url.href : null };
+    const part = PARTS.find((p) => p === url.searchParams.get("part"));
+    return { page: part ? partPath(path[1]!, part) : `/${path.join("/")}/auction`, site: null };
   }
   if (inApp(path)) return { page: `/${path.join("/")}${url.search}`, site: null };
   // Behind the browser: the nearest page above it, at the least Home.

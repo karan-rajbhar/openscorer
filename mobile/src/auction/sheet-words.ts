@@ -1,5 +1,6 @@
 import { auctionMessage } from "~/lib/auction/errors";
 import { holdRefusal, isAmount } from "~/lib/auction/rules";
+import type { SquadSync } from "~/lib/auction/store";
 import type { AuctionRules, LiveDoc, PoolPlayer, Sale } from "~/lib/auction/types";
 import type { LiveAuction } from "./use-live-auction";
 import { amountOf } from "./words";
@@ -38,3 +39,15 @@ export const finishSaid = (toCome: number, short: string | null): string =>
 /** How many names were sent in no phone may read. */
 export const removeSaid = (players: number): string =>
   `Its rules${players > 0 ? `, the list of ${players} ${players === 1 ? "player" : "players"}` : ""} and any names sent in go with it. The teams and the players' own pages stay.`;
+
+/** After the squads went into the teams: what was done (null: nothing was theirs to do), and whom it left out. */
+export function copiedSaid({ added, removed, missing, skipped, covered }: SquadSync): { done: string | null; left: string[] } {
+  const names = skipped.map((t) => t.name).join(", ");
+  return {
+    done: covered === 0 ? null : added + removed === 0 ? "The squads are as the auction left them" : `${added} added to squads${removed ? `, ${removed} moved out` : ""}`,
+    left: [
+      names && `Not yours to change: ${names}. Whoever runs ${skipped.length === 1 ? "that team" : "one of them"} can do it from the auction's page.`,
+      missing.length > 0 && `Their profile is gone: ${missing.join(", ")}.`,
+    ].filter((l): l is string => Boolean(l)),
+  };
+}

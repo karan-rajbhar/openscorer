@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type R
 import { View } from "react-native";
 import { play, playNext } from "@/bridge/haptics";
 import { Button, IconButton } from "@/ui/button";
+import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
@@ -15,11 +16,13 @@ import type { PoolPlayer } from "~/lib/auction/types";
 import { useReadOut } from "./bar-parts";
 import { Between } from "./between";
 import { useTimeUp } from "./clock";
-import { ToTournament, useAuctionSite } from "./entry";
+import { ToTournament } from "./entry";
+import { partPath } from "./links";
 import { Pad } from "./pad";
 import { PlayerSheet } from "./player-sheet";
 import { RunSheet, type RunView } from "./run-sheet";
 import { messageOf, onTop, startOf } from "./run-words";
+import { PartRows } from "./setup/part-rows";
 import { Squads } from "./squads";
 import { useTaps } from "./taps";
 import type { LiveAuction } from "./use-live-auction";
@@ -66,7 +69,7 @@ export function Run({ now }: { now: LiveAuction }) {
     <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <Stack.Screen options={bar} />
       <Rest key={page}>
-        {!begun ? (status === "finished" ? <End now={now} onPlayer={show} /> : <Start now={now} onStart={() => setStarts(true)} />)
+        {!begun ? (status === "finished" ? <End now={now} onPlayer={show} onSquads={() => open("squads")} /> : <Start now={now} onStart={() => setStarts(true)} />)
           : !taps.lot ? <Between now={now} live={live} taps={taps} message={message} from={from?.order === order ? from.id : null} onFrom={(id) => setFrom({ id, order })} onFinish={() => open("finish")} />
           // The keys are as high as there is room for.
           : height ? <Pad now={now} live={live} lot={taps.lot} taps={taps} message={message} height={height} down={down} onDown={setDown} onPlayer={show} /> : null}
@@ -100,19 +103,20 @@ function Rest({ children }: { children: ReactNode }) {
 
 function Start({ now, onStart }: { now: LiveAuction; onStart: () => void }) {
   const colors = useColors();
-  const site = useAuctionSite(now.id);
   const { steps, ready } = startOf(now.auction, now.pool);
   return (
     <Screen>
-      <SectionTitle title="Set up on the website" />
+      <SectionTitle title="Get it ready" />
       <List>
         {steps.map(({ key, label, detail, done, short }) => {
           const fine = done && !short;
           const Mark = fine ? CircleCheck : CircleAlert;
-          return <Row key={key} testID={`step-${key}`} title={label} note={detail} lead={<Mark size={22} color={fine ? colors.brand : colors.warning} />} onPress={() => void site(key)} />;
+          return <Row key={key} testID={`step-${key}`} title={label} note={detail} lead={<Mark size={22} color={fine ? colors.brand : colors.warning} />} onPress={() => go(partPath(now.id, key))} />;
         })}
       </List>
       <Button testID="start" wide label="Start the auction" disabled={!ready} onPress={onStart} />
+      <SectionTitle title="If you like" />
+      <PartRows now={now} parts={["categories", "registration"]} />
       <ToTournament now={now} />
     </Screen>
   );
@@ -130,8 +134,7 @@ function StartSheet({ now: { busy, notice, send }, open, onClose }: { now: LiveA
   );
 }
 
-function End({ now, onPlayer }: { now: LiveAuction; onPlayer: (player: PoolPlayer | null) => void }) {
-  const site = useAuctionSite(now.id);
+function End({ now, onPlayer, onSquads }: { now: LiveAuction; onPlayer: (player: PoolPlayer | null) => void; onSquads: () => void }) {
   return (
     <Screen>
       <View>
@@ -139,8 +142,8 @@ function End({ now, onPlayer }: { now: LiveAuction; onPlayer: (player: PoolPlaye
         <T c="muted" figures>{countsOf(now.sum, "finished")}</T>
       </View>
       <View style={{ gap: 8 }}>
-        <Button testID="results" wide label="Put the squads into the teams" onPress={() => void site("results")} />
-        <T v="small" c="muted" center>On the website, where you can share the result too</T>
+        <Button testID="squads" wide label="Put the squads into the teams" onPress={onSquads} />
+        <T v="small" c="muted" center>{now.auction.squads_synced_at ? "They are in. Do it again after a change" : "Then matches and scoring use them"}</T>
       </View>
       <Squads sum={now.sum} rules={now.auction.rules} status="finished" onPlayer={(p) => onPlayer(p.player)} />
       <ToTournament now={now} />

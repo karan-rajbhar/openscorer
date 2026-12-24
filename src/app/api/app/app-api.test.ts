@@ -102,11 +102,39 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
-  it("has one of the auction's own actions, not all of them", () => {
-    // Its name stays for good, so each is a decision of its own.
-    expect(APP_ACTIONS.tournaments).toHaveProperty("removeAuction");
-    expect(APP_ACTIONS.tournaments).not.toHaveProperty("setUpAuction");
-    expect(APP_ACTIONS.tournaments).not.toHaveProperty("resetAuctionBidding");
+  it("has all it takes to set an auction up and to finish it off", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of [
+      "setUpAuction",
+      "removeAuction",
+      "resetAuctionBidding",
+      "saveAuctionRules",
+      "getAuctionTeamChoices",
+      "setAuctionTeams",
+      "inviteAuctionOwner",
+      "removeAuctionOwner",
+      "getPendingAuctionOwners",
+      "cancelAuctionOwnerInvite",
+      "addAuctionPlayers",
+      "addNewAuctionPlayer",
+      "addNewAuctionPlayers",
+      "removeAuctionPlayer",
+      "updateAuctionPlayer",
+      "setAuctionPlayersCategory",
+      "refreshAuctionFigures",
+      "mergeAuctionPlayer",
+      "getAuctionPoolCandidates",
+      "placeAuctionPlayer",
+      "unplaceAuctionPlayer",
+      "recordAuctionTrade",
+      "copyAuctionSquads",
+      "setAuctionRegistrationOpen",
+      "getAuctionRegistrations",
+      "approveAuctionRegistration",
+      "rejectAuctionRegistration",
+    ]) {
+      expect(APP_ACTIONS.tournaments).toHaveProperty(name);
+    }
   });
 
   it("does not tell what went wrong inside", async () => {
