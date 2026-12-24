@@ -862,15 +862,16 @@ export function useScoring(
    * score would go back, to an innings that is over perhaps, and what is
    * tapped there would be refused.
    */
-  const renderShown = useCallback(async (): Promise<Snapshot | null> => {
+  const renderShown = useCallback(async function show(): Promise<Snapshot | null> {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
     const pending = notConfirmed();
     if (localCtxRef.current && pending.some(inOfflineMode)) return null;
+    const names = squadNames();
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
-      squadNames(),
+      names,
       undefined,
       undoTargetsRef.current,
     );
@@ -881,6 +882,9 @@ export function useScoring(
     const keysOn = stop && !inOfflineMode(stop) && (!stop.instant || changesBalls(stop));
     setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
+    // The first read brings the squads after it: who has just come in, and
+    // still waits, has a name only now.
+    if (folded.reason === "snapshot" && squadNames().size > names.size) return show();
     return folded.state.snapshot;
   }, [notConfirmed, renderSnapshot, squadNames]);
 

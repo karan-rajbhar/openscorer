@@ -1339,6 +1339,20 @@ it("a super over sent without an answer opens here, and is not there to start ag
 });
 
 // Killed at any moment, the app opens again with the last one.
+it("opened again on a line without answers: who has just come in is there, with the balls since", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  net.answers = 0;
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 2, { runsScored: 2 });
+  cleanup();
+  const { current } = await open();
+  expect([current.strikerId, current.nonStrikerId, current.currentBowlerId]).toEqual(["a1", "a2", "b1"]);
+  expect(current.match!.innings![0]!.total_runs).toBe(4);
+  expect(current.isProcessing).toBe(false);
+});
+
 it("every copy the phone keeps of the screen is one that was on it", async () => {
   const kept = vi.spyOn(IDBObjectStore.prototype, "put");
   seed({ overs_per_innings: 1 });
