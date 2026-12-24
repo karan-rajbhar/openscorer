@@ -1,6 +1,6 @@
 import { Search } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { SearchNote } from "@/teams/found-players";
 import { Avatar } from "@/ui/avatar";
@@ -100,16 +100,17 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const asNew = () => { if (!tooSoon()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true }), { status: "approved", player_id: at.id }); };
   const leaveOut = () => { if (!tooSoon()) decide(at, "no", () => rejectAuctionRegistration(id, at.id), { status: "rejected", player_id: null }); };
 
+  const asks = view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin);
   const footer = view === "who" ? (
     <>
-      {said ? <T v="small" c={said.good ? "success" : "muted"} center accessibilityLiveRegion="polite">{said.text}</T> : null}
+      {said ? <Said key={at.id} c={said.good ? "success" : "muted"} center aloud={`${said.text}. Next: ${at.name}`}>{said.text}</Said> : null}
       {/* Waits for the search: who is on OpenScorer already is not made a second time. */}
       <Key of="new" doing={doing} disabled={full || found.status === "searching"} look={all.length ? "outline" : "primary"} label={all.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
       <Key of="leave-out" doing={doing} look="ghost" label="Do not add" onPress={() => show("no")} />
     </>
   ) : (
     <>
-      <T v="small" accessibilityLiveRegion="polite">{view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin)}</T>
+      {asks ? <Said>{asks}</Said> : null}
       {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} disabled={full} label="Yes, add as new" onPress={asNew} />}
       <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
     </>
@@ -133,6 +134,12 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
       )}
     </Sheet>
   );
+}
+
+/** Read out as it comes: whoever cannot see the sheet is at a key, which stays where it is and means something else by now. */
+function Said({ children, aloud = children, ...look }: Pick<ComponentProps<typeof T>, "c" | "center"> & { children: string; aloud?: string }) {
+  useEffect(() => AccessibilityInfo.announceForAccessibility(aloud), [aloud]);
+  return <T v="small" {...look}>{children}</T>;
 }
 
 const Key = ({ of, doing, disabled = false, ...rest }: Pick<ComponentProps<typeof Button>, "label" | "look" | "disabled" | "onPress"> & { of: string; doing: string | null }) =>

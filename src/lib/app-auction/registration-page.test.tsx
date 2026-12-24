@@ -28,12 +28,15 @@ let reads = 0;
 const asked: string[] = [];
 const said: string[] = [];
 const shared: string[] = [];
+/** What is read out to who cannot see the page. */
+const heard: string[] = [];
 let refresh: () => Promise<unknown> = async () => undefined;
 
 const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
 interface Tapped { children?: ReactNode; testID?: string; title: string; note?: string | null; end?: ReactNode; footer?: ReactNode; open?: boolean; action?: string; onAction?: () => void; onPress?: () => void; onClose?: () => void }
 const own: Record<string, unknown> = {
   T: ({ children }: Tapped) => <p>{children} </p>,
+  AccessibilityInfo: { announceForAccessibility: (text: string) => void heard.push(text) },
   useTextScale: () => 1,
   // With the phone's own back key.
   Sheet: ({ open, title, note, children, footer, onClose }: Tapped) => (open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="back" onClick={onClose} /></section> : null),
@@ -168,7 +171,7 @@ beforeEach(async () => {
   line = "good";
   searches = true;
   reads = 0;
-  for (const list of [out, asked, said, shared, feels]) list.length = 0;
+  for (const list of [out, asked, said, shared, heard, feels]) list.length = 0;
   vi.stubGlobal("fetch", async (url: string) => {
     const { pathname, searchParams } = new URL(url, "https://example.test");
     await wait(100);
@@ -285,6 +288,24 @@ describe("deciding, one after the other", () => {
     expect(said).toEqual(["good: Chetan Shah is in the player list: Nobody else is waiting"]);
     expect(p.all()).toContain("Nobody is waiting");
     expect(feels.filter((f) => f === "sent")).toHaveLength(3);
+  });
+
+  it("reads out who is next and what is asked: the keys stay where they are", async () => {
+    // The same person, three times over.
+    await sendIn(...["1", "2", "3"].map((note) => ({ name: "Ravi Kumar", note })), "Binod Rai");
+    const p = await open();
+    await p.begin("Binod Rai");
+    for (const key of ["leave-out", "no", "them-Ravi Kumar", "them-Ravi Kumar", "new"]) {
+      p.tap(key);
+      await p.pass(700);
+    }
+    expect(heard).toEqual([
+      "Binod Rai is not told. They can send in their name again.",
+      "Binod Rai is not added. Next: Ravi Kumar",
+      "Ravi Kumar is in the player list. Next: Ravi Kumar",
+      "Ravi Kumar is in the player list. Next: Ravi Kumar",
+      "Ravi Kumar is in the player list already. The same person twice splits their runs and wickets. Is this somebody else?",
+    ]);
   });
 
   it("goes on below the one who was tapped, and then above", async () => {

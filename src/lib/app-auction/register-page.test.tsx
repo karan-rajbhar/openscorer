@@ -18,6 +18,7 @@ const state = { ds: new MemoryDataSource() };
 const auth = { user: null as { id: string; user_metadata: { full_name?: string } } | null, loading: false };
 const ways: string[] = [];
 const said: string[] = [];
+const heard: string[] = [];
 
 const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
 const own: Record<string, unknown> = {
@@ -29,6 +30,7 @@ const own: Record<string, unknown> = {
   toTournament: (id: string) => void ways.push(`tournament ${id}`),
   useKeptFresh: () => ({ refresh: async () => undefined, now: new Date() }),
   toast: { success: say("good"), error: say("error") },
+  AccessibilityInfo: { announceForAccessibility: (text: string) => void heard.push(text) },
 };
 const page = new Proxy(own, { get: (of, name: string) => of[name] ?? (parts as Record<string, unknown>)[name], has: (_of, name) => name !== "then" });
 
@@ -93,6 +95,7 @@ beforeEach(async () => {
   sent = [];
   ways.length = 0;
   said.length = 0;
+  heard.length = 0;
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     sent.push(JSON.parse(init.body as string));
     await new Promise((done) => setTimeout(done, 100));
@@ -123,6 +126,8 @@ describe("a player's own name, sent in from the app", () => {
     expect(p.all()).toContain("Your name is in");
     expect(p.all()).toContain("Aman Verma");
     expect(p.there("register")).toBe(false);
+    // The button they were on is gone.
+    expect(heard).toEqual(["Your name is in"]);
     expect(await sentIn()).toEqual([
       expect.objectContaining({ name: "Aman Verma", role: "all_rounder", batting_hand: "right", bowling_style: "right_arm_off_break", note: "Sundays only", status: "pending" }),
     ]);

@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { CircleCheckBig, Gavel, Lock } from "lucide-react-native";
 import { useRef, useState } from "react";
-import { Keyboard } from "react-native";
+import { AccessibilityInfo, Keyboard } from "react-native";
 import { toTournament } from "@/auction/entry";
 import { useRegister } from "@/auction/register-data";
 import { AuctionBones } from "@/auction/when-there";
@@ -93,7 +93,9 @@ function Register({ id }: { id: string }) {
       return void query.refetch();
     }
     play("sent");
-    if (!there.current) toast.success("Your name is in");
+    // The form is gone, and the button they were on: who cannot see that is told.
+    if (there.current) AccessibilityInfo.announceForAccessibility("Your name is in");
+    else toast.success("Your name is in");
     setSent(name);
     setTyped({ name: "" });
   };
