@@ -1,18 +1,8 @@
-import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform } from "react-native";
 import { useTextScale } from "@/ui/text";
 
 /** What the owner's and the auctioneer's docked keys have in common. */
 
-/** Android reads a line by itself when it changes (`accessibilityLiveRegion`); an iPhone has to be told. */
-export function useReadOut(text: string | null) {
-  const last = useRef(text);
-  useEffect(() => {
-    if (last.current === text) return;
-    last.current = text;
-    if (text && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
-  }, [text]);
-}
+export { useReadOut } from "../ui/read-out";
 
 /**
  * By how much text is larger here than it is written: what has a fixed height
