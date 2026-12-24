@@ -601,12 +601,6 @@ const OTHER_TEAMS_PLAYER =
   "Plays for a team you do not run: ask that team to put them forward";
 
 /**
- * Whether the organiser may put this player without an account forward:
- * they are in one of the auction's squads, or the organiser has a say over
- * a team that has them (the rule for adding one to a squad), or no team
- * has them at all.
- */
-/**
  * Which of these players without an account the organiser may put
  * forward: one in an auction team's squad, one whose team the organiser
  * has a say over (the rule for adding one to a squad), or one nobody has:

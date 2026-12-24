@@ -278,7 +278,6 @@ export async function updateAuctionPlayer(
   });
 }
 
-/** People to put forward in one go: the club's members or a team's squad. */
 /** Puts pool players in a category together, or in none (`null`). */
 export async function setAuctionPlayersCategory(
   id: string,
@@ -315,6 +314,7 @@ export async function mergeAuctionPlayer(
   );
 }
 
+/** People to put forward in one go: the club's members or a team's squad. */
 export async function getAuctionPoolCandidates(
   id: string,
   source: PoolSource,
