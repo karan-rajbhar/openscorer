@@ -294,7 +294,12 @@ describe("a list of names on a weak line", () => {
     await p.type("names", "Amit\nOla Reed\nBala Iyer");
     await p.tap("check-names", 1_000);
     expect(p.says("add-list")).toBe("Add 3 players");
-    // Pulled down by mistake: it is all still there.
+    // Pulled down by mistake: it is all still there, and what was decided too.
+    await p.tap("close");
+    await p.tap("add-players");
+    expect(p.says("way-paste")).toContain("3 names are waiting there");
+    await p.tap("way-paste");
+    expect(p.says("add-list")).toBe("Add 3 players");
     await p.tap("change-list");
     expect(p.value("names")).toContain("Bala Iyer");
   });
