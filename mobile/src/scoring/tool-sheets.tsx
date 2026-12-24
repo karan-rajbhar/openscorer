@@ -225,7 +225,7 @@ export function UnsavedSheet({ s }: { s: LoadedScreen }) {
   const only = s.unsavedItems.length === 1;
   const close = () => { setAsked(null); s.setShowUnsaved(false); };
   return (
-    <Sheet open={s.showUnsaved} tall onClose={close} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
+    <Sheet open={s.showUnsaved} tall onClose={close} title="Not saved" note="Look at the score first: some of this may be on it already. Discard that, and send the rest again.">
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
           <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
