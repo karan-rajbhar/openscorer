@@ -1,6 +1,7 @@
 import "server-only";
 import { adminDataSource } from "~/lib/admin-data-source";
 import { afterResponse } from "~/lib/after-response";
+import { blockersOf } from "~/lib/blocks/store";
 import type { DataSource } from "~/lib/firebase/datasource";
 import { notifySquadChanged } from "~/lib/firebase/live-sync";
 import type { ClaimOutcome } from "~/lib/firebase/rpc/claims";
@@ -40,7 +41,8 @@ async function tell(ds: DataSource, { claim, to, ask }: ClaimOutcome, keys: Vapi
   }
   const who = String((await ds.getById("users", to))?.full_name ?? "Someone");
   const title = isItThem(who, player);
-  const told = new Set<string>();
+  // Whoever blocked them is told nothing, like whoever was told already.
+  const told = await blockersOf(ds, to);
   for (const { team, people } of ask) {
     // Each is led to a team of their own. Who runs two of them says yes for both at once.
     const theirs = people.map((p) => p.id).filter((uid) => !told.has(uid));

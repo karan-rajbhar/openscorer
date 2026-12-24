@@ -19,6 +19,12 @@ import {
 } from "../user-private";
 import { withoutContact } from "~/lib/auction/names";
 import { remapAuctionUser } from "~/lib/auction/remap";
+import {
+  blockersOf,
+  CANNOT_BE_ADDED,
+  hasBlocked,
+  renameInBlocks,
+} from "~/lib/blocks/store";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import {
   SQUAD_REQUEST_ID,
@@ -294,8 +300,8 @@ const ONE_ROW_PER_USER: Partial<Record<string, string>> = {
 const hasRole = (row: Doc) => !!row.role_in_team && row.role_in_team !== "player";
 
 /**
- * Points everything in `USER_REFERENCES`, and follows of the player, at
- * `newId`. `merge`: `newId` is an existing player, so a squad or club
+ * Points everything in `USER_REFERENCES`, and follows and blocks of the
+ * player, at `newId`. `merge`: `newId` is an existing player, so a squad or club
  * holding both keeps one row.
  */
 export async function rewriteUserReferences(
@@ -352,6 +358,7 @@ export async function rewriteUserReferences(
     followKey("player", oldId),
     followKey("player", newId),
   );
+  await renameInBlocks(ds, oldId, newId);
   // Auctions name their players and owners inside lists.
   await remapAuctionUser(ds, oldId, newId);
   // Whoever went into them before is the new one too: one step leads there.
@@ -527,6 +534,25 @@ async function scoresMatchOf(
   if (!match) return false;
   if (match.team1_id !== teamId && match.team2_id !== teamId) return false;
   return isMatchAdmin(ds, matchId, userId, match);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether the caller adds somebody for a match they are scoring, or have
+ * scored: play is never held up by who blocked whom, or somebody could keep
+ * out of a squad that is playing now. A fixture for another day waits.
+ */
+async function forScoring(
+  ds: DataSource,
+  callerId: string,
+  teamId: string,
+  matchId: string | null | undefined,
+): Promise<boolean> {
+  if (!(await scoresMatchOf(ds, matchId, teamId, callerId))) return false;
+  const match = await ds.getById("matches", matchId!);
+  const start = Date.parse(String(match?.scheduled_at));
+  return match?.status !== "scheduled" || !(start > Date.now() + DAY_MS);
 }
 
 /**
@@ -872,12 +898,21 @@ export async function addTeamPlayers(
   const now = await playersNow(ds, ids.filter((id) => !byId.has(id)));
   if (Object.keys(now).length) return addTeamPlayers(ds, callerId, teamId, ids.map((id) => now[id] ?? id), matchId);
   const inSquad = new Set(squad.map((r) => String(r.user_id)));
+  const withAccount = (id: string) => byId.get(id)?.is_placeholder !== true;
+  const blockedBy = ids.some((id) => !inSquad.has(id) && withAccount(id))
+    ? blockersOf(ds, callerId)
+    : new Set<string>();
   // Why each may not be added (null: they may), asked side by side.
   const reasons = await Promise.all(
     ids.map(async (id): Promise<string | null> => {
-      const user = byId.get(id);
-      if (!user) return "player_not_found";
-      if (user.is_placeholder !== true || inSquad.has(id)) return null;
+      if (!byId.has(id)) return "player_not_found";
+      if (inSquad.has(id)) return null;
+      if (withAccount(id)) {
+        return (await blockedBy).has(id) &&
+          !(await forScoring(ds, callerId, teamId, matchId))
+          ? CANNOT_BE_ADDED
+          : null;
+      }
       try {
         await assertMayActForPlaceholder(ds, callerId, id, {
           every: false,
@@ -930,6 +965,7 @@ export async function addTeamPlayers(
  * may do it as `createTeamPlayer`; a placeholder, only someone who may add
  * players to a team that already has it. A phone keeps the players it added
  * last: one of them who is somebody else by now is added as that one.
+ * Whoever blocked the caller is not added, but from the scoring screen.
  */
 export async function addTeamPlayer(
   ds: DataSource,
@@ -937,6 +973,8 @@ export async function addTeamPlayer(
   teamId: string,
   userId: string,
   matchId?: string | null,
+  /** From a phone's queue, with balls behind it that name them: nobody is asked whom they blocked. */
+  queued = false,
 ): Promise<{ user_id: string; full_name: string }> {
   if (!callerId) throw new DbQueryError("Authentication required", "42501");
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
@@ -947,7 +985,7 @@ export async function addTeamPlayer(
   )) as unknown as UsersRow | null;
   if (!user) {
     const now = (await playersNow(ds, [userId]))[userId];
-    if (now) return addTeamPlayer(ds, callerId, teamId, now, matchId);
+    if (now) return addTeamPlayer(ds, callerId, teamId, now, matchId, queued);
     throw new DbQueryError("player_not_found", "22000");
   }
   if (user.is_placeholder === true) {
@@ -957,15 +995,22 @@ export async function addTeamPlayer(
       matchId,
     });
   }
-  const already = await ds.query(
-    "team_players",
-    [
-      { field: "team_id", op: "==", value: teamId },
-      { field: "user_id", op: "==", value: userId },
-    ],
-    { limit: 1 },
-  );
+  const asked = !queued && user.is_placeholder !== true && userId !== callerId;
+  const [already, blocked] = await Promise.all([
+    ds.query(
+      "team_players",
+      [
+        { field: "team_id", op: "==", value: teamId },
+        { field: "user_id", op: "==", value: userId },
+      ],
+      { limit: 1 },
+    ),
+    asked && hasBlocked(ds, userId, callerId),
+  ]);
   if (already.length === 0) {
+    if (blocked && !(await forScoring(ds, callerId, teamId, matchId))) {
+      throw new DbQueryError(CANNOT_BE_ADDED, "42501");
+    }
     await ds.insert("team_players", [
       {
         id: newId(),

@@ -22,6 +22,7 @@ vi.mock("~/lib/push/web-push", async (importOriginal) => ({
 
 import { TRY_AGAIN } from "~/app/matches/errors";
 import { claimsAfterMatch } from "~/lib/claims/follow-up";
+import { setBlock } from "~/lib/blocks/store";
 import type { Answer } from "~/lib/claims/types";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { ME, PLAYER, world } from "~/lib/firebase/rpc/__fixtures__/claims";
@@ -240,6 +241,25 @@ describe("who is told", () => {
       ["cap1", "Lakeside Juniors · 1 match, 10 runs. Tap to say yes or no.", "/teams/t1?tab=squad&yes=1"],
       ["cap2", "Hilltop · 1 match, 10 runs. Tap to say yes or no.", "/teams/t2?tab=squad&yes=1"],
     ]);
+  });
+
+  it("is not somebody who blocked the one who asks, who learns nothing of it", async () => {
+    await w.inSquad("t2", PLAYER);
+    await w.ds.insert(PUSH_SUBSCRIPTIONS, [phoneOf("cap2")]);
+    const asked = await claimPlayer(PLAYER);
+    await afterwards();
+    await withdrawClaim(MINE);
+    await setBlock(w.raw, "cap1", ME, true);
+    expect(await claimPlayer(PLAYER)).toEqual({ ...asked, data: { ...asked.data, askedAt: expect.anything() } });
+    expect((await afterwards()).pushed.map((p) => p.to)).toEqual(["cap2"]);
+    signIn("cap1");
+    expect([await claimsToAnswer(), await claimsToAnswer("t1")]).toEqual([1, 2].map(() => ({ data: [], error: null })));
+    signIn("cap2");
+    expect((await claimsToAnswer()).data).toMatchObject([{ who: { id: ME } }]);
+    // The question was never thrown away.
+    await setBlock(w.raw, "cap1", ME, false);
+    signIn("cap1");
+    expect((await claimsToAnswer()).data).toMatchObject([{ who: { id: ME } }]);
   });
 
   it("is not the one who did it, nor anybody when their used link is opened again", async () => {

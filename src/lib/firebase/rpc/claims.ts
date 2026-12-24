@@ -19,6 +19,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { readBlocks } from "~/lib/blocks/store";
 import type {
   ClaimToAnswer,
   MyClaim,
@@ -793,11 +794,16 @@ export async function claimsToAnswer(ctx: ClaimContext, teamId: string | null): 
     .sort((a, b) => a.asked_at.localeCompare(b.asked_at));
   if (!asked.length) return [];
   const players = [...new Set(asked.map((c) => c.player_id))];
-  const holders = new Map(
-    await Promise.all(players.map(async (id) => [id, await holderOf(ds, id)] as const)),
-  );
+  const [blocked, held] = await Promise.all([
+    readBlocks(ds, uid),
+    Promise.all(players.map(async (id) => [id, await holderOf(ds, id)] as const)),
+  ]);
+  const holders = new Map(held);
   // Where somebody else has a yes for the player, nobody is asked about until they take it back.
-  const open = asked.filter((c) => (holders.get(c.player_id)?.to ?? c.user_id) === c.user_id);
+  // Nor by somebody they blocked, to whom it looks as if they had not answered yet.
+  const open = asked.filter(
+    (c) => !blocked.includes(c.user_id) && (holders.get(c.player_id)?.to ?? c.user_id) === c.user_id,
+  );
   const claimers = [...new Set(open.map((c) => c.user_id))];
   const saidNo = open.flatMap((c) => (c.no && c.no.by !== uid ? [c.no.by] : []));
   const unanswered = [...new Set(open.flatMap((c) => c.team_ids.filter((id) => !c.said[id])))];

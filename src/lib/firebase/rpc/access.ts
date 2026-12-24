@@ -18,6 +18,7 @@ import type {
 } from "../types";
 import { normaliseEmail, userIdsByEmail } from "../user-private";
 import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
+import { assertMayAdd } from "~/lib/blocks/store";
 import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
 import { changeMatchStreamer } from "./streamers";
 
@@ -44,6 +45,7 @@ export async function changeMatchScorer(
     if (!match || match.created_by === userId) return;
     const admins = match.match_admins ?? [];
     if (admins.includes(userId) === scores) return;
+    if (scores && by) await assertMayAdd(t, by, userId);
     t.patch("matches", matchId, {
       match_admins: scores
         ? [...admins, userId]
