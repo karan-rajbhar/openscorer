@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "@/bridge/toast";
+import { noteRuns } from "@/claims/kept";
 import { requestIds } from "@/data/one-request";
 import { useGoOn } from "@/data/use-making";
 import { useSending } from "@/data/use-sending";
@@ -143,6 +144,7 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
       return null;
     }
     teamRequests.done(request);
+    noteRuns(uid);
     const team = { ...answer.team, created_by: uid, player_count: 0 };
     setMade((all) => [{ team, tournamentId }, ...all]);
     return team;

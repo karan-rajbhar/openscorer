@@ -227,8 +227,9 @@ export interface RoundTrip {
 const listeners = new Set<(trip: RoundTrip) => void>();
 
 /**
- * Told by whatever talks to the server on the scoring screen (the queue's
- * sends): the connection was in use, and how long the answer took.
+ * Told by whatever talks to the server on a screen that keeps the
+ * connection in use (the scoring queue's sends, an auction's commands): it
+ * was used, and how long the answer took.
  */
 export function noteRoundTrip(startedAt: number, endedAt: number): void {
   for (const listener of listeners) listener({ startedAt, endedAt });

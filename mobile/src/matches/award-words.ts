@@ -26,7 +26,8 @@ export interface Award extends PlayerAward {
 
 /** "1 four", "5 fours"; nothing for none. */
 const some = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
-const inOneLine = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+/** Where one line does not hold them, each stays whole: no "SR" at the end of one and "152.9" on the next. */
+const inOneLine = (...parts: string[]) => parts.filter(Boolean).map((part) => part.replace(/ /g, "\u00a0")).join(" · ");
 
 function battingOf(b: NonNullable<PlayerAward["batting"]>): AwardFigures {
   const under = `off ${b.balls}`;

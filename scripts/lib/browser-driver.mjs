@@ -590,7 +590,19 @@ export async function launch({ shots, args = [] }) {
      */
     async spills() {
       await page.eval("document.fonts.ready.then(() => true)");
-      return page.eval(SPILLS);
+      // A long list out of sight has a guessed height until it is drawn
+      // (`content-visibility: auto`): measured as somebody who scrolls there
+      // sees it.
+      return page.eval(`(() => {
+        const drawn = new CSSStyleSheet();
+        drawn.replaceSync("* { content-visibility: visible !important }");
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, drawn];
+        try {
+          return ${SPILLS};
+        } finally {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== drawn);
+        }
+      })()`);
     },
     async close() {
       ws.close();

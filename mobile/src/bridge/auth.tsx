@@ -15,6 +15,7 @@ import {
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { signOutEverywhere } from "@/data/account";
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
+import { clearShortlists } from "~/lib/auction/shortlist";
 import { toAuthError, type AppUser, type AuthError } from "~/lib/firebase/auth-types";
 import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
@@ -24,7 +25,8 @@ import { admit, Refused } from "./admit";
 import { GOOGLE } from "./env";
 import { describeError, reportClientError } from "./report-error";
 
-type Result = Promise<{ error: AuthError | null }>;
+/** `fresh`: their id, when the account is new. */
+type Result = Promise<{ error: AuthError | null; fresh?: string }>;
 
 interface AuthContextType {
   user: AppUser | null;
@@ -41,9 +43,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 async function signInWith(credential: AuthCredential): Result {
   const auth = getFirebaseAuth();
   try {
-    await signInWithCredential(auth, credential);
-    await admit();
-    return { error: null };
+    const { user } = await signInWithCredential(auth, credential);
+    const { fresh } = await admit();
+    return { error: null, fresh: fresh ? user.uid : undefined };
   } catch (err) {
     // Half signed in would look signed in and be refused at every tap.
     await firebaseSignOut(auth).catch(() => undefined);
@@ -94,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearScorerData(matchesWithPendingActions());
     clearMyPlayers();
     clearRecentPlayers();
+    clearShortlists();
     if (GOOGLE.webClientId) await GoogleSignin.signOut().catch(() => undefined);
     await firebaseSignOut(getFirebaseAuth());
   }, []);

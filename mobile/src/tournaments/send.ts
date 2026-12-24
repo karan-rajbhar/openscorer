@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "@/bridge/toast";
-import { readListsAgain } from "@/data/use-act";
+import { readListsAgain } from "@/data/list-query";
 import { useSending } from "@/data/use-sending";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 

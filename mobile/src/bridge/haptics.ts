@@ -31,6 +31,10 @@ const SIMPLE: Partial<Record<Feel, () => Promise<void>>> = {
   result: () => Haptics.notificationAsync(Notice.Success),
   wicket: () => Haptics.notificationAsync(Notice.Error),
   refused: () => Haptics.notificationAsync(Notice.Warning),
+  outbid: () => Haptics.notificationAsync(Notice.Error),
+  wanted: () => Haptics.notificationAsync(Notice.Warning),
+  won: () => Haptics.notificationAsync(Notice.Success),
+  sold: () => Haptics.notificationAsync(Notice.Success),
 };
 
 const plain = (feel: Feel): Promise<void> =>

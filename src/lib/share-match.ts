@@ -38,18 +38,15 @@ export function matchTitle(score: ShareScore): string {
 
 export type ShareOutcome = "shared" | "copied" | "whatsapp" | "cancelled";
 
-/**
- * Without `text`, shares just the title and link and copies just the link
- * (the match page's plain share); with it, the message goes along too.
- */
-export async function shareMatch(
-  url: string,
-  title: string,
-  text?: string,
+/** The share sheet, else `copy` on the clipboard, else `message` in WhatsApp. */
+async function share(
+  data: ShareData,
+  copy: string,
+  message: string,
 ): Promise<ShareOutcome> {
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share(text ? { title, text, url } : { title, url });
+      await navigator.share(data);
       return "shared";
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -58,17 +55,33 @@ export async function shareMatch(
     }
   }
   try {
-    await navigator.clipboard.writeText(text ? `${text}\n${url}` : url);
+    await navigator.clipboard.writeText(copy);
     return "copied";
   } catch {
-    window.open(
-      whatsappShareUrl(`${text ?? title}\n${url}`),
-      "_blank",
-      "noopener,noreferrer",
-    );
+    window.open(whatsappShareUrl(message), "_blank", "noopener,noreferrer");
     return "whatsapp";
   }
 }
+
+/**
+ * Without `text`, shares just the title and link and copies just the link
+ * (the match page's plain share); with it, the message goes along too.
+ */
+export function shareMatch(
+  url: string,
+  title: string,
+  text?: string,
+): Promise<ShareOutcome> {
+  return share(
+    text ? { title, text, url } : { title, url },
+    text ? `${text}\n${url}` : url,
+    `${text ?? title}\n${url}`,
+  );
+}
+
+/** A message with its link in it. */
+export const shareText = (text: string): Promise<ShareOutcome> =>
+  share({ text }, text, text);
 
 function sideScore(
   name: string,

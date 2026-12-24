@@ -110,6 +110,7 @@ describe("Android's own feedback", () => {
     dot: key, one: key, two: key, three: key, many: key, undo: key, swap: key, over: key,
     four: done, six: done, innings: done, fifty: done, hundred: done, result: done,
     wicket: refused,
+    outbid: refused, wanted: done, won: done, sold: done,
   };
 
   it.each(FEELS)("%s, from Android 7 to 16", (feel) => {

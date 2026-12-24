@@ -32,7 +32,8 @@
             { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/players/" },
             { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/teams/" },
             { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/clubs/" },
-            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/tournaments/" }
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/tournaments/" },
+            { "scheme": "https", "host": "openscorer.in", "pathPrefix": "/join/" }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
         }

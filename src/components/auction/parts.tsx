@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, Star } from "lucide-react";
+import { ChevronDown, ExternalLink, Star, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { cardSurface } from "~/components/ds/card";
@@ -6,7 +6,9 @@ import { Chip, LiveChip } from "~/components/ds/chip";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { StatTile } from "~/components/ds/stat-tile";
 import { FigureGrid } from "~/components/players/player-profile";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { formatAmount } from "~/lib/auction/format";
+import { teamCodeAmong } from "~/lib/auction/team-code";
 import {
   categoryOf,
   describePlayer,
@@ -26,8 +28,9 @@ import type {
   LiveTeam,
   PoolPlayer,
 } from "~/lib/auction/types";
-import { cn, deriveShortName } from "~/lib/utils";
-import type { CommandNotice } from "./use-auction";
+import { cn } from "~/lib/utils";
+import type { Aimed } from "./use-aim";
+import type { AuctionSnapshot, CommandNotice } from "./use-auction";
 import { useLoadedPhoto } from "./use-photos";
 
 /**
@@ -37,27 +40,6 @@ import { useLoadedPhoto } from "./use-photos";
  * list (`ListCard`, `ListRow`): a name is the last thing to be cut, chips
  * sit on the line under it, and an amount is a figure (`font-score`).
  */
-
-/**
- * A team in a chip: its own short name when that is short, else a code
- * made from its name. Never the whole name, which no chip can hold.
- */
-export function teamCode(team: Pick<AuctionTeam, "name" | "short_name">) {
-  const short = team.short_name?.trim();
-  if (short && short.length <= 10) return short;
-  return deriveShortName(short || team.name) || "Team";
-}
-
-/** A team's code, or its whole name when another team has the same code. */
-export function teamCodeAmong(
-  team: AuctionTeam,
-  teams: readonly AuctionTeam[],
-): string {
-  const code = teamCode(team);
-  return teams.some((t) => t.id !== team.id && teamCode(t) === code)
-    ? team.name
-    : code;
-}
 
 /** An amount at the end of a row, with a word under it when it needs one. */
 function Figure({
@@ -84,20 +66,33 @@ function Item({ children }: { children: React.ReactNode }) {
   return <div role="listitem">{children}</div>;
 }
 
-/** Where the auction stands and its counts, the same on every screen. */
+/** The server does not answer: an old price must not look live. */
+export const lineDown = (status: AuctionSnapshot["status"]) =>
+  status === "connecting" || status === "error";
+
+/**
+ * Where the auction stands and its counts, the same on every screen. `line`,
+ * for the auctioneer: that it is down is said in the place of "Auction live",
+ * as a note that comes and goes would move the keys below it under a finger.
+ */
 export function AuctionStatusLine({
   status,
   summary,
+  line = "connected",
 }: {
   status: AuctionStatus;
   summary: Pick<AuctionSummary, "sold" | "unsold" | "waiting">;
+  line?: AuctionSnapshot["status"];
 }) {
+  // What has finished does not get old.
+  const said = lineDown(line) && status !== "finished" ? "down" : status;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {status === "live" && <LiveChip label="Auction live" />}
-      {status === "paused" && <Chip tone="warning">Paused</Chip>}
-      {status === "finished" && <Chip>Finished</Chip>}
-      {status === "setup" && <Chip tone="primary">Not started</Chip>}
+      {said === "down" && <Chip role="status">Reconnecting</Chip>}
+      {said === "live" && <LiveChip label="Auction live" />}
+      {said === "paused" && <Chip tone="warning">Paused</Chip>}
+      {said === "finished" && <Chip>Finished</Chip>}
+      {said === "setup" && <Chip tone="primary">Not started</Chip>}
       <span className="text-sm text-muted-foreground">
         {status === "setup"
           ? [
@@ -399,26 +394,63 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
   );
 }
 
+/** While the line to the server is down, over what may be old by then. */
+export function LineNote({ status }: { status: AuctionSnapshot["status"] }) {
+  if (!lineDown(status)) return null;
+  return (
+    <Alert role="status" className="rounded-xl">
+      <WifiOff className="h-4 w-4" aria-hidden="true" />
+      <AlertDescription>
+        Reconnecting to the auction. What you see may be a moment old.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /**
  * A tap slow to get through, or why it was refused, said beside the docked
- * buttons that sent it (`useAuctionCommands`' notice).
+ * buttons that sent it (`useAuctionCommands`' notice). `again` goes before
+ * it: the last tap was not sent, as the button changed under it (`useAim`).
  */
-export function CommandNote({ notice }: { notice: CommandNotice | null }) {
-  if (!notice) return null;
+export function CommandNote({
+  notice,
+  again = null,
+  className,
+}: {
+  notice: CommandNotice | null;
+  again?: string | null;
+  className?: string;
+}) {
+  const text = again ?? notice?.text;
+  if (!text) return null;
+  const refused = again === null && notice?.tone === "error";
   return (
     <p
-      role={notice.tone === "error" ? "alert" : "status"}
+      role={refused || again !== null ? "alert" : "status"}
       className={cn(
         "rounded-lg px-3 py-2 text-sm font-medium",
-        notice.tone === "error"
+        refused
           ? "bg-destructive/10 text-destructive"
           : "bg-warning/10 text-warning",
+        className,
       )}
     >
-      {notice.text}
+      {text}
     </p>
   );
 }
+
+/**
+ * For the part around the buttons that `useAim` guards, as a greyed-out one
+ * is told of no finger. A key held down repeats, but it came down once; any
+ * other key than these two presses no button.
+ */
+export const fingerDown = ({ onPressIn }: Pick<Aimed, "onPressIn">) => ({
+  onPointerDown: onPressIn,
+  onKeyDown: ({ key, repeat }: React.KeyboardEvent) => {
+    if (!repeat && (key === "Enter" || key === " ")) onPressIn();
+  },
+});
 
 /** "Asha sold to Lions for 1,200 pts", or that nobody bid. */
 export function outcomeText(

@@ -223,9 +223,12 @@ export function watchDoc<T = DocumentData>(
       hiddenAt = null;
       // Mobile browsers freeze timers in background tabs, so the pause may
       // never have run while the OS dropped the connection underneath a
-      // listener that reports nothing. Start over after a long absence.
-      if (stop && away >= pauseMs!) reattach();
-      else attach();
+      // listener that reports nothing. Start over after a long absence, and
+      // say "paused" as the timer would have: what is on show is old.
+      if (stop && away >= pauseMs!) {
+        say("paused");
+        reattach();
+      } else attach();
     }
   };
   /** Restored from the back/forward cache: its connections are gone. */

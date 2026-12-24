@@ -29,6 +29,14 @@ import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
 import { leadsTeam } from "../who-may";
 import { isClubAdmin, isMatchAdmin } from "./auth-helpers";
+import {
+  closeClaims,
+  holderOf,
+  PLAYER_MERGES,
+  playersNow,
+  profileKept,
+  type PlayerMerge,
+} from "./claim-docs";
 
 export const RESERVED_USERNAMES = new Set([
   "about",
@@ -256,8 +264,22 @@ export async function remapUserId(
     delete copy.id;
     await ds.insert("users", [{ ...copy, id: newId }]);
     await ds.delete("users", oldId);
+    // For what still has the old id: a link to them, a ball on a scorer's phone.
+    const now = new Date().toISOString();
+    const gone: PlayerMerge = {
+      to: newId,
+      how: "invited",
+      by: [],
+      begun_at: now,
+      done_at: now,
+      matches,
+      squads: [],
+      ...profileKept(old),
+    };
+    await ds.insert(PLAYER_MERGES, [{ id: oldId, ...gone }]);
   }
   await moveUserPrivate(ds, oldId, newId);
+  await closeClaims(ds, oldId, newId, { done: true });
   // Once the profile has its new id, so the scorecards name the player.
   await refreshLiveScorecards(ds, matches);
 }
@@ -268,17 +290,18 @@ const ONE_ROW_PER_USER: Partial<Record<string, string>> = {
   club_memberships: "club_id",
 };
 
+const hasRole = (row: Doc) => !!row.role_in_team && row.role_in_team !== "player";
+
 /**
  * Points everything in `USER_REFERENCES`, and follows of the player, at
  * `newId`. `merge`: `newId` is an existing player, so a squad or club
- * holding both keeps one row. `except`: a squad row (team_players id) the
- * caller moves itself.
+ * holding both keeps one row.
  */
 export async function rewriteUserReferences(
   ds: DataSource,
   oldId: string,
   newId: string,
-  { merge = false, except }: { merge?: boolean; except?: string } = {},
+  { merge = false }: { merge?: boolean } = {},
 ): Promise<void> {
   for (const ref of USER_REFERENCES) {
     if (ref.array) {
@@ -295,9 +318,9 @@ export async function rewriteUserReferences(
       }
       continue;
     }
-    const rows = (
-      await ds.query(ref.table, [{ field: ref.column, op: "==", value: oldId }])
-    ).filter((row) => ref.table !== "team_players" || row.id !== except);
+    const rows = await ds.query(ref.table, [
+      { field: ref.column, op: "==", value: oldId },
+    ]);
     const group = merge ? ONE_ROW_PER_USER[ref.table] : undefined;
     for (const row of rows) {
       if (group && ref.column === "user_id") {
@@ -307,9 +330,15 @@ export async function rewriteUserReferences(
             { field: group, op: "==", value: row[group] },
             { field: "user_id", op: "==", value: newId },
           ],
-          { limit: 1 },
+          { limit: 2 },
         );
-        if (held.length > 0) {
+        // Not this row itself: two phones may be finishing one merge.
+        const own = held.find((h) => h.id !== row.id);
+        if (own) {
+          // Whichever of the two was the captain or the keeper, they still are.
+          if (hasRole(row) && !hasRole(own)) {
+            await ds.update(ref.table, own.id, { role_in_team: row.role_in_team });
+          }
           await ds.delete(ref.table, row.id);
           continue;
         }
@@ -324,6 +353,10 @@ export async function rewriteUserReferences(
   );
   // Auctions name their players and owners inside lists.
   await remapAuctionUser(ds, oldId, newId);
+  // Whoever went into them before is the new one too: one step leads there.
+  for (const { id } of await ds.query(PLAYER_MERGES, [{ field: "to", op: "==", value: oldId }])) {
+    await ds.update(PLAYER_MERGES, id, { to: newId });
+  }
 }
 
 function buildUserDoc(values: Partial<UsersRow> & { id: string }): Doc {
@@ -427,7 +460,9 @@ export async function ensureOwnProfile(
     for (const id of ids) {
       if (id === uid) continue;
       const row = (await ds.getById("users", id)) as unknown as UsersRow | null;
-      if (row) return row;
+      // Invited, but half of their matches are somebody else's by now.
+      const gone = row?.is_placeholder === true && (await holderOf(ds, id))?.moved;
+      if (row && !gone) return row;
     }
     return null;
   };
@@ -538,7 +573,7 @@ export const PLACEHOLDER_OF_OTHER_TEAM = "placeholder_of_other_team";
 export const PLACEHOLDER_IN_OTHER_TEAMS = "placeholder_in_other_teams";
 
 /** The teams whose squads have the player. */
-async function squadTeamsOf(ds: DataSource, userId: string): Promise<string[]> {
+export async function squadTeamsOf(ds: DataSource, userId: string): Promise<string[]> {
   const rows = await ds.query("team_players", [
     { field: "user_id", op: "==", value: userId },
   ]);
@@ -548,13 +583,18 @@ async function squadTeamsOf(ds: DataSource, userId: string): Promise<string[]> {
 /**
  * The teams a player has played for, from their match records: the
  * batting side of each innings they batted in, the other side of each they
- * bowled in (fielding alone names no innings). Reads their records, then
- * those innings and matches.
+ * bowled in (fielding alone names no innings). Reads their records (or takes
+ * those `known`), then those innings and matches.
  */
-async function teamsPlayedFor(ds: DataSource, userId: string): Promise<string[]> {
-  const records = (await ds.query(PLAYER_MATCHES_COLLECTION, [
-    { field: "user_id", op: "==", value: userId },
-  ])) as unknown as PlayerMatchesRow[];
+export async function teamsPlayedFor(
+  ds: DataSource,
+  userId: string,
+  known?: Doc[],
+): Promise<string[]> {
+  const records = (known ??
+    (await ds.query(PLAYER_MATCHES_COLLECTION, [
+      { field: "user_id", op: "==", value: userId },
+    ]))) as unknown as PlayerMatchesRow[];
   const batted = new Set(records.flatMap((r) => r.batting ?? []).map((b) => b.innings_id));
   const bowled = new Set(records.flatMap((r) => r.bowling ?? []).map((b) => b.innings_id));
   if (!batted.size && !bowled.size) return [];
@@ -670,8 +710,8 @@ export async function assertMayActForPlaceholder(
  * scoring screen makes them for a squad and the auction for an approved
  * registration. `ds` must keep derived fields (search keys). Callers check
  * who may. With `id`, the profile is made under that id, once: asking
- * again answers the one there is, so a step repeated after a failure (or
- * tapped twice) cannot make a second player.
+ * again answers the one there is, or whom they have become since, so a step
+ * repeated after a failure (or tapped twice) cannot make a second player.
  */
 export async function createPlaceholderProfile(
   ds: DataSource,
@@ -684,6 +724,8 @@ export async function createPlaceholderProfile(
   if (id) {
     const existing = (await ds.getById("users", id)) as unknown as UsersRow | null;
     if (existing) return { userId: id, username: existing.username ?? "" };
+    const now = (await playersNow(ds, [id]))[id];
+    if (now) return { userId: now, username: "" };
   }
   const slug = fullName.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
   const username = await generateUniqueUsername(ds, fullName, null);
@@ -816,6 +858,9 @@ export async function addTeamPlayers(
   const byId = new Map(
     (profiles as unknown as UsersRow[]).map((u) => [u.id, u]),
   );
+  // As in `addTeamPlayer`.
+  const now = await playersNow(ds, ids.filter((id) => !byId.has(id)));
+  if (Object.keys(now).length) return addTeamPlayers(ds, callerId, teamId, ids.map((id) => now[id] ?? id), matchId);
   const inSquad = new Set(squad.map((r) => String(r.user_id)));
   // Why each may not be added (null: they may), asked side by side.
   const reasons = await Promise.all(
@@ -873,7 +918,8 @@ export async function addTeamPlayers(
  * Adds a registered player to a team's squad: the scorer picks someone who
  * already has a profile instead of creating a second one. The same people
  * may do it as `createTeamPlayer`; a placeholder, only someone who may add
- * players to a team that already has it.
+ * players to a team that already has it. A phone keeps the players it added
+ * last: one of them who is somebody else by now is added as that one.
  */
 export async function addTeamPlayer(
   ds: DataSource,
@@ -889,7 +935,11 @@ export async function addTeamPlayer(
     "users",
     userId,
   )) as unknown as UsersRow | null;
-  if (!user) throw new DbQueryError("player_not_found", "22000");
+  if (!user) {
+    const now = (await playersNow(ds, [userId]))[userId];
+    if (now) return addTeamPlayer(ds, callerId, teamId, now, matchId);
+    throw new DbQueryError("player_not_found", "22000");
+  }
   if (user.is_placeholder === true) {
     await assertMayActForPlaceholder(ds, callerId, userId, {
       every: false,

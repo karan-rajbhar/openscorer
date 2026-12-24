@@ -18,7 +18,7 @@ import { setPlayerClaimEmail } from "~/app/teams/actions";
 import { useAuth } from "~/lib/auth";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
-/** The sign-in message for someone claiming their player profile. */
+/** The sign-in message for a player who has no account yet. */
 export function claimMessage(
   inviter: string | undefined,
   email: string,
@@ -27,16 +27,16 @@ export function claimMessage(
   const who = inviter?.trim() || "Someone";
   return (
     `${who} added you to ${team.name} on OpenScorer\n` +
-    `Open ${inviteLink(email, `/teams/${team.id}?tab=squad`)} and sign in with Google using ${email}: your player profile and its matches become yours.`
+    `Open ${inviteLink(email, `/teams/${team.id}?tab=squad`)} and sign in with Google using ${email}: your matches here become yours.`
   );
 }
 
 /**
- * "Invite to claim": the admin enters a squad player's real Google email.
- * When that person signs in with it, this profile (and every match it has
- * played) becomes their account. No email is sent: the admin shares the
- * message. With `invitedAs` (a masked address) the admin can change the
- * email or remove it.
+ * "Invite by email", for who would rather not send a link: the admin enters
+ * a squad player's real Google email. When that person signs in with it,
+ * this profile (and every match it has played) becomes their account. No
+ * email is sent: the admin shares the message. With `invitedAs` (a masked
+ * address) the admin can change the email or remove it.
  */
 export function ClaimProfileDialog({
   open,
@@ -98,7 +98,7 @@ export function ClaimProfileDialog({
       setShareText(claimMessage(name, res.shareEmail, team));
       setEmail("");
     } else {
-      setResult({ ok: true, text: "Email removed. Nobody can claim the profile now." });
+      setResult({ ok: true, text: "Email removed." });
     }
     router.refresh();
   };
@@ -115,12 +115,11 @@ export function ClaimProfileDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-balance">
-            Invite {player.name} to claim this profile
+            Invite {player.name} by email
           </DialogTitle>
           <DialogDescription>
-            When they sign in with Google using this email, the profile and
-            every match it has played become theirs. No email is sent: you
-            share the message yourself.
+            When they sign in with Google using it, their matches here become
+            theirs. No email is sent: you share the message yourself.
           </DialogDescription>
         </DialogHeader>
         {invitedAs && (

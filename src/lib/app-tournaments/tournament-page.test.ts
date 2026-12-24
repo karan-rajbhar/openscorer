@@ -31,15 +31,8 @@ describe("the tabs of a tournament", () => {
     expect(tabs(cup())).toEqual(["overview", "teams"]);
     expect(tabs(cup(), true)).toEqual(["overview", "matches", "teams"]);
     const played = cup({ table: [row("a", 2, 1), row("b", 0, 1)], entries: [entry("a"), entry("b")], matches: [won("a", "b")], tournament: { status: "completed", auction_status: "finished" } });
-    expect(tabs(played)).toEqual(["overview", "matches", "table", "stats", "teams", "auction"]);
+    expect(tabs(played)).toEqual(["overview", "matches", "table", "stats", "teams"]);
     expect(tabs(cup({ tournament: { status: "completed" } }), true)).toEqual(["overview"]);
-  });
-
-  it("has a tab for the auction once there is one, for everyone once it has begun", () => {
-    const setup = cup({ tournament: { auction_status: "setup" } });
-    expect(tabs(setup)).not.toContain("auction");
-    expect(tabs(setup, true)).toContain("auction");
-    expect(tabs(cup({ tournament: { auction_status: "live" } }))).toContain("auction");
   });
 
   it("keeps the points table of a knockout back until somebody has played", () => {
@@ -49,7 +42,7 @@ describe("the tabs of a tournament", () => {
   });
 
   it("opens the tab a link from the site asks for", () => {
-    expect(["standings", "fixtures", "teams", "analysis", "auction"].map((t) => tabFrom(t))).toEqual(["table", "matches", "teams", "stats", "auction"]);
+    expect(["standings", "fixtures", "teams", "analysis"].map((t) => tabFrom(t))).toEqual(["table", "matches", "teams", "stats"]);
     expect([tabFrom(), tabFrom("toString"), tabFrom("nothing"), tabFrom(["teams"])]).toEqual(["overview", "overview", "overview", "overview"]);
     expect([siteTab("stats"), siteTab("overview")]).toEqual(["analysis", ""]);
   });

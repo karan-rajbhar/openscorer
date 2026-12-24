@@ -47,6 +47,14 @@ import { ContentSheet, pinnedPage, ScreenBar } from "~/components/ds/screen";
 import { PageContainer } from "~/components/layout/page";
 import { LivePerformanceCard } from "~/components/players/live-performance-card";
 import { EntityActions } from "~/components/follow/entity-actions";
+import { FindMyself } from "~/components/claims/find-myself";
+import { MyClaims } from "~/components/claims/my-claims";
+import { IsThisYou, TheirLink } from "~/components/claims/no-account";
+import type { NamedPlayer } from "~/lib/claims/types";
+import { adminDataSource } from "~/lib/admin-data-source";
+import { becameWhom } from "~/lib/firebase/rpc/claim-docs";
+import { leadsTeam } from "~/lib/firebase/who-may";
+import { seasonFigures, type SeasonFigures } from "~/lib/season-stats";
 import { liveScorecardInnings } from "~/lib/firebase/live-innings";
 import { livePerformanceOf } from "~/lib/firebase/live-player";
 import type { LiveScorecardDoc } from "~/lib/firebase/live-scorecard";
@@ -72,7 +80,7 @@ const loadPlayer = cache(async (rawId: string) => {
   if (!ref) return null;
   const db = await createServerClient();
   const select =
-    "id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style";
+    "id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder, updated_at";
   const { column, value } = playerLookup(ref);
   const { data } = await db
     .from("users")
@@ -89,6 +97,36 @@ const loadPlayer = cache(async (rawId: string) => {
     .maybeSingle();
   return byHandle ? { user: byHandle, redirectTo: playerPath(byHandle) } : null;
 });
+
+/** A squad of theirs, with who runs that team. */
+type Membership = PlayerTeamMembership & {
+  team: {
+    created_by?: string | null;
+    captain_id?: string | null;
+    vice_captain_id?: string | null;
+    club?: { owner_id?: string | null } | null;
+  };
+};
+
+/** The player as "Is this you?" names them, from what the page has read. */
+function namedPlayer(
+  user: { id: string; full_name: string; avatar_url?: string | null },
+  squads: Membership["team"][],
+  { matches, runs, wickets }: SeasonFigures,
+  records: PlayerMatchesRow[],
+): NamedPlayer {
+  return {
+    id: user.id,
+    name: user.full_name,
+    photo: user.avatar_url ?? null,
+    teams: squads.slice(0, 3).map(({ id, name }) => ({ id, name })),
+    moreTeams: Math.max(0, squads.length - 3),
+    matches,
+    runs,
+    wickets,
+    lastPlayed: records.map((r) => r.match_date ?? "").sort().at(-1) || null,
+  };
+}
 
 export async function generateMetadata({
   params,
@@ -117,15 +155,23 @@ export default async function PlayerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{
+    tab?: string;
+    /** Back from signing in to say "That's me". */
+    me?: string;
+  }>;
 }) {
   const resolvedSearchParams = await searchParams;
-  const { tab } = resolvedSearchParams ?? {};
+  const { tab, me } = resolvedSearchParams ?? {};
 
   const db = await createServerClient();
 
-  const loaded = await loadPlayer((await params).id);
+  const { id: rawId } = await params;
+  const loaded = await loadPlayer(rawId);
   if (!loaded) {
+    // Links to the old page are in people's chats.
+    const now = await becameWhom(adminDataSource(), rawId);
+    if (now) redirect(playerPath({ id: now }));
     notFound();
   }
   if (loaded.redirectTo) {
@@ -143,9 +189,10 @@ export default async function PlayerPage({
   // Every figure comes from the player's player_matches records, read once:
   // the career and each season are counted from the same matches.
   // Kept for a minute: the tabs that list matches render this page again.
+  // Not past matches that moved to them, which touch their profile last.
   const [{ data: currentUserData }, shared] = await Promise.all([
     db.auth.getUser(),
-    cachedBriefly(`player-page:${id}`, async () => {
+    cachedBriefly(`player-page:${id}:${user.updated_at}`, async () => {
       const [{ data: teamPlayers }, { data: records }] =
         await Promise.all([
         db
@@ -153,7 +200,7 @@ export default async function PlayerPage({
           .select(
             `
             id, role_in_team, jersey_number, batting_order, created_at,
-            team:teams(id, name, short_name, logo_url, team_type, description, club:clubs(id, name))
+            team:teams(id, name, short_name, logo_url, team_type, description, created_by, captain_id, vice_captain_id, club:clubs(id, name, owner_id))
           `,
           )
           .eq("user_id", id)
@@ -173,7 +220,7 @@ export default async function PlayerPage({
     tab === "batting" || tab === "bowling" || tab === "matches";
 
   const records = (recordsData ?? []) as unknown as PlayerMatchesRow[];
-  const teams = (teamPlayersData ?? []) as unknown as PlayerTeamMembership[];
+  const teams = (teamPlayersData ?? []) as unknown as Membership[];
 
   // Matches: every match the player has a record in, plus their teams'
   // live and next fixtures (indexed, bounded queries: not every fixture
@@ -340,7 +387,31 @@ export default async function PlayerPage({
     match: matchOf(b.match_id),
   })) as unknown as PlayerBowlingPerformance[];
 
-  const isSelf = currentUserData?.user?.id === user.id;
+  // Every record is a match played, one with only a catch in it too,
+  // whatever the season asked for.
+  const fielding = records.map((r) => ({
+    match_id: r.match_id,
+    created_at: r.match_date,
+    catches: r.fielding?.catches ?? 0,
+    stumpings: r.fielding?.stumpings ?? 0,
+    run_outs: r.fielding?.run_outs ?? 0,
+  }));
+
+  const viewerId = currentUserData?.user?.id;
+  const isSelf = viewerId === user.id;
+  // Added by name, and nobody has signed in as them: whoever looks may be
+  // them, or run a team of theirs. (An admin of its club has the link on the
+  // team's page: that right is a read of its own.)
+  const squads = teams.flatMap(({ team }) => (team ? [team] : []));
+  const nobodyYet = user.is_placeholder
+    ? namedPlayer(user, squads, seasonFigures(batting, bowling, fielding), records)
+    : null;
+  const theirTeam =
+    nobodyYet && viewerId
+      ? squads.find(
+          (t) => leadsTeam(t, viewerId) || t.club?.owner_id === viewerId,
+        )
+      : undefined;
   // Contact details are not on the public profile; the signed-in user sees
   // their own email from the session (no read).
   const ownEmail = isSelf ? (currentUserData?.user?.email ?? null) : null;
@@ -431,6 +502,15 @@ export default async function PlayerPage({
       </PlayerHeader>
       <PinnedTitle>{user.full_name}</PinnedTitle>
 
+      {isSelf && (
+        <div className="mt-4 space-y-4 empty:hidden">
+          <MyClaims uid={user.id} onOwnPage />
+          {records.length === 0 && (
+            <FindMyself uid={user.id} noMatches offered />
+          )}
+        </div>
+      )}
+
       {/* Career figures first, then the innings, matches and teams. */}
       <ContentSheet className="mt-4 sm:mt-5">
         <PlayerActivityTabs
@@ -445,15 +525,7 @@ export default async function PlayerPage({
             <SeasonStatistics
               batting={batting}
               bowling={bowling}
-              // Every record is a match played, one with only a catch in it
-              // too, whatever the season asked for.
-              fielding={records.map((r) => ({
-                match_id: r.match_id,
-                created_at: r.match_date,
-                catches: r.fielding?.catches ?? 0,
-                stumpings: r.fielding?.stumpings ?? 0,
-                run_outs: r.fielding?.run_outs ?? 0,
-              }))}
+              fielding={fielding}
               between={
                 <>
                   {livePerformances.length > 0 && (
@@ -465,6 +537,22 @@ export default async function PlayerPage({
             />
           }
         />
+        {nobodyYet && (
+          <div className="mt-6 space-y-4">
+            {theirTeam && (
+              <TheirLink
+                player={nobodyYet}
+                team={{ id: theirTeam.id, name: theirTeam.name }}
+              />
+            )}
+            <IsThisYou player={nobodyYet} askNow={me === "1"} />
+          </div>
+        )}
+        {isSelf && records.length > 0 && (
+          <div className="mt-6">
+            <FindMyself uid={user.id} noMatches={false} offered />
+          </div>
+        )}
       </ContentSheet>
     </PageContainer>
   );

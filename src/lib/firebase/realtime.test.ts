@@ -121,19 +121,25 @@ describe("watchDoc", () => {
   });
 
   it("starts over when shown after a long absence whose pause never ran", () => {
+    const status = vi.fn();
     const stop = watchDoc(
       {} as never,
       "live_state",
       "m1",
-      { next: vi.fn() },
+      { next: vi.fn(), status },
       { pauseWhenHiddenMs: 60_000 },
     );
+    listeners[0]!.next(snap({ version: 1 }));
     setHidden(true);
     // A frozen background tab: the clock moves on, the pause timer does not.
     vi.setSystemTime(Date.now() + 5 * 60_000);
     setHidden(false);
     expect(listeners[0]!.unsubscribe).toHaveBeenCalledTimes(1);
     expect(listeners).toHaveLength(2);
+    // What is on show is as old as if it had run.
+    expect(status).toHaveBeenLastCalledWith("paused");
+    listeners[1]!.next(snap({ version: 5 }));
+    expect(status).toHaveBeenLastCalledWith("connected");
     stop();
   });
 

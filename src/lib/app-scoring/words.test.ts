@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LiveLastChange } from "~/lib/hooks/useLiveState";
-import { newPlayerWords, otherScorerWords, refusedWords } from "../../../mobile/src/scoring/words";
+import type { Innings, Match } from "~/lib/match-types";
+import { makeInnings, makeMatch } from "~/test/factories";
+import { newPlayerWords, otherScorerWords, refusedWords, standingWords } from "../../../mobile/src/scoring/words";
 
 describe("a change the server refused", () => {
   it("names it, says why, and what waits behind it", () => {
@@ -54,5 +56,32 @@ describe("what another scorer did", () => {
   it("says what they corrected, whenever they do", () => {
     const correction = { kind: "swap_batters" as const, over: 4, ball: 4, from_id: "p1", to_id: "p2" };
     expect(words(by(1, { correction }), score(1, 15), score(1, 15), by(0))).toBe("Asha Stone swapped Ravi and Noor from 4.4 to the end of the innings");
+  });
+});
+
+describe("how the side at bat stands, on the board", () => {
+  const inn = (more: Partial<Innings> = {}) => makeInnings({ team_id: "t2", innings_number: 2, target_runs: 161, total_runs: 121, total_balls: 90, ...more });
+  const match = (more: Partial<Match> = {}) => makeMatch({ status: "live", overs_per_innings: 20, balls_per_over: 6, ...more });
+  const owls = { name: "Mill Owls", short_name: "OWL" };
+
+  it("needs so many runs from so many balls, by the name the board has room for", () => {
+    expect(standingWords(match(), inn(), owls)).toBe("OWL need 40 runs from 30 balls");
+    expect(standingWords(match(), inn(), { name: "Mill Owls", short_name: null })).toBe("Mill Owls need 40 runs from 30 balls");
+    expect(standingWords(match(), inn(), null)).toBe("They need 40 runs from 30 balls");
+    expect(standingWords(match(), inn({ innings_number: 1, target_runs: null }), owls)).toBeNull();
+  });
+
+  it("leads or trails in a match of two innings a side, until the last one is a chase", () => {
+    const first = inn({ team_id: "t1", innings_number: 1, target_runs: null, total_runs: 300 });
+    const test = match({ innings_per_side: 2, overs_per_innings: null, innings: [first] });
+    expect(standingWords(test, inn({ target_runs: null }), owls)).toBe("OWL trail by 179 runs");
+    expect(standingWords(test, inn({ target_runs: null, total_runs: 301 }), owls)).toBe("OWL lead by 1 run");
+    expect(standingWords(test, first, owls)).toBeNull();
+    expect(standingWords(test, inn({ innings_number: 4 }), owls)).toBe("OWL need 40 runs");
+  });
+
+  it("says nothing once the match is over: nobody needs those runs any more", () => {
+    expect(standingWords(match({ status: "completed" }), inn(), owls)).toBeNull();
+    expect(standingWords(match({ status: "abandoned" }), inn(), owls)).toBeNull();
   });
 });

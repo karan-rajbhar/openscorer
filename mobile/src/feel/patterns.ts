@@ -92,6 +92,15 @@ export const PATTERNS = {
   sent: taps(tap(0, 0.45, 0.3), tap(110, 0.65, 0.6)),
   /** Refused, or did not work. */
   refused: taps(tap(0, 0.9, 0.9), tap(110, 0.9, 0.9)),
+
+  // The player auction: in the hall nobody looks at their phone.
+  /** Somebody went past one's own bid. */
+  outbid: taps(tap(0, 1, 1), tap(80, 1, 1), tap(160, 1, 1)),
+  /** Somebody one has marked is up: a rising pair, twice. */
+  wanted: taps(tap(0, 0.5, 0.4), tap(70, 0.75, 0.7), tap(320, 0.5, 0.4), tap(390, 0.75, 0.7)),
+  won: taps(tap(0, 0.6, 0.5), tap(110, 0.8, 0.6), tap(220, 1, 0.8), tap(400, 1, 0.8), tap(580, 1, 0.8)),
+  /** The hammer, and its echo. */
+  sold: taps(tap(0, 1, 0.5), tap(130, 0.6, 0.2), tap(240, 0.4, 0.1)),
 } satisfies Record<string, Pattern>;
 
 export type Feel = keyof typeof PATTERNS;
@@ -100,8 +109,8 @@ export type Feel = keyof typeof PATTERNS;
 export const BALL_FEELS = ["dot", "one", "two", "three", "many", "four", "six", "wicket", "undo", "swap"] as const satisfies readonly Feel[];
 export const MOST_MS = 420;
 
-/** What the match did. All else only answers a finger, and on Android the phone does that itself. */
-export const RESULT_FEELS = [...BALL_FEELS, "over", "innings", "fifty", "hundred", "result"] as const satisfies readonly Feel[];
+/** What the match, or the auction, did. All else only answers a finger, and on Android the phone does that itself. */
+export const RESULT_FEELS = [...BALL_FEELS, "over", "innings", "fifty", "hundred", "result", "outbid", "wanted", "won", "sold"] as const satisfies readonly Feel[];
 
 /** The faintest tap still felt on Android, and where its strong one starts. */
 const FELT = 0.35;

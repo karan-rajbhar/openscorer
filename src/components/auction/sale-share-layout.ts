@@ -10,7 +10,7 @@ import type { AuctionDoc, LiveLast, PoolPlayer } from "~/lib/auction/types";
 import { playingRoleLabel } from "~/lib/player-profile";
 import { readableTextOn } from "../overlay/overlay-themes";
 import { teamColourOf } from "../overlay/auction/view-model";
-import { teamCode } from "./parts";
+import { teamCode } from "~/lib/auction/team-code";
 
 export interface SaleImageModel {
   tournament: string;

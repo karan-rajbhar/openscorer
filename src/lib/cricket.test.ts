@@ -1815,6 +1815,13 @@ describe("match format wording", () => {
     ).toBe("8 overs");
     expect(matchFormatName({ match_format: "Custom" })).toBe("Match");
   });
+
+  it("says one over, as a first try of the app often has", () => {
+    const one = { match_format: "Custom", overs_per_innings: 1 };
+    expect(matchFormatLabel(one)).toBe("1 over");
+    expect(matchFormatLabel(one, "ov")).toBe("1 ov");
+    expect(matchFormatName(one)).toBe("1 over");
+  });
 });
 
 describe("formatFowOvers", () => {

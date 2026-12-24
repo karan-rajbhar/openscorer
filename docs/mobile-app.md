@@ -21,6 +21,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
+- **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -72,9 +73,9 @@ The Live Activity brings its own dark ground. A lock screen can be black while t
 
 On Android a link such as `https://openscorer.in/matches/<id>` opens in the app. Three things make that work:
 
-- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
+- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (an auction, a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
@@ -228,9 +229,26 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
 
+## "This is me"
+
+A scorer types a name in the middle of a match, and that makes a player without an account. The real person signs in weeks later: "That's me", whoever runs the team says yes, and the matches are theirs. The rules are the server's. What the website says too is in `src/lib/claims/words.ts`; the app's part is `mobile/src/claims`, and what it asks is in `data/claims.ts` (tests: `src/lib/app-claims`).
+
+- **Ways in**: a player's own link (`/join/<token>`), which is the yes at the same time unless the name does not fit or the team said no before. The link for the team's group (`/teams/<id>?tab=squad&me=1`): "Which one are you?" above the squad, until "None of these" takes `me` out of the address. The page of any player without an account. The first sign-in; Home for who is in no team; one's own page for who has no matches. For everybody at any time `/join`, by "Are matches missing?" on one's own page.
+- **A link to a player who is somebody by now** leads on to them: a page that finds nobody, by id or by @name, asks the server whom they became (`useWhoTheyBecame`).
+- **Nobody is held up at the first sign-in.** "Have you played before?" comes only if the names are there within two seconds, and one tap passes it by. Names that come later, or were left without an answer, are asked about on Home.
+- **Signed out, one tap is enough.** `useSignedInFirst` leads to the sign-in page (`?known=1`: nothing is asked there) and does what was tapped once the page is in front again. There is a user before that, but the server may not have let them in yet.
+- **What the phone remembers** (`claims/kept.ts`): what they said that is still open, who was found, who they are not, and that they run a team. So how it stands is asked only while something is open, and how it ended is said once.
+- **How it stands** is asked by the card that says it, on whatever page it is: each time they come back to the app, and every 20 seconds for three minutes after "That's me", as whoever has to say yes may stand beside them. No longer, as each look reads every team of that player. Once it is theirs the pages are read again.
+- **Moving the matches takes several calls.** `sayIt` makes them, and `<CarryOn />` in the root layout goes on with what was cut off, on whatever page one is. It does so too for somebody one said yes to: they may not open the app for days. A line that died is tried again after half a minute, what the server refused after five; and whether a match is over that one waits for is asked every five minutes at most.
+- **Waiting for my answer**: Home asks once in five minutes at most, and only for who is in a team or was seen to run one; a team's page asks for who runs it, each time they come back to it. A player's reminder leads there (`&yes=1`), and tells who is not signed in why they are there. What a yes does stands right above it and does not scroll away, as nothing asks a second time; a no is asked about once more, in the same sheet. With more than one the next takes its place in the same sheet, and a tap in its first half second counts for nothing: it was meant for the one before.
+- **An answer that nobody heard back about** may have got there. The questions are read again, and only when that one is gone is it said so ("Your yes got there."); a yes is then seen through like any other.
+- **A player's link is a secret.** It is in no log: in the key of its query it stands last, and the error log is told only the first part. Sent a second time within ten minutes it is the same one (`claims/link.ts`), as a new one ends the last; after a no it is a new one, as only that asks once more. When a team goes along with the player, that is read before the share sheet comes.
+
+To try it with the sample data: as Sample Scorer add a "nils" to a team, then sign in as Nils Holm. The first time that is a new account. Links are made for the site's own address, so give the app the end of one: `adb shell am start -a android.intent.action.VIEW -d "openscorer:///join/<token>" in.openscorer.app`.
+
 ## A tournament
 
-`app/tournaments/[id].tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`, `auction-words.ts`), tested in `src/lib/app-tournaments`.
+`app/tournaments/[id]/index.tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`), tested in `src/lib/app-tournaments`.
 
 - **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site. Each team is read once: the table's come with their entry, or with a match of theirs. Only the page in front is read again when it is older than half a minute (`useKeptFresh`).
 - **Teams put in one after the other** show at once and are sent in turn (`in-turn.ts`): for each the server works the whole table out again. The pages are read again once, when the sheet closes.
@@ -243,7 +261,24 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
-- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`). Most tournaments never hold one, so its tab is there once there is an auction (for everyone once it has begun), and the menu's "Hold a player auction" opens the site to begin one.
+- **On the website**: sponsors, and setting up a player auction.
+
+## A player auction
+
+Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`, which everybody follows and owners bid from, and `run.tsx` for the auctioneer. `mobile/src/auction` is what is in them. The listeners, what is sent, every sum and every reason are the site's (`components/auction/use-auction.ts`, `src/lib/auction`): nothing here works out a price. Choices and words have files without phone code, tested in `src/lib/app-auction`.
+
+- **No tab**: most tournaments hold no auction, and the key to bid needs a page that keeps it in place. One row leads there (`entry.tsx`; for whom and in what words: `entry-words.ts`). Who owns a team stands only in the auction's own document. The tournament's page reads that once, for who is signed in and until the auction is over.
+- **One `useLiveAuction` for a page**, and everything in it is handed `now`: a second one would listen twice. So from one page to the other it is `router.replace`: with both open, both would listen and buzz.
+- **The seconds are the server's** (`server-clock.ts`), as a phone's clock may be off by any number of them. Every change carries the server's time and got here later than that. An answer of `/api/health` also got here after it was asked for. Together they say how far apart the clocks are, and the least of it counts: no phone says that the time is up before it is. A change alone may be an hour old, so nothing is known before the first answer, and no seconds are shown. It is asked again when the app comes to the front or gets a network, every ten minutes, and when a change seems to come very late: the phone's clock may have been set.
+- **The line** (`now.line`). `old`: what is shown may be behind. The keys stay on, as a bid goes with the state it was made against and is refused if that has moved on. `none`: nothing gets through (`matches/line.ts`), the keys are off and the page says to go on by voice. Neither shows a price as if it were the last.
+- **Hours on one page**: for the auctioneer and the owners the screen stays on while it is live, and the connection is kept in use between players too, or the first tap after a long talk would wait for a new one. The only thing drawn each second is `Clock`.
+- **The page everybody follows is one list** (`board.tsx`; its order and its rows: `board-words.ts`), as there may be 400 players and a price that changes above must not move who reads below.
+- **An owner's bar** (`bid-bar.tsx`, `use-bids.ts`; what it says: `bid-words.ts`) keeps its height in every state. The key bids what it said when the finger came down (`components/auction/use-aim.ts`): with another price under the finger nothing goes out, and it says so. It says "Sending" until the server has the bid, and "Yours" only then.
+- **The auctioneer's taps** (`taps.ts`) show at once, grey, and up to three wait behind the one on its way, as a hall calls faster than any answer comes. Each keeps its team and its amount, and goes out only if that still fits what has come back. If one does not count, those behind it go with it, and the page names them.
+- **What went wrong with a tap** (`now.notice`) is said beside the keys, never in a toast, and never sends anything again by itself.
+- **The auctioneer's ⋯** (`run-sheet.tsx`) is one sheet, as the tournament's is. What changes a squad by hand, or ends the auction, waits until nobody is up. A page of it closes once the server has said yes.
+- **On the website**: rules, teams, owners, the list of players, names sent in, and what comes after the end. `useAuctionSite` opens a part of it by the sign-in page, as the app's sign-in does not count there and the site shows a stranger no auction before the start. When they are back the tournament is read again: an iPhone's app was in front all the while and would not know (`openSitePage` says when, on both).
+- **Links**: `?tab=auction` opens the page. With `&part=` the site's part opens over it.
 
 ## Where an iPhone differs from Android
 

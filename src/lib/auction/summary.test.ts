@@ -6,6 +6,7 @@ import {
   setupSteps,
   playerFigures,
   ruleLines,
+  shortSquads,
   squadMix,
   statsLine,
   summarise,
@@ -376,10 +377,53 @@ describe("a squad's make-up", () => {
       "2 all-rounders",
     );
     expect(squadMix([])).toBe("");
+    // Nobody's role is known, as after a pasted list of names.
+    expect(squadMix([of(null)])).toBe("1 player");
+    expect(squadMix([of(null), { player: null }])).toBe("2 players");
+  });
+});
+
+describe("shortSquads", () => {
+  const squads = (...sizes: number[]) =>
+    sizes.map((size, i) => ({
+      team: team(`t${i}`, ["Lions", "Tigers", "Bears", "Wolves", "Hawks"][i]!),
+      players: Array.from({ length: size }),
+    }));
+
+  it("names the teams that are not full enough to finish", () => {
+    expect(shortSquads(squads(3, 4), rules)).toBeNull();
+    expect(shortSquads(squads(3, 2), rules)).toBe(
+      "Tigers has fewer than 3 players.",
+    );
+    expect(shortSquads(squads(0, 2, 3), rules)).toBe(
+      "Lions and Tigers have fewer than 3 players.",
+    );
+    expect(shortSquads(squads(0, 2, 1, 5), rules)).toBe(
+      "Lions, Tigers and Bears have fewer than 3 players.",
+    );
+    // More names than one reads.
+    expect(shortSquads(squads(0, 2, 1, 1, 3), rules)).toBe(
+      "4 teams have fewer than 3 players.",
+    );
+  });
+
+  it("speaks of no player where one is enough", () => {
+    expect(shortSquads(squads(0, 1), { ...rules, min_squad: 1 })).toBe(
+      "Lions has no player yet.",
+    );
+    expect(shortSquads(squads(0, 0), { ...rules, min_squad: 1 })).toBe(
+      "Lions and Tigers have no player yet.",
+    );
   });
 });
 
 describe("ruleLines", () => {
+  it("speaks of one other player where a squad needs two", () => {
+    expect(ruleLines({ ...rules, min_squad: 2 })[2]).toBe(
+      "A team may bid up to 9,800 pts for its first player: it keeps the lowest base price for the other one it still needs",
+    );
+  });
+
   it("says the rules in the organiser's own figures", () => {
     expect(
       ruleLines({

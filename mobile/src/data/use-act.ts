@@ -1,14 +1,8 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/bridge/toast";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { readListsAgain } from "./list-query";
 import { useSending } from "./use-sending";
-
-/** The app's pages, and what somebody runs: kept for minutes, for a new team or match to choose from. */
-const LISTS = ["app", "myClubs", "userManagedClubs", "matchWizardData", "matchWizardScope"];
-
-/** After a change; and after one that was not answered, as it may be there all the same. */
-export const readListsAgain = (queries: QueryClient, ...more: string[]) =>
-  Promise.all([...LISTS, ...more].map((list) => queries.invalidateQueries({ queryKey: [list] })));
 
 /**
  * Asks the server for a change: `busy` while it runs, and `what` it is, also

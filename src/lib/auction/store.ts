@@ -178,16 +178,16 @@ function putResults(
 /**
  * Copies the auction's status onto its tournament (`auction_status`), which
  * the tournament page reads anyway: it then knows whether to offer the
- * Auction tab without another read. Only a tournament that still exists is
- * written (a patch would otherwise create a stub).
+ * Auction tab without another read. Null once it has none. Only a tournament
+ * that still exists is written (a patch would otherwise create a stub).
  */
 async function stageTournamentStatus(
   t: ScoringTx,
   id: string,
-  status: AuctionStatus,
+  status: AuctionStatus | null,
 ): Promise<void> {
   const tournament = await t.getById("tournaments", id);
-  if (tournament && tournament.auction_status !== status) {
+  if (tournament && (tournament.auction_status ?? null) !== status) {
     t.patch("tournaments", id, { auction_status: status });
   }
 }
@@ -1315,7 +1315,18 @@ export async function removePoolPlayer(
   });
 }
 
-/** A player's category and own base price (null: the category's). */
+/**
+ * Whether Undo would bring this player back up. It does so in the category
+ * and at the base price they had, so it ends when their category changes.
+ */
+const undoBrings = (live: LiveDoc | null, playerId: string): live is LiveDoc =>
+  !!live && live.undo !== null && live.last?.player_id === playerId;
+
+/**
+ * A player's category and own base price (null: the category's). The
+ * category stays for a player in a team or on the block, as in
+ * {@link setPlayersCategory}.
+ */
 export async function updatePoolPlayer(
   ds: DataSource,
   uid: string | null,
@@ -1338,6 +1349,23 @@ export async function updatePoolPlayer(
         !auction.rules.categories.some((c) => c.id === category)
       ) {
         throw new AuctionError("The rules have no such category");
+      }
+      if (category !== player.category_id) {
+        const results = await resultsIn(t, id);
+        const live = liveOf(await t.getById(AUCTION_LIVE, id));
+        const where = results.sales.some((sale) => sale.player_id === playerId)
+          ? "already in a team"
+          : live?.lot?.player_id === playerId
+            ? "on the block"
+            : null;
+        if (where) {
+          throw new AuctionError(
+            `${player.name} is ${where}, so their category stays`,
+          );
+        }
+        if (undoBrings(live, playerId)) {
+          t.put(AUCTION_LIVE, id, liveAfter(live, auction, results, now));
+        }
       }
       next.category_id = category;
     }
@@ -1418,6 +1446,9 @@ export async function setPlayersCategory(
       }
       if (player.category_id === categoryId) return player;
       updated += 1;
+      if (undoBrings(live, player.id)) {
+        t.put(AUCTION_LIVE, id, liveAfter(live, auction, results, now));
+      }
       return { ...player, category_id: categoryId };
     });
     if (updated > 0) putPool(t, { ...pool, players }, now);
@@ -1634,21 +1665,30 @@ function liveAfter(
   };
 }
 
-/** Records a trade between two teams, once the block is clear. */
+/**
+ * Records a trade between two teams, once the block is clear. `requestId` is
+ * the screen's id for this one trade: sent again after a lost answer it is
+ * known by it, as nothing else tells two equal payments apart.
+ */
 export async function recordTrade(
   ds: DataSource,
   uid: string | null,
   id: string,
   input: TradeInput,
+  requestId: string = newId(),
 ): Promise<ResultsDoc> {
   const by = await assertOrganiser(ds, id, uid);
+  if (!/^[\w-]{8,64}$/.test(requestId)) {
+    throw new AuctionError("Could not record the trade. Try again");
+  }
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
     if (!live) throw new AuctionError(auctionMessage("not_started"));
-    if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     const results = await resultsIn(t, id);
+    if (results.trades.some((trade) => trade.id === requestId)) return results;
+    if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     let traded: ResultsDoc;
     try {
       traded = applyTrade(
@@ -1656,7 +1696,7 @@ export async function recordTrade(
         auction.teams.map((team) => team.id),
         results,
         input,
-        { id: newId(), by, at: now },
+        { id: requestId, by, at: now },
       );
     } catch (err) {
       if (err instanceof AuctionRefusal) {
@@ -1902,7 +1942,15 @@ export async function resetAuction(
       {
         ...emptyResults(id),
         version: results.version,
-        sales: results.sales.filter((sale) => sale.kind === "pre"),
+        // The trades go too: back to the team that first gave them away.
+        sales: results.sales
+          .filter((sale) => sale.kind === "pre")
+          .map((sale) => {
+            const from = results.trades
+              .flatMap((trade) => [trade.a, trade.b])
+              .find((side) => side.player_ids.includes(sale.player_id));
+            return from ? { ...sale, team_id: from.team_id } : sale;
+          }),
       },
       now,
     );
@@ -1920,8 +1968,11 @@ export async function resetAuction(
   return auction;
 }
 
-/** Removes everything of the auction (with its tournament). */
-export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+/** The auction's documents of its tournament's own id. */
+const OWN_DOCS = [AUCTION_LIVE, AUCTION_RESULTS, AUCTION_POOL, AUCTIONS];
+
+/** What there can be hundreds of: each player's lot, each name sent in. */
+async function deleteLists(ds: DataSource, id: string): Promise<void> {
   await deleteLots(ds, id);
   const registrations = await ds.query(AUCTION_REGISTRATIONS, [
     { field: "auction_id", op: "==", value: id },
@@ -1931,9 +1982,40 @@ export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
     AUCTION_REGISTRATIONS,
     registrations.map((row) => row.id),
   );
-  for (const table of [AUCTION_LIVE, AUCTION_RESULTS, AUCTION_POOL, AUCTIONS]) {
-    await ds.delete(table, id);
+}
+
+/** Removes everything of the auction (with its tournament). */
+export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+  await deleteLists(ds, id);
+  for (const table of OWN_DOCS) await ds.delete(table, id);
+}
+
+/**
+ * Takes an auction that has not begun off its tournament again. Gone already
+ * is no error: on a weak signal the same tap comes twice, and the second one
+ * clears away what the first may have left.
+ */
+export async function discardAuction(
+  ds: DataSource,
+  uid: string | null,
+  id: string,
+): Promise<void> {
+  await assertOrganiser(ds, id, uid);
+  await tx(ds, async (t) => {
+    const auction = auctionOf(await t.getById(AUCTIONS, id));
+    if (auction && auction.status !== "setup") {
+      throw new AuctionError("The auction has begun, so it cannot be removed");
+    }
+    await stageTournamentStatus(t, id, null);
+    for (const table of OWN_DOCS) t.delete(table, id);
+  });
+  // The next auction may be set up by now: from here on only what it cannot
+  // have yet. Whoever was named by email and has not signed in would get a
+  // team in it without being named again.
+  for (const owner of await pendingOwners(ds, uid, id)) {
+    await cancelOwnerInvite(ds, uid, id, owner.invite_id, owner.team_id);
   }
+  await deleteLists(ds, id);
 }
 
 // ---------------------------------------------------------------------------

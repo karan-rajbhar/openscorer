@@ -1,6 +1,7 @@
 import { Clock, Users, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { AuctionEntry } from "@/auction/entry";
 import { toast } from "@/bridge/toast";
 import type { Entry, TournamentPage } from "@/data/tournament";
 import { Crest } from "@/ui/avatar";
@@ -81,6 +82,7 @@ export function Teams({ d, viewer, onView }: { d: TournamentPage; viewer: Tourna
           <List>{inIt.map((e) => <TeamRow key={e.id} entry={e} note={squadOf(e)} />)}</List>
         </>
       ) : <Empty icon={Users} title="No teams yet" note={viewer.organiser ? "Add your own, or share the tournament: captains ask for a place, you accept." : "Runs your team? Ask for a place here."} action={label} onAction={start} />}
+      <AuctionEntry d={d} viewer={viewer} at="teams" />
     </>
   );
 }

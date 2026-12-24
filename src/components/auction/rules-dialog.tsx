@@ -578,7 +578,7 @@ function OwnerBidding({
     <div className="space-y-4">
       <Checkbox
         label="Team owners may bid from their own phones"
-        description="Owners you name sign in with Google and get a Bid button."
+        description="Owners you name sign in with Google and get a Bid button. You can still enter the bids called out in the hall."
         checked={draft.owner_bidding}
         onChange={(e) =>
           change({ owner_bidding: e.target.checked }, "owner_bidding")
@@ -607,7 +607,7 @@ function OwnerBidding({
           {draft.timer_seconds.trim() !== "" && (
             <Checkbox
               label="Sell by itself when the clock runs out"
-              description="To the team holding the bid, or unsold when nobody bid. Otherwise the auctioneer decides."
+              description="To the team holding the bid, or unsold when nobody bid. If bids are also called out, leave this off: the auctioneer decides."
               checked={draft.auto_close}
               onChange={(e) =>
                 change({ auto_close: e.target.checked }, "auto_close")

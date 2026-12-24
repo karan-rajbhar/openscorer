@@ -1,6 +1,6 @@
 "use client";
 
-import { Gavel, WifiOff } from "lucide-react";
+import { Gavel } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,6 @@ import { ChoiceGroup, SearchField } from "~/components/ds/field";
 import { TeamCrest } from "~/components/ds/avatar";
 import { ListCard, SectionHeader } from "~/components/ds/list";
 import { ScreenBar } from "~/components/ds/screen";
-import { Alert, AlertDescription } from "~/components/ui/alert";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
@@ -23,15 +22,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { drawChoices, nextDraw, type DrawGroup } from "~/lib/auction/draw";
 import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
 import {
+  shortSquads,
   startingPrice,
   summarise,
   type AuctionSummary,
 } from "~/lib/auction/summary";
+import { teamCodeAmong } from "~/lib/auction/team-code";
 import type {
   AuctionAction,
   AuctionData,
@@ -44,6 +46,7 @@ import type {
   PoolDoc,
   PoolPlayer,
 } from "~/lib/auction/types";
+import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { cn } from "~/lib/utils";
 import { asideFigure, dockBleed, keyCap, wrapLabel } from "./classes";
@@ -54,13 +57,14 @@ import {
   LotCard,
   PlayerRow,
   TeamList,
+  fingerDown,
   outcomeText,
-  teamCodeAmong,
 } from "./parts";
 import { PlaceDialog } from "./place-dialog";
 import { ShareSale } from "./share-sale";
 import { ordersFor, RulesDialog } from "./rules-dialog";
 import { attempt } from "./attempt";
+import { useAim, type Aimed } from "./use-aim";
 import {
   useAuction,
   useAuctionCommands,
@@ -538,6 +542,7 @@ function Block({
   send: sendAny,
   busy,
   notice,
+  aim,
   settling,
   teamList,
 }: {
@@ -549,6 +554,8 @@ function Block({
   send: Send;
   busy: AuctionAction["type"] | null;
   notice: CommandNotice | null;
+  /** On who holds the player at what: each button here follows from it. */
+  aim: Aimed;
   /** The buttons have just changed: a tap now was meant for the old ones. */
   settling: boolean;
   /** Every team and its squad: under the controls. */
@@ -560,13 +567,19 @@ function Block({
     (action, options) => sendAny(action, { inline: true, ...options }),
     [sendAny],
   );
+  const { onPressIn, mayGo } = aim;
+  /** Sends what a button said when the finger came down on it, or nothing. */
+  const tap = useCallback(
+    (action: AuctionAction) => {
+      if (mayGo() === "go") void send(action);
+    },
+    [mayGo, send],
+  );
   const [custom, setCustom] = useState(false);
   const { rules } = auction;
   const paused = live.status === "paused";
   const leader = auction.teams.find((t) => t.id === lot.team_id) ?? null;
   const idle = busy === null;
-  const bid = (team_id: string, amount: number) =>
-    send({ type: "bid", team_id, amount });
   // What Undo takes back, said on the button: "Undo LIO 300 pts".
   const last = lot.bids > 0 ? lot.recent[lot.recent.length - 1] : undefined;
   const lastTeam = auction.teams.find((t) => t.id === last?.team_id);
@@ -579,29 +592,47 @@ function Block({
       : lot.bids > 0
         ? { what: "last bid", full: "Undo last bid" }
         : null;
+  // The last tap was meant for what stood there before.
+  const now =
+    leader && lot.amount !== null
+      ? `${leader.name} at ${formatAmount(lot.amount, rules)}`
+      : lot.name;
+  const again = aim.missed ? `Now ${now}. Tap again` : null;
 
   // Keys do what the buttons do, under the same conditions: a key for a
-  // greyed-out button does nothing.
+  // greyed-out button does nothing, nor one for the docked ones at rest.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const key = consoleKeyOf(event);
-      if (!key || !idle) return;
-      if (key.kind === "undo") void send({ type: "undo" });
-      else if (key.kind === "sell" && leader) void send({ type: "sell" });
+      if (!key || !idle || (settling && key.kind !== "bid")) return;
+      onPressIn();
+      if (key.kind === "undo") tap({ type: "undo" });
+      else if (key.kind === "sell" && leader) tap({ type: "sell" });
       else if (key.kind === "unsold" && lot.bids === 0) {
-        void send({ type: "unsold" });
+        tap({ type: "unsold" });
       } else if (key.kind === "bid" && !paused) {
         const team = auction.teams[key.team];
         const total = live.teams.find((t) => t.id === team?.id);
         const amount = nextBidOf(rules, lot);
         if (team && total && bidRefusal(rules, lot, total, amount) === null) {
-          void send({ type: "bid", team_id: team.id, amount });
+          tap({ type: "bid", team_id: team.id, amount });
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [auction.teams, idle, leader, live.teams, lot, paused, rules, send]);
+  }, [
+    auction.teams,
+    idle,
+    leader,
+    live.teams,
+    lot,
+    onPressIn,
+    paused,
+    rules,
+    settling,
+    tap,
+  ]);
 
   return (
     // On a laptop the player and their figures sit beside the controls, so
@@ -622,7 +653,7 @@ function Block({
         paused={paused}
         narrow
       />
-      <div className="max-lg:contents lg:space-y-4">
+      <div className="max-lg:contents lg:space-y-4" {...fingerDown(aim)}>
         {paused ? (
           <PausedCard send={send} busy={busy} />
         ) : (
@@ -631,7 +662,7 @@ function Block({
             auction={auction}
             live={live}
             disabled={!idle}
-            onBid={(teamId, amount) => void bid(teamId, amount)}
+            onBid={(team_id, amount) => tap({ type: "bid", team_id, amount })}
             onOther={() => setCustom(true)}
           />
         )}
@@ -639,7 +670,7 @@ function Block({
             bid back; with none, pass the player or take them off. */}
         <div
           className={cn(
-            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
+            "flex flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
             // The bar still takes the tap: let through, it would land on a
             // team's button behind the bar and be a bid.
             settling && "[&_button]:pointer-events-none",
@@ -647,7 +678,13 @@ function Block({
             "lg:mx-0 lg:px-0",
           )}
         >
-          <CommandNote notice={notice} />
+          {/* Undo and Sold stay where they are for it: the docked bar grows
+              upwards, on a laptop it comes in under them. */}
+          <CommandNote
+            notice={notice}
+            again={again}
+            className="lg:order-last"
+          />
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
             <Button
               variant="outline"
@@ -655,7 +692,7 @@ function Block({
               className={cn(wrapLabel.lg, "h-full px-3")}
               disabled={!idle}
               loading={busy === "undo"}
-              onClick={() => void send({ type: "undo" })}
+              onClick={() => tap({ type: "undo" })}
               aria-label={undo?.full ?? "Undo: take them off the block"}
             >
               <span className="leading-tight">
@@ -674,7 +711,7 @@ function Block({
                 className={cn(wrapLabel.lg, "h-full")}
                 disabled={!idle}
                 loading={busy === "sell"}
-                onClick={() => void send({ type: "sell" })}
+                onClick={() => tap({ type: "sell" })}
               >
                 <span>
                   Sold to {leader.name} for {formatAmount(lot.amount, rules)}
@@ -688,7 +725,7 @@ function Block({
                 className={cn(wrapLabel.lg, "h-full")}
                 disabled={lot.bids > 0 || !idle}
                 loading={busy === "unsold"}
-                onClick={() => void send({ type: "unsold" })}
+                onClick={() => tap({ type: "unsold" })}
               >
                 Unsold
                 <KeyHint>X</KeyHint>
@@ -706,7 +743,8 @@ function Block({
           rules={rules}
           teams={auction.teams}
           totals={live.teams}
-          onBid={bid}
+          // Answered in a toast: the bar is behind the window.
+          onBid={(team_id, amount) => sendAny({ type: "bid", team_id, amount })}
         />
       )}
     </div>
@@ -1201,13 +1239,25 @@ export function AuctionConsole({
     serverNow,
   });
   const { auction, pool, results, live } = snap;
-  const { send, busy, notice } = useAuctionCommands(
+  const { send, busy, own, notice } = useAuctionCommands(
     tournamentId,
     live,
     snap.refresh,
   );
-  const seconds = useCountdown(live?.lot?.deadline, snap.offset);
+  const lot = live?.lot ?? null;
+  const cameUp = useJustChanged(`${lot?.seq ?? ""}`, SETTLE_MS);
+  // An owner's bid from their phone changes what the buttons do: a tap
+  // meant for what stood there before is not sent.
+  const aim = useAim(lot ? `${lot.seq}:${lot.team_id}:${lot.amount}` : "", {
+    rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS,
+    // A sale undone brings its player back up: other keys lie there now.
+    own: own === "bid" || (own === "undo" && !cameUp),
+    busy,
+  });
+  const seconds = useCountdown(lot?.deadline, snap.offset);
   useWakeLock(live?.status === "live");
+  // The first tap after a long talk between two players must not wait.
+  useKeepConnectionWarm(live?.status === "live");
   useAutoClose(auction, live, seconds, send, true);
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
@@ -1229,12 +1279,12 @@ export function AuctionConsole({
   // Who is on the block, and whether anyone has bid: when either changes,
   // the buttons under the thumb do something else.
   const settling = useJustChanged(
-    `${live?.lot?.seq ?? ""}:${(live?.lot?.bids ?? 0) > 0}`,
+    `${lot?.seq ?? ""}:${(lot?.bids ?? 0) > 0}`,
     SETTLE_MS,
   );
   // A player picked from far down the list, or sold with the squads open:
   // the next step starts at the top, with the player and the teams to tap.
-  const onBlock = live?.lot?.seq ?? null;
+  const onBlock = lot?.seq ?? null;
   const firstStep = useRef(true);
   useEffect(() => {
     if (firstStep.current) {
@@ -1281,18 +1331,22 @@ export function AuctionConsole({
     if (ok) await send({ type: "release", player_id: player.id });
   };
   const finish = async () => {
+    const left = summary.waiting.length;
     const ok = await ask({
       title: "Finish the auction?",
-      description:
-        summary.waiting.length > 0
-          ? `${summary.waiting.length} players have not come up. You can reopen the auction later.`
-          : "You can reopen it later to fix something.",
+      description: [
+        left > 0 &&
+          `${left} ${left === 1 ? "player has" : "players have"} not come up.`,
+        shortSquads(summary.teams, auction.rules),
+        "You can reopen the auction later.",
+      ]
+        .filter(Boolean)
+        .join(" "),
       confirmLabel: "Finish",
     });
     if (ok) await send({ type: "finish" });
   };
 
-  const lost = snap.status === "error";
   // While players come up, the screen takes a laptop's width.
   const bidding =
     !!live && auction.status !== "setup" && live.status !== "finished";
@@ -1339,16 +1393,9 @@ export function AuctionConsole({
         <AuctionStatusLine
           status={live?.status ?? auction.status}
           summary={summary}
+          line={snap.status}
         />
       </div>
-      {lost && (
-        <Alert role="status" className="rounded-xl">
-          <WifiOff className="h-4 w-4" aria-hidden="true" />
-          <AlertDescription>
-            Reconnecting to the auction. What you see may be a moment old.
-          </AlertDescription>
-        </Alert>
-      )}
 
       {!live || auction.status === "setup" ? (
         <StartCard
@@ -1384,6 +1431,8 @@ export function AuctionConsole({
         </section>
       ) : live.lot ? (
         <Block
+          // Another amount goes with the player it was opened for.
+          key={live.lot.seq}
           lot={live.lot}
           auction={auction}
           live={live}
@@ -1392,6 +1441,7 @@ export function AuctionConsole({
           send={send}
           busy={busy}
           notice={notice}
+          aim={aim}
           settling={settling}
           teamList={teamList}
         />

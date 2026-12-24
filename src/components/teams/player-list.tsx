@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Avatar } from "~/components/ds/avatar";
 import { ListCard } from "~/components/ds/list";
 import { Button } from "~/components/ui/button";
-import { MoreHorizontal, Trash2, UserCheck, Users } from "lucide-react";
+import { Mail, MoreHorizontal, Send, Trash2, Users } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   DropdownMenu,
@@ -21,6 +21,7 @@ import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
 import { roleMark, squadRoleLine } from "~/lib/cricket";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { SendLinkDialog, SendToGroup } from "~/components/claims/send-link";
 import { ClaimProfileDialog } from "~/components/teams/claim-profile-dialog";
 import { MergePlayerDialog } from "~/components/teams/merge-player-dialog";
 import type { PlayerClaim } from "~/lib/squad-claims";
@@ -53,7 +54,7 @@ interface PlayerListProps {
   players: Player[];
   /**
    * Squad players without an account, for team admins only (others get
-   * none): "Not on OpenScorer", or invited to claim the profile.
+   * none): "Not on OpenScorer", or invited by email.
    */
   claims?: Record<string, PlayerClaim>;
   allowEdit?: boolean;
@@ -91,6 +92,9 @@ export function PlayerList({
     null,
   );
   const [claiming, setClaiming] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [linking, setLinking] = useState<{ id: string; name: string } | null>(
     null,
   );
 
@@ -156,6 +160,7 @@ export function PlayerList({
     (p) => claimOf(p.user_id)?.state === "placeholder",
   ).length;
   const markAccounts = placeholders > 0 && placeholders * 2 > players.length;
+  const missing = players.filter((p) => claimOf(p.user_id)).length;
 
   return (
     <>
@@ -176,11 +181,15 @@ export function PlayerList({
         }
       />
     )}
-    {markAccounts && (
-      <p className="mb-2 px-1 text-xs text-muted-foreground">
-        {placeholders} of {players.length} players are not on OpenScorer yet.
-        Invite one to claim their profile from the ⋯ beside their name.
-      </p>
+    {allowEdit && missing > 0 && (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-sm text-muted-foreground">
+          {missing} of {players.length}{" "}
+          {players.length === 1 ? "player" : "players"}{" "}
+          {missing === 1 ? "is" : "are"} not on OpenScorer yet.
+        </p>
+        <SendToGroup team={{ id: teamId, name: teamName }} />
+      </div>
     )}
     <ListCard columns aria-label="Squad">
       {ordered.map((player) => {
@@ -276,13 +285,21 @@ export function PlayerList({
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onSelect={() =>
+                          setLinking({ id: player.user_id, name })
+                        }
+                      >
+                        <Send className="mr-2 h-4 w-4" />
+                        Send their link
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() =>
                           setClaiming({ id: player.user_id, name })
                         }
                       >
-                        <UserCheck className="mr-2 h-4 w-4" />
+                        <Mail className="mr-2 h-4 w-4" />
                         {claimOf(player.user_id)?.state === "invited"
-                          ? "Change or remove invite"
-                          : "Invite to claim profile"}
+                          ? "Change or remove the email"
+                          : "Invite by email"}
                       </DropdownMenuItem>
                     </>
                   )}
@@ -317,6 +334,13 @@ export function PlayerList({
         teamId={teamId}
         player={merging}
         suggestion={merging.suggestion}
+      />
+    )}
+    {linking && (
+      <SendLinkDialog
+        team={{ id: teamId, name: teamName }}
+        player={linking}
+        onClose={() => setLinking(null)}
       />
     )}
     {claiming && (
