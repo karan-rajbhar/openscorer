@@ -6,6 +6,7 @@ import { Platform, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { useDraft } from "@/clubs/use-draft";
 import { sendPhoto } from "@/data/photos";
+import { requestIds } from "@/data/one-request";
 import { keepSponsors } from "@/data/streams";
 import { useAct } from "@/data/use-act";
 import { shrinkLogo, type Cut } from "@/photo/picture";
@@ -15,9 +16,10 @@ import { List, Row, SwitchRow } from "@/ui/list";
 import { T } from "@/ui/text";
 import { deleteSponsorLogo, saveSponsorLogos } from "~/app/overlay/sponsor-actions";
 import type { Sponsor } from "~/lib/firebase/types";
+import { onStream, SPONSORS_CHANGED } from "~/lib/overlay/sponsor-items";
 import type { SponsorScope } from "~/lib/overlay/sponsors";
 import { OnBoth } from "./logo";
-import { cameThrough, cleanName, editsWith, inCorner } from "./sponsors";
+import { cleanName, editsWith } from "./sponsors";
 
 /** What the sheet of the sponsors' page shows. */
 export type SponsorView = { at: "add" } | { at: "one" | "drop"; sponsor: Sponsor };
@@ -36,7 +38,9 @@ const slidAway = () => new Promise<void>((then) => setTimeout(then, Platform.OS 
 /** From the phone's own pictures; null when none was chosen, or it could not be opened (said here). */
 export async function chooseLogo(): Promise<Cut | null> {
   try {
-    const { assets } = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, exif: false });
+    // Android may close the app behind its gallery. What was chosen there then waits to be asked for, once.
+    const lost = await ImagePicker.getPendingResultAsync();
+    const { assets } = lost && "assets" in lost && lost.assets ? lost : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, exif: false });
     if (!assets?.[0]) return null;
     const [cut] = await Promise.all([shrinkLogo(assets[0]), slidAway()]);
     return cut;
@@ -46,24 +50,21 @@ export async function chooseLogo(): Promise<Cut | null> {
   }
 }
 
-/** `before`: who was there when the logo was chosen. */
-const EMPTY = { cut: null as Cut | null, name: "", corner: true, before: [] as string[] };
+const EMPTY = { cut: null as Cut | null, name: "" };
 const drafts = new Map<string, typeof EMPTY>();
+/** Not in the sheet: closed after a lost answer and opened again, it asks for the same sponsor. */
+const requests = requestIds();
 
 export const isBegun = (id: string): boolean => Boolean(drafts.get(id)?.cut);
-export const begin = (id: string, cut: Cut, list: readonly Sponsor[]) => drafts.set(id, { ...(drafts.get(id) ?? EMPTY), cut, before: list.map((s) => s.id) });
+export const begin = (id: string, cut: Cut) => drafts.set(id, { ...(drafts.get(id) ?? EMPTY), cut });
 
 const NameField = ({ value, onChange }: { value: string; onChange: (name: string) => void }) => (
   <Field testID="sponsor-name" label="Name" value={value} onChangeText={onChange} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
 );
 
-const Corner = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
-  <SwitchRow testID="sponsor-corner" title="Show it on the picture" note="Top right, 20 seconds at a time" on={on} onToggle={onToggle} />
-);
-
-export function AddSponsor({ list, scope, id, onClose }: ViewProps) {
+export function AddSponsor({ scope, id, onClose }: ViewProps) {
   const { act, busy } = useAct();
-  const { now: { cut, name, corner, before }, set, done } = useDraft(drafts, id, EMPTY);
+  const { now: { cut, name }, set, done } = useDraft(drafts, id, EMPTY);
   const [opening, setOpening] = useState(false);
   const called = cleanName(name);
   const chooseAnother = async () => {
@@ -72,9 +73,13 @@ export function AddSponsor({ list, scope, id, onClose }: ViewProps) {
     setOpening(false);
     if (chosen) set({ cut: chosen });
   };
-  const add = () => act(async () => {
-    const problem = !cut || cameThrough(before, list, called) ? null : await sendPhoto({ kind: "sponsor", id, scope, name: called, slots: corner ? ["corner"] : [] }, cut);
-    if (!problem) done();
+  const add = (logo: Cut) => act(async () => {
+    const what = `${id} ${called} ${logo.uri}`;
+    const problem = await sendPhoto({ kind: "sponsor", id, scope, name: called, slots: ["corner"], request: requests.of(what) }, logo);
+    if (!problem) {
+      requests.done(what);
+      done();
+    }
     return { error: problem };
   }, `${called} is added`).then((added) => added && onClose());
   return (
@@ -82,8 +87,7 @@ export function AddSponsor({ list, scope, id, onClose }: ViewProps) {
       {cut ? <OnBoth url={cut.uri} /> : null}
       <Button look="soft" size="sm" icon={Images} label={cut ? "Choose another picture" : "Choose a picture"} busy={opening} disabled={busy} onPress={() => void chooseAnother()} />
       <NameField value={name} onChange={(v) => set({ name: v })} />
-      <List><Corner on={corner} onToggle={() => set({ corner: !corner })} /></List>
-      <Button testID="add-sponsor" wide label="Add the sponsor" busy={busy} disabled={!cut || !called || opening} onPress={() => void add()} />
+      <Button testID="add-sponsor" wide label="Add the sponsor" busy={busy} disabled={!cut || !called || opening} onPress={() => cut && void add(cut)} />
     </>
   );
 }
@@ -91,15 +95,17 @@ export function AddSponsor({ list, scope, id, onClose }: ViewProps) {
 export function OneSponsor({ list, sponsor, scope, id, onView, onClose }: ViewProps & { sponsor: Sponsor }) {
   const queries = useQueryClient();
   const { act, busy } = useAct();
-  const was = { name: sponsor.name, corner: inCorner(sponsor), at: list.findIndex((s) => s.id === sponsor.id) };
+  const was = { name: sponsor.name, shown: onStream(sponsor), at: list.findIndex((s) => s.id === sponsor.id) };
   const [name, setName] = useState(was.name);
-  const [corner, setCorner] = useState(was.corner);
+  const [shown, setShown] = useState(was.shown);
   const [at, setAt] = useState(was.at);
   const called = cleanName(name);
-  const changed = called !== was.name || corner !== was.corner || at !== was.at;
+  const changed = called !== was.name || shown !== was.shown || at !== was.at;
   const save = () => act(async () => {
-    const answer = await saveSponsorLogos(scope, id, editsWith(list, sponsor.id, { name: called, corner, at }));
+    const answer = await saveSponsorLogos(scope, id, editsWith(list, sponsor.id, { name: called, shown, at }));
     if (answer.data) keepSponsors(queries, scope, id, answer.data);
+    // They are read again, as after every answer: the list is what there is to see.
+    else if (answer.error === SPONSORS_CHANGED) onClose();
     return answer;
   }, "Saved").then((saved) => saved && onClose());
   return (
@@ -107,7 +113,7 @@ export function OneSponsor({ list, sponsor, scope, id, onView, onClose }: ViewPr
       <OnBoth url={sponsor.logo_url} />
       <NameField value={name} onChange={setName} />
       <List>
-        <Corner on={corner} onToggle={() => setCorner(!corner)} />
+        <SwitchRow testID="sponsor-shown" title="Show it on the stream" note="Top right, 20 seconds at a time" on={shown} onToggle={() => setShown(!shown)} />
         {list.length > 1 ? (
           <Row
             title="Its turn"

@@ -5,8 +5,8 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 export type PhotoOf =
   | { kind: "player" }
   | { kind: "team" | "club" | "banner"; id: string }
-  /** A new one, at the end of theirs. */
-  | { kind: "sponsor"; id: string; scope: "club" | "tournament"; name: string; slots: SponsorSlot[] };
+  /** A new one, at the end of theirs: one for each `request`, however often it is sent. */
+  | { kind: "sponsor"; id: string; scope: "club" | "tournament"; name: string; slots: SponsorSlot[]; request: string };
 
 /** On a ground's signal a photo of 60 KB takes its time. */
 const TIMEOUT_MS = 60_000;
@@ -14,7 +14,7 @@ const TIMEOUT_MS = 60_000;
 const whose = (of: PhotoOf): string => {
   if (of.kind === "player") return "";
   const id = `?id=${encodeURIComponent(of.id)}`;
-  return of.kind === "sponsor" ? `${id}&scope=${of.scope}&name=${encodeURIComponent(of.name)}${of.slots.map((slot) => `&slots=${slot}`).join("")}` : id;
+  return of.kind === "sponsor" ? `${id}&scope=${of.scope}&name=${encodeURIComponent(of.name)}${of.slots.map((slot) => `&slots=${slot}`).join("")}&request_id=${of.request}` : id;
 };
 
 /** Sends a photo (`src/app/api/app/photo`); what is wrong with it, or null. */

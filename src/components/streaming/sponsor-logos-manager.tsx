@@ -10,6 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Checkbox } from "~/components/ds/field";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -27,7 +28,13 @@ import {
   saveSponsorLogos,
   uploadSponsorLogo,
 } from "~/app/overlay/sponsor-actions";
-import type { Sponsor, SponsorSlot } from "~/lib/firebase/types";
+import type { Sponsor } from "~/lib/firebase/types";
+import {
+  onStream,
+  slotsWith,
+  SPONSORS_ARE,
+  SPONSORS_CHANGED,
+} from "~/lib/overlay/sponsor-items";
 import {
   MAX_SPONSOR_LOGO_BYTES,
   SPONSOR_LOGO_ACCEPT,
@@ -37,56 +44,10 @@ import { useServerResult } from "./use-server-result";
 
 type Scope = "club" | "tournament";
 
-const SLOT_LABELS: { slot: SponsorSlot; label: string }[] = [
-  { slot: "corner", label: "Corner" },
-  { slot: "break", label: "Breaks" },
-  { slot: "over_end", label: "End of over" },
-];
-
-function SlotBoxes({
-  idPrefix,
-  slots,
-  onToggle,
-  disabled,
-}: {
-  idPrefix: string;
-  slots: SponsorSlot[];
-  onToggle: (slot: SponsorSlot) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
-      <legend className="sr-only">Where it shows</legend>
-      {SLOT_LABELS.map(({ slot, label }) => {
-        const id = `${idPrefix}-${slot}`;
-        return (
-          <span key={slot} className="flex items-center gap-1.5 text-xs">
-            <input
-              id={id}
-              type="checkbox"
-              checked={slots.includes(slot)}
-              onChange={() => onToggle(slot)}
-              disabled={disabled}
-              className="h-4 w-4 accent-primary"
-            />
-            <label htmlFor={id}>{label}</label>
-          </span>
-        );
-      })}
-    </fieldset>
-  );
-}
-
-function toggled(slots: SponsorSlot[], slot: SponsorSlot): SponsorSlot[] {
-  return slots.includes(slot)
-    ? slots.filter((s) => s !== slot)
-    : [...slots, slot];
-}
-
 /**
  * Sponsor logos of a club or tournament (its admins): upload once with a
- * name and the overlay slots it may fill, then rename, re-slot, reorder or
- * remove. Every stream of their matches reuses them.
+ * name, then rename, show on the stream or not, reorder or remove. Every
+ * stream of their matches reuses them.
  */
 export function SponsorLogosManager({
   scope,
@@ -95,14 +56,20 @@ export function SponsorLogosManager({
   scope: Scope;
   scopeId: string;
 }) {
-  const { data: sponsors, setData: setSponsors } = useServerResult(
+  const {
+    data: sponsors,
+    setData: setSponsors,
+    reload,
+  } = useServerResult(
     useCallback(() => getSponsorLogos(scope, scopeId), [scope, scopeId]),
     [],
     "Could not load sponsors",
   );
+  /** Another list each time: a name typed into the old one goes with it. */
+  const [readAgain, setReadAgain] = useState(0);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
-  const [slots, setSlots] = useState<SponsorSlot[]>(["corner"]);
+  const [shown, setShown] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -114,6 +81,10 @@ export function SponsorLogosManager({
       const res = await work();
       if (res.data) setSponsors(res.data);
       else toast.error(res.error ?? "Could not save");
+      if (res.error === SPONSORS_CHANGED) {
+        await reload();
+        setReadAgain((n) => n + 1);
+      }
       return Boolean(res.data);
     } finally {
       setBusy(false);
@@ -149,12 +120,12 @@ export function SponsorLogosManager({
     form.set("scope", scope);
     form.set("scopeId", scopeId);
     form.set("name", name);
-    for (const s of slots) form.append("slots", s);
+    for (const s of slotsWith([], shown)) form.append("slots", s);
     form.set("file", logo);
     if (await apply(() => uploadSponsorLogo(form))) {
       setName("");
       setFile(null);
-      setSlots(["corner"]);
+      setShown(true);
       if (fileRef.current) fileRef.current.value = "";
     }
   };
@@ -187,9 +158,7 @@ export function SponsorLogosManager({
           Sponsor logos
         </h3>
         <p className="text-xs text-muted-foreground">
-          Upload each logo once. Streams of{" "}
-          {scope === "club" ? "the club's" : "the tournament's"} matches use
-          them in the slots you tick.
+          {SPONSORS_ARE[scope]}
         </p>
       </div>
 
@@ -202,7 +171,10 @@ export function SponsorLogosManager({
           No sponsors yet.
         </p>
       ) : (
-        <ol className="divide-y divide-border rounded-xl border border-border">
+        <ol
+          key={readAgain}
+          className="divide-y divide-border rounded-xl border border-border"
+        >
           {sponsors.map((s, i) => (
             <li key={s.id} className="flex items-start gap-3 p-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -227,12 +199,12 @@ export function SponsorLogosManager({
                   }}
                   className="h-9 text-sm"
                 />
-                <SlotBoxes
-                  idPrefix={`sponsor-${s.id}`}
-                  slots={s.slots}
+                <Checkbox
+                  label="Show it on the stream"
+                  checked={onStream(s)}
                   disabled={busy}
-                  onToggle={(slot) =>
-                    patch(s.id, { slots: toggled(s.slots, slot) })
+                  onChange={(e) =>
+                    patch(s.id, { slots: slotsWith(s.slots, e.target.checked) })
                   }
                 />
               </div>
@@ -306,10 +278,10 @@ export function SponsorLogosManager({
             className="h-10 text-sm"
           />
         </div>
-        <SlotBoxes
-          idPrefix={`new-sponsor-${scope}`}
-          slots={slots}
-          onToggle={(slot) => setSlots((cur) => toggled(cur, slot))}
+        <Checkbox
+          label="Show it on the stream"
+          checked={shown}
+          onChange={(e) => setShown(e.target.checked)}
         />
         <Button
           type="submit"
