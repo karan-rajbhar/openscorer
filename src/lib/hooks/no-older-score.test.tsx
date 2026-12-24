@@ -312,4 +312,21 @@ describe("on the overlay", () => {
     await wait(500);
     expect(shown).toEqual(["waits", "result"]);
   });
+
+  it("nor does it stay on a phone that was in a pocket, and lost its connection there", async () => {
+    put("overlay_state", { match_id: id, version: 1, at: 1, scene: { card: "toss" } });
+    renderHook(() => show(String(useOverlayStateDoc(id, true, 60_000).doc?.scene.card)));
+    await wait(500);
+    const page = vi.spyOn(document, "visibilityState", "get");
+    const turn = (is: "hidden" | "visible") => act(() => { page.mockReturnValue(is); document.dispatchEvent(new Event("visibilitychange")); });
+    turn("hidden");
+    // Nobody is told: what comes now does not get through.
+    following.get(`overlay_state/${id}`)!.clear();
+    put("overlay_state", { match_id: id, version: 2, at: 2, scene: { card: "none" } });
+    await wait(300_000);
+    expect(shown.at(-1)).toBe("toss");
+    turn("visible");
+    await wait(500);
+    expect(shown.at(-1)).toBe("none");
+  });
 });
