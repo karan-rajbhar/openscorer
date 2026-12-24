@@ -48,6 +48,20 @@ it("names the ball it holds, and keeps the ids out of the match itself", async (
   expect(JSON.stringify([after.data, after.base])).not.toContain("recent_client_actions");
 });
 
+it("names the newest only: every read brings them, also on a weak line", async () => {
+  const seed = JSON.parse(readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8")) as Record<string, Doc[]>;
+  const match = seed.matches!.find((m) => m.status === "live")!;
+  const ids = (of: string) => Array.from({ length: 60 }, (_, n) => `${of}-${n}`);
+  const innings = seed.innings!.find((i) => i.match_id === match.id && i.innings_number === match.current_innings)!;
+  Object.assign(match, { recent_client_actions: ids("match") });
+  Object.assign(innings, { recent_client_actions: ids("innings") });
+  server.client = serverClientFor({ ds: new MemoryDataSource(seed), db: null, getUser: async () => null });
+  const state = await getScoringState(match.id);
+  if (!state.data) throw new Error(state.error);
+  expect(state.applied).toHaveLength(40);
+  expect(state.applied).toEqual(expect.arrayContaining(["match-59", "innings-59"]));
+});
+
 it("holds the over before the one being bowled too, so that a bowler can be changed in the middle", async () => {
   const seed = JSON.parse(readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8")) as Record<string, Doc[]>;
   const match = seed.matches!.find((m) => m.status === "live")!;

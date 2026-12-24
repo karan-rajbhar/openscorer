@@ -272,8 +272,12 @@ function captureDelta(ctx: ScoringContext) {
   };
 }
 
-/** How many recent client action ids a match remembers. */
-const CLIENT_ACTION_MEMORY = 20;
+/**
+ * How many recent client action ids a match remembers: those of about eight
+ * overs, for a phone that heard no answer while the other one scored on. An
+ * id is 37 bytes in the document.
+ */
+const CLIENT_ACTION_MEMORY = 60;
 
 /** Thrown inside a transaction (so nothing is written) for a replayed action. */
 class ActionAlreadyApplied extends Error {

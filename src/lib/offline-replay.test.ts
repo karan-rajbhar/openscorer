@@ -464,6 +464,28 @@ describe("the scoring engine recognises replayed client actions", () => {
     ]);
   });
 
+  it("knows a ball again after five overs of the other phone's", async () => {
+    const { side: s, striker, nonStriker, bowler } = await startedMatch();
+    const ctx = (id: string): ScoringContext => ({
+      ...s.ctx,
+      clientActionId: id,
+    });
+    const four = {
+      p_match_id: M,
+      p_bowler_id: bowler,
+      p_batsman_id: striker,
+      p_non_striker_id: nonStriker,
+      p_runs_scored: 4,
+    };
+    await recordBall(ctx("four"), four);
+    for (let n = 0; n < 20; n += 1) {
+      await setCurrentBatsmen(ctx(`there-${n}`), M, nonStriker, striker);
+      await setCurrentBatsmen(ctx(`back-${n}`), M, striker, nonStriker);
+    }
+    await recordBall(ctx("four"), four);
+    expect(ballLog(s)).toHaveLength(4);
+  });
+
   it("answers a ball that came twice at one moment with nothing the lost try had made", async () => {
     const { side: s, striker, nonStriker, bowler } = await startedMatch();
     const store = serializableFirestore(s.ds);
