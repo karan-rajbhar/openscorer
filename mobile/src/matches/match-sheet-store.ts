@@ -9,6 +9,8 @@ interface Shown {
   match: Match | null;
   /** `menu`: a match held under the finger; `more`: "⋯" on its page, and the steps from there; `picture`: the score as one; `award`: the player of the match. */
   view: "menu" | "more" | Step | "picture" | "award";
+  /** The club that step begins with when "Add this match to your club?" opened it; null from "⋯". */
+  club: string | null;
   /** A step waits for the server's answer. */
   busy: boolean;
   /** Who may score it, once this one is closed: the scoring page's sheet, on the match's page. */
@@ -16,20 +18,21 @@ interface Shown {
 }
 
 /** One sheet for every match on every page: `<MatchSheet />`, in the root layout. */
-export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", busy: false, scorers: false }));
+export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", club: null, busy: false, scorers: false }));
 
 export const isStep = (view: Shown["view"]): view is Step => (STEPS as readonly string[]).includes(view);
 
 export const openShare = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "picture" });
 export const openAward = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "award" });
-export const openMore = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "more" });
+export const openMore = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "more", club: null });
+export const openClub = (match: Match, club: string): void => useMatchSheet.setState({ open: true, match, view: "club", club });
 export const showStep = (view: Step): void => useMatchSheet.setState({ view });
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
 export const openScorers = (): void => useMatchSheet.setState({ open: false, scorers: true });
 
 /** The cross, back or a pull down: from a step to where it came from, else away. What is being sent is waited for. */
 export const leaveMatchSheet = (): void =>
-  useMatchSheet.setState(({ view, busy }) => (busy ? {} : isStep(view) ? { view: "more" } : { open: false }));
+  useMatchSheet.setState(({ view, busy, club }) => (busy ? {} : isStep(view) && !club ? { view: "more" } : { open: false }));
 
 export function openMatchMenu(match: Match): void {
   play("held");

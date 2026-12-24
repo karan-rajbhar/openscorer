@@ -40,6 +40,7 @@ vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.f
 import { toast } from "sonner";
 import { replayActions } from "~/app/api/scoring/replay/dispatch";
 import { createPlayerQuick } from "~/app/teams/actions";
+import { setMatchClub } from "~/app/matches/club";
 import { removeReplacedPlayer, replacePlayerInMatch } from "~/app/matches/mutations";
 import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
@@ -257,5 +258,19 @@ describe("the scoring screen while a player is replaced", () => {
     expect(r.current.match?.player_of_the_match_id).toBe("a1");
     await replace("a1", "a5");
     expect(r.current.match?.player_of_the_match_id).toBe("a5");
+  });
+});
+
+describe("the scoring screen while the match itself is changed", () => {
+  it("knows the club it was put into, so that nobody is asked about it again", async () => {
+    await side.ds.update("matches", M, { tournament_id: null });
+    await side.ds.insert("clubs", [{ id: "TC", name: "Tigers CC", owner_id: ADMIN }] as never);
+    const r = await begun();
+    expect(r.current.match!.club_id ?? null).toBeNull();
+    expect(await doing(() => setMatchClub(M, "TC", "team1"))).toEqual({ error: null });
+    await heard();
+    expect(r.current.match!.club_id).toBe("TC");
+    await ball(r, 1);
+    expect(r.current.match!.club_id).toBe("TC");
   });
 });

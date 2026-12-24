@@ -8,12 +8,15 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { Press, SCROLL_DELAY } from "@/ui/press";
 import { T } from "@/ui/text";
 import { TOUCH, useColors } from "@/ui/theme";
+import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
+import { useMatchAdminQuery } from "~/lib/hooks/useMatchQueries";
 import { inningsBestOf } from "~/lib/innings-best";
 import type { Match } from "~/lib/match-types";
 import { AwardCard } from "./award";
 import { awardOf } from "./award-words";
 import { BestCard } from "./best-card";
+import { ClubSuggestion } from "./club-suggestion";
 import { detailsOf } from "./details";
 import { LiveNow } from "./live-now";
 import { isLive } from "./match-words";
@@ -22,6 +25,8 @@ import { chiefTurns, turnsOf, type Turn } from "./turns";
 
 /** What matters of a match now: the play itself, or who decided it and each innings by its best; then what it turned on, and the facts. */
 export function Summary({ match, onInnings }: { match: Match; onInnings: (id: string) => void }) {
+  const { user } = useAuth();
+  const { data: mayScore } = useMatchAdminQuery(match.id, user?.id);
   const award = awardOf(match);
   return (
     <>
@@ -29,6 +34,7 @@ export function Summary({ match, onInnings }: { match: Match; onInnings: (id: st
         <>
           {award && <AwardCard match={match} award={award} />}
           {inningsBestOf(match).map((b) => <BestCard key={b.inn.id} match={match} best={b} onFull={() => onInnings(b.inn.id)} />)}
+          <ClubSuggestion match={match} scorer={mayScore === true} />
         </>
       )}
       <Turns turns={turnsOf(match)} />

@@ -106,6 +106,8 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
 - Still only on the site: the ball-by-ball file.
 
+**"Add this match to Tigers?"** (`matches/club-suggestion.tsx`) is asked of who may change its club, once a match with players of that club is over: on the scoring page and in the match's summary, until it is answered on this phone (`club-asked.ts`; a club chosen behind "⋯", or none, is an answer too). It comes after three reads, so it stands below what is read and tapped first. "Add it" opens the step behind "⋯" with the club chosen (`openClub`); left from there, the sheet closes.
+
 **Replace a player** (`/matches/[id]/players`, the site's address; `matches/replace-sheet.tsx`, its lists and words: `matches/replace.ts`) is for somebody recorded by mistake, during the match and after it. Three ways lead there: "⋯", Match tools, and "Somebody else played" in the squads (`?player=`: with that one open).
 
 - What was scored here goes first (`sendBallsFirst`): a ball that waits still names the wrong player. If it cannot be sent, nobody is replaced.

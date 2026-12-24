@@ -33,6 +33,7 @@ import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
+import { clubAnswered } from "./club-asked";
 import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
 import { clubChangeOf, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
@@ -193,7 +194,8 @@ const playersOf = (team: MatchTeam) => (team.team_players ?? []).map((p) => p.us
 function ClubForm({ match, clubs }: { match: Match; clubs: readonly MyClub[] }) {
   const { busy, send } = useSend();
   const now = match.club_id ?? "";
-  const [club, setClub] = useState(now || (clubs.length === 1 ? clubs[0]!.id : ""));
+  const suggested = useMatchSheet((s) => s.club);
+  const [club, setClub] = useState(now || suggested || (clubs.length === 1 ? clubs[0]!.id : ""));
   const [picked, setPicked] = useState<ClubSide | null>(null);
   const chosen = club === NO_CLUB ? "" : club;
   // Who has played for a club before is most likely who plays for it here.
@@ -205,14 +207,20 @@ function ClubForm({ match, clubs }: { match: Match; clubs: readonly MyClub[] }) 
   const side = picked ?? likely;
   const { change, button, done, note } = clubChangeOf(match, clubs, club, side);
   const items = [...clubs.map((c) => [c.id, c.name] as const), ...(now ? [[NO_CLUB, "No club"] as const] : [])];
+  // Chosen here, it is not asked about any more: not once it is taken out again either.
+  const save = async (to: NonNullable<typeof change>) => {
+    const res = await setMatchClub(match.id, to.club, to.side);
+    if (!res.error) clubAnswered(match.id);
+    return res;
+  };
   return (
     <>
       {/* With one club, and the match in none, there is nothing to choose. */}
       {items.length > 1 ? <Choices label="Which club is it for?" items={items} value={club} onChange={(id) => { setClub(id); setPicked(null); }} /> : null}
       {chosen ? <Choices label={`Whose stats count for ${clubs.find((c) => c.id === chosen)?.name ?? "the club"}?`} items={clubSideOptions(match.team1.name, match.team2.name).map((o) => [o.value, o.label] as const)} value={side ?? ""} onChange={(v) => setPicked((v || null) as ClubSide | null)} /> : null}
       {note ? <T v="small" c="muted">{note}</T> : null}
-      <Button testID="save-club" wide label={button} disabled={!change} busy={busy} onPress={() => change && void send(() => setMatchClub(match.id, change.club, change.side), done)} />
-      <Back />
+      <Button testID="save-club" wide label={button} disabled={!change} busy={busy} onPress={() => change && void send(() => save(change), done)} />
+      <Back label={suggested ? "Not now" : undefined} />
     </>
   );
 }
