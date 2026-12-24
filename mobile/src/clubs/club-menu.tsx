@@ -33,7 +33,7 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
         <List>
           {row(Pencil, "Edit the club", then(() => go(`/clubs/edit?id=${club.id}`)))}
           {row(CalendarRange, "Seasons", () => onView({ at: "seasons" }), seasons.find((s) => s.is_current)?.name)}
-          {row(Video, "Live stream settings", over(() => openSitePage(`${SITE_URL}/clubs/${club.id}`)), "On the website")}
+          {row(Video, "Live streams", then(() => go(`/clubs/streams?id=${club.id}`)))}
           {row(Handshake, "Sponsors", then(() => go(`/sponsors/club/${club.id}`)))}
         </List>
       ) : null}

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { groundLink, matchLink } from "../../../mobile/src/streams/links";
+import { groundLink, matchLink, whatIsOn } from "../../../mobile/src/streams/links";
 
 vi.mock("~/app/matches/queries", () => ({ getMatch: vi.fn(), getLiveMatchState: vi.fn() }));
 vi.mock("../../app/overlay/[matchId]/overlay-client", () => ({ OverlayClient: () => null }));
@@ -26,4 +26,12 @@ describe("the links the app hands out", () => {
     const { default: ChannelPage } = await import("~/app/overlay/channel/[channelId]/page");
     expect(drawnBy(await ChannelPage({ params: Promise.resolve({ channelId: "ch_1" }), searchParams: askedBy(link) }))).toMatchObject({ channelId: "ch_1", fit: true });
   });
+});
+
+it("a ground's link says what is on it", () => {
+  const names = { m1: "Ash Rooks v Bay Crows" };
+  expect(whatIsOn({ match_id: "m1" }, names)).toBe("Ash Rooks v Bay Crows");
+  expect(whatIsOn({ match_id: null }, names)).toBe("Nothing on it");
+  // Deleted meanwhile, or not to be read.
+  expect(whatIsOn({ match_id: "m2" }, names)).toBe("A match that is gone");
 });
