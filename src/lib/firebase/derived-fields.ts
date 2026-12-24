@@ -9,28 +9,47 @@
  *   (`squad-leavers.ts`);
  * - `club_memberships.user_snapshot` when a membership's user changes;
  * - roster entries, membership snapshots and leaderboard names when a
- *   profile's name, avatar or username changes;
- * - the photo on the player's auction cards when their avatar changes, and
- *   on a team in its auctions when its logo does.
+ *   profile's name, avatar or username changes, and a new name in the
+ *   matches they are playing now;
+ * - the player's auction cards, a team in its auctions and an auction's
+ *   name when what they copy changes (`auction/copies.ts`).
  *
- * Reads pass straight through. Updates that touch a search source field
- * read the document first (renames are rare) so the keys are computed from
- * the whole document.
+ * Reads pass straight through. Updates that touch a search source field, but
+ * not all of them, read the document first (renames are rare) so the keys are
+ * computed from the whole document.
  */
 
 import {
-  refreshAuctionPhoto,
-  refreshAuctionTeamPhoto,
-} from "~/lib/auction/photo";
+  AUCTION_TEAM_FIELDS,
+  refreshAuctionCards,
+  refreshAuctionName,
+  refreshAuctionTeam,
+} from "~/lib/auction/copies";
+import { forgetMetadata } from "~/lib/metadata-cache";
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
+import { bumpLiveState, liveMatchesOf } from "./live-state";
 import { noteLeaver } from "./squad-leavers";
 
-const IDENTITY_FIELDS = ["full_name", "avatar_url", "username"] as const;
+/** What others keep a copy of, that no write hook looks after. */
+const COPIED: Record<string, readonly string[]> = {
+  users: ["full_name", "avatar_url", "username"],
+  teams: AUCTION_TEAM_FIELDS,
+  tournaments: ["name"],
+};
 
 function touches(patch: Record<string, unknown>, fields: readonly string[]) {
   return fields.some((f) => f in patch);
+}
+
+/** What was saved stays saved, also when a copy of it could not follow. */
+async function follow(what: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (err) {
+    console.error(`Refreshing ${what} failed:`, err);
+  }
 }
 
 export class DerivedFieldsDataSource implements DataSource {
@@ -110,11 +129,13 @@ export class DerivedFieldsDataSource implements DataSource {
   ): Promise<void> {
     const spec = SEARCH_FIELDS[table];
     const needsSearch = !!spec && touches(patch, spec.sources);
-    const watchIdentity = table === "users" && touches(patch, IDENTITY_FIELDS);
+    const copied = COPIED[table] ?? [];
     const before =
-      needsSearch || watchIdentity || table === "team_players"
+      (needsSearch && !spec.sources.every((f) => f in patch)) || touches(patch, copied) || table === "team_players"
         ? await this.inner.getById(table, id)
         : null;
+    // A form sends all it has: only what is another now is followed.
+    const changed = copied.filter((f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null));
     let data = patch;
     if (needsSearch) {
       const merged = { ...(before ?? {}), ...patch };
@@ -128,6 +149,9 @@ export class DerivedFieldsDataSource implements DataSource {
       };
     }
     await this.inner.update(table, id, data);
+    // What can be searched for has a page, with a title and a link preview.
+    if (spec) forgetMetadata(id);
+    if (typeof before?.username === "string") forgetMetadata(before.username);
 
     if (table === "team_players") {
       const teams = new Set(
@@ -136,15 +160,12 @@ export class DerivedFieldsDataSource implements DataSource {
         ),
       );
       for (const teamId of teams) await refreshRoster(this.inner, teamId);
-    } else if (watchIdentity) {
-      await this.followIdentity(id, before, patch);
-    } else if (table === "teams" && "logo_url" in patch) {
-      try {
-        await refreshAuctionTeamPhoto(this.inner, id);
-      } catch (err) {
-        // The team has its photo; only an auction still shows the old one.
-        console.error("Refreshing the team's auction photo failed:", err);
-      }
+    } else if (table === "users" && changed.length) {
+      await this.followIdentity(id, before, patch, changed);
+    } else if (table === "teams" && changed.length) {
+      await follow("the team in its auctions", () => refreshAuctionTeam(this.inner, id));
+    } else if (table === "tournaments" && changed.length && before?.auction_status) {
+      await follow("the auction's name", () => refreshAuctionName(this.inner, id));
     }
   }
 
@@ -153,18 +174,19 @@ export class DerivedFieldsDataSource implements DataSource {
     id: string,
     before: Doc | null,
     patch: Record<string, unknown>,
+    changed: string[],
   ): Promise<void> {
-    const changed = IDENTITY_FIELDS.filter(
-      (f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null),
-    );
-    if (changed.length) await refreshPlayerIdentity(this.inner, id);
-    if (!changed.includes("avatar_url")) return;
-    try {
-      await refreshAuctionPhoto(this.inner, id);
-    } catch (err) {
-      // The profile is saved; the organiser's "Update figures" takes the
-      // photo again.
-      console.error("Refreshing the player's auction photo failed:", err);
+    const teams = await refreshPlayerIdentity(this.inner, id);
+    if (changed.includes("full_name")) {
+      const name = (patch.full_name ?? null) as string | null;
+      await follow("the player's name in live matches", async () => {
+        for (const match of await liveMatchesOf(this.inner, teams)) {
+          await bumpLiveState(this.inner, match.id, null, { id, name });
+        }
+      });
+    }
+    if (changed.includes("full_name") || changed.includes("avatar_url")) {
+      await follow("the player's auction cards", () => refreshAuctionCards(this.inner, id, before?.full_name));
     }
   }
 

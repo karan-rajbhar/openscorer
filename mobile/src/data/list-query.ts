@@ -7,6 +7,9 @@ const LISTS = ["app", "myClubs", "userManagedClubs", "matchWizardData", "matchWi
 export const readListsAgain = (queries: QueryClient, ...more: string[]) =>
   Promise.all([...LISTS, ...more].map((list) => queries.invalidateQueries({ queryKey: [list] })));
 
+/** After a name or a picture was changed here: whatever shows it, and that is also the match that lies open under this page. */
+export const readNamesAgain = (queries: QueryClient) => readListsAgain(queries, "matches", "matchDetail", "matchBallLog");
+
 /** After how long the page in front reads a list again that nobody scores in (`useKeptFresh`). */
 export const SLOW_MS = 5 * 60_000;
 /** Such a list: only the page in front reads it again. */

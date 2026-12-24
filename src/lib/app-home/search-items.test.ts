@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clubItem, listPath, matchItem, playerItem, teamItem, tournamentItem, withOpened, type Item } from "../../../mobile/src/search/items";
-import { forgetGone, rememberOpened } from "../../../mobile/src/search/opened";
+import { forgetGone, forgetOpened, rememberOpened, renewOpened } from "../../../mobile/src/search/opened";
 import { makeMatch } from "~/test/factories";
 
 describe("what a search finds, as rows", () => {
@@ -50,6 +50,34 @@ describe("what was opened from the search", () => {
     forgetGone("1");
     const kept = JSON.parse(localStorage.getItem("openscorer-search-opened")!) as { state: { items: Item[] } };
     expect(kept.state.items.map((i) => i.title)).toEqual(["Team 2", "Team 11"]);
+  });
+});
+
+describe("something opened from the search, whose page was read since", () => {
+  const kept = () => (JSON.parse(localStorage.getItem("openscorer-search-opened")!) as { state: { items: Item[] } }).state.items;
+  const asha = { id: "p", full_name: "Asha Roa", username: "asha", avatar_url: "old.jpg" };
+  const cup = { id: "k", name: "Summer Cup", status: "upcoming", start_date: "2020-07-04", end_date: "2020-07-05" };
+
+  // The old file is deleted: of one's own photo there were only the letters left, under the old name.
+  it("has the new name and picture there, in its place", () => {
+    forgetOpened();
+    [playerItem(asha), teamItem({ id: "t", name: "Riverside", short_name: "RIV", logo_url: null }), tournamentItem(cup)].forEach(rememberOpened);
+    renewOpened(playerItem({ ...asha, full_name: "Asha Rao", avatar_url: "new.jpg" }));
+    renewOpened(tournamentItem({ ...cup, name: "Winter Cup" }));
+    expect(kept().map((i) => [i.title, i.note ?? null, i.image ?? null])).toEqual([
+      ["Winter Cup", "Sat 4 Jul 2020 to Sun 5 Jul 2020", null],
+      ["Riverside", null, null],
+      ["Asha Rao", "@asha", "new.jpg"],
+    ]);
+  });
+
+  it("is not put there by its page alone, and nothing is written for what is the same", () => {
+    forgetOpened();
+    rememberOpened(playerItem(asha));
+    localStorage.removeItem("openscorer-search-opened");
+    renewOpened(playerItem(asha));
+    renewOpened(playerItem({ ...asha, id: "q" }));
+    expect(localStorage.getItem("openscorer-search-opened")).toBeNull();
   });
 });
 

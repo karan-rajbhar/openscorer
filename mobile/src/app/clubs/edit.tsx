@@ -8,6 +8,7 @@ import { toast } from "@/bridge/toast";
 import { ClubFields, saveClub, useClubForm } from "@/clubs/club-form";
 import { CrestPhoto, WidePhoto } from "@/clubs/crest-photo";
 import { useClub, useClubViewer, type Club } from "@/data/club";
+import { readNamesAgain } from "@/data/list-query";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { useBackOnce } from "@/ui/go";
@@ -38,8 +39,7 @@ function Form({ club }: { club: Club }) {
     if (problem) return void toast.error(problem);
     play("sent");
     toast.success("Saved");
-    // Its name stands in the lists of clubs one runs or is in as well, and those are kept for minutes.
-    for (const area of ["app", "userManagedClubs", "myClubs", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
+    void readNamesAgain(queries);
     setSaved(true);
   };
   useBackOnce(saved);

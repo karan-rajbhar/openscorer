@@ -2,15 +2,16 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
-import { forgetGone } from "@/search/opened";
+import type { Item } from "@/search/items";
+import { forgetGone, renewOpened } from "@/search/opened";
 import { loadState } from "./load-state";
 import { Screen, usePull } from "./screen";
 import { Bone, CouldNotLoad, Empty } from "./states";
 
 type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus"> & { refetch: () => Promise<unknown> };
 
-/** A page about one thing: loading, missing, failed, or there. `whole`: what is there is a page of its own (`TabbedPage`). */
-export function Detail<D>({ query, what, icon, whole = false, children }: { query: Query<D>; what: string; icon: LucideIcon; whole?: boolean; children: (data: D) => ReactNode }) {
+/** A page about one thing: loading, missing, failed, or there. `whole`: what is there is a page of its own (`TabbedPage`). `asItem`: how the search lists it, for what was opened from there under an older name or photo. */
+export function Detail<D>({ query, what, icon, whole = false, asItem, children }: { query: Query<D>; what: string; icon: LucideIcon; whole?: boolean; asItem?: (data: D) => Item | null; children: (data: D) => ReactNode }) {
   const pull = usePull(query.refetch);
   const state = loadState(query);
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -18,6 +19,11 @@ export function Detail<D>({ query, what, icon, whole = false, children }: { quer
   useEffect(() => {
     if (gone) forgetGone(gone);
   }, [gone]);
+  const { data } = query;
+  useEffect(() => {
+    const item = data && asItem?.(data);
+    if (item) renewOpened(item);
+  }, [data, asItem]);
   if (whole && query.data) return children(query.data);
   return (
     <Screen refreshControl={pull}>

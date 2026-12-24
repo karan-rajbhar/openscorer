@@ -8,8 +8,9 @@ import { LruMicroCache } from "./match-cache";
  * nobody may see, and Next.js hides the prefetch headers from `headers()` and
  * `proxy`, so a page cannot tell a prefetch and skip it. Remembering the
  * result here makes repeats free. The page itself always reads fresh, so a
- * stale value can only be a tab title or link preview, for at most its TTL.
- * Per server instance, and gone with it, which is fine for this.
+ * stale value can only be a tab title or link preview: forgotten when the
+ * document is saved ({@link forgetMetadata}), and on another server instance
+ * after its TTL.
  *
  * `load` should go through the page's own React `cache()` loader, so a real
  * visit that misses here still reads the document only once.
@@ -21,7 +22,9 @@ export const TITLE_TTL_MS = 30 * 60 * 1000;
 /** A match in play: its link preview carries the score. */
 export const LIVE_METADATA_TTL_MS = 60 * 1000;
 
-const store = new LruMicroCache();
+/** One for pages and routes, which are built with a copy of this module each: the phone app saves through a route. */
+const instance = globalThis as { __openscorerMetadata?: LruMicroCache };
+const titles = () => (instance.__openscorerMetadata ??= new LruMicroCache());
 
 /**
  * The value under `key`, from `load` when there is none. Nothing found is not
@@ -32,6 +35,7 @@ export async function cachedForMetadata<T>(
   load: () => Promise<T | null | undefined>,
   ttlMs: number | ((value: T) => number) = TITLE_TTL_MS,
 ): Promise<T | null> {
+  const store = titles();
   const hit = store.get<T>(key);
   if (hit !== null) return hit;
   const inFlight = store.getPending<T | null>(key);
@@ -65,7 +69,12 @@ export function cachedBriefly<T>(
   return cachedForMetadata(key, load, LIVE_METADATA_TTL_MS);
 }
 
+/** Something was saved: its next title is read again. `id`: or the @name its page is known by. */
+export function forgetMetadata(id: string): void {
+  instance.__openscorerMetadata?.invalidate(id);
+}
+
 /** Empties the cache (tests). */
 export function clearMetadataCache(): void {
-  store.invalidate();
+  instance.__openscorerMetadata?.invalidate();
 }

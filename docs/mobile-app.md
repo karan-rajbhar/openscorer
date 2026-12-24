@@ -20,7 +20,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
-- **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too.
+- **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too. What was opened keeps its name and picture with it; its page puts both right each time it is read (`asItem` of `Detail`), and takes it off the list once it is gone.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
 - **What is on screen now**: Zustand and React Query, as on the site.
@@ -234,7 +234,7 @@ The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `m
 - **Matches** (`data/match-pages.ts`, for clubs and teams): a team is on either side of a match and no query asks for both. Each side is read by itself, and what is older than the side read least far waits. The first page reads on until five matches are over, for the form. A fixture hours past its time stands with the results. An old season is looked for back to its first day.
 - **A list of matches that was read on stays as it is** when the app comes back: ten pages would be read again each time. Pulled down, it begins again with its first page (`readAgain`). Its key begins with "matches", as what changes under "app" (a member, a player, a season) changes no match.
 - **A squad** is read with its team, from the team's own document: two reads, not two for each player.
-- **The lists of what one runs** are the site's, with keys of their own: `userManagedClubs`, `myClubs`, `matchWizardData`, `matchWizardScope`. Whoever makes or changes a club or a team has them read again, or it is missing there for five minutes.
+- **The lists of what one runs** are the site's, with keys of their own: `userManagedClubs`, `myClubs`, `matchWizardData`, `matchWizardScope`. Whoever makes or changes a club or a team has them read again, or it is missing there for five minutes. After a name or a picture was changed that is `readNamesAgain` (`data/list-query.ts`): the match from which somebody came here lies open under the page, and would keep the old one.
 - **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
 - **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
 - **A new club** needs a name. `createClub` takes no year and no links: those are saved right after.

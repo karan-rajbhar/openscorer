@@ -7,6 +7,7 @@ import {
   planWrites,
 } from "../../../scripts/lib/stage1.mjs";
 import { MemoryDataSource, type Doc } from "./datasource";
+import { derivedFieldsDataSource } from "./derived-fields";
 import { QueryBuilder } from "./query-builder";
 import { inviteEmail } from "./rpc/access";
 import { ensureOwnProfile } from "./rpc/profiles";
@@ -245,6 +246,34 @@ describe("syncTeamSnapshots", () => {
     expect((await ds.getById("matches", "m2"))?.team2_snapshot).toMatchObject({
       logo_url: "https://x/logo.png",
     });
+  });
+
+  it("carries a new name into the titles made of both names, at no read more", async () => {
+    const was = await matchTeamSnapshots(new MemoryDataSource({ teams: [team, other] }), "t1", "t2");
+    const away = { team1_id: "t2", team2_id: "t1", team1_snapshot: was.team2_snapshot, team2_snapshot: was.team1_snapshot };
+    const inner = new MemoryDataSource({
+      teams: [team, other],
+      matches: [
+        { id: "m1", title: "Tigers vs Kings", team1_id: "t1", team2_id: "t2", ...was },
+        { id: "m2", title: "Quarter-final 1: Kings vs Tigers", ...away },
+        { id: "m3", title: "Kings vs Tigers (Round 2)", ...away },
+        { id: "m4", title: "Diwali Cup, Tigers at home", team1_id: "t1", team2_id: "t2", ...was },
+      ],
+    });
+    const byId = vi.spyOn(inner, "getById");
+    const after = { ...team, name: "Harbour $& Tigers" };
+    await syncTeamSnapshots(derivedFieldsDataSource(inner), { table: "teams", op: "update", before: team, after });
+    expect(byId).not.toHaveBeenCalled();
+    const matches = await inner.getByIds("matches", ["m1", "m2", "m3", "m4"]);
+    expect(matches.map((m) => m.title)).toEqual([
+      "Harbour $& Tigers vs Kings",
+      "Quarter-final 1: Kings vs Harbour $& Tigers",
+      "Kings vs Harbour $& Tigers (Round 2)",
+      // Typed by somebody: theirs.
+      "Diwali Cup, Tigers at home",
+    ]);
+    // The search finds them by the new name.
+    expect(matches.map((m) => (m.search_prefixes as string[] | undefined)?.includes("harbour") ?? false)).toEqual([true, true, true, false]);
   });
 
   it("ignores team writes that do not touch display fields", async () => {

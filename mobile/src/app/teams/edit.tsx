@@ -6,6 +6,7 @@ import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { CrestPhoto } from "@/clubs/crest-photo";
+import { readNamesAgain } from "@/data/list-query";
 import { useTeam, useTeamViewer, type Team } from "@/data/team";
 import { TeamColours } from "@/teams/team-colours";
 import { Button } from "@/ui/button";
@@ -47,8 +48,7 @@ function Form({ team }: { team: Team }) {
     if (error) return void toast.error(error);
     play("sent");
     toast.success("Saved");
-    // Its matches name it too, and so does what a new match is set up from.
-    for (const area of ["app", "matches", "matchWizardData", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] });
+    void readNamesAgain(queries);
     setSaved(true);
   };
   useBackOnce(saved);
