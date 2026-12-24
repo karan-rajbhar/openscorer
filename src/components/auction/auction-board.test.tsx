@@ -722,6 +722,16 @@ describe("an owner's tap while the price moves", () => {
     expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
   });
 
+  it("takes no other key for a finger: without one, only the wait counts", () => {
+    show(options);
+    // Going through the bar with Tab presses nothing.
+    fireEvent.keyDown(key("Other amount"), { key: "Tab" });
+    rivalBids();
+    later(400);
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+  });
+
   it("bids again once passed, also while the first bid has no answer", () => {
     sendAuctionCommand.mockReturnValue(new Promise(() => undefined));
     show(options);

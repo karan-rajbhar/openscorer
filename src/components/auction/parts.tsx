@@ -442,12 +442,13 @@ export function CommandNote({
 
 /**
  * For the part around the buttons that `useAim` guards, as a greyed-out one
- * is told of no finger. A key held down repeats, but it came down once.
+ * is told of no finger. A key held down repeats, but it came down once; any
+ * other key than these two presses no button.
  */
 export const fingerDown = ({ onPressIn }: Pick<Aimed, "onPressIn">) => ({
   onPointerDown: onPressIn,
-  onKeyDown: (event: React.KeyboardEvent) => {
-    if (!event.repeat) onPressIn();
+  onKeyDown: ({ key, repeat }: React.KeyboardEvent) => {
+    if (!repeat && (key === "Enter" || key === " ")) onPressIn();
   },
 });
 
