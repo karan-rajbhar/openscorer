@@ -296,6 +296,7 @@ describe("the players for a category", () => {
 
   it("are found, ticked, and put in it together", async () => {
     const p = await choose();
+    await p.put(["p9"], "a");
     expect(p.takes("put-ticked")).toBe(false);
     p.type("search", "p7");
     expect(p.says("tick-Player p1")).toBeNull();
@@ -313,7 +314,8 @@ describe("the players for a category", () => {
     expect(sent).toEqual([[["p2", "p7"], "a"]]);
     expect(guard.held).toBe(false);
     expect(heard.went).toEqual(["back"]);
-    expect(heard.toasts).toEqual(["2 players are in Captains"]);
+    // Not how many are in it: it had one.
+    expect(heard.toasts).toEqual(["2 players put in Captains"]);
   });
 
   it("can still be looked for when the list becomes a short one under what is typed", async () => {
@@ -365,7 +367,7 @@ describe("the players for a category", () => {
     await p.unheard({ type: "next", player_id: "p1" });
     p.tap("put-ticked");
     await p.pass(600);
-    expect(heard.toasts).toEqual(["Not moved: Player p1 (on the block)", "1 player is in Captains"]);
+    expect(heard.toasts).toEqual(["Not moved: Player p1 (on the block)", "1 player put in Captains"]);
     expect(heard.went).toEqual(["back"]);
   });
 
@@ -380,7 +382,7 @@ describe("the players for a category", () => {
     net.lost = false;
     p.tap("put-ticked");
     await p.pass(600);
-    expect(heard.toasts.slice(1)).toEqual(["2 players are in Captains"]);
+    expect(heard.toasts.slice(1)).toEqual(["2 players put in Captains"]);
     expect(heard.went).toEqual(["back"]);
   });
 

@@ -85,7 +85,7 @@ function Choose({ now, changes: { auction: { rules }, pool, busy, movePlayers },
       // Not only who was moved just now: where an answer got lost, they are in it since the tap before.
       const into = ticked.length - skipped.length;
       if (into === 0) return;
-      toast.success(`${playersText(into)} ${into === 1 ? "is" : "are"} in ${category.name}`);
+      toast.success(`${playersText(into)} put in ${category.name}`);
       setSaved(true);
     },
   });
