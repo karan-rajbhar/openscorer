@@ -13,7 +13,7 @@ import { createTournamentTeam } from "~/app/tournaments/actions";
 import type { ClubSide } from "~/lib/firebase/types";
 import { leadsTeam } from "~/lib/firebase/who-may";
 import { useClubRecordsQuery, useMatchWizardDataQuery, useMatchWizardScopeQuery, useTournamentRegistrationsQuery } from "~/lib/hooks/useMatchQueries";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { distinctShortName } from "~/lib/utils";
 import { lastTeams, matchToMake, NOTHING_SET, sidesToChoose, valuesOf, withTournament, type Details, type Rules, type Side } from "./setup";
 import { withAdded } from "./who-can-join";
@@ -123,14 +123,14 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     const answer = await (tournamentId
       ? createTournamentTeam(tournamentId, name, short, teamRequests.of(request))
       : createTeamQuick(name, short, teamRequests.of(request)).then(({ data, error }) => ({ team: data, error }))
-    ).catch(() => null);
+    ).catch((e) => ({ team: null, error: whyNotDone(e), lost: true }));
     // Known here already, so only the next page reads them again. Without an
     // answer it may be there all the same: then the list is to show it.
-    for (const queryKey of [["matchWizardData"], ["tournamentRegistrations"]]) void queries.invalidateQueries({ queryKey, refetchType: answer ? "none" : "active" });
+    for (const queryKey of [["matchWizardData"], ["tournamentRegistrations"]]) void queries.invalidateQueries({ queryKey, refetchType: "lost" in answer ? "active" : "none" });
     void queries.invalidateQueries({ queryKey: ["app"] });
     // With an error it is made, but not in the tournament: the same request again enters it.
-    if (!answer?.team || answer.error) {
-      toast.error(answer ? (answer.error ?? "The team was not made. Try again.") : NETWORK_ERROR_MESSAGE);
+    if (!answer.team || answer.error) {
+      toast.error(answer.error ?? "The team was not made. Try again.");
       return null;
     }
     teamRequests.done(request);
@@ -147,10 +147,10 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     const match = matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide });
     // Sent again after no answer came it is one match; with something changed, another. "Now" is no change.
     const request = JSON.stringify({ ...match, scheduledAt: details.later && match.scheduledAt });
-    const answer = await createMatch(match, requests.of(request)).catch(() => null);
-    const id = (answer?.data as { id?: string } | null | undefined)?.id;
-    if (!answer || answer.error || !id) {
-      setProblem(answer ? (answer.error ?? "The match was not made. Try again.") : NETWORK_ERROR_MESSAGE);
+    const answer = await createMatch(match, requests.of(request)).catch((e) => ({ data: null, error: whyNotDone(e) }));
+    const id = (answer.data as { id?: string } | null)?.id;
+    if (answer.error || !id) {
+      setProblem(answer.error ?? "The match was not made. Try again.");
       return;
     }
     saveSetup(rules, team1.id, team2.id);

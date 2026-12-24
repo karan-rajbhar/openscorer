@@ -19,6 +19,7 @@ import { setAuctionRegistrationOpen } from "~/app/tournaments/auction-actions";
 import { auctionRegistrationMessage, auctionRegistrationPath } from "~/components/auction/registration-message";
 import type { AuctionRegistration } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { whyNotDone } from "~/lib/network-error";
 import { textHas } from "~/lib/utils";
 import { ToTournament } from "../entry";
 import { useHost } from "../register-data";
@@ -109,9 +110,8 @@ function useSwitch({ id, auction }: LiveAuction) {
   const open = asked ?? auction.registration_open;
   const turn = async () => {
     setAsked(!open);
-    const answer = await setAuctionRegistrationOpen(id, !open).catch(() => null);
-    if (answer?.error !== null) setAsked(null);
-    if (!answer) throw new Error("offline");
+    const answer = await setAuctionRegistrationOpen(id, !open).catch((e) => ({ error: whyNotDone(e) }));
+    if (answer.error !== null) setAsked(null);
     return answer;
   };
   return { open, toggle: () => void send("open", turn, undefined, true) };

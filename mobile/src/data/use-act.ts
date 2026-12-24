@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/bridge/toast";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { readListsAgain } from "./list-query";
 import { useSending } from "./use-sending";
 
@@ -16,7 +16,7 @@ export function useAct() {
   const { busy, there, once } = useSending();
   const act = async (ask: () => Promise<{ error?: string | null } | null | undefined>, done?: string, what = "act"): Promise<boolean> => {
     const changed = await once(what, async () => {
-      const answer = await ask().catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+      const answer = await ask().catch((e) => ({ error: whyNotDone(e) }));
       if (answer?.error) toast.error(answer.error);
       else if (done) toast.success(done);
       void readListsAgain(queries);
