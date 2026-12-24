@@ -28,9 +28,8 @@ import {
   type PartnershipEntry,
 } from "../scorecard";
 import type { BallByBallRow, InningsRow, MatchesRow } from "../types";
-import { canApplyIncrementally, hasBattedIn } from "./ball-docs";
+import { hasBattedIn, hasRunningTotals } from "./ball-docs";
 import {
-  isLegalDelivery,
   oversFromBalls,
   recomputeInnings,
   type CreaseOverride,
@@ -136,7 +135,7 @@ function docsWith(
   crease?: CreaseOverride,
 ): Docs | null {
   const last = innings.last_ball;
-  if (!last || !canApplyIncrementally(match, innings)) return null;
+  if (!last || !hasRunningTotals(match, innings)) return null;
   const bpo = ballsPerOverOf(match);
   const held = ballLogOf(overs);
   const changed = change(held);
@@ -148,14 +147,11 @@ function docsWith(
   const log = held.filter((b) => b.over_number >= first);
   const next = changed.filter((b) => b.over_number >= first);
   if (log.at(-1)?.id !== last.id) return null;
-  // Full overs before these: a replay may start here.
-  const legal = log.filter(isLegalDelivery).length;
-  if (legal !== (innings.total_balls ?? 0) - first * bpo) return null;
-
+  const bowled = (innings.total_balls ?? 0) - first * bpo;
   const replay = (balls: Log) =>
     recomputeInnings({
       match,
-      innings: { ...innings, total_balls: legal },
+      innings: { ...innings, total_balls: bowled },
       balls,
       before: log,
       existingBatting: battingRowsOf(innings),
@@ -164,6 +160,8 @@ function docsWith(
       crease,
     });
   const was = replay(log);
+  // Full overs before these: a replay may start here.
+  if (was.inningsPatch.total_balls !== bowled) return null;
   const now = replay(next);
 
   const totals = moved(innings, was.inningsPatch, now.inningsPatch, TOTALS);
@@ -307,7 +305,8 @@ export function docsBeforeLast(match: Match, innings: Innings, overs: OversRow[]
   // With this many balls its over may have been full before a correction, and
   // the next one, not at hand, begun by then: a number is missing in that case.
   const inOver = rest.filter((b) => b.over_number === ball.over_number).length;
-  if (inOver >= ballsPerOverOf(match) && rest.at(-1)!.seq !== ball.seq! - 1) return null;
+  const full = Math.min(ballsPerOverOf(match), match.max_balls_per_over ?? Infinity);
+  if (inOver >= full && rest.at(-1)!.seq !== ball.seq! - 1) return null;
   return docsWith(match, { innings, overs }, (log) => log.slice(0, -1), {
     striker: ball.batsman_id,
     nonStriker: ball.non_striker_id,

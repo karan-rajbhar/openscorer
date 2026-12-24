@@ -188,6 +188,8 @@ async function play(
     wide_counts_as_ball_faced: chance(0.3),
     noball_counts_as_ball_faced: chance(0.7),
   };
+  // Most balls in an over, wides and no-balls included: from two on.
+  if (seed > 100) rules.max_balls_per_over = [2, 6, 8, 10][seed % 4];
   const { ds, ctx } = stage2Driver(
     replaceDeep(syntheticTables(rules), "M", M) as Seed,
   );
@@ -282,8 +284,11 @@ async function play(
   }
 }
 
-/** Matches of every length, super overs too; in 40 a retired batter comes back overs later. */
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 40];
+/**
+ * Matches of every length, super overs too; in 40 a retired batter comes back
+ * overs later. From 101 on with a limit of balls an over.
+ */
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 40, 101, 102, 103, 104];
 /** Those the phone takes in. */
 const TAKEN_IN = [
   "runs",

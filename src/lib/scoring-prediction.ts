@@ -21,10 +21,10 @@
  * (`docsAfterCorrection`).
  *
  * An action the engine would not apply incrementally (an innings without
- * a scorecard, `max_balls_per_over` rules, a crease the documents do not
- * agree with, an over document the screen has not seen) is not predicted:
- * {@link foldPending} stops there and the screen waits for the server, as
- * it did before. So does every other action type (Replace, end of innings,
+ * a scorecard, a ball under `max_balls_per_over` rules, a crease the
+ * documents do not agree with, an over document the screen has not seen)
+ * is not predicted: {@link foldPending} stops there and the screen waits
+ * for the server. So does every other action type (Replace, end of innings,
  * penalty runs to the fielding side), and so does a delivery or event
  * that ends the innings: what follows it (the next innings, the result) is
  * the server's to decide. An undo is predicted as the state just before the

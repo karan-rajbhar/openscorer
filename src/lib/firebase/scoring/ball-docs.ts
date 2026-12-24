@@ -334,6 +334,15 @@ type BallMatch = Pick<
   | "last_ball_seq"
 > & { id: string };
 
+/** Whether this innings is in play and has its running totals. */
+export function hasRunningTotals(
+  match: BallMatch,
+  innings: WithId<InningsRow> | null,
+): innings is WithId<InningsRow> {
+  if (!innings || innings.is_completed || !hasScorecard(innings)) return false;
+  return seqCounterOf(match, innings) !== null;
+}
+
 /**
  * Whether a delivery on this innings can be applied to its running totals
  * (checked before the over document is read; {@link ballDocsAfter} has the
@@ -348,8 +357,7 @@ export function canApplyIncrementally(
     match.max_balls_per_over !== undefined
   )
     return false;
-  if (!innings || innings.is_completed || !hasScorecard(innings)) return false;
-  return seqCounterOf(match, innings) !== null;
+  return hasRunningTotals(match, innings);
 }
 
 export interface BallDocsInput {

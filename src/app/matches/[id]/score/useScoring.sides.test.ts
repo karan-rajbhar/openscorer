@@ -453,7 +453,10 @@ describe("a correction", () => {
     return [inn!.total_balls, inn!.total_runs, runs];
   };
 
-  it("of who crossed, without a signal: the other one faces, and is given what comes next", async () => {
+  /** The most balls in an over, wides and no-balls included: a match setting. */
+  const LIMITS = [null, 8];
+  it.each(LIMITS)("of who crossed, without a signal: the other one faces, and is given what comes next (limit %s)", async (limit) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
     const r = await bowled(0);
     signal(false);
     expect(await correct(r, idOf(r, 1), { runsScored: 1 })).toMatchObject({ error: null, queued: true });
@@ -465,7 +468,8 @@ describe("a correction", () => {
     expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
   });
 
-  it("to a wicket, without a signal: asks who comes in", async () => {
+  it.each(LIMITS)("to a wicket, without a signal: asks who comes in (limit %s)", async (limit) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
     const r = await bowled(0);
     signal(false);
     asked.mockClear();
@@ -498,27 +502,18 @@ describe("a correction", () => {
     expect(reportClientError).not.toHaveBeenCalled();
   });
 
-  it.each<[string, object, (r: Screen) => Promise<unknown>, (string | null)[]]>([
+  it.each<[string, (r: Screen) => Promise<unknown>, (string | null)[]]>([
     [
       "another batter for one who is in",
-      {},
       (r) => doing(() => r.current.handleReplaceBatter({ fromId: "a1", toId: "a5" })),
       ["a2", "a5", "b2"],
     ],
     [
       "the over's last balls by another bowler",
-      {},
       (r) => doing(() => r.current.handleReassignOverBowler("b3")),
       ["a2", "a1", "b3"],
     ],
-    [
-      "the runs, in a match with a limit of balls an over",
-      { max_balls_per_over: 8 },
-      (r) => correct(r, idOf(r, 2), { runsScored: 0 }),
-      ["a1", "a2", "b2"],
-    ],
-  ])("the server works out is on the screen with its answer: %s", async (_what, match, change, now) => {
-    seed({ overs_per_innings: 5, ...match });
+  ])("the server works out is on the screen with its answer: %s", async (_what, change, now) => {
     const r = await bowled(0);
     await bowl(r, "b2");
     await balls(r, 1, { runsScored: 1 });
@@ -581,7 +576,8 @@ describe("a correction", () => {
     expect(stored()).toEqual([2, 10, { a1: 10, a2: 0 }]);
   });
 
-  it("waits, and Undo takes back the last ball", async () => {
+  it.each(LIMITS)("waits, and Undo takes back the last ball (limit %s)", async (limit) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
     const r = await bowled(2, 4);
     signal(false);
     await correct(r, idOf(r, 1), { runsScored: 6 });
@@ -653,16 +649,50 @@ describe("a correction", () => {
     expect(ballsStored()).toEqual([now]);
   });
 
-  it("of a wide to a ball, saved before the rest: what is scored on is taken", async () => {
-    seed({ overs_per_innings: 5, max_balls_per_over: 20 });
-    const r = await bowled();
-    await balls(r, 1, WIDE);
+  /**
+   * Three overs and two balls, and the page opened again: it has two overs, so
+   * what the first ball, a wide, becomes is for the server to work out.
+   */
+  async function wideOversAgo() {
+    const before = await bowled();
+    await balls(before, 1, WIDE);
+    const wide = idOf(before, 1);
+    await balls(before, 6, { runsScored: 0 });
+    for (const [bowler, times] of [["b2", 6], ["b1", 6], ["b2", 2]] as const) {
+      await bowl(before, bowler);
+      await balls(before, times, { runsScored: 0 });
+    }
     await saved();
+    cleanup();
+    const r = await open();
     await settled();
+    return { r, toBall: () => correct(r, wide, { runsScored: 0 }) };
+  }
+
+  it("of a ball overs ago is on the screen with its answer", async () => {
+    const { r, toBall } = await wideOversAgo();
+    net.reads = false;
+    await toBall();
+    const [inn] = r.current.match!.innings!;
+    expect([inn!.total_balls, inn!.total_runs]).toEqual([21, 0]);
+  });
+
+  it("of a ball overs ago, without a signal: what is scored on is taken", async () => {
+    const { r, toBall } = await wideOversAgo();
     signal(false);
-    await correct(r, idOf(r, 1), { runsScored: 0 });
-    await balls(r, 3, { runsScored: 0 });
-    await balls(r, 8, WIDE);
+    await toBall();
+    await balls(r, 2, { runsScored: 0 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([23]);
+  });
+
+  it("of a ball overs ago, saved before the rest: what is scored on is taken", async () => {
+    const { r, toBall } = await wideOversAgo();
+    signal(false);
+    await toBall();
+    await balls(r, 2, { runsScored: 0 });
+    await balls(r, 9, WIDE);
     // Ten go, the correction with them; the others get no answer yet.
     net.answers = 1;
     signal(true);
@@ -672,7 +702,7 @@ describe("a correction", () => {
     net.answers = Infinity;
     await signalBack(r);
     expect(notSaved()).toEqual([]);
-    expect(ballsStored()).toEqual([5]);
+    expect(ballsStored()).toEqual([24]);
   });
 
   it.each([
