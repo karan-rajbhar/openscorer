@@ -232,27 +232,38 @@ export function AuthProvider({
   );
   /** Their name and photo as everybody else sees them: this browser's own
    * copy of the account has Google's, or older ones. */
-  const profileRef = useRef(initialUser);
+  const profileRef = useRef({ user: initialUser, turn: 0 });
+  const turnRef = useRef(0);
   const asSeen = useCallback((firebaseUser: FirebaseUser): AppUser => {
     const user = toAppUser(firebaseUser);
-    const profile = profileRef.current;
+    const profile = profileRef.current.user;
     return profile?.id === user.id
       ? { ...user, user_metadata: profile.user_metadata }
       : user;
   }, []);
+  const askWhoTheyAre = useCallback(
+    async (firebaseUser: FirebaseUser): Promise<void> => {
+      const turn = ++turnRef.current;
+      const user = await syncServerSession(firebaseUser);
+      // Asked before a change and answered after it, it would undo it here.
+      if (user && turn > profileRef.current.turn) {
+        profileRef.current = { user, turn };
+      }
+      // Shown already while the answer was on its way, unless they left.
+      setUser((shown) =>
+        shown?.id === firebaseUser.uid ? asSeen(firebaseUser) : shown,
+      );
+    },
+    [asSeen],
+  );
 
   const syncSession = useCallback(
     (firebaseUser: FirebaseUser): Promise<void> => {
       const current = inflightRef.current;
       if (current?.uid === firebaseUser.uid) return current.done;
-      const done = syncServerSession(firebaseUser)
-        .then((profile) => {
-          profileRef.current = profile ?? profileRef.current;
+      const done = askWhoTheyAre(firebaseUser)
+        .then(() => {
           syncedUidRef.current = firebaseUser.uid;
-          // Shown already while the answer was on its way.
-          setUser((shown) =>
-            shown?.id === firebaseUser.uid ? asSeen(firebaseUser) : shown,
-          );
         })
         .finally(() => {
           if (inflightRef.current?.done === done) inflightRef.current = null;
@@ -260,7 +271,7 @@ export function AuthProvider({
       inflightRef.current = { uid: firebaseUser.uid, done };
       return done;
     },
-    [asSeen],
+    [askWhoTheyAre],
   );
 
   useEffect(() => {
@@ -451,13 +462,12 @@ export function AuthProvider({
     if (!current) return;
     try {
       await current.reload();
-      profileRef.current = await syncServerSession(current);
-      setUser(asSeen(current));
+      await askWhoTheyAre(current);
     } catch (err) {
       // Saved already; the next page load picks it up.
       console.error("Refreshing the signed-in user failed:", err);
     }
-  }, [asSeen]);
+  }, [askWhoTheyAre]);
 
   return (
     <AuthContext.Provider

@@ -449,6 +449,63 @@ describe("the name and photo shown", () => {
     await act(() => ctx.refreshUser());
     expect(photo()).toBe("newer.webp");
   });
+
+  it("are not taken back by what was asked before the change and answered after", async () => {
+    const answers: ((r: Response) => void)[] = [];
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((r) => answers.push(r)),
+    );
+    (auth as { currentUser?: unknown }).currentUser = {
+      ...account,
+      reload: async () => undefined,
+    };
+    renderSeeded({ id: "u1" });
+    let changed: Promise<void> | undefined;
+    await act(async () => {
+      void tokenListener()(account);
+      await Promise.resolve();
+      changed = ctx.refreshUser();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(answers).toHaveLength(2);
+    await act(async () => {
+      answers[1]!(says("newer.webp"));
+      await changed;
+    });
+    expect(photo()).toBe("newer.webp");
+    await act(async () => {
+      answers[0]!(says("own.webp"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(photo()).toBe("newer.webp");
+  });
+
+  it("do not come back with somebody who left while they were asked for", async () => {
+    fetchMock.mockImplementation(async () => says("own.webp"));
+    renderProvider();
+    await emitUser(account);
+    (auth as { currentUser?: unknown }).currentUser = {
+      ...account,
+      reload: async () => undefined,
+    };
+    let answer: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementation((_url, init) =>
+      (init as RequestInit).method === "DELETE"
+        ? Promise.resolve(Response.json({ ok: true }))
+        : new Promise<Response>((r) => (answer = r)),
+    );
+    await act(async () => {
+      void ctx.refreshUser();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await act(() => ctx.signOut());
+    expect(ctx.user).toBeNull();
+    await act(async () => {
+      answer(says("newer.webp"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(ctx.user).toBeNull();
+  });
 });
 
 describe("auth bootstrap while offline", () => {
