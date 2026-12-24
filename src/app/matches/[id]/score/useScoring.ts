@@ -735,7 +735,9 @@ export function useScoring(
       };
       void loadPlayers(m);
     } else if (!squadsFresh) {
-      await loadPlayers(m);
+      // Behind a score that is on the screen: it does not wait for them.
+      const squads = loadPlayers(m);
+      if (!localCtxRef.current) await squads;
     }
     setMatch(m);
     setStrikerId(s);

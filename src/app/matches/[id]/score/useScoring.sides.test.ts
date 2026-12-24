@@ -32,7 +32,10 @@ vi.mock("../../queries", async (real) => {
     };
   return {
     getScoringState: online(getScoringState),
-    getTeamPlayers: online(getTeamPlayers),
+    getTeamPlayers: async (...a: Parameters<typeof getTeamPlayers>) => {
+      await net.squads();
+      return online(getTeamPlayers)(...a);
+    },
     getMatch: online(getMatch),
   };
 });
@@ -56,9 +59,9 @@ type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
 /**
  * `answers`: how many more requests get one. `lost`: they are taken, and the
- * answer lost. `reads`: what is read gets one.
+ * answer lost. `reads`: what is read gets one. `squads`: a squad comes after it.
  */
-const net = { down: false, answers: Infinity, lost: false, reads: true };
+const net = { down: false, answers: Infinity, lost: false, reads: true, squads: async () => {} };
 
 const send = async (init: RequestInit) => {
   const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
@@ -83,7 +86,7 @@ function seed(match: object = {}) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true });
+  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true, squads: async () => {} });
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
@@ -382,6 +385,27 @@ describe("an innings opened on the phone, while only some of the one before is s
     expect(shown(r)).toEqual(IN_PLAY);
     await scoredOn(r);
   });
+});
+
+it("the squads do not come: a ball is on the screen at once, and the next one is sent", async () => {
+  seed({ overs_per_innings: 5 });
+  const before = await open();
+  await bat(before, "a1", "a2");
+  await bowl(before, "b1");
+  await balls(before, 1, { runsScored: 1 });
+  await saved();
+  cleanup();
+  net.squads = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const r = await open();
+  net.squads = () => new Promise(() => {});
+  await balls(r, 1, { runsScored: 4 });
+  await settled();
+  expect(r.current.match!.innings![0]!.total_runs).toBe(5);
+  await balls(r, 1, { runsScored: 4 });
+  await saved();
+  expect(ballsStored()).toEqual([3]);
 });
 
 it("End innings is saved, and no read after it gets an answer: the next innings opens all the same", async () => {
