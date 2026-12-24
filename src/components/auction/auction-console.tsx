@@ -28,6 +28,7 @@ import { shortRefusal } from "~/lib/auction/errors";
 import { formatAmount } from "~/lib/auction/format";
 import { bidRefusal, nextBidOf } from "~/lib/auction/rules";
 import {
+  shortSquads,
   startingPrice,
   summarise,
   type AuctionSummary,
@@ -1330,12 +1331,17 @@ export function AuctionConsole({
     if (ok) await send({ type: "release", player_id: player.id });
   };
   const finish = async () => {
+    const left = summary.waiting.length;
     const ok = await ask({
       title: "Finish the auction?",
-      description:
-        summary.waiting.length > 0
-          ? `${summary.waiting.length} players have not come up. You can reopen the auction later.`
-          : "You can reopen it later to fix something.",
+      description: [
+        left > 0 &&
+          `${left} ${left === 1 ? "player has" : "players have"} not come up.`,
+        shortSquads(summary.teams, auction.rules),
+        "You can reopen the auction later.",
+      ]
+        .filter(Boolean)
+        .join(" "),
       confirmLabel: "Finish",
     });
     if (ok) await send({ type: "finish" });

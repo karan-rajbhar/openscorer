@@ -157,7 +157,7 @@ function Teams({ at, keys, lot, taps, rules, down, onDown }: TeamsOf) {
       {keys.flatMap((_, i) => (i % 2 ? [] : [keys.slice(i, i + 2)])).map((pair) => (
         <View key={pair[0]!.team.id} style={{ flexGrow: 1, flexBasis: at.low, maxHeight: at.high, flexDirection: "row", gap: GAP }}>
           {pair.map((of) => (
-            <Team key={of.team.id} of={of} what={`${lot.seq}:${asks}`} own={own} bids={asks === null ? "" : amountOnKey(asks, rules)} onBid={() => asks !== null && tap({ type: "bid", team_id: of.team.id, amount: asks })} />
+            <Team key={of.team.id} of={of} large={at.large} what={`${lot.seq}:${asks}`} own={own} bids={asks === null ? "" : amountOnKey(asks, rules)} onBid={() => asks !== null && tap({ type: "bid", team_id: of.team.id, amount: asks })} />
           ))}
           {pair.length === 1 ? <View style={{ flex: 1 }} /> : null}
         </View>
@@ -185,7 +185,7 @@ const colourOf = (colour: string | null) => (colour && /^#[0-9a-f]{6}$/i.test(co
  * Android passes over a key that says it is off, and finds only what is really
  * there inside it: `collapsable={false}` where that fills the key, here and below.
  */
-function Team({ of: { team, look, note }, what, own, bids, onBid }: { of: TeamKey; what: string; own: boolean; bids: string; onBid: () => boolean }) {
+function Team({ of: { team, look, note }, large, what, own, bids, onBid }: { of: TeamKey; large: boolean; what: string; own: boolean; bids: string; onBid: () => boolean }) {
   const colors = useColors();
   const { onPressIn, mayGo, missed } = useAim(what, { own });
   const { bg, edge, name, note: ink } = TEAM[look](colors);
@@ -205,9 +205,9 @@ function Team({ of: { team, look, note }, what, own, bids, onBid }: { of: TeamKe
       {...(go ? null : NO_RIPPLE)}
     >
       <View style={{ width: 5, backgroundColor: colourOf(team.primary_color) }} />
-      <View collapsable={false} style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: 9 }}>
-        <T v="label" c={name} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 16 }}>{team.name}</T>
-        <T v="tiny" c={missed && go ? "warning" : ink} figures numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 14 }}>{missed && go ? `Tap again: ${bids}` : note}</T>
+      <View collapsable={false} style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: large ? 12 : 9 }}>
+        <T v={large ? "strong" : "label"} c={name} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: large ? 20 : 16 }}>{team.name}</T>
+        <T v={large ? "small" : "tiny"} c={missed && go ? "warning" : ink} figures numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: large ? 17 : 14 }}>{missed && go ? `Tap again: ${bids}` : note}</T>
       </View>
     </Press>
   );

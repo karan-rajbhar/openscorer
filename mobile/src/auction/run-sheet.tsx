@@ -15,7 +15,7 @@ import { T } from "@/ui/text";
 import { removeAuction } from "~/app/tournaments/auction-actions";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { amountHint, typedAmount, unitSuffix } from "~/lib/auction/format";
-import { describePlayer } from "~/lib/auction/summary";
+import { describePlayer, shortSquads } from "~/lib/auction/summary";
 import type { AuctionAction, AuctionScreen, PoolPlayer, Sale } from "~/lib/auction/types";
 import { textHas } from "~/lib/utils";
 import { toTournament, useAuctionSite } from "./entry";
@@ -250,7 +250,7 @@ function Finish({ now, onClose }: PageOf) {
   const { ask, said } = useAsk(now, onClose);
   return (
     <>
-      <T c="muted">{finishSaid(now.sum.waiting.length)}</T>
+      <T c="muted">{finishSaid(now.sum.waiting.length, shortSquads(now.sum.teams, now.auction.rules))}</T>
       <Key now={now} sends="finish" said={said} label="Finish it" doing="Finishing" onPress={() => ask({ type: "finish" })} />
       <Button wide look="ghost" label="Not yet" onPress={onClose} />
     </>

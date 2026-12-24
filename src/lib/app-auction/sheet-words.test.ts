@@ -44,7 +44,10 @@ describe("what is asked once", () => {
   });
 
   it("says before the end who has not come up", () => {
-    expect([12, 1, 0].map(finishSaid)).toEqual([
+    expect(finishSaid(2, "Tigers has fewer than 3 players.")).toBe(
+      "2 players have not come up. Tigers has fewer than 3 players. You can open it again later.",
+    );
+    expect([12, 1, 0].map((left) => finishSaid(left, null))).toEqual([
       "12 players have not come up. You can open it again later.",
       "1 player has not come up. You can open it again later.",
       "You can open it again later.",

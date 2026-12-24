@@ -55,11 +55,18 @@ describe("the room on the auctioneer's page", () => {
     // The least two lines of a name and what is left need, and the most.
     expect(sizes("360 x 800", 10)).toMatchObject({ low: 52, high: 72, price: 40 });
     expect(sizes("411 x 914", 4).price).toBe(72);
+    // With few teams there is more over than the price takes.
+    expect(sizes("411 x 914", 4)).toMatchObject({ high: 108, large: true });
+    expect(sizes("360 x 800", 4).large).toBe(true);
+    expect(sizes("411 x 914", 8)).toMatchObject({ high: 81, large: false });
+    expect(sizes("360 x 640", 4)).toMatchObject({ high: 72, large: false });
     // However it is shared out, all of it stays on the page.
     for (const phone of Object.keys(PHONES) as Phone[]) {
       for (const teams of [2, 4, 8, 10]) {
         const at = sizes(phone, teams);
         if (at.price > 40) expect(roomForTeams(PHONES[phone], at)).toBeGreaterThanOrEqual(at.teams);
+        // Larger letters only in a key that holds a name of two lines in them.
+        if (at.large) expect(at.high).toBeGreaterThanOrEqual(2 * 24 + 21 + 8);
       }
     }
   });

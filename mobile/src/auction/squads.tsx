@@ -79,7 +79,8 @@ function Squad({ of: { team, players, standing }, rules, mine, holds, going, ope
       </Press>
       {open ? (
         <View style={{ paddingLeft: 12, backgroundColor: colors.muted }}>
-          {players.length ? <T v="small" c="muted" style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>{squadMix(players)}</T> : <T v="small" c="muted" style={{ padding: 16 }}>Nobody yet</T>}
+          {players.length === 0 ? <T v="small" c="muted" style={{ padding: 16 }}>Nobody yet</T>
+            : players.some((p) => p.player?.role) ? <T v="small" c="muted" style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>{squadMix(players)}</T> : null}
           {players.map((p, i) => (
             <Fragment key={p.id}>
               {i ? <Divider inset={16} /> : null}

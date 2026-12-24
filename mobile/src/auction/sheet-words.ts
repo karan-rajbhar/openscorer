@@ -31,8 +31,9 @@ export function undoEnds(live: LiveDoc | null, putBack?: string): string | null 
 export const putBackSaid = ({ price }: Pick<Sale, "price">, team: string, rules: AuctionRules): string =>
   `They leave ${team}${price > 0 ? `, which gets ${amountOf(price, rules)} back,` : ""} and can come up again.`;
 
-export const finishSaid = (toCome: number): string =>
-  `${toCome > 0 ? `${toCome} ${toCome === 1 ? "player has" : "players have"} not come up. ` : ""}You can open it again later.`;
+/** `short`: the teams with too few players (`shortSquads`). */
+export const finishSaid = (toCome: number, short: string | null): string =>
+  [toCome > 0 && `${toCome} ${toCome === 1 ? "player has" : "players have"} not come up.`, short, "You can open it again later."].filter(Boolean).join(" ");
 
 /** How many names were sent in no phone may read. */
 export const removeSaid = (players: number): string =>

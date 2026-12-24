@@ -237,7 +237,7 @@ describe("for a team's owner", () => {
     });
     expect(cells("Left to spend")).toEqual(["8,800 pts", "8,500 pts"]);
     expect(cells("Still needed")).toEqual(["1", "None"]);
-    expect(screen.getByText(/Your squad so far: 1 other\./)).toBeTruthy();
+    expect(screen.getByText(/Your squad so far: 1 player\./)).toBeTruthy();
   });
 
   it("is told when nobody else could go past the price", () => {

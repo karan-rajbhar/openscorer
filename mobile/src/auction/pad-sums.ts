@@ -12,6 +12,10 @@ const AIR = 20;
 /** The price, where there is no room and where there is plenty. */
 const PRICE = [40, 72] as const;
 const lineOf = (price: number) => Math.round(price * 1.15);
+/** A team's key: as high as this where there is room, and higher still where few teams leave more. */
+const KEY = [72, 108] as const;
+/** From here on it holds larger letters: a name on two lines and what is left. */
+const LARGE_KEY = 84;
 
 interface Page {
   /** From the bar at its top down to the phone's own. */
@@ -31,9 +35,10 @@ export interface PadSizes {
   stands: number;
   /** "Who bids 12,500 pts?" 0: only the row of amounts says it. */
   asks: number;
-  /** A team's key: at least this high, and at most. */
+  /** A team's key: at least this high, and at most; with larger letters where it is that high. */
   low: number;
   high: number;
+  large: boolean;
   /** All of them, as high as they go. What is not there of it they do without, or scroll. */
   teams: number;
   said: number;
@@ -43,15 +48,16 @@ export interface PadSizes {
 /**
  * From the page, the text and the number of teams alone, never from who is up
  * or what is bid: a team's key is in the same place all evening. What is over
- * goes to the keys first and then to the price. The player has their figures
- * where every key fits as well; a tap shows them in any case.
+ * goes to the keys first, then to the price, and with few teams to the keys
+ * again. The player has their figures where every key fits as well; a tap
+ * shows them in any case.
  */
 export function padSizes({ height, text, teams }: Page): PadSizes {
   const grown = Math.min(text, PAD_TEXT);
   const rows = Math.ceil(teams / 2);
   // A name on two lines and what is left, or what a key at the bottom does and with what.
   const low = Math.ceil(46 * grown) + 6;
-  const high = Math.max(72, low);
+  const usual = Math.max(KEY[0], low);
   const all = (key: number) => rows * (key + GAP) - GAP;
   const said = 38 * grown;
   const under = 41 * grown;
@@ -65,9 +71,12 @@ export function padSizes({ height, text, teams }: Page): PadSizes {
   const spare = Math.max(0, rest(player, asks));
   // Some air around the three lines, before anything else grows.
   const ends = low + Math.min(4, spare);
-  const over = Math.max(0, spare - 4 - rows * (high - low));
+  const over = Math.max(0, spare - 4 - rows * (usual - low));
   const price = Math.round(Math.min(PRICE[1], PRICE[0] + over / 2));
-  return { full, player, price, priceLine: lineOf(price), stands: lineOf(price) + under, asks, low, high, teams: all(high), said, ends };
+  const left = Math.max(0, over - lineOf(price) + lineOf(PRICE[0]));
+  // A third of it stays around the price.
+  const high = Math.min(KEY[1], usual + Math.floor((left * 2) / 3 / rows));
+  return { full, player, price, priceLine: lineOf(price), stands: lineOf(price) + under, asks, low, high, large: high >= LARGE_KEY, teams: all(high), said, ends };
 }
 
 /** What the keys have for themselves, once all else is there. */

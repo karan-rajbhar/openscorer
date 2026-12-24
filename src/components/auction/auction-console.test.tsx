@@ -647,7 +647,11 @@ describe("the end", () => {
     fireEvent.click(tools().getByRole("button", { name: "Finish the auction" }));
     // The menu makes way for the question.
     expect(screen.queryByRole("dialog", { name: "Auction tools" })).toBeNull();
-    expect(await screen.findByText(/4 players have not come up/)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /4 players have not come up\. .* fewer than \d+ players\. You can reopen/,
+      ),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "finish" });
