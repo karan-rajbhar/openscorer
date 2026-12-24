@@ -32,6 +32,8 @@ const shared: string[] = [];
 const heard: string[] = [];
 /** What stands under the sheet's title. An iPhone's still shows it as it slides away. */
 let under: string | null | undefined;
+/** How large the phone's letters are. Its width is 360. */
+let letters = 1;
 let refresh: () => Promise<unknown> = async () => undefined;
 
 const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
@@ -39,7 +41,7 @@ interface Tapped { children?: ReactNode; testID?: string; title: string; note?: 
 const own: Record<string, unknown> = {
   T: ({ children }: Tapped) => <p>{children} </p>,
   AccessibilityInfo: { announceForAccessibility: (text: string) => void heard.push(text) },
-  useTextScale: () => 1,
+  useTextScale: () => letters,
   // With the phone's own back key.
   Sheet: ({ open, title, note, children, footer, onClose }: Tapped) => ((under = note), open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="back" onClick={onClose} /></section> : null),
   // One without a tap is none: its button at the end is. `lines`: what is longer than so many is cut (0: nothing is).
@@ -174,6 +176,7 @@ beforeEach(async () => {
   await setRegistrationOpen(state.ds, "org", "t1", true);
   line = "good";
   searches = true;
+  letters = 1;
   reads = 0;
   for (const list of [out, asked, said, shared, heard, feels]) list.length = 0;
   vi.stubGlobal("fetch", async (url: string) => {
@@ -218,10 +221,14 @@ describe("whether players can send in their names", () => {
     expect(said).toEqual(["error: Could not reach the server. Try again."]);
   });
 
-  it("follows another organiser's hand", async () => {
+  it("follows another organiser's hand, before one's own and after", async () => {
     const p = await open();
-    await setRegistrationOpen(state.ds, "org", "t1", false);
-    await p.pass(50);
+    const other = async (open: boolean) => { await setRegistrationOpen(state.ds, "org", "t1", open); await p.pass(50); };
+    await other(false);
+    expect(p.says("registration-open")).toContain("off");
+    p.tap("registration-open");
+    await p.pass(200);
+    await other(false);
     expect(p.says("registration-open")).toContain("off");
   });
 
@@ -318,8 +325,12 @@ describe("deciding, one after the other", () => {
     const p = await open();
     await p.begin("Ravi Kumar");
     p.tap("them-Ravi Kumar");
-    await p.pass(700);
+    await p.pass(150);
     expect(p.sheet()).toMatch(/^ravi kumar 1 more after this .* Ravi Kumar is in the player list\. This is another one /);
+    // The second of two taps was for the one before.
+    p.tap("them-Ravi Kumar");
+    await p.pass(600);
+    expect(out).toHaveLength(1);
     p.tap("them-Ravi Kumar");
     await p.pass(700);
     expect(p.sheet()).toMatch(/^Asha Rao .* ravi kumar is in the player list /);
@@ -343,6 +354,8 @@ describe("deciding, one after the other", () => {
     const p = await open();
     await p.begin("Asha Rao");
     p.tap("leave-out");
+    // At its place now, for the second of two taps.
+    p.tap("go-back");
     expect(p.sheet()).toContain("Asha Rao is not told. They can send in their name again.");
     p.tap("no");
     await p.pass(600);
@@ -392,6 +405,12 @@ describe("who somebody is", () => {
     const p = await open();
     await p.begin("Ravi Kumar");
     expect(p.lines("Ravi Kumar")).toBe("0 0");
+    expect(p.says("Ravi Kumar")).toContain("It is them");
+    // Below, where there would be no room beside it.
+    letters = 1.4;
+    await p.pass(50);
+    expect(p.says("Ravi Kumar")).not.toContain("It is them");
+    expect(p.says("them-Ravi Kumar")).toBe("It is them");
   });
 
   it("is asked once more before a second player of a name that is there", async () => {
@@ -426,6 +445,29 @@ describe("who somebody is", () => {
     p.type("Ravi");
     await p.pass(600);
     expect(choices()).toBe(15);
+  });
+
+  it("may be one of four hundred: a few of one name are shown, and that there are more is said", async () => {
+    await state.ds.update("auction_pool", "t1", { players: Array.from({ length: 399 }, (_, i) => ({ id: `p${i}`, name: `${i % 10 ? "Filler" : "Ravi"} ${i}` })) });
+    await sendIn("Ravi");
+    const p = await open();
+    await p.begin("Ravi");
+    expect(p.sheet()!.match(/It is them/g)).toHaveLength(20);
+    expect(p.sheet()).toContain("There are more.");
+  });
+
+  it("is there without their teams, when those are long in coming", async () => {
+    const query = state.ds.query.bind(state.ds);
+    vi.spyOn(state.ds, "query").mockImplementation(async (table, ...rest) => {
+      if (table === "team_players") await wait(20_000);
+      return query(table, ...rest);
+    });
+    await sendIn("Ravi Kumar");
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    expect(p.off("new")).toBe(true);
+    await p.pass(1_000);
+    expect(p.sheet()).toContain("Ravi Kumar @ravik · 42 matches It is them");
   });
 
   it("is not whoever came in above them under the thumb: one's own teams are late on a weak line", async () => {
@@ -602,6 +644,24 @@ describe("a decision on a weak line", () => {
     expect((await pool()).map((x) => x.name)).toEqual(["Asha Rao"]);
   });
 
+  it("is waited for by whoever is opened meanwhile", async () => {
+    await sendIn("Binod Rai", "Asha Rao");
+    const p = await open();
+    await p.begin("Binod Rai");
+    let through: () => void = () => undefined;
+    const approve = state.ds.getById.bind(state.ds);
+    vi.spyOn(state.ds, "getById").mockImplementationOnce(async (...row) => { await new Promise<void>((done) => { through = done; }); return approve(...row); });
+    p.tap("new");
+    await p.pass(200);
+    p.tap("back");
+    await p.begin("Asha Rao");
+    expect(["new", "leave-out"].map(p.off)).toEqual([true, true]);
+    through();
+    await p.pass(100);
+    expect(["new", "leave-out"].map(p.off)).toEqual([false, false]);
+    expect([status("Binod Rai"), status("Asha Rao")]).toEqual(["approved", "pending"]);
+  });
+
   it("goes on when only the answer was lost: the server has it", async () => {
     await sendIn("Binod Rai", "Asha Rao");
     const p = await open();
@@ -666,17 +726,17 @@ describe("a decision on a weak line", () => {
 });
 
 describe("two organisers at once", () => {
-  it("gives the server's words to who was second, and goes on", async () => {
+  it.each([["leave-out", "no"], ["new"]])("gives the server's words to who was second, and goes on (%s)", async (...keys) => {
     await sendIn("Binod Rai", "Asha Rao");
     const p = await open();
     await p.begin("Asha Rao");
     await state.ds.update("tournaments", "t1", { organiser_ids: ["org2"] });
     await approveRegistration(state.ds, "org", "t1", idOf("Asha Rao"), { create: true });
     await state.ds.update("auction_registrations", idOf("Asha Rao"), { decided_by: "org2" });
-    p.tap("leave-out");
-    await p.pass(600);
-    p.tap("no");
-    await p.pass(400);
+    for (const key of keys) {
+      p.tap(key);
+      await p.pass(600);
+    }
     expect(said).toEqual(["error: This registration was already decided"]);
     expect(p.sheet()).toMatch(/^Binod Rai/);
     expect(p.sheet()).toContain("Another organiser added Asha Rao");

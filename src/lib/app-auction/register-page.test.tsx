@@ -19,6 +19,8 @@ const auth = { user: null as { id: string; user_metadata: { full_name?: string }
 const ways: string[] = [];
 const said: string[] = [];
 const heard: string[] = [];
+/** The tournament the link names. */
+let link = "t1";
 
 const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
 const own: Record<string, unknown> = {
@@ -31,6 +33,7 @@ const own: Record<string, unknown> = {
   useKeptFresh: () => ({ refresh: async () => undefined, now: new Date() }),
   toast: { success: say("good"), error: say("error") },
   AccessibilityInfo: { announceForAccessibility: (text: string) => void heard.push(text) },
+  useLocalSearchParams: () => ({ id: link }),
 };
 const page = new Proxy(own, { get: (of, name: string) => of[name] ?? (parts as Record<string, unknown>)[name], has: (_of, name) => name !== "then" });
 
@@ -66,7 +69,8 @@ let sent: unknown[] = [];
 /** The page as a link opens it; the server takes 100 ms. */
 async function open() {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const drawn = render(<QueryClientProvider client={queries}><RegisterPage /></QueryClientProvider>);
+  const at = () => <QueryClientProvider client={queries}><RegisterPage /></QueryClientProvider>;
+  const drawn = render(at());
   const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 50) await act(() => vi.advanceTimersByTimeAsync(50)); };
   await pass(200);
   return {
@@ -77,6 +81,7 @@ async function open() {
     tap: (id: string) => fireEvent.click(drawn.queryByTestId(id) ?? drawn.getByText(id)),
     there: (id: string) => drawn.queryByTestId(id) !== null,
     leave: () => drawn.unmount(),
+    async follow(id: string) { link = id; drawn.rerender(at()); await pass(200); },
   };
 }
 const sentIn = () => listRegistrations(state.ds, "org", "t1");
@@ -91,6 +96,7 @@ beforeEach(async () => {
   await createAuction(state.ds, "org", "t1");
   await setRegistrationOpen(state.ds, "org", "t1", true);
   auth.user = null;
+  link = "t1";
   line = true;
   sent = [];
   ways.length = 0;
@@ -175,6 +181,17 @@ describe("a player's own name, sent in from the app", () => {
     }
     expect(said).toEqual(["error: Your name is not in: Could not reach the server. Try again.", "good: Your name is in"]);
     expect((await sentIn()).map((r) => r.name)).toEqual(["Aman Verma"]);
+  });
+
+  it("is not taken along to another auction, by another link", async () => {
+    await state.ds.insert("tournaments", [{ id: "t2", name: "Monsoon Trophy", created_by: "org", club_id: null }]);
+    await createAuction(state.ds, "org", "t2");
+    await setRegistrationOpen(state.ds, "org", "t2", true);
+    const p = await open();
+    p.type("register-name", "Aman Verma");
+    await p.follow("t2");
+    expect(p.all()).toContain("Monsoon Trophy");
+    expect(p.value("register-name")).toBe("");
   });
 
   it("is filled in for who is signed in, to be written over, and empty for somebody else", async () => {
