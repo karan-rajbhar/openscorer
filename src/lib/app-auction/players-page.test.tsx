@@ -343,6 +343,27 @@ describe("everybody of the club", () => {
   });
 });
 
+describe("everybody of the club, with the sheet closed meanwhile", () => {
+  it("names who was left out, and why, when it is opened again", async () => {
+    const p = await phone({ members: ["m1", "m2", "m3"] });
+    // One without an account, whose team somebody else runs.
+    await hall.ds.update("users", "m2", { is_placeholder: true });
+    await hall.ds.insert("teams", [{ id: "tx", name: "Panthers", created_by: "else", club_id: null, roster: [] }]);
+    await hall.ds.insert("team_players", [{ id: "tx_m2", team_id: "tx", user_id: "m2" }]);
+    await p.tap("add-players");
+    await p.tap("way-club");
+    await p.tap("add-many", 50);
+    await p.tap("close");
+    expect(said).toMatchObject([{ kind: "success", text: "2 players added" }]);
+    await p.tap("add-players");
+    expect(p.says("sheet")).toContain("Not added: Member m2. Plays for a team you do not run");
+    // Read by now.
+    await p.tap("close");
+    await p.tap("add-players");
+    expect(p.says("sheet")).not.toMatch(/Not added|Added/);
+  });
+});
+
 describe("somebody by name", () => {
   it("is not made twice: who may be them is asked about, and a second tap adds a second one", async () => {
     const p = await phone();

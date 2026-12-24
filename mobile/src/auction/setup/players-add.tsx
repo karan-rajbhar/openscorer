@@ -37,11 +37,14 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
   const sends = useSendPlayers(now.id);
   const [way, setWay] = useState<Way>(FIND);
   const [done, setDone] = useState(NOTHING);
+  /** What of it was there to read when the sheet was closed. */
+  const [seen, setSeen] = useState(NOTHING);
   const [was, setWas] = useState(open);
   if (was !== open) {
     setWas(open);
-    // One that is still at work is found as it was left.
-    if (open && sends.busy === null) { setWay(FIND); setDone(NOTHING); }
+    if (!open) setSeen(done);
+    // One that is still at work is found as it was left. What it did in the meantime nobody has read yet.
+    else if (sends.busy === null) { setWay(FIND); if (done === seen) setDone(NOTHING); }
   }
   const people = (now.pool?.players ?? []).map((p): FoundPlayer => ({ id: p.id, name: p.name, username: p.username, photo: p.avatar_url, matches: p.stats?.matches }));
   const of: AddOf = {
