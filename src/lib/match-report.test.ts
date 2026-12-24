@@ -223,6 +223,20 @@ describe("match-report export helpers", () => {
       expect(summary.team2.batters[0]?.name).toBe("Steve Smith");
     });
 
+    it("has who goes through apart from the result, which a picture may cut", () => {
+      const rained: Match = {
+        ...sampleMatch,
+        status: "abandoned",
+        result_description: "Match abandoned: Rain",
+        through: { team_ids: ["t1"], cup: false },
+      };
+      expect(buildExportSummary(rained, "")).toMatchObject({
+        result: "Match abandoned: Rain",
+        on: "Royal Tigers go through",
+      });
+      expect(buildExportSummary(sampleMatch, "").on).toBeNull();
+    });
+
     it("pairs each innings' batters with the bowlers who bowled in it", () => {
       const bowler = (innings_id: string, name: string) => ({
         id: name,

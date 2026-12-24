@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { earlierOf, liveFiguresOf, waitingFor } from "../../../mobile/src/matches/live-figures";
-import { isPlaying, matchNote, onTwoLines, quietSince } from "../../../mobile/src/matches/match-words";
+import { isPlaying, linkLine, matchNote, onTwoLines, quietSince } from "../../../mobile/src/matches/match-words";
 import { sidesInBattingOrder } from "~/lib/cricket";
 import { inningsBestOf } from "~/lib/innings-best";
 import type { MatchSide } from "~/lib/match-lines";
@@ -202,6 +202,15 @@ describe("a live score that stands still", () => {
     expect(isPlaying(live(chase(), { play_break: "tea" } as Partial<Match>))).toBe(false);
     expect(isPlaying(live(makeInnings({ id: "inn-2", innings_number: 2, team_id: "t2", target_runs: 156 })))).toBe(false);
     expect(isPlaying(makeMatch({ status: "completed" }))).toBe(false);
+  });
+});
+
+describe("the words with a match's link", () => {
+  it("say how it ended, also when it was abandoned, and nothing of following it then", () => {
+    const rained = makeMatch({ status: "abandoned", result_description: "Match abandoned: Rain", through: { team_ids: ["t2"], cup: false } });
+    expect(linkLine(rained)).toBe("Match abandoned: Rain. Coastal Kings go through");
+    expect(linkLine(makeMatch({ status: "completed", result_description: "Match tied" }))).toBe("Match tied");
+    expect([linkLine(makeMatch()), linkLine(makeMatch({ status: "scheduled" }))]).toEqual(["Follow the score live", "Follow the score live"]);
   });
 });
 

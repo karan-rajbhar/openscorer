@@ -273,6 +273,7 @@ export default async function PlayerPage({
       venue: m.venue,
       result_description: m.result_description,
       winning_team_id: m.winning_team_id,
+      through: m.through,
       team1: m.team1,
       team2: m.team2,
     };

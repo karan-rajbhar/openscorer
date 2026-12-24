@@ -20,7 +20,7 @@ function Side({ side }: { side: ShareSide }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "28px 40px",
+        padding: "20px 40px",
         borderRadius: 20,
         background: C.card,
         border: `2px solid ${C.border}`,
@@ -160,19 +160,20 @@ export async function GET(
           </div>
         )}
 
-        {summary?.footer && (
+        {summary?.lines.map((line) => (
           <div
+            key={line}
             style={{
-              display: "flex",
               fontSize: 30,
               color: C.foreground,
               overflow: "hidden",
               whiteSpace: "nowrap",
+              textOverflow: "ellipsis",
             }}
           >
-            {summary.footer}
+            {line}
           </div>
-        )}
+        ))}
       </div>
     ),
     {

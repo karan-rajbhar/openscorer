@@ -2,6 +2,7 @@
 
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
+import type { MatchesRow } from "~/lib/firebase/types";
 
 export interface GlobalSearchResult {
   matches: Array<{
@@ -11,6 +12,10 @@ export interface GlobalSearchResult {
     venue: string | null;
     scheduled_at: string | null;
     result_description?: string | null;
+    winning_team_id?: string | null;
+    through?: MatchesRow["through"];
+    team1_snapshot?: MatchesRow["team1_snapshot"];
+    team2_snapshot?: MatchesRow["team2_snapshot"];
   }>;
   teams: Array<{
     id: string;
@@ -56,7 +61,7 @@ export async function globalSearch(
   const db = await createServerClient();
   const [matchesRes, teamsRes, playersRes, clubsRes, tournamentsRes] =
     await Promise.all([
-      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description", SHOWN + 1),
+      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot", SHOWN + 1),
       prefixSearch(db, "teams", q, "id, name, short_name, logo_url", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
       prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public", SHOWN + 1),

@@ -81,7 +81,7 @@ function WhoGoesOn({ tournamentId, match: m, busy, send, onClose }: WhoGoesOnOf)
     const what = `${m.id} ${teamIds.join()}`;
     return (
       <Row
-        key={what} testID={`through-${title}`} title={title} lead={lead} chosen={chosen} disabled={busy !== null}
+        key={what} testID={`through-${title}`} title={title} titleLines={0} lead={lead} chosen={chosen} disabled={busy !== null}
         end={busy === what ? <ActivityIndicator color={colors.brand} /> : chosen ? <Check size={20} color={colors.onSoft} /> : null}
         onPress={() => { if (!chosen) void send(what, () => putThrough(tournamentId, m.id, teamIds)); }}
       />
@@ -110,18 +110,18 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
   const [groupCount, setGroups] = useState(2);
   // Not chosen: the server plans with its own number, and says which.
   const [qualifiersPerGroup, setThrough] = useState<number>();
-  const { data: answer, error, refetch, isFetching } = useQuery({
+  const { data: answer, error, refetch, isFetching, isPaused } = useQuery({
     queryKey: ["app", "next-round", id, groupCount, qualifiersPerGroup],
     queryFn: () => previewNextRound(id, { groupCount, qualifiersPerGroup }),
     staleTime: 0,
     placeholderData: (before) => before,
   });
-  const data = answer?.data;
-  if (!data) {
-    return error || answer?.error
-      ? <><T c="muted">{answer?.error ?? whyFailed(error)}</T><Button wide look="outline" label="Try again" busy={isFetching} onPress={() => void refetch()} /></>
-      : <><Bone height={56} /><Bone height={56} /><Bone height={56} /></>;
+  // Also with an answer from before: a choice that was saved since has no tick in it, and another number of groups another round.
+  if (error || isPaused || answer?.error) {
+    return <><T c="muted">{answer?.error ?? whyFailed(error)}</T><Button wide look="outline" label="Try again" busy={isFetching} onPress={() => void refetch()} /></>;
   }
+  const data = answer?.data;
+  if (!data) return <><Bone height={56} /><Bone height={56} /><Bone height={56} /></>;
   // A server older than the app does not ask: then what it says stands.
   const asked = data.undecided ?? [];
   const through = qualifiersPerGroup ?? data.qualifiersPerGroup;

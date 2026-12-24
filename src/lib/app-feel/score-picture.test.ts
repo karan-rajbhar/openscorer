@@ -49,6 +49,12 @@ describe("the picture of a match", () => {
     expect(said.sides.some((s) => s.quiet)).toBe(false);
   });
 
+  it("has a line for who goes through: a long note before it would cut them", () => {
+    const said = pictureOf(over({ status: "abandoned", winning_team_id: null, result_description: "Match abandoned: Rain", through: { team_ids: ["t2"], cup: false } }));
+    expect(said).toMatchObject({ line: "Match abandoned: Rain", on: "Coastal Kings go through" });
+    expect(pictureOf(over()).on).toBeNull();
+  });
+
   it("leaves out what a match without a result has not", () => {
     const rained = pictureOf(over({ status: "abandoned", winning_team_id: null, result_description: null, innings: [first()] }));
     expect(rained.line).toBe("Match abandoned");

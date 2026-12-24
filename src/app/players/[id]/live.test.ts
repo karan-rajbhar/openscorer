@@ -158,9 +158,12 @@ describe("player page: the matches listed", () => {
       params: Promise.resolve({ id: String(one.user_id) }),
       searchParams: Promise.resolve({ tab: "matches" }),
     });
-    expect(propsOf(tree, PlayerActivityTabs)?.matches).toContainEqual(
-      expect.objectContaining({ id: tied.id, through }),
-    );
+    const props = propsOf(tree, PlayerActivityTabs)!;
+    const said = expect.objectContaining({ id: tied.id, through });
+    expect(props.matches).toContainEqual(said);
+    // Also beside what they did in it.
+    const innings = [...props.batting, ...props.bowling].map((p) => p.match);
+    expect(innings).toContainEqual(said);
   });
 });
 

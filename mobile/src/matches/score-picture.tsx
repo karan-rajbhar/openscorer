@@ -63,7 +63,7 @@ export function ScorePicture({ match, ref, onLayout }: { match: Match; ref?: Ref
       </View>
       <View style={[box, { gap: 12 }]}>
         {said.sides.map((s) => <Side key={s.id} side={s} />)}
-        {said.line ? <P v="strong" c={match.status === "completed" ? "success" : "foreground"} numberOfLines={3}>{said.line}</P> : null}
+        {[said.line, said.on].map((l) => (l ? <P key={l} v="strong" c={match.status === "completed" ? "success" : "foreground"} numberOfLines={3}>{l}</P> : null))}
         {said.award ? <P v="small" c="muted" numberOfLines={2}>Player of the match: {said.award}</P> : null}
       </View>
       {said.innings.map((i, n) => (

@@ -3,7 +3,7 @@
 import { useCallback, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Check, Handshake, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   createNextRound,
@@ -14,7 +14,7 @@ import {
   type UndecidedMatch,
 } from "~/app/tournaments/bracket-actions";
 import { TeamCrest } from "~/components/ds/avatar";
-import { ChoiceGroup } from "~/components/ds/field";
+import { ListCard, ListRow } from "~/components/ds/list";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -114,71 +114,85 @@ function FirstMatchFields({
 
 /**
  * Who goes on from a match that nobody won: one tap saves it. Answered, it
- * stays: until the next match is made it can be changed.
+ * stays: until the next match is made it can be changed. Buttons, not radios:
+ * those are chosen by the arrow keys too, also by one pressed to scroll.
  */
 function WhoGoesOn({
   match,
   sending,
+  waits,
   onChoose,
 }: {
   match: UndecidedMatch;
   /** The answer on its way, of this match. */
   sending: string | null;
+  /** One of another match is on its way. */
+  waits: boolean;
   onChoose: (teamIds: string) => void;
 }) {
-  const both = match.teams.map((t) => t.id).join();
-  const label = (value: string, words: string, crest?: React.ReactNode) => ({
-    value,
-    label: (
-      <span className="flex items-center gap-2.5">
-        {crest}
-        <span className="min-w-0 flex-1 wrap-anywhere">{words}</span>
-        {sending === value && (
+  const chosen = sending ?? match.chosen.join();
+  const row = (value: string, words: string, leading: React.ReactNode) => (
+    <ListRow
+      key={value}
+      leading={leading}
+      title={<span className="whitespace-normal wrap-anywhere">{words}</span>}
+      trailing={
+        value === sending ? (
           <Loader2
-            className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
+            className="h-4 w-4 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
-        )}
-      </span>
-    ),
-  });
+        ) : value === chosen ? (
+          <Check
+            className="h-4 w-4 text-primary-soft-foreground"
+            aria-hidden="true"
+          />
+        ) : null
+      }
+      selected={value === chosen}
+      pressed={value === chosen}
+      onClick={() => {
+        if (value !== chosen) onChoose(value);
+      }}
+    />
+  );
   return (
-    <div aria-busy={sending !== null || undefined}>
-      <ChoiceGroup
-        legend={
-          <>
-            <span className="block text-xs font-normal text-muted-foreground">
-              {`${match.label} · ${match.ended}`}
-            </span>
-            {match.final ? "Who gets the cup?" : "Who goes through?"}
-          </>
-        }
-        name={`through-${match.id}`}
-        layout="cards"
-        value={sending ?? match.chosen.join()}
-        onChange={onChoose}
-        options={[
-          ...match.teams.map((t) =>
-            label(
-              t.id,
-              t.name,
-              <TeamCrest
-                name={t.name}
-                shortName={t.short_name}
-                logoUrl={t.logo_url}
-                size="sm"
-              />,
-            ),
+    <fieldset disabled={waits} aria-busy={sending !== null || undefined}>
+      <legend className="mb-2 text-sm font-medium text-foreground">
+        <span className="block text-xs font-normal text-muted-foreground">
+          {`${match.label} · ${match.ended}`}
+        </span>
+        {match.final ? "Who gets the cup?" : "Who goes through?"}
+      </legend>
+      <ListCard>
+        {match.teams.map((t) =>
+          row(
+            t.id,
+            t.name,
+            <TeamCrest
+              name={t.name}
+              shortName={t.short_name}
+              logoUrl={t.logo_url}
+              size="sm"
+            />,
           ),
-          ...(match.final ? [label(both, "They share it")] : []),
-        ]}
-      />
+        )}
+        {match.final &&
+          row(
+            match.teams.map((t) => t.id).join(),
+            "They share it",
+            <Handshake
+              className="mx-1.5 h-5 w-5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />,
+          )}
+      </ListCard>
       {match.chosen.length === 0 && (
         <Button asChild variant="link" size="sm" className="mt-1 px-0">
           <Link href={`/matches/${match.id}`}>Open the match</Link>
         </Button>
       )}
-    </div>
+    </fieldset>
   );
 }
 
@@ -213,19 +227,24 @@ export function NextRoundDialog({
   const refresh = useCallback(
     async (next: NextRoundOptions) => {
       setLoading(true);
-      try {
-        const res = await previewNextRound(tournamentId, next);
-        if (res.error) toast.error(res.error);
-        setPreview(res.data);
-      } finally {
-        setLoading(false);
-      }
+      const res = await previewNextRound(tournamentId, next).catch(() => ({
+        data: null,
+        error: "Could not work out the next round",
+      }));
+      if (res.error) toast.error(res.error);
+      // Where it cannot be read, what is asked stays. The round of before
+      // goes: it may not be the one that would be made now.
+      setPreview((p) => res.data ?? (p && { ...p, kind: "undecided" }));
+      setLoading(false);
     },
     [tournamentId],
   );
 
   const show = () => {
     setStart(suggestedStart(latestScheduledAt, startDate));
+    // Else it opens with the focus on a side, and Space, pressed to scroll,
+    // chooses it.
+    setPreview(null);
     setOpen(true);
     void refresh(options);
   };
@@ -238,10 +257,23 @@ export function NextRoundDialog({
   const answer = async (id: string, teamIds: string) => {
     if (sending) return;
     setSending({ id, teamIds });
+    const chosen = teamIds.split(",");
     try {
-      const { error } = await putThrough(tournamentId, id, teamIds.split(","));
+      const { error } = await putThrough(tournamentId, id, chosen);
       if (error) toast.error(error);
-      else router.refresh();
+      else {
+        // Saved, also where what comes next cannot be read.
+        setPreview(
+          (p) =>
+            p && {
+              ...p,
+              undecided: p.undecided.map((m) =>
+                m.id === id ? { ...m, chosen } : m,
+              ),
+            },
+        );
+        router.refresh();
+      }
       await refresh(options);
     } catch {
       toast.error(NETWORK_ERROR_MESSAGE);
@@ -272,6 +304,8 @@ export function NextRoundDialog({
       );
       setOpen(false);
       router.refresh();
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
     } finally {
       setCreating(false);
     }
@@ -352,6 +386,7 @@ export function NextRoundDialog({
                 key={m.id}
                 match={m}
                 sending={sending?.id === m.id ? sending.teamIds : null}
+                waits={sending !== null && sending.id !== m.id}
                 onChoose={(teamIds) => void answer(m.id, teamIds)}
               />
             ))}
