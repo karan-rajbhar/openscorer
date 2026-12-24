@@ -391,9 +391,12 @@ An app from the Releases page is told of the next one by nobody, and an old one 
 - **The phone's browser** gets the file, which is then opened by hand. To install by itself an app needs a permission that Google Play does not give to one like ours.
 - **Only our own releases, or our page in the Play Store,** are opened, whatever the answer says (`home/newer-app.ts`, tested in `src/lib/app-home`). Once the app is in the store, let the route name that page.
 - **To take a bad version back,** delete its release: the one before is the newest again. Phones that have it keep it until there is a higher number.
+- **An app from Google Play says nothing of all this** and asks nothing: the store brings its updates, and does not take an app that offers another one from somewhere else. It is built with `EXPO_PUBLIC_STORE=play` (`FROM_PLAY` in `bridge/env.ts`).
 
 ## Before the stores
 
+- **Google Play**: the file, the forms and the order of the steps are in `docs/play-store.md`.
+- The app's data is not copied to a phone's backup (`allowBackup` in `app.json`): who is signed in and what is not sent yet belong to this phone. Google Play offers the app to devices without a camera too (`plugins/with-any-phone.js`).
 - The Android signing key's SHA-1 in the Firebase console (Project settings, the Android app): Google refuses sign-in on Android without it. Google Play signs with a key of its own, whose SHA-1 goes there too.
 - Or give Google Play our own signing key when the app is first uploaded. With another key the store's app does not install over the one from the Releases page: whoever has that must remove it first, and with it the balls not sent yet.
 - Sign in with Apple: the App Store asks for it next to Google sign-in.
