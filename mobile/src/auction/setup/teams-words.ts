@@ -1,4 +1,3 @@
-import type { PendingOwner } from "~/lib/auction/store";
 import { summarise, type TeamSummary } from "~/lib/auction/summary";
 import type { AuctionStatus, AuctionTeam, LiveDoc } from "~/lib/auction/types";
 import { inShort, listed } from "~/lib/claims/words";
@@ -13,12 +12,6 @@ export function ownersSaid({ owners }: Pick<AuctionTeam, "owners">, invited: rea
     ...(invited?.length ? [invited.length === 1 ? `${invited[0]} has not signed in yet` : `${invited.length} invited have not signed in yet`] : []),
   ];
   return lines.length > 0 ? lines.join("\n") : invited ? "No owner yet" : null;
-}
-
-/** Who was asked to bid for a team and has not signed in yet. Asked by two organisers, they stand there once: `ids` go together. */
-export function askedFor(invites: readonly PendingOwner[], teamId: string): { email: string; ids: string[] }[] {
-  const own = invites.filter((i) => i.team_id === teamId);
-  return [...new Set(own.map((i) => i.email))].map((email) => ({ email, ids: own.filter((i) => i.email === email).map((i) => i.invite_id) }));
 }
 
 /** What was tapped in the list of teams. All else is as the auction has it: another organiser changes it too. */
@@ -55,7 +48,7 @@ export function lostSaid(out: readonly TeamSummary[]): string | null {
   return `${inShort(lose.map((t) => t.team.name))} ${lose.length === 1 ? "loses" : "lose"} ${listed(what)}.`;
 }
 
-export { goneSaid } from "~/lib/auction/setup-words";
+export { askedFor, goneSaid } from "~/lib/auction/setup-words";
 
 /** The tournament's teams that are not in the auction. */
 export const leftOutSaid = (names: readonly string[]): string | null =>

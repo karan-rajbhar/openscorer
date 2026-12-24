@@ -532,7 +532,7 @@ async function main() {
   await visitor.waitForText("Finished", 120_000);
   await check(visitor, "board-finished");
   await owner.goto(TAB);
-  await owner.waitForText("Copy my team's squad", 120_000);
+  await owner.waitForText("Copy my team", 120_000);
   await check(owner, "tab-as-a-team-owner");
 
   // The big screen is a fixed canvas: a hall projector and a stream.

@@ -409,7 +409,8 @@ describe("a new owner", () => {
     await p.tap("add-owner");
     expect(p.all()).toContain("This is not a whole email address");
     expect(sent).toEqual([]);
-    p.type("owner-email", " Asha@Example.com ");
+    // As a mail app copies it.
+    p.type("owner-email", "Asha <Asha@Example.com>, ");
     expect(p.all()).not.toContain("This is not a whole email address");
     await p.tap("add-owner");
     await p.pass(200);

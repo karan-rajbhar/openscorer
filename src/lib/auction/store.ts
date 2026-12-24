@@ -42,17 +42,14 @@ import type {
   TournamentsRow,
   UsersRow,
 } from "~/lib/firebase/types";
-import {
-  normaliseEmail,
-  USERS_PRIVATE,
-  userIdsByEmail,
-} from "~/lib/firebase/user-private";
+import { USERS_PRIVATE, userIdsByEmail } from "~/lib/firebase/user-private";
 import { similarNamePlayer } from "~/lib/player-search";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
   PLAYING_ROLES,
 } from "~/lib/player-profile";
+import { typedEmail } from "~/lib/typed-email";
 import {
   emptyResults,
   lotId,
@@ -71,6 +68,8 @@ import {
   defaultRules,
   holdRefusal,
   MAX_AMOUNT,
+  MAX_OWNERS,
+  OWNERS_FULL,
   teamTotals,
 } from "./rules";
 import { applyTrade, type TradeInput } from "./trade";
@@ -436,6 +435,17 @@ export type OwnerInviteStatus =
   | "invited"
   | "already_invited";
 
+/** The invitations to own one of the auction's teams, not taken up yet. */
+async function ownerInvites(
+  ds: DataSource,
+  id: string,
+): Promise<InvitationsRow[]> {
+  const invites = (await ds.query("invitations", [
+    { field: "auction_ids", op: "array-contains", value: id },
+  ])) as unknown as InvitationsRow[];
+  return invites.filter((invite) => invite.status === "pending");
+}
+
 /**
  * Names the person with this email an owner of the team. Someone already
  * on OpenScorer becomes one at once; anyone else gets a pending app invite
@@ -449,15 +459,33 @@ export async function inviteOwner(
   rawEmail: string,
 ): Promise<{ status: OwnerInviteStatus; name?: string | null }> {
   const by = await assertOrganiser(ds, id, uid);
-  const email = normaliseEmail(rawEmail);
-  if (!email) throw new AuctionError("Enter a valid email address");
+  const email = typedEmail(rawEmail);
+  if (!email) throw new AuctionError("This is not a whole email address");
   const auction = await loadAuction(ds, id);
   if (!auction) throw new AuctionError(NO_AUCTION);
-  if (!auction.teams.some((team) => team.id === teamId)) {
-    throw new AuctionError(auctionMessage("unknown_team"));
-  }
+  const team = auction.teams.find((x) => x.id === teamId);
+  if (!team) throw new AuctionError(auctionMessage("unknown_team"));
 
-  const [memberId] = await userIdsByEmail(ds, email);
+  const key = ownerKey(id, teamId);
+  const [[memberId], invites] = await Promise.all([
+    userIdsByEmail(ds, email),
+    ownerInvites(ds, id),
+  ]);
+  // By any of the organisers: two of them asking one person ask once.
+  const asked = new Set(
+    invites
+      .filter((invite) => invite.auction_owner_keys?.includes(key))
+      .map((invite) => invite.email),
+  );
+  // Those who were asked have a place too: one too many would sign in and
+  // own nothing, without a word.
+  if (
+    !asked.has(email) &&
+    !team.owners.some((owner) => owner.id === memberId) &&
+    team.owners.length + asked.size >= MAX_OWNERS
+  ) {
+    throw new AuctionError(OWNERS_FULL);
+  }
   if (memberId) {
     const result = await addOwner(ds, id, teamId, memberId);
     if (result !== "missing") {
@@ -472,7 +500,8 @@ export async function inviteOwner(
     }
   }
 
-  const key = ownerKey(id, teamId);
+  if (asked.has(email)) return { status: "already_invited" };
+
   const now = iso();
   const pending = (
     (await ds.query("invitations", [
@@ -483,10 +512,8 @@ export async function inviteOwner(
     // auction's organisers a say over that person's invite.
     .find((invite) => invite.status === "pending" && invite.invited_by === by);
   if (pending) {
-    const keys = pending.auction_owner_keys ?? [];
-    if (keys.includes(key)) return { status: "already_invited" };
     await ds.update("invitations", pending.id, {
-      auction_owner_keys: [...keys, key],
+      auction_owner_keys: [...(pending.auction_owner_keys ?? []), key],
       auction_ids: [...new Set([...(pending.auction_ids ?? []), id])],
       updated_at: now,
     });
@@ -549,21 +576,16 @@ export async function pendingOwners(
   id: string,
 ): Promise<PendingOwner[]> {
   await assertOrganiser(ds, id, uid);
-  const invites = (await ds.query("invitations", [
-    { field: "auction_ids", op: "array-contains", value: id },
-  ])) as unknown as InvitationsRow[];
   const prefix = `${id}|`;
-  return invites
-    .filter((invite) => invite.status === "pending")
-    .flatMap((invite) =>
-      (invite.auction_owner_keys ?? [])
-        .filter((key) => key.startsWith(prefix))
-        .map((key) => ({
-          invite_id: invite.id,
-          team_id: key.slice(prefix.length),
-          email: invite.email,
-        })),
-    );
+  return (await ownerInvites(ds, id)).flatMap((invite) =>
+    (invite.auction_owner_keys ?? [])
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => ({
+        invite_id: invite.id,
+        team_id: key.slice(prefix.length),
+        email: invite.email,
+      })),
+  );
 }
 
 /** Takes a pending owner off a team; their app invite itself stays. */

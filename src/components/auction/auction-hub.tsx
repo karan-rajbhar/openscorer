@@ -28,8 +28,14 @@ import {
   type AuctionSummary,
 } from "~/lib/auction/summary";
 import type { SquadSync } from "~/lib/auction/store";
-import type { AuctionData, AuctionDoc, LiveDoc } from "~/lib/auction/types";
+import type {
+  AuctionData,
+  AuctionDoc,
+  AuctionTeam,
+  LiveDoc,
+} from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { listed } from "~/lib/claims/words";
 import { setUrlParam } from "~/lib/url-state";
 import { cn } from "~/lib/utils";
 import { squadCopyMessages } from "./squad-copy-report";
@@ -276,13 +282,18 @@ function AfterBidding({
 
 /**
  * For whoever runs one of the teams without organising the tournament:
- * they copy their own team's auction squad. The server decides who may;
- * someone who runs none of the teams is told so.
+ * they copy their own team's auction squad. The server checks it again.
  */
-function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
-  const { user, loading } = useAuth();
+function OwnSquadCopy({
+  tournamentId,
+  teams,
+}: {
+  tournamentId: string;
+  /** Those they run that the auction gave somebody. */
+  teams: readonly AuctionTeam[];
+}) {
   const [busy, setBusy] = useState(false);
-  if (loading || !user) return null;
+  const one = teams.length === 1;
   const copy = async () => {
     setBusy(true);
     const sync = await attempt(() => copyAuctionSquads(tournamentId));
@@ -291,12 +302,11 @@ function OwnSquadCopy({ tournamentId }: { tournamentId: string }) {
   };
   return (
     <section className={cn(cardSurface, "space-y-3 p-4 sm:p-5")}>
-      <p className="text-sm text-muted-foreground">
-        Run one of these teams? Copy its auction squad to the team, ready for
-        the fixtures. Nobody already in the squad is touched.
+      <p className="text-sm text-muted-foreground wrap-break-word">
+        {`You run ${listed(teams.map((t) => t.name))}. Copy ${one ? "its auction squad to the team" : "their auction squads to the teams"}, ready for the fixtures. Nobody already in ${one ? "the" : "a"} squad is touched.`}
       </p>
       <Button variant="outline" loading={busy} onClick={() => void copy()}>
-        Copy my team&apos;s squad
+        {one ? "Copy my team's squad" : "Copy my teams' squads"}
       </Button>
     </section>
   );
@@ -405,6 +415,7 @@ export function AuctionHub({
   tournamentName,
   clubId,
   isOrganiser,
+  runs,
   over,
   initial,
 }: {
@@ -412,6 +423,8 @@ export function AuctionHub({
   tournamentName: string;
   clubId: string | null;
   isOrganiser: boolean;
+  /** The teams a visitor runs, by id: their squads they copy themselves. */
+  runs: readonly string[];
   /** The tournament is completed or cancelled. */
   over: boolean;
   initial: AuctionData;
@@ -450,6 +463,9 @@ export function AuctionHub({
   // the rules as they stand) or once it is over.
   const rulesOpen = auction.status !== "finished" && !live?.lot;
   const myTeams = auction.teams.filter((team) => mine.includes(team.id));
+  const own = summary.teams
+    .filter(({ team, players }) => players.length > 0 && runs.includes(team.id))
+    .map(({ team }) => team);
   const steps = setupSteps(auction, pool);
   // What is done is in the parts below; the checklist has only what is still
   // to do, and a pool too small for the squads: the auction may start with it.
@@ -667,8 +683,8 @@ export function AuctionHub({
             </h3>
             <TeamList summary={summary} rules={rules} mine={mine} columns />
           </section>
-          {started && summary.sold > 0 && !live?.lot && (
-            <OwnSquadCopy tournamentId={tournamentId} />
+          {started && !live?.lot && own.length > 0 && (
+            <OwnSquadCopy tournamentId={tournamentId} teams={own} />
           )}
         </>
       )}

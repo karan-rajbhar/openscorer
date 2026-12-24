@@ -20,6 +20,7 @@ import { ListCard, ListRow } from "~/components/ds/list";
 import { NewTeamForm } from "~/components/teams/new-team-form";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { InviteShare } from "~/components/invite-share";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -29,13 +30,15 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { formatAmount, playersText } from "~/lib/auction/format";
-import { goneSaid } from "~/lib/auction/setup-words";
+import { MAX_OWNERS, OWNERS_FULL } from "~/lib/auction/rules";
+import { askedFor, goneSaid } from "~/lib/auction/setup-words";
 import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionSummary } from "~/lib/auction/summary";
-import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
+import type { AuctionDoc, AuctionOwner, AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { ownerInviteMessage } from "~/lib/invite-message";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { typedEmail } from "~/lib/typed-email";
 import { attempt } from "./attempt";
 
 /**
@@ -223,11 +226,14 @@ function ChooseTeamsDialog({
 function AddOwnerDialog({
   tournament,
   team,
+  full,
   onOpenChange,
   onInvited,
 }: {
   tournament: { id: string; name: string };
   team: AuctionTeam;
+  /** Only who was asked already can be asked again, for their message. */
+  full: boolean;
   onOpenChange: (open: boolean) => void;
   onInvited: () => void;
 }) {
@@ -239,8 +245,8 @@ function AddOwnerDialog({
   const [message, setMessage] = useState<string | null>(null);
 
   const invite = async () => {
-    const address = email.trim();
-    if (!address) return;
+    const address = typedEmail(email);
+    if (!address) return setError("This is not a whole email address");
     setBusy(true);
     setError(null);
     try {
@@ -259,7 +265,7 @@ function AddOwnerDialog({
         setMessage(
           ownerInviteMessage(
             user?.user_metadata?.full_name ?? user?.user_metadata?.name,
-            address.toLowerCase(),
+            address,
             team.name,
             tournament,
           ),
@@ -294,13 +300,18 @@ function AddOwnerDialog({
           </>
         ) : (
           <form
+            noValidate
             className="space-y-4 py-2"
             onSubmit={(e) => {
               e.preventDefault();
               void invite();
             }}
           >
-            <Field label="Email" error={error ?? undefined}>
+            <Field
+              label="Email"
+              error={error ?? undefined}
+              hint={full ? OWNERS_FULL : undefined}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -309,7 +320,10 @@ function AddOwnerDialog({
                   autoCorrect="off"
                   autoCapitalize="none"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setError(null);
+                  }}
                 />
               )}
             </Field>
@@ -431,7 +445,7 @@ export function TeamsSection({
                 <Owners
                   tournamentId={tournament.id}
                   team={team}
-                  pending={pending.filter((p) => p.team_id === team.id)}
+                  waiting={askedFor(pending, team.id)}
                   onChanged={loadPending}
                 />
               )}
@@ -476,6 +490,12 @@ export function TeamsSection({
         <AddOwnerDialog
           tournament={tournament}
           team={adding}
+          full={
+            (auction.teams.find((t) => t.id === adding.id)?.owners.length ??
+              0) +
+              askedFor(pending, adding.id).length >=
+            MAX_OWNERS
+          }
           onOpenChange={(open) => !open && setAdding(null)}
           onInvited={loadPending}
         />
@@ -487,76 +507,94 @@ export function TeamsSection({
 function Owners({
   tournamentId,
   team,
-  pending,
+  waiting,
   onChanged,
 }: {
   tournamentId: string;
   team: AuctionTeam;
-  pending: PendingOwner[];
+  waiting: ReturnType<typeof askedFor>;
   onChanged: () => void;
 }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+
+  const remove = async ({ id, name }: AuctionOwner) => {
+    const sure = await ask({
+      title: `Remove ${name ?? "this owner"}?`,
+      description: `They can no longer bid for ${team.name}. The players it has stay.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!sure) return;
+    setBusy(id);
+    await attempt(() => removeAuctionOwner(tournamentId, team.id, id));
+    setBusy(null);
+  };
+  const takeBack = async ({ email, ids }: (typeof waiting)[number]) => {
+    setBusy(email);
+    const done = await attempt(async () => {
+      const answers = await Promise.all(
+        ids.map((id) => cancelAuctionOwnerInvite(tournamentId, id, team.id)),
+      );
+      return answers.find((a) => a.error !== null) ?? answers[0]!;
+    });
+    setBusy(null);
+    if (done) onChanged();
+  };
+
   // Under the team's name, in line with it. An owner is a row of their
   // own: an email is far too long for a chip, and removing one is a full
   // button, not a cross inside a label.
   const row = "min-h-11 py-1 pl-15 pr-2";
   // "Add owner" beside the name says there is none yet.
-  if (team.owners.length + pending.length === 0) return null;
+  if (team.owners.length + waiting.length === 0) return null;
   return (
-    <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
-      {team.owners.map((owner) => (
-        <li key={owner.id}>
-          <ListRow
-            className={row}
-            leading={<Avatar name={owner.name ?? "Owner"} size="xs" />}
-            title={owner.name ?? "Owner"}
-            subtitle="Owner"
-            trailing={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
-                onClick={() =>
-                  void attempt(() =>
-                    removeAuctionOwner(tournamentId, team.id, owner.id),
-                  )
-                }
-              >
-                <X aria-hidden="true" />
-              </Button>
-            }
-          />
-        </li>
-      ))}
-      {pending.map((invite) => (
-        <li key={invite.invite_id}>
-          <ListRow
-            className={row}
-            leading={<Avatar name={invite.email} size="xs" />}
-            title={invite.email}
-            subtitle="Not signed in yet"
-            trailing={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Cancel the invite of ${invite.email}`}
-                onClick={() =>
-                  void attempt(() =>
-                    cancelAuctionOwnerInvite(
-                      tournamentId,
-                      invite.invite_id,
-                      team.id,
-                    ),
-                  ).then((done) => {
-                    if (done !== null) onChanged();
-                  })
-                }
-              >
-                <X aria-hidden="true" />
-              </Button>
-            }
-          />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
+        {team.owners.map((owner) => (
+          <li key={owner.id}>
+            <ListRow
+              className={row}
+              leading={<Avatar name={owner.name ?? "Owner"} size="xs" />}
+              title={owner.name ?? "Owner"}
+              subtitle="Owner"
+              trailing={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  loading={busy === owner.id}
+                  aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
+                  onClick={() => void remove(owner)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              }
+            />
+          </li>
+        ))}
+        {waiting.map((invite) => (
+          <li key={invite.email}>
+            <ListRow
+              className={row}
+              leading={<Avatar name={invite.email} size="xs" />}
+              title={invite.email}
+              subtitle="Not signed in yet"
+              trailing={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  loading={busy === invite.email}
+                  aria-label={`Cancel the invite of ${invite.email}`}
+                  onClick={() => void takeBack(invite)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      {confirmDialog}
+    </>
   );
 }

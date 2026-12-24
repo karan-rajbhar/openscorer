@@ -27,6 +27,9 @@ export const MAX_CATEGORY_NAME = 30;
 export const MIN_TIMER_SECONDS = 5;
 export const MAX_TIMER_SECONDS = 300;
 
+/** Why nobody more can be asked to bid for a team. */
+export const OWNERS_FULL = `A team has ${MAX_OWNERS} owners at most, with those who were asked`;
+
 const ORDERS: readonly AuctionOrder[] = ["manual", "random", "category"];
 
 export function defaultRules(): AuctionRules {

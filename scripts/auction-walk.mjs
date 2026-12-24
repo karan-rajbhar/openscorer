@@ -621,8 +621,9 @@ async function main() {
     "runs the other club's teams and copies their squads herself",
   );
   await owner.goto(TAB);
-  await owner.waitForText("Copy my team's squad", 120_000);
-  await owner.click("Copy my team's squad");
+  // One team or both of hers, by who got a player.
+  await owner.waitForText("Copy my team", 120_000);
+  await owner.click("Copy my team");
   await owner.waitFor(
     `/added to squads|already match/.test(document.body.innerText)`,
     90_000,

@@ -1,6 +1,7 @@
 import { inShort } from "~/lib/claims/words";
 import { textHas } from "~/lib/utils";
 import { playersText } from "./format";
+import type { PendingOwner } from "./store";
 import { categoryOf, describePlayer } from "./summary";
 import type { AuctionRules, PoolPlayer } from "./types";
 
@@ -11,6 +12,18 @@ export const goneSaid = (names: readonly string[]): string | null =>
   names.length === 0
     ? null
     : `${inShort(names)} ${names.length === 1 ? "is no longer in the tournament and leaves" : "are no longer in the tournament and leave"} the auction.`;
+
+/** Who was asked to bid for a team and has not signed in yet. Asked by two organisers, they stand there once: `ids` go together. */
+export function askedFor(
+  invites: readonly PendingOwner[],
+  teamId: string,
+): { email: string; ids: string[] }[] {
+  const own = invites.filter((i) => i.team_id === teamId);
+  return [...new Set(own.map((i) => i.email))].map((email) => ({
+    email,
+    ids: own.filter((i) => i.email === email).map((i) => i.invite_id),
+  }));
+}
 
 export interface Choice {
   id: string;
