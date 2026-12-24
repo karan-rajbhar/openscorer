@@ -9,6 +9,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 /** What was felt in the hand, in order. */
 export const feels: string[] = [];
 const play = (feel: string) => void feels.push(feel);
+/** Where a tap led back to. */
+export const went: string[] = [];
 /** Whether the way back is held. */
 export const back = { held: false };
 
@@ -85,7 +87,8 @@ const FlatList = <Item,>({ data, keyExtractor, renderItem, ...of }: ListOf<Item>
 const Screen = ({ options }: { options: { title: string; headerRight?: () => ReactNode } }) => <header>{options.title} {options.headerRight?.()}</header>;
 
 const PARTS: Record<string, unknown> = {
-  View: Box, ScrollView: Box, T: Box, Card: Box, List: Box, Screen: Box, Dock: Box, Swell: Box, FlatList,
+  View: Box, ScrollView: Box, T: Box, Card: Box, List: Box, Screen: Box, Swell: Box, FlatList,
+  Dock: ({ children }: Of) => <Box testID="dock">{children}</Box>,
   Press, Button, IconButton: Button, Row, Sheet, Field, Choices,
   SearchField: ({ value, onChange }: { value: string; onChange: (text: string) => void }) => <Field testID="search" value={value} onChangeText={onChange} />,
   SectionTitle: ({ title, action, onAction }: Of) => <>{title}{action ? <Button label={action} onPress={onAction} /> : null}</>,
@@ -93,6 +96,7 @@ const PARTS: Record<string, unknown> = {
   Platform: { OS: "android" }, Keyboard: { dismiss: () => undefined },
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }), useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }), useKeyboardRoom: () => ({ room: 0 }),
   useColors: () => ({}), radius: {}, play, playNext: play,
+  router: { dismissTo: (to: string) => void went.push(to) },
   usePreventRemove: (held: boolean) => { back.held = held; },
   useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({}), useQuery: () => ({}), useTournamentPage: () => ({}),
   // Whoever looks runs the auction, and their clock is the server's.

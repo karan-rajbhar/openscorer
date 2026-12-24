@@ -1,9 +1,11 @@
 import { Stack, usePreventRemove } from "expo-router";
-import { Ellipsis } from "lucide-react-native";
+import { Ellipsis, UsersRound } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 import { play, playNext } from "@/bridge/haptics";
 import { Button, IconButton } from "@/ui/button";
+import { Dock } from "@/ui/dock";
+import { List, Row } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
@@ -13,7 +15,7 @@ import type { PoolPlayer } from "~/lib/auction/types";
 import { useReadOut } from "./bar-parts";
 import { Between } from "./between";
 import { useTimeUp } from "./clock";
-import { ToTournament } from "./entry";
+import { ToTournament, toTournament } from "./entry";
 import { Pad } from "./pad";
 import { PlayerSheet } from "./player-sheet";
 import { ResultFiles } from "./result-files";
@@ -21,7 +23,7 @@ import { RunSheet, type RunView } from "./run-sheet";
 import { messageOf, onTop } from "./run-words";
 import { Ready } from "./setup/ready";
 import { noOwnerSaid } from "./setup/ready-words";
-import { squadsSaid } from "./sheet-words";
+import { squadsDue, squadsSaid } from "./sheet-words";
 import { Squads } from "./squads";
 import { useTaps } from "./taps";
 import type { LiveAuction } from "./use-live-auction";
@@ -114,20 +116,30 @@ function StartSheet({ now: { auction, busy, notice, send }, open, onClose }: { n
   );
 }
 
+/** What is still to do, in reach of the thumb: the squads into the teams, and after that the tournament says what comes next. */
 function End({ now, onPlayer, onSquads }: { now: LiveAuction; onPlayer: (player: PoolPlayer | null) => void; onSquads: () => void }) {
+  const due = squadsDue(now);
+  const said = squadsSaid(now);
   return (
-    <Screen>
-      <View>
-        <T v="heading">The auction is over</T>
-        <T c="muted" figures>{countsOf(now.sum, "finished")}</T>
-      </View>
-      <View style={{ gap: 8 }}>
-        <Button testID="squads" wide label="Put the squads into the teams" onPress={onSquads} />
-        <T v="small" c="muted" center>{squadsSaid(now)}</T>
-      </View>
-      <ResultFiles now={now} />
-      <Squads sum={now.sum} rules={now.auction.rules} status="finished" onPlayer={(p) => onPlayer(p.player)} />
-      <ToTournament now={now} />
-    </Screen>
+    <>
+      <Screen contentContainerStyle={{ paddingBottom: 16 }}>
+        <View>
+          <T v="heading">The auction is over</T>
+          <T c="muted" figures>{countsOf(now.sum, "finished")}</T>
+        </View>
+        <ResultFiles now={now} />
+        <Squads sum={now.sum} rules={now.auction.rules} status="finished" onPlayer={(p) => onPlayer(p.player)} />
+        {due ? <ToTournament now={now} />
+          : now.sum.sold > 0 ? <List><Row testID="squads" icon={UsersRound} title="Put the squads into the teams" note={said} noteLines={0} onPress={onSquads} /></List> : null}
+      </Screen>
+      <Dock>
+        {due ? (
+          <>
+            <Button testID="squads" wide label="Put the squads into the teams" onPress={onSquads} />
+            <T v="small" c="muted" center>{said}</T>
+          </>
+        ) : <Button testID="to-tournament" wide label="See the tournament" onPress={() => toTournament(now.id)} />}
+      </Dock>
+    </>
   );
 }

@@ -55,6 +55,8 @@ export function server(rules: Partial<AuctionRules> = {}, done = [start, next("p
       live = null;
       lots.clear();
     },
+    /** The squads went into the teams. */
+    copied: () => { auction = { ...auction, squads_synced_at: new Date().toISOString() }; },
     auction: () => auction,
     live: () => live!,
     docs: () => ({ auctions: auction, auction_pool: pool, auction_results: results, auction_live: live }),
