@@ -67,7 +67,7 @@ import type { ExtraType, NoBallRuns } from "../../../types";
 import { toast } from "sonner";
 import { economyRate } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
-import { matchParts, playedForTeams, sideRuleOf } from "~/lib/match-players";
+import { matchParts, playedForTeams, sideRuleOf, withPlayed } from "~/lib/match-players";
 import type { SideRules } from "../components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
@@ -173,8 +173,8 @@ export function useScoringScreen() {
     match,
     loading,
     error,
-    battingTeamPlayers,
-    bowlingTeamPlayers,
+    battingTeamPlayers: battingSquad,
+    bowlingTeamPlayers: bowlingSquad,
     strikerId,
     nonStrikerId,
     currentBowlerId,
@@ -244,6 +244,17 @@ export function useScoringScreen() {
 
   const currentInnings = match?.innings?.find(
     (i) => i.innings_number === match?.current_innings,
+  );
+  const team1Bats = !currentInnings || currentInnings.team_id === match?.team1_id;
+  const battingTeam = team1Bats ? match?.team1 : match?.team2;
+  const bowlingTeam = team1Bats ? match?.team2 : match?.team1;
+  const battingTeamPlayers = useMemo(
+    () => withPlayed(battingSquad, match, battingTeam?.id),
+    [battingSquad, match, battingTeam?.id],
+  );
+  const bowlingTeamPlayers = useMemo(
+    () => withPlayed(bowlingSquad, match, bowlingTeam?.id),
+    [bowlingSquad, match, bowlingTeam?.id],
   );
   // Spectators who opened this link and co-scorers follow live changes.
   const remoteSync = useCallback(async () => {
@@ -435,21 +446,10 @@ export function useScoringScreen() {
     setStartedInningsId(currentInnings?.id ?? null);
     setShowSelectBatsmen(true);
   };
-  const battingTeam = currentInnings
-    ? currentInnings.team_id === match?.team1_id
-      ? match?.team1
-      : match?.team2
-    : match?.team1;
   // Sharing the score (header icon and Match Tools): the summary image of
   // the match so far with a message; the scorer pastes the message where
   // the image is downloaded instead (desktop).
   const matchShare = useMatchShare(match, { copyMessage: true });
-
-  const bowlingTeam = currentInnings
-    ? currentInnings.team_id === match?.team1_id
-      ? match?.team2
-      : match?.team1
-    : match?.team2;
 
   const showTossDialog =
     isScorer && match?.status === "scheduled" && !tossDialogDismissed;
@@ -1211,6 +1211,8 @@ export function useScoringScreen() {
     battingTeam,
     battingTeamPlayerIds,
     battingTeamPlayers,
+    battingSquad,
+    bowlingSquad,
     bowlerDisplay,
     bowlingSpells,
     bowlingTeam,

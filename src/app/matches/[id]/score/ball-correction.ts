@@ -188,6 +188,12 @@ export function correctionOf(d: DeliveryToEdit, f: Form): BallCorrection {
   };
 }
 
+/** Somebody else faced the ball: when the striker was out, so are they. */
+export function withStriker(f: Form, batsmanId: string | null): Partial<Form> {
+  const wasOut = f.dismissedPlayerId === f.batsmanId;
+  return wasOut ? { batsmanId, dismissedPlayerId: batsmanId } : { batsmanId };
+}
+
 export function needsFielder(type: string): boolean {
   return Boolean(
     ALL_DISMISSAL_TYPES.find((d) => d.value === type)?.needsFielder,

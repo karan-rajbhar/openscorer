@@ -92,6 +92,8 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
     setBatsmenFocus,
     batsmenFocus,
     battingTeamPlayers,
+    battingSquad,
+    bowlingSquad,
     battingTeam,
     currentInnings,
     battingOnlyIds,
@@ -385,7 +387,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
             ? {
                 id: battingTeam.id,
                 name: battingTeam.name,
-                players: battingTeamPlayers,
+                players: battingSquad,
               }
             : null
         }
@@ -394,7 +396,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
             ? {
                 id: bowlingTeam.id,
                 name: bowlingTeam.name,
-                players: bowlingTeamPlayers,
+                players: bowlingSquad,
               }
             : null
         }

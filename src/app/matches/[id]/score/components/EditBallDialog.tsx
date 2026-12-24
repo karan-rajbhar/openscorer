@@ -37,6 +37,7 @@ import {
   formOfDelivery,
   needsFielder,
   runsLabelOf,
+  withStriker,
   type Form,
   type BallCorrection,
   type DeliveryToEdit,
@@ -370,11 +371,14 @@ function WicketFields({
 function PlayerFields({
   form,
   set,
+  nonStrikerId,
   battingTeamPlayers,
   bowlingTeamPlayers,
 }: {
   form: Form;
   set: SetForm;
+  /** At the other end on this ball, so not who faced it. */
+  nonStrikerId: string | null;
   battingTeamPlayers: TeamPlayer[];
   bowlingTeamPlayers: TeamPlayer[];
 }) {
@@ -389,15 +393,20 @@ function PlayerFields({
             </Label>
             <Select
               value={form.batsmanId ?? ""}
-              onValueChange={(v) => set({ batsmanId: v || null })}
+              onValueChange={(v) => set(withStriker(form, v || null))}
             >
               <SelectTrigger id="edit-batsman" className="h-11 text-xs">
                 <SelectValue placeholder="Choose" />
               </SelectTrigger>
               <SelectContent>
                 {battingTeamPlayers.map((p) => (
-                  <SelectItem key={p.user_id} value={p.user_id}>
+                  <SelectItem
+                    key={p.user_id}
+                    value={p.user_id}
+                    disabled={p.user_id === nonStrikerId}
+                  >
                     {p.user?.full_name ?? "Unknown"}
+                    {p.user_id === nonStrikerId && ", at the other end"}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -528,6 +537,7 @@ export function EditBallDialog({
             <PlayerFields
               form={form}
               set={set}
+              nonStrikerId={delivery.non_striker_id ?? null}
               battingTeamPlayers={battingTeamPlayers}
               bowlingTeamPlayers={bowlingTeamPlayers}
             />

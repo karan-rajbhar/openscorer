@@ -1,9 +1,9 @@
 /**
  * A batter is one of the batting side and a bowler one of the bowling side:
- * in its squad, or on this match's scorecard for it. So is whoever a
- * correction names. A new ball is never refused for its fielder, as every
- * ball scored after it waits behind it: one of neither is stored as nobody,
- * like "Not sure who".
+ * in its squad, or on this match's scorecard for it, or in no squad of the
+ * match and a team-mate of who scores. So is whoever a correction names. A
+ * new ball is never refused for its fielder, as every ball scored after it
+ * waits behind it: one of neither is stored as nobody, like "Not sure who".
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import {
+  ADMIN,
   GoldenReplay,
   SYNTHETIC_ROSTERS,
   syntheticTables,
@@ -172,6 +173,29 @@ describe.each(DOORS)("$what", ({ name, own, team }) => {
     await expect(name(settled, "guest")).rejects.toThrow(REFUSED);
     await name(settled, own);
   });
+
+  it("may be in neither squad: a team-mate of who scores, or made the match", async () => {
+    for (const uid of [ADMIN, "helper"]) {
+      const m = await started();
+      const asked = { ...m, ctx: { ...m.ctx, uid } };
+      await m.ds.update("matches", "M", { match_admins: ["helper"] });
+      const [other, played] = own === "a9" ? ["b4", m.bowler] : ["a9", "a2"];
+      // All of them in Charlie's squad, like who made the match.
+      await m.ds.insert(
+        "team_players",
+        [ADMIN, other, played].map((id) => ({
+          id: `tc_${id}`,
+          team_id: "TC",
+          user_id: id,
+        })),
+      );
+      // Not one of the other side's squad, or on its scorecard.
+      await m.goes(played);
+      for (const id of [other, played, "guest"])
+        await expect(name(asked, id), id).rejects.toThrow(REFUSED);
+      await name(asked, "c1");
+    }
+  });
 });
 
 describe("somebody on the scorecard", () => {
@@ -284,6 +308,17 @@ describe("a fielder", () => {
       "guest",
       "a2",
     ]);
+  });
+
+  it("in neither squad is kept as a team-mate of who scores", async () => {
+    const m = await started();
+    await m.ds.insert("team_players", [
+      { id: "tc_scorer", team_id: "TC", user_id: ADMIN },
+    ]);
+    await m.score({ batsman: "a5", wicket: "caught", fielder: "c1" });
+    expect(m.balls()[2]!.fielder_id).toBe("c1");
+    await correct(m, { ...caught, p_batsman_id: "a6", p_fielder_id: "c1" });
+    expect(m.balls()[0]!.fielder_id).toBe("c1");
   });
 
   it("who is nobody has no record of the match", async () => {

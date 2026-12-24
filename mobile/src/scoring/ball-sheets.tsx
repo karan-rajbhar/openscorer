@@ -12,7 +12,7 @@ import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
-import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, type Form, type LoggedBall } from "~/app/matches/[id]/score/ball-correction";
+import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, withStriker, type Form, type LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { buildFielderRows } from "~/app/matches/[id]/score/components/player-rows";
 import type { FigureChange } from "~/app/matches/[id]/score/correction-preview";
 import { canGoToOtherBatter, editMissing, editPreviewOf } from "~/app/matches/[id]/score/edit-check";
@@ -246,8 +246,7 @@ function EditBall({ s, tapped }: { s: LoadedScreen; tapped: LoggedBall }) {
     const pick = (id: string) => {
       if (asking === "later") setLaterId(id);
       else if (bowling) set({ bowlerId: id });
-      // Out, they are still the one out.
-      else set({ batsmanId: id, dismissedPlayerId: form.dismissedPlayerId === form.batsmanId ? id : form.dismissedPlayerId });
+      else set(withStriker(form, id));
       setAsking(null);
     };
     return (

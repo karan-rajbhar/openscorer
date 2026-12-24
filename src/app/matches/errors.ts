@@ -48,6 +48,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
     "That player bowled for the other side in this innings. Choose the batter who came in.",
   later_batter_at_crease:
     "That player was batting at the other end. Choose the batter who came in.",
+  batter_at_other_end:
+    "That player was batting at the other end. Choose who faced this ball.",
   batter_already_out:
     "That would put a batter at the crease after they were out. Check the ball where the mix-up starts and the ball where it ends.",
   over_not_found: "That over has no balls to correct.",

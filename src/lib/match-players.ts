@@ -3,7 +3,12 @@
  * the pages hold it (no reads): for "Replace a player", which lists them
  * and says what moves to the player who really played.
  */
-import type { Match } from "~/lib/match-types";
+import type {
+  BattingPerformance,
+  BowlingPerformance,
+  Match,
+  TeamPlayer,
+} from "~/lib/match-types";
 
 export interface MatchPart {
   id: string;
@@ -137,35 +142,78 @@ export function playedForTeams(match: MatchLike): Map<string, string> {
   return new Map(matchParts(match).map((p) => [p.id, p.teamId]));
 }
 
-/** Who is on the scorecard for `teamId`: the batters of its innings and the bowlers of the other's. */
+/** The scorecard's rows of `teamId`: the batters of its innings and the bowlers of the other's. */
+const cardRowsOf = (match: MatchLike, teamId: string) =>
+  (match.innings ?? []).flatMap(
+    (inn): Pick<BattingPerformance, "user_id" | "user">[] =>
+      (inn.team_id === teamId
+        ? inn.batting_performances
+        : inn.bowling_performances) ?? [],
+  );
+
+/** Who is on the scorecard for `teamId`. */
 export function onCardFor(match: MatchLike, teamId: string): Set<string> {
-  const ids = new Set<string>();
-  for (const inn of match.innings ?? []) {
-    const rows = inn.team_id === teamId ? inn.batting_performances : inn.bowling_performances;
-    for (const row of rows ?? []) ids.add(row.user_id);
-  }
-  return ids;
+  return new Set(cardRowsOf(match, teamId).map((row) => row.user_id));
 }
 
 /**
- * Whether a player may bat or field for `teamId` in this match, and if not,
- * why: anyone in that team's squad who has not played for the other side,
- * and whoever is on the scorecard for this side already. The engine asks
- * only for the squad or the scorecard (`isOfSide` in `rpc/scoring.ts`); this
- * also keeps one person from playing for both sides.
+ * A side as it plays: its squad, and whoever is on the scorecard for it
+ * besides. Somebody taken out of the squad since, or whom it could not take
+ * (`isTeamMate` in `rpc/scoring.ts`), still has their next over to bowl.
+ */
+export function withPlayed(
+  squad: TeamPlayer[],
+  match: MatchLike | null,
+  teamId: string | undefined,
+): TeamPlayer[] {
+  if (!match || !teamId) return squad;
+  const listed = new Set(squad.map((p) => p.user_id));
+  const others = cardRowsOf(match, teamId).flatMap(({ user_id: id, user }) => {
+    if (listed.has(id) || !user?.full_name) return [];
+    listed.add(id);
+    return [{ id, team_id: teamId, user_id: id, user }];
+  });
+  return others.length ? [...squad, ...others] : squad;
+}
+
+/** A bowler with a ball, or bowling now: not one picked and changed again before a ball. */
+const hasBowled = (b: BowlingPerformance): boolean =>
+  Boolean(
+    b.is_current_bowler ||
+      b.overs_bowled ||
+      b.balls_bowled ||
+      b.runs_conceded ||
+      b.wides ||
+      b.no_balls,
+  );
+
+/**
+ * Whether a player may bat or bowl for `teamId` in this match, and if not,
+ * why: anyone in that team's squad who has not batted or bowled for the
+ * other side, and whoever is on the scorecard for this side already. A catch
+ * for the other side binds nobody: a short side borrows its fielders. The
+ * engine asks only for the squad or the scorecard (`isOfSide` in
+ * `rpc/scoring.ts`); this also keeps one person from playing for both sides.
  */
 export function sideRuleOf(
   match: MatchLike,
   teamId: string,
 ): (playerId: string) => string | null {
-  const playedFor = playedForTeams(match);
   const onCard = onCardFor(match, teamId);
   const other = opponent(match, teamId);
+  const theirs = new Set(
+    (match.innings ?? []).flatMap((inn) =>
+      (inn.team_id === other
+        ? (inn.batting_performances ?? [])
+        : (inn.bowling_performances ?? []).filter(hasBowled)
+      ).map((row) => row.user_id),
+    ),
+  );
   const otherName =
     (other === match.team1_id ? match.team1?.name : match.team2?.name) ??
     "the other side";
   return (playerId) =>
-    playedFor.get(playerId) === other && !onCard.has(playerId)
+    theirs.has(playerId) && !onCard.has(playerId)
       ? `Played for ${otherName}`
       : null;
 }

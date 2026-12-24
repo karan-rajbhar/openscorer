@@ -6,6 +6,7 @@ import {
   partInWords,
   playedForTeams,
   sideRuleOf,
+  withPlayed,
 } from "./match-players";
 
 const match = makeMatch({
@@ -81,7 +82,26 @@ describe("which side a player may play for", () => {
     // In both squads, no part yet: either side may use them.
     expect(forTigers("fresh")).toBeNull();
     expect(forTigers("t9")).toBeNull();
-    expect(sideRuleOf(match, "t1")("t8")).toBe("Played for Tigers");
+    const forLions = sideRuleOf(match, "t1");
+    expect(forLions("t9")).toBe("Played for Tigers");
+    // A catch binds nobody: a short side borrows its fielders.
+    expect(forLions("t8")).toBeNull();
+  });
+
+  it("does not take somebody chosen to bowl, and changed before a ball, for a bowler", () => {
+    const forLions = (bowler: object) =>
+      sideRuleOf(
+        {
+          ...match,
+          innings: [
+            { ...match.innings![0]!, bowling_performances: [{ user_id: "p", overs_bowled: 0, runs_conceded: 0, ...bowler }] },
+          ],
+        } as never,
+        "t1",
+      )("p");
+    expect(forLions({})).toBeNull();
+    for (const bowls of [{ is_current_bowler: true }, { balls_bowled: 1 }, { wides: 1 }])
+      expect(forLions(bowls)).toBe("Played for Tigers");
   });
 
   it("lets somebody on the scorecard of both sides go on for either", () => {
@@ -96,5 +116,18 @@ describe("which side a player may play for", () => {
     expect(sideRuleOf(bothSides, "t1")("t9")).toBeNull();
     expect(sideRuleOf(bothSides, "t2")("t9")).toBeNull();
     expect(sideRuleOf(bothSides, "t2")("l1")).toBe("Played for Lions");
+  });
+
+  it("goes on with whoever has played for it and is in no squad", () => {
+    const squad = [
+      { id: "x", team_id: "t1", user_id: "l1", user: { id: "l1", full_name: "Rahul Sharma" } },
+    ];
+    expect(withPlayed(squad, match, "t1").map((p) => p.user?.full_name)).toEqual([
+      "Rahul Sharma",
+      "Arjun",
+    ]);
+    const all = withPlayed(squad, match, "t1");
+    expect(withPlayed(all, match, "t1")).toBe(all);
+    expect(withPlayed(squad, null, "t1")).toBe(squad);
   });
 });

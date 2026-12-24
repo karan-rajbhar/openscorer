@@ -623,20 +623,21 @@ export function useScoring(
     // change (innings swap). Squads are otherwise mutated locally via
     // handleAddPlayerInline, which explicitly reloads them.
     const teams = resolveSquadTeamIds(m);
+    // The lists say themselves whose they are: an innings that ends on this
+    // device swaps them, and may be shown again when only some of what was
+    // scored is saved.
+    const batFirst = playersRef.current.batting[0]?.team_id;
+    const bowlFirst = playersRef.current.bowling[0]?.team_id;
+    const inPlace = batFirst === teams.batting && bowlFirst === teams.bowling;
+    const wrongWay = batFirst === teams.bowling && bowlFirst === teams.batting;
     const squadsFresh =
-      playersRef.current.batting.length > 0 &&
-      playersRef.current.bowling.length > 0 &&
+      inPlace &&
       loadedSquadTeamsRef.current?.batting === teams.batting &&
       loadedSquadTeamsRef.current?.bowling === teams.bowling;
     // The two sides swapping (an innings change, or undoing back into the
     // previous innings): the squads at hand, swapped, shown at once; then
     // refreshed in the background (a player added since, one in both).
-    const swapped =
-      !squadsFresh &&
-      playersRef.current.batting.length > 0 &&
-      playersRef.current.bowling.length > 0 &&
-      loadedSquadTeamsRef.current?.batting === teams.bowling &&
-      loadedSquadTeamsRef.current?.bowling === teams.batting;
+    const swapped = !squadsFresh && (inPlace || wrongWay);
     // Someone at the crease or bowling whom this screen's squads do not
     // have (the other scorer added them from their phone): the squads are
     // read again, once for each, behind the screen.
@@ -657,8 +658,7 @@ export function useScoring(
     }
     if (swapped) {
       const { batting, bowling } = playersRef.current;
-      // (Not when the innings ended on this device: it swapped them then.)
-      if (batting[0]?.team_id !== teams.batting) {
+      if (wrongWay) {
         playersRef.current = { batting: bowling, bowling: batting };
         setBattingTeamPlayers(bowling);
         setBowlingTeamPlayers(batting);
@@ -707,6 +707,12 @@ export function useScoring(
   /** Names of the squads' players, for building snapshots from documents. */
   const squadNames = useCallback(() => {
     const names = new Map<string, { id: string; full_name: string | null }>();
+    // Not taken into the squad, they may have played: what is queued names them.
+    for (const { action: a } of getDeadLetterActions(matchId)) {
+      if (!isSquadAddition(a)) continue;
+      const { userId: id, name } = a.payload;
+      names.set(id, { id, full_name: name });
+    }
     for (const p of [
       ...playersRef.current.batting,
       ...playersRef.current.bowling,
@@ -716,7 +722,7 @@ export function useScoring(
       }
     }
     return names;
-  }, []);
+  }, [matchId]);
 
   /**
    * The last situation the scorer was asked to pick a batter / bowler for.
@@ -1410,14 +1416,23 @@ export function useScoring(
         if (dropped.length > 0 && !res.rejected) {
           // Given up without the pass being rejected as a whole (work
           // queued in offline mode): said here.
-          const why = givenUp.find((d) => d.action === dropped[0])!.error;
+          const why = givenUp
+            .find((d) => d.action === dropped[0])!
+            .error.replace(/\.?\s*$/, ".");
+          const names = dropped.map((a) => a.payload.name).join(", ");
+          const card = snapshotRef.current?.match;
+          const plays = ({ payload: p }: QueuedAddSquadPlayer) =>
+            card && onCardFor(card, p.teamId).has(p.userId);
           toast.error(
-            `${dropped.map((a) => a.payload.name).join(", ")} could not be added to the squad: ${why.replace(/\.?\s*$/, "")}. Choose someone else, or add them again.`,
+            dropped.every(plays)
+              ? `${names} ${dropped.length === 1 ? "plays" : "play"} on in this match, but could not be added to the squad: ${why}`
+              : `${names} could not be added to the squad: ${why} Choose someone else, or add them again.`,
           );
         }
         // Refused for somebody who is in no squad, perhaps, or in one after
         // all ("Send them again").
-        const isIn = (id: string) => squadNames().has(id);
+        const isIn = (id: string) =>
+          Object.values(playersRef.current).flat().some((p) => p.user_id === id);
         if (
           givenUp.length > 0 ||
           applied.some((a) => isSquadAddition(a) && !isIn(a.payload.userId))
@@ -1714,11 +1729,8 @@ export function useScoring(
     setStrikerId(state.striker_id);
     setNonStrikerId(state.non_striker_id);
 
-    if (state.needs_bowler) {
-      setCurrentBowlerId(null);
-    } else if (state.bowler_id) {
-      setCurrentBowlerId(state.bowler_id);
-    }
+    // None yet too: the choice was taken back in an innings just opened.
+    setCurrentBowlerId(state.needs_bowler ? null : (state.bowler_id ?? null));
 
     if (state.last_over_bowler_id) {
       setLastOverBowlerId(state.last_over_bowler_id);

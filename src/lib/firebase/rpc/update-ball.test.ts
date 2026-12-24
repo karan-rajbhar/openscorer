@@ -11,7 +11,7 @@ import {
 import { logicalMatch } from "../scoring/__fixtures__/legacy";
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import { overDocIdOfBall, type OversRow } from "../scorecard";
-import { recomputeInningsRpc, updateBall } from "./scoring";
+import { recomputeInningsRpc, updateBall, type UpdateBallArgs } from "./scoring";
 
 /** Counts documents read from `overs` through a data source. */
 function countOvers(ds: DataSource) {
@@ -88,6 +88,72 @@ describe("update_ball", () => {
     expect(runsOf("INN1_1", target.id)).toBe(4);
     expect(runsOf("INN1_2", legacyId)).toBe(6);
     await expect(edit("INN1_9~missing", 1)).rejects.toThrow("ball_not_found");
+  });
+
+  describe("given another striker", () => {
+    /** Two balls, the second with `wicket`, and an edit of that one. */
+    const second = async (wicket?: string) => {
+      const side = stage2Driver(syntheticTables({ overs_per_innings: 5 }), true);
+      const replay = new GoldenReplay(side, "M", SYNTHETIC_ROSTERS);
+      for (const ball of [{ runs: 1 }, { wicket }]) {
+        const said = await replay.step({ kind: "ball", ball });
+        if (said instanceof Error) throw said;
+      }
+      const stored = () =>
+        (side.ds.all("overs") as unknown as OversRow[])[0]!.balls[1]!;
+      const edit = (more: Partial<UpdateBallArgs>) =>
+        updateBall(side.ctx, {
+          p_match_id: "M",
+          p_ball_id: stored().id,
+          p_runs_scored: 0,
+          p_extras: 0,
+          p_is_wicket: Boolean(wicket),
+          p_dismissal_type: wicket ?? null,
+          ...more,
+        });
+      return { side, stored, edit };
+    };
+
+    it("has them out, when the striker was, whoever is named", async () => {
+      const m = await second("run_out");
+      expect(m.stored()).toMatchObject({
+        batsman_id: "a2",
+        non_striker_id: "a1",
+        dismissed_player_id: "a2",
+      });
+      // As a page from before sends it: the old striker is still the one out.
+      await m.edit({ p_batsman_id: "a7", p_dismissed_player_id: "a2" });
+      expect(m.stored()).toMatchObject({
+        batsman_id: "a7",
+        dismissed_player_id: "a7",
+      });
+      // The one at the other end was: they still are.
+      await m.edit({ p_batsman_id: "a7", p_dismissed_player_id: "a1" });
+      await m.edit({ p_batsman_id: "a8", p_dismissed_player_id: "a1" });
+      expect(m.stored()).toMatchObject({
+        batsman_id: "a8",
+        dismissed_player_id: "a1",
+      });
+    });
+
+    it("refuses the batter who was at the other end", async () => {
+      const m = await second();
+      await expect(m.edit({ p_batsman_id: "a1" })).rejects.toThrow(
+        "batter_at_other_end",
+      );
+      expect(m.stored().batsman_id).toBe("a2");
+      // A ball that names one at both ends already can still be mended.
+      const over = (m.side.ds.all("overs") as unknown as OversRow[])[0]!;
+      await m.side.ds.update("overs", over.id, {
+        balls: over.balls.map((b) =>
+          b.id === m.stored().id ? { ...b, batsman_id: "a1" } : b,
+        ),
+      });
+      await m.edit({ p_batsman_id: "a1", p_runs_scored: 2 });
+      expect(m.stored().runs_scored).toBe(2);
+      await m.edit({ p_batsman_id: "a2", p_runs_scored: 2 });
+      expect(m.stored().batsman_id).toBe("a2");
+    });
   });
 
   it("editing a completed innings moves the chase's target and leaves its position alone", async () => {
