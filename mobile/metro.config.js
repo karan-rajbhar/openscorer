@@ -37,6 +37,7 @@ const FILES = {
   "components/matches/use-match-share.ts": here("bridge/use-match-share.ts"),
   "app/matches/[id]/score/screen/dialogs.ts": here("bridge/dialogs.ts"),
   // Server actions: called over the network (`bridge/call-action.ts`).
+  "app/blocked/actions.ts": here("bridge/actions/blocked.js"),
   "app/clubs/actions.ts": here("bridge/actions/clubs.js"),
   "app/clubs/club-teams.ts": here("bridge/actions/clubs.js"),
   "app/dashboard/actions.ts": here("bridge/actions/dashboard.js"),
@@ -51,6 +52,7 @@ const FILES = {
   "app/overlay/sponsor-actions.ts": here("bridge/actions/overlay.js"),
   "app/players/actions.ts": here("bridge/actions/players.js"),
   "app/players/claims.ts": here("bridge/actions/players.js"),
+  "app/reports/actions.ts": here("bridge/actions/reports.js"),
   "app/search/actions.ts": here("bridge/actions/search.js"),
   "app/teams/actions.ts": here("bridge/actions/teams.js"),
   "app/tournaments/actions.ts": here("bridge/actions/tournaments.js"),

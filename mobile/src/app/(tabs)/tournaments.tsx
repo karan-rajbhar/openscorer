@@ -19,6 +19,8 @@ import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { withoutTheirs } from "~/lib/blocks/hide";
+import { useBlocked } from "~/lib/blocks/use-blocks";
 
 /** One's own first, then what is on, what comes and what was. */
 export default function Tournaments() {
@@ -53,7 +55,8 @@ export default function Tournaments() {
   const looking = further && (q !== settled || found.isLoading);
   // Shown at once, the list would jump when one's own come on top of it.
   const state = loading || mine.loading ? "loading" : loadState(all);
-  const parts = state === "loading" ? [] : listOf({ all: all.data ?? [], mine: mine.rows, found: further && q === settled ? (found.data ?? []) : [], q, open });
+  const blocked = useBlocked();
+  const parts = state === "loading" ? [] : listOf({ all: withoutTheirs(all.data ?? [], blocked), mine: mine.rows, found: further && q === settled ? withoutTheirs(found.data ?? [], blocked) : [], q, open });
   const failed = state === "failed" ? { query: all, what: "tournaments" } : further && (found.isError || found.isPaused) ? { query: found, what: "older tournaments" } : null;
   const sorry = failed ? <CouldNotLoad what={failed.what} error={failed.query.error ?? new Error("offline")} onRetry={() => void failed.query.refetch()} /> : undefined;
   const make = () => go(user ? "/tournaments/create" : "/sign-in");

@@ -11,6 +11,8 @@ import { MineAllSwitch } from "~/components/layout/mine-all-switch";
 import { ListSearch } from "~/components/layout/list-search";
 import { PageContainer, PageHeader } from "~/components/layout/page";
 import { Pager } from "~/components/layout/pager";
+import { blockedForPage } from "~/lib/blocks/for-page";
+import { withoutTheirs } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 
@@ -26,13 +28,14 @@ interface ClubRow {
   club_type: string | null;
   logo_url?: string | null;
   is_public: boolean | null;
+  owner_id?: string | null;
   /** Teams in the club, kept by the teams write hook (see withTeamCounts). */
   team_count?: number | null;
   name_lower?: string;
 }
 
 const CLUB_COLUMNS =
-  "id, name, short_name, location, club_type, logo_url, is_public, team_count, name_lower";
+  "id, name, short_name, location, club_type, logo_url, is_public, owner_id, team_count, name_lower";
 
 type CountClient = Awaited<ReturnType<typeof createServerClient>>;
 
@@ -226,9 +229,12 @@ async function foundClubs(db: Db, query: string) {
     CLUB_COLUMNS,
     PAGE_SIZE,
   );
+  const found = (data as unknown as ClubRow[]).filter(
+    (c) => c.is_public === true,
+  );
   const clubs = await withTeamCounts(
     db,
-    (data as unknown as ClubRow[]).filter((c) => c.is_public === true),
+    withoutTheirs(found, await blockedForPage()),
   );
   if (clubs.length === 0) {
     return (
@@ -266,7 +272,10 @@ async function allClubs(
     (data ?? []) as ClubRow[],
     (c) => c.name_lower ?? "",
   );
-  const clubs = await withTeamCounts(db, page.rows);
+  const clubs = await withTeamCounts(
+    db,
+    withoutTheirs(page.rows, await blockedForPage()),
+  );
 
   if (clubs.length === 0) {
     return (

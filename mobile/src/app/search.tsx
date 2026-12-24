@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import { CalendarDays, Search as SearchIcon, Shield, Trophy, Users, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { searchState, useMatchSearch } from "@/data/matches";
+import { searchState, useMatchSearch, useWho } from "@/data/matches";
 import { SHOWN, useNames } from "@/data/search";
 import { useSettled } from "@/data/use-settled";
 import { MatchRows } from "@/matches/match-rows";
@@ -17,6 +17,7 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Empty } from "@/ui/states";
 import { useColors } from "@/ui/theme";
+import { useBlocked, useShownMatches } from "~/lib/blocks/use-blocks";
 
 /** A list that is a tab: back down to it, not a second set of tabs on top. */
 const toTab = (path: string) => router.dismissTo(`${path}&at=${Date.now()}` as Href);
@@ -42,11 +43,15 @@ export default function Search() {
   const states = [names, matches].map(searchState);
   const answered = words === asked && states.every((s) => s === "ready");
   const stuck = words === asked && states.includes("failed");
-  const none = answered && !matches.data!.length && LISTS.every(({ list }) => !names.data![list].length);
+  const blocked = useBlocked();
+  const shown = (items: Item[] = []) => items.filter((i) => !blocked.has(i.by ?? ""));
+  const { who } = useWho(false);
+  const shownMatches = useShownMatches(who?.teamIds);
   // What was found for the words before stays in sight while these are looked for.
   const foundNames = stuck && names.isPlaceholderData ? undefined : names.data;
-  const foundMatches = (stuck && matches.isPlaceholderData ? undefined : matches.data) ?? [];
-  const opened = useOpenedItems();
+  const foundMatches = shownMatches((stuck && matches.isPlaceholderData ? undefined : matches.data) ?? []);
+  const none = answered && !foundMatches.length && LISTS.every(({ list }) => !shown(foundNames?.[list]).length);
+  const opened = shown(useOpenedItems());
   return (
     <Screen keyboardDismissMode={ON_DRAG}>
       <SearchField autoFocus={!q} value={typed} onChange={setTyped} placeholder="Player, team, match, club" />
@@ -69,14 +74,14 @@ export default function Search() {
           {!answered && !stuck && !foundNames && !foundMatches.length ? <ActivityIndicator color={colors.brand} /> : null}
           {stuck ? <NotLoaded what="everything" error={names.error ?? matches.error} onRetry={() => [names, matches].forEach((f) => { if (searchState(f) === "failed") void f.refetch(); })} /> : null}
           <View style={{ gap: 14, opacity: answered || stuck ? 1 : 0.5 }}>
-            {LISTS.slice(0, 2).map((of) => <Group key={of.list} {...of} items={foundNames?.[of.list]} words={words} />)}
+            {LISTS.slice(0, 2).map((of) => <Group key={of.list} {...of} items={shown(foundNames?.[of.list])} words={words} />)}
             {foundMatches.length ? (
               <>
                 <SectionTitle title="Matches" action={foundMatches.length > SHOWN ? "Show all" : undefined} onAction={() => toTab(listPath("matches", words))} />
                 <MatchRows dated matches={foundMatches.slice(0, SHOWN)} onOpen={(m) => rememberOpened(matchItem(m))} />
               </>
             ) : null}
-            {LISTS.slice(2).map((of) => <Group key={of.list} {...of} items={foundNames?.[of.list]} words={words} />)}
+            {LISTS.slice(2).map((of) => <Group key={of.list} {...of} items={shown(foundNames?.[of.list])} words={words} />)}
           </View>
         </>
       )}
@@ -85,7 +90,7 @@ export default function Search() {
 }
 
 /** What was found of one kind, and the way to all of them. */
-function Group({ list, title, open, items = [], words }: Pick<(typeof LISTS)[number], "list" | "title" | "open"> & { items?: Item[]; words: string }) {
+function Group({ list, title, open, items, words }: Pick<(typeof LISTS)[number], "list" | "title" | "open"> & { items: Item[]; words: string }) {
   if (!items.length) return null;
   return (
     <>

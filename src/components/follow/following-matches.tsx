@@ -6,6 +6,7 @@ import { cardSurface } from "~/components/ds/card";
 import { SectionHeader } from "~/components/ds/list";
 import { MatchCard } from "~/components/matches/match-card";
 import { useAuth } from "~/lib/auth";
+import { useShownMatches } from "~/lib/blocks/use-blocks";
 import {
   isFollowedMatch,
   MAX_UPCOMING,
@@ -44,14 +45,16 @@ export function FollowingMatches({ className }: { className?: string }) {
     staleTime: 60 * 1000,
   });
 
+  const shown = useShownMatches();
+
   if (!user || !feed) return null;
 
   const liveFollowed = (live ?? []).filter((m) => isFollowedMatch(m, feed));
   const liveIds = new Set(liveFollowed.map((m) => m.id));
-  const matches = [
+  const matches = shown([
     ...liveFollowed,
     ...(feed.upcoming as unknown as Match[]).filter((m) => !liveIds.has(m.id)),
-  ].slice(0, MAX_UPCOMING);
+  ]).slice(0, MAX_UPCOMING);
 
   return (
     <section

@@ -1,5 +1,7 @@
 "use server";
 
+import { blockedForPage } from "~/lib/blocks/for-page";
+import { withoutTheirs, withoutThem } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
 import type { MatchesRow } from "~/lib/firebase/types";
@@ -65,27 +67,39 @@ export async function globalSearch(
   }
 
   const db = await createServerClient();
-  const [matchesRes, teamsRes, playersRes, clubsRes, tournamentsRes] =
+  const [matchesRes, teamsRes, playersRes, clubsRes, tournamentsRes, blocked] =
     await Promise.all([
-      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot", SHOWN + 1),
-      prefixSearch(db, "teams", q, "id, name, short_name, logo_url", SHOWN + 1),
+      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot, created_by, match_admins", SHOWN + 1),
+      prefixSearch(db, "teams", q, "id, name, short_name, logo_url, created_by", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
-      prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public", SHOWN + 1),
-      prefixSearch(db, "tournaments", q, "id, name, status, start_date, end_date", SHOWN + 1),
+      prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public, owner_id", SHOWN + 1),
+      prefixSearch(db, "tournaments", q, "id, name, status, start_date, end_date, created_by", SHOWN + 1),
+      blockedForPage(),
     ]);
   const cut = <T,>(rows: unknown) => ((rows ?? []) as T[]).slice(0, SHOWN);
   const over = (rows: unknown) => ((rows ?? []) as unknown[]).length > SHOWN;
+  const me = blocked.size ? (await db.auth.getUser()).data.user?.id : null;
+  const scores = (m: { match_admins?: string[] | null }) =>
+    Boolean(me && m.match_admins?.includes(me));
 
   return {
-    matches: cut<GlobalSearchResult["matches"][number]>(matchesRes.data),
-    teams: cut<GlobalSearchResult["teams"][number]>(teamsRes.data),
-    players: cut<GlobalSearchResult["players"][number]>(playersRes.data),
+    matches: cut<GlobalSearchResult["matches"][number]>(
+      withoutTheirs(matchesRes.data, blocked, scores),
+    ),
+    teams: cut<GlobalSearchResult["teams"][number]>(
+      withoutTheirs(teamsRes.data, blocked),
+    ),
+    players: cut<GlobalSearchResult["players"][number]>(
+      withoutThem(playersRes.data as { id: string }[], blocked),
+    ),
     // A private club is for its members, who have it on their list of clubs.
     clubs: cut<GlobalSearchResult["clubs"][number]>(
-      clubsRes.data.filter((c) => c.is_public !== false),
+      withoutTheirs(clubsRes.data, blocked).filter(
+        (c) => c.is_public !== false,
+      ),
     ),
     tournaments: cut<GlobalSearchResult["tournaments"][number]>(
-      tournamentsRes.data,
+      withoutTheirs(tournamentsRes.data, blocked),
     ),
     more: {
       matches: over(matchesRes.data),

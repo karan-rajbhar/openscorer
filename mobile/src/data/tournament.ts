@@ -25,9 +25,10 @@ export interface TournamentRow {
   match_format: string | null;
   tournament_format: string | null;
   overs_per_innings: number | null;
+  created_by?: string | null;
 }
 
-const ROW = "id, name, status, start_date, end_date, venue, match_format, tournament_format, overs_per_innings";
+const ROW = "id, name, status, start_date, end_date, venue, match_format, tournament_format, overs_per_innings, created_by";
 
 /** The list holds the latest of them; older ones are found by their name. */
 export const LISTED = 60;

@@ -17,6 +17,8 @@ import { ScreenTitle, usePull, useTabInsets } from "@/ui/screen";
 import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
+import { withoutTheirs } from "~/lib/blocks/hide";
+import { useBlocked } from "~/lib/blocks/use-blocks";
 import { textHas } from "~/lib/utils";
 
 const PAUSE_MS = 250;
@@ -46,7 +48,7 @@ export function useWords() {
   return { typed, onType, words: isWord(typed) && isWord(asked) ? asked.trim() : "" };
 }
 
-interface Named { id: string; name: string; short_name: string | null; logo_url: string | null }
+interface Named { id: string; name: string; short_name: string | null; logo_url: string | null; created_by?: string | null; owner_id?: string | null }
 
 interface DirectoryProps<R extends Named> {
   /** With a title the page draws its own top (a tab); without, under a bar. */
@@ -80,7 +82,8 @@ export function Directory<R extends Named>({ title, actions, what, icon, look, f
   const own = (mine.data ?? []).filter((r) => !words || textHas(r.name, words));
   // Of what was found, one's own are said once: on top.
   const said = new Set(words ? own.map((r) => r.id) : []);
-  const rows = state === "failed" ? [] : (from.data?.pages.flatMap((p) => p.rows) ?? []).filter((r) => !said.has(r.id));
+  const blocked = useBlocked();
+  const rows = state === "failed" ? [] : withoutTheirs(from.data?.pages.flatMap((p) => p.rows) ?? [], blocked).filter((r) => !said.has(r.id));
   const { refresh } = useKeptFresh([[from, partsMs(from)], [mine, SLOW_MS]]);
   const pull = usePull(refresh);
   const row = (r: R) => <Row title={r.name} note={noteOf(r)} lead={<Crest name={r.name} short={r.short_name} url={r.logo_url} size={40} />} onPress={() => onOpen(r)} />;

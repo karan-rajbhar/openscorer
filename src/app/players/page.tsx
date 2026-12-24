@@ -1,3 +1,5 @@
+import { blockedForPage } from "~/lib/blocks/for-page";
+import { withoutThem } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
 import { Avatar } from "~/components/ds/avatar";
@@ -58,6 +60,7 @@ export default async function PlayersPage({
     players = page.rows;
     nextCursor = page.next;
   }
+  players = withoutThem(players, await blockedForPage());
 
   return (
     <PageContainer>

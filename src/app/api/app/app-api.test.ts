@@ -168,6 +168,16 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has all it takes to report something and to block somebody", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of ["sendReport", "addToReport", "reportsWaiting", "readReports", "actOnReport"]) {
+      expect(APP_ACTIONS).toHaveProperty(["reports", name]);
+    }
+    for (const name of ["getMyBlocks", "getBlockedPeople", "setBlocked"]) {
+      expect(APP_ACTIONS).toHaveProperty(["blocked", name]);
+    }
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);

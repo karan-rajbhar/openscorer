@@ -11,6 +11,7 @@ import type { OnboardingProgress } from "./onboarding";
 import Link from "next/link";
 import { Plus, Search, Trophy } from "lucide-react";
 import { useAuth } from "~/lib/auth";
+import { useShownMatches } from "~/lib/blocks/use-blocks";
 import { Button, buttonVariants } from "~/components/ds/button";
 import { Carousel } from "~/components/ds/carousel";
 import { cardSurface } from "~/components/ds/card";
@@ -139,15 +140,18 @@ export default function Dashboard() {
     enabled: Boolean(user),
     staleTime: 30 * 1000,
   });
-  const liveMatches = liveData ?? [];
+  const shown = useShownMatches();
+  const liveMatches = shown(liveData ?? []);
   // The user's own fixtures whose time has passed without a start go in
   // their own section, after the ones still to come (N10).
   const mine = (myUpcomingData?.matches ?? []) as unknown as Match[];
   const myLate = mine.filter((m) => isLateFixture(m));
   const myUpcoming = mine.filter((m) => !isLateFixture(m));
   const myUpcomingIds = new Set(mine.map((m) => m.id));
-  const upcoming = (upcomingData ?? []).filter((m) => !myUpcomingIds.has(m.id));
-  const recentMatches = recentData ?? [];
+  const upcoming = shown(upcomingData ?? []).filter(
+    (m) => !myUpcomingIds.has(m.id),
+  );
+  const recentMatches = shown(recentData ?? []);
   const myClubAdminIds = adminClubsSet ?? new Set<string>();
 
   const canScoreMatch = (match: Match) => {

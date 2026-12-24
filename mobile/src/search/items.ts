@@ -18,25 +18,27 @@ export interface Item {
   image?: string | null;
   /** "RIV", for a crest without a picture. */
   short?: string | null;
+  /** The player, or whoever made it: not shown to who blocked them. */
+  by?: string | null;
 }
 
 export interface PlayerFound { id: string; full_name: string; username: string | null; avatar_url: string | null }
-export interface TeamFound { id: string; name: string; short_name: string | null; logo_url: string | null }
-export interface ClubFound extends TeamFound { location: string | null }
-export interface TournamentFound { id: string; name: string; status: string | null; start_date: string | null; end_date: string | null }
+export interface TeamFound { id: string; name: string; short_name: string | null; logo_url: string | null; created_by?: string | null }
+export interface ClubFound extends TeamFound { location: string | null; owner_id?: string | null }
+export interface TournamentFound { id: string; name: string; status: string | null; start_date: string | null; end_date: string | null; created_by?: string | null }
 
 export const playerItem = (p: PlayerFound): Item =>
-  ({ kind: "player", path: `/players/${p.id}`, title: p.full_name, note: p.username && `@${p.username}`, image: p.avatar_url });
+  ({ kind: "player", path: `/players/${p.id}`, title: p.full_name, note: p.username && `@${p.username}`, image: p.avatar_url, by: p.id });
 export const teamItem = (t: TeamFound): Item =>
-  ({ kind: "team", path: `/teams/${t.id}`, title: t.name, short: t.short_name, image: t.logo_url });
+  ({ kind: "team", path: `/teams/${t.id}`, title: t.name, short: t.short_name, image: t.logo_url, by: t.created_by });
 export const clubItem = (c: ClubFound): Item =>
-  ({ ...teamItem(c), kind: "club", path: `/clubs/${c.id}`, note: c.location });
+  ({ ...teamItem(c), kind: "club", path: `/clubs/${c.id}`, note: c.location, by: c.owner_id });
 export const tournamentItem = (t: TournamentFound, now = new Date()): Item => {
   const when = span(t.start_date, t.end_date);
-  return { kind: "tournament", path: `/tournaments/${t.id}`, title: t.name, note: [formatStatus(tournamentStage(t, todayLocalDateInput(now))), when].filter(Boolean).join(", "), lasting: when ?? "" };
+  return { kind: "tournament", path: `/tournaments/${t.id}`, title: t.name, note: [formatStatus(tournamentStage(t, todayLocalDateInput(now))), when].filter(Boolean).join(", "), lasting: when ?? "", by: t.created_by };
 };
 export const matchItem = (m: Match): Item =>
-  ({ kind: "match", path: `/matches/${m.id}`, title: `${m.team1.name} v ${m.team2.name}`, note: whereOf(m) });
+  ({ kind: "match", path: `/matches/${m.id}`, title: `${m.team1.name} v ${m.team2.name}`, note: whereOf(m), by: m.created_by });
 
 const KEPT = 6;
 
