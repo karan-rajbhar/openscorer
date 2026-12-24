@@ -1942,7 +1942,15 @@ export async function resetAuction(
       {
         ...emptyResults(id),
         version: results.version,
-        sales: results.sales.filter((sale) => sale.kind === "pre"),
+        // The trades go too: back to the team that first gave them away.
+        sales: results.sales
+          .filter((sale) => sale.kind === "pre")
+          .map((sale) => {
+            const from = results.trades
+              .flatMap((trade) => [trade.a, trade.b])
+              .find((side) => side.player_ids.includes(sale.player_id));
+            return from ? { ...sale, team_id: from.team_id } : sale;
+          }),
       },
       now,
     );

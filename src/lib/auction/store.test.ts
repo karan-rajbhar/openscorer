@@ -696,6 +696,29 @@ describe("starting over and deleting", () => {
     expect((await live()).lots).toBe(0);
   });
 
+  it("puts a player placed early back in that team, though traded since", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    await placePlayer(ds, ORG, T, "p4", "tb", 700);
+    await send({ type: "start" });
+    const trade = (from: string, to: string) =>
+      recordTrade(ds, ORG, T, {
+        a: { team_id: to, player_ids: [] },
+        b: { team_id: from, player_ids: ["p1"] },
+        a_pays_b: 100,
+      });
+    await trade("ta", "tb");
+    await trade("tb", "ta");
+    await trade("ta", "tb");
+    await resetAuction(ds, ORG, T);
+    const r = await results();
+    expect(r.sales.map((s) => [s.player_id, s.team_id, s.price])).toEqual([
+      ["p1", "ta", 500],
+      ["p4", "tb", 700],
+    ]);
+    expect([r.trades, r.adjustments]).toEqual([[], {}]);
+  });
+
   it("removes every document with the tournament", async () => {
     await ready();
     await setRegistrationOpen(ds, ORG, T, true);
