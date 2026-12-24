@@ -10,14 +10,20 @@ vi.mock("~/app/blocked/actions", () => ({
   setBlocked: (id: string, blocked: boolean) => setBlocked(id, blocked),
 }));
 vi.mock("~/app/follows/actions", () => ({ getMyFollows: vi.fn(), setFollow: vi.fn() }));
+vi.mock("server-only", () => ({}));
 const auth = vi.hoisted(() => ({ user: { id: "me" } as { id: string } | null }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => auth }));
+const store = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("~/lib/firebase/client", () => ({ createClient: () => store.client }));
 
+import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { serverClientFor } from "~/lib/firebase/server-client";
 import { followingFeedQueryKey, followsQueryKey } from "~/lib/follows/use-follows";
+import type { Match } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { withoutTheirs, withoutThem } from "./hide";
 import { BLOCKS_MARK, forgetBlocks, keepBlocks, keptBlocks } from "./on-device";
-import { useBlocked, useSetBlocked } from "./use-blocks";
+import { useBlocked, useSetBlocked, useShownMatches } from "./use-blocks";
 
 const DAY = 24 * 60 * 60 * 1000;
 const marked = () => document.cookie.includes(BLOCKS_MARK);
@@ -115,6 +121,37 @@ describe("useBlocked", () => {
     await act(async () => undefined);
     expect([...result.current]).toEqual(["a"]);
     expect(keptBlocks("me")?.ids).toEqual(["a"]);
+  });
+});
+
+describe("useShownMatches", () => {
+  const match = (id: string, team1_id: string, more: object = {}) =>
+    ({ id, created_by: "x", match_admins: [], team1_id, team2_id: "t9", ...more }) as unknown as Match;
+  const matches = [match("our team's", "t1"), match("mine to score", "t3", { match_admins: ["me"] }), match("theirs", "t3")];
+  const squads = new MemoryDataSource({ team_players: [{ id: "1", team_id: "t1", user_id: "me" }] });
+  beforeEach(() => {
+    squads.readsByTable = {};
+    store.client = serverClientFor({ ds: squads, db: null, getUser: async () => null });
+  });
+  const shownBy = (teamIds?: string[]) => {
+    const { result } = renderHook(() => useShownMatches(teamIds), { wrapper });
+    return () => result.current(matches).map((m) => m.id);
+  };
+
+  it("leaves out what they made, but no match of one's own team, whoever set it up", async () => {
+    keepBlocks("me", ["x"]);
+    const shown = shownBy();
+    await waitFor(() => expect(shown()).toEqual(["our team's", "mine to score"]));
+  });
+
+  it("asks for those teams only when somebody is blocked, and not where the page knows them", async () => {
+    keepBlocks("me", []);
+    expect(shownBy()()).toHaveLength(3);
+    keepBlocks("me", ["x"]);
+    queries = new QueryClient();
+    expect(shownBy(["t1"])()).toEqual(["our team's", "mine to score"]);
+    await act(async () => undefined);
+    expect(squads.readsByTable).toEqual({});
   });
 });
 

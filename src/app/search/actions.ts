@@ -1,5 +1,6 @@
 "use server";
 
+import { fetchMyTeamIds } from "~/app/matches/match-list";
 import { blockedForPage } from "~/lib/blocks/for-page";
 import { withoutTheirs, withoutThem } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
@@ -69,7 +70,7 @@ export async function globalSearch(
   const db = await createServerClient();
   const [matchesRes, teamsRes, playersRes, clubsRes, tournamentsRes, blocked] =
     await Promise.all([
-      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot, created_by, match_admins", SHOWN + 1),
+      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot, created_by, match_admins, team1_id, team2_id", SHOWN + 1),
       prefixSearch(db, "teams", q, "id, name, short_name, logo_url, created_by", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
       prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public, owner_id", SHOWN + 1),
@@ -79,12 +80,15 @@ export async function globalSearch(
   const cut = <T,>(rows: unknown) => ((rows ?? []) as T[]).slice(0, SHOWN);
   const over = (rows: unknown) => ((rows ?? []) as unknown[]).length > SHOWN;
   const me = blocked.size ? (await db.auth.getUser()).data.user?.id : null;
-  const scores = (m: { match_admins?: string[] | null }) =>
-    Boolean(me && m.match_admins?.includes(me));
+  const teamIds = me ? await fetchMyTeamIds(db, me) : [];
+  const theirOwn = (m: Pick<MatchesRow, "match_admins" | "team1_id" | "team2_id">) =>
+    Boolean(me && m.match_admins?.includes(me)) ||
+    teamIds.includes(m.team1_id ?? "") ||
+    teamIds.includes(m.team2_id ?? "");
 
   return {
     matches: cut<GlobalSearchResult["matches"][number]>(
-      withoutTheirs(matchesRes.data, blocked, scores),
+      withoutTheirs(matchesRes.data, blocked, theirOwn),
     ),
     teams: cut<GlobalSearchResult["teams"][number]>(
       withoutTheirs(teamsRes.data, blocked),
