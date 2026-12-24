@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { Segmented } from "@/ui/tabs";
-import type { InningsChoice } from "./ball-feed";
+import type { InningsChoice } from "~/lib/ball-feed";
 
 /** The innings of a match beside each other; a Test's third and fourth, or a super over's two, on a line of their own. */
 export function InningsTabs({ items, value, onChange }: { items: InningsChoice[]; value: string; onChange: (id: string) => void }) {

@@ -5,9 +5,10 @@ import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
+import { matchReport } from "@/files/app-files";
+import { FileList } from "@/files/file-list";
 import { FollowButton } from "@/follow/follow-button";
 import { canFollowMatch } from "@/follow/follow-words";
-import { openSitePage } from "@/links/site-page";
 import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -74,8 +75,6 @@ export function More({ match }: { match: Match }) {
   });
   const choose = ({ key }: MoreItem) => {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
-    // An iPhone shows the page on top of this sheet: closed first, it would take the page along.
-    else if (key === "report") void openSitePage(`${SITE_URL}/matches/${match.id}/report`).then(closeMatchSheet);
     else showStep(key);
   };
   return (
@@ -94,6 +93,7 @@ export function More({ match }: { match: Match }) {
 /** What a row of "⋯" leads to, in the same sheet. */
 export function StepView({ step, match }: { step: Step; match: Match }) {
   switch (step) {
+    case "report": return <><FileList file={matchReport(match)} onDone={closeMatchSheet} /><Back /></>;
     case "wrong": return <Wrong match={match} />;
     case "when": return <Move match={match} />;
     case "club": return <Club match={match} />;

@@ -20,6 +20,7 @@ import { ToTournament } from "./entry";
 import { partPath } from "./links";
 import { Pad } from "./pad";
 import { PlayerSheet } from "./player-sheet";
+import { ResultFiles } from "./result-files";
 import { RunSheet, type RunView } from "./run-sheet";
 import { messageOf, onTop, startOf } from "./run-words";
 import { PartRows } from "./setup/part-rows";
@@ -145,6 +146,7 @@ function End({ now, onPlayer, onSquads }: { now: LiveAuction; onPlayer: (player:
         <Button testID="squads" wide label="Put the squads into the teams" onPress={onSquads} />
         <T v="small" c="muted" center>{now.auction.squads_synced_at ? "They are in. Do it again after a change" : "Then matches and scoring use them"}</T>
       </View>
+      <ResultFiles now={now} />
       <Squads sum={now.sum} rules={now.auction.rules} status="finished" onPlayer={(p) => onPlayer(p.player)} />
       <ToTournament now={now} />
     </Screen>

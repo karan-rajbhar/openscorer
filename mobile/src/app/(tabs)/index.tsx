@@ -11,6 +11,7 @@ import { SLOW_MS } from "@/data/list-query";
 import { LIVE_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
 import { FirstSteps } from "@/home/first-steps";
 import { actOf, homeParts } from "@/home/home-parts";
+import { NewVersion } from "@/home/new-version";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows, MatchRowsBone } from "@/matches/match-rows";
 import { NotLoaded } from "@/matches/not-loaded";
@@ -88,6 +89,7 @@ export default function Home() {
         {!user && !loading && <Button label="Sign in" look="outline" onPress={() => go("/sign-in")} />}
       </View>
       <View style={{ paddingHorizontal: 16, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+        <NewVersion />
         {who ? <OnHome uid={who.id} asks={asks.data ?? []} alone={!who.teamIds.length} /> : null}
         {who ? <FirstSteps key={`${who.id} ${who.teamIds}`} who={who} /> : null}
         {everybodys.every((s) => s === "failed") ? (

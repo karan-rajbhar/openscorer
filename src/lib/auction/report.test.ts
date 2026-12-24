@@ -2,11 +2,9 @@
 import { describe, expect, it } from "vitest";
 import {
   auctionBoardPath,
-  auctionReportFileName,
   auctionReportPath,
   buildAuctionReport,
   hasPlacements,
-  planSheets,
 } from "./report";
 import { defaultRules } from "./rules";
 import type {
@@ -227,8 +225,6 @@ describe("buildAuctionReport", () => {
       ["Meera", "Placed by the organiser"],
       ["Bala", "Bid"],
     ]);
-    expect(report.has_roles).toBe(true);
-    expect(report.has_categories).toBe(true);
   });
 
   it("totals each team and the auction", () => {
@@ -262,6 +258,43 @@ describe("buildAuctionReport", () => {
       { id: "p6", name: "Chitra", rounds: 1 },
       { id: "p5", name: "Dev", rounds: 2 },
     ]);
+  });
+
+  it("has as many biggest buys as there are teams, five at least", () => {
+    const teams = Array.from({ length: 7 }, (_, i) => ({
+      ...auctionDoc().teams[0]!,
+      id: `t${i}`,
+      name: `Team ${i}`,
+    }));
+    const sales = Array.from({ length: 9 }, (_, i) =>
+      sale(`p${i}`, `Player ${i}`, `t${i % 7}`, 100 * (i + 1)),
+    );
+    const buys = buildAuctionReport(
+      dataOf(resultsDoc({ sales }), { teams }),
+    )!.top_buys;
+    expect(buys.map((b) => b.price)).toEqual([
+      900, 800, 700, 600, 500, 400, 300,
+    ]);
+    const two = buildAuctionReport(
+      dataOf(
+        resultsDoc({ sales: sales.map((s) => ({ ...s, team_id: "a" })) }),
+      ),
+    )!;
+    expect(two.top_buys).toHaveLength(5);
+  });
+
+  it("counts who is still to come: nobody sold, passed or left the block yet", () => {
+    expect(buildAuctionReport(full)!.waiting).toBe(0);
+    const running = dataOf(
+      resultsDoc({
+        sales: [sale("p1", "Zoya", "a", 1_200)],
+        unsold: [{ player_id: "p5", name: "Dev", lot: 4, rounds: 1, at }],
+      }),
+      { status: "live" },
+    );
+    expect(buildAuctionReport(running)!.waiting).toBe(4);
+    const live = { lot: { player_id: "p2", name: "Asha" } } as never;
+    expect(buildAuctionReport({ ...running, live })!.waiting).toBe(4);
   });
 
   it("says who moved between which teams in a trade, and who paid", () => {
@@ -361,7 +394,7 @@ describe("buildAuctionReport", () => {
     expect(buildAuctionReport(full, "  ")!.name).toBe("Winter Cup");
   });
 
-  it("shows money as money, and no columns nobody fills", () => {
+  it("says what its amounts are in, and has every team, also one with nobody yet", () => {
     const report = buildAuctionReport({
       ...dataOf(resultsDoc({ sales: [sale("p3", "Meera", "a", 500)] }), {
         status: "live",
@@ -371,78 +404,13 @@ describe("buildAuctionReport", () => {
     })!;
     expect(report.style).toEqual({ unit: "money", currency: "$" });
     expect(report.status).toBe("live");
-    expect(report.has_roles).toBe(false);
-    expect(report.has_categories).toBe(false);
-    // A team with nobody yet is still a team of the auction.
     expect(report.teams[1]).toMatchObject({ rows: [], count: 0, spent: 0 });
   });
 });
 
-describe("planSheets", () => {
-  const limits = { sheet: 1_000, gap: 20, perPage: 3 };
-
-  it("plans nothing for no blocks", () => {
-    expect(planSheets([], limits)).toEqual([]);
-  });
-
-  it("fills each sheet with the blocks that fit, in order", () => {
-    // 490 + 20 + 490 = 1,000: two to a sheet, exactly.
-    expect(planSheets([490, 490, 490, 490, 200], limits)).toEqual([
-      [[0, 1], [2, 3], [4]],
-    ]);
-    // A pixel more and the second block starts the next sheet.
-    expect(planSheets([491, 490, 490], limits)).toEqual([[[0], [1, 2]]]);
-  });
-
-  it("gives a block taller than a sheet one to itself", () => {
-    expect(planSheets([300, 1_400, 300, 300], limits)).toEqual([
-      [[0], [1], [2, 3]],
-    ]);
-  });
-
-  it("starts a new page after a few sheets", () => {
-    const pages = planSheets(Array(10).fill(600), limits);
-    expect(pages.map((p) => p.length)).toEqual([3, 3, 3, 1]);
-    expect(pages.flat(2)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  });
-
-  it("never loses or reorders a block, nor overfills a sheet or a page", () => {
-    for (let n = 0; n <= 60; n++) {
-      const heights = Array.from(
-        { length: n },
-        (_, i) => 80 + ((i * 137) % 700),
-      );
-      const pages = planSheets(heights, limits);
-      expect(pages.flat(2)).toEqual(heights.map((_, i) => i));
-      for (const page of pages) {
-        expect(page.length).toBeGreaterThan(0);
-        expect(page.length).toBeLessThanOrEqual(limits.perPage);
-        for (const sheet of page) {
-          const used =
-            sheet.reduce((sum, i) => sum + heights[i]!, 0) +
-            (sheet.length - 1) * limits.gap;
-          expect(used).toBeLessThanOrEqual(limits.sheet);
-        }
-      }
-    }
-  });
-});
-
-describe("names and paths", () => {
-  it("names the PDF after the tournament and the day", () => {
-    expect(
-      auctionReportFileName(
-        'Winter Cup: "Season 2"',
-        new Date("2026-12-16T10:00:00Z"),
-      ),
-    ).toBe("Winter Cup Season 2 – auction results 2026-12-16.pdf");
-    expect(auctionReportFileName(" / ", new Date("2026-12-16T10:00:00Z"))).toBe(
-      "Auction – auction results 2026-12-16.pdf",
-    );
-  });
-
+describe("paths", () => {
   it("puts the report under the board", () => {
     expect(auctionBoardPath("t1")).toBe("/tournaments/t1/auction");
-    expect(auctionReportPath("t1")).toBe("/tournaments/t1/auction/report");
+    expect(auctionReportPath("t1")).toBe("/tournaments/t1/auction/report.pdf");
   });
 });

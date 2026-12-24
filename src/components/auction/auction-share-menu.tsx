@@ -10,7 +10,7 @@ import {
   Link2,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
+import { useTimeZoneParam } from "~/components/ds/local-date";
 import { ShareMenu } from "~/components/ds/share-menu";
 import { auctionFileName, playersCsv, squadsCsv } from "~/lib/auction/export";
 import { auctionReportPath } from "~/lib/auction/report";
@@ -22,8 +22,8 @@ import { auctionBoardUrl, useAuctionShare } from "./use-auction-share";
 /**
  * What an auction has to send, behind one Share button: its public board,
  * to open or as a link, the squads as one image (the share sheet on phones, a
- * download elsewhere), the printable report (a page that shares or prints
- * as a PDF) and two spreadsheets that open in Excel: the squads, and every
+ * download elsewhere), the report (a PDF the server makes and the browser
+ * saves) and two spreadsheets that open in Excel: the squads, and every
  * player with where they stand. The image and the report wait until someone has been
  * placed in a team. The image starts when the menu opens, because browsers
  * open the share sheet only right after a tap.
@@ -43,6 +43,7 @@ export function AuctionShareMenu({
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const image = useAuctionShare(tournamentId, tournamentName, data);
+  const tz = useTimeZoneParam();
   const { auction, pool, results, live } = data;
   const summary = useMemo(
     () => (auction ? summarise(auction, pool, results, live) : null),
@@ -66,22 +67,6 @@ export function AuctionShareMenu({
     if (outcome === "copied") {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const openReport = () => {
-    try {
-      const reportUrl = auctionReportPath(tournamentId);
-      const isMobile = window.innerWidth < 768;
-      const w = window.open(
-        reportUrl,
-        "_blank",
-        isMobile ? undefined : "width=860,height=950",
-      );
-      if (!w) router.push(reportUrl);
-    } catch (err) {
-      console.error("Auction report error:", err);
-      toast.error("Could not open the auction report");
     }
   };
 
@@ -111,10 +96,10 @@ export function AuctionShareMenu({
             onSelect: () => void image.share(),
           },
           {
-            label: "Auction report",
+            label: "Auction report (PDF)",
             icon: FileText,
             disabled: !image.ready,
-            onSelect: openReport,
+            file: `${auctionReportPath(tournamentId)}?${tz}`,
           },
           {
             label: "Squads spreadsheet",

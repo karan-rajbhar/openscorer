@@ -1,3 +1,4 @@
+import { feedOf, type FeedOver } from "~/lib/ball-feed";
 import { creaseOrder } from "~/lib/crease-order";
 import { ballsRemaining, bowlerEconomy, formatBowlerOvers, formatHowOut, inningsBalls, isCaughtAndBowled, isWicketFall, requiredRunRate, runRate, strikeRate, teamName } from "~/lib/cricket";
 import { isLegalDelivery } from "~/lib/firebase/scoring/recompute";
@@ -10,7 +11,6 @@ import type { BallEvent, Innings, Match } from "~/lib/match-types";
 import { isTwoInningsMatch, leadOf } from "~/lib/multi-innings";
 import { initialAndSurname } from "~/lib/surname";
 import { winPredictor } from "~/lib/win-predictor";
-import { feedOf, type FeedOver } from "./ball-feed";
 import type { BatterRow, BowlerRow } from "./innings-card";
 import { bpoOf, inningsInPlayOf, oversOf, nameOf } from "./match-words";
 

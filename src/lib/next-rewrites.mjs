@@ -1,8 +1,9 @@
 /**
- * The app's URL rewrites (`next.config.mjs`). Kept out of the config file
- * so tests can import them: Firebase App Hosting replaces `next.config.mjs`
- * at build time with a wrapper that exports only the default config, and a
- * test importing anything else from it fails the build's type check.
+ * The app's URL rewrites and redirects (`next.config.mjs`). Kept out of the
+ * config file so tests can import them: Firebase App Hosting replaces
+ * `next.config.mjs` at build time with a wrapper that exports only the
+ * default config, and a test importing anything else from it fails the
+ * build's type check.
  */
 
 /**
@@ -43,6 +44,20 @@ export function firebaseAuthProxyRewrites() {
  */
 export const FRAME_HEADERS_SOURCE =
   "/:path((?!__/|overlay/(?:(?:channel|auction)/)?[^/]+/?$).*)";
+
+/**
+ * The pages the reports were before they became files. Links people have
+ * sent, and apps installed then, still ask for them; what an address asks
+ * for (`?tab=`) goes along by itself. Not `permanent`: a browser would keep
+ * that for good, mistakes too.
+ *
+ * @returns {{ source: string; destination: string; permanent: boolean }[]}
+ */
+export function appRedirects() {
+  return ["/matches/:id/report", "/clubs/:id/stats-report", "/tournaments/:id/auction/report"].map(
+    (source) => ({ source, destination: `${source}.pdf`, permanent: false }),
+  );
+}
 
 /**
  * Every rewrite, by phase.

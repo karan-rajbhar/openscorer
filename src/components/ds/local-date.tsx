@@ -28,6 +28,19 @@ export function useDisplayTimeZone(): string | undefined {
   );
 }
 
+/**
+ * The viewer's time zone for the address of a file the server makes
+ * ("tz=Asia%2FKolkata"): a report says its days and times in it.
+ */
+export function useTimeZoneParam(): string {
+  const zone = useSyncExternalStore(
+    noSubscription,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => SERVER_TIME_ZONE,
+  );
+  return `tz=${encodeURIComponent(zone)}`;
+}
+
 type DateValue = string | number | null | undefined;
 
 const FORMATS = {

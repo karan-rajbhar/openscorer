@@ -288,6 +288,12 @@
   /* Deferred heavy charts (manhattan / worm / wagon) */
   content-visibility: auto;
   contain-intrinsic-size: auto 280px;
+
+  /* What happened in an over lies over the page above its chart
+     (`~/components/ds/over-story`): deferred, it would be cut off there. */
+  &:has([data-over-story]) {
+    content-visibility: visible;
+  }
 }
 
 @utility no-scrollbar {

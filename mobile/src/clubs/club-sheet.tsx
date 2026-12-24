@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ClubPage, ClubSeason, Honour } from "@/data/club";
+import { useAsked } from "@/links/use-asked";
 import { Sheet } from "@/ui/sheet";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
@@ -52,5 +53,7 @@ function shownOf(view: ClubView, p: ViewProps): Shown {
 /** All that opens over a club's page: one sheet, as a phone will not open a second while the first closes. */
 export function ClubSheet({ open, view, ...p }: ViewProps & { open: boolean; view: ClubView }) {
   const { title, note, tall, body } = shownOf(view, p);
+  // By a link to its report. As in the menu: without a match there is none.
+  useAsked("files", () => { if (p.d.live.length + p.d.last.length > 0) p.onView({ at: "files" }); });
   return <Sheet open={open} onClose={p.onClose} title={title} note={note} tall={tall}>{body}</Sheet>;
 }

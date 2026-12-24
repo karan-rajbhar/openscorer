@@ -53,7 +53,9 @@ export interface AuctionSummary {
   on_block: PoolPlayer | null;
   sold: number;
   total_spent: number;
-  /** The dearest players, dearest first. */
+  /** Everyone a team paid for, dearest first. */
+  buys: Buy[];
+  /** The first few of them. */
   top_buys: Buy[];
 }
 
@@ -113,9 +115,10 @@ export function summarise(
   const sold = new Set(sales.map((sale) => sale.player_id));
   const out = new Set(passed.map((entry) => entry.player_id));
   const blockId = live?.lot?.player_id ?? null;
-  const buys: Buy[] = teams.flatMap((t) =>
-    t.players.map((player) => ({ ...player, team: t.team })),
-  );
+  const buys: Buy[] = teams
+    .flatMap((t) => t.players.map((player) => ({ ...player, team: t.team })))
+    .filter((buy) => buy.price > 0)
+    .sort((a, b) => b.price - a.price || byName(a, b));
 
   return {
     teams,
@@ -134,10 +137,8 @@ export function summarise(
       : null,
     sold: sales.length,
     total_spent: teams.reduce((sum, t) => sum + t.standing.spent, 0),
-    top_buys: buys
-      .filter((buy) => buy.price > 0)
-      .sort((a, b) => b.price - a.price || byName(a, b))
-      .slice(0, TOP_BUYS),
+    buys,
+    top_buys: buys.slice(0, TOP_BUYS),
   };
 }
 

@@ -1,5 +1,5 @@
 import { MAX_IMAGE_PIXELS } from "./src/lib/image-limits.mjs";
-import { appRewrites, FRAME_HEADERS_SOURCE } from "./src/lib/next-rewrites.mjs";
+import { appRedirects, appRewrites, FRAME_HEADERS_SOURCE } from "./src/lib/next-rewrites.mjs";
 
 /**
  * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation.
@@ -100,6 +100,11 @@ const config = {
     // stored before uploads were checked are refused here.
     imgOptMaxInputPixels: MAX_IMAGE_PIXELS,
   },
+  // The PDF reports: pdfkit looks for files beside its own code, so it stays
+  // a package of its own; and the build cannot see that the fonts are read
+  // (`src/lib/pdf/fonts.ts`), so it is told to take them along.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/*": ["src/lib/pdf/fonts/*.ttf"] },
   // Hosts the dev server may be opened from (Next.js refuses its dev
   // resources, HMR and chunks, to any other origin): the quick tunnels, and
   // the fixed tunnel host from .env.local (`npm run dev`).
@@ -108,10 +113,9 @@ const config = {
     "*.loca.lt",
     ...(process.env.DEV_TUNNEL_HOST ? [process.env.DEV_TUNNEL_HOST] : []),
   ],
-  // Used by the reports' PDF only (`report-pdf.ts`): a canvas may not read
-  // a team's logo from another site, so it comes through this one. Said
-  // outright, as App Hosting switches the service off otherwise; and open
-  // to our own files alone, or anyone could have pictures resized here.
+  // For the app, which asks for small pictures (`mobile/src/ui/picture-source.ts`).
+  // Said outright, as App Hosting switches the service off otherwise; and
+  // open to our own files alone, or anyone could have pictures resized here.
   images: {
     unoptimized: false,
     localPatterns: [],
@@ -152,6 +156,9 @@ const config = {
         headers: [{ key: "Cache-Control", value: "no-cache" }],
       },
     ];
+  },
+  async redirects() {
+    return appRedirects();
   },
   async rewrites() {
     return appRewrites();
