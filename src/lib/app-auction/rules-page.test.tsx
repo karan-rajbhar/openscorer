@@ -77,6 +77,24 @@ describe("a rule", () => {
     expect(p.says("sheet")).not.toContain("The purse is a whole amount above 0");
   });
 
+  it("typed anew while the last one is on its way stays: the late answer closes only the sheet it was sent from", async () => {
+    net.answer = 1_000;
+    const p = await open();
+    p.tap("rule-purse");
+    p.type("purse", "25000");
+    p.tap("save-rule");
+    await p.pass(100);
+    p.tap("close-sheet");
+    p.tap("rule-purse");
+    p.type("purse", "30000");
+    await p.pass(1_500);
+    expect(p.value("purse")).toBe("30000");
+    p.tap("save-rule");
+    await p.pass(1_500);
+    expect(p.says("sheet")).toBeNull();
+    expect(p.says("rule-purse")).toContain("30,000 pts");
+  });
+
   it("is sent once for two quick taps", async () => {
     const p = await open();
     p.tap("rule-purse");

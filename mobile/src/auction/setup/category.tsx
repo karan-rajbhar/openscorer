@@ -55,7 +55,8 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
   const list = useRef<FlatList<PoolPlayer>>(null);
   const { room } = useKeyboardRoom(list);
   const [typed, setTyped] = useState("");
-  const [sheet, setSheet] = useState<"change" | "delete" | null>(null);
+  /** Each opening an object of its own: a late answer closes only the one it was sent from. */
+  const [sheet, setSheet] = useState<{ of: "change" | "delete" } | null>(null);
   /** On their way out of it. */
   const [leaving, setLeaving] = useState<readonly string[]>([]);
   const why = whyNotNow(now, "categories");
@@ -101,7 +102,7 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
         ListHeaderComponent={
           <View style={{ gap: 14, paddingBottom: 12 }}>
             <NotNow id={now.id} why={why} note={over ? null : "Its players can be moved all the same"} />
-            <List><Row testID="category-rules" icon={Pencil} title={name} titleLines={0} note={categorySays(category, rules)} noteLines={0} onPress={why ? undefined : () => setSheet("change")} /></List>
+            <List><Row testID="category-rules" icon={Pencil} title={name} titleLines={0} note={categorySays(category, rules)} noteLines={0} onPress={why ? undefined : () => setSheet({ of: "change" })} /></List>
             {all.length > 0 ? <SectionTitle title="Players in it" /> : null}
             {/* With something typed it stays, however few are left: nothing else would bring the others back. */}
             {all.length > 8 || typed ? <SearchField value={typed} onChange={setTyped} placeholder="Find a player" /> : null}
@@ -114,11 +115,11 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
           />
         )}
         ListEmptyComponent={<T c="muted" center style={{ padding: 20 }}>{all.length > 0 ? "Nobody of this name is in it" : "Nobody is in it yet"}</T>}
-        ListFooterComponent={<View style={{ paddingTop: 20 }}><List><Row testID="delete-category" icon={Trash2} danger title="Delete this category" disabled={why !== null} onPress={() => setSheet("delete")} /></List></View>}
+        ListFooterComponent={<View style={{ paddingTop: 20 }}><List><Row testID="delete-category" icon={Trash2} danger title="Delete this category" disabled={why !== null} onPress={() => setSheet({ of: "delete" })} /></List></View>}
       />
       {over ? null : <Dock><Button testID="put-players" wide icon={UserPlus} label="Put players in it" onPress={() => go(categoryPath(now.id, id, "category-players"))} /></Dock>}
-      <CategorySheet now={now} rules={rules} category={category} open={sheet === "change"} busy={busy !== null} onSave={(change) => void saveRules(change, { done: () => setSheet((s) => (s === "change" ? null : s)) })} onClose={close} />
-      <Sheet open={sheet === "delete"} onClose={close} title={`Delete ${name}?`}>
+      <CategorySheet now={now} rules={rules} category={category} open={sheet?.of === "change"} busy={busy !== null} onSave={(change) => void saveRules(change, { done: () => setSheet((s) => (s === sheet ? null : s)) })} onClose={close} />
+      <Sheet open={sheet?.of === "delete"} onClose={close} title={`Delete ${name}?`}>
         <T c="muted">{withoutSaid(all.length, rules)}</T>
         {why || wrong ? <T v="small" c={why ? "muted" : "danger"} accessibilityLiveRegion="polite">{why ?? wrong?.message}</T> : null}
         <Button testID="delete-it" wide look="danger" label="Delete it" busy={busy !== null} disabled={why !== null || wrong !== null} onPress={remove} />

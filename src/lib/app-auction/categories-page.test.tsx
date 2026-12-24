@@ -36,6 +36,24 @@ describe("the categories", () => {
     expect(heard.went).toEqual([`/tournaments/t1/auction/category?category=${(await p.rules()).categories[2]!.id}`]);
   });
 
+  it("take the next one while the last is on its way: the late answer leaves what is typed", async () => {
+    net.answer = 1_000;
+    const p = await list();
+    p.tap("add-category");
+    p.type("category-name", "Keepers");
+    p.tap("save-category");
+    await p.pass(100);
+    p.tap("close-sheet");
+    p.tap("add-category");
+    p.type("category-name", "Openers");
+    await p.pass(1_500);
+    expect(p.value("category-name")).toBe("Openers");
+    p.tap("save-category");
+    await p.pass(1_500);
+    expect((await p.rules()).categories.map((c) => c.name)).toEqual(["Captains", "Juniors", "Keepers", "Openers"]);
+    expect(p.says("sheet")).toBeNull();
+  });
+
   it("can be as many as there may be", async () => {
     const p = await list({ rules: { categories: Array.from({ length: 8 }, (_, i) => category(`c${i}`, `Group ${i}`)) } });
     expect(p.says("add-category")).toBeNull();
@@ -78,6 +96,20 @@ describe("one category", () => {
     expect(sent).toEqual([{ category: { id: "a", name: "Icons", base_price: 700, max_per_team: null } }]);
     expect(p.says("category-rules")).toContain("Icons from 700 pts");
     expect(p.says("category-rules")).not.toContain("at most");
+  });
+
+  it("changed again while the last change is on its way keeps what is typed", async () => {
+    net.answer = 1_000;
+    const p = await one("a");
+    p.tap("category-rules");
+    p.type("category-name", "Icons");
+    p.tap("save-category");
+    await p.pass(100);
+    p.tap("close-sheet");
+    p.tap("category-rules");
+    p.type("category-name", "Marquee");
+    await p.pass(1_500);
+    expect(p.value("category-name")).toBe("Marquee");
   });
 
   it("lets go of a player with a tap, two of them one after the other", async () => {

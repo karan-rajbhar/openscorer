@@ -19,10 +19,10 @@ import { RULE_TITLE, ruleSays, whyNotNow } from "./rules-words";
 /** Every category with what it is, each on a page of its own, and the order they come up in. */
 export function Categories({ now }: { now: LiveAuction }) {
   const { auction: { rules }, pool, busy, saveRules } = useChanges(now);
-  const [sheet, setSheet] = useState<"new" | "order" | null>(null);
+  const [sheet, setSheet] = useState<{ of: "new" | "order" } | null>(null);
   const { categories } = rules;
   const why = whyNotNow(now, "categories");
-  // By then the other may be open.
+  // By then the other may be open, or this one once more: each opening is an object of its own.
   const save = (change: RulesChange) => void saveRules(change, { done: () => setSheet((s) => (s === sheet ? null : s)) });
   const of = { now, rules, busy: busy !== null, onSave: save, onClose: () => setSheet(null) };
   return (
@@ -42,13 +42,13 @@ export function Categories({ now }: { now: LiveAuction }) {
           </List>
         ) : null}
         {categories.length < MAX_CATEGORIES
-          ? <Button testID="add-category" wide look={categories.length ? "soft" : "primary"} icon={Plus} label="Add a category" disabled={why !== null} onPress={() => setSheet("new")} />
+          ? <Button testID="add-category" wide look={categories.length ? "soft" : "primary"} icon={Plus} label="Add a category" disabled={why !== null} onPress={() => setSheet({ of: "new" })} />
           : <T v="small" c="muted">{`There can be up to ${MAX_CATEGORIES}.`}</T>}
-        {categories.length > 0 ? <List><Row testID="rule-order" icon={ListOrdered} title={RULE_TITLE.order} note={ruleSays("order", rules)} noteLines={0} onPress={why ? undefined : () => setSheet("order")} /></List> : null}
+        {categories.length > 0 ? <List><Row testID="rule-order" icon={ListOrdered} title={RULE_TITLE.order} note={ruleSays("order", rules)} noteLines={0} onPress={why ? undefined : () => setSheet({ of: "order" })} /></List> : null}
         <ToTournament now={now} />
       </Screen>
-      <CategorySheet {...of} category={null} open={sheet === "new"} />
-      <RuleSheet {...of} rule="order" open={sheet === "order"} />
+      <CategorySheet {...of} category={null} open={sheet?.of === "new"} />
+      <RuleSheet {...of} rule="order" open={sheet?.of === "order"} />
     </>
   );
 }

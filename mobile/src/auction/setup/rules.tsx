@@ -73,11 +73,8 @@ export function Rules({ now }: { now: LiveAuction }) {
       </Screen>
       <RuleSheet
         now={now} rules={rules} {...sheet} busy={busy !== null} onClose={() => setSheet({ ...sheet, open: false })}
-        onSave={(change) => {
-          const { rule } = sheet;
-          // By then another may be open.
-          void saveRules(change, { done: () => setSheet((s) => (s.rule === rule ? { ...s, open: false } : s)) });
-        }}
+        // By then another may be open, or this one once more: each opening is an object of its own.
+        onSave={(change) => void saveRules(change, { done: () => setSheet((s) => (s === sheet ? { ...s, open: false } : s)) })}
       />
     </>
   );
