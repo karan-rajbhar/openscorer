@@ -3,7 +3,7 @@ import { textHas } from "~/lib/utils";
 import { playersText } from "./format";
 import type { PendingOwner } from "./store";
 import { categoryOf, describePlayer } from "./summary";
-import type { AuctionRules, PoolPlayer } from "./types";
+import type { AuctionRegistration, AuctionRules, PoolPlayer } from "./types";
 
 /** What an auction's set-up says, the same on the website and in the app. */
 
@@ -23,6 +23,25 @@ export function askedFor(
     email,
     ids: own.filter((i) => i.email === email).map((i) => i.invite_id),
   }));
+}
+
+/** What came of somebody who sent in their name, by a tap here or by another organiser. `rows`: as they are by now. */
+export function cameOf(
+  { id, name }: AuctionRegistration,
+  rows: readonly AuctionRegistration[] | undefined,
+  uid: string,
+): { text: string; good: boolean } {
+  const row = rows?.find((r) => r.id === id);
+  const added = row?.status === "approved";
+  if (!row) return { text: `${name} is decided already`, good: false };
+  if (row.decided_by !== uid) {
+    const text = added
+      ? `Another organiser added ${name}`
+      : `Another organiser left ${name} out`;
+    return { text, good: false };
+  }
+  const text = added ? `${name} is in the player list` : `${name} is not added`;
+  return { text, good: added };
 }
 
 export interface Choice {

@@ -95,12 +95,18 @@ describe("the auction's registration page", () => {
     expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
   });
 
-  it("is closed once the auction has finished, even with the link left open", async () => {
+  it("says so once the auction is over, link left open or not, with the way to the squads", async () => {
     loadAuctionData.mockResolvedValue(auction({ status: "finished" }));
     await open();
     expect(
-      screen.getByRole("heading", { name: "Registration is closed" }),
+      screen.getByRole("heading", { name: "The auction is over" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See the squads" })).toHaveAttribute(
+      "href",
+      `/tournaments/${ID}/auction`,
+    );
+    // Nobody can be put in any more: the organiser cannot help.
+    expect(screen.queryByText(/ask the organiser/)).toBeNull();
     expect(screen.queryByLabelText("Your name")).toBeNull();
   });
 

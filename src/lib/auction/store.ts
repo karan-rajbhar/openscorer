@@ -82,6 +82,8 @@ import {
   AUCTIONS,
   AuctionError,
   AuctionRefusal,
+  MAX_LISTED_DECIDED,
+  MAX_LISTED_WAITING,
   MAX_REGISTRATION_NAME,
   MAX_REGISTRATION_NOTE,
   type Actor,
@@ -105,9 +107,6 @@ export const MAX_POOL = 400;
 export const MAX_ADD = 100;
 /** Registrations that may wait for a decision at once. */
 export const MAX_REGISTRATIONS = 500;
-/** How many the organiser's list reads: those waiting, the latest decided. */
-export const MAX_LISTED_WAITING = 200;
-export const MAX_LISTED_DECIDED = 50;
 
 const NOT_ORGANISER = "Only the tournament's organisers can change the auction";
 const NO_AUCTION = "This tournament has no auction yet";

@@ -39,7 +39,8 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
+        {/* Often with a name in it, which may be one long word. */}
+        <DialogHeader className="wrap-anywhere">
           <DialogTitle className="text-balance">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>

@@ -13,7 +13,11 @@ import {
   rejectAuctionRegistration,
   setAuctionRegistrationOpen,
 } from "~/app/tournaments/auction-actions";
-import type { AuctionRegistration } from "~/lib/auction/types";
+import {
+  MAX_LISTED_DECIDED,
+  MAX_LISTED_WAITING,
+  type AuctionRegistration,
+} from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -25,7 +29,10 @@ vi.mock("~/app/tournaments/auction-actions", () => ({
   rejectAuctionRegistration: vi.fn(),
   setAuctionRegistrationOpen: vi.fn(),
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: { id: "org" } }) }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
 
 const T = "t1";
@@ -99,6 +106,13 @@ async function review(name: string) {
   return within(screen.getByRole("group", { name: `Decide on ${name}` }));
 }
 
+/** Rejects them, and says yes to the question. */
+async function reject(row: Awaited<ReturnType<typeof review>>) {
+  fireEvent.click(row.getByRole("button", { name: "Reject" }));
+  const question = within(await screen.findByRole("dialog"));
+  fireEvent.click(question.getByRole("button", { name: "Reject" }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getAuctionRegistrations).mockResolvedValue(listed([RAVI, ASHA]));
@@ -160,6 +174,40 @@ describe("the registrations", () => {
       await screen.findByText("Nobody has registered yet."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Already decided")).toBeNull();
+  });
+
+  it("says so where there may be more than it was given", async () => {
+    const many = (n: number, over: Partial<AuctionRegistration> = {}) =>
+      Array.from({ length: n }, (_, i) =>
+        registration(`${over.status ?? "w"}${i}`, `Player ${i}`, over),
+      );
+    vi.mocked(getAuctionRegistrations).mockResolvedValue(
+      listed([
+        ...many(MAX_LISTED_WAITING),
+        ...many(MAX_LISTED_DECIDED, { status: "rejected" }),
+      ]),
+    );
+    renderPanel();
+    expect(await screen.findByText("200+")).toBeInTheDocument();
+    expect(
+      screen.getByText("200 are shown at once. Others come as you decide."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("50+")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "These are some of them. All who were added are under Players.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("counts them where it has them all", async () => {
+    vi.mocked(getAuctionRegistrations).mockResolvedValue(
+      listed([RAVI, ASHA, OLD]),
+    );
+    renderPanel();
+    expect(await screen.findByText("2")).toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.queryByText(/shown at once|some of them/)).toBeNull();
   });
 
   it("says it could not load, never that nobody registered, and tries again", async () => {
@@ -462,13 +510,24 @@ describe("deciding on a registration", () => {
     ).not.toContain("bg-primary-soft");
   });
 
-  it("rejects", async () => {
+  it("rejects, once it is sure of it", async () => {
     renderPanel();
     const row = await review("Asha Rao");
     vi.mocked(getAuctionRegistrations).mockResolvedValue(
-      listed([RAVI, { ...ASHA, status: "rejected" }]),
+      listed([RAVI, { ...ASHA, status: "rejected", decided_by: "org" }]),
     );
     fireEvent.click(row.getByRole("button", { name: "Reject" }));
+    const question = await screen.findByRole("dialog", {
+      name: "Reject Asha Rao?",
+    });
+    expect(question).toHaveTextContent(
+      "They are not told. They can send in their name again.",
+    );
+    fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(rejectAuctionRegistration).not.toHaveBeenCalled();
+
+    await reject(row);
     await waitFor(() =>
       expect(rejectAuctionRegistration).toHaveBeenCalledWith(T, "r2"),
     );
@@ -490,17 +549,18 @@ describe("deciding on a registration", () => {
 
   it("shows a refusal as it comes and keeps the registration waiting", async () => {
     vi.mocked(approveAuctionRegistration).mockResolvedValue(
-      refused("The auction has finished"),
+      refused("The pool holds up to 400 players"),
     );
     renderPanel();
     const row = await review("Ravi Kumar");
     await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
     fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("The auction has finished"),
+      expect(toast.error).toHaveBeenCalledWith(
+        "The pool holds up to 400 players",
+      ),
     );
     expect(toast.success).not.toHaveBeenCalled();
-    expect(getAuctionRegistrations).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(
         row.getByRole("button", { name: "Add as a new player" }),
@@ -508,17 +568,70 @@ describe("deciding on a registration", () => {
     );
   });
 
+  it.each([
+    [
+      "another organiser was first",
+      { status: "approved", player_id: "u5", decided_by: "other" },
+      "info",
+      "Another organiser added Ravi Kumar",
+    ],
+    [
+      "their own tap before went through and its answer was lost",
+      { status: "approved", player_id: "r1", decided_by: "org" },
+      "success",
+      "Ravi Kumar is in the player list",
+    ],
+  ] as const)(
+    "takes them off the list when %s",
+    async (_, decided, tone, said) => {
+      vi.mocked(approveAuctionRegistration).mockResolvedValue(
+        refused("This registration was already decided"),
+      );
+      renderPanel();
+      const row = await review("Ravi Kumar");
+      await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
+      vi.mocked(getAuctionRegistrations).mockResolvedValue(
+        listed([ASHA, { ...RAVI, ...decided }]),
+      );
+      fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
+      await waitFor(() => expect(toast[tone]).toHaveBeenCalledWith(said));
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: /(Review|Close) Ravi Kumar/ }),
+      ).toBeNull();
+      expect(screen.getByText("Ravi Kumar").closest("li")).toHaveTextContent(
+        "Added",
+      );
+    },
+  );
+
   it("says the server could not be reached when a decision gets no answer", async () => {
     vi.mocked(rejectAuctionRegistration).mockRejectedValue(new Error("gone"));
     renderPanel();
     const row = await review("Ravi Kumar");
-    fireEvent.click(row.getByRole("button", { name: "Reject" }));
+    await reject(row);
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(NETWORK_ERROR_MESSAGE),
     );
     expect(
-      screen.getByRole("button", { name: "Close Ravi Kumar" }),
+      await screen.findByRole("button", { name: "Close Ravi Kumar" }),
     ).toBeInTheDocument();
+  });
+
+  it("offers no decision once the auction has finished", async () => {
+    const view = renderPanel();
+    await review("Ravi Kumar");
+    view.rerender(
+      <RegistrationsPanel
+        tournamentId={T}
+        tournamentName="Sunday League"
+        open
+        canChange={false}
+      />,
+    );
+    expect(screen.getByText("Ravi Kumar")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Decide on/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Review|Close/ })).toBeNull();
   });
 
   it("holds the other rows while one decision is on its way", async () => {
@@ -531,7 +644,7 @@ describe("deciding on a registration", () => {
     renderPanel();
     const ravi = await review("Ravi Kumar");
     const asha = await review("Asha Rao");
-    fireEvent.click(ravi.getByRole("button", { name: "Reject" }));
+    await reject(ravi);
     await waitFor(() =>
       expect(asha.getByRole("button", { name: "Reject" })).toBeDisabled(),
     );
@@ -685,7 +798,7 @@ describe("the registration link", () => {
     const button = screen.getByRole("button", { name: "Open registration" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(
-      "The auction has finished, so registration is closed.",
+      "The auction has finished. Nobody can send in a name or be added now.",
     );
     expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(screen.queryByLabelText("Message to share")).toBeNull();

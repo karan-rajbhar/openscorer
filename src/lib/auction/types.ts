@@ -444,3 +444,9 @@ export class AuctionError extends Error {
 /** What the registration form takes (the form and the server agree). */
 export const MAX_REGISTRATION_NAME = 60;
 export const MAX_REGISTRATION_NOTE = 200;
+/**
+ * How many the organisers are given at once: of those waiting, and of those
+ * decided. With as many as this on a screen there may be more.
+ */
+export const MAX_LISTED_WAITING = 200;
+export const MAX_LISTED_DECIDED = 50;
