@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf } from "../../../mobile/src/matches/more";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, STEPS, whenOf } from "../../../mobile/src/matches/more";
 import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -13,8 +13,14 @@ describe("what \"⋯\" on a match's page offers", () => {
   it("has a report of a match that is over, and a way to say that it is wrong", () => {
     expect(keys(makeMatch({ status: "completed", innings }))).toEqual([["report", "wrong"]]);
     expect(keys(makeMatch({ status: "abandoned", innings }))).toEqual([["report"]]);
-    // Won without a ball: there is no scorecard to print.
+    // Won without a ball: there is nothing in it.
     expect(keys(makeMatch({ status: "completed" }))).toEqual([["wrong"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings: [makeInnings()] }))).toEqual([]);
+  });
+
+  it("has the report as a step of its own, with no browser", () => {
+    expect(STEPS).toContain("report");
+    expect(moreOf(makeMatch({ status: "completed", innings }), nobody)[0]![0]).toEqual({ key: "report", title: "Full match report", note: "PDF, to share or download" });
   });
 
   it("leads who may correct it to do so", () => {

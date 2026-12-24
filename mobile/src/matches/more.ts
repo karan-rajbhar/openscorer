@@ -4,15 +4,17 @@ import { inningsBalls, rankPlayersByImpact } from "~/lib/cricket";
 import type { ClubSide } from "~/lib/firebase/types";
 import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
+import { matchReport } from "../files/app-files";
 import { bpoOf, isLive } from "./match-words";
 
 /** What "⋯" on a match's page leads on to: each is a step inside the same sheet. */
-export const STEPS = ["wrong", "when", "club", "delete"] as const;
+export const STEPS = ["report", "wrong", "when", "club", "delete"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** A step's name, on its row and above what it shows. */
 export function stepName(step: Step, match: Match): string {
   switch (step) {
+    case "report": return "Full match report";
     case "wrong": return "Something wrong?";
     case "when": return "Another day, time or ground";
     case "club": return match.club_id ? "Change its club" : "Add it to a club";
@@ -20,7 +22,7 @@ export function stepName(step: Step, match: Match): string {
   }
 }
 
-export interface MoreItem { key: Step | "report" | "fix"; title: string; note?: string }
+export interface MoreItem { key: Step | "fix"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
 
@@ -31,7 +33,7 @@ interface Rights { scorer: boolean; organiser: boolean; club: boolean }
 export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreItem[][] {
   const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
   const read: MoreItem[] = [];
-  if (isOver(match) && match.innings?.length) read.push({ key: "report", title: "Full match report", note: "To print or save as a PDF" });
+  if (isOver(match) && matchReport(match)) read.push({ ...step("report"), note: "PDF, to share or download" });
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
   const change: MoreItem[] = [];
   if (organiser && match.status === "scheduled") change.push(step("when"));
