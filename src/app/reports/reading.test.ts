@@ -157,6 +157,11 @@ describe("reading the reports", () => {
     expect((await shown("match_m1")).can).toEqual(["name", "account", "fine"]);
     // Nobody signs in as them.
     expect((await shown("player_guest")).can).toEqual(["name", "fine"]);
+    // Whoever made it has deleted their account since.
+    await ds.insert("users", [{ id: "left", full_name: "Former player", is_former: true }]);
+    await ds.update("teams", "t2", { created_by: "left" });
+    await reported("team", "t2", "left");
+    expect(await shown("team_t2")).toMatchObject({ can: ["name", "fine"], maker: null });
     expect(await shown("team_gone")).toMatchObject({ nameNow: null, can: ["fine"], maker: null });
   });
 });

@@ -142,7 +142,8 @@ async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Prom
   const names = people.size ? await ds.getByIds("users", [...people] as string[]) : [];
   return reports.map((report) => {
     const thing = things.get(report.id) ?? null;
-    const maker = names.find((n) => n.id === makers.get(report.id));
+    const by = names.find((n) => n.id === makers.get(report.id));
+    const maker = by && isHere(by) && by.is_placeholder !== true ? textOf(by.full_name) : null;
     return {
       id: report.id,
       kind: report.kind,
@@ -150,7 +151,7 @@ async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Prom
       name: report.name,
       nameNow: thing && (textOf(thing[REPORT_TABLE[report.kind].name]) ?? ""),
       picture: (thing && picturesOf(report.kind, thing)[0]) ?? null,
-      maker: maker && isHere(maker) && maker.is_placeholder !== true ? textOf(maker.full_name) : null,
+      maker,
       times: report.times,
       said: report.said.map(({ why, text, at }) => ({ why, text, at })).reverse(),
       at: report.open_at ?? report.closed_at ?? "",
@@ -160,7 +161,8 @@ async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Prom
         at,
         by: textOf(names.find((n) => n.id === by)?.full_name) ?? "Somebody",
       })),
-      can: possible(report, thing, reader),
+      // Nobody is left to be blocked when whoever made it has gone.
+      can: possible(report, thing, reader).filter((what) => what !== "account" || report.kind === "player" || (by && isHere(by))),
     };
   });
 }
