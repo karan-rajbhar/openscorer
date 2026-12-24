@@ -24,6 +24,7 @@ const APP_PAGES = [
   "/tournaments/create",
   "/tournaments/[id]",
   "/tournaments/[id]/auction",
+  "/tournaments/[id]/auction/register",
   "/tournaments/[id]/auction/run",
   "/tournaments/[id]/auction/setup",
   ...PARTS.map((part) => partPath("[id]", part)),
