@@ -1734,13 +1734,11 @@ export async function recordTrade(
     if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     let traded: ResultsDoc;
     try {
-      traded = applyTrade(
-        auction.rules,
-        auction.teams.map((team) => team.id),
-        results,
-        input,
-        { id: requestId, by, at: now },
-      );
+      traded = applyTrade(auction, results, input, {
+        id: requestId,
+        by,
+        at: now,
+      });
     } catch (err) {
       if (err instanceof AuctionRefusal) {
         throw new AuctionError(auctionMessage(err.code));

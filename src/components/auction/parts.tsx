@@ -474,6 +474,7 @@ export function TeamList({
   leaderId = null,
   mine = [],
   columns = false,
+  narrow = false,
   action,
 }: {
   summary: AuctionSummary;
@@ -484,12 +485,19 @@ export function TeamList({
   mine?: string[];
   /** On a page of its own width: two teams beside each other. */
   columns?: boolean;
+  /**
+   * In a dialog, for what each team has: its purse goes under its name, which
+   * needs the width, and what it may still bid is left out.
+   */
+  narrow?: boolean;
   /** A control beside a player (the auctioneer's "Put back"). */
   action?: (player: { id: string; name: string }) => React.ReactNode;
 }) {
   return (
     <ListCard columns={columns ? "wide" : false} role="list" aria-label="Teams">
       {summary.teams.map(({ team, players, standing }) => {
+        const left = formatAmount(standing.left, rules);
+        const count = `${standing.count} of ${rules.max_squad} players`;
         const row = (
           <ListRow
             selected={mine.includes(team.id)}
@@ -503,7 +511,15 @@ export function TeamList({
                 className={cn(mine.includes(team.id) && "ring-2 ring-card")}
               />
             }
-            title={team.name}
+            title={
+              narrow ? (
+                <span className="whitespace-normal wrap-break-word">
+                  {team.name}
+                </span>
+              ) : (
+                team.name
+              )
+            }
             // Free to take a second line: what a team may still bid is
             // never cut short.
             subtitle={
@@ -514,21 +530,27 @@ export function TeamList({
                   </Chip>
                 )}
                 {mine.includes(team.id) && <Chip size="sm">Yours</Chip>}
-                <span>
-                  {standing.count} of {rules.max_squad} players ·{" "}
-                  {standing.slots > 0
-                    ? `up to ${formatAmount(standing.max_bid, rules)}`
-                    : "squad full"}
-                </span>
+                {narrow ? (
+                  <span>
+                    {left} left · {count}
+                  </span>
+                ) : (
+                  <span>
+                    {count} ·{" "}
+                    {standing.slots > 0
+                      ? `up to ${formatAmount(standing.max_bid, rules)}`
+                      : "squad full"}
+                  </span>
+                )}
               </span>
             }
             trailing={
               <span className="flex items-center gap-3">
-                <span>
-                  <Figure unit="left">
-                    {formatAmount(standing.left, rules)}
-                  </Figure>
-                </span>
+                {!narrow && (
+                  <span>
+                    <Figure unit="left">{left}</Figure>
+                  </span>
+                )}
                 <ChevronDown
                   className={cn(
                     "h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none",

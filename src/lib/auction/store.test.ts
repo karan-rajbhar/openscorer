@@ -716,6 +716,18 @@ describe("trades", () => {
       }),
     ).rejects.toThrow(/not in that team/);
   });
+
+  it("say which team could not hold it, and by how much", async () => {
+    await finished();
+    await expect(
+      recordTrade(ds, ORG, T, {
+        a: { team_id: "ta", player_ids: ["p1"] },
+        b: { team_id: "tb", player_ids: ["p4"] },
+        a_pays_b: 10_000,
+      }),
+    ).rejects.toThrow(/^Lions would be 800\spts short$/);
+    expect((await results()).trades).toEqual([]);
+  });
 });
 
 describe("squads into teams", () => {

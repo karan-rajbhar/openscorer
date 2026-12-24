@@ -1,14 +1,13 @@
 import type { CommandNotice } from "~/components/auction/use-auction";
 import { auctionMessage } from "~/lib/auction/errors";
-import { formatAmount, typedAmount, type AmountStyle } from "~/lib/auction/format";
+import { amountOf, formatAmount, typedAmount, type AmountStyle } from "~/lib/auction/format";
 import { isAmount, quickBids, type Standing } from "~/lib/auction/rules";
 import { describePlayer, type AuctionSummary, type SquadPlayer } from "~/lib/auction/summary";
 import type { AuctionRules, AuctionStatus, AuctionTeam, LiveLast, LiveLot, PoolPlayer } from "~/lib/auction/types";
 
 /** The player auction in words. No phone code: tested in `src/lib/app-auction`. */
 
-/** "1,200 pts". A line never ends within it. */
-export const amountOf = (value: number, rules: AmountStyle): string => formatAmount(value, rules).replace(/ /g, "\u00a0");
+export { amountOf };
 
 /** On a small key, where all the others beside it are of the same kind: "1,200". Never rounded: two of them would read the same. */
 export const amountOnKey = (value: number, rules: AmountStyle): string => formatAmount(value, rules).replace(/ pts$/, "");

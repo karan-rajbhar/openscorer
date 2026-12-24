@@ -33,6 +33,8 @@ import type {
   AuctionDoc,
   AuctionTeam,
   LiveDoc,
+  PoolDoc,
+  ResultsDoc,
 } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { listed } from "~/lib/claims/words";
@@ -171,11 +173,15 @@ function reportCopy(sync: SquadSync): void {
 function AfterBidding({
   tournamentId,
   auction,
+  pool,
+  results,
   live,
   summary,
 }: {
   tournamentId: string;
   auction: AuctionDoc;
+  pool: PoolDoc | null;
+  results: ResultsDoc | null;
   live: LiveDoc | null;
   summary: AuctionSummary;
 }) {
@@ -270,8 +276,10 @@ function AfterBidding({
       {trading && (
         <TradeDialog
           tournamentId={tournamentId}
+          auction={auction}
+          pool={pool}
+          results={results}
           summary={summary}
-          rules={auction.rules}
           onOpenChange={setTrading}
         />
       )}
@@ -665,6 +673,8 @@ export function AuctionHub({
               <AfterBidding
                 tournamentId={tournamentId}
                 auction={auction}
+                pool={pool}
+                results={results}
                 live={live}
                 summary={summary}
               />
