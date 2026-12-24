@@ -3,21 +3,36 @@ import { cleanName } from "~/lib/person-name";
 /** The most names one pasted list may hold. */
 export const MAX_PASTED_NAMES = 200;
 
-/** What a chat puts before each of several messages copied together: "[24/12, 6:45 pm] Asha:", "24/12/25, 18:45 - Asha:". */
-const SENDER = /^\s*(?:\[[^\]\n]*\]|\d+\/\d+\/\d+,[^\n-]*-)[^:\n]*:/gm;
+/**
+ * What a chat puts before each of several messages copied together:
+ * "[24/12, 6:45 pm] Asha:", "24/12/25, 18:45 - Asha:". Without a time in
+ * the brackets it is a number: "[1] Asha: Bowler".
+ */
+const SENDER =
+  /^\s*(?:\[[^\]\n]*\d[:.]\d\d[^\]\n]*\]|\d+\/\d+\/\d+,[^\n-]*-)[^:\n]*:/gm;
+/** Ticks, hearts, the stars of bold text. The last two of the first part are how a phone draws a sign in colour or in a box. */
+const SIGNS =
+  /[\p{So}\p{Sk}*~\ufe0f\u20e3]+|(?:^|[^\S\n])_+|_+(?![\p{L}\p{N}])/gmu;
 /** What a team's list says beside a name, and nobody is called. Anything else stays: it may tell two people apart. */
 const NOTE =
   "(?:v?c|wk|(?:vice[ -]?)?captain|(?:wicket[ -]?)?keepers?|bats?m[ae]n|batters?|bowlers?|all[ -]?rounders?|paid|confirmed|yes)";
 const NOTES = `${NOTE}(?:[\\s&/,+]+${NOTE})*`;
 /** "(C, WK)": looked for before the commas are. */
 const IN_BRACKETS = new RegExp(`[([]\\s*${NOTES}\\s*[)\\]]`, "giu");
+/** In a table it stands in a column of its own. */
+const IN_A_COLUMN = new RegExp(`\\t(?=${NOTES}\\s*?(?:\\t|$))`, "gimu");
+/** "Captain: ", "C - ", and "Name: " of a form. */
+const AT_THE_START = new RegExp(
+  `^(?:(?:player )?name|role|${NOTES})(?:\\s*:\\s*|\\s+[-–—]\\s*|[-–—]\\s+)`,
+  "iu",
+);
 /** "- All rounder - paid", or a heading that is nothing else. */
 const AT_THE_END = new RegExp(
   `(?:(?:^|\\s+[-–—:|]\\s*|[-–—:|]\\s+)${NOTES})+$`,
   "iu",
 );
-/** A heading between the names, also in a chat's bold: "Bowlers:". */
-const HEADING = /:[\s*_~-]*$/;
+/** A heading between the names: "Bowlers:-". */
+const HEADING = /:[\s-]*$/;
 /** An email address or a link, and "Email id:" before it. */
 const ADDRESS =
   /(?:e-?mail(?: id)?\W*)?(?:mailto:)?(?:[\w.+-]{1,64}@|https?:\/\/|www\.)\S+/giu;
@@ -28,7 +43,7 @@ const ADDRESS =
  */
 const PHONE =
   /(?:(?:(?:^|[^\p{L}\p{M}\p{N}.)]+)(?:phone|ph|mobile|mob|cell|contact|number|no))+[^\p{L}\p{N}]*|[^\p{L}\p{M}\p{N}.)]*)\p{N}(?:[^\p{L}\p{N}]*\p{N}){6,}[^\p{L}(]*/giu;
-/** Numbering, bullets, ticks, the stars of bold text: whatever is before the first letter, and after the name. */
+/** Numbering and bullets: whatever is before the first letter, and after the name. */
 const BEFORE = /^[^\p{L}]+/u;
 const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
 
@@ -38,13 +53,18 @@ const BETWEEN = /[\n,;]+|\s+(?=\d{1,3}[.)]\s*\p{L})/u;
 /** Each name by its lower case, as it stands first, with how often. */
 function countNames(text: string): Map<string, { name: string; times: number }> {
   const all = new Map<string, { name: string; times: number }>();
-  const list = text.replace(SENDER, "").replace(IN_BRACKETS, " ");
+  const list = text
+    .replace(SENDER, "")
+    .replace(SIGNS, " ")
+    .replace(IN_BRACKETS, " ")
+    .replace(IN_A_COLUMN, " - ");
   for (const piece of list.split(BETWEEN).map(cleanName)) {
     if (HEADING.test(piece)) continue;
     const name = piece
       .replace(ADDRESS, " - ")
       .replace(PHONE, " - ")
       .replace(BEFORE, "")
+      .replace(AT_THE_START, "")
       .replace(AFTER, "")
       .replace(AT_THE_END, "")
       .replace(AFTER, "");

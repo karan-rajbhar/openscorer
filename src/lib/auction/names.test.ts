@@ -63,6 +63,23 @@ describe("what stands around a name in a chat", () => {
     ]);
   });
 
+  it("falls away: stars and ticks, also between a name and what is said of it", () => {
+    expect(
+      namesFrom(
+        "*Asha Rao* - Batsman\n_Dev Patel_ (C) - paid\nBala Iyer \u2714\ufe0f\nOla Reed \u2705 - Bowler\n*Chetan Shah:* Keeper\nAsh Rooks - *paid*\nIvo *Penn*\nUna Lark 7\ufe0f\u20e3",
+      ),
+    ).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+      "Bala Iyer",
+      "Ola Reed",
+      "Chetan Shah",
+      "Ash Rooks",
+      "Ivo Penn",
+      "Una Lark 7",
+    ]);
+  });
+
   it("is never carried onto a public page when it is a phone number", () => {
     expect(
       namesFrom(
@@ -99,6 +116,10 @@ describe("what stands around a name in a chat", () => {
         "24/12/2025, 6:45 pm - Asha Rao: Dev Patel\n24/12/25, 18:46 - Ola Reed: 2. Bala Iyer",
       ),
     ).toEqual(["Dev Patel", "Bala Iyer"]);
+    // Numbers in the same brackets: nobody has sent these.
+    expect(
+      namesFrom("[1] Asha Rao: Batsman\n[2] Dev Patel (C): 98765 43210"),
+    ).toEqual(["Asha Rao", "Dev Patel"]);
   });
 
   it("falls away: what a team's list says of a player", () => {
@@ -181,5 +202,39 @@ describe("what is private, in a pasted list", () => {
         "Asha Rao asha.r_7@example.co.in\nDev Patel <dev@example.com> - paid\nbala@example.com\nOla Reed https://example.com/players/ola?id=7\nwww.example.com\n@Chetan Shah",
       ),
     ).toEqual(["Asha Rao", "Dev Patel", "Ola Reed", "Chetan Shah"]);
+  });
+});
+
+describe("the names in a table, or after what they are", () => {
+  it("lose the columns that say what a player is", () => {
+    expect(
+      namesFrom(
+        "1\tAsha Rao\tBatsman\n2\tDev Patel\tAll-rounder\tPaid\n3\tBala Iyer\t9876543210\tBowler\tYes\r\nOla\tReed",
+      ),
+    ).toEqual(["Asha Rao", "Dev Patel", "Bala Iyer", "Ola Reed"]);
+  });
+
+  it("lose what they are and a colon or a dash, and keep a first name like it", () => {
+    expect(
+      namesFrom(
+        "Captain: Asha Rao\nVC - Dev Patel\n*WK:* Bala Iyer\n1. Name: Ola Reed\nC. Shah\nC-Jay Rooks\nPaid Rao",
+      ),
+    ).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+      "Bala Iyer",
+      "Ola Reed",
+      "C. Shah",
+      "C-Jay Rooks",
+      "Paid Rao",
+    ]);
+  });
+
+  it("are found in a form", () => {
+    expect(
+      namesFrom(
+        "Name: Asha Rao\nMobile: 98765 43210\nEmail id: asha@example.com\nRole: Batsman\n\nName - Dev Patel\nE-mail - <mailto:dev@example.com>\nRole - Bowler, keeper",
+      ),
+    ).toEqual(["Asha Rao", "Dev Patel"]);
   });
 });
