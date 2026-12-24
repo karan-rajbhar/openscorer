@@ -46,6 +46,21 @@ export async function deviceStoreReady(): Promise<boolean> {
   );
 }
 
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * What is done with one copy, in the order it was asked for. SQLite runs its
+ * calls side by side: of two copies saved right after one another the older
+ * one landed last now and then, and the match, opened again without a signal,
+ * was a ball behind.
+ */
+function inTurn<T>(kind: CopyKind, matchId: string, work: () => Promise<T>): Promise<T> {
+  const key = `${kind} ${matchId}`;
+  const mine = (turns.get(key) ?? Promise.resolve()).then(work);
+  turns.set(key, mine.catch(() => undefined));
+  return mine;
+}
+
 /** Matches with actions waiting to be sent: their copies always stay. */
 export function queuedMatchIds(): Set<string> {
   const ids = new Set<string>();
@@ -58,45 +73,49 @@ export function queuedMatchIds(): Set<string> {
   return ids;
 }
 
-export async function putCopy(
+export function putCopy(
   kind: CopyKind,
   matchId: string,
   value: unknown,
   savedAt = Date.now(),
   { onlyIfNewer = false }: { onlyIfNewer?: boolean } = {},
 ): Promise<boolean> {
-  try {
-    const db = await database();
-    await db.runAsync(
-      `INSERT INTO copies (kind, match_id, saved_at, json) VALUES (?, ?, ?, ?)
-       ON CONFLICT (kind, match_id) DO UPDATE
-       SET saved_at = excluded.saved_at, json = excluded.json
-       ${onlyIfNewer ? "WHERE copies.saved_at < excluded.saved_at" : ""}`,
-      [kind, matchId, savedAt, JSON.stringify(value)],
-    );
-    return true;
-  } catch (err) {
-    if (isQuotaError(err)) reportStorageFull("match copies", err);
-    return false;
-  }
+  return inTurn(kind, matchId, async () => {
+    try {
+      const db = await database();
+      await db.runAsync(
+        `INSERT INTO copies (kind, match_id, saved_at, json) VALUES (?, ?, ?, ?)
+         ON CONFLICT (kind, match_id) DO UPDATE
+         SET saved_at = excluded.saved_at, json = excluded.json
+         ${onlyIfNewer ? "WHERE copies.saved_at < excluded.saved_at" : ""}`,
+        [kind, matchId, savedAt, JSON.stringify(value)],
+      );
+      return true;
+    } catch (err) {
+      if (isQuotaError(err)) reportStorageFull("match copies", err);
+      return false;
+    }
+  });
 }
 
-export async function getDatedCopy<T>(
+export function getDatedCopy<T>(
   kind: CopyKind,
   matchId: string,
   maxAgeMs = COPY_MAX_AGE_MS,
 ): Promise<{ value: T; savedAt: number } | null> {
-  try {
-    const db = await database();
-    const row = await db.getFirstAsync<{ saved_at: number; json: string }>(
-      "SELECT saved_at, json FROM copies WHERE kind = ? AND match_id = ?",
-      [kind, matchId],
-    );
-    if (!row || Date.now() - row.saved_at > maxAgeMs) return null;
-    return { value: JSON.parse(row.json) as T, savedAt: row.saved_at };
-  } catch {
-    return null;
-  }
+  return inTurn(kind, matchId, async () => {
+    try {
+      const db = await database();
+      const row = await db.getFirstAsync<{ saved_at: number; json: string }>(
+        "SELECT saved_at, json FROM copies WHERE kind = ? AND match_id = ?",
+        [kind, matchId],
+      );
+      if (!row || Date.now() - row.saved_at > maxAgeMs) return null;
+      return { value: JSON.parse(row.json) as T, savedAt: row.saved_at };
+    } catch {
+      return null;
+    }
+  });
 }
 
 export async function getCopy<T>(
@@ -107,13 +126,15 @@ export async function getCopy<T>(
   return (await getDatedCopy<T>(kind, matchId, maxAgeMs))?.value ?? null;
 }
 
-export async function deleteCopy(kind: CopyKind, matchId: string): Promise<void> {
-  try {
-    const db = await database();
-    await db.runAsync("DELETE FROM copies WHERE kind = ? AND match_id = ?", [kind, matchId]);
-  } catch {
-    // Gone or unreadable either way.
-  }
+export function deleteCopy(kind: CopyKind, matchId: string): Promise<void> {
+  return inTurn(kind, matchId, async () => {
+    try {
+      const db = await database();
+      await db.runAsync("DELETE FROM copies WHERE kind = ? AND match_id = ?", [kind, matchId]);
+    } catch {
+      // Gone or unreadable either way.
+    }
+  });
 }
 
 export interface PruneOptions {
