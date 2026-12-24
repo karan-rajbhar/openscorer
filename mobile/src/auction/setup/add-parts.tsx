@@ -1,0 +1,63 @@
+import { Check } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { requestIds } from "@/data/one-request";
+import { Button } from "@/ui/button";
+import { List } from "@/ui/list";
+import { useColors } from "@/ui/theme";
+import { addAuctionPlayers } from "~/app/tournaments/auction-actions";
+import { AT_ONCE } from "./players-words";
+
+/** What the ways to put players into an auction share. */
+
+/** Whose tournament it is: its members are found first. */
+export interface Club { id: string; name: string }
+
+/** One of them as the sheet shows it. */
+export interface Shown { title: string; note?: string; body: ReactNode; footer?: ReactNode }
+
+export interface Skipped { id?: string; name: string; reason: string }
+/** Tells who went in, and who was left out and why. */
+export type OnWent = (names: string[], skipped?: Skipped[]) => void;
+
+/** Somebody new is asked for with one id until there is an answer, also from a sheet that was closed and opened again. */
+export const requests = requestIds();
+
+interface Known { id: string; name: string }
+
+/** Players who are on OpenScorer, as many at a time as the server takes. Who is in stays in when a later part fails. */
+export async function addKnown(id: string, players: readonly Known[], went: (players: Known[], skipped: Skipped[]) => void): Promise<{ error: string | null }> {
+  for (let at = 0; at < players.length; at += AT_ONCE.known) {
+    const part = players.slice(at, at + AT_ONCE.known);
+    const { data, error } = await addAuctionPlayers(id, part.map((p) => p.id));
+    if (!data) return { error };
+    const out = new Set(data.skipped.map((s) => s.id));
+    went(part.filter((p) => !out.has(p.id)), data.skipped);
+  }
+  return { error: null };
+}
+
+/** At the end of a row that a tap puts in or leaves out. */
+export function Tick({ on }: { on: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: on ? 0 : 2, borderColor: colors.input, backgroundColor: on ? colors.primary : undefined }}>
+      {on ? <Check size={16} color={colors.onPrimary} /> : null}
+    </View>
+  );
+}
+
+/** As many as one looks through. */
+const SHOWN = 60;
+
+/** A long list in a sheet, which draws all there is: the first of them, and the others after a tap. */
+export function Rows<P>({ of, row }: { of: readonly P[]; row: (player: P) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? of : of.slice(0, SHOWN);
+  return (
+    <>
+      <List>{shown.map(row)}</List>
+      {shown.length < of.length ? <Button wide look="soft" label={`Show ${of.length - shown.length} more`} onPress={() => setAll(true)} /> : null}
+    </>
+  );
+}

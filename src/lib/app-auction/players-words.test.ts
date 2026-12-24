@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { addedSaid, AT_ONCE, groupsOf, headSaid, inOf, isIn, lineSaid, listSaid, mayOf, mergeSaid, pastedOf, placeWhy, playersOf, priceSaid, shownOf, toSend, type Pasted } from "../../../mobile/src/auction/setup/players-words";
+import { addedSaid, AT_ONCE, fullSaid, groupsOf, headSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, mayOf, mergeSaid, outSaid, partSaid, pastedOf, placeWhy, playersOf, playersSaid, priceSaid, shownOf, toSend, type Pasted } from "../../../mobile/src/auction/setup/players-words";
 import { auctionData, lot, player, sale, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -91,7 +91,8 @@ describe("what can be done with a player", () => {
 
   it("nothing changes once it is over, except who a new player turns out to be", () => {
     const made = [player("p9", "Ola Reed", { added_new: true })];
-    expect(may({ status: "finished", more: made }, "p9")).toMatchObject({ price: false, place: false, out: false, merge: true, first: "The auction is over, so nothing changes here any more." });
+    expect(may({ status: "finished", more: made }, "p9")).toMatchObject({ price: false, place: false, out: false, merge: true, first: null });
+    expect(may({ status: "finished" })).toMatchObject({ price: false, place: false, out: false, merge: false, first: "The auction is over, so nothing changes here any more." });
     expect(may({ more: made }, "p9").merge).toBe(true);
     expect(may({}).merge).toBe(false);
   });
@@ -125,13 +126,33 @@ describe("what went in", () => {
     expect(addedSaid(["Asha Rao", "Dev Patel"])).toBe("Added 2: Dev Patel, Asha Rao");
     expect(addedSaid(["A1", "B2", "C3", "D4", "E5"])).toBe("Added 5: E5, D4, C3 and 2 more");
   });
+
+  it("names who was left out, those with one reason together", () => {
+    const team = "Plays for a team you do not run";
+    expect(outSaid([{ name: "Asha Rao", reason: team }, { name: "Ola Reed", reason: "No longer there" }, { name: "Dev Patel", reason: team }])).toEqual([
+      "Not added: Asha Rao, Dev Patel. Plays for a team you do not run",
+      "Not added: Ola Reed. No longer there",
+    ]);
+  });
+
+  it("says how far it came when a part of them failed", () => {
+    expect(partSaid(100, 150)).toBe("100 of 150 are in. Go on with the rest.");
+    expect([playersSaid(1), playersSaid(16)]).toEqual(["1 player", "16 players"]);
+  });
+
+  it("is no more than an auction holds, which is said before the tap", async () => {
+    const { MAX_POOL } = await import("~/lib/auction/store");
+    expect(fullSaid(MAX_POOL - 10, 10)).toBeNull();
+    expect(fullSaid(MAX_POOL - 10, 12)).toBe(`An auction holds up to ${MAX_POOL} players: 2 too many.`);
+  });
 });
 
+const known = (id: string, name: string, over: Partial<FoundPlayer> = {}): FoundPlayer => ({ id, name, ...over });
+const here = [known("p1", "Asha Rao"), known("p2", "Amit Jaiswal")];
+/** Each name with whom a search of OpenScorer finds for it. */
+const pasted = (found: Record<string, FoundPlayer[]>) => pastedOf(Object.keys(found), here, (name) => found[name]!);
+
 describe("a pasted name", () => {
-  const known = (id: string, name: string, over: Partial<FoundPlayer> = {}): FoundPlayer => ({ id, name, ...over });
-  const here = [known("p1", "Asha Rao"), known("p2", "Amit Jaiswal")];
-  /** Each name with whom a search of OpenScorer finds for it. */
-  const pasted = (found: Record<string, FoundPlayer[]>, inThere = here) => pastedOf(Object.keys(found), inThere, (name) => found[name]!);
   const as = (found: Record<string, FoundPlayer[]>) => pasted(found).map((line) => (typeof line.as === "string" ? line.as : line.as.id));
   const likes = (name: string, found: FoundPlayer[] = []) => pasted({ [name]: found })[0]!.like.map((p) => p.name);
 
@@ -170,6 +191,9 @@ describe("a pasted name", () => {
     expect(as({ Ravi: [member] })).toEqual(["ask"]);
   });
 
+});
+
+describe("a pasted list", () => {
   it("is sent the way the server takes it: known ones, new ones together, and by itself who is somebody else", () => {
     const ravi = known("u1", "Ravi Kumar");
     expect(toSend([
@@ -180,6 +204,28 @@ describe("a pasted name", () => {
       { name: "Ola Reed", like: [], why: null, as: "out" },
       { name: "Amit", like: [ravi], why: null, as: "ask" },
     ])).toEqual({ known: [{ name: "Ravi K", player: ravi }], fresh: ["Dev Patel"], apart: ["Ravi Kumar", "Sandip Patil"] });
+  });
+
+  it("is one player, by whichever of two names in the list", () => {
+    const ravi = known("u1", "Ravi Kumar");
+    expect(toSend([{ name: "Ravi", like: [ravi], why: null, as: ravi }, { name: "Ravi K", like: [ravi], why: null, as: ravi }]).known).toEqual([{ name: "Ravi", player: ravi }]);
+  });
+
+  it("is asked about where the server knows somebody like it, and is in where an answer was lost", () => {
+    expect(heldBack([
+      { name: "Dev Patel", reason: "Dev Patel is already in the pool" },
+      { name: "Sandip Patil", reason: "Sandeep Patil is already in the pool" },
+      { name: "Ola Reed", reason: "Ola Reed is already on OpenScorer: add them by search, or this name on its own if it is someone else" },
+    ])).toEqual([{ name: "Sandip Patil", why: "Sandeep Patil is already in the pool." }, { name: "Ola Reed", why: "Ola Reed is already on OpenScorer." }]);
+  });
+
+  it("keeps what the organiser said of it when the list is changed", () => {
+    const [before] = pasted({ Amit: [] });
+    const [amit, dev] = keepSaid(pasted({ Amit: [], "Dev Patel": [] }), [{ ...before!, as: "new", said: true, went: true }]);
+    expect(amit).toMatchObject({ name: "Amit", as: "new", said: true, went: true });
+    expect(dev!.as).toBe("new");
+    // Found by the phone and not said by anybody: looked at anew.
+    expect(keepSaid(pasted({ Amit: [] }), [{ ...before!, as: "new" }])[0]!.as).toBe("ask");
   });
 
   it("says of the list what becomes of it", () => {
@@ -194,6 +240,8 @@ describe("a pasted name", () => {
     expect(lineSaid(line("ask", [ravi, ravi]))).toBe("May be one of 2 players");
     expect(lineSaid({ ...line("ask"), why: "Ravi Kumar is in your list too." })).toBe("Ravi Kumar is in your list too.");
     expect(lineSaid(line("out"))).toBe("Left out");
+    expect(inSaid(["Asha Rao", "Bala Iyer"])).toBe("Already in the auction: Asha Rao, Bala Iyer");
+    expect(inSaid(Array.from({ length: 12 }, (_, i) => `A${i}`))).toBe("Already in the auction: A0, A1, A2, A3, A4, A5, A6, A7 and 4 more");
   });
 
   it("goes in parts the server takes", async () => {

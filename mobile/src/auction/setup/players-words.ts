@@ -78,21 +78,23 @@ export function mayOf({ sum, status }: Pick<Of, "sum" | "status">, { id, added_n
   const team = sum.teams.flatMap(({ team: t, players }) => players.filter((p) => p.id === id).map(({ price }) => ({ id: t.id, name: t.name, price })))[0] ?? null;
   const up = sum.on_block?.id === id;
   const over = status === "finished";
-  const first = over ? "The auction is over, so nothing changes here any more."
+  const why = over ? "The auction is over, so nothing changes here any more."
     : up ? "They are up now. Sell or pass them first."
     : team && status === "setup" ? `To leave the auction they come out of ${team.name} first.`
     : team ? `To take them out of ${team.name}: "Put a player back", in the ⋯ of the auctioneer's page.`
-    : sum.waiting.some((p) => p.id === id) ? null
-    : "They came up already, so they stay in the list.";
+    : sum.unsold.some((u) => u.player.id === id) ? "They came up already, so they stay in the list."
+    : null;
+  const merge = added_new === true && !up;
   return {
     team,
-    category: over ? first : team ? "In a team, so the category stays" : up ? "Up now, so the category stays" : null,
+    category: over ? why : team ? "In a team, so the category stays" : up ? "Up now, so the category stays" : null,
     price: !over,
     place: status === "setup" && !team,
     unplace: status === "setup" && team !== null,
-    merge: added_new === true && !up,
-    out: first === null,
-    first,
+    merge,
+    out: why === null,
+    // Who they are can be put right after the end too.
+    first: over && merge ? null : why,
   };
 }
 
@@ -117,14 +119,30 @@ export function placeWhy({ auction: { rules, teams }, results }: Pick<LiveAuctio
 export const mergeSaid = (from: string, to: string, both: boolean): string =>
   `${both ? `Both are in the auction. ${to} stays, and ${from} goes with the page made for them.` : `${to} takes the place of ${from} in the auction: category, price and team stay. The page made for ${from} goes.`} This cannot be undone.`;
 
+export const playersSaid = (n: number): string => `${n} ${n === 1 ? "player" : "players"}`;
+
+const someOf = (names: readonly string[], most: number): string => `${names.slice(0, most).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
+
 /** What went in since the sheet was opened, the last first. */
-export function addedSaid(names: readonly string[]): string {
-  const last = names.slice(-3).reverse().join(", ");
-  return `Added${names.length > 1 ? ` ${names.length}` : ""}: ${last}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
+export const addedSaid = (names: readonly string[]): string => `Added${names.length > 1 ? ` ${names.length}` : ""}: ${someOf([...names].reverse(), 3)}`;
+
+/** Who was left out and why, those with the same reason together. */
+export function outSaid(skipped: readonly { name: string; reason: string }[]): string[] {
+  const names = new Map<string, string[]>();
+  for (const { name, reason } of skipped) names.set(reason, [...(names.get(reason) ?? []), name]);
+  return [...names].map(([reason, those]) => `Not added: ${those.join(", ")}. ${reason}`);
 }
+
+/** A later part of many did not go through. */
+export const partSaid = (done: number, of: number): string => `${done} of ${of} are in. Go on with the rest.`;
 
 /** How many go along in one request: the server takes no more, and each new name is looked up there once more. */
 export const AT_ONCE = { known: 100, fresh: 25, lookUps: 5 } as const;
+
+/** As many as the server lets one auction hold. */
+const MOST = 400;
+/** Why so many more cannot come in; null when they can. */
+export const fullSaid = (there: number, coming: number): string | null => (there + coming > MOST ? `An auction holds up to ${MOST} players: ${there + coming - MOST} too many.` : null);
 
 /** As long as a name can be. */
 const MAX_NAME = 60;
@@ -138,6 +156,8 @@ export interface Pasted {
   why: string | null;
   /** What becomes of it: somebody new, somebody who is on OpenScorer, nobody, or somebody has to say. */
   as: "new" | "out" | "ask" | FoundPlayer;
+  /** The organiser has said so. */
+  said?: boolean;
   /** This list has put them in. */
   went?: boolean;
 }
@@ -175,6 +195,12 @@ export function pastedOf(names: readonly string[], here: readonly FoundPlayer[],
   });
 }
 
+/** The list was changed and looked at again: what the organiser had said of a name stays. */
+export function keepSaid(lines: readonly Pasted[], before: readonly Pasted[]): Pasted[] {
+  const said = new Map(before.filter((line) => line.said).map((line) => [line.name, line]));
+  return lines.map((line) => ({ ...line, ...said.get(line.name), like: line.like, why: line.why }));
+}
+
 /** Somebody new who is like nobody: the server puts these in together. Of the others it wants to hear by itself that they are somebody else. */
 const isAlone = ({ like, why }: Pasted): boolean => like.length === 0 && why === null;
 
@@ -188,12 +214,20 @@ export const isIn = (line: Pasted, there: ReturnType<typeof inOf>): boolean =>
 /** By how the server takes them: up to so many known ones and new ones at once, and one by one whoever is somebody else in spite of the name. */
 export function toSend(lines: readonly Pasted[]): { known: { name: string; player: FoundPlayer }[]; fresh: string[]; apart: string[] } {
   const fresh = lines.filter((line) => line.as === "new");
+  const known = lines.flatMap(({ name, as }) => (typeof as === "object" ? [{ name, player: as }] : []));
   return {
-    known: lines.flatMap(({ name, as }) => (typeof as === "object" ? [{ name, player: as }] : [])),
+    known: known.filter(({ player }, i) => known.findIndex((k) => k.player.id === player.id) === i),
     fresh: fresh.filter(isAlone).map((line) => line.name),
     apart: fresh.filter((line) => !isAlone(line)).map((line) => line.name),
   };
 }
+
+/** Of the names the server did not take as new: whom it knows somebody like. One that is in by that very name went through before, and its answer was lost. */
+export const heldBack = (held: readonly { name: string; reason: string }[]): { name: string; why: string }[] =>
+  held.filter(({ name, reason }) => normalizeText(reason) !== normalizeText(`${name} is already in the pool`)).map(({ name, reason }) => ({ name, why: `${reason.split(":")[0]}.` }));
+
+/** Of a list that was pasted before. */
+export const inSaid = (names: readonly string[]): string => `Already in the auction: ${someOf(names, 8)}`;
 
 /** "12 new · 3 on OpenScorer · 5 to decide". */
 export function listSaid(lines: readonly Pasted[]): string {
