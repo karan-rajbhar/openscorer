@@ -100,6 +100,11 @@ const config = {
     // stored before uploads were checked are refused here.
     imgOptMaxInputPixels: MAX_IMAGE_PIXELS,
   },
+  // The PDF reports: pdfkit looks for files beside its own code, so it stays
+  // a package of its own; and the build cannot see that the fonts are read
+  // (`src/lib/pdf/fonts.ts`), so it is told to take them along.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/*": ["src/lib/pdf/fonts/*.ttf"] },
   // Hosts the dev server may be opened from (Next.js refuses its dev
   // resources, HMR and chunks, to any other origin): the quick tunnels, and
   // the fixed tunnel host from .env.local (`npm run dev`).

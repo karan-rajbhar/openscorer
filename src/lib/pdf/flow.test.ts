@@ -1,0 +1,101 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { place, type Item, type Section, type Strip } from "./flow";
+import type { Block, Box } from "./paper";
+
+vi.mock("server-only", () => ({}));
+
+const TOP = { first: 28, later: 52 };
+const BOTTOM = 813.89;
+
+const named = new Map<Box, string>();
+/** A block of a height, by its name. */
+function of(name: string, h: number): Block {
+  const box: Box = { h, base: 0, draw: () => undefined };
+  named.set(box, name);
+  return () => box;
+}
+const table = (name: string, rows: number, h: number): Strip => ({ head: of(`${name}:`, 20), rows: Array.from({ length: rows }, (_, i) => of(`${name}${i + 1}`, h)) });
+const put = (...sections: (Section | Item[])[]) => place(sections.map((s) => (Array.isArray(s) ? { items: s } : s))).map((p) => ({ ...p, name: named.get(p.box)! }));
+const page = (all: ReturnType<typeof put>, n: number) => all.filter((p) => p.page === n).map((p) => p.name);
+
+describe("blocks on pages", () => {
+  it("come under each other, sections further apart", () => {
+    expect(put([of("a", 100), of("b", 50)], [of("c", 10)]).map((p) => p.y)).toEqual([TOP.first, TOP.first + 107, TOP.first + 169]);
+  });
+
+  it("start a page when they do not fit, without a gap at its top", () => {
+    const all = put([of("a", 700)], [of("b", 90)]);
+    expect(all.map((p) => [p.page, p.y])).toEqual([[1, TOP.first], [2, TOP.later]]);
+  });
+
+  it("are whole: a table goes to the next page and takes its title along", () => {
+    const all = put([of("a", 500)], [of("title", 30), table("t", 10, 30)]);
+    expect(page(all, 1)).toEqual(["a"]);
+    expect(page(all, 2)).toHaveLength(12);
+  });
+
+  it("go on over the pages when they are a long list: the head again, no row in two, the last two together", () => {
+    const all = put([of("a", 300)], [table("t", 40, 30)]);
+    expect(page(all, 1).slice(0, 3)).toEqual(["a", "t:", "t1"]);
+    expect(page(all, 2)[0]).toBe("t:");
+    expect(all.filter((p) => p.name !== "t:").map((p) => p.name)).toEqual(["a", ...Array.from({ length: 40 }, (_, i) => `t${i + 1}`)]);
+    for (const p of all) expect(p.y + p.box.h).toBeLessThanOrEqual(BOTTOM);
+    // 25 rows are what the first page has room for, and one alone would be left.
+    const ends = put([table("e", 26, 30)]);
+    expect(page(ends, 2)).toEqual(["e:", "e25", "e26"]);
+  });
+
+  it("do not begin a list with less than three rows under its head", () => {
+    expect(page(put([of("a", 680)], [table("t", 40, 30)]), 1)).toEqual(["a"]);
+  });
+
+  it("fill the foot of a page with a later section that may stand there", () => {
+    const all = put([of("a", 500)], [table("t", 12, 30)], { items: [of("too high", 400)], fills: "any page" }, { items: [of("filler", 100)], fills: "any page" }, [of("last", 10)]);
+    expect(page(all, 1)).toEqual(["a", "filler"]);
+    expect(page(all, 2).slice(0, 2)).toEqual(["t:", "t1"]);
+    expect(page(all, 2).at(-1)).toBe("t12");
+  });
+
+  it("sign the first page or the last, and none between", () => {
+    const signed = (first: number) => put([of("a", first)], [of("b", 600)], [of("c", 600)], { items: [of("sign", 100)], fills: "first page" }).find((p) => p.name === "sign")!.page;
+    expect(signed(500)).toBe(1);
+    expect(signed(720)).toBe(3);
+  });
+
+  it("let a section begin with its first table when nothing else fills the page", () => {
+    const all = put([of("a", 400)], [of("title", 30), table("bat", 10, 20), table("bowl", 10, 20)]);
+    expect(page(all, 1)).toContain("bat10");
+    expect(page(all, 2).slice(0, 2)).toEqual(["bowl:", "bowl1"]);
+  });
+
+  it("say whose they are where a section goes on, and only there", () => {
+    const continued = of("continued", 12);
+    const all = put([of("a", 400)], { items: [of("title", 30), table("bat", 10, 20), table("bowl", 10, 20)], continued });
+    expect(page(all, 1)).not.toContain("continued");
+    expect(all.find((p) => p.name === "continued")).toMatchObject({ page: 2, y: TOP.later });
+    expect(all.find((p) => p.name === "bowl:")).toMatchObject({ page: 2, y: TOP.later + 12 + 7 });
+    // It begins on the second page: nothing goes on there.
+    expect(put([of("a", 700)], { items: [table("t", 5, 30)], continued }).map((p) => p.name)).not.toContain("continued");
+  });
+
+  it("go over the page in the middle of a table rather than leave nearly half of it empty", () => {
+    const all = put([of("a", 380)], [table("t", 16, 30)]);
+    expect(page(all, 1).at(-1)).toMatch(/^t\d/);
+    expect(page(all, 2)[0]).toBe("t:");
+    expect(page(put([of("a", 500)], [table("t", 16, 30)]), 1)).toEqual(["a"]);
+  });
+
+  it("stand side by side, and each column goes on for itself when no page holds them", () => {
+    const beside = put([{ columns: [[table("l", 5, 30)], [of("r", 40), table("s", 3, 30)]], shares: [3, 2] }], [of("under", 10)]);
+    const left = beside.find((p) => p.name === "l1")!;
+    const right = beside.find((p) => p.name === "r")!;
+    expect(right.x).toBeGreaterThan(left.x + 300);
+    expect(right.y).toBe(TOP.first);
+    expect(beside.at(-1)!.y).toBe(TOP.first + 170 + 12);
+    const long = put([{ columns: [[table("l", 30, 40)], [table("s", 3, 30)]], shares: [1, 1] }], [of("under", 10)]);
+    expect(page(long, 2)[0]).toBe("l:");
+    expect(long.at(-1)!.page).toBe(2);
+    expect(long.at(-1)!.y).toBeGreaterThan(long.find((p) => p.name === "l30")!.y);
+  });
+});

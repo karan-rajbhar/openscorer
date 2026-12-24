@@ -558,25 +558,18 @@ export async function getFullMatchForExport(matchId: string) {
       return { data: null, error: matchRes.error ?? "Match not found" };
     }
 
+    // Without its balls it would pass for a match entered by its totals.
+    if (ballsRes.error) return { data: null, error: ballsRes.error };
+
     const match = matchRes.data as unknown as import("~/lib/match-types").Match;
-
-    if (ballsRes.data && match.innings) {
-      const balls =
-        ballsRes.data as unknown as import("~/lib/match-types").BallEvent[];
-      const ballsByInnings = new Map<string, typeof balls>();
-      for (const b of balls) {
-        const arr = ballsByInnings.get(b.innings_id) ?? [];
-        arr.push(b);
-        ballsByInnings.set(b.innings_id, arr);
-      }
-
-      match.innings = match.innings.map((inn) => ({
-        ...inn,
-        ball_by_ball: ballsByInnings.get(inn.id) ?? [],
-      }));
-    }
-
-    return { data: match, error: null };
+    const balls = (ballsRes.data ??
+      []) as unknown as import("~/lib/match-types").BallEvent[];
+    // A copy: the cache hands the match itself to everyone who looks at it.
+    const innings = match.innings?.map((inn) => ({
+      ...inn,
+      ball_by_ball: balls.filter((b) => b.innings_id === inn.id),
+    }));
+    return { data: { ...match, innings }, error: null };
   } catch (err) {
     console.error("Error in getFullMatchForExport:", err);
     return {
