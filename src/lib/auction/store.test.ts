@@ -296,6 +296,20 @@ describe("the pool", () => {
     ]);
   });
 
+  it("refuses nobody who is in it already, whoever put them there", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const { id } = await submitRegistration(ds, T, { name: "Player outsider" });
+    // By an organiser who runs their team.
+    await ds.update("teams", "tx", { created_by: ORG });
+    await addPoolPlayers(ds, ORG, T, ["outsider"]);
+    await ds.update("teams", "tx", { created_by: "stranger" });
+    await approveRegistration(ds, ORG, T, id, { player_id: "outsider" });
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved", player_id: "outsider" },
+    ]);
+  });
+
   it("sets a player's category and base price", async () => {
     await ready({
       categories: [

@@ -808,11 +808,16 @@ export async function addPoolPlayers(
   }
 
   const now = iso();
-  const added = await tx(ds, async (t) => {
+  return tx(ds, async (t) => {
     const pool = await poolIn(t, id);
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
-    if (fresh.length === 0) return 0;
+    const result = {
+      added: fresh.length,
+      // Who is in it already is not refused, whoever put them there.
+      skipped: skipped.filter((p) => !have.has(p.id)),
+    };
+    if (fresh.length === 0) return result;
     assertRoomFor(pool, fresh.length);
     const current = await photosIn(
       t,
@@ -823,9 +828,8 @@ export async function addPoolPlayers(
       avatar_url: current.get(p.id) ?? null,
     }));
     putPool(t, { ...pool, players: [...pool.players, ...players] }, now);
-    return fresh.length;
+    return result;
   });
-  return { added, skipped };
 }
 
 /**
