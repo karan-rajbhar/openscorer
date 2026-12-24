@@ -217,7 +217,7 @@ export function useOverStory({
               : undefined;
         if (next === undefined) return;
         e.preventDefault();
-        show(e.currentTarget, next, { kept: true, moves: true, y: Infinity });
+        show(e.currentTarget, next, { kept: true, moves: true, y: -Infinity });
       },
     },
     card: open && (

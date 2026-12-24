@@ -237,6 +237,12 @@ describe("an over of a chart", () => {
     expect(parseFloat(card()!.style.left)).toBeGreaterThan(X.one);
     fireEvent.pointerLeave(chart());
 
+    // By keys too: over the chart the card would hide the over it is about.
+    fireEvent.keyDown(chart(), { key: "Home" });
+    expect(card()!.style.top).toBe("-92px");
+    expect(parseFloat(card()!.style.left)).toBeGreaterThan(X.one);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
     // A finger low in the chart leaves room over the chart's upper part.
     finger.down(X.one, 320);
     finger.up(X.one, 320);
