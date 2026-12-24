@@ -6,6 +6,7 @@ import { buildMatchReport, type MatchReportModel, type ReportInnings } from "~/l
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { matchTitle } from "~/lib/share-match";
 import { initialAndSurname } from "~/lib/surname";
+import { fileName } from "./file-name";
 import { firstPage, isOver } from "./first-page";
 import { drawPdf, type Item, type Pdf, type Section, type Strip } from "./flow";
 import { INK, type Ink } from "./ink";
@@ -25,12 +26,6 @@ export interface MatchReportOptions {
   now?: Date;
 }
 
-/** "Harbour Kites v Mill Owls, 20 Jul 2026.pdf": what people find again among their files. */
-function fileName({ teams: [a, b], scheduledAt }: MatchReportModel, zone: string): string {
-  const name = [`${a.name} v ${b.name}`, shortDate(scheduledAt, zone)].filter(Boolean).join(", ");
-  return `${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim()}.pdf`;
-}
-
 /** A match as a report on paper: the whole story on the first page, then the scorecards and how it went. */
 export async function matchReportPdf(match: Match, { url, zone, logos = [], now }: MatchReportOptions): Promise<Pdf & { name: string }> {
   const report = buildMatchReport(match, url, now);
@@ -45,7 +40,7 @@ export async function matchReportPdf(match: Match, { url, zone, logos = [], now 
       ...restOf(paper, match, report, zone),
     ],
   }));
-  return { ...pdf, name: fileName(report, zone) };
+  return { ...pdf, name: fileName([`${sides[0].name} v ${sides[1].name}`, shortDate(report.scheduledAt, zone)].filter(Boolean).join(", ")) };
 }
 
 // --- The scorecards ---------------------------------------------------------

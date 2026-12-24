@@ -29,8 +29,19 @@ export function pdfResponse(bytes: Buffer, name: string, plain: string): Respons
   });
 }
 
-/** Why there is no report, in one plain line. */
-export const noReport = (why: string, status: 404 | 503): Response =>
-  new Response(why, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
+const plainLine = (words: string, status: number) => new Response(words, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
 
-export const TRY_AGAIN = "The report could not be made. Try again in a moment.";
+/** Why there is no report, in one plain line. */
+export const noReport = (why: string): Response => plainLine(why, 404);
+
+/** The way to a report: whatever fails while it is read or drawn, whoever asked gets one plain line that says so. */
+export const reportRoute =
+  (make: (id: string, request: Request) => Promise<Response>) =>
+  async (request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> => {
+    try {
+      return await make((await params).id, request);
+    } catch (err) {
+      console.error("A report could not be made:", err);
+      return plainLine("The report could not be made. Try again in a moment.", 503);
+    }
+  };

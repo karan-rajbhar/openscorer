@@ -92,6 +92,32 @@ describe("blocks on pages", () => {
     expect(page(put([of("a", 500)], [table("t", 16, 30)]), 1)).toEqual(["a"]);
   });
 
+  it("run in columns, down one and then the next, as low as they can be", () => {
+    const list = { ...table("t", 7, 30), across: 2 };
+    const all = put([list], [of("under", 10)]);
+    expect(all.map((p) => p.name)).toEqual(["t:", "t1", "t2", "t3", "t4", "t:", "t5", "t6", "t7", "under"]);
+    const [one, other] = all.filter((p) => p.name === "t:");
+    expect([other!.x - one!.x, other!.y]).toEqual([(539.28 - 14) / 2 + 14, TOP.first]);
+    expect(all.at(-1)!.y).toBe(TOP.first + 20 + 4 * 30 + 12);
+    // Rows of different heights: no column is left much longer than the other.
+    const uneven = put([{ rows: [of("a", 90), of("b", 30), of("c", 30), of("d", 30)], across: 2 }]);
+    expect(uneven.map((p) => [p.name, p.y])).toEqual([["a", 28], ["b", 28], ["c", 58], ["d", 88]]);
+  });
+
+  it("have what only their first head says there and nowhere else: how many there are", () => {
+    const all = put([of("a", 300)], [{ ...table("t", 60, 30), again: of("t again:", 20), across: 2 }]);
+    expect(all.filter((p) => p.name.endsWith(":")).map((p) => `${p.page} ${p.name}`)).toEqual(["1 t:", "1 t again:", "2 t again:", "2 t again:"]);
+  });
+
+  it("run in columns on every page for itself: whoever reads goes on on the next one", () => {
+    const all = put([of("a", 300)], [{ ...table("t", 60, 30), across: 2 }]);
+    // 15 in a column under the rest of the first page.
+    expect(page(all, 1)).toEqual(["a", "t:", ...Array.from({ length: 15 }, (_, i) => `t${i + 1}`), "t:", ...Array.from({ length: 15 }, (_, i) => `t${i + 16}`)]);
+    expect(page(all, 2).slice(0, 2)).toEqual(["t:", "t31"]);
+    expect(page(all, 2).filter((n) => n === "t:")).toHaveLength(2);
+    for (const p of all) expect(p.y + p.box.h).toBeLessThanOrEqual(BOTTOM);
+  });
+
   it("stand side by side, and each column goes on for itself when no page holds them", () => {
     const beside = put([{ columns: [[table("l", 5, 30)], [of("r", 40), table("s", 3, 30)]], shares: [3, 2] }], [of("under", 10)]);
     const left = beside.find((p) => p.name === "l1")!;

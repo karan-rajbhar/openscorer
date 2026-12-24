@@ -5,11 +5,12 @@ import { matchSituation, type ExportTeamStats, type MatchReportModel } from "~/l
 import type { Match } from "~/lib/match-types";
 import type { PlayerAward } from "~/lib/player-award";
 import { matchTitle } from "~/lib/share-match";
-import type { Item, Section, Strip } from "./flow";
+import type { Section, Strip } from "./flow";
 import { INK } from "./ink";
+import { masthead, type Head } from "./masthead";
 import { howRunsCame } from "./over-charts";
 import type { Block, Paper, Words } from "./paper";
-import { brandMark, crest, grid, HEAD, inset, qrCode, quiet, row, stack, strong, type Side } from "./parts";
+import { crest, grid, HEAD, inset, quiet, row, stack, strong, type Side } from "./parts";
 
 export interface Told {
   match: Match;
@@ -32,7 +33,7 @@ export const isOver = ({ status }: Match) => status === "completed" || status ==
 export function firstPage(paper: Paper, told: Told): Section[] {
   const { summary, charts } = told.report;
   return [
-    { items: [masthead(paper, told)] },
+    { items: [masthead(paper, headOf(told))] },
     {
       items: [
         result(paper, told),
@@ -52,51 +53,19 @@ export function ownWords({ title, team1, team2 }: Pick<Match, "title" | "team1" 
   return renamed ? bare(rest.replace(/[^:]* vs [^(]*/, "")) : rest;
 }
 
-function masthead(paper: Paper, { match, report, title, url, zone }: Told): Item {
+function headOf({ match, report, title, url, zone }: Told): Head {
   const line = (parts: readonly (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
   const winner = [match.team1, match.team2].find((t) => t.id === match.toss_winner_team_id);
-  const facts = [
-    line([report.scheduledAt && `${shortDate(report.scheduledAt, zone)}, ${timeOfDay(report.scheduledAt, zone)}`, match.venue, matchFormatLabel(match)]),
-    line([ownWords(match), report.tournament, report.club]),
-    winner ? tossSentence(winner.name, match.toss_decision) : "",
-  ].filter(Boolean);
-  const about = stack([
-    brand(paper, isOver(match) ? "Official match record" : "Match report", url),
-    paper.text(title, { size: 18, weight: "bold" }),
-    stack(facts.map((fact) => paper.text(quiet(fact, 8.5))), 1),
-  ], 7);
   return {
-    columns: [
-      [about],
-      [qrCode(paper, url), paper.text(quiet(report.charts ? "Scan for every ball" : "Scan to open the match", 6.5), { align: "center" })],
+    kind: isOver(match) ? "Official match record" : "Match report",
+    title,
+    facts: [
+      line([report.scheduledAt && `${shortDate(report.scheduledAt, zone)}, ${timeOfDay(report.scheduledAt, zone)}`, match.venue, matchFormatLabel(match)]),
+      line([ownWords(match), report.tournament, report.club]),
+      winner ? tossSentence(winner.name, match.toss_decision) : "",
     ],
-    shares: [455, 70],
-  };
-}
-
-/** Mark and name as on the site's bar, what this paper is, and where on the site it lives. */
-function brand(paper: Paper, label: string, url: string): Block {
-  const look = { size: 12.5, weight: "bold" } as const;
-  const address = { text: url.replace(/^https:\/\//, ""), size: 6.5, colour: INK.link };
-  return (w) => {
-    const name = paper.text("OpenScorer", look)(w);
-    const said = paper.text(quiet(label, 8))(w);
-    const own = paper.widthOf(address) + 0.1;
-    const at = paper.text(address)(own);
-    return {
-      h: 20,
-      base: 0,
-      draw: (x, y) => {
-        brandMark(paper, x, y, 20);
-        const top = y + (20 - name.h) / 2;
-        const end = x + 27 + paper.widthOf("OpenScorer", look);
-        name.draw(x + 27, top);
-        paper.dot([end + 3, top + name.base - 1.6], 1.6, INK.live);
-        said.draw(end + 12, top + name.base - said.base);
-        at.draw(x + w - own, top + name.base - at.base);
-        paper.link({ x: x + w - own, y: top, w: own, h: name.h }, url);
-      },
-    };
+    url,
+    scan: report.charts ? "Scan for every ball" : "Scan to open the match",
   };
 }
 

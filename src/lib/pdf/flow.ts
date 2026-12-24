@@ -4,7 +4,16 @@ import { PAGE, Paper, WIDTH, type Block, type Box, type Piece, type Shape, type 
 import { brandMark } from "./parts";
 
 /** Rows under each other. None is split over two pages, and the head is there again on every page they go on to. */
-export interface Strip { head?: Block; rows: readonly Block[]; /** So many at its end stay together: a total with the last batters. */ last?: number }
+export interface Strip {
+  head?: Block;
+  /** Over its later columns and pages, when the first head says something that is said once. */
+  again?: Block;
+  rows: readonly Block[];
+  /** So many at its end stay together: a total with the last batters. */
+  last?: number;
+  /** In so many columns, read down one and then the next, on every page for itself. */
+  across?: number;
+}
 /** Side by side; when a page does not hold them, each goes on down the next for itself. */
 export interface Columns { columns: readonly (readonly Item[])[]; shares: readonly number[] }
 /** A block before a table is its title: it stays with it. */
@@ -44,12 +53,49 @@ const sum = (all: readonly number[]) => all.reduce((a, b) => a + b, 0);
 function widthsOf({ shares }: Columns, w: number): number[] {
   return shares.map((share) => ((w - GUTTER * (shares.length - 1)) * share) / sum(shares));
 }
+const heightOfAll = (boxes: readonly Box[]) => sum(boxes.map((box) => box.h));
+
+/** Rows down one column and then the next, none higher than `h`: as many as go in. */
+function pour(boxes: readonly Box[], across: number, h: number): Box[][] {
+  const columns: Box[][] = [[]];
+  let used = 0;
+  for (const box of boxes) {
+    if (used > 0 && used + box.h > h) {
+      if (columns.length === across) break;
+      columns.push([]);
+      used = 0;
+    }
+    columns.at(-1)!.push(box);
+    used += box.h;
+  }
+  return columns;
+}
+
+/** All rows in columns as low as they can be, or as many as go in when `room` does not hold them. */
+function level(boxes: readonly Box[], across: number, room: number): Box[][] {
+  for (let h = heightOfAll(boxes) / across; h < room; h++) {
+    const columns = pour(boxes, across, h);
+    if (columns.flat().length === boxes.length) return columns;
+  }
+  return pour(boxes, across, room);
+}
+
+/** A strip measured for the width that each of its columns has. */
+function measure({ head, again = head, rows, across = 1 }: Strip, w: number) {
+  const own = (w - GUTTER * (across - 1)) / across;
+  const heads = [head?.(own), again?.(own)] as const;
+  return { own, across, heads, under: Math.max(...heads.map((box) => box?.h ?? 0)), boxes: rows.map((row) => row(own)) };
+}
 
 /** How high items are under each other; `rows`: with no more than so many rows of a table. */
 function heightOf(items: readonly Item[], w: number, rows?: number): number {
   const one = (item: Item): number => {
     if (typeof item === "function") return item(w).h;
-    if ("rows" in item) return (item.head?.(w).h ?? 0) + sum(item.rows.slice(0, rows).map((row) => row(w).h));
+    if ("rows" in item) {
+      const { across, under, boxes } = measure(item, w);
+      const columns = rows ? [boxes.slice(0, rows)] : level(boxes, across, Number.POSITIVE_INFINITY);
+      return under + Math.max(...columns.map(heightOfAll));
+    }
     return Math.max(...item.columns.map((column, i) => heightOf(rows ? column.slice(0, 1) : column, widthsOf(item, w)[i]!, rows)));
   };
   return sum(items.map(one)) + GAP * (items.length - 1);
@@ -69,22 +115,30 @@ function begins(items: readonly Item[], i: number, at: Spot, w: number): boolean
   return (whole > HOLDS || left > HOLDS * EMPTY ? heightOf(group, w, FIRST) : whole) <= left;
 }
 
-function layStrip({ head, rows, last = 2 }: Strip, from: Spot, x: number, w: number, top: Top): Laid {
-  const boxes = rows.map((row) => row(w));
-  const tail = Math.max(1, boxes.length - last);
+function layStrip(strip: Strip, from: Spot, x: number, w: number, top: Top): Laid {
+  const { own, across, heads: [head, again], under, boxes } = measure(strip, w);
   const placed: Placed[] = [];
-  let at = from;
-  const put = (box: Box) => {
-    placed.push({ ...at, x, box });
-    at = { ...at, y: at.y + box.h };
-  };
-  boxes.forEach((box, i) => {
-    const turns = i > 0 && at.y + sum((i === tail ? boxes.slice(i) : [box]).map((b) => b.h)) > BOTTOM;
-    if (turns) at = turn(at, top);
-    if (head && (i === 0 || turns)) put(head(w));
-    put(box);
-  });
-  return { placed, end: at };
+  let [at, end, left] = [from, from, boxes];
+  while (left.length > 0) {
+    const columns = level(left, across, BOTTOM - at.y - under);
+    const over = left.length - columns.flat().length;
+    const missing = over > 0 ? (strip.last ?? 2) - over : 0;
+    if (missing > 0) columns.at(-1)!.splice(Math.max(1, columns.at(-1)!.length - missing));
+    columns.forEach((column, i) => {
+      const heading = placed.length === 0 ? head : again;
+      const spot = { page: at.page, x: x + i * (own + GUTTER) };
+      if (heading) placed.push({ ...spot, y: at.y, box: heading });
+      let y = at.y + under;
+      for (const box of column) {
+        placed.push({ ...spot, y, box });
+        y += box.h;
+      }
+      end = later(end, { page: at.page, y });
+    });
+    left = left.slice(columns.flat().length);
+    if (left.length > 0) at = turn(at, top);
+  }
+  return { placed, end };
 }
 
 function layColumns(item: Columns, from: Spot, x: number, w: number, top: Top): Laid {

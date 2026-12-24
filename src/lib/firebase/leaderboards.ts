@@ -74,11 +74,16 @@ export async function loadScopeLeaderboard(
   scope: "tournament" | "club",
   scopeId: string,
   matches: readonly ScopeMatch[],
+  /** For a file: an error when something could not be read, not a board without it. */
+  { whole = false } = {},
 ): Promise<LeaderboardData> {
   const open = matches.filter((m) =>
     (m.innings ?? []).some((i) => i.is_completed === false),
   );
-  const [{ data: shards }, { data: openInnings }] = await Promise.all([
+  const [
+    { data: shards, error },
+    { data: openInnings, error: inningsError },
+  ] = await Promise.all([
     db
       .from("leaderboards")
       .select("players")
@@ -91,8 +96,10 @@ export async function loadScopeLeaderboard(
             "match_id",
             open.map((m) => m.id),
           )
-      : Promise.resolve({ data: [] as InningsRow[] }),
+      : Promise.resolve({ data: [] as InningsRow[], error: null }),
   ]);
+  const failed = error ?? inningsError;
+  if (whole && failed) throw new Error(failed.message);
   applyFreshInnings(matches, (openInnings ?? []) as InningsRow[]);
 
   const players: Record<string, LeaderboardPlayer> = {};

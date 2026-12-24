@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { Paper, type Piece, type Words } from "./paper";
+import { grid } from "./parts";
 
 vi.mock("server-only", () => ({}));
 
@@ -44,6 +45,21 @@ describe("words on paper", () => {
   it("end where the figures over them end", () => {
     const ends = ["7", "178", "1,111"].map((t) => drawn(t, 60, { align: "right" }).pieces[0]!).map((p) => p.x + p.w);
     for (const end of ends) expect(end).toBeCloseTo(88);
+  });
+});
+
+describe("the columns of a table", () => {
+  it("are so wide, share what is left, or have both", () => {
+    const paper = new Paper("Test");
+    paper.nextPage();
+    const rooms = (columns: Parameters<typeof grid>[1]) => {
+      paper.pieces.length = 0;
+      grid(paper, columns)(columns.map(() => "1"))(100 + 2 * 7 + 2 * 6).draw(0, 0);
+      return paper.pieces.map((p) => Math.round(p.room.w));
+    };
+    expect(rooms([{ w: 20 }, {}, { share: 3 }])).toEqual([20, 20, 60]);
+    expect(rooms([{ w: 20 }, { w: 10, share: 1 }, { w: 30, share: 1 }])).toEqual([20, 30, 50]);
+    expect(rooms([{ w: 20 }, { w: 10 }, { w: 30 }])).toEqual([20, 10, 30]);
   });
 });
 

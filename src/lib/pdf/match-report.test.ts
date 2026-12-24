@@ -2,11 +2,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildMatchReport } from "~/lib/match-report";
 import type { Match } from "~/lib/match-types";
+import { close, faultsOf, texts } from "~/test/pdf-pages";
 import { playedMatch } from "~/test/played-match";
 import { ownWords } from "./first-page";
-import type { Pdf } from "./flow";
 import { matchReportPdf } from "./match-report";
-import { PAGE, type Piece, type Rect } from "./paper";
 
 vi.mock("server-only", () => ({}));
 
@@ -41,39 +40,12 @@ const MATCHES: Record<string, () => Match> = {
   "a match without a ball": () => playedMatch({ stop: { innings: 0, balls: 0 }, match: { ...about, status: "scheduled" } }),
 };
 
-/** What stands in one place, its lines one after the other. */
-function texts(pieces: readonly Piece[]): string[] {
-  const rooms = new Map<Rect, string[]>();
-  for (const p of pieces) rooms.set(p.room, [...(rooms.get(p.room) ?? []), p.words]);
-  return [...rooms.values()].map((lines) => lines.join(" "));
-}
-const close = (text: string) => text.replace(/\s/g, "");
-const cover = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
-
-function onEachOther({ pieces }: Pdf): string[] {
-  return pieces.flatMap((a, i) => pieces.slice(i + 1).filter((b) => a.page === b.page && cover(a, b)).map((b) => `${a.page}: ${a.words} / ${b.words}`));
-}
-
-/** How far down a page something is. */
-const foot = ({ pieces }: Pdf, page: number) => Math.max(...pieces.filter((p) => p.page === page).map((p) => p.y + p.h));
-
 describe.each(Object.entries(MATCHES))("the report of %s", (_, play) => {
   const match = play();
   const made = draw(match);
 
-  it("keeps everything on its page and in its place, and nothing on something else", async () => {
-    const pdf = await made;
-    const out = (r: Rect) => r.x < PAGE.edge - 0.1 || r.x + r.w > PAGE.w - PAGE.edge + 0.1 || r.y < PAGE.edge - 1 || r.y + r.h > PAGE.h - PAGE.edge + 0.1;
-    expect(pdf.pieces.filter(out)).toEqual([]);
-    expect(pdf.shapes.filter(out)).toEqual([]);
-    expect(pdf.pieces.filter((p) => p.x < p.room.x - 0.1 || p.x + p.w > p.room.x + p.room.w + 0.1)).toEqual([]);
-    expect(onEachOther(pdf)).toEqual([]);
-  });
-
-  it("can be read: no small print, nothing cut, nothing that is not there", async () => {
-    const { pieces } = await made;
-    expect(Math.min(...pieces.map((p) => p.size))).toBeGreaterThanOrEqual(6.5);
-    expect(pieces.map((p) => p.words).filter((w) => /…|undefined|null|NaN|\[object|Infinity/.test(w))).toEqual([]);
+  it("has everything in its place, whole and large enough to read, and no page nearly half empty", async () => {
+    expect(faultsOf(await made)).toEqual([]);
   });
 
   it("has every player in full, and each innings' score", async () => {
@@ -81,11 +53,6 @@ describe.each(Object.entries(MATCHES))("the report of %s", (_, play) => {
     const innings = buildMatchReport(match, URL).innings.filter((i) => i.batters.length > 0);
     const wanted = innings.flatMap((i) => [i.score, ...[...i.batters, ...i.bowlers].map((p) => p.name), ...i.didNotBat]);
     expect(wanted.filter((w) => !said.some((s) => s.includes(close(w.replace("🏏", "")))))).toEqual([]);
-  });
-
-  it("leaves no page nearly half empty before the last", async () => {
-    const pdf = await made;
-    for (let page = 1; page < pdf.pages; page++) expect(foot(pdf, page)).toBeGreaterThan(PAGE.h * 0.55);
   });
 });
 

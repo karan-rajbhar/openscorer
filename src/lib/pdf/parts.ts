@@ -106,7 +106,7 @@ export function inset(paper: Paper, of: Block, { pad: [padX, padY], ground, line
   });
 }
 
-/** A column of a table: so many points wide, or a share of what is left. */
+/** A column of a table: so many points wide, a share of what is left, or both. */
 export interface Column extends Look { w?: number; share?: number; align?: Align }
 /** Words in the look of their column, or a block; `[cell, n]`: over so many columns. */
 export type Cell = Words | Block | null;
@@ -126,9 +126,10 @@ export const HEAD = { ground: INK.muted, pad: 2.5 } as const;
 export function grid(paper: Paper, columns: readonly Column[]) {
   return (cells: readonly (Cell | Wide)[], { ground, pad = 1, line = !ground }: { ground?: Ink; pad?: number; line?: boolean } = {}): Block =>
     measured((width) => {
-      const shares = columns.reduce((all, c) => all + (c.w === undefined ? (c.share ?? 1) : 0), 0);
+      const parts = columns.map((c) => c.share ?? (c.w === undefined ? 1 : 0));
       const free = width - 2 * SIDE - BETWEEN * (columns.length - 1) - columns.reduce((all, c) => all + (c.w ?? 0), 0);
-      const widths = columns.map((c) => c.w ?? (free * (c.share ?? 1)) / shares);
+      const one = free / (parts.reduce((all, part) => all + part, 0) || 1);
+      const widths = columns.map((c, i) => (c.w ?? 0) + one * parts[i]!);
       let [at, left] = [0, SIDE];
       const boxes = cells.map((given) => {
         const { cell, over, align } = given !== null && typeof given === "object" && "over" in given ? given : { cell: given, over: 1, align: undefined };

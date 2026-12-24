@@ -366,7 +366,7 @@ export function tabTable<K extends StatsTab>(
     },
     mvp: {
       label: "Points",
-      rankedBy: "Ranked by total points",
+      rankedBy: "Ranked by batting, bowling and fielding together",
       columns: MVP_COLUMNS,
       rows: ranked(data.mvp, (e) => e.totalPoints),
     },
