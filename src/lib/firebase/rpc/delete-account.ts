@@ -406,9 +406,11 @@ async function forgetInMatch(ctx: DeletionContext, id: string, { ids, name }: Fo
     if (!overlay) return;
     const { strap, scene, snapshots } = overlay;
     const leaders = snapshots?.leaderboard;
+    // One word in a text can be somebody else's name too ("Edvin Strand"), or no name at all.
+    const without = <T>(text: T) => (name && text === name ? FORMER_PLAYER : retell(text, name?.includes(" ") ? name : null));
     const shown = {
-      ...(strap ? { strap: Object.fromEntries(Object.entries(strap).map(([key, text]) => [key, retell(text, name)])) } : {}),
-      ...(scene?.tickerText ? { scene: { ...scene, tickerText: retell(scene.tickerText, name) } } : {}),
+      ...(strap ? { strap: Object.fromEntries(Object.entries(strap).map(([key, text]) => [key, without(text)])) } : {}),
+      ...(scene?.tickerText ? { scene: { ...scene, tickerText: without(scene.tickerText) } } : {}),
       ...(leaders ? { snapshots: { ...snapshots, leaderboard: { ...leaders, rows: leaders.rows.map((row) => (ids.includes(row.playerId ?? "") ? { ...row, name: FORMER_PLAYER } : row)) } } } : {}),
     };
     const stood = Object.fromEntries(Object.keys(shown).map((key) => [key, overlay[key as keyof OverlayStateDoc]]));

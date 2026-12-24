@@ -301,6 +301,20 @@ describe("a match in play between two teams they are in neither of", () => {
   });
 });
 
+describe("a name of one word", () => {
+  it("goes where it stands alone, and stays in the name of somebody else", async () => {
+    const its = await world();
+    await its.raw.update("users", UID, { full_name: "Edvin" });
+    const strap = { id: "s", type: "custom", title: "Edvin", subtitle: "Edvin Strand is next", detail: null, durationMs: 8000, at: 1 };
+    await its.raw.update("overlay_state", "M", { strap, scene: { layout: "top", tickerText: "Edvin Strand made 40" } });
+    await its.raw.update("club_hall_of_fame", "h1", { title: "Edvin makes 150" });
+    await goes(its);
+    expect(its.all().get("overlay_state/M")).toMatchObject({ strap: { ...strap, title: FORMER_PLAYER }, scene: { tickerText: "Edvin Strand made 40" } });
+    // This one is about them, by their id.
+    expect(its.all().get("club_hall_of_fame/h1")).toMatchObject({ title: `${FORMER_PLAYER} makes 150` });
+  });
+});
+
 describe("an auction they have not come up in yet", () => {
   it("goes on without them: nobody can buy who will not play", async () => {
     const its = await world();
