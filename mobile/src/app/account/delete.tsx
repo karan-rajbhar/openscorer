@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Bell, HardDrive, KeyRound, PencilLine, ScrollText, UserRound, Users, type LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Keyboard } from "react-native";
 import { toast } from "@/bridge/toast";
 import { useKeptFresh } from "@/data/in-front";
@@ -22,6 +22,7 @@ import { getTotalPendingCount } from "~/lib/offline-queue";
 
 const GOES = [KeyRound, UserRound, Users, Bell];
 const STAYS = [ScrollText, PencilLine, HardDrive];
+const never = () => () => undefined;
 
 /** Read before it is done: none of it is cut. */
 const Points = ({ title, points, icons }: { title: string; points: string[][]; icons: LucideIcon[] }) => (
@@ -45,7 +46,8 @@ export default function DeleteAccount() {
   useKeptFresh([[alone, 0]]);
   const rows = aloneRows(alone.data ?? []);
   const cut = !all && rows.length > ALONE_SHOWN;
-  const unsent = unsentBefore(getTotalPendingCount());
+  // At every drawing: the compiler makes a plain call only once, and the page stays there behind a match scored from it.
+  const unsent = unsentBefore(useSyncExternalStore(never, getTotalPendingCount));
   const remove = async () => {
     Keyboard.dismiss();
     setBusy(true);
