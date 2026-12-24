@@ -145,7 +145,8 @@ describe("what went in", () => {
   });
 
   it("says how far it came when a part of them failed", () => {
-    expect(partSaid(100, 150)).toBe("100 of 150 are in. Go on with the rest.");
+    expect(partSaid(100, 150, 50)).toBe("100 of 150 are in. Go on with the rest.");
+    expect(partSaid(150, 150, 0)).toBe("150 players added");
     expect([playersSaid(1), playersSaid(16)]).toEqual(["1 player", "16 players"]);
   });
 

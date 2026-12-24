@@ -213,7 +213,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     ),
     footer: (
       <>
-        {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length)}</T> : null}
+        {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length, coming + asks.length)}</T> : null}
         {works ? <Button testID="add-list" wide busy label={`Adding ${landed} of ${goal?.length ?? coming}`} onPress={add} />
           : asks.length ? <Button testID="decide" wide label={`Decide ${asks.length} ${asks.length === 1 ? "name" : "names"}`} disabled={off} onPress={() => goes(() => setTurn({ names: asks, at: 0 }))} />
           : coming ? <Button testID="add-list" wide label={`Add ${playersSaid(coming)}`} disabled={off || full !== null} onPress={() => goes(add)} />

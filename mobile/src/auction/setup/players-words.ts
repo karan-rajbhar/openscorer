@@ -136,8 +136,8 @@ export function outSaid(skipped: readonly { name: string; reason: string }[]): s
   return [...names].map(([reason, those]) => `Not added: ${those.join(", ")}. ${reason}`);
 }
 
-/** A later part of many did not go through. */
-export const partSaid = (done: number, of: number): string => `${done} of ${of} are in. Go on with the rest.`;
+/** A later part of many did not go through. Without a `rest` only the last answer got lost, or whoever is left is not to come. */
+export const partSaid = (done: number, of: number, rest: number): string => (rest ? `${done} of ${of} are in. Go on with the rest.` : `${playersSaid(done)} added`);
 
 /** How many go along in one request: the server takes no more, and each new name is looked up there once more. */
 export const AT_ONCE = { known: 100, fresh: 25, lookUps: 5 } as const;

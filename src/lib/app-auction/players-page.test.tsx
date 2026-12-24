@@ -436,6 +436,21 @@ describe("a list of names, of which only some get through", () => {
     expect(p.says("line-Ivo Penn")).toContain("Plays for a team you do not run");
     expect(p.says("add-list")).toBe("Add 1 player");
   });
+
+  it("speaks of a rest only while there is one", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Ola Reed\nBala Iyer");
+    await p.tap("check-names", 1_000);
+    await hall.ds.insert("users", [known("ola", "Ola Reed")]);
+    await p.tap("add-list", 2_000);
+    expect(p.says("sheet")).toContain("1 of 2 are in. Go on with the rest.");
+    await p.tap("decide");
+    await p.tap("leave-out");
+    expect(p.says("sheet")).toContain("1 player added");
+    expect(p.says("sheet")).not.toContain("Go on");
+  });
 });
 
 describe("everybody of the club", () => {
@@ -490,6 +505,17 @@ describe("some of the club", () => {
 });
 
 describe("whoever of the club stays out", () => {
+  it("is no rest to go on with when only the answer to the others was lost", async () => {
+    const p = await phone({ members: ["m1", "m2", "m3"] });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    await p.tap("pick-Member m3");
+    hall.trouble = () => "unheard";
+    await p.tap("add-many", 1_000);
+    expect(p.says("sheet")).toContain("2 players added");
+    expect(p.says("sheet")).not.toContain("Go on");
+  });
+
   it("is still taken off when the sheet was pulled down by mistake, and is no longer once the others are in", async () => {
     const p = await phone({ members: ["m1", "m2", "m3"] });
     await p.tap("add-players");

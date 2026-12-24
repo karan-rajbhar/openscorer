@@ -235,7 +235,7 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
     );
   const footer = (
     <>
-      {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length)}</T> : null}
+      {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length, coming.length)}</T> : null}
       {all.length ? <Button testID="add-many" wide label={works ? `Adding ${landed} of ${goal?.length ?? coming.length}` : coming.length ? `Add ${playersSaid(coming.length)}` : "Nobody is ticked"} busy={works} disabled={busy !== null || coming.length === 0 || full !== null} onPress={add} /> : null}
       <Button testID="back" wide look="ghost" label="Back" onPress={() => onWay(FIND)} />
     </>
