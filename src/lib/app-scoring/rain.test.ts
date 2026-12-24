@@ -67,6 +67,14 @@ describe("the target after rain", () => {
     expect(afterRain(chasing, { ...rain, runs: "0" })!.target).toBe(1);
   });
 
+  // An iPhone's number keys keep nothing out that is pasted.
+  it("makes no target of what is not a number", () => {
+    expect(afterRain(chasing, { ...rain, runs: "abc" })).toBeNull();
+    expect(afterRain(chasing, { ...rain, overs: "x" })).toBeNull();
+    expect(afterRain(chasing, { ...rain, bowled: "a.b", down: "x" })).toEqual(afterRain(chasing, { ...rain, bowled: "0", down: "0" }));
+    expect(afterRain(chasing, { ...rain, down: "x" })).toEqual(afterRain(chasing, { ...rain, down: "0" }));
+  });
+
   it("says when they have the runs already", () => {
     const far = makeMatch({ current_innings: 2, innings: [first, { ...second, total_runs: 101 }] });
     expect(afterRain(far, rain)!.reached).toBe(true);

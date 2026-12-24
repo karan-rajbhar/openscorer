@@ -42,13 +42,13 @@ export const stopWords = ({ bowled, down }: Rain): string => (begun(bowled) ? `A
 /** The target, and how far the overs of the chase can go: no further than the server takes them. Null as long as the first innings is not told. */
 export function afterRain(match: Match, { runs, overs, bowled, down, chase }: Rain) {
   const side = Math.floor(Number(overs));
-  if (!runs || !(side >= 1)) return null;
+  if (!runs || !(Number(runs) >= 0) || !(side >= 1)) return null;
   const bpo = match.balls_per_over || 6;
   const now = chaseOf(match);
   const max = Math.min(side, match.overs_per_innings ?? 20);
   // Play may have gone on since the stop.
   const least = Math.floor((now?.total_balls ?? 0) / bpo) + 1;
-  const stop = targetAfterStop({ team1Runs: Number(runs), oversPerSide: side, oversBowled: bowled, wicketsDown: Number(down), overs: Math.min(max, Math.max(least, chase)), ballsPerOver: bpo });
+  const stop = targetAfterStop({ team1Runs: Number(runs), oversPerSide: side, oversBowled: bowled, wicketsDown: Number(down) || 0, overs: Math.min(max, Math.max(least, chase)), ballsPerOver: bpo });
   return {
     min: Math.min(max, Math.max(least, stop.minOvers)), max,
     overs: stop.overs, target: stop.targetRuns, par: stop.par,
