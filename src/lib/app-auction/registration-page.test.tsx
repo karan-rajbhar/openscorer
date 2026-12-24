@@ -18,8 +18,8 @@ environmentManager.setIsServer(() => false);
 
 /** What the server has, and who is on OpenScorer for the search. */
 const state = { ds: new MemoryDataSource(), found: [] as FoundPlayer[], mine: [] as MyPlayer[] };
-/** What becomes of what the phone sends: it gets through, nothing does, or only the answer is lost. */
-let line: "good" | "none" | "deaf" = "good";
+/** What becomes of what the phone sends: it gets through, nothing does, only the answer is lost, or the server is older than the app. */
+let line: "good" | "none" | "deaf" | "old" = "good";
 /** Whether the search answers. */
 let searches = true;
 /** Each action that left the phone, how often it read the list, and each name searched. */
@@ -88,6 +88,7 @@ const sending = ["setAuctionRegistrationOpen", "approveAuctionRegistration", "re
   out.push([name.replace("AuctionRegistration", ""), ...args.slice(1).map((a) => (typeof a === "string" ? nameOf(a) : JSON.stringify(a)))].join(" "));
   await wait(100);
   if (line === "none") throw new TypeError("fetch failed");
+  if (line === "old") throw new Error(`tournaments/${name}: unknown_action`);
   const answer = await real[name]!(...args);
   if (line === "deaf") throw new TypeError("fetch failed");
   return answer;
@@ -219,6 +220,15 @@ describe("whether players can send in their names", () => {
     await p.pass(200);
     expect(p.says("registration-open")).toContain("on");
     expect(said).toEqual(["error: Could not reach the server. Try again."]);
+  });
+
+  it("goes back when the app is there before the site, and does not blame the line", async () => {
+    const p = await open();
+    line = "old";
+    p.tap("registration-open");
+    await p.pass(200);
+    expect(p.says("registration-open")).toContain("on");
+    expect(said).toEqual(["error: The server does not know this yet. Try again in a few minutes."]);
   });
 
   it("follows another organiser's hand, before one's own and after", async () => {

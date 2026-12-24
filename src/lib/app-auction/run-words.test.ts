@@ -115,7 +115,7 @@ describe("what did not count", () => {
   it("gives the reason where it is another one", () => {
     expect(said("not_allowed", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. Only the tournament's organisers can do this.");
     expect(said("not_authenticated", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. Sign in again.");
-    expect(said("unsupported_version", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. This app is too old for the auction. Update it, or use the website.");
+    expect(said("unsupported_version", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. This app is too old for the auction. Install the new version.");
   });
 
   it("says what was not sent at all, and what nobody knows", () => {

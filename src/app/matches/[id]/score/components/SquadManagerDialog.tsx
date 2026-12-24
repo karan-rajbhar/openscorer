@@ -34,6 +34,7 @@ import {
   playerMatches,
   SUGGESTIONS_SHOWN,
   typedHandle,
+  typedPlayer,
   whyNotAddable,
   type FoundPlayer,
 } from "~/lib/player-search";
@@ -128,13 +129,13 @@ function SquadPanel({
   // Search registered players as the scorer types: the same search as the
   // pickers', so it says who is in which squad of this match.
   const findPlayers = useContext(PlayerSearchContext) ?? undefined;
-  const activeQuery = query.trim();
-  const handle = typedHandle(activeQuery);
-  const searchable = (handle ?? activeQuery).length >= 2 && !isOffline;
-  const search = usePlayerSearch(searchable ? activeQuery : "", findPlayers);
+  const typed = typedPlayer(query);
+  const handle = typedHandle(typed);
+  const searchable = (handle ?? typed).length >= 2 && !isOffline;
+  const search = usePlayerSearch(searchable ? typed : "", findPlayers);
   const foundIds = new Set(search.players.map((p) => p.id));
   // The scorer's own players (kept on the phone), with no request.
-  const yours = useYourPlayers(activeQuery, team.name, rosterIds);
+  const yours = useYourPlayers(typed, team.name, rosterIds);
   const yourIds = new Set(yours.map((y) => y.player.id));
   const elsewhere = search.players.filter(
     (u) => !rosterIds.has(u.id) && !yourIds.has(u.id),
@@ -142,7 +143,7 @@ function SquadPanel({
   const visibleResults = elsewhere.slice(0, SUGGESTIONS_SHOWN);
   const more = search.more || elsewhere.length > SUGGESTIONS_SHOWN;
 
-  const q = normalize(query);
+  const q = normalize(typed);
   const sameName = useSameNameCheck(
     q,
     [...(q ? yours.map((y) => y.player) : []), ...elsewhere],
@@ -213,7 +214,7 @@ function SquadPanel({
   };
 
   const createNew = async () => {
-    const name = query.trim().replace(/\s+/g, " ");
+    const name = typed;
     if (!name || !sameName.allow()) return;
     setBusyId("new");
     try {
@@ -284,7 +285,6 @@ function SquadPanel({
     );
   };
 
-  const typed = query.trim().replace(/\s+/g, " ");
   const yourPlayers = (
     <YourPlayers
       rows={yours}
@@ -424,7 +424,7 @@ function SquadPanel({
       {searchable && (
         <PlayerSearchNote
           search={{ ...search, more }}
-          query={activeQuery}
+          query={typed}
           listed={visibleResults.length + yours.length + filtered.length}
         />
       )}

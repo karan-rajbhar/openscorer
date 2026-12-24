@@ -21,7 +21,7 @@ import {
 } from "../../overlay-kit";
 import { playingXi, tossWinnerName } from "../../presentation-card-views";
 import { ballsPerOverOf, sidesOf, type Side } from "../../score-bug";
-import { inningsLabel, inningsTeamName } from "../../scorecard-cards";
+import { extrasParts, inningsLabel, inningsTeamName } from "../../scorecard-cards";
 import type { LiveMatchState } from "../../types";
 import { AnimatedNumber } from "../motion";
 import type { BreakKind, OverlayElementProps } from "../types";
@@ -216,8 +216,7 @@ function ExtrasAndTotal({ innings, bpo }: { innings: Innings; bpo: number }) {
     <div className="flex items-center justify-between gap-8">
       <span className={cn(TEXT, "font-semibold")} style={{ fontSize: "1.25rem", color: FN.muted }}>
         <span style={{ color: FN.white }}>Extras {innings.extras_total ?? 0}</span>{" "}
-        (b {innings.extras_byes ?? 0}, lb {innings.extras_leg_byes ?? 0}, w {innings.extras_wides ?? 0}, nb{" "}
-        {innings.extras_no_balls ?? 0})
+        ({extrasParts(innings)})
       </span>
       <span className="flex items-baseline gap-3">
         <span className={cn(TEXT, "font-semibold uppercase")} style={{ fontSize: "1.125rem", letterSpacing: "0.08em", color: FN.gold }}>

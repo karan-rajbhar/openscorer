@@ -5,5 +5,5 @@ import { Screen } from "@/ui/screen";
 
 /** Everything the auction is made of, to change it while it runs. */
 export default function AllPartsPage() {
-  return <SetupPage title="Rules, teams and players">{(now) => <Screen><PartRows now={now} parts={PARTS} /></Screen>}</SetupPage>;
+  return <SetupPage>{(now) => <Screen><PartRows now={now} parts={PARTS} /></Screen>}</SetupPage>;
 }

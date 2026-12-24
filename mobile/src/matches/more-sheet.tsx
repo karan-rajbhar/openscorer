@@ -32,7 +32,7 @@ import type { ClubSide } from "~/lib/firebase/types";
 import { useCanDeleteMatchQuery, useCanProduceOverlayQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
@@ -146,7 +146,7 @@ function useSend() {
   const send = async (work: () => Promise<{ error: string | null }>, done: string, then: () => void = () => void queries.invalidateQueries()) => {
     if (useMatchSheet.getState().busy) return;
     useMatchSheet.setState({ busy: true });
-    const { error } = await work().catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error } = await work().catch((e) => ({ error: whyNotDone(e) }));
     useMatchSheet.setState({ busy: false });
     if (error) {
       toast.error(error);

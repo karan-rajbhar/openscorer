@@ -108,6 +108,19 @@ describe("SquadManagerDialog", () => {
     );
   });
 
+  it("finds and adds a pasted name without the phone number in it", async () => {
+    const props = renderDialog();
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Bhuvneshwar 98765 43210" } });
+    expect(screen.getByText("Bhuvneshwar")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "Asha Rao 98765 43210" } });
+    await screen.findByText("Nobody on OpenScorer matches “Asha Rao”.");
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() =>
+      expect(props.onCreatePlayer).toHaveBeenCalledWith("batting", "Asha Rao"),
+    );
+  });
+
   it("asks before a second player of a name in the squad", async () => {
     const props = renderDialog();
     fireEvent.change(screen.getByRole("searchbox"), {

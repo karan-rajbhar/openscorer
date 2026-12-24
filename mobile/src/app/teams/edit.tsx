@@ -15,7 +15,7 @@ import { useBackOnce } from "@/ui/go";
 import { LeaveGuard } from "@/ui/leave-guard";
 import { Bone, Empty } from "@/ui/states";
 import { updateTeam } from "~/app/teams/actions";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 
 export default function EditTeam() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,7 +42,7 @@ function Form({ team }: { team: Team }) {
   const save = async () => {
     Keyboard.dismiss();
     setBusy(true);
-    const { error } = await updateTeam(team.id, { name: now.name, shortName: now.short, description: now.about, primaryColor: typed.primary, secondaryColor: typed.secondary }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error } = await updateTeam(team.id, { name: now.name, shortName: now.short, description: now.about, primaryColor: typed.primary, secondaryColor: typed.secondary }).catch((e) => ({ error: whyNotDone(e) }));
     setBusy(false);
     if (error) return void toast.error(error);
     play("sent");

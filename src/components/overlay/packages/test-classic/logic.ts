@@ -326,18 +326,6 @@ export function yetToBat(innings: Innings, match: Match | null | undefined): str
     .filter(Boolean);
 }
 
-/** "Extras 8 (b 1, lb 2, w 5, nb 0)" parts. */
-export function extrasParts(innings: Innings): string {
-  const parts = [
-    `b ${innings.extras_byes ?? 0}`,
-    `lb ${innings.extras_leg_byes ?? 0}`,
-    `w ${innings.extras_wides ?? 0}`,
-    `nb ${innings.extras_no_balls ?? 0}`,
-  ];
-  if (innings.extras_penalties) parts.push(`pen ${innings.extras_penalties}`);
-  return parts.join(", ");
-}
-
 /** "(5 wkts, 18.4 ov)" / "(all out, 19.2 ov)". */
 export function totalDetail(innings: Innings, ballsPerOver = 6): string {
   const wk =

@@ -2080,7 +2080,7 @@ export async function submitRegistration(
   if (!auction || !auction.registration_open || auction.status === "finished") {
     throw new AuctionError("Registration is closed", "closed");
   }
-  const name = clip(raw.name, MAX_REGISTRATION_NAME);
+  const name = withoutContact(clip(raw.name, MAX_REGISTRATION_NAME));
   if (name.length < 2) throw new AuctionError("Enter your name");
   const details = {
     role: oneOf(PLAYING_ROLES, raw.role),

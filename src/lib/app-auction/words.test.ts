@@ -94,7 +94,7 @@ describe("what to choose a bid from", () => {
 describe("a tap that was refused", () => {
   it("never asks for the page to be loaded again, which an app cannot do", () => {
     const said = (code: string) => noticeOf({ tone: "error", text: "Reload the page to carry on", code })?.text;
-    for (const code of ["unsupported_version", "invalid_command", "unreadable"]) expect(said(code)).toBe("This app is too old for the auction. Update it, or use the website");
+    for (const code of ["unsupported_version", "invalid_command", "unreadable"]) expect(said(code)).toBe("This app is too old for the auction. Install the new version");
     const squadFull = { tone: "error" as const, text: "This team's squad is full", code: "squad_full" };
     expect(noticeOf(squadFull)).toBe(squadFull);
     const slow = { tone: "slow" as const, text: "Still sending" };

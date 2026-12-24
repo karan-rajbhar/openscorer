@@ -124,6 +124,15 @@ export default function RootLayout() {
               <Stack.Screen name="tournaments/[id]/auction/index" options={{ title: "Player auction" }} />
               <Stack.Screen name="tournaments/[id]/auction/run" options={{ title: "Player auction", gestureEnabled: false }} />
               <Stack.Screen name="tournaments/[id]/auction/register" options={{ title: "Register" }} />
+              <Stack.Screen name="tournaments/[id]/auction/setup" options={{ title: "Rules, teams and players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/rules" options={{ title: "Rules" }} />
+              <Stack.Screen name="tournaments/[id]/auction/teams" options={{ title: "Teams and owners" }} />
+              <Stack.Screen name="tournaments/[id]/auction/players" options={{ title: "Players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/categories" options={{ title: "Categories" }} />
+              <Stack.Screen name="tournaments/[id]/auction/category" options={{ title: "Category" }} />
+              <Stack.Screen name="tournaments/[id]/auction/category-players" options={{ title: "Choose players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/registration" options={{ title: "Names sent in" }} />
+              <Stack.Screen name="tournaments/[id]/auction/trade" options={{ title: "Trade players" }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
               <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />

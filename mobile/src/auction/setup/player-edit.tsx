@@ -21,7 +21,7 @@ import { isAmount } from "~/lib/auction/rules";
 import { categoryOf, describePlayer, statsLine } from "~/lib/auction/summary";
 import type { PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle, type FoundPlayer } from "~/lib/player-search";
 import { placeOf } from "../board-words";
@@ -125,7 +125,7 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
     const to = value === NO_CATEGORY ? null : value;
     setTapped({ was: stored.category_id, to });
     void send("category", async () => {
-      const answer = await updateAuctionPlayer(id, player.id, { category_id: to }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+      const answer = await updateAuctionPlayer(id, player.id, { category_id: to }).catch((e) => ({ error: whyNotDone(e) }));
       if (answer.error) setTapped(null);
       return answer;
     }, undefined, true);
@@ -133,7 +133,7 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
   /** Over the page for a while. By a name of its own, as it may be tapped while something else is on its way; and lost on a weak line it is offered again. */
   const { send: sendBack } = useSend(`${id} back ${stored.id}`);
   const undoOf = (work: () => Promise<{ error: string | null }>, done: string) => {
-    const action = { label: "Undo", onClick: () => void sendBack("back", async () => ({ no: (await work().catch(() => ({ error: NETWORK_ERROR_MESSAGE }))).error }), ({ no }) => {
+    const action = { label: "Undo", onClick: () => void sendBack("back", async () => ({ no: (await work().catch((e) => ({ error: whyNotDone(e) }))).error }), ({ no }) => {
       if (no) toast.error(no, no.endsWith(NETWORK_ERROR_MESSAGE) ? { action } : {});
       else toast.success(done);
     }, true) };
@@ -150,7 +150,7 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
     if (data.skipped[0]) return { error: data.skipped[0].reason };
     const { category_id, base_price } = player;
     if (category_id === null && base_price === null) return { error: null };
-    const { error: no } = await updateAuctionPlayer(id, player.id, { category_id, base_price }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error: no } = await updateAuctionPlayer(id, player.id, { category_id, base_price }).catch((e) => ({ error: whyNotDone(e) }));
     return { error: no && `${name} is back, but without the category and price they had. ${no}` };
   };
   const takeOut = () => {

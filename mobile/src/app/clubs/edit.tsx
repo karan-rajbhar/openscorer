@@ -13,7 +13,7 @@ import { Detail } from "@/ui/detail";
 import { useBackOnce } from "@/ui/go";
 import { LeaveGuard } from "@/ui/leave-guard";
 import { Bone, Empty } from "@/ui/states";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 
 export default function EditClub() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,7 +33,7 @@ function Form({ club }: { club: Club }) {
   const save = async () => {
     Keyboard.dismiss();
     setBusy(true);
-    const problem = await saveClub(club.id, form, club.social_links).catch(() => NETWORK_ERROR_MESSAGE);
+    const problem = await saveClub(club.id, form, club.social_links).catch(whyNotDone);
     setBusy(false);
     if (problem) return void toast.error(problem);
     play("sent");

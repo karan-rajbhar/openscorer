@@ -16,7 +16,7 @@ import { LeaveGuard } from "@/ui/leave-guard";
 import { Empty } from "@/ui/states";
 import { checkUsernameAvailability, updateProfile, updateUsername } from "~/app/players/actions";
 import { useAuth } from "~/lib/auth";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { BATTING_HANDS, BOWLING_STYLES, LOCATION_MAX, PLAYING_ROLES } from "~/lib/player-profile";
 import { cleanHandle, USERNAME_MAX_LENGTH, validateUsername } from "~/lib/username";
 
@@ -72,7 +72,7 @@ function Form({ user }: { user: PlayerPage["user"] }) {
   };
   const save = async () => {
     setSaving(true);
-    const problem = await send().catch(() => NETWORK_ERROR_MESSAGE);
+    const problem = await send().catch(whyNotDone);
     setSaving(false);
     if (problem) return void toast.error(problem);
     setSaved(true);

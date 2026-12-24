@@ -34,6 +34,7 @@ import {
   playerMatches,
   SUGGESTIONS_SHOWN,
   typedHandle,
+  typedPlayer,
   type FoundPlayer,
 } from "~/lib/player-search";
 
@@ -41,7 +42,6 @@ import {
 const SEARCH_MIN = 2;
 /** ... and before anyone else on OpenScorer is looked up (fewer strangers). */
 const SEARCH_OTHERS_MIN = 3;
-const normalize = (s: string) => s.trim().replace(/\s+/g, " ");
 
 /** Existing players named like `query`, those in the squad too. */
 async function findExisting(
@@ -115,7 +115,7 @@ export function QuickPlayers({
   // Regulars ticked, to add in one go.
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
-  const q = normalize(name);
+  const q = typedPlayer(name);
   const lookup = open && q.length >= SEARCH_MIN ? q : "";
   const lookupOthers = q.length >= SEARCH_OTHERS_MIN ? lookup : "";
   // What the box says now, for an answer that comes after more was typed.
@@ -261,7 +261,7 @@ export function QuickPlayers({
     noteMyPlayers([player], teamName);
     setAdded((prev) => [...prev, player]);
     // The next name may be half typed already: only the one added goes.
-    setName((now) => (normalize(now) === q ? "" : now));
+    setName((now) => (typedPlayer(now) === q ? "" : now));
     onAdded({ id: player.id });
     inputRef.current?.focus();
   };

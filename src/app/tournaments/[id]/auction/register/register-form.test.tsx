@@ -98,6 +98,17 @@ describe("RegisterForm", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("takes a phone number for no name, and says which name was sent", async () => {
+    renderForm();
+    fireEvent.change(nameField(), { target: { value: "98765 43210" } });
+    send();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your name");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(nameField(), { target: { value: "Asha Rao 98765 43210" } });
+    send();
+    expect(await screen.findByText("Name sent: Asha Rao")).toBeInTheDocument();
+  });
+
   it("sends a name alone, with nothing chosen", async () => {
     renderForm();
     // "Not sure" is each choice's starting answer.

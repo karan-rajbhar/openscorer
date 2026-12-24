@@ -8,7 +8,7 @@ import { go } from "@/ui/go";
 import { claimPlayer, moveClaim } from "~/app/players/claims";
 import { useAuth } from "~/lib/auth";
 import type { Answer, MyClaim, NamedPlayer } from "~/lib/claims/types";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
 import { sayIt, saying } from "./carry";
 
 /** Tapped signed out, it is done once they are signed in and back on this page: one tap, not two. */
@@ -43,7 +43,7 @@ export function useThatsMe(player: NamedPlayer, ask: () => Promise<Answer<MyClai
   const [problem, setProblem] = useState<string | null>(null);
   const say = useSignedInFirst(() => void once("say", async () => {
     setProblem(null);
-    const { data, error } = await sayIt(uid, ask, moveClaim).catch(() => ({ data: null, error: NETWORK_ERROR_MESSAGE }));
+    const { data, error } = await sayIt(uid, ask, moveClaim).catch((e) => ({ data: null, error: whyNotDone(e) }));
     // After a lost answer all of it may be theirs just the same.
     if (data?.state === "done" || error === NETWORK_ERROR_MESSAGE) void readListsAgain(queries, "matchDetail");
     if (!error) return;
