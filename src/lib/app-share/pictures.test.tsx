@@ -57,15 +57,19 @@ vi.doMock(`${APP}/node_modules/react-native-view-shot`, () => ({
   },
 }));
 vi.doMock(`${APP}/node_modules/expo-sharing`, () => ({ shareAsync: async () => { phone.shared++; } }));
-vi.doMock(`${APP}/src/matches/match-card`, () => parts);
+for (const name of ["matches/match-card", "teams/add-players", "teams/merge-player", "teams/player-views"]) vi.doMock(`${APP}/src/${name}`, () => parts);
+vi.doMock("~/lib/hooks/useMatchQueries", () => ({ useUserManagedClubsQuery: () => ({}) }));
 vi.doMock("@/ui/sheet", () => ({ Sheet, useSheetUp: () => useContext(Up) }));
-for (const name of ["files/file-list", "ui/button", "ui/list"]) vi.doMock(`@/${name}`, () => parts);
-for (const name of ["bridge/env", "data/under-way", "files/app-files", "matches/score-picture", "share/picture-view", "share/send-picture", "ui/avatar", "ui/text", "ui/theme"]) vi.doMock(`@/${name}`, () => vi.importActual(`${APP}/src/${name}`));
+for (const name of ["claims/answer", "data/use-act", "files/file-list", "links/calendar", "reports/report-view", "ui/button", "ui/go", "ui/list"]) vi.doMock(`@/${name}`, () => parts);
+for (const name of ["~/app/clubs/club-teams", "~/lib/auth"]) vi.doMock(name, () => parts);
+for (const name of ["bridge/env", "data/under-way", "files/app-files", "matches/match-words", "matches/score-picture", "share/picture-view", "share/send-picture", "ui/avatar", "ui/text", "ui/theme"]) vi.doMock(`@/${name}`, () => vi.importActual(`${APP}/src/${name}`));
 
 const load = async <Of,>(file: string) => (await import(/* @vite-ignore */ `${APP}/src/${file}`)) as Of;
 interface Page { now: object }
 const { useShareSale } = await load<{ useShareSale: (now: object) => { button: ReactNode; sheet: ReactNode } }>("auction/sale-picture");
 const { ResultFiles } = await load<{ ResultFiles: ComponentType<Page> }>("auction/result-files");
+interface TeamView { at: string }
+const { TeamSheet } = await load<{ TeamSheet: ComponentType<{ d: object; viewer: object; open: boolean; view: TeamView; onView: (view: TeamView) => void; onClose: () => void }> }>("teams/team-sheet");
 
 const [PHOTO, LOGO] = ["https://pictures.test/asha.webp", "https://pictures.test/lions.webp"];
 const LONG = { player: "Venkatanarasimharajuvaripeta Subramaniam Krishnaswamy", team: "Thiruvananthapuram Riverside Thunderbolts Second Eleven", cup: "The Grand Harvest Festival Invitational Twenty20 Cup of the Lower Valley" };
@@ -92,6 +96,15 @@ function eight() {
   const sales = teams.flatMap(({ id }) => Array.from({ length: 15 }, (_, i) => sale(`${id}-${i}`, LONG.player, id, 1_000_000_000 - i)));
   return auction({ status: "finished", teams, sales }, LONG.cup);
 }
+const squad = (count: number, name = "Asha Rao") => Array.from({ length: count }, (_, i) => ({ id: `s${i}`, user_id: `u${i}`, role_in_team: i ? "player" : "captain", jersey_number: i ? null : 7, batting_order: i, user: { id: `u${i}`, full_name: name, avatar_url: null, username: null } }));
+
+/** What a team's "⋯" opens. */
+function Team({ name = "Lions", club = null, squad }: { name?: string; club?: object | null; squad: object[] }) {
+  const [sheet, setSheet] = useState({ open: true, view: { at: "menu" } });
+  const team = { id: "ta", name, short_name: null, logo_url: null, club };
+  return <TeamSheet {...sheet} d={{ team, squad }} viewer={{ manages: false, claims: {} }} onView={(view) => setSheet({ open: true, view })} onClose={() => setSheet({ ...sheet, open: false })} />;
+}
+const SQUAD = "Squad as a picture";
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 function open(what: ReactNode, by?: string) {
@@ -212,10 +225,30 @@ describe("the sale that is shared", () => {
   });
 });
 
+describe("a team's squad", () => {
+  it("is behind its ⋯ once somebody is in it, and has everybody in their order", async () => {
+    expect(open(<Team squad={[]} />).has(SQUAD)).toBe(false);
+    cleanup();
+    const [captain, keeper] = [squad(1, "Bala Iyer")[0]!, { ...squad(2)[1]!, role_in_team: "wicket_keeper" }];
+    const page = open(<Team squad={[keeper, captain]} />, SQUAD);
+    page.tap("share-picture");
+    await pass(200);
+    expect(phone.shots[0]!.says).toBe("LILions2 playersBIBala IyerCaptain · No. 7ARAsha RaoWicket-keeperopenscorer.in");
+  });
+
+  it("goes as the link to it when it cannot be drawn", async () => {
+    phone.draws = false;
+    open(<Team squad={squad(2)} />, SQUAD).tap("share-picture");
+    await pass(200);
+    expect(phone.said).toEqual([expect.stringMatching(/^Lions: squad\nhttp.+\/teams\/ta\?tab=squad$/)]);
+  });
+});
+
 describe("on a dark phone with the largest letters", () => {
   const PICTURES: [string, () => { page: ReturnType<typeof open>; names: string[] }][] = [
     ["a sale", () => ({ page: open(<Sales now={{ ...auction({ teams: [team("ta", LONG.team)], last: { ...last, name: LONG.player, price: 1_000_000_000 } }, LONG.cup) }} />, "share-sale"), names: [LONG.player, `to ${LONG.team}`, LONG.cup] })],
     ["all squads", () => ({ page: open(<ResultFiles now={eight()} />, "squads-picture"), names: [LONG.player, LONG.team, LONG.cup] })],
+    ["a team's squad", () => ({ page: open(<Team name={LONG.team} club={{ id: "c1", name: LONG.cup }} squad={squad(15, LONG.player)} />, SQUAD), names: [LONG.player, "Captain · No. 7", LONG.team, LONG.cup] })],
   ];
 
   const textsOf = (page: ReturnType<typeof open>) => [...page.getByRole("img", { hidden: true }).querySelectorAll<HTMLElement>("[data-size]")];

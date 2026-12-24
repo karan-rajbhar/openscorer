@@ -1,4 +1,4 @@
-import { CalendarPlus, Flag, ListOrdered, LogOut, Pencil, Share2, Shield, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, Flag, Image as ImageIcon, ListOrdered, LogOut, Pencil, Share2, Shield, UserPlus, type LucideIcon } from "lucide-react-native";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { useAct } from "@/data/use-act";
@@ -41,6 +41,7 @@ export function TeamMenu({ d: { team, squad }, viewer, onView, onClose }: ViewPr
       <List>
         {row(Share2, "Share the team", share(teamLinkText(team, SITE_URL)))}
         {squad.length ? row(ListOrdered, "Send the squad", share(squadText(team, squad, SITE_URL)), "The names as a message") : null}
+        {squad.length ? row(ImageIcon, "Squad as a picture", () => onView({ at: "picture" }), "For your group") : null}
         {CALENDAR_FOLLOWS ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("team", team.id)), "Its matches, kept up to date") : null}
         {row(Flag, reportTitle("team"), () => onView({ at: "report" }))}
       </List>
