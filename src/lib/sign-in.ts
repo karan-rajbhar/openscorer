@@ -10,6 +10,7 @@ export function signInHref(path?: string | null): string {
 const NAMED: Record<string, string> = {
   "/dashboard": "Home",
   "/invitations": "your invites",
+  "/blocked": "the people you blocked",
   "/matches/create": "New match",
   "/clubs/create": "New club",
   "/teams/create": "New team",

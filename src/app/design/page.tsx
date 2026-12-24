@@ -6,6 +6,7 @@ import { ControlsSection } from "./_sections/controls";
 import { ContentSection, FeedbackSection } from "./_sections/content";
 import { CricketSection } from "./_sections/cricket";
 import { DetailPagesSection } from "./_sections/detail-pages";
+import { ReportsSection } from "./_sections/reports";
 import { ScreensSection } from "./_sections/screens";
 import { StatesSection } from "./_sections/states";
 import { ThisIsMeSection } from "./_sections/this-is-me";
@@ -21,6 +22,7 @@ const SECTIONS = [
   ["detail-pages", "Detail pages"],
   ["states", "States"],
   ["this-is-me", "This is me"],
+  ["reports", "Report"],
 ] as const;
 
 export default function DesignSystemPage() {
@@ -70,6 +72,7 @@ export default function DesignSystemPage() {
       <DetailPagesSection />
       <StatesSection />
       <ThisIsMeSection />
+      <ReportsSection />
     </PageContainer>
   );
 }

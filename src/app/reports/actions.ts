@@ -25,6 +25,7 @@ import {
 
 const DID_NOT_WORK = "That did not work. Please try again.";
 const NOT_HERE = "That is no longer here.";
+const NOT_LOADED = "Could not load the reports.";
 
 const refused = (error: string) => ({ data: null, error });
 
@@ -112,15 +113,15 @@ export async function addToReport(
   }
 }
 
-/** How many wait to be looked at, for the row that leads there. Null for everybody who does not read them. */
-export async function reportsWaiting(): Promise<number | null> {
+/** How many wait to be looked at, for the row that leads there. No data and no error: they do not read them. */
+export async function reportsWaiting(): Promise<{ data: number | null; error: string | null }> {
   try {
     const { uid } = await signedIn();
     const ds = adminDataSource();
-    return (await isModerator(ds, uid)) ? await store.countOpen(ds) : null;
+    return { data: (await isModerator(ds, uid)) ? await store.countOpen(ds) : null, error: null };
   } catch (err) {
     console.error("reportsWaiting failed:", err);
-    return null;
+    return refused(NOT_LOADED);
   }
 }
 
@@ -136,7 +137,7 @@ export async function readReports(): Promise<{
     return { data: await showReports(ds, uid, await store.readReports(ds)), error: null };
   } catch (err) {
     console.error("readReports failed:", err);
-    return refused("Could not load the reports.");
+    return refused(NOT_LOADED);
   }
 }
 

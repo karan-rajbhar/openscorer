@@ -16,7 +16,7 @@ import type { ServerClient } from "~/lib/firebase/server-client";
 import { ownFilePath } from "~/lib/profile-photo";
 import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 import { REPORTS, REPORT_TABLE, closeReport, reportId, type ReportDoc } from "./store";
-import { NAME_REMOVED, REPORT_KINDS, reportPath, type ReportAct, type ReportKind, type ReportReason } from "./words";
+import { NAME_REMOVED, REPORT_KINDS, YOUR_OWN, reportPath, type ReportAct, type ReportKind, type ReportReason } from "./words";
 
 export const MODERATORS = "moderators";
 
@@ -118,7 +118,7 @@ function possible(report: ReportDoc, thing: Doc | null, { me, moderators }: Read
 
 function whyNot(report: ReportDoc, thing: Doc | null, { me, moderators }: Reader): string {
   const maker = makerOf(report, thing);
-  if (maker === me) return "This is your own, so another moderator has to look at it.";
+  if (maker === me) return YOUR_OWN;
   if (maker && moderators.has(maker)) return "This belongs to another moderator, so it cannot be changed here.";
   return "That can no longer be done. Look at it again.";
 }

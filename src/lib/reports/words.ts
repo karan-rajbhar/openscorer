@@ -62,6 +62,9 @@ interface ActWords {
   done: string;
 }
 
+/** Instead of any button on a report about oneself. */
+export const YOUR_OWN = "This is your own, so another moderator has to look at it.";
+
 export const ACT_WORDS: Record<ReportAct, ActWords> = {
   picture: {
     label: "Take the picture off",

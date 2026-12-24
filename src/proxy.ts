@@ -15,7 +15,9 @@ export function proxy(request: NextRequest) {
   );
 
   const guarded =
-    pathname.startsWith("/dashboard") || pathname.startsWith("/invitations");
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/invitations") ||
+    pathname.startsWith("/blocked");
   if (guarded && !hasSession) {
     const login = new URL("/auth/login", request.url);
     login.searchParams.set("redirect", pathname);
@@ -54,6 +56,7 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/invitations/:path*",
+    "/blocked",
     "/auth/login",
     // The pages somebody is invited to (`~/lib/invited`).
     { source: "/matches/:id/score", has: [{ type: "query", key: "invite" }] },

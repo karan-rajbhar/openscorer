@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Flag, Loader2 } from "lucide-react";
+import { Ban, Flag } from "lucide-react";
 import { BlockQuestion } from "~/components/blocks/block-dialog";
 import { Button } from "~/components/ds/button";
-import { Field, Input } from "~/components/ds/field";
-import { ListCard, ListRow } from "~/components/ds/list";
 import {
   Dialog,
   DialogContent,
@@ -16,88 +14,18 @@ import {
 import { useBlocked } from "~/lib/blocks/use-blocks";
 import { useReport } from "~/lib/reports/use-report";
 import {
-  ADD_A_LINE,
-  LINE_ADDED,
-  REPORT_REASONS,
-  REPORT_TEXT_MAX,
   TAP_A_REASON,
   THANK_YOU,
   blockToo,
   reportTitle,
   type ReportKind,
-  type ReportReason,
 } from "~/lib/reports/words";
 import { cn } from "~/lib/utils";
+import { OneLine, Reasons } from "./pieces";
 
 interface Reported {
   kind: ReportKind;
   id: string;
-}
-
-type Sending = ReturnType<typeof useReport>;
-
-/** One tap sends it. */
-function Reasons({ sending, error, send }: Sending) {
-  return (
-    <>
-      <ListCard>
-        {(Object.entries(REPORT_REASONS) as [ReportReason, string][]).map(
-          ([why, words]) => (
-            <ListRow
-              key={why}
-              onClick={() => void send(why)}
-              disabled={sending !== null}
-              title={<span className="whitespace-normal">{words}</span>}
-              trailing={
-                sending === why && (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                )
-              }
-            />
-          ),
-        )}
-      </ListCard>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-function OneLine({ added, sending, error, addLine }: Sending) {
-  const [line, setLine] = useState("");
-  if (added) return <p className="text-sm">{LINE_ADDED}</p>;
-  return (
-    <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void addLine(line);
-      }}
-    >
-      <Field label={ADD_A_LINE} optional error={error}>
-        {(control) => (
-          <Input
-            {...control}
-            value={line}
-            maxLength={REPORT_TEXT_MAX}
-            onChange={(e) => setLine(e.target.value)}
-          />
-        )}
-      </Field>
-      <Button
-        type="submit"
-        variant="soft"
-        className="w-full"
-        loading={sending === "line"}
-        disabled={!line.trim()}
-      >
-        Send
-      </Button>
-    </form>
-  );
 }
 
 function Steps({ kind, id, onClose }: Reported & { onClose: () => void }) {

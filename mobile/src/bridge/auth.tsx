@@ -23,6 +23,7 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { forgetWaiting } from "~/lib/reports/on-device";
 import { admit, Refused } from "./admit";
 import { GOOGLE } from "./env";
 import { describeError, reportClientError } from "./report-error";
@@ -103,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearRecentPlayers();
     clearShortlists();
     forgetBlocks();
+    forgetWaiting();
     if (GOOGLE.webClientId) await GoogleSignin.signOut().catch(() => undefined);
     await firebaseSignOut(getFirebaseAuth());
   }, []);

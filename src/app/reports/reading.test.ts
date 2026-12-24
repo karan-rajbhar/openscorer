@@ -89,7 +89,7 @@ describe("whoever is not a moderator", () => {
     const before = JSON.stringify([ds.all(REPORTS), ds.all("teams")]);
     state.me = me;
     ds.readsByTable = {};
-    expect(await reportsWaiting()).toBeNull();
+    expect(await reportsWaiting()).toEqual({ data: null, error: null });
     expect(await readReports()).toEqual({ data: null, error: null });
     // The same words for a report there is and one there is not.
     const there = await actOnReport("team_t1", "name");
@@ -112,11 +112,18 @@ describe("whoever is not a moderator", () => {
 });
 
 describe("reading the reports", () => {
+  it("says that it did not work, which is not the same as none", async () => {
+    vi.spyOn(ds, "count").mockRejectedValue(new Error("unavailable"));
+    vi.spyOn(ds, "query").mockRejectedValue(new Error("unavailable"));
+    expect(await reportsWaiting()).toEqual({ data: null, error: "Could not load the reports." });
+    expect(await readReports()).toEqual({ data: null, error: "Could not load the reports." });
+  });
+
   it("shows what it is, why, what was typed and how often, and never who reported it", async () => {
     await reported("team", "t1", "maker");
     await reported("team", "t1", "maker", null, "2026-12-24T10:00:00Z");
     await reported("player", "maker", "maker", "asha", "2026-12-24T09:30:00Z");
-    expect(await reportsWaiting()).toBe(2);
+    expect((await reportsWaiting()).data).toBe(2);
     const { data } = await readReports();
     expect(data!.open.map((r) => r.id)).toEqual(["team_t1", "player_maker"]);
     expect(data!.open[0]).toMatchObject({
@@ -172,7 +179,7 @@ describe("taking the picture off", () => {
     await reported("team", "t1", "maker");
     const { data } = await actOnReport("team_t1", "picture");
     expect(data).toMatchObject({ open: false, picture: null, done: [{ what: "picture", by: "Mira Das" }], can: ["name", "account"] });
-    expect(await reportsWaiting()).toBe(0);
+    expect((await reportsWaiting()).data).toBe(0);
     expect((await reportOf("team_t1")).done).toMatchObject([{ what: "picture", by: "mod" }]);
   });
 
