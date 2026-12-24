@@ -64,6 +64,7 @@ import { lookUpPlayers } from "~/lib/player-lookup";
 import {
   foundPlayerHint,
   typedHandle,
+  typedPlayer,
   type FoundPlayer,
 } from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
@@ -150,7 +151,8 @@ function AddPlayersDialog({
     onBusy: setBusy,
     onDone: () => setPasting(false),
   });
-  const trimmed = query.trim();
+  // As the server will keep it, or somebody who is there would not be known.
+  const trimmed = typedPlayer(query);
   const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
   const find = useCallback(
     (q: string) => lookUpPlayers(q, clubId ? { clubId } : undefined),
