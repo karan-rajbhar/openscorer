@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { acceptInvitations, revokeInvitation } from "~/lib/firebase/rpc/access";
+import { serializableFirestore } from "~/test/serializable-firestore";
 import { lotId } from "./engine";
 import { auctionOf, liveOf, poolOf, resultsOf } from "./parse";
 import { remapAuctionUser } from "./remap";
@@ -904,6 +905,39 @@ describe("registrations", () => {
       approveRegistration(ds, ORG, T, fresh.id, { create: true }),
     ).rejects.toThrow(/already decided/);
   });
+
+  it.each([
+    ["them", "no"],
+    ["them", "new"],
+    ["new", "no"],
+    ["no", "them"],
+  ] as const)(
+    "are decided about by one of two organisers at once: '%s' and '%s'",
+    async (...both) => {
+      await createAuction(ds, ORG, T);
+      await setRegistrationOpen(ds, ORG, T, true);
+      const { id } = await submitRegistration(ds, T, { name: "Ravi Kumar" });
+      // As for real: one after the other in the database.
+      Object.assign(ds, { firestore: serializableFirestore(ds) });
+      const decide = {
+        them: () => approveRegistration(ds, ORG, T, id, { player_id: "p1" }),
+        new: () => approveRegistration(ds, ORG, T, id, { create: true }),
+        no: () => rejectRegistration(ds, ORG, T, id),
+      };
+      const said = await Promise.allSettled(both.map((what) => decide[what]()));
+      expect(said.filter((answer) => answer.status === "rejected")).toEqual([
+        {
+          status: "rejected",
+          reason: new AuctionError("This registration was already decided"),
+        },
+      ]);
+      // What the list says of the name is what the pool has, and no more.
+      const row = (await ds.getById(AUCTION_REGISTRATIONS, id))!;
+      expect((await ds.getById(AUCTION_POOL, T))!.player_ids).toEqual(
+        row.status === "approved" ? [row.player_id] : [],
+      );
+    },
+  );
 });
 
 describe("a profile that changes id", () => {

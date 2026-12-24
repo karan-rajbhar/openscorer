@@ -32,6 +32,7 @@ import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
+  type DocReader,
   type ScoringTx,
 } from "~/lib/firebase/scoring/tx";
 import type {
@@ -755,14 +756,15 @@ export interface PoolAddResult {
 /**
  * Puts existing players into the pool, with their career figures as they
  * stand. `trusted`: a player the organiser has just created (an approved
- * registration), whom no team has yet.
+ * registration), whom no team has yet. `sentIn`: the registration this one
+ * player is approved for.
  */
 export async function addPoolPlayers(
   ds: DataSource,
   uid: string | null,
   id: string,
   playerIds: string[],
-  { trusted = false }: { trusted?: boolean } = {},
+  { trusted = false, sentIn }: { trusted?: boolean; sentIn?: string } = {},
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const ids = [...new Set(playerIds.filter((p) => typeof p === "string" && p))];
@@ -809,6 +811,9 @@ export async function addPoolPlayers(
 
   const now = iso();
   return tx(ds, async (t) => {
+    // Decided about in the same go: the second of two organisers at one
+    // name hears that it was, and puts nobody in.
+    if (sentIn) await pendingRegistration(t, id, sentIn);
     const pool = await poolIn(t, id);
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
@@ -817,6 +822,14 @@ export async function addPoolPlayers(
       // Who is in it already is not refused, whoever put them there.
       skipped: skipped.filter((p) => !have.has(p.id)),
     };
+    if (sentIn && (fresh.length > 0 || have.has(ids[0]!))) {
+      t.patch(AUCTION_REGISTRATIONS, sentIn, {
+        status: "approved",
+        player_id: ids[0],
+        decided_by: by,
+        updated_at: now,
+      });
+    }
     if (fresh.length === 0) return result;
     assertRoomFor(pool, fresh.length);
     const current = await photosIn(
@@ -2137,7 +2150,7 @@ export async function listRegistrations(
 }
 
 async function pendingRegistration(
-  ds: DataSource,
+  ds: Pick<DocReader, "getById">,
   id: string,
   registrationId: string,
 ): Promise<AuctionRegistration> {
@@ -2167,16 +2180,16 @@ export async function approveRegistration(
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
-  let playerId: string;
   let result: PoolAddResult;
   if ("player_id" in choice) {
-    playerId = choice.player_id;
-    result = await addPoolPlayers(ds, by, id, [playerId]);
+    result = await addPoolPlayers(ds, by, id, [choice.player_id], {
+      sentIn: registrationId,
+    });
     if (result.skipped.length > 0) {
       throw new AuctionError(result.skipped[0]!.reason);
     }
     const pool = poolOf(await ds.getById(AUCTION_POOL, id));
-    if (!pool?.players.some((p) => p.id === playerId)) {
+    if (!pool?.players.some((p) => p.id === choice.player_id)) {
       throw new AuctionError("Player not found");
     }
   } else {
@@ -2203,15 +2216,11 @@ export async function approveRegistration(
       },
       registration.id,
     );
-    playerId = created.userId;
-    result = await addPoolPlayers(ds, by, id, [playerId], { trusted: true });
+    result = await addPoolPlayers(ds, by, id, [created.userId], {
+      trusted: true,
+      sentIn: registrationId,
+    });
   }
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "approved",
-    player_id: playerId,
-    decided_by: by,
-    updated_at: iso(),
-  });
   return result;
 }
 
@@ -2222,10 +2231,12 @@ export async function rejectRegistration(
   registrationId: string,
 ): Promise<void> {
   const by = await assertOrganiser(ds, id, uid);
-  await pendingRegistration(ds, id, registrationId);
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "rejected",
-    decided_by: by,
-    updated_at: iso(),
+  await tx(ds, async (t) => {
+    await pendingRegistration(t, id, registrationId);
+    t.patch(AUCTION_REGISTRATIONS, registrationId, {
+      status: "rejected",
+      decided_by: by,
+      updated_at: iso(),
+    });
   });
 }
