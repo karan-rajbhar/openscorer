@@ -112,6 +112,7 @@ export const PRIVACY: LegalText = {
           "balls that have not been sent yet",
           "the last matches you scored, for a day",
           "players you picked lately, your shortlist for an auction, and your settings",
+          "who last accepted our terms here",
           "in the app, what you last opened from the search",
         ],
         "When you sign out, the matches and the players are cleared. Balls that have not been sent stay until they are sent.",

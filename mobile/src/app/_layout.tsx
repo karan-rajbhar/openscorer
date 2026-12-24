@@ -10,6 +10,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { followApp } from "@/bridge/app-focus";
 import { CarryOn } from "@/claims/carry-on";
 import { FeelPlayer } from "@/feel/player";
+import { TermsSheet } from "@/legal/terms-sheet";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
 import { startLockScreen } from "@/live/use-lock-screen";
@@ -145,6 +146,7 @@ export default function RootLayout() {
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
             <MatchSheet />
+            <TermsSheet />
             <Toaster />
             <FeelPlayer />
             <Shortcuts />

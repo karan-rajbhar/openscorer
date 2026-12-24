@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 
+/** Leads on to Home: nobody comes back to these to go on with something. */
+const NO_WAY_BACK = /^\/($|auth\/|(terms|privacy)$)/;
+
 /** The sign-in page, coming back to `path` afterwards (N31). */
 export function signInHref(path?: string | null): string {
-  if (!path || path === "/" || path.startsWith("/auth/")) return "/auth/login";
+  if (!path || NO_WAY_BACK.test(path)) return "/auth/login";
   return `/auth/login?redirect=${encodeURIComponent(path)}`;
 }
 

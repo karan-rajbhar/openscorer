@@ -18,6 +18,7 @@ import * as claims from "~/app/players/claims";
 import * as search from "~/app/search/actions";
 import * as teams from "~/app/teams/actions";
 import { getTeamViewer } from "~/app/teams/team-viewer";
+import * as terms from "~/app/terms/actions";
 import * as tournaments from "~/app/tournaments/actions";
 import * as auctions from "~/app/tournaments/auction-actions";
 import * as brackets from "~/app/tournaments/bracket-actions";
@@ -50,6 +51,7 @@ export const APP_ACTIONS = {
   players: { ...players, ...claims },
   search,
   teams: { ...teams, getTeamViewer },
+  terms,
   tournaments: {
     ...tournaments,
     ...brackets,

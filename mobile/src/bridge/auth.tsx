@@ -22,6 +22,7 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { accept } from "~/lib/legal/accepted";
 import { admit, Refused } from "./admit";
 import { GOOGLE } from "./env";
 import { describeError, reportClientError } from "./report-error";
@@ -47,6 +48,8 @@ async function signInWith(credential: AuthCredential): Result {
   try {
     const { user } = await signInWithCredential(auth, credential);
     const { fresh } = await admit();
+    // "By continuing you accept the Terms", says the page.
+    accept(user.uid);
     return { error: null, fresh: fresh ? user.uid : undefined };
   } catch (err) {
     // Half signed in would look signed in and be refused at every tap.

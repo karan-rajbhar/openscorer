@@ -8,6 +8,12 @@ describe("signInHref (N31)", () => {
     );
   });
 
+  // Back there, Back would lead to the sign-in again, and that on to the texts.
+  it("goes on to Home from the texts one reads before it", () => {
+    expect(signInHref("/terms")).toBe("/auth/login");
+    expect(signInHref("/privacy")).toBe("/auth/login");
+  });
+
   it("has nowhere to come back to from the landing or sign-in page", () => {
     expect(signInHref("/")).toBe("/auth/login");
     expect(signInHref("/auth/login?redirect=/x")).toBe("/auth/login");

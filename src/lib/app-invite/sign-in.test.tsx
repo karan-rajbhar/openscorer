@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { parts } from "../app-auction/__fixtures__/parts";
@@ -24,14 +24,17 @@ Object.assign(parts, {
   }),
   calledLikeMe: () => ({ queryKey: ["calledLikeMe"] }), inTime: (work: Promise<unknown>) => work,
   router: { canGoBack: () => true, back: () => here.did.push("back") },
+  go: (path: string) => here.did.push(path),
 });
 
 const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-svg", "expo-router"].map((name) => `${APP}/node_modules/${name}`),
-  "@/bridge/env", "@/bridge/auth", "@/claims/claims", "@/claims/first-time", "@/data/claims", "@/ui/button", "@/ui/card", "@/ui/press", "@/ui/text", "@/ui/theme", "@tanstack/react-query",
+  "@/bridge/env", "@/bridge/auth", "@/claims/claims", "@/claims/first-time", "@/data/claims", "@/ui/button", "@/ui/card", "@/ui/press", "@/ui/theme", "@tanstack/react-query", "@/ui/go", "@/bridge/toast",
 ]) vi.doMock(file, () => parts);
 vi.doMock("@/ui/screen", () => ({ Screen: parts.View }));
+vi.doMock("@/ui/text", () => ({ T: ({ children, onPress }: { children: ReactNode; onPress?: () => void }) => <span onClick={onPress}>{children}</span> }));
+vi.doMock("@/legal/with-links", () => vi.importActual(`${APP}/src/legal/with-links`));
 vi.doMock("@/data/list-query", () => vi.importActual(`${APP}/src/data/list-query`));
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 
@@ -58,6 +61,14 @@ describe("signing in to the app by an invitation", () => {
   it("asks whoever comes without one whether they have played before", async () => {
     await signIn();
     expect(here.did).toContain("ask calledLikeMe");
+  });
+
+  it("says what it accepts, with both texts to read first", () => {
+    const { container, getByText } = render(<SignIn />);
+    expect(container.textContent).toContain("By continuing you accept the Terms and the Privacy policy.");
+    fireEvent.click(getByText("Terms"));
+    fireEvent.click(getByText("Privacy policy"));
+    expect(here.did).toEqual(["/terms", "/privacy"]);
   });
 
   it("stays, and reads nothing, when it did not work", async () => {

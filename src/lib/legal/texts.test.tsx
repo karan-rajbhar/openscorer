@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
@@ -64,6 +66,14 @@ describe("the terms and the privacy policy", () => {
       expect(APP_PAGES, link).toContain(link);
     }
     for (const page of COMING) expect(SITE_PAGES.has(page) && APP_PAGES.has(page), `${page} is there: take it out of COMING`).toBe(false);
+  });
+
+  // Signing in counts as a yes (`accept`), so nobody may do it without having been told.
+  it("stand under every button that signs in", () => {
+    const files = ["src", "mobile/src"].flatMap((dir) => readdirSync(dir, { recursive: true }).map((file) => join(dir, String(file))));
+    const signIn = files.filter((file) => /(?<!\.test)\.tsx$/.test(file) && /await signInWithGoogle\(|=> signInWithGoogle\(/.test(readFileSync(file, "utf8")));
+    expect(signIn).toHaveLength(3);
+    for (const file of signIn) expect(readFileSync(file, "utf8"), file).toMatch(/<ByContinuing \/>|text=\{BY_CONTINUING\}/);
   });
 
   it("the app opens their links itself, and the phone's own mail", () => {
