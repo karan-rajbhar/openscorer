@@ -941,6 +941,47 @@ describe("useScoring", () => {
     expect(getPendingActions(matchId).map((a) => a.type)).toEqual(["endInnings"]);
   });
 
+  it("has the squads the right way round once an innings ended without signal is saved, read again or not", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.mocked(getTeamPlayers).mockImplementation(async (team: string) => {
+      const id = team === "team-1" ? "p1" : "u3";
+      return { data: [{ id: `tp-${id}`, team_id: team, user_id: id, user: { id, full_name: id } }] as never, error: null };
+    });
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const sides = () =>
+      [result.current.battingTeamPlayers, result.current.bowlingTeamPlayers].map((squad) => squad.map((p) => p.user_id));
+    await act(async () => {
+      await result.current.handleEndInnings();
+    });
+    expect(sides()).toEqual([["u3"], ["p1"]]);
+
+    online.mockReturnValue(true);
+    vi.mocked(getTeamPlayers).mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.mocked(getScoringState).mockResolvedValue({
+      base: null,
+      data: {
+        ...mockScoringState,
+        match: {
+          ...mockScoringState.match,
+          current_innings: 2,
+          innings: [
+            { innings_number: 1, team_id: "team-1", is_completed: true },
+            { innings_number: 2, team_id: "team-2" },
+          ],
+        },
+      },
+      error: null,
+    });
+    mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      await result.current.flushOfflineQueue();
+    });
+    await waitFor(() => expect(getPendingActions(matchId)).toHaveLength(0));
+    expect(result.current.match?.current_innings).toBe(2);
+    expect(sides()).toEqual([["u3"], ["p1"]]);
+  });
+
   it("queues a ball whose reply was lost under the id it was sent with", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
     const sent: ReplayBatch[] = [];
@@ -1374,7 +1415,9 @@ describe("useScoring offline reload", () => {
     await act(async () => {
       await result.current.handleUndo();
     });
-    expect(toast.error).toHaveBeenCalledWith("No offline deliveries in queue to undo");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Undo needs a connection for this one. Try again when you have signal.",
+    );
     expect(result.current.undoBusy).toBe(false);
     expect(result.current.undoNotice).toBeNull();
   });

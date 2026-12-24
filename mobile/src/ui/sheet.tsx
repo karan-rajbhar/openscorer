@@ -26,6 +26,8 @@ interface SheetProps {
   tall?: boolean;
   /** Pulled down by its top only: what is in it is moved with a finger itself. */
   byTop?: boolean;
+  /** Also over a page that lies before its own: what is asked there holds that one back too. */
+  overAll?: boolean;
 }
 
 /** Whether the window of a sheet is up: soon after `open`, and `downMs` longer. */
@@ -321,7 +323,7 @@ const OnThisPhone = Platform.OS === "android" ? AndroidSheet : PhoneSheet;
  * pull down closes it. It belongs to its page: when a link from another app
  * puts one before that, it goes, and is there again when that one is closed.
  */
-export function Sheet({ open, ...sheet }: SheetProps) {
+export function Sheet({ open, overAll = false, ...sheet }: SheetProps) {
   const inFront = useIsFocused();
-  return <OnThisPhone {...sheet} open={open && inFront} />;
+  return <OnThisPhone {...sheet} open={open && (inFront || overAll)} />;
 }

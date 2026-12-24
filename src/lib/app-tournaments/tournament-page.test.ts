@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
-import { askedBy, factsOf, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, stageOf } from "../../../mobile/src/tournaments/rounds";
+import { askedBy, factsOf, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
+import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
@@ -140,6 +140,13 @@ describe("what waits for the organiser", () => {
     const over = knockout([won("a", "d", semi), won("b", "c", semi), won("a", "b", { stage: "knockout", round: 2 })]);
     expect(todosOf(over, NOW)).toEqual([{ key: "close", title: "Close the tournament", note: "The final is played" }]);
     expect(winnerOf(over)).toEqual({ teamId: "a", words: "Winners" });
+    // One of the quarter-finals is there, the others were deleted.
+    const eight = [..."abcdefgh"];
+    const wet = cup({ entries: eight.map((t) => entry(t)), matches: [won("c", "f", semi)], tournament: { tournament_format: "knockout", knockout_seeds: eight } });
+    expect(todosOf(wet, NOW)[0]).toEqual({ key: "round", title: "Make 3 matches again", note: "Quarter-final 1, 2 and 4 were deleted" });
+    // The one match before the final was deleted, and played as one made by hand.
+    const three = cup({ entries: four.slice(0, 3), matches: [won("b", "c", { created_at: "2026-07-18T10:00:00.000Z" })], tournament: { tournament_format: "knockout", knockout_seeds: ["a", "b", "c"], knockout_made_at: "2026-07-17T10:00:00.000Z" } });
+    expect([todosOf(three, NOW)[0]?.title, roundTitle(three)]).toEqual(["Make the next round", "Next round"]);
   });
 
   it("wants enough teams for two groups first", () => {
@@ -182,8 +189,15 @@ describe("what waits for the organiser", () => {
     const corrected = groups.map((m) => (m.id === "a1a2" ? { ...m, winning_team_id: "a2" } : m));
     expect([todos(knockout([...corrected, ...six])), todosOf(knockout([...corrected, ...six], teams), NOW)]).toEqual([[], semis]);
     // The other was washed out, and deleted to be played again.
-    const half = knockout([...groups, first("a1", "b2", "Semi-final 1")]);
-    expect([winnerOf(half), todos(half)]).toEqual([null, []]);
+    const half = [...groups, { ...first("a1", "b2", "Semi-final 1"), created_at: "2026-07-10T10:00:00.000Z" }];
+    const gone = { key: "round", title: "Make a match again", note: "Semi-final 2 was deleted" };
+    expect([winnerOf(knockout(half)), todosOf(knockout(half), NOW)]).toEqual([null, [gone]]);
+    // Made with New match it is waited for, and it counts.
+    const replay = won("a2", "b1", { created_at: "2026-07-11T10:00:00.000Z" });
+    expect(todos(knockout([...half, { ...replay, status: "live", result_type: null, winning_team_id: null }]))).toEqual([]);
+    expect(todosOf(knockout([...half, replay]), NOW)).toEqual([{ key: "round", title: "Make the next round", note: "Final: everything before it is played" }]);
+    const final = won("a2", "a1", { created_at: "2026-07-12T10:00:00.000Z" });
+    expect([winnerOf(knockout([...half, replay, final])), todos(knockout([...half, replay, final]))]).toEqual([{ teamId: "a2", words: "Winners" }, ["close"]]);
   });
 });
 
@@ -207,6 +221,14 @@ describe("the rounds of a cup", () => {
 });
 
 describe("matches to be made", () => {
+  it("names the pairs that have none yet, once some are made", () => {
+    const teams = ["a", "b", "c", "d"].map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
+    expect(stillToMeet(teams, [])).toBeNull();
+    expect(stillToMeet(teams.slice(0, 2), [match("b", "a")])).toBeNull();
+    expect(stillToMeet(teams.slice(0, 3), [match("b", "a"), match("a", "c")])).toMatch(/^No match yet: Team (B v Team C|C v Team B)$/);
+    expect(stillToMeet(teams, [match("b", "a")])).toBe("No match yet: 5 pairs of teams");
+  });
+
   it("counts the pairs without one, as the server makes them", () => {
     expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);

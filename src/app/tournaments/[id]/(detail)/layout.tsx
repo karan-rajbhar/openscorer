@@ -68,7 +68,7 @@ import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
 import { remainingMatchesByTeam } from "~/lib/tournament-scheduler";
-import { POINTS_RULE_NOTE } from "~/lib/tournament-standings";
+import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
   isBracketFormat,
@@ -136,9 +136,7 @@ const standingsOf = (
   db
     .from("tournament_standings")
     .select("*")
-    .eq("tournament_id", tournamentId)
-    .order("points", { ascending: false })
-    .order("net_run_rate", { ascending: false });
+    .eq("tournament_id", tournamentId);
 
 /** Match cards: one, two or three across. */
 const MATCH_GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
@@ -235,7 +233,7 @@ export default async function TournamentLayout({
       .in("id", unregistered);
     for (const t of (data ?? []) as StandingTeam[]) standingTeams.set(t.id, t);
   }
-  const standings = (standingRows ?? []).map((s) => ({
+  const standings = inTableOrder(standingRows ?? []).map((s) => ({
     ...s,
     team: standingTeams.get(s.team_id) ?? null,
   }));

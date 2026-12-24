@@ -172,18 +172,21 @@ function Abandon({ s }: { s: LoadedScreen }) {
 export function UnsavedSheet({ s }: { s: LoadedScreen }) {
   /** The one asked about. */
   const [asked, setAsked] = useState<string | null>(null);
+  const only = s.unsavedItems.length === 1;
+  const close = () => { setAsked(null); s.setShowUnsaved(false); };
   return (
-    <Sheet open={s.showUnsaved} tall onClose={() => { setAsked(null); s.setShowUnsaved(false); }} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
+    <Sheet open={s.showUnsaved} tall onClose={close} title="Not saved" note="These changes did not reach the server. Nothing is lost while they are here.">
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
           <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onYes={() => { setAsked(null); void s.handleDiscardDeadLetter(item.id); }} />
+            <AskDiscard id="unsaved" what={item.description} onKeep={() => setAsked(null)} onYes={() => { setAsked(null); s.handleDiscardDeadLetter(item.id); if (only) close(); }} />
           </View>
         ) : (
-          <Row key={item.id} title={item.description} note={item.error} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
+          <Row key={item.id} title={item.description} note={item.error} noteLines={5} end={<Button size="sm" look="outline" label="Discard" onPress={() => setAsked(item.id)} />} />
         ))}
       </List>
-      <Button wide label="Send them again" onPress={() => void s.handleResendDeadLetters().then(() => toast.info("Sending again"))} />
+      {/* How it goes stands at the top of the page, and what is refused again comes back here. */}
+      <Button wide label={only ? "Send it again" : "Send them again"} onPress={() => { close(); void s.handleResendDeadLetters(); }} />
     </Sheet>
   );
 }

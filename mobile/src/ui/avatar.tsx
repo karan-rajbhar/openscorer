@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Image as PlainImage, View, type ImageStyle, type ViewStyle } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { initialsOf } from "~/lib/utils";
+import { crestLetters } from "./crest-letters";
 import { mayBeClear, pictureSource } from "./picture-source";
 import { T } from "./text";
 import { radius, useColors, useIsDark } from "./theme";
@@ -11,8 +12,11 @@ export const storedPicture = (url: string, size: number) => pictureSource(SITE_U
 
 interface FaceProps {
   name: string;
+  /** The code of a team or club. */
+  short?: string | null;
   url?: string | null;
   size: number;
+  /** A person. */
   round?: boolean;
 }
 
@@ -21,7 +25,7 @@ interface FaceProps {
  * it may be see-through, or wide. As on the site it stands bare in the light,
  * and on white in the dark, where a dark one would be lost.
  */
-function useFace({ url, size, round }: Omit<FaceProps, "name">) {
+function useFace({ url, size, round }: Omit<FaceProps, "name" | "short">) {
   const colors = useColors();
   const onWhite = useIsDark() && !round && url != null && mayBeClear(url);
   const [there, setThere] = useState<string | null>(null);
@@ -40,17 +44,17 @@ function useFace({ url, size, round }: Omit<FaceProps, "name">) {
   return { box, image, letters: !bare, onLoad: round ? undefined : () => setThere(url ?? null) };
 }
 
-const Letters = ({ name, size, still }: { name: string; size: number; still?: boolean }) => (
+const Letters = ({ name, short, size, round, still }: FaceProps & { still?: boolean }) => (
   <T c="onSoft" allowFontScaling={!still} maxFontSizeMultiplier={1} style={{ fontSize: size * 0.36, lineHeight: size * 0.5 }}>
-    {initialsOf(name, 2)}
+    {round ? initialsOf(name, 2) : crestLetters(name, short)}
   </T>
 );
 
-function Picture({ name, url, size, round }: FaceProps) {
+function Picture({ name, short, url, size, round }: FaceProps) {
   const face = useFace({ url, size, round });
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={face.box}>
-      {face.letters ? <Letters name={name} size={size} /> : null}
+      {face.letters ? <Letters name={name} short={short} size={size} round={round} /> : null}
       {url ? (
         <Image source={storedPicture(url, size)} contentFit={round ? "cover" : "contain"} transition={120} recyclingKey={url} onLoad={face.onLoad} style={face.image} />
       ) : null}
@@ -63,12 +67,12 @@ function Picture({ name, url, size, round }: FaceProps) {
  * its pictures in the graphics memory of an Android phone, and a view with
  * one of those in it cannot be.
  */
-export function PictureFace({ name, url, size, round }: FaceProps) {
+export function PictureFace({ name, short, url, size, round }: FaceProps) {
   const face = useFace({ url, size, round });
   const [missing, setMissing] = useState(false);
   return (
     <View style={face.box}>
-      {face.letters ? <Letters still name={name} size={size} /> : null}
+      {face.letters ? <Letters still name={name} short={short} size={size} round={round} /> : null}
       {url && !missing ? (
         <PlainImage source={storedPicture(url, size)} fadeDuration={0} resizeMode={round ? "cover" : "contain"} onLoad={face.onLoad} onError={() => setMissing(true)} style={face.image} />
       ) : null}
@@ -82,5 +86,5 @@ export const Avatar = ({ name, url, size = 40 }: { name: string; url?: string | 
 
 /** A team's or club's crest: rounded, not a circle. */
 export const Crest = ({ name, short, url, size = 40 }: { name: string; short?: string | null; url?: string | null; size?: number }) => (
-  <Picture name={short?.trim() || name} url={url} size={size} />
+  <Picture name={name} short={short} url={url} size={size} />
 );

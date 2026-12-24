@@ -12,7 +12,7 @@ import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
-import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, type Form, type LoggedBall } from "~/app/matches/[id]/score/ball-correction";
+import { correctionMissing, correctionOf, dismissalsFor, formOfDelivery, KINDS, needsFielder, runsLabelOf, withStriker, type Form, type LoggedBall } from "~/app/matches/[id]/score/ball-correction";
 import { buildFielderRows } from "~/app/matches/[id]/score/components/player-rows";
 import type { FigureChange } from "~/app/matches/[id]/score/correction-preview";
 import { canGoToOtherBatter, editMissing, editPreviewOf } from "~/app/matches/[id]/score/edit-check";
@@ -23,6 +23,7 @@ import { useSave } from "~/app/matches/[id]/score/useSave";
 import { ALL_DISMISSAL_TYPES, isRetirementType, RETIREMENT_TYPES, UNKNOWN_FIELDER, wicketMissing } from "~/app/matches/[id]/score/wicket-rules";
 import { readBallLabel } from "~/lib/ball-label";
 import { deliveryLabel, dismissesEitherBatter } from "~/lib/cricket";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { ballNow, changeWords } from "./fix";
 import { joining, PlayerPicker } from "./player-picker";
 import { Stepper } from "./stepper";
@@ -90,6 +91,7 @@ function Fielders({ s, side, bowlerId, value, onPick, stumping }: { s: LoadedScr
 /** How the batter was out; only what that dismissal needs is asked. */
 export function WicketSheet({ s }: { s: LoadedScreen }) {
   const { dismissalType: how, wicketExtraType: extra } = s;
+  useDropMissing(s.bowlingTeamPlayers.map((p) => p.user_id), s.fielderId, () => s.setFielderId(""));
   const nameOf = (id: string | null) => s.battingTeamPlayers.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
   const list = ALL_DISMISSAL_TYPES.filter((d) => {
     if (extra === "wide") return d.allowedOnWide;
@@ -244,8 +246,7 @@ function EditBall({ s, tapped }: { s: LoadedScreen; tapped: LoggedBall }) {
     const pick = (id: string) => {
       if (asking === "later") setLaterId(id);
       else if (bowling) set({ bowlerId: id });
-      // Out, they are still the one out.
-      else set({ batsmanId: id, dismissedPlayerId: form.dismissedPlayerId === form.batsmanId ? id : form.dismissedPlayerId });
+      else set(withStriker(form, id));
       setAsking(null);
     };
     return (
@@ -267,7 +268,8 @@ function EditBall({ s, tapped }: { s: LoadedScreen; tapped: LoggedBall }) {
     <Sheet
       open
       tall
-      onClose={() => fix(delivery.id, "ball")}
+      // Back to the overs it was picked from; tapped under the score, there is nothing behind it.
+      onClose={() => (s.editingBattingTeamId ? fix(delivery.id, "ball") : close())}
       title={`Correct ball ${at}`}
       note={`Recorded as ${readBallLabel(deliveryLabel(delivery)).spoken.toLowerCase()}, ${nameOf(delivery.bowler_id)} to ${nameOf(delivery.batsman_id)}`}
       footer={

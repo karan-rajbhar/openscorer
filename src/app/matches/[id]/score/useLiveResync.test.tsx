@@ -7,7 +7,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Handlers = { next: (d: Record<string, unknown> | null) => void };
+type Handlers = {
+  next: (d: Record<string, unknown> | null) => void;
+  status: (s: string) => void;
+};
 const watches: Array<{ table: string; id: string } & Handlers> = [];
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 vi.mock("~/lib/firebase/realtime", () => ({
@@ -19,6 +22,7 @@ vi.mock("~/lib/firebase/realtime", () => ({
 
 import { LIVE_REFETCH_DELAY_MS } from "~/lib/hooks/useLiveState";
 import { noteSent } from "~/lib/offline-queue";
+import type { ScoreBasis } from "~/lib/score-basis";
 import { useLiveResync } from "./useLiveResync";
 
 let seq = 0;
@@ -51,13 +55,13 @@ function save(hook: { rerender: (p: { busy: boolean }) => void }, action: string
   hook.rerender({ busy: false });
 }
 
-function setup(busy = false) {
+function setup(busy = false, shown: ScoreBasis | null = null) {
   const matchId = newMatchId();
-  const sync = vi.fn(async () => {});
+  const sync = vi.fn<() => Promise<unknown>>(async () => undefined);
+  const first: { busy: boolean; shown?: ScoreBasis | null; behind?: boolean } = { busy, shown };
   const hook = renderHook(
-    (props: { busy: boolean }) =>
-      useLiveResync({ matchId, busy: props.busy, sync }),
-    { initialProps: { busy } },
+    (props: typeof first) => useLiveResync({ matchId, sync, ...props }),
+    { initialProps: first },
   );
   const watch = watches.find((w) => w.id === matchId && w.table === "live_state")!;
   const show = (version: number, uid: string | null, action?: string) =>
@@ -143,6 +147,107 @@ describe("useLiveResync", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when what the other phone did could not be read", async () => {
+    const { sync, emit, hook } = setup();
+    await emit(1, "scorer");
+    sync.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("offline"));
+    // The last ball of the match: nothing comes after it.
+    await emit(2, "scorer");
+    expect(sync).toHaveBeenCalledTimes(1);
+    const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await after(10_000);
+    expect(sync).toHaveBeenCalledTimes(2);
+    // Less often then: the line may be gone for long.
+    await after(10_000);
+    expect(sync).toHaveBeenCalledTimes(2);
+    await after(10_000);
+    expect(sync).toHaveBeenCalledTimes(3);
+    await after(600_000);
+    expect(sync).toHaveBeenCalledTimes(3);
+    // Closed, it asks no more.
+    sync.mockResolvedValue(false);
+    await emit(3, "scorer");
+    hook.unmount();
+    await after(600_000);
+    expect(sync).toHaveBeenCalledTimes(4);
+  });
+
+  it("asks no more when it was closed while it still waited for an answer", async () => {
+    const { sync, emit, hook } = setup();
+    await emit(1, "scorer");
+    let answer: (read: boolean) => void = () => {};
+    sync.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await emit(2, "scorer");
+    hook.unmount();
+    await act(async () => answer(false));
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads again what this phone had kept, until there is an answer, and as soon as there is a line", async () => {
+    const { sync, hook } = setup();
+    const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    sync.mockResolvedValue(false);
+    // Balls of its own wait: not before they are saved.
+    hook.rerender({ busy: true, behind: true });
+    await after(60_000);
+    expect(sync).not.toHaveBeenCalled();
+    hook.rerender({ busy: false, behind: true });
+    await after(30_000);
+    expect(sync).toHaveBeenCalledTimes(3);
+    // The next try is 40 s away.
+    sync.mockResolvedValue(true);
+    act(() => watches.at(-1)!.status("connected"));
+    await after(0);
+    expect(sync).toHaveBeenCalledTimes(4);
+    hook.rerender({ busy: false, behind: false });
+    await after(600_000);
+    expect(sync).toHaveBeenCalledTimes(4);
+  });
+
+  describe("began with the score this phone had, or one that a ball overtook", () => {
+    const at = (runs: number): ScoreBasis => ({ innings: 1, balls: 18, runs, wickets: 2 });
+    const score = (version: number, runs: number) => ({
+      ...liveDoc("", version, "scorer"),
+      innings_number: 1,
+      total_balls: 18,
+      total_runs: runs,
+      total_wickets: 2,
+    });
+    const hear = async (what: ReturnType<typeof score>) => {
+      act(() => {
+        watches.at(-1)!.next(what);
+        watches.at(-1)!.status("connected");
+      });
+      await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_DELAY_MS + 10));
+    };
+
+    it("reads again when the first live score is another one", async () => {
+      const { sync } = setup(false, at(23));
+      await hear(score(100, 152));
+      expect(sync).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads nothing when it is the same", async () => {
+      const { sync } = setup(false, at(152));
+      await hear(score(100, 152));
+      expect(sync).not.toHaveBeenCalled();
+    });
+
+    it("compares once its own read is in, and what it sent is saved", async () => {
+      const { sync, hook } = setup();
+      await hear(score(100, 152));
+      expect(sync).not.toHaveBeenCalled();
+      hook.rerender({ busy: true, shown: at(156) });
+      expect(sync).not.toHaveBeenCalled();
+      await hear(score(101, 156));
+      hook.rerender({ busy: false, shown: at(156) });
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      // The one read is for the change it heard while it was busy.
+      expect(sync).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("follows a co-scorer's balls from the documents they wrote, re-reading only when it cannot", async () => {

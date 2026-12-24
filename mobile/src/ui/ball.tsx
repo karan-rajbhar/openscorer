@@ -1,7 +1,8 @@
 import { View } from "react-native";
 import { deliveryLabelKind, isLegalDeliveryLabel } from "~/lib/cricket";
+import { Press } from "./press";
 import { T } from "./text";
-import { useColors, type Colors } from "./theme";
+import { radius, useColors, type Colors } from "./theme";
 
 export type BallKind = "dot" | "run" | "four" | "six" | "wicket" | "extra";
 
@@ -36,15 +37,22 @@ export function LabelBall({ label, size }: { label: string; size?: number }) {
   return <Ball kind={kind === "event" ? "dot" : kind} label={label} size={size} />;
 }
 
-/** The balls of an over, and rings for those still to come: as many as there is room for beside them. */
-export function OverStrip({ balls, perOver = 6, title = "This over" }: { balls: readonly string[]; perOver?: number; title?: string }) {
+/** The balls of an over, and rings for those still to come: as many as there is room for beside them. `onBall`: one was tapped. */
+export function OverStrip({ balls, perOver = 6, title = "This over", onBall }: { balls: readonly string[]; perOver?: number; title?: string; onBall?: (index: number) => void }) {
   const colors = useColors();
   const legal = balls.filter(isLegalDeliveryLabel).length;
   const left = Math.max(0, perOver - legal);
   return (
     <View accessible accessibilityLabel={balls.length ? `${title}: ${balls.join(", ")}` : "New over"} style={{ flexDirection: "row", gap: balls.length ? 7 : 0 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", flexShrink: 1, gap: 7 }}>
-        {balls.map((b, i) => <LabelBall key={i} label={b} />)}
+      {/* Read out as one: the tools' "Correct a ball" is the way there without seeing them. */}
+      <View importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", flexWrap: "wrap", flexShrink: 1, gap: 7 }}>
+        {balls.map((b, i) =>
+          onBall && deliveryLabelKind(b) !== "event" ? (
+            <Press key={i} testID={`this-over-${i}`} hitSlop={{ top: 7, bottom: 7, left: 3, right: 3 }} onPress={() => onBall(i)} style={{ borderRadius: radius.full }}>
+              <LabelBall label={b} />
+            </Press>
+          ) : <LabelBall key={i} label={b} />,
+        )}
       </View>
       <View style={{ flex: 1, height: 34, flexDirection: "row", flexWrap: "wrap", gap: 7, overflow: "hidden" }}>
         {Array.from({ length: left }, (_, i) => (

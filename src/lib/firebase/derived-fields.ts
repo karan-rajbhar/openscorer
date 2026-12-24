@@ -5,7 +5,8 @@
  *
  * - search keys (`name_lower` / `title_lower`, `search_prefixes`, see
  *   `derive.mjs`) on users, teams, clubs, tournaments and matches;
- * - `teams.roster` when team_players change;
+ * - `teams.roster` when team_players change, and who left a squad
+ *   (`squad-leavers.ts`);
  * - `club_memberships.user_snapshot` when a membership's user changes;
  * - roster entries, membership snapshots and leaderboard names when a
  *   profile's name, avatar or username changes;
@@ -24,6 +25,7 @@ import {
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
+import { noteLeaver } from "./squad-leavers";
 
 const IDENTITY_FIELDS = ["full_name", "avatar_url", "username"] as const;
 
@@ -169,6 +171,8 @@ export class DerivedFieldsDataSource implements DataSource {
   async delete(table: string, id: string): Promise<void> {
     const before =
       table === "team_players" ? await this.inner.getById(table, id) : null;
+    // Noted first: at no moment are they neither in it nor known to have been.
+    await noteLeaver(this.inner, before);
     await this.inner.delete(table, id);
     if (typeof before?.team_id === "string") {
       await refreshRoster(this.inner, before.team_id);

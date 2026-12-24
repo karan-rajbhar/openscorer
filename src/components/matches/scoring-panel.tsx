@@ -32,6 +32,7 @@ import {
 
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { readBallLabel } from "~/lib/ball-label";
+import { deliveryLabelKind } from "~/lib/cricket";
 import {
   armedPrompt,
   keyCaption,
@@ -460,9 +461,9 @@ export function ScoringPanel({
                 {lastBalls.map((ball, idx) => {
                   const chip =
                     "flex h-8 min-w-8 shrink-0 items-center justify-center border px-0.5 text-xs sm:h-9 sm:min-w-9";
-                  // A retirement sits between balls: shown, not numbered
-                  // or edited (undo removes it).
-                  if (readBallLabel(ball).kind === "retired") {
+                  // A retirement or runs awarded sit between balls: shown,
+                  // not numbered or edited (undo removes them).
+                  if (deliveryLabelKind(ball) === "event") {
                     return (
                       <span
                         key={idx}
@@ -479,7 +480,7 @@ export function ScoringPanel({
                   const number =
                     lastBalls
                       .slice(0, idx)
-                      .filter((b) => readBallLabel(b).kind !== "retired")
+                      .filter((b) => deliveryLabelKind(b) !== "event")
                       .length + 1;
                   return (
                     <button

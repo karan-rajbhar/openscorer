@@ -633,6 +633,34 @@ describe("Offline queue replay through /api/scoring/replay", () => {
     ]);
   });
 
+  it("gives up on a player the squad could not take, and sends what came after", async () => {
+    const instant = { instant: true };
+    enqueueAction(
+      matchId,
+      "addSquadPlayer",
+      { teamId: "TB", userId: "p1", name: "Pax", isNew: false },
+      "a1",
+      instant,
+    );
+    enqueueAction(matchId, "setBowler", { bowlerId: "p1" }, "a2", instant);
+    enqueueAction(matchId, "recordBall", ball(1), "a3", instant);
+    const done = vi.fn(async () => ({ error: null }));
+    const res = await flushPendingActions(matchId, async (batch) => {
+      if (batch.actions[0]!.type !== "addSquadPlayer")
+        return routeLike({ setBowler: done, recordBall: done })(batch);
+      const results: ReplayActionResult[] = [
+        { id: "a1", status: "failed", code: "action_refused", error: "Not yours to add" },
+      ];
+      return { ok: true, response: { v: 1, results } };
+    });
+    expect(done).toHaveBeenCalledTimes(2);
+    expect(res).toMatchObject({ synced: 2, failed: 1, rejected: undefined });
+    expect(getPendingActions(matchId)).toHaveLength(0);
+    expect(getDeadLetterActions(matchId)).toMatchObject([
+      { action: { queueId: "a1" }, error: "Not yours to add" },
+    ]);
+  });
+
   it("never takes a database that did not answer for a final refusal", () => {
     expect(isFatalSyncError("not_authorized")).toBe(true);
     for (const error of [
@@ -792,6 +820,19 @@ describe("Offline queue replay through /api/scoring/replay", () => {
       status: 502,
       code: "http_502",
     });
+  });
+
+  it("postReplayBatch takes an OK that it cannot read for no reply: the action may be saved", async () => {
+    const batch = {
+      v: 1,
+      matchId,
+      actions: [{ id: "x", type: "undoLastBall", payload: {} }],
+    };
+    // The line broke off in the middle of it; the sign-in page of a hotspot.
+    for (const body of ['{"v":1,"results":[{"id":"x"', "<html>Sign in</html>"]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+      await expect(postReplayBatch(batch)).rejects.toThrow();
+    }
   });
 
   it("postReplayBatch gives up on a request that gets no reply (a stalled connection)", async () => {

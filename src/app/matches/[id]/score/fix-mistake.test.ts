@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoggedBall } from "./ball-correction";
-import { inningsLog, oversToCorrect, planOverBowler, planSwap, swapUntils } from "./fix-mistake";
+import { ballBehind, inningsLog, oversToCorrect, planOverBowler, planSwap, swapUntils } from "./fix-mistake";
 
 const ball = (over: number, n: number, extra: Partial<LoggedBall> = {}): LoggedBall => ({
   id: `b${over}.${n}`,
@@ -76,5 +76,29 @@ describe("who bowled an over", () => {
       { playerId: "w1", role: "bowling", before: "0.4-0-5-1", after: "0.5-0-7-1" },
     ]);
     expect(planOverBowler(rules, "ta", chase(), 1, "w2").nothing).toBe(true);
+  });
+});
+
+describe("the ball behind a label of this over", () => {
+  const all = ["1", "wd", "4", "0", "nb", "2", "1"];
+  const balls = all.map((_, i) => ({ id: `b${i}` }));
+
+  it("is the one that was tapped", () => {
+    expect(ballBehind(all, balls, 2)?.id).toBe("b2");
+    expect(ballBehind(all, balls, 9)).toBeNull();
+  });
+
+  it("is that one too when only the last six are on show", () => {
+    expect(all.slice(-6).map((_, i) => ballBehind(all.slice(-6), balls, i)?.id)).toEqual(["b1", "b2", "b3", "b4", "b5", "b6"]);
+  });
+
+  it("is not another one where the first are known by their label only", () => {
+    const known = balls.slice(5);
+    expect(all.map((_, i) => ballBehind(all, known, i)?.id)).toEqual([undefined, undefined, undefined, undefined, undefined, "b5", "b6"]);
+  });
+
+  it("is nothing for a retirement or runs awarded: those are taken back, not corrected", () => {
+    expect(ballBehind(["1", "rh", "p5"], balls.slice(0, 3), 1)).toBeNull();
+    expect(ballBehind(["1", "rh", "p5"], balls.slice(0, 3), 2)).toBeNull();
   });
 });

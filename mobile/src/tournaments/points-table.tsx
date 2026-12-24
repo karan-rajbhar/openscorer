@@ -82,7 +82,7 @@ export function TablePicture({ title, facts, tables, ref, onLayout }: { title: s
               <View key={r.team_id} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>
                 {isThrough(r) ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand }} /> : null}
                 <P v="small" c="muted" figures style={{ width: 20 }}>{i + 1}</P>
-                <PictureFace name={r.team?.short_name?.trim() || nameOf(r)} url={r.team?.logo_url} size={28} />
+                <PictureFace name={nameOf(r)} short={r.team?.short_name} url={r.team?.logo_url} size={28} />
                 <P v="label" c={isOut(r) ? "muted" : "foreground"} style={{ flex: 1, marginLeft: 4 }}>{nameOf(r)}</P>
                 {columns.map((c) => cell(c.key, WIDE.figure, r[c.key] ?? 0))}
                 {cell("nrr", WIDE.nrr, nrrText(r.net_run_rate))}

@@ -5,6 +5,7 @@
  */
 
 import { toWire } from "~/lib/app-api/wire";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /** An action nobody has answered by now is not going to be. */
 const TIMEOUT_MS = 30_000;
@@ -25,9 +26,11 @@ export function callAction(area: string, name: string): Action {
       const answer = (await res.json().catch(() => null)) as
         | { result?: unknown; redirect?: string; error?: string }
         | null;
-      if (!res.ok || !answer) {
+      if (!res.ok) {
         throw new Error(`${area}/${name}: ${answer?.error ?? `HTTP ${res.status}`}`);
       }
+      // It answered, and the line went before all of it was here.
+      if (!answer) throw new Error(NETWORK_ERROR_MESSAGE);
       // Where the site would go next ("/teams/abc"), for what was made.
       return answer.redirect ? { redirect: answer.redirect } : answer.result;
     } finally {

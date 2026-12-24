@@ -25,8 +25,8 @@
  * it did before. So does every other action type (edits, end of innings,
  * penalty runs to the fielding side), and so does a delivery or event
  * that ends the innings: what follows it (the next innings, the result) is
- * the server's to decide. An undo is predicted as the state the screen showed just before
- * the ball it undoes ({@link UndoTargets}): the server's undo restores the
+ * the server's to decide. An undo is predicted as the state just before the
+ * ball it undoes ({@link UndoTargets}): the server's undo restores the
  * crease and bowler that ball was bowled with, i.e. that same state.
  */
 
@@ -440,8 +440,8 @@ export function predictBowler<M extends SnapshotMatch, D>(
 
 /**
  * For a queued undo: the screen state just before the ball it undoes, as
- * the screen showed it (`ScoringUndo` in useScoring). An undo the screen
- * has no such state for (e.g. after a reload) is not predicted.
+ * the screen showed it or worked it out (`~/lib/scoring-undo`). An undo the
+ * screen has no such state for is not predicted.
  */
 export type UndoTargets<M, D> = ReadonlyMap<string, ScreenState<M, D>>;
 

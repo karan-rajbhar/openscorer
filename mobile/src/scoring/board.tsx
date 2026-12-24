@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react-native";
 import { useWindowDimensions, View } from "react-native";
 import Animated, { FadeInRight, FadeOut } from "react-native-reanimated";
+import { toast } from "@/bridge/toast";
 import { useMoments } from "@/feel/use-moments";
 import { OverStrip } from "@/ui/ball";
 import { Bat } from "@/ui/bat";
@@ -10,8 +11,11 @@ import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, font, useColors } from "@/ui/theme";
 import { StrikeMark, Swell, Wash } from "./board-motion";
+import { stillSaving } from "./words";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
+import { ballBehind } from "~/app/matches/[id]/score/fix-mistake";
+import { useSavesOnWay } from "~/app/matches/[id]/score/useSave";
 import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
 import { strikerIsFirst } from "~/lib/crease-order";
 import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
@@ -20,12 +24,23 @@ import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 export function Board({ s }: { s: LoadedScreen }) {
   const { match, currentInnings: inn, battingTeam } = s;
   const moment = useMoments(s);
+  const onWay = useSavesOnWay();
   // On a short phone the batters are to be in sight between this and the keys.
   const short = useWindowDimensions().height < 700;
   if (!inn) return null;
   const bpo = match.balls_per_over ?? 6;
   const balls = inningsBalls(inn, bpo);
   const overs = inningsOvers(match, inn.innings_number);
+  const correct = (index: number) => {
+    const ball = ballBehind(s.lastBalls, s.rawDeliveries, index);
+    if (!ball) return;
+    if (onWay.includes(ball.id)) {
+      toast.info(stillSaving("ball"));
+      return;
+    }
+    s.setEditingDelivery(ball);
+    s.setShowEditBallDialog(true);
+  };
   const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
   return (
     <Card style={{ padding: short ? 12 : 16, gap: short ? 6 : 12, overflow: "hidden" }}>
@@ -52,7 +67,7 @@ export function Board({ s }: { s: LoadedScreen }) {
         </View>
       </View>
       {chase ? <T v="label" c="onSoft">{chase}</T> : null}
-      <OverStrip balls={s.lastBalls} perOver={bpo} />
+      <OverStrip balls={s.lastBalls} perOver={bpo} onBall={s.isScorer ? correct : undefined} />
     </Card>
   );
 }

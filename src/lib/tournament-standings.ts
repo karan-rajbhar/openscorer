@@ -90,6 +90,32 @@ export function nrrFigures(
  * `resultsOf` (`table-check.ts`: the points) and the order the tournament's
  * page reads the table in.
  */
+/**
+ * The rows of one points table in their order: points, net run rate, wins.
+ * Level on all of it (matches given or washed out), they are in the same
+ * order wherever the table is shown.
+ */
+export const inTableOrder = <
+  R extends {
+    team_id: string | null;
+    points: number | null;
+    net_run_rate: number | null;
+    wins: number | null;
+  },
+>(
+  rows: readonly R[],
+): R[] => {
+  const by = (key: "points" | "net_run_rate" | "wins") => (a: R, b: R) =>
+    (b[key] ?? 0) - (a[key] ?? 0);
+  return [...rows].sort(
+    (a, b) =>
+      by("points")(a, b) ||
+      by("net_run_rate")(a, b) ||
+      by("wins")(a, b) ||
+      (a.team_id ?? "").localeCompare(b.team_id ?? ""),
+  );
+};
+
 export const POINTS_RULE_NOTE =
   "A win is worth 2 points, a tie or no result 1. Teams level on points are split by net run rate.";
 

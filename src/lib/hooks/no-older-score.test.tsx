@@ -57,12 +57,12 @@ function put(table: string, doc: Doc | null) {
   else server.delete(`${table}/${id}`);
   for (const hear of following.get(`${table}/${id}`) ?? []) hear();
 }
-/** A write of the scorer's: both documents, the one with a copy of the other. The first innings came to 155. */
-function score(version: number, runs: number, innings = 1) {
-  const live = { match_id: id, status: "live", innings_number: innings, current_innings: innings, total_runs: runs, total_wickets: 1, total_balls: runs, version, match_rev: "r", overs_changed: [], updated_at: "x" };
+/** A write of the scorer's: both documents, the one with a copy of the other. The first innings came to `first`. `over`: with that ball the innings is. */
+function score(version: number, runs: number, innings = 1, { over = false, status = "live", first = 155 } = {}) {
+  const live = { match_id: id, status, innings_number: innings, current_innings: innings, total_runs: runs, total_wickets: 1, total_balls: runs, innings_completed: over, version, match_rev: "r", overs_changed: [], updated_at: "x" };
   const rows = Array.from({ length: innings }, (_, i) => {
-    const at = i + 1 < innings ? 155 : runs;
-    return { ...inningsAt(at), id: `${id}-${i + 1}`, innings_number: i + 1, is_completed: i + 1 < innings, batting: [{ user_id: "u1", batting_position: 1, runs_scored: at - 1 }] };
+    const at = i + 1 < innings ? first : runs;
+    return { ...inningsAt(at), id: `${id}-${i + 1}`, innings_number: i + 1, is_completed: over || i + 1 < innings, batting: [{ user_id: "u1", batting_position: 1, runs_scored: at - 1 }] };
   });
   put("live_state", { ...live, refs: { names: {} } });
   put("live_scorecard", { ...buildLiveScorecard({ matchId: id, innings: rows as never, nameOf: () => "Dev Rao", version, now: "x" }), live });
@@ -98,7 +98,7 @@ function screen(first: { at: "list" | "match" | "elsewhere"; tab?: string }) {
     await wait(ms);
     return shown;
   };
-  return { go, live: () => result.current };
+  return { go, live: () => result.current, queries };
 }
 /** Seen in the list at 23, opened, and followed up to 152. */
 async function followed() {
@@ -166,6 +166,50 @@ describe("a live score", () => {
     expect(shown.at(-1)).toBe("Live 155 & 20");
     lag = 5_000;
     expect(await go({ at: "match" })).toEqual(["Live 155 & 20, opener 154", "Reconnecting 155 & 20, opener 154", "Live 155 & 20, opener 154"]);
+  });
+
+  it("on its page opened again, when the innings ended meanwhile: with the last tables it had, not the first", async () => {
+    const { go } = await followed();
+    await go({ at: "list" });
+    score(44, 155, 1, { over: true });
+    await wait(500);
+    getMatch.mockReturnValue(new Promise(() => {}));
+    lag = 5_000;
+    expect(await go({ at: "match" })).toEqual(["Live 155, opener 22", "Live 155, opener 151", "Reconnecting 155, opener 151", "Live 155, opener 154"]);
+  });
+
+  it("on its page opened again, when an innings before was put right meanwhile: not as this page last had it", async () => {
+    const chase = (first: number, runs: number) => ({ data: { ...matchAt(first), innings: [inningsAt(first, { is_completed: true }), inningsAt(runs, { id: `${id}-2`, innings_number: 2 })] }, error: null });
+    score(50, 4, 2);
+    getMatch.mockResolvedValue(chase(155, 4));
+    const { go, queries } = screen({ at: "match" });
+    await wait(3_000);
+    await go({ at: "elsewhere" });
+    await go({ at: "list" }, 1_000);
+    score(52, 10, 2, { first: 157 });
+    await wait(1_000);
+    await go({ at: "elsewhere" });
+    // A while later: the match is read again, the listener answers after that.
+    queries.clear();
+    getMatch.mockResolvedValue(chase(157, 10));
+    lag = 5_000;
+    expect(await go({ at: "match" })).toEqual(["Live -, opener undefined", "Live 157 & 10, opener 156", "Reconnecting 157 & 10, opener 156", "Live 157 & 10, opener 156"]);
+  });
+
+  it("at the end of the match, with the last figures: also while it cannot be read again", async () => {
+    await followed();
+    shown = [];
+    getMatch.mockRejectedValue(new TypeError("Failed to fetch"));
+    score(44, 170, 1, { over: true, status: "completed" });
+    await wait(60_000);
+    expect(shown).toEqual(["Live 170, opener 169"]);
+    // Read again by itself: the result is only there.
+    const over = { ...matchAt(170), status: "completed", result_description: "Won by 9 wickets", innings: [inningsAt(170, { is_completed: true })] };
+    getMatch.mockResolvedValue({ data: over, error: null });
+    const before = getMatch.mock.calls.length;
+    await wait(10 * 60_000);
+    expect(getMatch.mock.calls.length).toBe(before + 1);
+    expect(shown).toEqual(["Live 170, opener 169"]);
   });
 
   it("in a list that was a while to come", async () => {

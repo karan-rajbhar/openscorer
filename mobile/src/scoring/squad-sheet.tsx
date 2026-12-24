@@ -30,7 +30,7 @@ function Squads({ s }: { s: LoadedScreen }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const batting = teamId !== bowlingTeam?.id;
   const team = batting ? battingTeam : bowlingTeam;
-  const players = batting ? s.battingTeamPlayers : s.bowlingTeamPlayers;
+  const players = batting ? s.battingSquad : s.bowlingSquad;
   const rules = batting ? s.battingSide : s.fieldingSide;
   // A match brings its teams' names and colours, not who runs them: the server knows that.
   const manages = useTeamViewer(team?.id ?? "")?.manages;

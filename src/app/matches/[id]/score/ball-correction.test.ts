@@ -5,6 +5,7 @@ import {
   correctionOf,
   dismissalsFor,
   formOfDelivery,
+  withStriker,
   type BallCorrection,
   type DeliveryToEdit,
 } from "./ball-correction";
@@ -22,6 +23,26 @@ const ball = (more: Partial<DeliveryToEdit>): DeliveryToEdit => ({
 });
 /** The ball as the server stores it, corrected. */
 const stored = (d: DeliveryToEdit, c: BallCorrection) => editedBall(d as unknown as BallByBallRow, c);
+
+describe("another striker", () => {
+  const runOut = ball({ is_wicket: true, dismissal_type: "run_out", non_striker_id: "end" });
+  const corrected = (out: string) => {
+    const form = formOfDelivery({ ...runOut, dismissed_player_id: out });
+    return { ...form, ...withStriker(form, "new") };
+  };
+
+  it("is out when the old one was, and leaves whoever else was out as they are", () => {
+    expect(corrected("bat")).toMatchObject({ batsmanId: "new", dismissedPlayerId: "new" });
+    expect(corrected("end")).toMatchObject({ batsmanId: "new", dismissedPlayerId: "end" });
+  });
+
+  it("sent with the old one still out, as before this, is stored as the one out", () => {
+    const form = { ...formOfDelivery(runOut), batsmanId: "new" };
+    const sent = correctionOf(runOut, form);
+    expect(sent.dismissedPlayerId).toBe("bat");
+    expect(stored(runOut, sent)).toMatchObject({ batsman_id: "new", dismissed_player_id: "new" });
+  });
+});
 
 describe("a recorded ball, opened and saved unchanged", () => {
   it.each([

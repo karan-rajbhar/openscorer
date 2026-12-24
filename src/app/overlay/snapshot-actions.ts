@@ -24,6 +24,7 @@ import {
   type StandingInput,
   type TeamInput,
 } from "~/lib/overlay/snapshots";
+import { inTableOrder } from "~/lib/tournament-standings";
 
 type Result =
   | { data: OverlaySnapshots; error: null }
@@ -64,9 +65,7 @@ export async function getOverlaySnapshots(
         db
           .from("tournament_standings")
           .select("*")
-          .eq("tournament_id", tournamentId)
-          .order("points", { ascending: false })
-          .order("net_run_rate", { ascending: false }),
+          .eq("tournament_id", tournamentId),
         db
           .from("matches")
           .select("id, title, status, scheduled_at, venue, team1_snapshot, team2_snapshot")
@@ -104,7 +103,7 @@ export async function getOverlaySnapshots(
       data: overlaySnapshots({
         pointsTable: pointsTableSnapshot(
           (tournament?.name as string | undefined) ?? "Points table",
-          (standings ?? []) as StandingInput[],
+          inTableOrder((standings ?? []) as StandingInput[]),
           teams,
           [match.team1_id, match.team2_id].filter(Boolean) as string[],
         ),

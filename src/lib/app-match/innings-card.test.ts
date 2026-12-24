@@ -29,6 +29,11 @@ describe("the innings to open first", () => {
   it("is the first of a match that is over", () => {
     expect(opened(makeMatch({ status: "completed", innings: [second({ total_runs: 90, is_completed: true }), first] }))).toBe("inn-1");
   });
+
+  it("stays the last one for somebody who watched it to its end", () => {
+    const over = makeMatch({ status: "completed", innings: [first, second({ total_runs: 156, is_completed: true })] });
+    expect(openInnings(over, true)?.id).toBe("inn-2");
+  });
 });
 
 describe("an innings' lines", () => {

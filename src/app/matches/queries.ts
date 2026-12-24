@@ -353,7 +353,12 @@ export async function getScoringState(
       no_ball_runs?: string | null;
     }> = [];
     let lastOverBowlerId: string | null = null;
-    let displayOverDoc: OversRow | null = null;
+    /**
+     * The over of the last ball and the one before it: with both, the screen
+     * can tell who may bowl now, also in the middle of an over, and take the
+     * last ball back itself (`entryFromDocs` in `~/lib/scoring-undo`).
+     */
+    let oversAtHand: OversRow[] = [];
     if (current) {
       const bpo = match?.balls_per_over || 6;
       const totalBalls = current.total_balls ?? 0;
@@ -362,44 +367,43 @@ export async function getScoringState(
       // If a bowler is currently assigned, we are in/starting the new over (ongoingOver) awaiting deliveries.
       // Only when NO bowler is assigned yet (at over boundary, awaiting bowler selection) do we show the completed over for review.
       const displayOver = isOverBoundary && !bowler ? ongoingOver - 1 : ongoingOver;
+      const overBefore = ongoingOver - 1;
+      // An over after the last ball's has nothing to read.
+      const lastBall = storedCurrent?.last_ball;
+      const newest = lastBall === undefined ? displayOver : (lastBall?.over_number ?? -1);
 
-      // Whole rows: the over document is rebuilt from them for the base.
-      const { data: balls } = await db
-        .from("ball_by_ball")
-        .select("*")
-        .eq("innings_id", current.id)
-        .eq("over_number", displayOver)
-        .order("seq");
-      const rows = (balls ?? []) as unknown as BallByBallRow[];
-      thisOverDeliveries = rows.map((b) => {
+      // Whole rows: the over documents are rebuilt from them for the base.
+      const read = await Promise.all(
+        [...new Set([newest - 1, newest, overBefore, displayOver])]
+          .filter((over) => over >= 0 && over <= newest)
+          .map(async (over) => {
+            const { data: balls } = await db
+              .from("ball_by_ball")
+              .select("*")
+              .eq("innings_id", current.id)
+              .eq("over_number", over)
+              .order("seq");
+            return { over, balls: (balls ?? []) as unknown as BallByBallRow[] };
+          }),
+      );
+      const ballsOf = (over: number) => read.find((r) => r.over === over)?.balls ?? [];
+      thisOverDeliveries = ballsOf(displayOver).map((b) => {
         const out: Record<string, unknown> = {};
         for (const f of OVER_DELIVERY_FIELDS)
           out[f] = (b as unknown as Record<string, unknown>)[f] ?? null;
         return out as unknown as (typeof thisOverDeliveries)[number];
       });
-      if (rows.length) {
-        displayOverDoc = {
-          id: overDocId(current.id, displayOver),
-          match_id: rows[0]!.match_id ?? matchId,
+      oversAtHand = read
+        .filter(({ balls }) => balls.length > 0)
+        .map(({ over, balls }) => ({
+          id: overDocId(current.id, over),
+          match_id: balls[0]!.match_id ?? matchId,
           innings_id: current.id,
-          over_number: displayOver,
-          balls: rows.map(toBallEntry),
+          over_number: over,
+          balls: balls.map(toBallEntry),
           updated_at: null,
-        };
-      }
-
-      if (ongoingOver > 0 || isOverBoundary) {
-        const overToCheck = ongoingOver > 0 ? ongoingOver - 1 : 0;
-        const { data: lastOverBall } = await db
-          .from("ball_by_ball")
-          .select("bowler_id")
-          .eq("innings_id", current.id)
-          .eq("over_number", overToCheck)
-          .order("seq", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        lastOverBowlerId = lastOverBall?.bowler_id ?? null;
-      }
+        }));
+      lastOverBowlerId = ballsOf(overBefore).at(-1)?.bowler_id ?? null;
     }
     return {
       data: {
@@ -411,7 +415,7 @@ export async function getScoringState(
         thisOverDeliveries,
       },
       base: (baseInnings && current && baseInnings.id === current.id
-        ? { innings: baseInnings, overs: displayOverDoc ? [displayOverDoc] : [] }
+        ? { innings: baseInnings, overs: oversAtHand }
         : null) satisfies PredictionBase | null,
       ...(applied.length > 0 ? { applied } : {}),
       // Only when asked for and known.
