@@ -15,6 +15,7 @@ import { startLockScreen } from "@/live/use-lock-screen";
 import { MatchSheet } from "@/matches/match-sheet";
 import { Shortcuts } from "@/shortcuts/shortcuts";
 import { isOurFault, retryEvery } from "@/ui/load-state";
+import { useSizeInBar } from "@/ui/text";
 import { Toaster } from "@/ui/toaster";
 import { font, useColors, useIsDark } from "@/ui/theme";
 import { AuthProvider } from "~/lib/auth";
@@ -64,6 +65,9 @@ export default function RootLayout() {
   const colors = useColors();
   const dark = useIsDark();
   const still = useReducedMotion();
+  // An iPhone keeps it as it is; Android made it so large that "Tourna…" was left.
+  const large = useSizeInBar(18);
+  const title = ANDROID ? large : 18;
   // Between two pages Android shows the window, which would be its own grey.
   useEffect(() => {
     if (ANDROID) setBackgroundColorAsync(colors.background).catch(() => undefined);
@@ -85,7 +89,7 @@ export default function RootLayout() {
             <NavigationBar style="auto" />
             <Stack
               screenOptions={{
-                headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
+                headerTitleStyle: { fontFamily: font.bold, fontSize: title },
                 headerShadowVisible: false,
                 // Solid: under an iPhone's glass bar every page would start behind it.
                 headerTransparent: false,

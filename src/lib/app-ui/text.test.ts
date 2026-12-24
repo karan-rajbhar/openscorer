@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,7 @@ vi.mock("../../../mobile/node_modules/react-native", () => ({
 vi.mock("../../../mobile/src/ui/theme", () => ({ font: {}, useColors: () => ({ foreground: "black", mutedText: "grey" }) }));
 
 // Not for the type checker: React Native's types are the app's own.
-const { T } = (await import("../../../mobile/src/ui/text" as string)) as { T: ComponentType<Record<string, unknown>> };
+const { T, useSizeInBar } = (await import("../../../mobile/src/ui/text" as string)) as { T: ComponentType<Record<string, unknown>>; useSizeInBar: (size: number) => number };
 
 /** What the phone's own text was given last. */
 const last = () => {
@@ -55,6 +55,14 @@ describe("text on a phone set to larger letters", () => {
 
   it("leaves it to an iPhone, which does both", () => {
     expect(drawn("ios", 2)).toMatchObject({ scales: true, most: 1.4, fontSize: 16, lineHeight: 22 });
+  });
+
+  it("asks for less where the phone enlarges without end", () => {
+    const asks = (fontScale: number) => {
+      phone.fontScale = fontScale;
+      return renderHook(() => useSizeInBar(20)).result.current;
+    };
+    expect([0.85, 1, 1.4, 2].map(asks)).toEqual([20, 20, 20, 14]);
   });
 
   it("follows the setting while the app is open", () => {
