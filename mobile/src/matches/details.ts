@@ -1,6 +1,7 @@
 import { clubStatsFact } from "~/lib/club-side-text";
 import { matchFormatLabel, tossSentence } from "~/lib/cricket";
 import { fullDateTime } from "~/lib/dates";
+import { endedByParText } from "~/lib/end-by-par";
 import { competitionNameOf, type Match } from "~/lib/match-types";
 import { oversSaid } from "./match-words";
 
@@ -25,6 +26,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function detailsOf(match: Match, creator?: { id: string; full_name: string } | null): MatchFacts {
   const toss = [match.team1, match.team2].find((t) => t.id === match.toss_winner_team_id);
   const dls = match.dls_revision;
+  const rained = endedByParText(match);
   const club = match.club ?? null;
   // Only when a team is left out: why its players are not in the club's lists.
   const counts = club && clubStatsFact(match.club_side, match.team1.name, match.team2.name);
@@ -32,7 +34,7 @@ export function detailsOf(match: Match, creator?: { id: string; full_name: strin
     ["When", match.scheduled_at && fullDateTime(match.scheduled_at)],
     ["Ground", match.venue],
     ["Format", matchFormatLabel(match)],
-    ["Target", dls && `${dls.target_runs} in ${oversSaid(String(dls.overs))}, ${dls.by_hand ? "revised" : "by DLS"}`],
+    rained ? ["Par score", `${rained}, by DLS`] : ["Target", dls && `${dls.target_runs} in ${oversSaid(String(dls.overs))}, ${dls.by_hand ? "revised" : "by DLS"}`],
     ["Toss", toss && tossSentence(toss.name, match.toss_decision)],
     ["Umpires", [match.umpire1_name, match.umpire2_name].filter(Boolean).join(", ")],
     ["Ball", match.ball_type && capital(match.ball_type)],

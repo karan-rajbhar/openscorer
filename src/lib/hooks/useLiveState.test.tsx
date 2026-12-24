@@ -142,6 +142,14 @@ describe("applyLiveState", () => {
     ).toBeUndefined();
   });
 
+  it("keeps who set the target, and that rain ended the chase, which only the match says", () => {
+    const dls_revision = { innings_number: 2, target_runs: 90, overs: 14, by_hand: true };
+    const live = liveDoc(7, { target_runs: 98, dls_overs: 12, innings_number: 2 }) as unknown as LiveMatchState;
+    expect(applyLiveState({ ...baseMatch(), dls_revision }, live).dls_revision).toEqual({ ...dls_revision, target_runs: 98, overs: 12 });
+    const ended = { ...dls_revision, by_hand: false, no_more_play: true };
+    expect(applyLiveState({ ...baseMatch(), dls_revision: ended }, live).dls_revision).toMatchObject({ no_more_play: true });
+  });
+
   it("keeps whom the organisers put through with the result they saw only", () => {
     const through = { team_ids: ["t1"], cup: false };
     const tied = { ...baseMatch(), status: "completed", result_description: "Match tied", through };
