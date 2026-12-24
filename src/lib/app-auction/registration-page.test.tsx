@@ -379,6 +379,43 @@ describe("who somebody is", () => {
     expect(choices()).toBe(15);
   });
 
+  it("is not whoever came in above them under the thumb: one's own teams are late on a weak line", async () => {
+    await sendIn("Ravi Kumar");
+    state.mine = [{ id: "m1", name: "Ravi Kumar", username: null, teams: 12, latest: ["Lions", "Tigers"] }];
+    await state.ds.insert("users", [{ id: "m1", full_name: "Ravi Kumar" }]);
+    const quick = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/mine")) await wait(2_000);
+      return quick(url);
+    });
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    expect(p.sheet()).not.toContain("In 12 of your teams");
+    while (!p.sheet()!.includes("In 12 of your teams")) await p.pass(50);
+    p.tapFirst("them-Ravi Kumar");
+    await p.pass(600);
+    expect(out).toEqual([]);
+    p.tapFirst("them-Ravi Kumar");
+    await p.pass(200);
+    expect(out).toEqual(['approve Ravi Kumar {"player_id":"m1"}']);
+  });
+
+  it("is them at the first tap, whoever comes in below them meanwhile", async () => {
+    await sendIn("Bunty", "Ravi Kumar");
+    await approveRegistration(state.ds, "org", "t1", idOf("Ravi Kumar"), { player_id: "u1" });
+    state.found.push({ id: "r2", name: "Ravi Sen", matches: 3 });
+    const p = await open();
+    await p.begin("Bunty");
+    p.tap("look");
+    p.type("Rav");
+    await p.pass(600);
+    p.type("Ravi");
+    while (!p.sheet()!.includes("Ravi Sen")) await p.pass(50);
+    p.tap("them-Ravi Kumar");
+    await p.pass(200);
+    expect(out).toEqual(['approve Bunty {"player_id":"u1"}']);
+  });
+
   it("can be found by another name", async () => {
     await sendIn("Bunty");
     const p = await open();
@@ -388,7 +425,7 @@ describe("who somebody is", () => {
     // Their keyboard takes the place of the other two answers.
     expect(p.says("new")).toBeNull();
     p.type("@ravik");
-    await p.pass(600);
+    await p.pass(1000);
     p.tap("them-Ravi Kumar");
     await p.pass(200);
     expect(out).toEqual(['approve Bunty {"player_id":"u1"}']);

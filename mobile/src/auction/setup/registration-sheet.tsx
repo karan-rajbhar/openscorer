@@ -65,8 +65,13 @@ export function useTurns(rows: AuctionRegistration[] | undefined, uid: string, o
   };
 }
 
-/** A tap sooner than this was meant for who, or what, was there before. */
+/** A tap sooner than this was meant for who, or what, was `there` before. */
 const TURN_MS = 500;
+function useTooSoon(there: string): () => boolean {
+  const since = useRef(0);
+  useEffect(() => { since.current = Date.now(); }, [there]);
+  return () => Date.now() - since.current < TURN_MS;
+}
 const NOBODY = { open: false, at: null, view: "who", said: null } as const;
 
 interface SheetOf { now: LiveAuction; turns: ReturnType<typeof useTurns>; clubId: string | null }
@@ -81,9 +86,7 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const found = useFound(at?.name ?? "", clubId);
   // Whom the next one may be is there when they are.
   useFound(open ? turns.next : "", clubId);
-  const since = useRef(0);
-  useEffect(() => { since.current = Date.now(); }, [at, view, found.status]);
-  const tooSoon = () => Date.now() - since.current < TURN_MS;
+  const tooSoon = useTooSoon(`${at?.id} ${view} ${found.status}`);
 
   if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
   const all = likely(at.name, { ...around, found: found.players });
@@ -147,25 +150,23 @@ function Sent({ of: r }: { of: AuctionRegistration }) {
 interface PeopleOf { doing: string | null; onThem: (playerId: string) => void }
 
 /** Each with a button of its own: a finger that only meant to scroll adds nobody. */
-function People({ of, doing, onThem }: PeopleOf & { of: Likely[] }) {
+function Person({ of: { player: p, hint }, above, doing, onThem }: PeopleOf & { of: Likely; above: string }) {
   const { width } = useWindowDimensions();
   // Beside it there would be no room for a name.
   const under = width / useTextScale() < 340;
-  if (!of.length) return null;
+  // One's own teams can be late, and then they come in above who was there.
+  const tooSoon = useTooSoon(above);
+  const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null} onPress={() => { if (!tooSoon()) onThem(p.id); }} />;
   return (
-    <List>
-      {of.map(({ player: p, hint }) => {
-        const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null} onPress={() => onThem(p.id)} />;
-        return (
-          <View key={p.id}>
-            <Row title={p.name} note={hint} noteLines={3} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />
-            {under ? <View style={{ paddingLeft: 64, paddingBottom: 12 }}>{button}</View> : null}
-          </View>
-        );
-      })}
-    </List>
+    <View>
+      <Row title={p.name} note={hint} noteLines={3} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />
+      {under ? <View style={{ paddingLeft: 64, paddingBottom: 12 }}>{button}</View> : null}
+    </View>
   );
 }
+
+const People = ({ of, ...rest }: PeopleOf & { of: Likely[] }) =>
+  of.length ? <List>{of.map((one, i) => <Person key={one.player.id} of={one} above={of.slice(0, i).map(({ player }) => player.id).join()} {...rest} />)}</List> : null;
 
 /** As many as one looks through; the others are found by more of the name. */
 const LOOKED = 20;
