@@ -1,8 +1,8 @@
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { ImageManipulator, SaveFormat, type ImageRef } from "expo-image-manipulator";
 import type { ComponentRef, RefObject } from "react";
 import type { View } from "react-native";
 import { captureRef } from "react-native-view-shot";
-import { PHOTO_PX } from "~/lib/image-resize";
+import { fitWithin, LOGO_MAX_PX, PHOTO_PX } from "~/lib/image-resize";
 import type { Crop, Size } from "~/lib/photo-crop";
 import { cropBox, mustDraw, staysClear, type Opened } from "./crop-box";
 
@@ -38,8 +38,19 @@ export async function cutPicture(picture: Opened, crop: Crop, paper: RefObject<C
   const drawn = mustDraw(picture, crop);
   const work = drawn ? ImageManipulator.manipulate(await captureRef(paper, { format: "png" })) : ImageManipulator.manipulate(picture.uri).crop(box);
   if (drawn || box.width > PHOTO_PX) work.resize({ width: PHOTO_PX, height: PHOTO_PX });
-  const image = await work.renderAsync();
-  const clear = staysClear(picture);
+  return packed(await work.renderAsync(), staysClear(picture));
+}
+
+/** All of a sponsor's logo, made small: as wide or high as it is, and see-through where it was. */
+export async function shrinkLogo(chosen: Parameters<typeof openPicture>[0]): Promise<Cut> {
+  const picture = await openPicture(chosen, true);
+  const work = ImageManipulator.manipulate(picture.uri);
+  const smaller = fitWithin(picture.width, picture.height, LOGO_MAX_PX);
+  if (smaller) work.resize(smaller);
+  return packed(await work.renderAsync(), staysClear(picture));
+}
+
+async function packed(image: ImageRef, clear: boolean): Promise<Cut> {
   const saved = await image.saveAsync({ format: clear ? SaveFormat.WEBP : SaveFormat.JPEG, compress: clear ? 0.9 : 0.85, base64: true });
   if (!saved.base64) throw new Error("The cropped photo came back empty");
   return { uri: saved.uri, bytes: Uint8Array.from(atob(saved.base64), (c) => c.charCodeAt(0)), type: clear ? "image/webp" : "image/jpeg" };

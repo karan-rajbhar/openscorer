@@ -2,11 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, CircleCheckBig, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
-import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { tournamentKey, type TournamentPage } from "@/data/tournament";
 import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
-import { openSitePage } from "@/links/site-page";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -114,7 +112,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
       {organiser ? (
         <List>
           {row(Pencil, "Edit details", leave(() => go(`/tournaments/edit?id=${t.id}`)))}
-          {row(Handshake, "Sponsors", closeAfter(() => openSitePage(`${SITE_URL}/tournaments/${t.id}`)), "On the website, under its ⋯")}
+          {row(Handshake, "Sponsors", leave(() => go(`/sponsors/tournament/${t.id}`)))}
           {over
             ? <Row icon={RotateCcw} title="Open it again" note="For more teams and matches" disabled={busy !== null} onPress={reopen} />
             : row(CircleCheckBig, "Close the tournament", () => onView("close"))}
