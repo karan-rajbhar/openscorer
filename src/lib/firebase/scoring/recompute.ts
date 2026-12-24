@@ -919,7 +919,8 @@ function cameOnSince(r: Replay, { before, innings }: RecomputeInput, bowler: str
  * Marks the crease and the current bowler: the `crease` override's when given
  * (and on the card), else the over's. The one the scorer chose since the last
  * ball (`set_current_bowler`) stays, with no bowler in the over yet or in the
- * middle of it, unless they bowled the over just ended.
+ * middle of it, unless they bowled the over just ended. In the middle of it an
+ * undo takes them off again: it goes back to before they came on.
  */
 function markCurrent(r: Replay, input: RecomputeInput): void {
   const override = input.crease?.bowler;
@@ -929,7 +930,7 @@ function markCurrent(r: Replay, input: RecomputeInput): void {
   const chosenBowler =
     override && r.bowling.has(override)
       ? override
-      : on && (r.lastBowler === null || cameOnSince(r, input, on))
+      : on && (r.lastBowler === null || (!input.crease && cameOnSince(r, input, on)))
         ? on
         : null;
 

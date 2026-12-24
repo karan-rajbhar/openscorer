@@ -18,7 +18,7 @@ import type {
   InningsRow,
   MatchesRow,
 } from "../types";
-import { replacePlayer } from "./scoring";
+import { movePlayer, replacePlayer, setCurrentBowler } from "./scoring";
 
 const { TA, TB } = SYNTHETIC_ROSTERS;
 
@@ -162,6 +162,21 @@ describe("replace_player", () => {
     });
     const after = await side.ds.getById("matches", "M");
     expect(after?.player_of_the_match_id).toBe(right);
+  });
+
+  it("does not count who was on when a batter retired, but never bowled", async () => {
+    const side = stage2Driver(syntheticTables({ overs_per_innings: 5 }), true);
+    const replay = new GoldenReplay(side, "M", SYNTHETIC_ROSTERS);
+    await replay.step({ kind: "ball", ball: { runs: 0 } });
+    await setCurrentBowler(side.ctx, "M", "b8");
+    await side.retire("M", "a1", "retired_hurt");
+    await side.reassignBowler("M", "b9");
+    // Put together with another profile, there is nothing of b8's to move.
+    const profile = { asScorer: false };
+    expect(await movePlayer(side.ctx, "M", "b8", "b10", profile)).toBeNull();
+    // And b9's part can be b8's after all.
+    const args = { p_match_id: "M", p_from_id: "b9", p_to_id: "b8" };
+    expect(await replacePlayer(side.ctx, args)).toEqual({ team_id: "TB" });
   });
 
   it("refuses to merge two players, to cross teams, to replace nobody, and non-scorers", async () => {

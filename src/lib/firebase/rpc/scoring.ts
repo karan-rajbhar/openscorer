@@ -107,6 +107,7 @@ import {
   ballDocsAfter,
   battingWithCrease,
   bowlingWithBowler,
+  cameOnBefore,
   canApplyIncrementally,
   checkBallArgs as checkBall,
   creaseChangeError,
@@ -1755,13 +1756,13 @@ async function undoInTransaction(
   }
 
   const remaining = bundle.balls.filter((b) => b.id !== last.id);
-  // The crease and bowler the undone entry was recorded with (a retirement
-  // has no bowler) are the state just before it, whatever the remaining log
-  // would give: a strike or a bowler changed by hand since the ball before.
+  // The crease and bowler the undone entry was recorded with are the state
+  // just before it, whatever the remaining log would give: a strike or a
+  // bowler changed by hand since the ball before.
   const out = runRecompute(bundle, remaining, now, {
     striker: last.batsman_id ?? null,
     nonStriker: last.non_striker_id ?? null,
-    bowler: last.bowler_id ?? null,
+    bowler: last.bowler_id ?? last.on_bowler_id ?? null,
   });
   // Removing the ball that closed an innings (or finished the match) reopens
   // that innings so scoring can resume from it.
@@ -2840,6 +2841,7 @@ async function awardToFieldingSide(
       extras: args.p_runs,
       extra_type: type,
       penalty_team_id: args.p_team_id,
+      ...(theirs ? {} : cameOnBefore(current)),
       seq,
       commentary: `${type === "bonus" ? "Bonus" : "Penalty"}: +${args.p_runs} runs awarded to fielding team (${reason ?? ""})`,
     };
@@ -3169,12 +3171,14 @@ export async function movePlayer(
       t.where<InningsRow>("innings", [["match_id", "==", matchId]]),
       t.where<OversRow>(OVERS_COLLECTION, [["match_id", "==", matchId]]),
     ]);
+    // Whoever was on when a batter retired may never have bowled.
+    const part = (key: string, value: unknown) => (key === "on_bowler_id" ? undefined : value);
     const mentions = (id: string) => {
       const needle = JSON.stringify(id);
       return (
         innings.some((inn) =>
-          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null).includes(needle)),
-        ) || overs.some((o) => JSON.stringify(o.balls ?? []).includes(needle))
+          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null, part).includes(needle)),
+        ) || overs.some((o) => JSON.stringify(o.balls ?? [], part).includes(needle))
       );
     };
     if (!mentions(from)) {

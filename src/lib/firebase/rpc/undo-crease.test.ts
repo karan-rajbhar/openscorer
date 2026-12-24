@@ -145,6 +145,29 @@ describe("a bowler brought on in the middle of the over", () => {
     expect(at.crease().bowler).toBe("b8");
   });
 
+  const RETIRES = (ctx: Changed["side"]["ctx"]) =>
+    retireBatter(ctx, { p_match_id: "M", p_player_id: "a1", p_type: "retired_hurt" });
+  const FIELDING_RUNS = (ctx: Changed["side"]["ctx"]) =>
+    awardPenaltyRuns(ctx, { p_match_id: "M", p_runs: 5, p_type: "penalty", p_team_id: "TB" });
+
+  // As every phone shows it: the time before what is undone.
+  it.each([
+    ["a retirement", RETIRES],
+    ["runs to the fielding side", FIELDING_RUNS],
+  ])("goes with the undo of %s they came on after", async (_what, entry) => {
+    const { side, crease } = await broughtOnAfter(3);
+    await entry(side.ctx);
+    await setCurrentBowler(side.ctx, "M", "b9");
+    await undoLastBall(side.ctx, "M");
+    expect(crease().bowler).toBe("b8");
+
+    await setCurrentBowler(side.ctx, "M", "b7");
+    await entry(side.ctx);
+    await setCurrentBowler(side.ctx, "M", "b9");
+    await undoLastBall(side.ctx, "M");
+    expect(crease().bowler).toBe("b7");
+  });
+
   it("does not finish the over before, when that is one ball short after all", async () => {
     const { crease, correct } = await broughtOnAfter(6);
     await correct("wide", 1);
