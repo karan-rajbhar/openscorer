@@ -126,7 +126,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
           <T v="strong">{`Is this ${twin.name}?`}</T>
           <T v="small" c="muted">{there.has(twin.id) ? `${twin.name} is in the squad already. The same person twice splits their runs and wickets.` : `${twin.name} is on OpenScorer already (${foundPlayerHint(twin)}). The same person twice splits their runs and wickets.`}</T>
           <Button testID="same-player" wide label={`Yes, it is ${twin.name}`} disabled={busy} onPress={() => (there.has(twin.id) || ticked.has(twin.id) ? setTyped("") : tick(twin))} />
-          <Button testID="other-player" wide look="outline" label={twins.exact ? `No, a second "${name}"` : `No, "${name}" is somebody else`} busy={busy} onPress={() => void addNew()} />
+          <Button testID="other-player" wide look="outline" label="No, somebody else" busy={busy} onPress={() => void addNew()} />
         </Card>
       ) : (
         <List>
