@@ -132,17 +132,16 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     return {
       waiting, title: "Paste a list of names",
       body: (
-        <Field
-          testID="names" label="One name on each line" value={text} onChangeText={setText} editable={!looks} multiline textAlignVertical="top" autoCapitalize="words" autoCorrect={false} spellCheck={false} style={{ minHeight: 180 }}
-          hint="Hold a finger here to paste. Numbers and dots fall away. Nobody goes in before you have seen the list." error={tooMany ? `Paste up to ${MAX_PASTED_NAMES} names at a time` : null}
-        />
-      ),
-      footer: (
         <>
-          <Button testID="check-names" wide label={looks ? `Looking up ${count.done} of ${count.of}` : names.length ? `Check ${names.length} ${names.length === 1 ? "name" : "names"}` : "Check the names"} busy={looks} disabled={busy !== null || names.length === 0 || tooMany} onPress={check} />
+          <Field
+            testID="names" label="One name on each line" value={text} onChangeText={setText} editable={!looks} multiline textAlignVertical="top" autoCapitalize="words" autoCorrect={false} spellCheck={false} style={{ minHeight: 180 }}
+            hint="Hold a finger here to paste. Numbers and dots fall away. Nobody goes in before you have seen the list." error={tooMany ? `Paste up to ${MAX_PASTED_NAMES} names at a time` : null}
+          />
+          {/* Not beside the other one: with the keyboard up a small phone has no room for both. */}
           <Button testID="back" wide look="ghost" label="Back" onPress={leave} />
         </>
       ),
+      footer: <Button testID="check-names" wide label={looks ? `Looking up ${count.done} of ${count.of}` : names.length ? `Check ${names.length} ${names.length === 1 ? "name" : "names"}` : "Check the names"} busy={looks} disabled={busy !== null || names.length === 0 || tooMany} onPress={check} />,
     };
   }
 
