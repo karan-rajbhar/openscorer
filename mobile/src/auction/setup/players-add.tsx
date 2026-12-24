@@ -94,8 +94,10 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
     went([p.name]);
     clear();
   }, true);
-  const addNew = () => void send("add new", () => addNewAuctionPlayer(now.id, name, requests.of(name)), () => {
-    requests.done(name);
+  // Without an answer the same one is asked for again, until the auction shows one more of that name: the next is somebody else.
+  const asked = `${name} ${people.filter((p) => p.name === name).length}`;
+  const addNew = () => void send("add new", () => addNewAuctionPlayer(now.id, name, requests.of(asked)), () => {
+    requests.done(asked);
     went([name]);
     clear();
   }, true);

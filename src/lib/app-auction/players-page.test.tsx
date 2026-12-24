@@ -422,6 +422,19 @@ describe("somebody by name", () => {
     expect((await p.names()).filter((n) => n === "Ola Reed")).toHaveLength(1);
   });
 
+  it("is a second one of that name once the first is there, though the answer to that was lost", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.type("search", "Ola Reed");
+    hall.trouble = (sent) => (sent.startsWith("new") ? "unheard" : undefined);
+    await p.tap("new-player", 800);
+    hall.trouble = () => undefined;
+    await p.tap("new-player");
+    expect(p.says("sheet")).toContain("Ola Reed is in the auction already");
+    await p.tap("other-player", 800);
+    expect((await p.names()).filter((n) => n === "Ola Reed")).toHaveLength(2);
+  });
+
   it("does not take what is typed for the next one while the first is on its way", async () => {
     const p = await phone();
     await p.tap("add-players");
