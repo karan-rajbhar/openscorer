@@ -35,6 +35,8 @@ vi.mock("~/lib/firebase/server", () => ({
 
 import { POST } from "~/app/api/scoring/replay/route";
 import type { NextRequest } from "next/server";
+import { serializableFirestore } from "~/test/serializable-firestore";
+import { callRpc } from "./firebase/rpc";
 import {
   awardPenaltyRuns,
   recordBall,
@@ -460,5 +462,61 @@ describe("the scoring engine recognises replayed client actions", () => {
       "e1",
       "e2",
     ]);
+  });
+
+  it("knows a ball again after five overs of the other phone's", async () => {
+    const { side: s, striker, nonStriker, bowler } = await startedMatch();
+    const ctx = (id: string): ScoringContext => ({
+      ...s.ctx,
+      clientActionId: id,
+    });
+    const four = {
+      p_match_id: M,
+      p_bowler_id: bowler,
+      p_batsman_id: striker,
+      p_non_striker_id: nonStriker,
+      p_runs_scored: 4,
+    };
+    await recordBall(ctx("four"), four);
+    for (let n = 0; n < 20; n += 1) {
+      await setCurrentBatsmen(ctx(`there-${n}`), M, nonStriker, striker);
+      await setCurrentBatsmen(ctx(`back-${n}`), M, striker, nonStriker);
+    }
+    await recordBall(ctx("four"), four);
+    expect(ballLog(s)).toHaveLength(4);
+  });
+
+  it("answers a ball that came twice at one moment with nothing the lost try had made", async () => {
+    const { side: s, striker, nonStriker, bowler } = await startedMatch();
+    const store = serializableFirestore(s.ds);
+    const send = (db: object) =>
+      callRpc(
+        "record_ball",
+        {
+          p_match_id: M,
+          p_bowler_id: bowler,
+          p_batsman_id: striker,
+          p_non_striker_id: nonStriker,
+          p_runs_scored: 2,
+          p_client_action_id: "x1",
+          p_with_delta: true,
+        },
+        { db: db as never, ds: s.ds, uid: ADMIN, user: null },
+      );
+    // The other copy is saved while this one is at work, so Firestore throws
+    // away what this one did and runs it again.
+    const overtaken = {
+      ...store,
+      runTransaction: async (work: (tx: object) => Promise<unknown>) => {
+        await store.runTransaction((tx) =>
+          work({ ...(tx as object), set: () => null, delete: () => null }),
+        );
+        await send(store);
+        return store.runTransaction((tx) => work(tx as object));
+      },
+    };
+    // Its ball had an id that nobody has: the phone reads the score instead.
+    expect(await send(overtaken)).toMatchObject({ delta: null });
+    expect(ballLog(s)).toHaveLength(4);
   });
 });

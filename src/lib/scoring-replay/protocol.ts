@@ -35,7 +35,7 @@ export const REPLAY_VERSION = 1;
 export const SUPPORTED_REPLAY_VERSIONS: readonly number[] = [1];
 
 /**
- * Most actions in one batch. A match remembers its last 20 client action
+ * Most actions in one batch. A match remembers its last 60 client action
  * ids (`CLIENT_ACTION_MEMORY` in the scoring engine); a batch whose reply is
  * lost is re-sent whole, so it must fit in that memory for every action in
  * it to be recognised. The client sends {@link REPLAY_BATCH_SIZE}.

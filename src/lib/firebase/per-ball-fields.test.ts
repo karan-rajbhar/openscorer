@@ -122,7 +122,7 @@ describe("per-ball fields migration plan", () => {
         id: "m1",
         current_innings: 1,
         last_ball_seq: 9,
-        recent_client_actions: ids("m", 15),
+        recent_client_actions: ids("m", 45),
       },
     ];
     const innings: Doc[] = [
@@ -130,14 +130,14 @@ describe("per-ball fields migration plan", () => {
         id: "i1",
         match_id: "m1",
         innings_number: 1,
-        recent_client_actions: ids("i", 12),
+        recent_client_actions: ids("i", 36),
       },
     ];
     const first = planPerBallFields({ matches, innings });
     expect(first.updates).toHaveLength(1);
     const merged = first.updates[0]!.data.recent_client_actions as string[];
-    expect(merged).toHaveLength(20);
-    expect(merged.at(-1)).toBe("i11");
+    expect(merged).toHaveLength(60);
+    expect(merged.at(-1)).toBe("i35");
     Object.assign(innings[0]!, first.updates[0]!.data);
     expect(planPerBallFields({ matches, innings }).updates).toEqual([]);
   });
@@ -149,7 +149,7 @@ describe("per-ball fields migration plan", () => {
         ["b", "c"],
       ],
       [[], ["x"]],
-      [Array.from({ length: 25 }, (_, i) => `k${i}`), ["k3", "z"]],
+      [Array.from({ length: 65 }, (_, i) => `k${i}`), ["k3", "z"]],
     ];
     for (const lists of cases) {
       expect(mergeInScript(...lists)).toEqual(mergeActionIds(...lists));

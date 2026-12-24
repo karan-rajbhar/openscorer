@@ -679,6 +679,12 @@ export interface BallByBallRow {
    * (or leg byes), which count to neither the striker nor the bowler.
    */
   no_ball_runs?: "bye" | "leg_bye" | null;
+  /**
+   * On an entry without a bowler (a retirement, runs to the fielding side):
+   * who was on, when they had come on since the last ball. Its undo brings
+   * them back; absent, it was who bowled that ball.
+   */
+  on_bowler_id?: string | null;
   seq: number;
   created_at: string | null;
 }

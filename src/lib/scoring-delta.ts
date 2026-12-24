@@ -238,7 +238,10 @@ export function applyScoringDelta<M extends SnapshotMatch, D>(
       lastBallOver(written.get(pos.current.id)) < pos.displayOver
     ) {
       // Nothing recorded in that over yet, or no more (the innings' last
-      // ball, which it caches, is in an earlier over).
+      // ball, which it caches, is in an earlier over). Or balls from before
+      // that one, when a correction left the earlier over a ball short.
+      const had = sameInnings && before.displayOver === pos.displayOver;
+      if (had && prev.thisOverDeliveries.length) return null;
       thisOverDeliveries = [];
     } else if (sameInnings && before.displayOver === pos.displayOver) {
       thisOverDeliveries = prev.thisOverDeliveries;

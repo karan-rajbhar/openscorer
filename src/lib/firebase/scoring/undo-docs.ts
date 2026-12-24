@@ -310,7 +310,7 @@ export function docsBeforeLast(match: Match, innings: Innings, overs: OversRow[]
   return docsWith(match, { innings, overs }, (log) => log.slice(0, -1), {
     striker: ball.batsman_id,
     nonStriker: ball.non_striker_id,
-    bowler: ball.bowler_id ?? null,
+    bowler: ball.bowler_id ?? ball.on_bowler_id ?? null,
   });
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InningsRow } from "./firebase/types";
 import type { OversRow } from "./firebase/scorecard";
 import type { QueuedAction } from "./offline-queue";
-import { applyLiveResync, mergeScoringDeltas } from "./scoring-delta";
+import { applyLiveResync, applyScoringDelta, mergeScoringDeltas } from "./scoring-delta";
 import {
   entryForChange,
   pushEntry,
@@ -307,6 +307,32 @@ describe("instant scoring predictions", () => {
       match: { ...snapshot.match, current_innings: 2 },
     };
     expect(baseWithDocs(base, otherInnings, [], [])).toBeNull();
+  });
+});
+
+describe("applyScoringDelta", () => {
+  it("reads again when the over on show has balls from before the last one", () => {
+    const over = (n: number, balls: object[]): OversRow => ({
+      id: `${INN}_${n}`,
+      match_id: M,
+      innings_id: INN,
+      over_number: n,
+      balls: balls as OversRow["balls"],
+      updated_at: null,
+    });
+    // The second over began with a wide, then a correction left the first one
+    // a ball short: that ball, bowled last, is all an answer brings.
+    const last = { id: "last", over_number: 0, seq: 8 };
+    const inn = innings({ total_balls: 6, last_ball: last as never });
+    const first = over(0, [last]);
+    const answered = (second: object[]) => {
+      const { snapshot } = stateOf(inn, [first, over(1, second)]);
+      const answer = { match: snapshot.match, innings: [inn], overs: [first] };
+      return applyScoringDelta(snapshot, answer as never, NAMES);
+    };
+    expect(answered([{ id: "wide", over_number: 1, seq: 7 }])).toBeNull();
+    // Nothing on show: nothing to read.
+    expect(answered([])?.thisOverDeliveries).toEqual([]);
   });
 });
 
