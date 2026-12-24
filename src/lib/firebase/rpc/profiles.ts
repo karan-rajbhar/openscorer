@@ -17,6 +17,7 @@ import {
   userIdsByEmail,
   userIdsByPhone,
 } from "../user-private";
+import { withoutContact } from "~/lib/auction/names";
 import { remapAuctionUser } from "~/lib/auction/remap";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import {
@@ -712,6 +713,10 @@ export async function assertMayActForPlaceholder(
  * who may. With `id`, the profile is made under that id, once: asking
  * again answers the one there is, or whom they have become since, so a step
  * repeated after a failure (or tapped twice) cannot make a second player.
+ *
+ * Somebody else types or pastes the name, and it stands on public pages: a
+ * phone number or an address in it is left out. One that is nothing else is
+ * refused before anything is written. `name`: as it is kept.
  */
 export async function createPlaceholderProfile(
   ds: DataSource,
@@ -720,20 +725,22 @@ export async function createPlaceholderProfile(
     Pick<UsersRow, "playing_role" | "batting_hand" | "bowling_style">
   > = {},
   id?: string,
-): Promise<{ userId: string; username: string }> {
+): Promise<{ userId: string; username: string; name: string }> {
+  const name = withoutContact(fullName);
+  if (!name) throw new DbQueryError("Enter the player's name", "22023");
   if (id) {
     const existing = (await ds.getById("users", id)) as unknown as UsersRow | null;
-    if (existing) return { userId: id, username: existing.username ?? "" };
+    if (existing) return { userId: id, username: existing.username ?? "", name };
     const now = (await playersNow(ds, [id]))[id];
-    if (now) return { userId: now, username: "" };
+    if (now) return { userId: now, username: "", name };
   }
-  const slug = fullName.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
-  const username = await generateUniqueUsername(ds, fullName, null);
+  const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "") || "player";
+  const username = await generateUniqueUsername(ds, name, null);
   const userId = id ?? newId();
   await ds.insert("users", [
     buildUserDoc({
       id: userId,
-      full_name: fullName,
+      full_name: name,
       username,
       is_placeholder: true,
       ...details,
@@ -745,7 +752,7 @@ export async function createPlaceholderProfile(
     { email: `player.${slug}.${userId.slice(0, 8)}@players.local` },
     null,
   );
-  return { userId, username };
+  return { userId, username, name };
 }
 
 export async function createTeamPlayer(
@@ -775,8 +782,6 @@ export async function createTeamPlayer(
   username: string;
 }> {
   if (!callerId) throw new DbQueryError("Authentication required", "42501");
-  const name = (fullName ?? "").trim();
-  if (!name) throw new DbQueryError("Player name is required", "22023");
   if (requestId && !SQUAD_REQUEST_ID.test(requestId)) {
     throw new DbQueryError("Not a valid request id for a new player", "22023");
   }
@@ -784,7 +789,12 @@ export async function createTeamPlayer(
   await assertMayAddPlayers(ds, callerId, teamId, matchId);
 
   const id = requestId ? squadPlayerIdOf(teamId, requestId) : undefined;
-  const { userId, username } = await createPlaceholderProfile(ds, name, {}, id);
+  const { userId, username, name } = await createPlaceholderProfile(
+    ds,
+    fullName ?? "",
+    {},
+    id,
+  );
   // Under a request's id this may be a repeat: the squad entry is there.
   const already = id
     ? await ds.query(

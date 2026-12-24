@@ -21,6 +21,7 @@ import {
   SelectValue,
   Textarea,
 } from "~/components/ds/field";
+import { withoutContact } from "~/lib/auction/names";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
@@ -204,7 +205,7 @@ function useRegistration(auctionId: string) {
     event.preventDefault();
     if (sending) return;
     setError(null);
-    const name = values.name.trim();
+    const name = withoutContact(values.name);
     if (name.length < 2) {
       setNameError("Enter your name");
       nameField.current?.focus();

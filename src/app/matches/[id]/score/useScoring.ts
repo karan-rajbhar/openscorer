@@ -4,6 +4,7 @@ import { onCardFor, sideRuleOf } from "~/lib/match-players";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMatch, getTeamPlayers, getScoringState } from "../../queries";
 import type { ScoringAccess } from "../../types";
+import { withoutContact } from "~/lib/auction/names";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import { startMatch } from "../../mutations";
@@ -3421,7 +3422,15 @@ export function useScoring(
       toast.error("Could not find team to add player to");
       return null;
     }
-    const fullName = name.trim().replace(/\s+/g, " ");
+    // A new player's name as the server will keep it (`createPlaceholderProfile`):
+    // it shows here, and is queued, before the server has heard of them.
+    const fullName = existingUserId
+      ? name.trim().replace(/\s+/g, " ")
+      : withoutContact(name);
+    if (!fullName) {
+      toast.error("Enter the player's name");
+      return null;
+    }
     /** The player in the squad on this screen, on the side they were added to. */
     const showInSquad = (userId: string, shownName: string) => {
       const newPlayer: Player = {

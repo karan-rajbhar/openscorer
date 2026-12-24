@@ -36,6 +36,7 @@ import {
   SEARCH_WAIT_MS,
   SUGGESTIONS_SHOWN,
   typedHandle,
+  typedPlayer,
   whyNotAddable,
   type FoundPlayer,
   type PlayerSearchResult,
@@ -186,7 +187,8 @@ export function PlayerPicker({
   );
 
   const showSearch = Boolean(addPlayer) || rows.length > searchThreshold;
-  const q = normalize(query);
+  const typed = typedPlayer(query);
+  const q = normalize(typed);
   const handle = typedHandle(q);
   const canAdd = Boolean(addPlayer && q);
 
@@ -316,7 +318,7 @@ export function PlayerPicker({
     const usable = addPlayer && (canAdd || existing);
     if (!usable || adding) return;
     if (!existing && !sameName.allow()) return;
-    const name = existing?.name ?? query.trim().replace(/\s+/g, " ");
+    const name = existing?.name ?? typed;
     setAdding(existing?.id ?? "new");
     try {
       const id = existing
@@ -404,7 +406,6 @@ export function PlayerPicker({
     }
   };
 
-  const typed = query.trim().replace(/\s+/g, " ");
   const twin = sameName.asking ? sameName.twin : null;
   const twinInSquad = twin !== null && listedIds.has(twin.id);
   const yourPlayers = addPlayer && (q || boxUsed || rows.length === 0) && (

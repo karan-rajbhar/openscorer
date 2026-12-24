@@ -876,6 +876,19 @@ describe("registrations", () => {
     expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
   });
 
+  it("are taken without a phone number, as the form promises", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Asha Rao 98765 43210" });
+    expect(sent).toMatchObject({ name: "Asha Rao", name_key: "asha rao" });
+    await expect(submitRegistration(ds, T, { name: "98765 43210" })).rejects.toThrow("Enter your name");
+    // One that has waited since before that.
+    await ds.update(AUCTION_REGISTRATIONS, sent.id, { name: "Asha Rao 98765 43210" });
+    await approveRegistration(ds, ORG, T, sent.id, { create: true });
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => p.name)).toEqual(["Asha Rao"]);
+    expect(JSON.stringify(ds.all("users"))).not.toContain("98765");
+  });
+
   it("enter the pool when an organiser approves them", async () => {
     await createAuction(ds, ORG, T);
     await setRegistrationOpen(ds, ORG, T, true);

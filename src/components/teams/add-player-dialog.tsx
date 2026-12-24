@@ -37,6 +37,7 @@ import { lookUpPlayers } from "~/lib/player-lookup";
 import {
   SUGGESTIONS_SHOWN,
   typedHandle,
+  typedPlayer,
   whyNotAddable,
   type FoundPlayer,
 } from "~/lib/player-search";
@@ -79,7 +80,7 @@ export function AddPlayerDialog({
   // The people the user's own teams are made of, once the box is open.
   const regulars = useMyPlayers(open ? me?.id : null);
 
-  const trimmed = query.trim().replace(/\s+/g, " ");
+  const trimmed = typedPlayer(query);
   const handle = typedHandle(trimmed);
   const searchable = (handle ?? trimmed).length >= 2;
   const find = useCallback(

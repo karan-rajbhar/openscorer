@@ -19,7 +19,7 @@ import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { noteMyPlayers } from "~/lib/my-players";
 import { whyNotDone } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
-import { playerMatches, teammatesOf, typedHandle } from "~/lib/player-search";
+import { playerMatches, teammatesOf, typedHandle, typedPlayer } from "~/lib/player-search";
 import { rememberPlayer } from "~/lib/recent-players";
 import { playersWords, type Side } from "./setup";
 import type { NewMatch } from "./use-new-match";
@@ -83,7 +83,7 @@ function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: Setup
   const colors = useColors();
   const [query, setQuery] = useState("");
   const { busy, there, once } = useSquad(team);
-  const typed = query.trim().replace(/\s+/g, " ");
+  const typed = typedPlayer(query);
   const clubId = m.club?.id ?? team.club_id;
   const regulars = useMyPlayers(m.uid);
   // Strangers from three letters on, as on the site.
