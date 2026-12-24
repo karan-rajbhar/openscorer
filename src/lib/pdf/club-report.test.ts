@@ -35,14 +35,22 @@ describe.each(Object.entries(CLUBS))("the statistics of a club with %s", (_, pla
     expect(faultsOf(await draw(stats, tab))).toEqual([]);
   });
 
-  it("have every player with every figure in one line", async () => {
+  it("have each table in the order and with the rank of its leaderboard, every player with every figure in one line", async () => {
     const all = `${(await said(stats)).texts.map(close).join("|")}|`;
-    for (const { rank, name, points: p, matches, batting: b, bowling: w, fielding: f } of stats.rows) {
-      const row = (...figures: (string | number)[]) => ["", rank, close(name), ...figures, ""].join("|").replace(/—/g, "–");
-      expect(all).toContain(row(matches, p.batting, p.bowling, p.fielding, p.total));
-      if (b) expect(all).toContain(row(b.innings, b.notOuts, b.runs, b.balls, b.highestScoreDisplay, b.averageDisplay, b.strikeRateDisplay, b.fours, b.sixes, b.fifties, b.centuries));
-      if (w) expect(all).toContain(row(w.innings, w.overs, w.maidens, w.runsConceded, w.wickets, w.bestBowling.display, w.averageDisplay, w.economyDisplay, w.threeWickets, w.fiveWickets));
-      if (f) expect(all).toContain(row(f.catches, f.stumpings, f.runOuts, f.totalDismissals));
+    const { mvp, batting, bowling, fielding } = stats.data;
+    const line = <E extends { name: string }>(list: readonly E[], by: (e: E) => number, figures: (e: E) => (string | number)[]) =>
+      list.map((e) => ["", list.filter((other) => by(other) > by(e)).length + 1, close(e.name), ...figures(e), ""].join("|").replace(/—/g, "–"));
+    const tables = {
+      Points: line(mvp, (e) => e.totalPoints, (e) => [e.matches, e.battingPoints, e.bowlingPoints, e.fieldingPoints, e.totalPoints]),
+      Batting: line(batting, (e) => e.runs, (e) => [e.innings, e.notOuts, e.runs, e.balls, e.highestScoreDisplay, e.averageDisplay, e.strikeRateDisplay, e.fours, e.sixes, e.fifties, e.centuries]),
+      Bowling: line(bowling, (e) => e.wickets, (e) => [e.innings, e.overs, e.maidens, e.runsConceded, e.wickets, e.bestBowling.display, e.averageDisplay, e.economyDisplay, e.threeWickets, e.fiveWickets]),
+      Fielding: line(fielding, (e) => e.totalDismissals, (e) => [e.catches, e.stumpings, e.runOuts, e.totalDismissals]),
+    };
+    for (const [label, rows] of Object.entries(tables)) {
+      // Each row after the one before it.
+      let at = all.indexOf(`|${label}${rows.length}player`);
+      const missing = rows.filter((row) => (at = all.indexOf(row, at)) < 0);
+      expect(missing).toEqual([]);
     }
   });
 });
@@ -87,7 +95,7 @@ describe("a club's report", () => {
   it("says of the points what they are made of", async () => {
     const stats = CLUBS["twenty players"]!();
     expect((await said(stats, "mvp")).first.join("|")).toContain("|Points, ranked by batting, bowling and fielding together · 12 matches · ");
-    expect((await said(stats)).first.join("|")).toContain("|Points for batting, bowling and fielding, added together. ");
+    expect((await said(stats)).first).toContain("Points for batting, bowling and fielding, added together. Players level on points share a rank.");
   });
 
   it("says so when there is nothing yet, with no empty table", async () => {

@@ -65,24 +65,17 @@ const TABLES: Record<StatsTab, readonly string[]> = {
 
 function everything(paper: Paper, stats: ClubStatsExport): Section[] {
   if (stats.rows.length === 0) return [nothing(paper, "No statistics yet. Runs, wickets and records appear once the club plays matches.")];
-  /** A leaderboard as all of them stand here: everyone in the order of the points and with that rank. */
-  const inOrder = (tab: StatsTab): Table => {
-    const table = tableOf(stats.data, tab);
-    const entries = new Map(table.rows.map(({ entry }) => [entry.userId, entry]));
-    return {
-      ...table,
-      columns: table.columns.filter((column) => TABLES[tab].includes(column.short)),
-      rows: stats.rows.flatMap(({ rank, userId }) => (entries.has(userId) ? [{ rank, entry: entries.get(userId)! }] : [])),
-    };
-  };
-  const [points, ...others] = (["mvp", "batting", "bowling", "fielding"] as const).map((tab) => ({ tab, table: inOrder(tab) })).filter(({ table }) => table.rows.length > 0);
+  const [points, ...others] = (["mvp", "batting", "bowling", "fielding"] as const)
+    .map((tab) => ({ tab, table: tableOf(stats.data, tab) }))
+    .filter(({ table }) => table.rows.length > 0)
+    .map(({ tab, table }) => ({ tab, table: { ...table, columns: table.columns.filter((column) => TABLES[tab].includes(column.short)) } }));
   return [
     {
       items: [
         totals(paper, stats),
         records(paper, stats.data.highlights),
         ranking(paper, points!.table, true),
-        paper.text(quiet("Points for batting, bowling and fielding, added together. Players level on points share a rank. The tables that follow are in the same order.")),
+        paper.text(quiet("Points for batting, bowling and fielding, added together. Players level on points share a rank.")),
       ],
     },
     ...others.map(({ tab, table }) => ({ items: [ranking(paper, table, tab === "fielding")] })),
