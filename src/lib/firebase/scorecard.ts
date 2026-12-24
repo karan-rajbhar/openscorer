@@ -392,7 +392,7 @@ export function carriedPenaltiesOf(
 }
 
 export function ballsPerOverOf(
-  match: Pick<MatchesRow, "balls_per_over">,
+  match: Partial<Pick<MatchesRow, "balls_per_over">>,
 ): number {
   return match.balls_per_over && match.balls_per_over > 0
     ? match.balls_per_over

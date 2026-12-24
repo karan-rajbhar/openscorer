@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { BallEvent, Match } from "~/lib/match-types";
-import { readOver, sidesOf } from "../../../mobile/src/matches/match-figures";
+import { sidesOf } from "../../../mobile/src/matches/match-figures";
 
 let n = 0;
 const ball = (over: number, runs: number, more: Partial<BallEvent> = {}): BallEvent =>
-  ({ id: `b${++n}`, innings_id: "i1", over_number: over, ball_number: 1, runs_scored: runs, extras: 0, is_wicket: false, ...more }) as BallEvent;
+  ({ id: `b${++n}`, innings_id: "i1", over_number: over, ball_number: 1, bowler_id: "w", runs_scored: runs, extras: 0, is_wicket: false, ...more }) as BallEvent;
 
 const LOG = [
   ball(0, 0), ball(0, 1), ball(0, 4), ball(0, 0, { extras: 1, extra_type: "wide" }), ball(0, 6), ball(0, 0, { is_wicket: true, dismissal_type: "bowled" }), ball(0, 2),
-  ball(1, 3), ball(1, 0, { is_wicket: true, dismissal_type: "retired_hurt" }), ball(1, 1, { is_wicket: true, dismissal_type: "run_out" }),
+  ball(1, 3), ball(1, 0, { is_wicket: true, dismissal_type: "retired_hurt", bowler_id: null }), ball(1, 1, { is_wicket: true, dismissal_type: "run_out" }),
   ball(0, 4, { innings_id: "i2" }),
 ];
 const team = (id: string, name: string) => ({ id, name, short_name: null });
@@ -29,8 +29,13 @@ describe("what the app's charts draw", () => {
 
   it("ends the race at the real score", () => {
     expect(reds!.overs.at(-1)).toMatchObject({ overNumber: 2, cumulativeRuns: 18, cumulativeWickets: 2 });
-    expect(readOver(reds!, 1)).toMatchObject({ runs: 14, wickets: 1 });
-    expect(readOver(reds!, 5)).toBeNull();
+  });
+
+  it("has what happened in each over, for the card at a touch", () => {
+    expect(reds!.overs.map((o) => o.overNumber)).toEqual([1, 2]);
+    expect(reds!.stories.get(1)).toMatchObject({ sum: "14 runs, 1 wicket", score: "14/1", events: [{ mark: "W" }] });
+    expect(reds!.stories.get(2)).toMatchObject({ sum: "4 runs, 1 wicket", score: "18/2", events: [{ mark: "W" }, { mark: "rh" }] });
+    expect(again!.stories.size).toBe(0);
   });
 
   it("counts every ball once, and nobody hurt as a ball or a wicket", () => {

@@ -155,7 +155,7 @@ Two parts the club and tournament pages share.
 
 ## What a match's page tells
 
-`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `ball-feed.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`.
+`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`. The balls and overs in words are in `src/lib/ball-feed.ts`: the site's charts tell them too.
 
 **Summary** (`summary.tsx`):
 
@@ -170,6 +170,12 @@ Two parts the club and tournament pages share.
 - While somebody reads further down, a new ball waits until the top is in sight again. It would push away the line they are reading.
 - A long innings is drawn in steps as one scrolls, since the page scrolls as a whole.
 - The score after an over or a wicket is counted from the log. Where balls are missing and it cannot be known, none is shown.
+
+**Stats** (`stats.tsx`): the run race and the runs in each over. A touch says what happened in that over, in the words of the Balls tab (`ui/over-chart.tsx`, `ui/over-card.tsx`).
+
+- The card stands above the chart and points at the over. With less room it covers the chart's top. Where that would put it under the finger, it goes to the other side of the chart (`src/lib/over-touch.ts`, the site's too).
+- While a finger slides, the card and the mark in the chart are drawn again and the chart is not. So what the gestures and the drawing are made from has to stay the same from over to over: where the compiler does not see to it, `useMemo` does.
+- A tap anywhere else on the page closes it. `TabbedPage` hears of every touch (`OnPage`); who has dealt with one says so with `preventDefault`. Never `stopPropagation`: the page would think the finger is still down, and swallow the next tap.
 
 **"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
 
