@@ -75,6 +75,7 @@ export function ChannelOverlay({
   sponsor,
   safeZone = false,
   delaySeconds = 0,
+  fit = false,
 }: {
   channelId: string;
   layout?: string;
@@ -83,6 +84,8 @@ export function ChannelOverlay({
   safeZone?: boolean;
   /** `?delay=`: seconds to hold each score change. */
   delaySeconds?: number;
+  /** `?fit=1`: as large as its window. */
+  fit?: boolean;
 }) {
   const [onAir, setOnAir] = useState<OnAir>({ matchId: null, epoch: 0 });
 
@@ -126,6 +129,7 @@ export function ChannelOverlay({
       serverNow={shown.serverNow}
       delaySeconds={delaySeconds}
       showSafeZone={safeZone}
+      fit={fit}
     />
   );
 }
