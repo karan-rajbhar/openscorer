@@ -11,8 +11,9 @@ import { bearerToken } from "~/lib/bearer-token";
  * bytes: JSON (`../../[area]/[name]`) has no room for one. The website's own
  * upload does the rest: who may, what the bytes are, how large, how many a
  * day. `{ url, error }` out, one of them null. A sponsor's logo is new, not
- * in place of another, so its name and places come along
- * (`sponsor?id=&scope=club|tournament&name=&slots=`).
+ * in place of another, so its name and places come along, and the id of the
+ * request, which may be sent twice
+ * (`sponsor?id=&scope=club|tournament&name=&slots=&request_id=`).
  *
  * As with the actions: do not rename a kind while an app that sends it is in
  * use.
@@ -35,6 +36,7 @@ const sponsor: Upload = async (file, id, asked) => {
   form.set("scopeId", id);
   form.set("name", asked.get("name") ?? "");
   for (const slot of asked.getAll("slots")) form.append("slots", slot);
+  form.set("request_id", asked.get("request_id") ?? "");
   form.set("file", file);
   const { data, error } = await uploadSponsorLogo(form);
   return { url: data?.at(-1)?.logo_url ?? null, error };

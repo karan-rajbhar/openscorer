@@ -66,7 +66,7 @@ describe("POST /api/app/photo/{kind}", () => {
   });
 
   it("sends a sponsor's logo as the site's own form does, with its name and places", async () => {
-    const res = await send("sponsor?id=c_1&scope=club&name=Ash%20%26%20Sons&slots=corner&slots=break");
+    const res = await send("sponsor?id=c_1&scope=club&name=Ash%20%26%20Sons&slots=corner&slots=break&request_id=17_ab");
     // The new one is the last of the list.
     expect(await res.json()).toEqual({ url: "https://s/new", error: null });
     const form = sponsors.uploadSponsorLogo.mock.calls[0]![0] as FormData;
@@ -78,6 +78,7 @@ describe("POST /api/app/photo/{kind}", () => {
       ["name", "Ash & Sons"],
       ["slots", "corner"],
       ["slots", "break"],
+      ["request_id", "17_ab"],
     ]);
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(JPEG);
   });
@@ -87,7 +88,7 @@ describe("POST /api/app/photo/{kind}", () => {
     const res = await send("sponsor?id=t-1");
     expect(await res.json()).toEqual({ url: null, error: "Give the sponsor a name" });
     const form = sponsors.uploadSponsorLogo.mock.calls[0]![0] as FormData;
-    expect([form.get("scope"), form.get("name"), form.getAll("slots")]).toEqual(["", "", []]);
+    expect([form.get("scope"), form.get("name"), form.getAll("slots"), form.get("request_id")]).toEqual(["", "", [], ""]);
   });
 
   it("needs to know whose, and nothing else will do", async () => {
