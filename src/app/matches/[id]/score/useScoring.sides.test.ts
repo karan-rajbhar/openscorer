@@ -31,7 +31,10 @@ vi.mock("../../queries", async (real) => {
       return read(...a);
     };
   return {
-    getScoringState: online(getScoringState),
+    getScoringState: async (...a: Parameters<typeof getScoringState>) => {
+      await net.state();
+      return online(getScoringState)(...a);
+    },
     getTeamPlayers: async (...a: Parameters<typeof getTeamPlayers>) => {
       await net.squads();
       return online(getTeamPlayers)(...a);
@@ -59,9 +62,10 @@ type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
 /**
  * `answers`: how many more requests get one. `lost`: they are taken, and the
- * answer lost. `reads`: what is read gets one. `squads`: a squad comes after it.
+ * answer lost. `reads`: what is read gets one. `state`, `squads`: the score, a
+ * squad comes after it.
  */
-const net = { down: false, answers: Infinity, lost: false, reads: true, squads: async () => {} };
+const net = { down: false, answers: Infinity, lost: false, reads: true, state: async () => {}, squads: async () => {} };
 
 const send = async (init: RequestInit) => {
   const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
@@ -86,7 +90,7 @@ function seed(match: object = {}) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true, squads: async () => {} });
+  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true, state: async () => {}, squads: async () => {} });
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
@@ -1544,6 +1548,7 @@ it("one's own ball that ended the innings goes without a signal too, in a match 
 
 /** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
 describe("a ball on its way in a match with a limit of balls an over", () => {
+  /** A four. Its request is answered, or not, once `end` says so; `online` takes all others. */
   async function onItsWay() {
     seed({ overs_per_innings: 5, max_balls_per_over: 8 });
     const r = await open();
@@ -1552,39 +1557,88 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     await saved();
     const sent = vi.fn();
     const online = fetch;
-    let go!: () => void;
-    const waits = new Promise<void>((done) => (go = done));
+    let end!: (answered: boolean) => void;
+    const ends = new Promise<boolean>((done) => (end = done));
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       sent();
-      await waits;
+      if (!(await ends)) throw new TypeError("Failed to fetch");
       return online(url, init);
     });
     act(() => void r.current.handleScore("b1", "a1", "a2", { runsScored: 4 } as never));
     await settled();
-    return { r, sent, go, online };
+    return { r, sent, end, online };
   }
+  const score = (r: Screen) => {
+    const { total_balls, total_runs } = r.current.match!.innings![0]!;
+    return [total_balls, total_runs];
+  };
+  const runsStored = () =>
+    (side.ds.all("overs") as unknown as OversRow[]).flatMap((o) => o.balls).map((b) => b.runs_scored);
 
-  it("is sent when scoring is opened again, if the app was killed then", async () => {
-    const { online } = await onItsWay();
+  it.each([
+    ["the app was killed then", false],
+    ["it was closed then, and the answer came after", true],
+  ])("shows when scoring is opened again without a signal, and counts once: %s", async (_what, answered) => {
+    const { end, online } = await onItsWay();
+    cleanup();
+    if (answered) end(true);
+    await settled();
+    vi.stubGlobal("fetch", online);
+    signal(false);
+    const r = await open();
+    expect(score(r)).toEqual([1, 4]);
+    await balls(r, 1, { runsScored: 1 });
+    expect(score(r)).toEqual([2, 5]);
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(runsStored()).toEqual([4, 1]);
+    expect(score(r)).toEqual([2, 5]);
+  });
+
+  it.each([
+    ["gets its answer", true],
+    ["gets none", false],
+  ])("keeps its place when scoring is closed and opened again, and the first request %s", async (_what, answered) => {
+    const { end, online } = await onItsWay();
     cleanup();
     vi.stubGlobal("fetch", online);
-    await open();
-    await saved();
-    expect(ballsStored()).toEqual([1]);
+    net.answers = 0;
+    const r = await open();
+    expect(score(r)).toEqual([1, 4]);
+    await balls(r, 1, { runsScored: 1 });
+    // The page that was closed hears of it only now.
+    net.answers = Infinity;
+    end(answered);
+    await settled();
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(runsStored()).toEqual([4, 1]);
+    expect(score(r)).toEqual([2, 5]);
+  });
+
+  // The app has its keys on the screen as soon as this phone's copy is there.
+  it("shows at once when scoring is opened again and the score cannot be read yet", async () => {
+    await onItsWay();
+    cleanup();
+    net.state = () => new Promise(() => {});
+    const { result: r } = renderHook(() => useScoring(M));
+    await waitFor(() => expect(r.current.match).not.toBeNull());
+    expect(score(r)).toEqual([1, 4]);
+    expect(r.current.loading).toBe(true);
   });
 
   it("is sent once, also when the queue is sent meanwhile", async () => {
-    const { r, sent, go } = await onItsWay();
+    const { r, sent, end } = await onItsWay();
     act(() => void r.current.flushOfflineQueue());
     await settled();
     expect(sent).toHaveBeenCalledTimes(1);
-    go();
+    end(true);
     await saved();
     await settled();
     expect(sent).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
     expect(r.current.pendingCount).toBe(0);
-    expect(r.current.match!.innings![0]!.total_balls).toBe(1);
+    expect(score(r)).toEqual([1, 4]);
     expect(ballsStored()).toEqual([1]);
   });
 });

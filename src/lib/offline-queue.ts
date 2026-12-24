@@ -94,6 +94,8 @@ export interface QueuedActionBase {
   instant?: boolean;
   /** When it was last sent (ms since epoch); set before each attempt. */
   sentAt?: number;
+  /** Sent on its own, and shown only once it was answered: closed before that, no copy of the screen has it. */
+  unseen?: boolean;
   /**
    * The score it was entered against (instant scoring's actions): the
    * server refuses it once the score has moved on, e.g. another phone
@@ -608,6 +610,8 @@ export function enqueueAction(
      * the server had not seen it.
      */
     sent?: boolean;
+    /** Not on the screen yet (see `QueuedActionBase.unseen`). */
+    unseen?: boolean;
     /** The score it was entered against (see `QueuedActionBase.basis`). */
     basis?: ScoreBasis | null;
   },
@@ -622,6 +626,7 @@ export function enqueueAction(
     enqueuedAt: now,
     ...(options?.instant ? { instant: true } : {}),
     ...(options?.sent ? { sentAt: now } : {}),
+    ...(options?.unseen ? { unseen: true } : {}),
     ...(options?.basis ? { basis: options.basis } : {}),
   } as QueuedAction;
 

@@ -615,6 +615,8 @@ export function useScoring(
   /** "Restore ball" read back from the device, checked once a state shows. */
   const savedRedoRef = useRef<unknown>(null);
   const restoreRedoRef = useRef<() => void>(() => {});
+  /** A ball that was on its way when scoring was closed, on the screen (set further down). */
+  const showOnItsWayRef = useRef<() => void>(() => {});
 
   /** Save the undo history on the device (debounced; on page hide too). */
   const saveUndoHistory = useCallback(() => {
@@ -1200,6 +1202,7 @@ export function useScoring(
         baseRef.current = confirmed.base;
         void renderShown();
       }
+      showOnItsWayRef.current();
       setFromDevice(true);
       if (!asking && !uncovered) toast.info("Offline: showing the score saved on this device");
       return true;
@@ -1262,6 +1265,7 @@ export function useScoring(
         }
         shown = true;
         restoreRedoRef.current();
+        showOnItsWayRef.current();
       } finally {
         // Whatever the device's storage does, the screen does not stay
         // loading.
@@ -1771,22 +1775,24 @@ export function useScoring(
       /** The score it was sent against: kept with it when it has to wait. */
       basis?: ScoreBasis;
     }> => {
-      const now = { queueId, matchId, type, payload, enqueuedAt: Date.now() } as QueuedAction;
+      // A ball is in the queue while it is on its way. Closed meanwhile, it
+      // stays there: who sends the rest sends it again under its id, and hears.
+      const waits = LOG_ENTRY_TYPES.has(type);
+      const now = { queueId, matchId, type, payload, enqueuedAt: Date.now(), unseen: waits } as QueuedAction;
       const action = entered
         ? { ...now, basis: entered }
         : // Sent once the queue is empty: the screen shows the confirmed
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
-      // A ball is in the queue while it is on its way: closed meanwhile, the
-      // app sends it again under its id.
-      const waits = LOG_ENTRY_TYPES.has(type);
-      if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, basis: action.basis });
+      if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, unseen: true, basis: action.basis });
+      const left = { error: null, delta: null, offline: false, queueId };
       try {
         const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
-          if (waits) removeAction(matchId, queueId);
+          if (waits && !isRelieved()) removeAction(matchId, queueId);
         });
         if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
         const out = await answer;
+        if (waits && isRelieved()) return left;
         if (!out.ok) {
           return {
             error:
@@ -1819,10 +1825,11 @@ export function useScoring(
           queueId,
         };
       } catch {
+        if (waits && isRelieved()) return left;
         return { error: null, delta: null, offline: true, queueId, basis: action.basis };
       }
     },
-    [matchId, syncFromDb, noteSaved],
+    [matchId, syncFromDb, noteSaved, isRelieved],
   );
 
   /**
@@ -2686,16 +2693,24 @@ export function useScoring(
   /** The score `ctx`, worked out on this device, on the screen. */
   const showOnDevice = (ctx: ReplayedContext) => {
     localCtxRef.current = ctx;
-    const state = deliveryResultToScoringState(
-      ctx,
-      ctx.bowlerId,
-      battingTeamPlayers,
-      bowlingTeamPlayers,
-    );
+    const { batting, bowling } = playersRef.current;
+    const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling);
     // Nothing is decided on the device: no result, no innings break.
     applyState({ ...state, match_completed: false, innings_break: false }, false);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
+
+  // Such a ball was on no screen yet: missing there, it would be entered once
+  // more. What was scored after it was scored on a screen that had it.
+  useEffect(() => {
+    showOnItsWayRef.current = () => {
+      const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
+      const waiting = notConfirmed();
+      if (!confirmed || !waiting.filter(inOfflineMode).at(-1)?.unseen) return;
+      const { start, rest } = countOnDevice(waiting, confirmed);
+      showOnDevice(replayOnDevice(start, rest, confirmed.match));
+    };
+  });
 
   /** The screen after `undone` was taken back on this device: the score `ctx`. */
   const showUndoneOnDevice = (undone: QueuedAction, ctx: ReplayedContext) => {
