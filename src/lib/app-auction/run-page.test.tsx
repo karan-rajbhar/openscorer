@@ -1,0 +1,157 @@
+// @vitest-environment node
+import type { ComponentType } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { builtinEnvironments } from "vitest/runtime";
+import { AIM_MS } from "~/lib/auction/aim";
+import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
+import { next, owner, server } from "./__fixtures__/hall";
+import { feels, parts } from "./__fixtures__/parts";
+
+// The page needs a document. In a browser's environment its imports would be
+// looked up before the test can stand in for them, and `@/` is not known here.
+await builtinEnvironments.jsdom.setup(globalThis, {});
+const { act, fireEvent, render } = await import("@testing-library/react");
+
+/** The four listeners, by their table, and the watch on the line. */
+const ears = new Map<string, { next: (doc: unknown) => void; status?: (said: string) => void }>();
+const line = { down: false, watchers: new Set<() => void>() };
+
+const APP = "../../../mobile";
+for (const file of [
+  ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
+  ...["avatar", "button", "card", "chip", "choices", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
+  `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
+  "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
+]) vi.doMock(file, () => parts);
+// The app has its own copy of React: its pages are drawn by the one here.
+vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
+vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));
+vi.doMock(`${APP}/src/matches/line`, () => ({
+  lineDown: () => line.down,
+  watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },
+}));
+vi.doMock("~/lib/firebase/realtime", () => ({
+  watchDoc: (_db: unknown, table: string, _id: string, ear: { next: (doc: unknown) => void }) => { ears.set(table, ear); return () => ears.delete(table); },
+}));
+
+// Not for the type checker: what the page is made of is the app's, and has its own types there.
+const { default: RunPage } = (await import("../../../mobile/src/app/tournaments/[id]/auction/run" as string)) as { default: ComponentType };
+
+/** The auctioneer's page on a phone. The server takes 150 ms, and so does the news. */
+async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
+  const hall = server(rules, done);
+  /** Every command that left the phone, in order. */
+  const out: string[] = [];
+  const tell = () => { for (const [table, doc] of Object.entries(hall.docs())) ears.get(table)?.next(doc); };
+  const hear = () => act(async () => tell());
+  // In small steps: the page is drawn as each of them ends.
+  const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 25) await act(() => vi.advanceTimersByTimeAsync(Math.min(25, left))); };
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    const { command } = JSON.parse(init.body as string) as { command: AuctionCommand };
+    out.push([command.type, "team_id" in command && command.team_id, "amount" in command && command.amount].filter(Boolean).join(" "));
+    return new Promise((ok) => setTimeout(() => {
+      let [status, body]: [number, unknown] = [200, { ok: true, status: "applied" }];
+      try {
+        hall.run(command);
+      } catch (err) {
+        [status, body] = [409, { error: { code: (err as AuctionRefusal).code, message: "" } }];
+      }
+      ok({ status, json: () => Promise.resolve(body) });
+      setTimeout(tell, 150);
+    }, 150));
+  });
+  const page = render(<RunPage />);
+  act(() => ears.get("auction_live")!.status!("connected"));
+  await hear();
+  // A new page takes no tap for a moment.
+  await pass(800);
+  /** Nothing is felt where the page takes no tap. */
+  const under = (id: string) => { const key = page.getByTestId(id); return key.closest("[data-rest]") ? page.container : key; };
+  const down = (id: string) => { fireEvent.pointerDown(under(id)); };
+  const lift = (id: string) => { fireEvent.click(under(id)); };
+  return {
+    out, pass, hear, hall, down, lift,
+    tap: (id: string) => { down(id); lift(id); },
+    type: (id: string, value: string) => { fireEvent.input(page.getByTestId(id), { target: { value } }); },
+    value: (id: string) => (page.getByTestId(id) as HTMLInputElement).value,
+    /** What it says; null: it is not there. */
+    says: (id: string) => page.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ") ?? null,
+    all: () => page.container.textContent!.replace(/\u00a0/g, " "),
+    /** Somebody else does something, and the page hears of it. */
+    other: async (action: AuctionAction, actor?: Actor) => { hall.other(action, actor); await hear(); },
+    signal: (is: boolean) => act(() => { line.down = !is; line.watchers.forEach((changed) => changed()); }),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
+  line.down = false;
+  feels.length = 0;
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("another amount than the next step", () => {
+  it("is still there, as it was typed, when the line has been away for a moment", async () => {
+    const p = await phone();
+    p.tap("amount-other");
+    p.type("amount", "4500");
+    p.signal(false);
+    await p.pass(3_000);
+    p.signal(true);
+    expect(p.value("amount")).toBe("4500");
+    p.tap("set-amount");
+    expect(p.says("sheet")).toBeNull();
+    expect(p.all()).toContain("Who bids 4,500 pts?");
+  });
+
+  it("goes with the player it was for, and no field opens by itself for the next", async () => {
+    const p = await phone();
+    p.tap("amount-other");
+    await p.other({ type: "unsold" });
+    expect(p.says("sheet")).toBeNull();
+    await p.other(next("p2"));
+    await p.pass(1_000);
+    expect(p.says("sheet")).toBeNull();
+  });
+
+  it("is not taken just after somebody else's bid: another one stood there a moment ago", async () => {
+    const p = await phone();
+    p.tap("team-Lions");
+    await p.pass(1_000);
+    expect(p.says("amount-500")).not.toBeNull();
+    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    await p.pass(100);
+    p.tap("amount-600");
+    expect(feels.at(-1)).toBe("refused");
+    expect(p.all()).toContain("Who bids 400 pts?");
+    await p.pass(AIM_MS);
+    p.tap("amount-600");
+    expect(p.all()).toContain("Who bids 600 pts?");
+  });
+
+  it.each([100, 250, 350])("is taken %i ms after a bid tapped here, which moved it as well", async (ms) => {
+    const p = await phone();
+    p.tap("team-Lions");
+    await p.pass(ms);
+    p.tap("amount-500");
+    p.tap("team-Tigers");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["bid lions 200", "bid tigers 500"]);
+  });
+
+  it("is the one under the finger, where that was down before the bid came", async () => {
+    const p = await phone();
+    p.tap("team-Lions");
+    await p.pass(1_000);
+    p.down("amount-500");
+    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    p.lift("amount-500");
+    expect(p.all()).toContain("Who bids 500 pts?");
+  });
+});

@@ -65,7 +65,7 @@ export function Pad({ now, live, lot, taps, message, height, down, onDown, onPla
         </View>
       ) : null}
       <View style={{ marginVertical: GAP }}>
-        <Amounts rules={rules} lot={lot} value={taps.raised} onChange={taps.raise} disabled={!goes} />
+        <Amounts rules={rules} lot={lot} value={taps.raised} onChange={taps.raise} disabled={!goes} own={taps.own} />
       </View>
       {paused ? (
         <View style={{ flexBasis: at.teams, flexShrink: 1, minHeight: 100, justifyContent: "center", gap: 10 }}>
