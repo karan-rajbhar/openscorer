@@ -12,11 +12,13 @@ const { act, cleanup, fireEvent, render } = await import("@testing-library/react
 
 const APP = "../../../mobile";
 const toasts: string[] = [];
+const led: string[] = [];
 const toast = { success: (words: string) => void toasts.push(words), error: (words: string) => void toasts.push(words) };
-const plain = Object.assign(new Proxy(parts, { get: (of, name) => (name === "toast" ? toast : (of as Record<string | symbol, unknown>)[name]) }));
+const more: Record<string, unknown> = { toast, go: (to: string) => void led.push(to) };
+const plain = new Proxy(parts, { get: (of, name) => more[name as string] ?? (of as Record<string | symbol, unknown>)[name] });
 for (const file of [
   ...["react-native", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["bridge/toast", "ui/button", "ui/list", "ui/states", "ui/tabs", "ui/text", "ui/theme"].map((name) => `@/${name}`),
+  ...["auction/server-clock", "bridge/toast", "ui/button", "ui/go", "ui/list", "ui/states", "ui/tabs", "ui/text", "ui/theme"].map((name) => `@/${name}`),
   `${APP}/src/streams/streamers`,
 ]) vi.doMock(file, () => plain);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
@@ -55,7 +57,7 @@ const opened: string[] = [];
 const Page = () => <StreamSettings matchId="m1" desk={useDesk("m1")} scores onOpen={(what: string) => opened.push(what)} />;
 const tap = (key: HTMLElement) => act(async () => { fireEvent.click(key); });
 
-beforeEach(() => { doc = null; last = null; answers = true; toasts.length = 0; opened.length = 0; });
+beforeEach(() => { doc = null; last = null; answers = true; toasts.length = 0; opened.length = 0; led.length = 0; });
 afterEach(cleanup);
 
 describe("how a match's stream looks, on the phone", () => {
@@ -63,6 +65,12 @@ describe("how a match's stream looks, on the phone", () => {
     const page = render(<Page />);
     expect(page.getByTestId("send-test")).toBeTruthy();
     expect(page.container.textContent).toContain("so that you know before the first ball");
+  });
+
+  it("leads to the remote, for somebody who does not score", async () => {
+    const page = render(<Page />);
+    await tap(page.getByTestId("stream-graphics"));
+    expect(led).toEqual(["/matches/m1/graphics"]);
   });
 
   it("asks whether the test got there, and takes it off once it was seen", async () => {

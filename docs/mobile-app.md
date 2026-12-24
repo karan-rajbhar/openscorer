@@ -146,14 +146,15 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 `/matches/<id>/stream`, the site's own address (`mobile/src/streams`). The link that lays the score over a video is for everybody. What the stream shows besides is for the match's scorers and streamers: they see the rest of the page.
 
 - **What is on the picture** is `overlay_state/{matchId}`, read and changed by the site's own hook (`useOverlayProducer`), which runs here as it is. `use-desk.ts` shows a tap at once, sends one at a time and says why one did not get there. Nothing is offered before the state was read once.
-- **Drinks, rain and one's own words** stay until somebody takes them off (`durationMs: -1`). Whether anything that goes by itself is still there we do not say: the phone's clock is not the server's.
-- **Steps and help** for PRISM, OBS and vMix are one text with the site (`src/lib/overlay/stream-help.ts`), and so are the notices and the places of the score bar (`desk.ts` beside it). Buttons are called what the tool's own help pages call them.
+- **Drinks, rain and one's own words** stay until somebody takes them off (`durationMs: -1`). This page does not say whether anything that goes by itself is still there; the remote does.
+- **The remote** (`/matches/<id>/graphics`, `remote.tsx`, its words in `remote-words.ts`) is for somebody at the ground who does not score: what is on the picture now, and the few things one shows by hand. "Now" is what the server has (`there` of `use-desk.ts`), not the tap on its way, and a line ends by the server's clock (`strapEndsAt`, `serverAhead`). What cannot be shown is grey by the control room's own test (`strapAvailable` in `src/lib/overlay/strap-text.ts`, `presentationCardAvailable` in `desk.ts` beside it), with a reason that is true at every hour of a match. Every key keeps its place. Without signal all are grey, and nothing is kept for later: a graphic that comes late is wrong. After a minute in a pocket it asks afresh what is on (`POCKET_MS`, "Reconnecting" until then), as nobody tells a phone that its connection has gone. Whoever is taken off as streamer hears it with the next ball, or at their next tap. Fours, sixes and wickets come by themselves on the stream's own page, so the remote cannot know of them.
+- **Steps and help** for PRISM, OBS and vMix are one text with the site (`src/lib/overlay/stream-help.ts`), and so are the notices, the places of the score bar, and what can be shown when (`desk.ts` beside it). Buttons are called what the tool's own help pages call them.
 - **The code to scan**: the server gives its squares (`getLinkCode`), because the package that works them out is not in the app.
 - The app must never take links to `/overlay/`: a phone that films would open the app instead of the score.
 
 **Sponsors** (`sponsors/[scope]/[id]`, of a club or a tournament) and **the links of a club's grounds** (`clubs/streams`) are behind the "⋯" of each. A logo is never cut and keeps what is see-through (`shrinkLogo` in `photo/picture.ts`); it goes by `POST /api/app/photo/sponsor`. A new logo or link carries a request id (`data/one-request.ts`), so that asking again after a lost answer makes no second one.
 
-Still only on the site: the control room with all its graphics, two colours of one's own, keys for a Stream Deck, replays.
+Still only on the site: the rest of the control room (the graphics of a tournament, the line that runs along the bottom, sounds, event cards by hand), two colours of one's own, keys for a Stream Deck, replays.
 
 ## What is felt in the hand
 

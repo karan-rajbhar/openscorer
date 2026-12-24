@@ -23,6 +23,12 @@ describe("what is on its way to the picture", () => {
     expect(lookOf(asSent(doc, { status: "sent", command }, doc.version))).toBe("light");
     expect(lookOf(asSent(doc, { status: "sending", command }, 0))).toBe("light");
   });
+
+  it("goes by the time of the tap, a line that is there for some seconds", () => {
+    const sent = asSent(null, { status: "sent", command: testLine() }, 0, 500_000);
+    expect(strapOnAir(sent, 501_000)).toMatchObject({ badge: "Test" });
+    expect(strapOnAir(sent, 560_000)).toBeNull();
+  });
 });
 
 describe("what the stream says during the match", () => {

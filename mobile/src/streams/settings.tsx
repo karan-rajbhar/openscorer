@@ -1,9 +1,10 @@
-import { Handshake, Palette, Send, Sparkles, UserPen, Video } from "lucide-react-native";
+import { Handshake, Palette, Pointer, Send, Sparkles, UserPen, Video } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { useGroundLinks, useMatchSponsors } from "@/data/streams";
 import { Button } from "@/ui/button";
+import { go } from "@/ui/go";
 import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Bone } from "@/ui/states";
 import { Segmented } from "@/ui/tabs";
@@ -42,6 +43,7 @@ export function StreamSettings({ matchId, desk, scores, onOpen }: { matchId: str
       <Segmented label={WHERE} items={PLACES} value={now?.scene.layout ?? "bottom"} onChange={(layout) => void tell({ type: "SET_LAYOUT", layout }, WHERE)} />
       <List>
         <SwitchRow testID="graphics-alone" icon={Sparkles} title="Graphics by themselves" note={ALONE[alone]} noteLines={0} on={alone !== "none"} onToggle={() => void tell(switchThem(now, alone === "none"), "Graphics by themselves")} />
+        <Row testID="stream-graphics" icon={Pointer} title="Graphics by hand" note="For somebody who does not score" onPress={() => go(`/matches/${matchId}/graphics`)} />
         {sponsors ? <Row testID="stream-sponsors" icon={Handshake} title={SPONSORS} note={sponsors.note} noteLines={0} end={sending === SPONSORS ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={put ? () => void tell({ type: "SET_SPONSORS", sponsors: put }, SPONSORS) : undefined} /> : null}
       </List>
       <Test desk={desk} onTrouble={() => onOpen("trouble")} />
