@@ -356,3 +356,15 @@ it("a grey key says no to the hand, also beside its letters", async () => {
   }
   expect(p.out).toEqual([]);
 });
+
+it("after the end the squads go into the teams from here, once somebody is in one", async () => {
+  const p = await phone({}, [start, next("p1"), { type: "unsold" }, { type: "finish" }]);
+  p.tap("squads");
+  expect(p.says("sheet")).toContain("Nobody is in a team yet");
+  await p.other({ type: "reopen" });
+  await p.other({ type: "assign", player_id: "p1", team_id: "lions", price: 0 });
+  await p.other({ type: "finish" });
+  await p.pass(800);
+  expect(p.says("sheet")).not.toContain("Nobody is in a team yet");
+  expect(p.all()).toContain("Then matches and scoring use them");
+});

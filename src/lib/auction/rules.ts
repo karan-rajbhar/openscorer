@@ -20,6 +20,7 @@ import { formatAmount } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
+export const MAX_OWNERS = 5;
 export const MAX_CATEGORIES = 8;
 export const MAX_SLABS = 6;
 export const MAX_CATEGORY_NAME = 30;

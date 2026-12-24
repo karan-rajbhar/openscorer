@@ -31,6 +31,9 @@ interface Of {
   onLayout?: (e: { nativeEvent: { layout: { height: number } } }) => void;
   onPressIn?: () => void;
   onPress?: () => void;
+  onClose?: () => void;
+  action?: string;
+  onAction?: () => void;
 }
 
 function Box({ children, testID, pointerEvents, collapsable, onLayout }: Of) {
@@ -52,7 +55,8 @@ const Button = ({ label, testID = label, busy, disabled, onPress }: Of) => <Pres
 
 const Row = ({ title, note, end, testID = title, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled} onPress={onPress}>{title} {note} {end}</Press>;
 
-const Sheet = ({ open, title, note, children, footer }: Of) => (open ? <section data-testid="sheet">{title} {note} {children} {footer}</section> : null);
+/** "pull-down" stands for every way out of it: back, a tap beside it, the cross. */
+const Sheet = ({ open, title, note, children, footer, onClose }: Of) => (open ? <section data-testid="sheet"><button type="button" data-testid="pull-down" onClick={onClose} />{title} {note} {children} {footer}</section> : null);
 
 const Field = ({ testID, label, value, onChangeText, error, hint }: Of & { value: string; onChangeText: (text: string) => void; error?: string; hint?: string }) => (
   <label>{label}<input data-testid={testID} value={value} readOnly onInput={(e) => onChangeText(e.currentTarget.value)} />{error ?? hint}</label>
@@ -84,7 +88,7 @@ const PARTS: Record<string, unknown> = {
   View: Box, ScrollView: Box, T: Box, Card: Box, List: Box, Screen: Box, Swell: Box, FlatList,
   Press, Button, IconButton: Button, Row, Sheet, Field, Choices,
   SearchField: ({ value, onChange }: { value: string; onChange: (text: string) => void }) => <Field testID="search" value={value} onChangeText={onChange} />,
-  SectionTitle: ({ title }: Of) => title,
+  SectionTitle: ({ title, action, onAction }: Of) => <>{title}{action ? <Button label={action} onPress={onAction} /> : null}</>,
   Stack: { Screen },
   Platform: { OS: "android" }, Keyboard: { dismiss: () => undefined },
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }), useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }), useKeyboardRoom: () => ({ room: 0 }),

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { asksOwner, comingSaid, doneSaid, foldsAtFirst, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Folds, type Open } from "../../../mobile/src/auction/board-words";
+import { asksOwner, comingSaid, doneSaid, fillOf, foldsAtFirst, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Folds, type Open } from "../../../mobile/src/auction/board-words";
 import { auctionData, lot, player, sale, team, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
 import type { AuctionStatus, LiveLast } from "~/lib/auction/types";
@@ -18,7 +18,7 @@ const last: LiveLast = { seq: 1, player_id: "p1", name: "Asha Rao", outcome: "so
 const byPhone = { rules: { owner_bidding: true } };
 
 describe("what the page shows, from the top", () => {
-  const shows = (options: FixtureOptions, { mine, organiser = false, wished = 0 }: { mine?: string[]; organiser?: boolean; wished?: number } = {}) => partsOf(at(options, mine), organiser, wished).join(" ");
+  const shows = (options: FixtureOptions, { mine, organiser = false, wished = 0, fills = false }: { mine?: string[]; organiser?: boolean; wished?: number; fills?: boolean } = {}) => partsOf(at(options, mine), organiser, wished, fills).join(" ");
 
   it("before the start: the rules and the players, and for an owner whom they bid for and their list", () => {
     expect(shows({ status: "setup" })).toBe("state soon rules tournament to_come");
@@ -43,6 +43,8 @@ describe("what the page shows, from the top", () => {
     const over = { status: "finished" as const, sales: [sale("p1", "Asha Rao", "ta", 2_000)], unsold: ["p2"] };
     expect(shows(over)).toBe("state squads buys to_come unsold tournament");
     expect(shows(over, { mine: OWNER, organiser: true })).toBe("state run squads buys to_come unsold tournament");
+    // Their own squad goes into the team from here.
+    expect(shows(over, { mine: OWNER, fills: true })).toBe("state fill squads buys to_come unsold tournament");
   });
 
   it("asks who nobody named where owners bid on their phones, once the server has said it is no organiser", () => {
@@ -99,6 +101,19 @@ describe("its words", () => {
   it("whom an owner bids for", () => {
     const { auction } = at({ teams: [team("ta", "Lions"), team("tb", "Tigers"), team("tc", "Bears")] });
     expect([yoursSaid(auction, ["ta"]), yoursSaid(auction, ["ta", "tc"])]).toEqual(["You bid for Lions", "You bid for Lions and Bears"]);
+  });
+
+  it("after the end, whose squad goes into the team from here, and who does it for the others", () => {
+    const teams = [team("ta", "Lions"), team("tb", "Tigers"), team("tc", "Bears")];
+    const over = { status: "finished" as const, teams, sales: [sale("p1", "Asha Rao", "ta", 900), sale("p2", "Bala Iyer", "tb", 0)] };
+    const said = (runs: string[], mine: string[] = [], options: FixtureOptions = over, organiser = false) => fillOf(at(options, mine), { organiser, teams: runs.map((id) => ({ id })) });
+    expect(said(["ta", "elsewhere"])).toEqual({ text: "The auction gave Lions 1 player. Put them into the team, ready for its matches. Nobody already in the squad is touched.", key: "Put my squad into the team" });
+    expect(said(["ta", "tb"], ["ta"])).toEqual({ text: "The auction gave Lions and Tigers 2 players. Put them into the teams, ready for their matches. Nobody already in a squad is touched.", key: "Put my squads into the teams" });
+    // An owner bid for it. That makes nobody of the team: the server would refuse them.
+    expect(said([], ["ta"])).toEqual({ text: "Your squad goes into Lions once the organiser puts it in, or whoever runs the team.", key: null });
+    // Nobody was bought, somebody only looks on, the organiser has a page of their own, or it is not over.
+    expect([said(["tc"]), said([], ["tc"]), said(["elsewhere"]), said([]), said(["ta"], ["ta"], over, true), said(["ta"], [], { ...over, status: "paused" })]).toEqual(Array(6).fill(null));
+    expect(fillOf(at(over, ["ta"]), undefined)).toBeNull();
   });
 
   it("where a player stands", () => {

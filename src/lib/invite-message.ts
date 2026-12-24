@@ -72,6 +72,20 @@ export function clubInviteMessage(
   );
 }
 
+/** The message an invited owner is sent: what it is for, and the link to the auction. */
+export function ownerInviteMessage(
+  inviter: string | undefined,
+  email: string,
+  team: string,
+  tournament: { id: string; name: string },
+): string {
+  const who = inviter?.trim() || "Someone";
+  return (
+    `${who} invited you to bid for ${team} in the ${tournament.name} auction on OpenScorer\n` +
+    `Open ${inviteLink(email, `/tournaments/${tournament.id}/auction`)} and sign in with Google using ${email}.`
+  );
+}
+
 /** The scoring link with what it is for: the match, when and where. */
 export function scoringLinkMessage(match: InviteMatch): string {
   const title = match.title?.trim();

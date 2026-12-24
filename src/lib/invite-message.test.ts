@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { inviteMessage, scoringLinkMessage } from "./invite-message";
+import {
+  inviteMessage,
+  ownerInviteMessage,
+  scoringLinkMessage,
+} from "./invite-message";
 
 describe("inviteMessage", () => {
   it("names the match a scorer is invited to: title, day, time and ground", () => {
@@ -19,6 +23,23 @@ describe("inviteMessage", () => {
   it("keeps the short message when only the match id is known", () => {
     expect(inviteMessage(undefined, "a@b.co", "m1").split("\n")[0]).toBe(
       "Someone invited you to help score a match on OpenScorer",
+    );
+  });
+});
+
+describe("ownerInviteMessage", () => {
+  it("names the team and the auction, and the email to sign in with", () => {
+    const [first, second] = ownerInviteMessage(
+      "Asha",
+      "ravi@example.com",
+      "Lions",
+      { id: "t1", name: "Summer League" },
+    ).split("\n");
+    expect(first).toBe(
+      "Asha invited you to bid for Lions in the Summer League auction on OpenScorer",
+    );
+    expect(second).toMatch(
+      /\/auth\/login\?invite=ravi@example\.com&next=%2Ftournaments%2Ft1%2Fauction and sign in with Google using ravi@example\.com\.$/,
     );
   });
 });

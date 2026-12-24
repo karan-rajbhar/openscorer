@@ -37,7 +37,7 @@ function cleanSide(side: TradeSide | undefined): TradeSide {
 }
 
 /** Why a team cannot hold what the trade leaves it with; null when it can. */
-function overLimit(
+export function overLimit(
   rules: AuctionRules,
   results: Pick<ResultsDoc, "sales" | "adjustments">,
   teamId: string,
@@ -56,11 +56,11 @@ function overLimit(
 }
 
 /**
- * The results after the trade; throws {@link AuctionRefusal} when it
- * cannot be made.
+ * The results with the trade in them, whatever it leaves the teams with
+ * ({@link overLimit}): the phone app shows that before anybody confirms.
+ * Throws {@link AuctionRefusal} when it is no trade at all.
  */
-export function applyTrade(
-  rules: AuctionRules,
+export function tradeIn(
   teamIds: readonly string[],
   results: ResultsDoc,
   input: TradeInput,
@@ -101,7 +101,7 @@ export function applyTrade(
     adjustments[a.team_id] = (adjustments[a.team_id] ?? 0) + pays;
     adjustments[b.team_id] = (adjustments[b.team_id] ?? 0) - pays;
   }
-  const next: ResultsDoc = {
+  return {
     ...results,
     sales: results.sales.map((sale) => {
       if (toB.has(sale.player_id)) return { ...sale, team_id: b.team_id };
@@ -111,6 +111,21 @@ export function applyTrade(
     adjustments,
     trades: [...results.trades, trade],
   };
+}
+
+/**
+ * The results after the trade; throws {@link AuctionRefusal} when it
+ * cannot be made.
+ */
+export function applyTrade(
+  rules: AuctionRules,
+  teamIds: readonly string[],
+  results: ResultsDoc,
+  input: TradeInput,
+  meta: { id: string; by: string | null; at: string },
+): ResultsDoc {
+  const next = tradeIn(teamIds, results, input, meta);
+  const { a, b } = next.trades.at(-1)!;
   const refusal =
     overLimit(rules, next, a.team_id) ?? overLimit(rules, next, b.team_id);
   if (refusal) refuse(refusal);

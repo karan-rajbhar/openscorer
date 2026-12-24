@@ -278,7 +278,7 @@ To try it with the sample data: as Sample Scorer add a "nils" to a team, then si
 - **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
-- **On the website**: sponsors, and setting up a player auction.
+- **On the website**: sponsors.
 
 ## A player auction
 
@@ -295,8 +295,13 @@ Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`
 - **The auctioneer's taps** (`taps.ts`) show at once, grey, and up to three wait behind the one on its way, as a hall calls faster than any answer comes. Each keeps its team and its amount, and goes out only if that still fits what has come back. If one does not count, those behind it go with it, and the page names them.
 - **What went wrong with a tap** (`now.notice`) is said beside the keys, never in a toast, and never sends anything again by itself.
 - **The auctioneer's ⋯** (`run-sheet.tsx`) is one sheet, as the tournament's is. What changes a squad by hand, or ends the auction, waits until nobody is up. A page of it closes once the server has said yes.
-- **On the website**: rules, teams, owners, the list of players, names sent in, and what comes after the end. `useAuctionSite` opens a part of it by the sign-in page, as the app's sign-in does not count there and the site shows a stranger no auction before the start. When they are back the tournament is read again: an iPhone's app was in front all the while and would not know (`openSitePage` says when, on both).
-- **Links**: `?tab=auction` opens the page. With `&part=` the site's part opens over it.
+- **The parts of its set-up** (`setup/`) and the trade are pages that lie over the auctioneer's, and that one goes on below: with a clock it is the first to sell when the time is up. Each follows the auction itself, for organisers only (`setup/page.tsx`).
+- **Teams** (`setup/teams.tsx`; its words: `teams-words.ts`): the server takes the whole list and refuses all of it for one team that has left the tournament. So what goes out is what was tapped here over what the auction has now, and only of teams the tournament still has.
+- **Owners**: who was asked by email and has not signed in is in no document. It is read again as an owner comes in and as a team is opened. No email goes out: the site's message goes by the phone's share sheet. Five at most, and those who were asked count: a sixth would sign in and be none.
+- **A trade** (`trade.tsx`, `trade-words.ts`) is a page and no sheet, as one pulled down by accident would lose it. What is wrong with it is counted as the server does (`tradeIn`, `overLimit`). Its request id lives outside the page: sent again after a lost answer it counts once, and the page knows it by that id as soon as the documents have it.
+- **What the server took shows at once**: the teams saved and the trade recorded are drawn from what was sent until the documents bring anything newer. On a dead line the old ones could stand there for seconds, as if nothing was done.
+- **Whoever runs a team but not the auction** puts its squad into the team from the page everybody follows, once it is over (`fillOf`). Who only bid for one reads who does it: the server lets nobody else change a squad.
+- **Links**: `?tab=auction` opens the page. With `&part=` it is the page of that part.
 
 ## Where an iPhone differs from Android
 

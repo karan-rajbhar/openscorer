@@ -19,7 +19,7 @@ import { Checkbox, Field, Input } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { NewTeamForm } from "~/components/teams/new-team-form";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
-import { inviteLink, InviteShare } from "~/components/invite-share";
+import { InviteShare } from "~/components/invite-share";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +33,7 @@ import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { ownerInviteMessage } from "~/lib/invite-message";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { attempt } from "./attempt";
 
@@ -41,20 +42,6 @@ import { attempt } from "./attempt";
  * may bid for each. Owners are named by email and sign in with Google;
  * someone not on OpenScorer yet gets a sign-in message to pass on.
  */
-
-/** The message an invited owner is sent: what it is for, and the link. */
-export function ownerInviteMessage(
-  inviter: string | undefined,
-  email: string,
-  team: string,
-  tournament: { id: string; name: string },
-): string {
-  const who = inviter?.trim() || "Someone";
-  return (
-    `${who} invited you to bid for ${team} in the ${tournament.name} auction on OpenScorer\n` +
-    `Open ${inviteLink(email, `/tournaments/${tournament.id}/auction`)} and sign in with Google using ${email}.`
-  );
-}
 
 function ChooseTeamsDialog({
   tournamentId,
