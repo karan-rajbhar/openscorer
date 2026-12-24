@@ -406,6 +406,15 @@ describe("a deletion that is held up", () => {
     isDone(its);
   });
 
+  it("can be begun by hand, for somebody who cannot sign in any more", async () => {
+    const its = server(() => true);
+    await its.raw.insert(ACCOUNT_DELETIONS, [{ id: UID, day: "2026-12-24", name: WHO.name, next_at: "2026-12-24T00:00:00.000Z" }]);
+    await finishDeletions(its.ctx);
+    later(3 * MINUTE);
+    await finishDeletions(its.ctx);
+    isDone(its);
+  });
+
   it("costs one read when there is nothing to finish", async () => {
     const its = server(() => true);
     await finishDeletions(its.ctx);
