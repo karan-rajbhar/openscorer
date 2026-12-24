@@ -139,12 +139,19 @@ if (Platform.OS === "android") AppState.addEventListener("focus", lookAgain);
 const Sunlight = createContext(false);
 export const SunlightColors = Sunlight.Provider;
 
+/** Everything inside is light, dark mode or not: a picture is looked at on other phones. */
+const Light = createContext(false);
+export const LightColors = Light.Provider;
+
 export function useColors(): Colors {
-  const dim = useColorScheme() === "dark";
+  const dim = useIsDark();
   return useContext(Sunlight) ? sunlight : dim ? dark : light;
 }
 
-export const useIsDark = (): boolean => useColorScheme() === "dark";
+export function useIsDark(): boolean {
+  const dim = useColorScheme() === "dark";
+  return !useContext(Light) && dim;
+}
 
 /** `color` seen through: `alpha("hsl(0, 0%, 0%)", 0.1)`. */
 export const alpha = (color: string, a: number): string =>
