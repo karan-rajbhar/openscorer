@@ -64,7 +64,7 @@ describe("the auctioneer's page before the start", () => {
 
 describe("before there is an auction", () => {
   const NONE = "This tournament has no player auction";
-  const HOLD = "Hold a player auction";
+  const HOLD = "Hold an auction";
 
   it("whoever runs the tournament holds one where a link to it led, and is at its first step", async () => {
     const p = await phone("run", { none: true });

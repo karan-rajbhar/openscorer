@@ -51,7 +51,7 @@ function NoAuction({ id, runs }: Pick<WhenThereOf, "id" | "runs">) {
   return (
     <Empty
       icon={Gavel} title="This tournament has no player auction" note={organiser ? "Teams bid for players from a purse." : undefined}
-      action={organiser ? "Hold a player auction" : "See the tournament"} onAction={organiser ? hold : () => toTournament(id)}
+      action={organiser ? "Hold an auction" : "See the tournament"} onAction={organiser ? hold : () => toTournament(id)}
     />
   );
 }
