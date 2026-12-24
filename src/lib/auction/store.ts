@@ -1316,6 +1316,13 @@ export async function removePoolPlayer(
 }
 
 /**
+ * Whether Undo would bring this player back up. It does so in the category
+ * and at the base price they had, so it ends when their category changes.
+ */
+const undoBrings = (live: LiveDoc | null, playerId: string): live is LiveDoc =>
+  !!live && live.undo !== null && live.last?.player_id === playerId;
+
+/**
  * A player's category and own base price (null: the category's). The
  * category stays for a player in a team or on the block, as in
  * {@link setPlayersCategory}.
@@ -1355,6 +1362,9 @@ export async function updatePoolPlayer(
           throw new AuctionError(
             `${player.name} is ${where}, so their category stays`,
           );
+        }
+        if (undoBrings(live, playerId)) {
+          t.put(AUCTION_LIVE, id, liveAfter(live, auction, results, now));
         }
       }
       next.category_id = category;
@@ -1436,6 +1446,9 @@ export async function setPlayersCategory(
       }
       if (player.category_id === categoryId) return player;
       updated += 1;
+      if (undoBrings(live, player.id)) {
+        t.put(AUCTION_LIVE, id, liveAfter(live, auction, results, now));
+      }
       return { ...player, category_id: categoryId };
     });
     if (updated > 0) putPool(t, { ...pool, players }, now);

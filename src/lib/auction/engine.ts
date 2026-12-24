@@ -411,6 +411,17 @@ function settle(
   if (!open) refuse("no_lot");
   if (sold && open.team_id === null) refuse("no_bid");
   if (!sold && open.bids > 0) refuse("has_bids");
+  // Undo brings bids back as they stood, and the rules may be others by now.
+  const buyer = sold && live.teams.find((t) => t.id === open.team_id);
+  const refusal =
+    buyer &&
+    holdRefusal(
+      loaded.auction.rules,
+      buyer,
+      open.category_id,
+      open.amount ?? 0,
+    );
+  if (refusal) refuse(refusal);
   const stored = loadedOf(loaded.lot, "the lot");
   const results = loadedOf(loaded.results, "the results");
   const others = results.unsold.filter((u) => u.player_id !== open.player_id);

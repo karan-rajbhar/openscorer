@@ -1949,6 +1949,37 @@ describe("players put in a category together", () => {
     expect(pool.players.find((p) => p.id === "p1")!.category_id).toBeNull();
   });
 
+  it("ends the Undo that would bring a player back up in the old one", async () => {
+    await ready({
+      categories: [
+        ...MARQUEE.categories,
+        { id: "s", name: "Standard", base_price: 300, max_per_team: null },
+      ],
+    });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2", "p3"], "s");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "unsold" });
+    // Not with somebody else's, nor where nothing changes for them.
+    await setPlayersCategory(ds, ORG, T, ["p2"], "m");
+    await updatePoolPlayer(ds, ORG, T, "p3", { category_id: "m" });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "s");
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: "s" });
+    expect((await live()).undo).toBe(1);
+
+    const before = await live();
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m");
+    expect(await live()).toMatchObject({ undo: null, rev: before.rev + 1 });
+    await expect(send({ type: "undo" })).rejects.toThrow(/nothing_to_undo/);
+    // One at a time as well.
+    await send({ type: "next", player_id: "p1" });
+    expect((await live()).lot).toMatchObject({ category_id: "m" });
+    await send({ type: "unsold" });
+    expect((await live()).undo).toBe(2);
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: null });
+    expect((await live()).undo).toBeNull();
+  });
+
   it("is the organisers' to do, into a category the rules have", async () => {
     await ready(MARQUEE);
     await expect(
