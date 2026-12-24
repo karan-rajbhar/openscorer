@@ -299,3 +299,63 @@ export async function revokeInvitation(
   });
   return { status: "revoked" };
 }
+
+/** Somebody invited to score a match who has not signed in yet. */
+export type InvitedScorer = Pick<InvitationsRow, "id" | "email" | "created_at">;
+
+/** The match's own scorers see them all, whoever sent the invite. */
+export async function invitedScorers(
+  ds: DataSource,
+  callerId: string | null,
+  matchId: string,
+): Promise<InvitedScorer[]> {
+  if (!(await isMatchAdmin(ds, matchId, callerId))) {
+    throw new DbQueryError("not_authorized", "42501");
+  }
+  const invites = (await ds.query("invitations", [
+    { field: "scorer_match_ids", op: "array-contains", value: matchId },
+  ])) as unknown as InvitationsRow[];
+  return invites
+    .filter((i) => i.status === "pending")
+    .map(({ id, email, created_at }) => ({ id, email, created_at }))
+    .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+}
+
+/**
+ * Takes a match out of a pending invite, so signing in no longer makes them
+ * its scorer. What else the invite holds (other matches, a stream, a team in
+ * an auction) stays theirs; one that holds nothing more is withdrawn. Any
+ * scorer of the match may, unlike `revokeInvitation`, which ends all of it.
+ */
+export async function takeScorerInviteBack(
+  ds: DataSource,
+  callerId: string | null,
+  inviteId: string,
+  matchId: string,
+): Promise<void> {
+  await runScoringTransaction({ ds }, async (t) => {
+    if (!(await isMatchAdmin(ds, matchId, callerId))) {
+      throw new DbQueryError("not_authorized", "42501");
+    }
+    const invite = await t.doc<InvitationsRow>("invitations", inviteId);
+    const matchIds = invite?.scorer_match_ids ?? [];
+    if (!invite || !matchIds.includes(matchId)) return;
+    if (invite.status === "accepted") {
+      throw new DbQueryError(
+        "They have signed in meanwhile and can score this match.",
+        "22023",
+      );
+    }
+    const left = matchIds.filter((id) => id !== matchId);
+    const more = [
+      ...left,
+      ...(invite.streamer_match_ids ?? []),
+      ...(invite.auction_owner_keys ?? []),
+    ];
+    t.patch("invitations", inviteId, {
+      scorer_match_ids: left,
+      status: more.length > 0 ? invite.status : "revoked",
+      updated_at: new Date().toISOString(),
+    });
+  });
+}

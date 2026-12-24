@@ -13,6 +13,10 @@ import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { ACCOUNT_USAGE, DAILY_LIMITS } from "~/lib/firebase/rpc/allowance";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import {
+  getInvitedScorers,
+  takeScorerInviteBack,
+} from "~/app/invitations/actions";
 import { addMatchScorer, removeMatchScorer, searchScorers } from "./mutations";
 import { addMatchStreamer, removeMatchStreamer } from "./streamers";
 
@@ -81,6 +85,40 @@ describe("finding a scorer by email", () => {
       expect(await searchScorers(typed)).toEqual({ data: [], error: null });
     }
     expect(await lookUps()).toBe(0);
+  });
+});
+
+describe("a scorer invited who is not here yet", () => {
+  beforeEach(async () => {
+    await ds.insert("invitations", [
+      {
+        id: "i1",
+        email: "new@mail.example",
+        invited_by: "maker",
+        status: "pending",
+        scorer_match_ids: ["m1"],
+        created_at: "2026-03-01T10:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("is told to the match's scorers, who may take the invite back", async () => {
+    signIn("bala");
+    expect((await getInvitedScorers("m1")).data).toMatchObject([
+      { id: "i1", email: "new@mail.example" },
+    ]);
+    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: null });
+    expect(await getInvitedScorers("m1")).toEqual({ data: [], error: null });
+  });
+
+  it("is nobody else's business", async () => {
+    signIn("outsider");
+    const refusal = "You do not have permission to score this match.";
+    expect(await getInvitedScorers("m1")).toEqual({ data: null, error: refusal });
+    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: refusal });
+    // Not a match of theirs, whatever they send.
+    expect((await takeScorerInviteBack("i1", "m2")).error).toBe(refusal);
+    expect((await ds.getById("invitations", "i1"))?.status).toBe("pending");
   });
 });
 
