@@ -54,7 +54,7 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
     went: (names, skipped = []) => setDone((is) => ({ names: [...is.names, ...names], skipped: [...is.skipped.filter((s) => skipped.every((again) => again.id !== s.id)), ...skipped] })),
   };
   const paste = usePaste(of, open, () => setWay((is) => (is.at === "paste" ? FIND : is)));
-  const find = useFind(of, { done, waiting: paste.waiting, onWay: setWay });
+  const find = useFind(of, { done, waiting: paste.waiting, onWay: setWay, onClose });
   const many = useMany(of, way, setWay);
   const { title, note, body, footer } = way.at === "paste" ? paste : way.at === "many" ? many : find;
 
@@ -67,10 +67,10 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
   return <Sheet open={open && !over} onClose={onClose} tall title={title} note={note} footer={footer}>{body}</Sheet>;
 }
 
-interface FindOf { done: typeof NOTHING; waiting: number; onWay: (way: Way) => void }
+interface FindOf { done: typeof NOTHING; waiting: number; onWay: (way: Way) => void; onClose: () => void }
 
 /** By name, so that nobody is there twice: whoever has a page is found first, and somebody new is made from the name typed. */
-function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting, onWay }: FindOf): Shown {
+function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting, onWay, onClose }: FindOf): Shown {
   const colors = useColors();
   const [typed, setTyped] = useState("");
   const text = typed.trim().replace(/\s+/g, " ");
@@ -158,7 +158,9 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
       )}
     </>
   );
-  return { title: "Add players", note: `${playersSaid(people.length)} in the auction`, body };
+  // Not while a name is typed: with the keyboard up a small phone needs the room for who is found.
+  const footer = done.names.length > 0 && !text ? <Button testID="adding-done" wide label="Done" onPress={onClose} /> : undefined;
+  return { title: "Add players", note: `${playersSaid(people.length)} in the auction`, body, footer };
 }
 
 const NONE: ReadonlySet<string> = new Set();
