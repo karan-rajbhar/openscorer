@@ -18,9 +18,9 @@ const team: ShownReport = {
   picture: null,
   times: 3,
   said: [
-    { why: "rude", text: "Their name is a swear word in our language.", at: AT, signedIn: true },
-    { why: "rude", text: null, at: AT, signedIn: true },
-    { why: "not_real", text: null, at: AT, signedIn: false },
+    { why: "rude", text: "Their name is a swear word in our language.", at: AT },
+    { why: "rude", text: null, at: AT },
+    { why: "not_real", text: null, at: AT },
   ],
   at: AT,
   open: true,

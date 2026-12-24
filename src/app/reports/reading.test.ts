@@ -35,8 +35,7 @@ vi.mock("~/lib/firebase/server", async () => {
 });
 
 import { MemoryDataSource } from "~/lib/firebase/datasource";
-import { MODERATORS } from "~/lib/reports/moderate";
-import { REPORTS, addReport, type ReportDoc } from "~/lib/reports/store";
+import { MODERATORS, REPORTS, addReport, type ReportDoc } from "~/lib/reports/store";
 import type { ReportAct, ReportKind } from "~/lib/reports/words";
 import { actOnReport, readReports, reportsWaiting } from "./actions";
 
@@ -135,8 +134,8 @@ describe("reading the reports", () => {
       times: 2,
       // The newest first.
       said: [
-        { why: "rude", text: null, signedIn: false },
-        { why: "rude", text: null, signedIn: true },
+        { why: "rude", text: null },
+        { why: "rude", text: null },
       ],
       open: true,
       done: [],
@@ -218,6 +217,13 @@ describe("blocking the account", () => {
     expect(revoke).toHaveBeenCalledWith("maker");
     expect(ds.all("push_subscriptions").map((d) => d.id)).toEqual(["d2"]);
     expect(data!.can).toEqual(["picture", "name"]);
+  });
+
+  it("is done when they deleted it meanwhile", async () => {
+    account.mockRejectedValue(Object.assign(new Error("no user"), { code: "auth/user-not-found" }));
+    await reported("team", "t1", "maker");
+    expect((await actOnReport("team_t1", "account")).error).toBeNull();
+    expect((await reportOf("team_t1")).open_at).toBeNull();
   });
 
   it("says so when Firebase does not answer, and the report stays open", async () => {

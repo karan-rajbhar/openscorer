@@ -14,6 +14,8 @@ import { runScoringTransaction } from "~/lib/firebase/scoring/tx";
 import type { ReportAct, ReportKind, ReportReason } from "./words";
 
 export const REPORTS = "reports";
+/** Who is shown them. The owner puts them there by hand, in the Firebase console; nothing here does. */
+export const MODERATORS = "moderators";
 
 /** The collection that holds each kind, and who made one of it. */
 export const REPORT_TABLE = {
@@ -165,3 +167,22 @@ export async function readReports(ds: DataSource): Promise<{ open: ReportDoc[]; 
 
 export const countOpen = (ds: DataSource): Promise<number> =>
   ds.count(REPORTS, [{ field: "open_at", op: ">", value: "" }]);
+
+/**
+ * Somebody deleted their account. What was reported about them goes (`ids`:
+ * theirs, and of players who had become them); what they reported stays for
+ * whoever looks into it, without them and what they typed. Can be done again.
+ */
+export async function forgetInReports(ds: DataSource, uid: string, ids: string[]): Promise<void> {
+  await Promise.all([ds.delete(MODERATORS, uid), ...ids.map((id) => ds.delete(REPORTS, reportId("player", id)))]);
+  for (const { id } of await ds.query(REPORTS, [{ field: "reporters", op: "array-contains", value: uid }])) {
+    await runScoringTransaction({ ds }, async (t) => {
+      const doc = await t.doc<ReportDoc>(REPORTS, id);
+      if (!doc) return;
+      t.patch(REPORTS, id, {
+        reporters: doc.reporters.filter((who) => who !== uid),
+        said: doc.said.map((s) => (s.by === uid ? { ...s, by: null, text: null } : s)),
+      });
+    });
+  }
+}

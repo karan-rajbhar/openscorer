@@ -8,7 +8,7 @@ const report = (over: Partial<ShownReport> = {}): ShownReport => ({
   id: "team_t1", kind: "team", path: "/teams/t1", name: "Harbour XI", nameNow: "Harbour XI", picture: null,
   times: 1, said: [], at, open: true, done: [], can: ["name", "fine"], ...over,
 });
-const said = (...why: ShownReport["said"][number]["why"][]) => why.map((w) => ({ why: w, text: null, at, signedIn: true }));
+const said = (...why: ShownReport["said"][number]["why"][]) => why.map((w) => ({ why: w, text: null, at }));
 
 describe("a report, as it reads", () => {
   it("says what it is and how often it was reported", () => {

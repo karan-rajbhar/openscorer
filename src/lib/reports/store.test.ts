@@ -2,11 +2,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import {
+  MODERATORS,
   REPORTS,
   addLine,
   addReport,
   closeReport,
   countOpen,
+  forgetInReports,
   readReports,
   type NewReport,
   type ReportDoc,
@@ -141,5 +143,34 @@ describe("reading them", () => {
   it("has none when there are none", async () => {
     expect(await readReports(ds)).toEqual({ open: [], closed: [] });
     expect(await countOpen(ds)).toBe(0);
+  });
+});
+
+describe("somebody who deleted their account", () => {
+  it("is named in no report, and what they reported stays for whoever looks into it", async () => {
+    ds = new MemoryDataSource({ [MODERATORS]: [{ id: "gone" }, { id: "mod" }] });
+    await report({ kind: "player", id: "gone", name: "Edvin Norling", maker: "gone" });
+    // Added by name once, and then found to be them.
+    await report({ kind: "player", id: "guest", name: "E. Norling", maker: "guest" });
+    await report({ kind: "player", id: "other", name: "Noor Dale", maker: "other" });
+    const { key } = await report({ by: "gone", why: "about_me" });
+    await addLine(ds, "team_t1", key!, "I am Edvin Norling");
+    const other = await report({ by: "u2", why: "rude" });
+    await addLine(ds, "team_t1", other.key!, "A swear word");
+
+    for (let again = 0; again < 2; again++) await forgetInReports(ds, "gone", ["gone", "guest"]);
+    expect(ds.all(REPORTS).map((r) => r.id).sort()).toEqual(["player_other", "team_t1"]);
+    expect(await kept()).toMatchObject({
+      name: "Harbour XI",
+      times: 2,
+      reporters: ["u2"],
+      said: [
+        { by: null, why: "about_me", text: null },
+        { by: "u2", why: "rude", text: "A swear word" },
+      ],
+    });
+    expect(JSON.stringify(ds.all(REPORTS))).not.toMatch(/gone|Norling/);
+    // Nor do they count among who reads them.
+    expect(ds.all(MODERATORS).map((m) => m.id)).toEqual(["mod"]);
   });
 });

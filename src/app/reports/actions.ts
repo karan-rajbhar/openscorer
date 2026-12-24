@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { adminDataSource } from "~/lib/admin-data-source";
 import { allowanceRefusal } from "~/lib/allowance";
-import type { DataSource } from "~/lib/firebase/datasource";
+import type { DataSource, Doc } from "~/lib/firebase/datasource";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isFollowId as isId } from "~/lib/follows/store";
 import { act, isModerator, showReports, type ShownReport } from "~/lib/reports/moderate";
@@ -41,6 +41,9 @@ async function signedIn() {
 const tooMany = async (db: ServerClient, ds: DataSource, uid: string | null): Promise<string | null> =>
   uid ? allowanceRefusal(db, "report") : ((await tooManyAtOnce()) ?? tooManyToday(ds));
 
+/** `is_former`: who deleted their account. They have no page, and nobody is to be kept from them. */
+const hasGone = (thing: Doc | null): thing is null => !thing || thing.is_former === true;
+
 /** Whoever made it, for "Block whoever made this too": nobody for one's own, or without an account to block with. */
 async function makerFor(
   ds: DataSource,
@@ -49,7 +52,7 @@ async function makerFor(
   if (!uid || !maker || maker === uid) return null;
   if (kind === "player") return { id: maker, name };
   const user = await ds.getById("users", maker);
-  return user && { id: maker, name: String(user.full_name ?? "") };
+  return hasGone(user) ? null : { id: maker, name: String(user.full_name ?? "") };
 }
 
 export interface SentReport {
@@ -73,7 +76,7 @@ export async function sendReport(
 
     const fields = store.REPORT_TABLE[kind];
     const thing = await ds.getById(fields.table, id);
-    if (!thing) return refused(NOT_HERE);
+    if (hasGone(thing)) return refused(NOT_HERE);
     const name = String(thing[fields.name] ?? "");
     const maker = typeof thing[fields.maker] === "string" ? (thing[fields.maker] as string) : null;
     const { isNew, key, times } = await store.addReport(ds, { kind, id, name, maker, by: uid, why });

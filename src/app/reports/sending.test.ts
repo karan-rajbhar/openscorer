@@ -80,6 +80,14 @@ describe("sending a report", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  it("is not about somebody who deleted their account, who is nobody to block either", async () => {
+    await ds.insert("users", [{ id: "gone", full_name: "Former player", is_former: true }]);
+    await ds.update("teams", "t1", { created_by: "gone" });
+    expect((await sendReport("player", "gone", "rude")).error).toBe("That is no longer here.");
+    expect((await sendReport("team", "t1", "rude")).data).toMatchObject({ maker: null });
+    expect(ds.all(REPORTS).map((r) => r.id)).toEqual(["team_t1"]);
+  });
+
   it("is one report when the same person sends it twice, and one line in the log", async () => {
     await sendReport("team", "t1", "rude");
     expect((await sendReport("team", "t1", "other")).error).toBeNull();

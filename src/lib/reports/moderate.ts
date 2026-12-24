@@ -1,6 +1,5 @@
 /**
- * What somebody in `moderators/{uid}` sees of the reports, and can do. The
- * owner puts them there by hand, in the Firebase console; nothing here does.
+ * What somebody in `moderators/{uid}` sees of the reports, and can do.
  * Callers ask {@link isModerator} first, at every single call.
  */
 
@@ -15,10 +14,8 @@ import { generateUniqueUsername, updateOwnUsername } from "~/lib/firebase/rpc/pr
 import type { ServerClient } from "~/lib/firebase/server-client";
 import { ownFilePath } from "~/lib/profile-photo";
 import { removeAllSubscriptions } from "~/lib/push/subscriptions";
-import { REPORTS, REPORT_TABLE, closeReport, reportId, type ReportDoc } from "./store";
+import { MODERATORS, REPORTS, REPORT_TABLE, closeReport, reportId, type ReportDoc } from "./store";
 import { NAME_REMOVED, REPORT_KINDS, YOUR_OWN, reportPath, type ReportAct, type ReportKind, type ReportReason } from "./words";
-
-export const MODERATORS = "moderators";
 
 /** 1 read; none for somebody who is not signed in. */
 export const isModerator = async (ds: DataSource, uid: string | null): Promise<boolean> =>
@@ -36,7 +33,7 @@ export interface ShownReport {
   picture: string | null;
   times: number;
   /** The newest first. */
-  said: { why: ReportReason; text: string | null; at: string; signedIn: boolean }[];
+  said: { why: ReportReason; text: string | null; at: string }[];
   at: string;
   open: boolean;
   done: { what: ReportAct; at: string; by: string }[];
@@ -145,7 +142,7 @@ async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Prom
       nameNow: thing && (textOf(thing[REPORT_TABLE[report.kind].name]) ?? ""),
       picture: (thing && picturesOf(report.kind, thing)[0]) ?? null,
       times: report.times,
-      said: report.said.map(({ why, text, at, by }) => ({ why, text, at, signedIn: by !== null })).reverse(),
+      said: report.said.map(({ why, text, at }) => ({ why, text, at })).reverse(),
       at: report.open_at ?? report.closed_at ?? "",
       open: report.open_at !== null,
       done: report.done.map(({ what, at, by }) => ({
@@ -220,7 +217,10 @@ async function takeNameOff(it: Case): Promise<void> {
 }
 
 async function shutOut(ds: DataSource, uid: string): Promise<void> {
-  await blockAccount(uid);
+  await blockAccount(uid).catch((err: { code?: string }) => {
+    // They deleted it meanwhile: nobody can sign in with it either.
+    if (err.code !== "auth/user-not-found") throw err;
+  });
   await removeAllSubscriptions(ds, uid);
 }
 
