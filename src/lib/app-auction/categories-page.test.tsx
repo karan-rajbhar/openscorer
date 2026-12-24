@@ -411,8 +411,14 @@ describe("the players for a category", () => {
   it("are all in it already, which is said", async () => {
     const p = await choose({ players: 2 });
     await p.put(["p1", "p2"], "a");
-    expect(p.says("put-ticked")).toBe("Everybody who can move is in it");
+    expect(p.says("put-ticked")).toBe("Nobody else can be put in it");
     expect(p.takes("put-ticked")).toBe(false);
+  });
+
+  it("are none of them in it, and all bought: nothing says that they are in it", async () => {
+    const p = await choose({ players: 1, done: [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "bid", team_id: "lions", amount: 200 }, { type: "sell" }] });
+    expect(p.says("tick-Player p1")).toBe("Player p1 In Lions");
+    expect(p.says("put-ticked")).toBe("Nobody else can be put in it");
   });
 
   it("cannot be moved any more once the auction is over", async () => {
