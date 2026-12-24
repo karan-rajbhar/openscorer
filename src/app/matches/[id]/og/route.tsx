@@ -26,7 +26,15 @@ function Side({ side }: { side: ShareSide }) {
         border: `2px solid ${C.border}`,
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", maxWidth: 640 }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flexShrink: 1,
+          maxWidth: 640,
+          marginRight: 24,
+        }}
+      >
         <div
           style={{
             fontSize: 52,
@@ -48,11 +56,13 @@ function Side({ side }: { side: ShareSide }) {
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-end",
+          flexShrink: 0,
         }}
       >
         <div
           style={{
-            fontSize: 88,
+            // Both innings of a side that bats twice, on one line.
+            fontSize: (side.score?.length ?? 0) > 7 ? 60 : 88,
             fontWeight: 700,
             color: C.foreground,
             lineHeight: 1,
