@@ -66,7 +66,7 @@ describe("what stands around a name in a chat", () => {
   it("falls away: stars and ticks, also between a name and what is said of it", () => {
     expect(
       namesFrom(
-        "*Asha Rao* - Batsman\n_Dev Patel_ (C) - paid\nBala Iyer \u2714\ufe0f\nOla Reed \u2705 - Bowler\n*Chetan Shah:* Keeper\nAsh Rooks - *paid*\nIvo *Penn*\nUna Lark 7\ufe0f\u20e3",
+        "*Asha Rao* - Batsman\n_Dev Patel_ (C) - paid\nBala Iyer \u2714\ufe0f\nOla Reed \u2705 - Bowler\n*Chetan Shah:* Keeper\nAsh Rooks - *paid*\nIvo *Penn*\nUna Lark 7\ufe0f\u20e3\nEla D`Souza \ud83d\udc4d\ud83c\udffd",
       ),
     ).toEqual([
       "Asha Rao",
@@ -77,6 +77,7 @@ describe("what stands around a name in a chat", () => {
       "Ash Rooks",
       "Ivo Penn",
       "Una Lark 7",
+      "Ela D`Souza",
     ]);
   });
 
@@ -109,6 +110,11 @@ describe("what stands around a name in a chat", () => {
     expect(
       namesFrom(
         "[24/12, 6:45 pm] Asha Rao: Dev Patel\n[6:46 pm, 24/12/2025] Ola Reed: 2. Bala Iyer",
+      ),
+    ).toEqual(["Dev Patel", "Bala Iyer"]);
+    expect(
+      namesFrom(
+        "24-12-2025, 6:45 pm - Asha Rao: Dev Patel\n24.12.25, 18:46 - Ola Reed: 2. Bala Iyer",
       ),
     ).toEqual(["Dev Patel", "Bala Iyer"]);
     expect(
@@ -177,6 +183,7 @@ describe("what is private, in a pasted list", () => {
     "(0987) 654.3210",
     "98765*43210",
     "98765_43210",
+    "98765,43210",
     "98765\u201143210",
     "98765 \u2013 43210",
     "\u202a+91\u00a098765\u00a043210\u202c",

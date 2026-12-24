@@ -9,10 +9,10 @@ export const MAX_PASTED_NAMES = 200;
  * the brackets it is a number: "[1] Asha: Bowler".
  */
 const SENDER =
-  /^\s*(?:\[[^\]\n]*\d[:.]\d\d[^\]\n]*\]|\d+\/\d+\/\d+,[^\n-]*-)[^:\n]*:/gm;
-/** Ticks, hearts, the stars of bold text. The last two of the first part are how a phone draws a sign in colour or in a box. */
+  /^\s*(?:\[[^\]\n]*\d[:.]\d\d[^\]\n]*\]|\d+[/.-]\d+[/.-]\d+,[^\n-]*-)[^:\n]*:/gm;
+/** Ticks, hearts, the stars of bold text. A hand has its colour with it, and the last two of the first part draw a sign in colour or in a box. */
 const SIGNS =
-  /[\p{So}\p{Sk}*~\ufe0f\u20e3]+|(?:^|[^\S\n])_+|_+(?![\p{L}\p{N}])/gmu;
+  /[\p{So}\u{1f3fb}-\u{1f3ff}*~\ufe0f\u20e3]+|(?:^|[^\S\n])_+|_+(?![\p{L}\p{N}])/gmu;
 /** What a team's list says beside a name, and nobody is called. Anything else stays: it may tell two people apart. */
 const NOTE =
   "(?:v?c|wk|(?:vice[ -]?)?captain|(?:wicket[ -]?)?keepers?|bats?m[ae]n|batters?|bowlers?|all[ -]?rounders?|paid|confirmed|yes)";
@@ -62,6 +62,8 @@ function countNames(text: string): Map<string, { name: string; times: number }> 
   const list = text
     .replace(SENDER, "")
     .replace(SIGNS, " ")
+    // One number, and not two names.
+    .replace(/(\p{N}),(?=\p{N})/gu, "$1 ")
     .replace(IN_BRACKETS, " ")
     .replace(IN_A_COLUMN, " - ");
   for (const piece of list.split(BETWEEN).map(cleanName)) {
