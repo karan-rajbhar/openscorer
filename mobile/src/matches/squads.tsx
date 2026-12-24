@@ -5,6 +5,7 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { T } from "@/ui/text";
 import type { Match } from "~/lib/match-types";
 import { inSquadOrder } from "~/lib/player-order";
+import { squadNote } from "./match-words";
 
 export function Squads({ match }: { match: Match }) {
   return (
@@ -18,7 +19,7 @@ export function Squads({ match }: { match: Match }) {
                 <Row
                   key={p.user_id}
                   title={p.user?.full_name ?? "Player"}
-                  note={p.role_in_team === "captain" ? "Captain" : p.role_in_team === "vice_captain" ? "Vice-captain" : p.role_in_team === "wicket_keeper" ? "Wicket-keeper" : null}
+                  note={squadNote(p)}
                   lead={<Avatar name={p.user?.full_name ?? "Player"} url={p.user?.avatar_url} size={36} />}
                   onPress={() => go(`/players/${p.user_id}`)}
                 />

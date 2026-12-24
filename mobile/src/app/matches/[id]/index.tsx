@@ -12,7 +12,7 @@ import { competitionOf } from "@/matches/details";
 import { SideLine, StatusChip } from "@/matches/match-card";
 import { LinkToReport } from "@/matches/match-sheet";
 import { inningsInPlayOf, isLive, isPlaying, matchNote, quietSince } from "@/matches/match-words";
-import { MatchButtons } from "@/matches/more-sheet";
+import { MatchButtons, MatchScorers } from "@/matches/more-sheet";
 import { Scorecard } from "@/matches/scorecard";
 import { Squads } from "@/matches/squads";
 import { Stats } from "@/matches/stats";
@@ -59,6 +59,7 @@ export default function MatchPage() {
             <TabbedPage key={turn} head={<View style={{ gap: 12 }}><InvitedToScore match={match} /><Score match={match} /></View>} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
               {open === "scorecard" ? <Scorecard match={match} picked={innings} onPick={setInnings} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} onInnings={openInnings} />}
             </TabbedPage>
+            <MatchScorers match={match} />
           </>
         );
       }}

@@ -13,7 +13,7 @@ import { useSave } from "~/app/matches/[id]/score/useSave";
 import { LIMITS } from "~/app/matches/create/match-setup";
 import { updateMatchSettings } from "~/app/matches/mutations";
 import { clubSideOptions } from "~/lib/club-side-text";
-import { changedSettings, chaseOf, roomFor, settingsNotes } from "./settings";
+import { changedSettings, chaseOf, formatsFor, roomFor, settingsNotes } from "./settings";
 import { Stepper } from "./stepper";
 import { NO_SIGNAL } from "./words";
 
@@ -48,6 +48,7 @@ function Settings({ s }: { s: LoadedScreen }) {
   const changed = changedSettings(was, now);
   const unsaved = Object.keys(changed).length > 0;
   const chase = chaseOf(match);
+  const formats = formatsFor(match);
   const close = () => s.setShowMatchSettingsDialog(false);
   const { saving, save: send } = useSave(`settings:${match.id}`, close);
   const save = (then?: () => void) =>
@@ -96,6 +97,7 @@ function Settings({ s }: { s: LoadedScreen }) {
           </List>
           <Choices label="Most balls in an over, wides and no-balls included" value={String(now.maxBallsPerOver ?? "")} onChange={(v) => set({ maxBallsPerOver: v ? Number(v) : null })} items={[["", "No limit"], ...most.map((n) => [String(n), `${n} balls`] as const)]} />
           {match.club_id ? <Choices label={`Whose stats count for ${match.club?.name ?? "the club"}?`} value={now.clubSide} onChange={(v) => v && set({ clubSide: v as MatchSettings["clubSide"] })} items={clubSideOptions(match.team1?.name ?? "Team 1", match.team2?.name ?? "Team 2").map((o) => [o.value, o.label] as const)} /> : null}
+          {formats.length > 0 ? <Choices label="Match format" value={now.matchFormat} onChange={(v) => v && set({ matchFormat: v })} items={formats} /> : null}
           <Field label="Match name" value={now.title} onChangeText={(title) => set({ title })} maxLength={300} autoCapitalize="words" returnKeyType="done" />
         </>
       ) : <Button testID="more-settings" look="ghost" label="More settings" onPress={() => setMore(true)} />}

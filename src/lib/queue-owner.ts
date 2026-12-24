@@ -13,8 +13,11 @@
 /** How long a page that opens waits for the reply to what is on its way. */
 export const HAND_OVER_MS = 4_000;
 
-/** Has the page send its queue now, as it does by itself. */
-type Flush = () => Promise<unknown> | undefined;
+/**
+ * Has the page send its queue now, as it does by itself. `read`: and read the
+ * match again, which was just changed on another page of the app.
+ */
+type Flush = (how?: { read: boolean }) => Promise<unknown> | undefined;
 
 /** The open scoring pages, by match (one may be open twice). */
 const pages = new Map<string, Flush[]>();

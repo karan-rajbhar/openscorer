@@ -20,7 +20,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
-- **What was opened from the search**, six at most, that somebody put the first steps on Home away, and which new version was put off: `localStorage` too.
+- **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
 - **What is on screen now**: Zustand and React Query, as on the site.
@@ -45,16 +45,18 @@ To try it on an Android phone: score with no signal, close the app, turn the sig
 
 ## Everything else a scorer does
 
-The keypad and the board are the page. All the rest is a line that comes when the moment asks for it (`scoring/banners.tsx`, `after-match.tsx`) or a sheet from Match tools. `useScoringScreen` has the state and every action; a sheet adds neither. What is arranged, worded or counted lies in files without phone code (`words.ts`, `tools.ts`, `fix.ts`, `settings.ts`, `squad.ts`, `people.ts` in `mobile/src/scoring`), tested in `src/lib/app-scoring`.
+The keypad and the board are the page. All the rest is a line that comes when the moment asks for it (`scoring/banners.tsx`, `after-match.tsx`) or a sheet from Match tools. `useScoringScreen` has the state and every action; a sheet adds neither. What is arranged, worded or counted lies in files without phone code (`words.ts`, `tools.ts`, `fix.ts`, `settings.ts`, `rain.ts`, `squad.ts`, `people.ts` in `mobile/src/scoring`), tested in `src/lib/app-scoring`.
 
 - **Match tools** offers only what makes sense now, in four groups. `toolGroups` decides; a new tool goes there first, with a test for when it is not shown.
 - **A change the server refused** stops everything after it, so the page says which one and why, under the score. It can be sent again or let go. What is gone for good is always asked about in the same place and the same way (`scoring/ask.tsx`).
 - **Any ball can be corrected**, after the match too: innings, over, ball. Before it is saved the sheet says what becomes of the ball, the total and the target; the server's own rules work that out (`edit-check.ts`, `fix-mistake.ts`). The sheet starts from the ball as it is now, with what was put right a moment ago. While the balls are read again Save waits for them: the other scorer may have changed it. Ends and the bowler of an over are worked out from every ball, so they wait until the log is there. A sheet may be closed before its answer (`useSave.ts`): what is on its way is not sent twice, and a late answer closes only the sheet it was sent from.
-- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target", which saves them on the way.
+- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target", which saves them on the way. The format (T20, T10, ODI) is only what the match is called, and only with that many overs: this it says too.
+- **The target after rain** is one more view of the sheet "Change the target", by the sums of the site's DLS calculator (`targetAfterStop` in `src/lib/dls.ts`): one stop, before the chase or in it. The score fills it in; only the overs are left to choose, and they stop where the server would refuse.
+- **A note** can go with a retirement, read among the balls, and with an abandoned match, read in its result. "Other" as the reason waits for it: it is the reason then (`whyAbandoned` in `words.ts`).
 - **Squads** are the teams' own. Anybody who scores may add a player. A captain, a keeper or somebody leaving changes the team for its other matches too: that is for those who run it.
 - **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board. A question they answer first, who bowls or who comes in, goes by itself (`use-answered-elsewhere.ts`, the site's too).
 
-**Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, roles, a draw and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
+**Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, the target, roles, a draw, an abandoned match and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
 
 One sheet at a time: a second question takes the place of the first, and closing it goes one step back. The phone's own share sheet is opened while ours is still there, as on an iPhone it would close with it.
 
@@ -112,9 +114,18 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 **Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
 
 - Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
-- Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
+- "Scorers", until the match is over, is the scoring page's own sheet (`scoring/scorers-sheet.tsx`). Before the match that page asks for the toss first.
+- Day and time are by the phone's clock, as on the site. A tournament's page has the same form for each of its matches (`matches/move-form.tsx`). All of it is sent each time: the server takes off the ground and the umpires who are not.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
-- Still only on the site: other umpires, another player in a team, the ball-by-ball file.
+- The ball-by-ball file is still given out on the site only. What it holds and what is said of it is there (`matches/ball-file.ts`), without a row yet.
+
+**"Add this match to Tigers?"** (`matches/club-suggestion.tsx`) is asked of who may change its club, once a match with players of that club is over: on the scoring page and in the match's summary, until it is answered on this phone (`club-asked.ts`; a club chosen behind "⋯", or none, is an answer too). It comes after three reads, so it stands below what is read and tapped first. "Add it" opens the step behind "⋯" with the club chosen (`openClub`); left from there, the sheet closes.
+
+**Replace a player** (`/matches/[id]/players`, the site's address; `matches/replace-sheet.tsx`, its lists and words: `matches/replace.ts`) is for somebody recorded by mistake, during the match and after it. Three ways lead there: "⋯", Match tools, and "Somebody else played" in the squads (`?player=`: with that one open).
+
+- What was scored here goes first (`sendBallsFirst`): a ball that waits still names the wrong player. If it cannot be sent, nobody is replaced.
+- The scoring page that lies below reads the match again before the sheet says that it is done (`readAgain` in `sending/send-waiting.ts`): the next ball names who really plays. If it is closed, the copy it opens from without a signal is renewed. On another phone it hears of it like of any change made elsewhere, and a ball scored in the second or two before that is refused and goes to "Not saved". All of it: `replaced-player.test.tsx` beside `use-scoring-screen.ts`.
+- An answer lost on a weak signal: the match, read again, says whether it was done.
 
 **Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.
 

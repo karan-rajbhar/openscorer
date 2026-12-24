@@ -7,6 +7,7 @@ import { toast } from "@/bridge/toast";
 import { tournamentKey, type TournamentPage } from "@/data/tournament";
 import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
 import { openSitePage } from "@/links/site-page";
+import { stepName } from "@/matches/more";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -60,7 +61,7 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
   }
   if (typeof view === "object") {
     const match = d.matches.find((m) => m.id === view.move && m.status === "scheduled");
-    return match ? { title: "Move the match", note: `${match.team1.name} v ${match.team2.name}`, body: <MoveView match={match} onClose={onClose} /> } : { title: "", body: null };
+    return match ? { title: stepName("when", match), note: `${match.team1.name} v ${match.team2.name}`, body: <MoveView match={match} onClose={onClose} /> } : { title: "", body: null };
   }
   switch (view) {
     case "menu": return { title: d.tournament.name, body: <Menu d={d} viewer={viewer} onView={onView} onClose={onClose} /> };

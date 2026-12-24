@@ -11,6 +11,7 @@ import {
   cacheConfirmedState,
   clearMatchCache,
   getConfirmedState,
+  hasMatchCache,
   noteSentElsewhere,
   wasScorer,
 } from "~/lib/offline-match-cache";
@@ -21,6 +22,7 @@ import {
   getPendingCount,
   matchesWithPendingActions,
   postReplayBatch,
+  refusedHeadAction,
   setSavedUnread,
   type ReplayTransport,
 } from "~/lib/offline-queue";
@@ -171,4 +173,27 @@ async function sendAll(phone: Phone): Promise<Round> {
   if (anyRefused && phone.hidden()) await phone.tellRefused().catch(() => undefined);
   for (const [matchId, refused] of changed) await renewCopy(matchId, refused, phone);
   return round;
+}
+
+/**
+ * Before a change that must come after everything scored here: has what waits
+ * for a match sent now, by its scoring page if that is open, else by `sendAll`.
+ */
+export async function sendFirst(matchId: string, sendAll: () => Promise<unknown>): Promise<"sent" | "waiting" | "refused"> {
+  const before = getDeadLetterCount(matchId);
+  if (getPendingCount(matchId) > 0) await (ownerOf(matchId)?.() ?? sendAll());
+  if (getDeadLetterCount(matchId) > before || refusedHeadAction(matchId)) return "refused";
+  return getPendingCount(matchId) > 0 ? "waiting" : "sent";
+}
+
+/**
+ * After a change made here, but not by scoring: every ball is refused as long
+ * as it names whoever was replaced. The open scoring page has read the match
+ * again when this is done. With none open, the copy it would open from
+ * without signal is renewed, and nobody waits for that.
+ */
+export async function readAgain(matchId: string, phone: Phone): Promise<void> {
+  const page = ownerOf(matchId);
+  if (page) await page({ read: true });
+  else if (await hasMatchCache(matchId)) void renewCopy(matchId, false, phone);
 }

@@ -1,6 +1,6 @@
 import type { MatchSettings } from "~/app/matches/[id]/score/match-settings";
-import { LIMITS } from "~/app/matches/create/match-setup";
-import { dlsRevisionFor, oversFromBalls } from "~/lib/cricket";
+import { FORMAT_PRESETS, LIMITS } from "~/app/matches/create/match-setup";
+import { dlsRevisionFor, matchFormatLabel, namedFormat, oversFromBalls } from "~/lib/cricket";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { oversGovern } from "~/lib/match-changes";
 import type { Innings, Match } from "~/lib/match-types";
@@ -37,6 +37,10 @@ export function roomFor(match: Match, now: MatchSettings) {
   return { overs, wickets, ballsPerOver: !(match.innings ?? []).some((i) => (i.total_balls ?? 0) > 0) };
 }
 
+/** What it can be called. A match of two innings each keeps what it was made as. */
+export const formatsFor = (match: Match): (readonly [string, string])[] =>
+  isTwoInningsMatch(match) ? [] : [["T20", "T20"], ["T10", "T10"], ["ODI", "One day (ODI)"], ["Custom", "Other"]];
+
 /** Only what this person changed goes to the server: the rest may have changed meanwhile. A match keeps its name when it is left empty. */
 export function changedSettings(was: MatchSettings, now: MatchSettings): Partial<MatchSettings> {
   const sent = { ...now, title: now.title.trim() || was.title };
@@ -52,7 +56,10 @@ export function settingsNotes(match: Match, changed: Partial<MatchSettings>): st
   const over = match.status === "completed" || match.status === "abandoned";
   const played = (match.innings ?? []).some((i) => (i.total_balls ?? 0) > 0);
   const cut = changed.oversPerInnings;
+  const named = { match_format: changed.matchFormat, overs_per_innings: cut ?? match.overs_per_innings };
+  const its = FORMAT_PRESETS.find((p) => p.format === changed.matchFormat)?.overs;
   return [
+    its && !namedFormat(named) ? `${changed.matchFormat} means ${its} overs a side. The match is shown as ${matchFormatLabel(named)}.` : null,
     cut === undefined ? null
       : own ? `The chase keeps its own ${own.overs} overs and its target of ${chase.target_runs}.`
       : chase ? `Both innings count as ${cut} overs. The target stays ${chase.target_runs}.`

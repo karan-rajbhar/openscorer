@@ -16,12 +16,16 @@ import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { addMatchScorer, getMatchScorers, removeMatchScorer, searchScorers } from "~/app/matches/mutations";
 import { inviteMessage, scoringLinkMessage } from "~/lib/invite-message";
+import type { Match } from "~/lib/match-types";
 import { Ask } from "./ask";
 import { InvitedScorers } from "./invited-scorers";
 import { scorerRows, typedIs } from "./people";
 
+/** What it takes of the scoring page: the match's own page opens it too. */
+type Scored = Pick<LoadedScreen, "matchId" | "user" | "isOffline"> & { match: Pick<Match, "title" | "scheduled_at" | "venue"> };
+
 /** Who may score this match, somebody more, and the link that opens it for them. */
-export function ScorersSheet({ s, open, onClose }: { s: LoadedScreen; open: boolean; onClose: () => void }) {
+export function ScorersSheet({ s, open, onClose }: { s: Scored; open: boolean; onClose: () => void }) {
   return open ? <Scorers s={s} onClose={onClose} /> : null;
 }
 
@@ -32,7 +36,7 @@ async function answered<T>(work: Promise<{ data: T | null; error: string | null 
   return data;
 }
 
-function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
+function Scorers({ s, onClose }: { s: Scored; onClose: () => void }) {
   const colors = useColors();
   const queries = useQueryClient();
   const { matchId, isOffline } = s;

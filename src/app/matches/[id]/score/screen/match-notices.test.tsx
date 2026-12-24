@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-vi.mock("~/components/matches/club-suggestion", () => ({ ClubSuggestionCard: () => null }));
+const askedAbout = vi.hoisted(() => vi.fn());
+vi.mock("~/components/matches/club-suggestion", () => ({
+  ClubSuggestionCard: ({ match }: { match: unknown }) => void askedAbout(match),
+}));
 
 import { makeInnings, makeMatch } from "~/test/factories";
 import { MatchNotices } from "./match-notices";
@@ -37,4 +40,26 @@ it("names the player of the match by the scorecard where the squads have only th
   } as unknown as LoadedScreen;
   render(<MatchNotices s={s} />);
   expect(screen.getByText("Player of the match: Edvin Norling")).toBeInTheDocument();
+});
+
+it("asks about the match's club with both squads, as only they tell which one it is", () => {
+  const match = makeMatch({ status: "completed" });
+  const squad = (id: string) => [{ user_id: id, user: { id, full_name: id } }];
+  const s = {
+    match,
+    isScorer: true,
+    matchShare: {},
+    battingTeam: { id: match.team2.id, name: "Second" },
+    bowlingTeam: { id: match.team1.id, name: "First" },
+    battingTeamPlayers: squad("b1"),
+    bowlingTeamPlayers: squad("a1"),
+  } as unknown as LoadedScreen;
+  render(<MatchNotices s={s} />);
+  expect(askedAbout).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      id: match.id,
+      team1: expect.objectContaining({ team_players: squad("a1") }),
+      team2: expect.objectContaining({ team_players: squad("b1") }),
+    }),
+  );
 });

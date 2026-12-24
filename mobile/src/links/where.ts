@@ -12,6 +12,7 @@ const APP_PAGES = [
   "/matches/create",
   "/matches/[id]",
   "/matches/[id]/score",
+  "/matches/[id]/players",
   "/players",
   "/players/[id]",
   "/teams",

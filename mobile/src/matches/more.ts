@@ -6,6 +6,7 @@ import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
 import { matchReport } from "../files/app-files";
 import { bpoOf, isLive } from "./match-words";
+import { hasPlayed, REPLACE } from "./replace";
 
 /** What "⋯" on a match's page leads on to: each is a step inside the same sheet. */
 export const STEPS = ["report", "wrong", "when", "club", "delete"] as const;
@@ -16,26 +17,28 @@ export function stepName(step: Step, match: Match): string {
   switch (step) {
     case "report": return "Full match report";
     case "wrong": return "Something wrong?";
-    case "when": return "Another day, time or ground";
+    case "when": return "Day, time, ground or umpires";
     case "club": return match.club_id ? "Change its club" : "Add it to a club";
     case "delete": return "Delete the match";
   }
 }
 
-export interface MoreItem { key: Step | "fix"; title: string; note?: string }
+export interface MoreItem { key: Step | "fix" | "replace" | "scorers"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
 
 /** What the one looking may: score it, delete it, say which club it is for. */
 interface Rights { scorer: boolean; organiser: boolean; club: boolean }
 
-/** What "⋯" offers: first what is for reading, then what changes the match. */
+/** What "⋯" offers: first what is for reading and what puts a mistake right, then what changes the match. */
 export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreItem[][] {
   const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
   const read: MoreItem[] = [];
   if (isOver(match) && matchReport(match)) read.push({ ...step("report"), note: "PDF, to share or download" });
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
+  if (scorer && hasPlayed(match)) read.push({ key: "replace", ...REPLACE });
   const change: MoreItem[] = [];
+  if (scorer && !isOver(match)) change.push({ key: "scorers", title: "Scorers", note: "Who may score this match" });
   if (organiser && match.status === "scheduled") change.push(step("when"));
   if (club) change.push(step("club"));
   if (organiser) change.push(step("delete"));
@@ -50,20 +53,20 @@ export const offersMore = (match: Match, scorer: boolean): boolean =>
 export const mistakeMessage = (match: Match, site: string): string =>
   `Something looks wrong in the scorecard of ${match.team1.name} v ${match.team2.name}:\n${site}/matches/${match.id}?tab=scorecard\nWhat is wrong: `;
 
-export interface When { day: string; time: string; venue: string }
+export interface When { day: string; time: string; venue: string; umpire1: string; umpire2: string }
 
-/** When and where it is to be, by this phone's clock, as the site has it. */
+/** When and where it is to be, by this phone's clock, as the site has it, and who umpires. */
 export function whenOf(match: Match): When {
   const [day = "", time = "10:00"] = toLocalDateTimeInput(match.scheduled_at).split("T");
-  return { day, time, venue: match.venue ?? "" };
+  return { day, time, venue: match.venue ?? "", umpire1: match.umpire1_name ?? "", umpire2: match.umpire2_name ?? "" };
 }
 
-/** What the server is sent; null as long as there is no day, or nothing new. The umpires go along: who is not sent is taken off the match. */
-export function moveOf(match: Match, { day, time, venue }: When): RescheduleInput | null {
+/** What the server is sent; null as long as there is no day, or nothing new. All of it, as what is not sent is taken off the match. */
+export function moveOf(match: Match, when: When): RescheduleInput | null {
   const was = whenOf(match);
-  const scheduledAt = localDateTimeToIso(day, time);
-  if (!scheduledAt || (day === was.day && time === was.time && venue.trim() === was.venue.trim())) return null;
-  return { scheduledAt, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null };
+  const scheduledAt = localDateTimeToIso(when.day, when.time);
+  if (!scheduledAt || (Object.keys(was) as (keyof When)[]).every((part) => when[part].trim() === was[part].trim())) return null;
+  return { scheduledAt, venue: when.venue.trim() || null, umpire1Name: when.umpire1.trim() || null, umpire2Name: when.umpire2.trim() || null };
 }
 
 /** Chosen to take a match out of its club. */

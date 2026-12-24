@@ -3,11 +3,11 @@ import { Check, Handshake } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { MoveForm } from "@/matches/move-form";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { DateField, TimeField } from "@/ui/date-field";
-import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { whyFailed } from "@/ui/load-state";
@@ -19,7 +19,7 @@ import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough, type UndecidedMatch } from "~/app/tournaments/bracket-actions";
 import { cardDate } from "~/lib/dates";
-import { localDateTimeToIso, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
+import { localDateTimeToIso, todayLocalDateInput } from "~/lib/local-datetime";
 import { roundAt } from "~/lib/tournament-scheduler";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
 import { teamsIn } from "./page";
@@ -30,10 +30,10 @@ const matchesOf = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
 
 interface When { day: string; time: string }
 
-function WhenFields({ value, onChange, day = "First match" }: { value: When; onChange: (when: When) => void; day?: string }) {
+function WhenFields({ value, onChange }: { value: When; onChange: (when: When) => void }) {
   return (
     <>
-      <DateField label={day} value={value.day} from={todayLocalDateInput()} onChange={(d) => onChange({ ...value, day: d })} />
+      <DateField label="First match" value={value.day} from={todayLocalDateInput()} onChange={(d) => onChange({ ...value, day: d })} />
       <TimeField label="Starts at" value={value.time} onChange={(time) => onChange({ ...value, time })} />
     </>
   );
@@ -148,22 +148,8 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
   );
 }
 
-/** Another day, time or ground for a match to come. */
+/** Another day, time, ground or umpire for a match to come. */
 export function MoveView({ match, onClose }: { match: CupMatch; onClose: () => void }) {
   const { busy, send } = useSend();
-  const [when, setWhen] = useState<When>(() => {
-    const [day = "", time = "10:00"] = toLocalDateTimeInput(match.scheduled_at).split("T");
-    return { day, time };
-  });
-  const [venue, setVenue] = useState(match.venue ?? "");
-  const at = localDateTimeToIso(when.day, when.time);
-  // The umpires go along: what is not sent is taken off the match.
-  const move = () => at && void send("move", () => rescheduleMatch(match.id, { scheduledAt: at, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null }), (_, there) => { toast.success("The match is moved"); if (there) onClose(); });
-  return (
-    <>
-      <WhenFields day="Day" value={when} onChange={setWhen} />
-      <Field label="Ground" value={venue} onChangeText={setVenue} placeholder="Where they play" maxLength={120} autoCapitalize="words" returnKeyType="done" />
-      <Button testID="move-match" wide label={at ? "Move the match" : "Choose a day"} disabled={!at} busy={busy !== null} onPress={move} />
-    </>
-  );
+  return <MoveForm match={match} busy={busy !== null} onSave={(move) => void send("move", () => rescheduleMatch(match.id, move), (_, there) => { toast.success("Saved"); if (there) onClose(); })} />;
 }

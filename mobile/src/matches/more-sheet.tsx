@@ -1,20 +1,20 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
+import { useOnline } from "@/bridge/use-online";
 import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowButton } from "@/follow/follow-button";
 import { canFollowMatch } from "@/follow/follow-words";
+import { ScorersSheet } from "@/scoring/scorers-sheet";
 import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Choices } from "@/ui/choices";
-import { DateField, TimeField } from "@/ui/date-field";
-import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { loadState } from "@/ui/load-state";
@@ -34,8 +34,12 @@ import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
-import { closeMatchSheet, leaveMatchSheet, openMore, openShare, showStep, useMatchSheet } from "./match-sheet-store";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
+import { ballFile } from "./ball-file";
+import { clubAnswered } from "./club-asked";
+import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
+import { MoveForm } from "./move-form";
+import { replacePath } from "./replace";
 
 /** On top of a match's page: the star while it is not over, Share, and "⋯" for who finds something there. */
 export function MatchButtons({ match }: { match: Match }) {
@@ -51,7 +55,15 @@ export function MatchButtons({ match }: { match: Match }) {
   );
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, when: CalendarClock, club: Shield, delete: Trash2 };
+/** The scoring page's own sheet: before the match, that page asks for the toss first. */
+export function MatchScorers({ match }: { match: Match }) {
+  const { user } = useAuth();
+  const isOffline = !useOnline();
+  const open = useMatchSheet((s) => s.scorers === match.id);
+  return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
+}
+
+const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -75,6 +87,8 @@ export function More({ match }: { match: Match }) {
   });
   const choose = ({ key }: MoreItem) => {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
+    else if (key === "replace") leaveFor(replacePath(match.id));
+    else if (key === "scorers") openScorers(match);
     else showStep(key);
   };
   return (
@@ -93,12 +107,24 @@ export function More({ match }: { match: Match }) {
 /** What a row of "⋯" leads to, in the same sheet. */
 export function StepView({ step, match }: { step: Step; match: Match }) {
   switch (step) {
-    case "report": return <><FileList file={matchReport(match)} onDone={closeMatchSheet} /><Back /></>;
+    case "report": return <Files match={match} />;
     case "wrong": return <Wrong match={match} />;
     case "when": return <Move match={match} />;
     case "club": return <Club match={match} />;
     case "delete": return <Delete match={match} />;
   }
+}
+
+/** The report, and once the match is over its balls for whoever works with them. */
+function Files({ match }: { match: Match }) {
+  const balls = ballFile(match);
+  return (
+    <>
+      <FileList file={matchReport(match)} onDone={closeMatchSheet} />
+      {balls ? <FileList file={balls} onDone={closeMatchSheet} /> : null}
+      <Back />
+    </>
+  );
 }
 
 function Back({ label = "Back" }: { label?: string }) {
@@ -153,14 +179,9 @@ function Wrong({ match }: { match: Match }) {
 
 function Move({ match }: { match: Match }) {
   const { busy, send } = useSend();
-  const [when, setWhen] = useState(() => whenOf(match));
-  const move = moveOf(match, when);
   return (
     <>
-      <DateField label="Day" value={when.day} onChange={(day) => setWhen((w) => ({ ...w, day }))} />
-      <TimeField label="Starts at" value={when.time} onChange={(time) => setWhen((w) => ({ ...w, time }))} />
-      <Field label="Ground" value={when.venue} onChangeText={(venue) => setWhen((w) => ({ ...w, venue }))} placeholder="Where they play" maxLength={300} autoCapitalize="words" returnKeyType="done" />
-      <Button testID="move-match" wide label={when.day ? "Save" : "Choose a day"} disabled={!move} busy={busy} onPress={() => move && void send(() => rescheduleMatch(match.id, move), "The match is moved")} />
+      <MoveForm match={match} busy={busy} onSave={(move) => void send(() => rescheduleMatch(match.id, move), "Saved")} />
       <Back />
     </>
   );
@@ -186,7 +207,8 @@ const playersOf = (team: MatchTeam) => (team.team_players ?? []).map((p) => p.us
 function ClubForm({ match, clubs }: { match: Match; clubs: readonly MyClub[] }) {
   const { busy, send } = useSend();
   const now = match.club_id ?? "";
-  const [club, setClub] = useState(now || (clubs.length === 1 ? clubs[0]!.id : ""));
+  const suggested = useMatchSheet((s) => s.club);
+  const [club, setClub] = useState(now || suggested || (clubs.length === 1 ? clubs[0]!.id : ""));
   const [picked, setPicked] = useState<ClubSide | null>(null);
   const chosen = club === NO_CLUB ? "" : club;
   // Who has played for a club before is most likely who plays for it here.
@@ -198,14 +220,20 @@ function ClubForm({ match, clubs }: { match: Match; clubs: readonly MyClub[] }) 
   const side = picked ?? likely;
   const { change, button, done, note } = clubChangeOf(match, clubs, club, side);
   const items = [...clubs.map((c) => [c.id, c.name] as const), ...(now ? [[NO_CLUB, "No club"] as const] : [])];
+  // Chosen here, it is not asked about any more: not once it is taken out again either.
+  const save = async (to: NonNullable<typeof change>) => {
+    const res = await setMatchClub(match.id, to.club, to.side);
+    if (!res.error) clubAnswered(match.id);
+    return res;
+  };
   return (
     <>
       {/* With one club, and the match in none, there is nothing to choose. */}
       {items.length > 1 ? <Choices label="Which club is it for?" items={items} value={club} onChange={(id) => { setClub(id); setPicked(null); }} /> : null}
       {chosen ? <Choices label={`Whose stats count for ${clubs.find((c) => c.id === chosen)?.name ?? "the club"}?`} items={clubSideOptions(match.team1.name, match.team2.name).map((o) => [o.value, o.label] as const)} value={side ?? ""} onChange={(v) => setPicked((v || null) as ClubSide | null)} /> : null}
       {note ? <T v="small" c="muted">{note}</T> : null}
-      <Button testID="save-club" wide label={button} disabled={!change} busy={busy} onPress={() => change && void send(() => setMatchClub(match.id, change.club, change.side), done)} />
-      <Back />
+      <Button testID="save-club" wide label={button} disabled={!change} busy={busy} onPress={() => change && void send(() => save(change), done)} />
+      <Back label={suggested ? "Not now" : undefined} />
     </>
   );
 }

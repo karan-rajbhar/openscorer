@@ -514,7 +514,7 @@ export function useScoring(
   );
   /** The flush in progress, and how many there have been. */
   const flushRef = useRef<Promise<FlushResult> | null>(null);
-  const flushQueueRef = useRef<(() => Promise<FlushResult>) | null>(null);
+  const flushQueueRef = useRef<((how?: { read: boolean }) => Promise<FlushResult>) | null>(null);
   const flushesRef = useRef(0);
   /** Swaps of the batters on their way, by what was asked. */
   const swapsRef = useRef(new Map<string, Promise<{ error: string | null; queued: boolean }>>());
@@ -537,7 +537,7 @@ export function useScoring(
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    return ownQueue(matchId, () => flushQueueRef.current?.());
+    return ownQueue(matchId, (how) => flushQueueRef.current?.(how));
   }, [matchId, refreshQueueState]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
@@ -866,8 +866,21 @@ export function useScoring(
       }
       const shown = await renderShown();
       if (shown) promptForNeeds(needsOf(shown), false);
+      // An undone ball goes back only to those it was bowled to and by: they
+      // may have changed elsewhere since (a wrong player replaced).
+      const ball = redoRef.current.at(-1);
+      if (
+        shown &&
+        ball &&
+        notConfirmed().length === 0 &&
+        (ball.batsmanId !== shown.strikerId ||
+          ball.nonStrikerId !== shown.nonStrikerId ||
+          ball.bowlerId !== shown.bowlerId)
+      ) {
+        clearUndone();
+      }
     },
-    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds],
+    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed, clearUndone],
   );
 
   /**
@@ -1316,10 +1329,10 @@ export function useScoring(
 
   /** Sends what is queued, once; see {@link flushQueue}. */
   const flushPass = useCallback(
-    async (manual: boolean): Promise<FlushResult> => {
+    async (manual: boolean, read = false): Promise<FlushResult> => {
       let sent = getPendingActions(matchId);
-      if (sent.length === 0 && savedRef.current.length > 0 && !isOfflineNow()) {
-        // All of it saved, but the read after it got no answer.
+      if (sent.length === 0 && (read || savedRef.current.length > 0) && !isOfflineNow()) {
+        // All of it saved, but the read after it got no answer; or asked for.
         const last = snapshotRef.current;
         await readBack();
         announceChange(last, snapshotRef.current);
@@ -1539,14 +1552,14 @@ export function useScoring(
    * up actions queued meanwhile).
    */
   const flushQueue = useCallback(
-    (options?: { manual?: boolean }): Promise<FlushResult> => {
+    (options?: { manual?: boolean; read?: boolean }): Promise<FlushResult> => {
       if (flushRef.current) return flushRef.current;
       if (isRelieved() || optionsRef.current?.maySend?.() === false) {
         return Promise.resolve({ synced: 0, failed: getPendingCount(matchId) });
       }
       flushesRef.current += 1;
       const run = (async () => {
-        let res = await flushPass(options?.manual ?? false);
+        let res = await flushPass(options?.manual ?? false, options?.read);
         // Actions queued while the reply was being applied (a pass that
         // failed is retried later, not straight away).
         while (
@@ -3761,6 +3774,7 @@ export function useScoring(
     setCurrentBowlerId,
     setMatch,
     loadPlayers,
+    readSquads,
     syncFromDb,
     syncFromLive,
     handleStartMatch,
