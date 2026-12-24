@@ -19,6 +19,13 @@ function sentTo(path: string, signedIn: boolean): string | null {
   return to && to.replace(SITE, "");
 }
 
+/** Every source file under a folder, but the tests. */
+const sources = (dir: string) =>
+  readdirSync(join(process.cwd(), dir), { recursive: true })
+    .map(String)
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+    .map((file) => readFileSync(join(process.cwd(), dir, file), "utf8"));
+
 describe("the sign-in page, opened by somebody signed in", () => {
   it("goes on to where the link leads, as an invitation in a chat does", () => {
     const old = `/auth/login?invite=ravi@example.com&next=${encodeURIComponent("/matches/m1/score")}`;
@@ -51,13 +58,13 @@ describe("the sign-in page, opened by somebody signed in", () => {
   it("opens for a page that found the session over", () => {
     expect(sentTo("/auth/login?redirect=/invitations&again=1", true)).toBeNull();
 
-    const pages = readdirSync(join(process.cwd(), "src/app"), { recursive: true })
-      .map(String)
-      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
-      .map((file) => readFileSync(join(process.cwd(), "src/app", file), "utf8"));
-    const redirects = pages.flatMap((page) => page.match(/redirect\(\s*[`"]\/auth\/login[^;]*;/g) ?? []);
+    const redirects = sources("src/app").flatMap((page) => page.match(/redirect\(\s*[`"]\/auth\/login[^;]*;/g) ?? []);
     expect(redirects.length).toBeGreaterThan(1);
     for (const redirect of redirects) expect(redirect).toContain("&again=1");
+    // Everywhere else the browser clears such a cookie; under `/overlay` nothing asks who is signed in.
+    const links = sources("src/app/overlay").flatMap((page) => page.match(/\/auth\/login.*/g) ?? []);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toContain("&again=1");
   });
 });
 
