@@ -38,6 +38,12 @@ describe("signing in from a phone app", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("says that the account is new", async () => {
+    account.admitAccount.mockResolvedValue({ user: { id: "u1" }, fresh: true });
+    const res = await POST(request("POST", signed));
+    expect(await res.json()).toEqual({ user: { id: "u1" }, fresh: true });
+  });
+
   it("takes a token only from the header, never a cookie", async () => {
     const res = await POST(request("POST", { cookie: "__session=aaa.bbb.ccc" }));
     expect(res.status).toBe(401);

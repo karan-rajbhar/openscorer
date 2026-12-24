@@ -51,6 +51,14 @@ describe("who may be player of the match", () => {
     expect(list[2]).toMatchObject({ impactPoints: 0, stats: undefined });
   });
 
+  it("offers whom the match names, though the squads here do not have their new id yet", () => {
+    const list = potmChoices({ ...match, player_of_the_match_id: "gone" }, [person("low"), person("top")]);
+    expect(list.map((c) => [c.id, c.suggested])).toEqual([["gone", true], ["top", false], ["low", false]]);
+    expect(list[0]).toMatchObject({ name: "gone", teamName: "Royal Tigers" });
+    // By figures only: whoever is in no squad and did nothing has no name here.
+    expect(potmChoices({ ...match, player_of_the_match_id: "who" }, [person("low")]).map((c) => c.id)).toEqual(["low"]);
+  });
+
   it("suggests nobody without figures", () => {
     expect(potmChoices(null, [person("a")]).map((c) => c.suggested)).toEqual([false]);
   });

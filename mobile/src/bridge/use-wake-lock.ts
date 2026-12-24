@@ -1,23 +1,23 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-const TAG = "scoring";
-
-/** The screen stays on while a match is scored (`~/lib/hooks/useWakeLock`). */
+/** The screen stays on while a match is scored, or an auction runs (`~/lib/hooks/useWakeLock`). */
 export function useWakeLock(enabled = false) {
+  // Each page its own: with one for all, a page that closes lets the phone sleep under the one that took its place.
+  const tag = useId();
   const [isLocked, setLocked] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let over = false;
-    activateKeepAwakeAsync(TAG).then(
+    activateKeepAwakeAsync(tag).then(
       () => !over && setLocked(true),
       () => undefined,
     );
     return () => {
       over = true;
       setLocked(false);
-      deactivateKeepAwake(TAG).catch(() => undefined);
+      deactivateKeepAwake(tag).catch(() => undefined);
     };
-  }, [enabled]);
+  }, [enabled, tag]);
   return { isSupported: true, isLocked };
 }

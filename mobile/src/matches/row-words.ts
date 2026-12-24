@@ -1,4 +1,4 @@
-import { displayStatusOf, formatStatus } from "~/lib/cricket";
+import { displayStatusOf, endWithoutWinner } from "~/lib/cricket";
 import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
 import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
@@ -47,10 +47,8 @@ export function endOf(match: Match, ground = true, down = false): { words: strin
     const below = isLateFixture(match) ? "Not started" : ground && match.venue?.trim();
     return [...(time ? [strong(time)] : []), ...(below ? [quiet(below)] : [])];
   }
-  if (match.status !== "completed") return [strong(formatStatus(match.status))];
-  if (match.result_type === "tie") return [strong("Tied")];
-  if (match.result_type === "draw") return [strong("Drawn")];
-  if (match.result_type === "no_result") return [strong("No result")];
+  const even = endWithoutWinner(match);
+  if (even) return [strong(even)];
   // The winner is the side in bold. "Riverside won by 12 runs (revised target)".
   const result = match.result_description ?? "";
   if (/\(super over\)/i.test(result)) return [quiet("Won in"), strong("Super Over")];

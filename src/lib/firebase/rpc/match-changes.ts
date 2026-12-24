@@ -1,19 +1,21 @@
 /**
  * Changes to a match other than a delivery that touch more than one record
- * (its settings, a revised target, ending it early), each in one
- * transaction: all of it is saved or none of it is, so an action that failed
- * can simply be tried again.
+ * (its settings, a revised target, ending it early) or go by what it is at
+ * that moment (who goes on from it), each in one transaction: all of it is
+ * saved or none of it is, so an action that failed can simply be tried again.
  */
 
 import type {
   AbandonParams,
   MatchSettingsUpdate,
   PlannedChange,
+  PutThroughParams,
   TargetRevision,
 } from "~/lib/match-changes";
 import {
   dlsChange,
   endEarlyChange,
+  putThroughChange,
   settingsChange,
   targetRevisionChange,
 } from "~/lib/match-changes";
@@ -31,7 +33,8 @@ export type MatchChangeRequest =
   | { kind: "settings"; settings: MatchSettingsUpdate }
   | { kind: "target"; revision: TargetRevision }
   | { kind: "dls"; inningsId: string; targetRuns: number; overs: number }
-  | { kind: "end_early"; params: AbandonParams };
+  | { kind: "end_early"; params: AbandonParams }
+  | ({ kind: "put_through" } & PutThroughParams);
 
 function planOf(
   request: MatchChangeRequest,
@@ -48,6 +51,8 @@ function planOf(
       return dlsChange(match, innings, request);
     case "end_early":
       return endEarlyChange(match, innings, request.params, now);
+    case "put_through":
+      return putThroughChange(match, request);
   }
 }
 

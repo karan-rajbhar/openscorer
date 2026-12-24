@@ -11,12 +11,12 @@ import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, font, useColors } from "@/ui/theme";
 import { StrikeMark, Swell, Wash } from "./board-motion";
-import { stillSaving } from "./words";
+import { standingWords, stillSaving } from "./words";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { ballBehind } from "~/app/matches/[id]/score/fix-mistake";
 import { useSavesOnWay } from "~/app/matches/[id]/score/useSave";
-import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
+import { formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
 import { strikerIsFirst } from "~/lib/crease-order";
 import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 
@@ -41,7 +41,7 @@ export function Board({ s }: { s: LoadedScreen }) {
     s.setEditingDelivery(ball);
     s.setShowEditBallDialog(true);
   };
-  const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
+  const standing = standingWords(match, inn, battingTeam);
   return (
     <Card style={{ padding: short ? 12 : 16, gap: short ? 6 : 12, overflow: "hidden" }}>
       <Wash key={inn.id} runs={inn.total_runs ?? 0} wickets={inn.total_wickets ?? 0} balls={s.lastBalls} />
@@ -53,20 +53,21 @@ export function Board({ s }: { s: LoadedScreen }) {
         {s.isFreeHit && <Chip label="Free hit" tone="warn" />}
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 }} accessible accessibilityLabel={`${inn.total_runs} for ${inn.total_wickets}, ${oversFromBalls(balls, bpo)} overs`}>
+        {/* As wide as there is room: only as wide as its own words, some scores put the overs below for a rounding error. */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8, flexGrow: 1, flexShrink: 1 }} accessible accessibilityLabel={`${inn.total_runs} for ${inn.total_wickets}, ${oversFromBalls(balls, bpo)} overs`}>
           <Swell on={`${inn.total_runs}/${inn.total_wickets}`}>
             <T figures maxFontSizeMultiplier={1.15} testID="score" style={{ fontFamily: font.extrabold, fontSize: short ? 38 : 46, lineHeight: short ? 42 : 52 }}>
               {inn.total_runs ?? 0}/{inn.total_wickets ?? 0}
             </T>
           </Swell>
-          <T v="strong" c="muted" figures testID="overs">{oversFromBalls(balls, bpo)}{overs ? `/${overs}` : ""} ov</T>
+          <T v="strong" c="muted" figures maxFontSizeMultiplier={1.15} testID="overs">{oversFromBalls(balls, bpo)}{overs ? `/${overs}` : ""} ov</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>
-          <T v="tiny" c="muted">Run rate</T>
-          <T v="strong" figures>{balls ? runRate(inn.total_runs, balls, bpo) : "0.00"}</T>
+          <T v="tiny" c="muted" maxFontSizeMultiplier={1.15}>Run rate</T>
+          <T v="strong" figures maxFontSizeMultiplier={1.15}>{balls ? runRate(inn.total_runs, balls, bpo) : "0.00"}</T>
         </View>
       </View>
-      {chase ? <T v="label" c="onSoft">{chase}</T> : null}
+      {standing ? <T v="label" c="onSoft">{standing}</T> : null}
       <OverStrip balls={s.lastBalls} perOver={bpo} onBall={s.isScorer ? correct : undefined} />
     </Card>
   );

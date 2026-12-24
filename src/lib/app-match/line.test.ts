@@ -91,6 +91,26 @@ describe("the line live scores come by", () => {
     expect(line.lineDown()).toBe(true);
   });
 
+  it("is up as soon as something has come over it, and is asked again when it is time", () => {
+    line.watchLine(changed);
+    pass(10_000);
+    Question.last.late();
+    pass(3_000);
+    expect(Question.all).toHaveLength(2);
+    line.cameThrough();
+    expect(line.lineDown()).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+    // The question that was still on its way says nothing any more.
+    pass(9_999);
+    expect(line.lineDown()).toBe(false);
+    expect(Question.all).toHaveLength(2);
+    pass(1);
+    expect(Question.all).toHaveLength(3);
+    // No news while it is up.
+    line.cameThrough();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   it("wakes the listeners after a longer silence, not each time a slow line is late", () => {
     const woken = vi.fn();
     signals.addListener("online", woken);

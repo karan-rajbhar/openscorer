@@ -4,6 +4,7 @@
  * former Postgres function.
  */
 
+import { playersNow } from "./claim-docs";
 import {
   mergePlayer,
   playerLeftover,
@@ -30,6 +31,21 @@ import { deleteAuction } from "~/lib/auction/store";
 import { changeMatchScorer, inviteEmail, revokeInvitation } from "./access";
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
+import {
+  answerClaim,
+  claimPlayer,
+  claimsAfterMatch,
+  claimsToAnswer,
+  findMyself,
+  makePlayerLink,
+  moveClaim,
+  myClaims,
+  playersWithoutAccount,
+  readPlayerLink,
+  takePlayerLink,
+  withdrawClaim,
+  type ClaimContext,
+} from "./claims";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
 import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
@@ -101,6 +117,13 @@ function optStr(args: Args, key: string): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+function strs(args: Args, key: string): string[] {
+  const value = args[key];
+  return Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === "string")
+    : [];
+}
+
 function optNum(args: Args, key: string): number | null {
   const value = args[key];
   return typeof value === "number" ? value : null;
@@ -146,6 +169,7 @@ export async function callRpc(
     scorerName:
       ctx.user?.user_metadata?.full_name ?? ctx.user?.user_metadata?.name ?? null,
   };
+  const claims: ClaimContext = { ...scoring, isBlocked: ctx.isBlocked };
   // `p_with_delta`: answer `{ result, delta }`, the delta being the match's
   // documents as committed (the scoring screen updates from it instead of
   // re-reading its state).
@@ -253,6 +277,34 @@ export async function callRpc(
         from: str(args, "p_from_id"),
         to: str(args, "p_to_id"),
       });
+    case "players_now":
+      return playersNow(ctx.ds, strs(args, "p_user_ids"), optStr(args, "p_match_id"));
+    case "find_myself":
+      return findMyself(claims);
+    case "players_without_account":
+      return playersWithoutAccount(ctx.ds, str(args, "p_team_id"));
+    case "my_claims":
+      return myClaims(claims);
+    case "claim_player":
+      return claimPlayer(claims, str(args, "p_player_id"));
+    case "withdraw_claim":
+      await withdrawClaim(claims, str(args, "p_claim_id"));
+      return null;
+    case "move_claim":
+      return moveClaim(claims, str(args, "p_claim_id"));
+    case "claims_to_answer":
+      return claimsToAnswer(claims, optStr(args, "p_team_id"));
+    case "answer_claim":
+      return answerClaim(claims, str(args, "p_claim_id"), args.p_yes === true);
+    case "claims_after_match":
+      // Server-only: a match has ended.
+      return claimsAfterMatch(claims, str(args, "p_match_id"));
+    case "make_player_link":
+      return makePlayerLink(claims, str(args, "p_team_id"), str(args, "p_player_id"));
+    case "read_player_link":
+      return readPlayerLink(claims, str(args, "p_token"));
+    case "take_player_link":
+      return takePlayerLink(claims, str(args, "p_token"));
     case "set_current_batsmen":
       return setCurrentBatsmen(
         scoring,
@@ -402,9 +454,7 @@ export async function callRpc(
         ctx.ds,
         ctx.uid,
         str(args, "p_team_id"),
-        Array.isArray(args.p_user_ids)
-          ? args.p_user_ids.filter((id): id is string => typeof id === "string")
-          : [],
+        strs(args, "p_user_ids"),
         optStr(args, "p_match_id"),
       );
     case "add_team_player":

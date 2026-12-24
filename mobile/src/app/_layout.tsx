@@ -8,6 +8,7 @@ import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useReducedMotion } from "react-native-reanimated";
 import { followApp } from "@/bridge/app-focus";
+import { CarryOn } from "@/claims/carry-on";
 import { FeelPlayer } from "@/feel/player";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
@@ -15,6 +16,7 @@ import { startLockScreen } from "@/live/use-lock-screen";
 import { MatchSheet } from "@/matches/match-sheet";
 import { Shortcuts } from "@/shortcuts/shortcuts";
 import { isOurFault, retryEvery } from "@/ui/load-state";
+import { useSizeInBar } from "@/ui/text";
 import { Toaster } from "@/ui/toaster";
 import { font, useColors, useIsDark } from "@/ui/theme";
 import { AuthProvider } from "~/lib/auth";
@@ -64,6 +66,9 @@ export default function RootLayout() {
   const colors = useColors();
   const dark = useIsDark();
   const still = useReducedMotion();
+  // An iPhone keeps it as it is; Android made it so large that "Tourna…" was left.
+  const large = useSizeInBar(18);
+  const title = ANDROID ? large : 18;
   // Between two pages Android shows the window, which would be its own grey.
   useEffect(() => {
     if (ANDROID) setBackgroundColorAsync(colors.background).catch(() => undefined);
@@ -85,7 +90,7 @@ export default function RootLayout() {
             <NavigationBar style="auto" />
             <Stack
               screenOptions={{
-                headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
+                headerTitleStyle: { fontFamily: font.bold, fontSize: title },
                 headerShadowVisible: false,
                 // Solid: under an iPhone's glass bar every page would start behind it.
                 headerTransparent: false,
@@ -112,10 +117,14 @@ export default function RootLayout() {
               <Stack.Screen name="clubs/create" options={{ title: "New club" }} />
               <Stack.Screen name="clubs/edit" options={{ title: "Edit club" }} />
               <Stack.Screen name="clubs/[id]" options={{ title: "Club", ...EDGE_BACK }} />
-              <Stack.Screen name="tournaments/[id]" options={{ title: "Tournament", ...EDGE_BACK }} />
+              <Stack.Screen name="tournaments/[id]/index" options={{ title: "Tournament", ...EDGE_BACK }} />
+              <Stack.Screen name="tournaments/[id]/auction/index" options={{ title: "Player auction" }} />
+              <Stack.Screen name="tournaments/[id]/auction/run" options={{ title: "Player auction", gestureEnabled: false }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
               <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />
+              <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
+              <Stack.Screen name="join/index" options={{ title: "This is me" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
@@ -123,6 +132,7 @@ export default function RootLayout() {
             <Toaster />
             <FeelPlayer />
             <Shortcuts />
+            <CarryOn />
             <BackPreview />
           </ThemeProvider>
         </AuthProvider>

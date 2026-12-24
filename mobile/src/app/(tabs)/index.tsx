@@ -1,8 +1,11 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useScrollToTop } from "expo-router";
+import { useIsFocused, useScrollToTop } from "expo-router";
 import { CalendarPlus, Plus, Radio, Search, Star } from "lucide-react-native";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
+import { useKept } from "@/claims/kept";
+import { OnHome } from "@/claims/on-pages";
+import { MINE_MS, useMyClaims, useToAnswer } from "@/data/claims";
 import { useKeptFresh, useOpened } from "@/data/in-front";
 import { SLOW_MS } from "@/data/list-query";
 import { LIVE_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
@@ -21,6 +24,7 @@ import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { runsTeam } from "~/lib/claims/on-device";
 import type { Match } from "~/lib/match-types";
 
 const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
@@ -47,9 +51,13 @@ export default function Home() {
   const near = [...new Set([...(who?.teamIds ?? []), ...(feed.data?.teamIds ?? [])])];
   const missed = Boolean(latest.data) && !teams.isPending && !feed.isPending && !latest.data!.some((m) => near.includes(m.team1_id) || near.includes(m.team2_id));
   const ofTeams = useTeamResults(near, opened && missed);
+  const { runs } = useKept(user?.id ?? "");
+  // Who only scores may run teams and be in none of their squads.
+  const asks = useToAnswer(opened && Boolean(who && (who.teamIds.length || runs || runsTeam(who.id))));
+  const { query: claims } = useMyClaims(useIsFocused());
 
   const { refresh, now } = useKeptFresh([
-    [live, LIVE_MS], [soon, SLOW_MS], [latest, SLOW_MS], [teams, SLOW_MS], [mine, SLOW_MS], [feed, SLOW_MS], [ofTeams, SLOW_MS],
+    [live, LIVE_MS], [soon, SLOW_MS], [latest, SLOW_MS], [teams, SLOW_MS], [mine, SLOW_MS], [feed, SLOW_MS], [ofTeams, SLOW_MS], [asks, SLOW_MS], [claims, MINE_MS],
   ]);
   const pull = usePull(refresh);
 
@@ -65,7 +73,7 @@ export default function Home() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
         <View style={{ flex: 1 }}>
           <T v="small" c="muted">{greeting(now.getHours())}</T>
-          <T v="title" numberOfLines={1} accessibilityRole="header">{user?.user_metadata.full_name?.split(" ")[0] ?? "Scorer"}</T>
+          <T v="title" numberOfLines={1} maxFontSizeMultiplier={1.15} accessibilityRole="header">{user?.user_metadata.full_name?.split(" ")[0] ?? "Scorer"}</T>
         </View>
         <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />
       </View>
@@ -80,6 +88,7 @@ export default function Home() {
         {!user && !loading && <Button label="Sign in" look="outline" onPress={() => go("/sign-in")} />}
       </View>
       <View style={{ paddingHorizontal: 16, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+        {who ? <OnHome uid={who.id} asks={asks.data ?? []} alone={!who.teamIds.length} /> : null}
         {who ? <FirstSteps key={`${who.id} ${who.teamIds}`} who={who} /> : null}
         {everybodys.every((s) => s === "failed") ? (
           <CouldNotLoad what="matches" error={live.error ?? "offline"} onRetry={() => void refresh()} />

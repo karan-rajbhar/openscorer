@@ -1,5 +1,9 @@
 import { OTHER_SCORER_WINDOW_MS } from "~/app/matches/[id]/score/other-scorer";
+import { chaseLine } from "~/lib/cricket";
+import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import type { LiveLastChange } from "~/lib/hooks/useLiveState";
+import type { Innings, Match, Team } from "~/lib/match-types";
+import { isTwoInningsMatch, standingLine } from "~/lib/multi-innings";
 import { describeCorrection } from "~/lib/scoring-correction";
 
 /** What the scoring page's sheets and notes say. No phone code: tested with the site. */
@@ -26,6 +30,17 @@ export function refusedWords(named: string | null, why: string | null | undefine
     /** What letting it go does for the rest. */
     after: behind > 0 ? "What you entered after it is sent now." : null,
   };
+}
+
+/**
+ * On the board, how the side at bat stands: what it needs, or its lead with
+ * two innings a side. Nothing once the match is over, however far it was.
+ */
+export function standingWords(match: Match, inn: Innings, team: Pick<Team, "name" | "short_name"> | null | undefined): string | null {
+  if (match.status === "completed" || match.status === "abandoned") return null;
+  const name = team?.short_name || team?.name || "They";
+  if (inn.target_runs) return chaseLine(match, inn, name, match.balls_per_over ?? 6);
+  return isTwoInningsMatch(match) && !isSuperOverInnings(match, inn.innings_number) ? standingLine(match.innings ?? [], inn, name) : null;
 }
 
 /** Under "Add … as a new player": how sure it is that they are new. `twin`: somebody of nearly that name, asked about once. */

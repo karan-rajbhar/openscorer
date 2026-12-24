@@ -5,6 +5,7 @@ import { Button } from "~/components/ui/button";
 import { ClubSuggestionCard } from "~/components/matches/club-suggestion";
 import { Loader2, Award, Play, Eye, Share2, Pencil } from "lucide-react";
 import { LiveIndicator } from "~/components/matches/live-indicator";
+import { formatMatchResult, rankPlayersByImpact } from "~/lib/cricket";
 import { totalsLine } from "../after-match";
 import type { LoadedScreen } from "./use-scoring-screen";
 
@@ -25,10 +26,11 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
   } = s;
   // The finished card's line: each side's total, then who was named best.
   const totals = totalsLine(match);
-  const potmName = match.player_of_the_match_id
-    ? [...battingTeamPlayers, ...bowlingTeamPlayers].find(
-        (p) => p.user_id === match.player_of_the_match_id,
-      )?.user?.full_name ?? null
+  const potm = match.player_of_the_match_id;
+  const potmName = potm
+    ? ([...battingTeamPlayers, ...bowlingTeamPlayers].find((p) => p.user_id === potm)?.user?.full_name ??
+      // A new id the squads here do not have yet (`potmChoices`).
+      rankPlayersByImpact(match).find((p) => p.playerId === potm)?.playerName)
     : null;
   return (
     <>
@@ -59,7 +61,7 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
         <div className="space-y-3 rounded-xl border border-border bg-card p-4">
           <div className="min-w-0">
             <p className="text-balance text-sm font-semibold">
-              {match.result_description || "Match completed"}
+              {formatMatchResult(match)}
             </p>
             {totals && (
               <p className="font-score text-xs tabular-nums text-muted-foreground">

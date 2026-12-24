@@ -1,4 +1,11 @@
-import { keepPreviousData, useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey, type UseInfiniteQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseInfiniteQueryResult } from "@tanstack/react-query";
+
+/** The app's pages, and what somebody runs: kept for minutes, for a new team or match to choose from. */
+const LISTS = ["app", "myClubs", "userManagedClubs", "matchWizardData", "matchWizardScope"];
+
+/** After a change; and after one that was not answered, as it may be there all the same. */
+export const readListsAgain = (queries: QueryClient, ...more: string[]) =>
+  Promise.all([...LISTS, ...more].map((list) => queries.invalidateQueries({ queryKey: [list] })));
 
 /** After how long the page in front reads a list again that nobody scores in (`useKeptFresh`). */
 export const SLOW_MS = 5 * 60_000;

@@ -1,0 +1,119 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as actions from "~/app/players/claims";
+import { nils, toAnswer } from "~/components/claims/examples";
+import { noteNewAccount } from "~/lib/claims/on-device";
+import { getQueryClient, QueryProvider } from "~/providers/query-provider";
+import { getStartedKey, type OnboardingProgress } from "./onboarding";
+import Dashboard from "./page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("~/app/players/claims", () => ({
+  answerClaim: vi.fn(),
+  claimPlayer: vi.fn(),
+  claimsToAnswer: vi.fn(),
+  findMyself: vi.fn(),
+  makePlayerLink: vi.fn(),
+  moveClaim: vi.fn(),
+  myClaims: vi.fn(),
+}));
+const auth = vi.hoisted(() => ({ user: null as { id: string; user_metadata: object } | null }));
+vi.mock("~/lib/auth", () => ({ useAuth: () => auth }));
+const home = vi.hoisted(() => ({ clubs: new Set<string>(), inSquad: false, progress: vi.fn() }));
+vi.mock("./actions", () => ({
+  getMyUpcomingMatches: async () => ({ matches: [], inSquad: home.inSquad }),
+  getOnboardingProgress: home.progress,
+}));
+vi.mock("~/lib/hooks/useMatchQueries", () => ({
+  useMatchesQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useUserAdminClubIdsQuery: () => ({ data: home.clubs }),
+}));
+vi.mock("~/components/follow/following-matches", () => ({ FollowingMatches: () => null }));
+
+const nothing: OnboardingProgress = { teamId: null, hasPlayers: false, matchId: null, hasCoScorer: false };
+let n = 0;
+
+async function open() {
+  render(
+    <QueryProvider>
+      <Dashboard />
+    </QueryProvider>,
+  );
+  await act(async () => {});
+}
+
+const headings = () =>
+  screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  localStorage.clear();
+  getQueryClient().clear();
+  auth.user = { id: `user${++n}`, user_metadata: { full_name: "Nils Holm" } };
+  home.clubs = new Set();
+  home.inSquad = false;
+  home.progress.mockResolvedValue(nothing);
+  vi.mocked(actions.claimsToAnswer).mockResolvedValue({ data: [toAnswer], error: null });
+  vi.mocked(actions.findMyself).mockResolvedValue({ data: [nils], error: null });
+});
+
+describe("Home and 'This is me'", () => {
+  it("asks a new account whether one of them is them, above the set-up", async () => {
+    noteNewAccount(auth.user!.id);
+    await open();
+    await screen.findByText("Is one of these you?");
+    await waitFor(() =>
+      expect(headings()).toEqual([
+        "No live matches right now",
+        "Is one of these you?",
+        "Set up a team and your first match",
+        expect.anything(),
+      ]),
+    );
+    // Who runs no team is not asked about others, which would cost a read.
+    expect(actions.claimsToAnswer).not.toHaveBeenCalled();
+    expect(actions.myClaims).not.toHaveBeenCalled();
+  });
+
+  it("offers to look to who has made nothing yet, and looks for nobody unasked", async () => {
+    await open();
+    expect(await screen.findByText("Played before you signed in?")).toBeInTheDocument();
+    expect(actions.findMyself).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["has made a team", () => home.progress.mockResolvedValue({ ...nothing, teamId: "t1" })],
+    ["runs a club", () => (home.clubs = new Set(["c1"]))],
+    ["is through with the set-up", () => localStorage.setItem(getStartedKey(auth.user!.id), "done")],
+    // The captain of a team somebody else made. (The set-up tells nothing of who is in a squad.)
+    [
+      "is in a squad",
+      () => {
+        home.inSquad = true;
+        home.progress.mockResolvedValue(null);
+      },
+    ],
+    [
+      "is in a squad and put the set-up away",
+      () => {
+        home.inSquad = true;
+        localStorage.setItem(getStartedKey(auth.user!.id), "dismissed");
+      },
+    ],
+  ])("shows what waits for an answer to who %s", async (_, given) => {
+    given();
+    await open();
+    expect(await screen.findByRole("heading", { name: "Is Nils Holm your nils?", level: 3 })).toBeInTheDocument();
+    expect(actions.claimsToAnswer).toHaveBeenCalledTimes(1);
+    expect(actions.claimsToAnswer).toHaveBeenCalledWith(null);
+  });
+
+  it("is quiet for somebody through with it all", async () => {
+    localStorage.setItem(getStartedKey(auth.user!.id), "dismissed");
+    await open();
+    expect(actions.claimsToAnswer).not.toHaveBeenCalled();
+    expect(actions.findMyself).not.toHaveBeenCalled();
+    expect(actions.myClaims).not.toHaveBeenCalled();
+    expect(screen.queryByText("Played before you signed in?")).toBeNull();
+  });
+});

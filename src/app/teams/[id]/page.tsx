@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import { getTeam } from "../actions";
 import type { Doc } from "~/lib/firebase/datasource";
@@ -32,6 +32,15 @@ import {
   attachMatchTeams,
   MATCH_TEAM_COLUMNS,
 } from "~/lib/firebase/team-snapshot";
+import { playersWithoutAccount } from "~/app/players/claims";
+import { MyClaims } from "~/components/claims/my-claims";
+import {
+  SignInToAnswer,
+  WaitingAnswers,
+} from "~/components/claims/waiting-answers";
+import { WhichOne } from "~/components/claims/which-one";
+import type { NamedTeam } from "~/lib/claims/types";
+import { Skeleton } from "~/components/ui/skeleton";
 import { PlayerList } from "~/components/teams/player-list";
 import { AddPlayerDialog } from "~/components/teams/add-player-dialog";
 import { formatTeamType } from "~/lib/cricket";
@@ -95,6 +104,25 @@ export async function generateMetadata({
   });
 }
 
+/** "Which one are you?": read only for who comes by the link for the group. */
+async function AskWhichOne({
+  team,
+  inSquad,
+}: {
+  team: NamedTeam;
+  inSquad: boolean;
+}) {
+  const { data: players, error } = await playersWithoutAccount(team.id);
+  if (error !== null) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {error}
+      </p>
+    );
+  }
+  return <WhichOne team={team} inSquad={inSquad} players={players} />;
+}
+
 export default async function TeamDetailsPage({
   params,
   searchParams,
@@ -106,6 +134,10 @@ export default async function TeamDetailsPage({
     /** Only this tournament's matches (a filter). */
     tournamentId?: string;
     tab?: string;
+    /** By the link for the team's group: "1", whom they tapped there, or that they are none of them. */
+    me?: string;
+    /** By a player's reminder that somebody has to say yes. */
+    yes?: string;
   }>;
 }) {
   const { id } = await params;
@@ -115,7 +147,7 @@ export default async function TeamDetailsPage({
     notFound();
   }
   const resolvedSearchParams = await searchParams;
-  const { tournamentId, tab } = resolvedSearchParams ?? {};
+  const { tournamentId, tab, me, yes } = resolvedSearchParams ?? {};
 
   const { data: team, error } = await loadTeam(id);
 
@@ -222,7 +254,7 @@ export default async function TeamDetailsPage({
   const matchLimit = latestCount(resolvedSearchParams?.matches);
   const columns = `
       id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, status, venue, scheduled_at,
-      result_type, win_margin, win_margin_type, result_description, winning_team_id,
+      result_type, win_margin, win_margin_type, result_description, winning_team_id, through,
       tournament_id,
       tournament:tournaments(id, name),
       ${MATCH_TEAM_COLUMNS},
@@ -539,6 +571,19 @@ export default async function TeamDetailsPage({
                   </div>
                 </div>
 
+                {me && user && <MyClaims uid={user.id} />}
+                {me && (
+                  <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>
+                    <AskWhichOne
+                      team={{ id: team.id, name: team.name }}
+                      inSquad={players.some((p) => p.user_id === user?.id)}
+                    />
+                  </Suspense>
+                )}
+                {yes && !user && <SignInToAnswer teamId={team.id} />}
+                {canManageTeam && (
+                  <WaitingAnswers uid={user.id} teamId={team.id} />
+                )}
                 <PlayerList
                   teamId={team.id}
                   teamName={team.name}

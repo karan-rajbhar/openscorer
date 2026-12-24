@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { answerShown } from "@/claims/answer";
 import type { SquadPlayer, TeamPage } from "@/data/team";
 import { Sheet } from "@/ui/sheet";
 import type { TeamViewerInfo } from "~/app/teams/team-viewer";
+import type { ClaimToAnswer } from "~/lib/claims/types";
 import { formatPlayerRole } from "~/lib/cricket";
 import { useAddPlayers } from "./add-players";
 import { FindKeeper, MergePlayers, type Person } from "./merge-player";
@@ -12,6 +14,8 @@ import { LeaveClub, MoveClub, TeamMenu } from "./team-menu";
 export type TeamView =
   | { at: "menu" | "add" | "club" | "leave-club" }
   | { at: "player" | "drop-player" | "claim"; player: SquadPlayer }
+  /** The first is asked about, the others after it. */
+  | { at: "answer"; claims: ClaimToAnswer[] }
   /** `to`: who it may be. `onApart`: they are two people after all. */
   | { at: "merge"; from: Person; to?: Person; onApart?: () => void };
 
@@ -34,6 +38,7 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
     case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
     case "drop-player": return { title: `Remove ${nameOf(view.player)} from the squad?`, note: "Their past matches stay.", body: <DropPlayer {...p} player={view.player} /> };
     case "claim": return { title: `Invite ${nameOf(view.player)}`, note: "Once they sign in with Google by this email, the profile and every match it has played become theirs.", body: <ClaimProfile {...p} player={view.player} /> };
+    case "answer": return answerShown(view.claims, (left) => (left.length ? p.onView({ at: "answer", claims: left }) : p.onClose()));
     case "merge": return view.to
       ? { title: `Are ${view.from.name} and ${view.to.name} one person?`, body: <MergePlayers {...p} from={view.from} to={view.to} onApart={view.onApart} /> }
       : { title: `Who is ${view.from.name}?`, note: "Find the profile that stays.", tall: true, body: <FindKeeper {...p} from={view.from} /> };

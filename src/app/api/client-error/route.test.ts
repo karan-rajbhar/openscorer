@@ -46,6 +46,20 @@ describe("POST /api/client-error", () => {
     });
   });
 
+  it("never logs the secret of a player's own link", async () => {
+    await POST(
+      request(
+        JSON.stringify({
+          message: "No page at /join/Zx9abcDEF0123456789",
+          url: "https://site.example/join/Zx9abcDEF0123456789",
+        }),
+      ),
+    );
+    const entry = String(log.mock.calls[0]![0]);
+    expect(entry).toContain("/join/…");
+    expect(entry).not.toContain("Zx9abc");
+  });
+
   it("clips long fields", async () => {
     await POST(request(JSON.stringify({ message: "x".repeat(2000) })));
     const entry = JSON.parse(String(log.mock.calls[0]![0])) as {

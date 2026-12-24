@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isValidElement, type ReactNode } from "react";
+import { isValidElement, type ComponentType, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -15,17 +15,16 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT ${to}`);
   },
 }));
-const state: { client: unknown } = { client: null };
+const state: { client: unknown; ds: unknown } = { client: null, ds: null };
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
+vi.mock("~/lib/admin-data-source", () => ({ adminDataSource: () => state.ds }));
 
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import {
-  LivePerformanceCard,
-  type LivePerformanceItem,
-} from "~/components/players/live-performance-card";
+import { LivePerformanceCard } from "~/components/players/live-performance-card";
+import { PlayerActivityTabs } from "~/components/players/player-activity-tabs";
 import PlayerPage from "./page";
 
 const seed = JSON.parse(
@@ -40,29 +39,28 @@ const batter = (
 )[0]!;
 const bowler = (current.bowling as { user_id: string }[])[0]!;
 
-/** The LivePerformanceCard props in a rendered server component tree. */
-function findLiveCard(node: ReactNode): LivePerformanceItem[] | null {
+/** A component's props in a rendered server component tree. */
+function propsOf<P>(node: ReactNode, type: ComponentType<P>): P | null {
   if (Array.isArray(node)) {
     for (const child of node) {
-      const found = findLiveCard(child);
+      const found = propsOf(child, type);
       if (found) return found;
     }
     return null;
   }
   if (!isValidElement(node)) return null;
+  if (node.type === type) return node.props as P;
   const props = node.props as {
     children?: ReactNode;
     /** PlayerActivityTabs' first tab. */
     statistics?: ReactNode;
     /** SeasonStatistics' slot under the headline tiles. */
     between?: ReactNode;
-    performances?: LivePerformanceItem[];
   };
-  if (node.type === LivePerformanceCard) return props.performances ?? null;
   return (
-    findLiveCard(props.children) ??
-    findLiveCard(props.statistics) ??
-    findLiveCard(props.between)
+    propsOf(props.children, type) ??
+    propsOf(props.statistics, type) ??
+    propsOf(props.between, type)
   );
 }
 
@@ -74,7 +72,8 @@ async function render(userId: string) {
     params: Promise.resolve({ id: userId }),
     searchParams: Promise.resolve({}),
   });
-  return { card: findLiveCard(tree), reads: ds.billedReads - before, ds };
+  const card = propsOf(tree, LivePerformanceCard)?.performances ?? null;
+  return { card, reads: ds.billedReads - before, ds };
 }
 
 describe("player page: innings in progress", () => {
@@ -146,6 +145,29 @@ describe("player page: innings in progress", () => {
   });
 });
 
+describe("player page: the matches listed", () => {
+  it("come with who went through where nobody won", async () => {
+    const tied = seed.matches!.find((m) => m.result_type === "tie")!;
+    const through = { team_ids: [tied.team1_id], cup: false };
+    const ds = new MemoryDataSource({
+      ...seed,
+      matches: seed.matches!.map((m) => (m === tied ? { ...m, through } : m)),
+    });
+    state.client = serverClientFor({ ds, db: null, getUser: async () => null });
+    const one = seed.player_matches!.find((pm) => pm.match_id === tied.id)!;
+    const tree = await PlayerPage({
+      params: Promise.resolve({ id: String(one.user_id) }),
+      searchParams: Promise.resolve({ tab: "matches" }),
+    });
+    const props = propsOf(tree, PlayerActivityTabs)!;
+    const said = expect.objectContaining({ id: tied.id, through });
+    expect(props.matches).toContainEqual(said);
+    // Also beside what they did in it.
+    const innings = [...props.batting, ...props.bowling].map((p) => p.match);
+    expect(innings).toContainEqual(said);
+  });
+});
+
 describe("player page: which player the URL names", () => {
   // Real accounts carry a Firebase Auth uid: 28 mixed-case characters.
   const UID = "w4RVc8WK0UbGVm8jb2O1iUoGv1S2";
@@ -156,7 +178,13 @@ describe("player page: which player the URL names", () => {
         ...seed.users!,
         { id: UID, full_name: "Uid Player", username: "uid_player" },
       ],
+      player_merges: [
+        { id: "p-gone", username: "edvin_1", to: UID, squads: [] },
+        // Their matches are still moving: they are there themselves.
+        { id: batter.user_id, username: null, to: UID, squads: null },
+      ],
     });
+    state.ds = ds;
     state.client = serverClientFor({ ds, db: null, getUser: async () => null });
     return PlayerPage({
       params: Promise.resolve({ id }),
@@ -184,5 +212,13 @@ describe("player page: which player the URL names", () => {
 
   it("404s for nobody", async () => {
     await expect(open("nobody_here")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it.each(["p-gone", "@edvin_1", "%40edvin_1"])("leads from a player added by name to whom they have become (%s)", async (id) => {
+    await expect(open(id)).rejects.toThrow(`NEXT_REDIRECT /players/${UID}`);
+  });
+
+  it("shows a player whose matches are still moving", async () => {
+    await expect(open(batter.user_id)).resolves.toBeTruthy();
   });
 });

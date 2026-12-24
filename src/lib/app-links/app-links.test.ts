@@ -64,9 +64,19 @@ describe("a link to the site, tapped on a phone with the app", () => {
   it("puts the page it belongs to behind a page of the site", () => {
     const behind = (path: string) => landingOf(SITE + path)?.page;
     expect(behind("/matches/abc123/report")).toBe("/matches/abc123");
-    expect(behind("/tournaments/abc123/auction/run")).toBe("/tournaments/abc123");
+    expect(behind("/tournaments/abc123/auction/report")).toBe("/tournaments/abc123/auction");
     expect(behind("/clubs/abc123/stats-report?tab=batting")).toBe("/clubs/abc123");
     expect(behind("/dashboard")).toBe("/");
+  });
+
+  // The site has it in a tab, the app on a page of its own.
+  it("opens the auction for a link to its tab", () => {
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=auction`)).toEqual({ page: "/tournaments/abc123/auction", site: null });
+    // It is set up on the site alone: that part of it, with the auction behind.
+    const part = `${SITE}/tournaments/abc123?tab=auction&part=players`;
+    expect(landingOf(part)).toEqual({ page: "/tournaments/abc123/auction", site: part });
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=teams`)?.page).toBe("/tournaments/abc123?tab=teams");
+    expect(landingOf(`${SITE}/tournaments/create?tab=auction`)?.page).toBe("/tournaments/create?tab=auction");
   });
 
   it("never ends on a page the app does not have, however deep the link", () => {
@@ -89,6 +99,17 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(`${SITE}/players/%40sample.player`)).toEqual({ page: "/players/@sample.player", site: null });
     expect(landingOf(`${SITE}/matches/`)).toEqual({ page: "/matches", site: null });
     expect(landingOf(SITE)).toEqual({ page: "/", site: null });
+  });
+
+  // Its secret is made of what an id is made of.
+  it("opens a player's own link in the app", () => {
+    expect(landingOf(`${SITE}/join/Xk3_-9aQ`)).toEqual({ page: "/join/Xk3_-9aQ", site: null });
+    expect(APP_PAGES).toContain("/join/[id]");
+    expect(taken("/join/[id]")).toBe(true);
+  });
+
+  it("keeps what the link to a team's group asks for", () => {
+    expect(landingOf(`${SITE}/teams/abc123?tab=squad&me=1`)?.page).toBe("/teams/abc123?tab=squad&me=1");
   });
 
   it("leaves every other link as it is", () => {

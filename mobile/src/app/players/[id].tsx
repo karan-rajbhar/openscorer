@@ -1,9 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, type Href } from "expo-router";
 import { Pencil, Share2, UserRound } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Share, useWindowDimensions } from "react-native";
 import { SITE_URL } from "@/bridge/env";
+import { namedOf } from "@/claims/claims";
+import { useKept } from "@/claims/kept";
+import { MatchesMissing, OnMyPage, OnTheirPage } from "@/claims/on-pages";
+import { useWhoTheyBecame } from "@/data/claims";
 import { usePlayerPage, type PlayerPage } from "@/data/player";
 import { FollowButton } from "@/follow/follow-button";
 import { MyPhoto } from "@/photo/my-photo";
@@ -27,12 +31,22 @@ import { playerPath } from "~/lib/player-ref";
 
 export default function Player() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const me = useAuth().user?.id ?? "";
+  const { mine } = useKept(me);
   const page = usePlayerPage(id);
+  // Whom the page has shown: its address may be their @name.
+  const [was, setWas] = useState(id);
+  if (page.data && page.data.user.id !== was) setWas(page.data.user.id);
+  const gone = page.data === null;
+  const became = useWhoTheyBecame(id, gone);
+  // Somebody said "That's me": this player is no more, and all of it is on the page of who they are now.
+  const now = mine.some((c) => c.player.id === was && c.state === "done") ? me : became.data;
+  if (now) return <Redirect href={`/players/${now}` as Href} />;
   return (
     <>
       {/* Its tabs are swiped: an iPhone goes back from its edge only. */}
       <Stack.Screen options={{ fullScreenGestureEnabled: false }} />
-      <Detail whole query={page} what="player" icon={UserRound}>{(d) => <Profile page={d} asked={tab} refresh={page.refetch} />}</Detail>
+      <Detail whole query={gone ? { ...became, data: null } : page} what="player" icon={UserRound}>{(d) => <Profile page={d} asked={tab} refresh={page.refetch} />}</Detail>
     </>
   );
 }
@@ -67,7 +81,7 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
         tabs={tabs}
         value={tab}
         onChange={setPicked}
-        refresh={() => Promise.all([refresh(), queries.invalidateQueries({ queryKey: ["app", "played"] })])}
+        refresh={() => Promise.all([refresh(), ...[["app", "played"], ["my-claims"]].map((queryKey) => queries.invalidateQueries({ queryKey }))])}
         head={
           <EntityHead
             title={user.full_name}
@@ -83,7 +97,12 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
           : tab === "batting" ? <><Batting {...figures} />{all.bowled ? null : <Fielding career={career} />}</>
           : tab === "bowling" ? <Bowling {...figures} />
           : tab === "teams" ? <Teams teams={teams} />
-          : <><Overview page={page} records={shown} career={career} teamIds={teamIds} allTime={year === null} mine={mine} />{all.batting.length || all.bowled ? null : <Fielding career={career} />}</>}
+          : <>
+            {mine ? <OnMyPage uid={user.id} played={records.length > 0} /> : user.is_placeholder ? <OnTheirPage player={namedOf(page, all.figures, records[0]?.match_date ?? null)} teams={teams} /> : null}
+            <Overview page={page} records={shown} career={career} teamIds={teamIds} allTime={year === null} mine={mine} />
+            {all.batting.length || all.bowled ? null : <Fielding career={career} />}
+            {mine ? <MatchesMissing /> : null}
+          </>}
       </TabbedPage>
     </>
   );

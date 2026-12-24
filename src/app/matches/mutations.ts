@@ -25,6 +25,7 @@ import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { claimsAfterMatch } from "~/lib/claims/follow-up";
 import { afterDeleteHref } from "~/lib/match-delete";
 import type { DeleteMatchResult } from "~/lib/firebase/rpc/delete-match";
 import type {
@@ -81,6 +82,29 @@ function matchShapeOf(
   return { twoInnings, overs, days };
 }
 
+/**
+ * Two teams of a tournament meet again: what its organisers said of a match of
+ * theirs that nobody won (`matches.through`) no longer stands.
+ */
+async function takeBackThrough(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  tournamentId: string,
+  teamIds: string[],
+): Promise<void> {
+  const { data } = await db
+    .from("matches")
+    .select("id, through")
+    .eq("tournament_id", tournamentId)
+    .in("team1_id", teamIds)
+    .in("team2_id", teamIds);
+  for (const { id, through } of data ?? []) {
+    if (!through) continue;
+    await db.from("matches").update({ through: null }).eq("id", id);
+    await refreshLiveState(db, id);
+    invalidateMatchCache(id);
+  }
+}
+
 /** `requestId`: see `~/lib/made-once`. */
 export async function createMatch(sent: MatchFormData, requestId?: string) {
   const db = await createServerClient();
@@ -124,7 +148,7 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
       ? db
           .from("tournaments")
           .select(
-            "id, created_by, club_id, season_id, last_man_stands, golden_ball",
+            "id, created_by, club_id, season_id, last_man_stands, golden_ball, knockout_made_at",
           )
           .eq("id", formData.tournamentId)
           .maybeSingle()
@@ -228,6 +252,14 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
   if (formData.tournamentId) {
     if (!tournament) {
       return { data: null, error: "Selected tournament does not exist" };
+    }
+
+    // A match made by hand tells who goes on in a knockout.
+    if (tournament.knockout_made_at && !isTournamentAdmin) {
+      return {
+        data: null,
+        error: "Only the tournament's organisers add matches to its knockout",
+      };
     }
 
     // Only confirmed teams play: a request still waiting does not count.
@@ -367,6 +399,9 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
       console.error("Error creating match:", matchError);
       return { data: null, error: matchError.message };
     }
+    if (tournament && isTournamentAdmin) {
+      await takeBackThrough(db, tournament.id, [team1.id, team2.id]);
+    }
     revalidatePath("/matches");
     return { data: match, error: null };
   });
@@ -418,7 +453,10 @@ async function changeMatch(
       };
     }
     if (data?.refused) return { success: false, error: data.refused };
-    if (change.kind === "end_early") notifyFollowersAfter(matchId, "abandoned");
+    if (change.kind === "end_early") {
+      notifyFollowersAfter(matchId, "abandoned");
+      claimsAfterMatch(db, matchId);
+    }
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
@@ -468,7 +506,8 @@ async function matchAdminCheck(
 /**
  * What a finished match needs however it finished (a delivery, End
  * innings, an edit, penalty runs, a retirement): its tournament and club
- * pages revalidated and the automatic player of the match. Never fails the
+ * pages revalidated, the automatic player of the match, and the players
+ * somebody is to have once it is over ("This is me"). Never fails the
  * action that finished it.
  */
 async function afterMatchCompleted(
@@ -493,6 +532,7 @@ async function afterMatchCompleted(
   } catch (err) {
     console.error("After the match completed:", err);
   }
+  claimsAfterMatch(db, matchId);
 }
 
 /**
@@ -992,9 +1032,16 @@ export async function setPlayerOfTheMatch(
   const player = checked(playerIdInput, playerId);
   if ("error" in player) return { success: false, error: player.error };
 
+  // The scorer's screen may have the id they had before ("This is me").
+  const { data: now, error: unread } = await db.rpc<Record<string, string>>("players_now", {
+    p_match_id: matchId,
+    p_user_ids: [playerId],
+  });
+  if (unread) return { success: false, error: friendlyError(unread.message) };
+
   const { error } = await db
     .from("matches")
-    .update({ player_of_the_match_id: playerId })
+    .update({ player_of_the_match_id: now?.[playerId] ?? playerId })
     .eq("id", matchId);
 
   if (error) {
@@ -1618,6 +1665,7 @@ export async function deleteMatch(
         removed: data.removed,
       }),
     );
+    claimsAfterMatch(db, matchId);
 
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);

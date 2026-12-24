@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { drawSummary } from "./summary-image";
+import { drawSummary, drawSummaryPortrait } from "./summary-image";
 import type { MatchExportSummary } from "~/lib/match-report";
 
 describe("drawSummary", () => {
@@ -11,6 +11,7 @@ describe("drawSummary", () => {
     playedAt: "18 Oct 2026, 19:30",
     live: false,
     result: "Royal Tigers won by 18 runs",
+    on: null,
     matchUrl: "https://cricket.app/matches/match-124",
     playerOfTheMatch: "Virat Kohli",
     team1: {
@@ -40,9 +41,9 @@ describe("drawSummary", () => {
     },
   };
 
-  it("drawSummary renders broadcast elements onto the canvas context", () => {
-    const fillTextCalls: string[] = [];
-    const mockCtx = {
+  /** A canvas on which every letter is 8 wide; `drawn` gets each text and its place. */
+  const canvas = (drawn: { text: string; y: number }[]) =>
+    ({
       createLinearGradient: vi.fn(() => ({
         addColorStop: vi.fn(),
       })),
@@ -51,8 +52,8 @@ describe("drawSummary", () => {
       })),
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
-      fillText: vi.fn((text: string) => {
-        fillTextCalls.push(String(text));
+      fillText: vi.fn((text: string, _x: number, y: number) => {
+        drawn.push({ text: String(text), y });
       }),
       beginPath: vi.fn(),
       moveTo: vi.fn(),
@@ -78,11 +79,15 @@ describe("drawSummary", () => {
       set textBaseline(_: unknown) {},
       set shadowColor(_: unknown) {},
       set shadowBlur(_: unknown) {},
-    } as unknown as CanvasRenderingContext2D;
+    }) as unknown as CanvasRenderingContext2D;
 
+  it("drawSummary renders broadcast elements onto the canvas context", () => {
+    const drawn: { text: string; y: number }[] = [];
+    const mockCtx = canvas(drawn);
     const mockQrImage = {} as HTMLImageElement;
 
     drawSummary(mockCtx, mockSummary, mockQrImage);
+    const fillTextCalls = drawn.map((d) => d.text);
 
     // Verify key elements were drawn
     expect(fillTextCalls).toContain("T20 Championship Final");
@@ -97,4 +102,31 @@ describe("drawSummary", () => {
     expect(fillTextCalls.some((t) => t.toLowerCase().includes("royal tigers won by 18 runs"))).toBe(true);
     expect(mockCtx.drawImage).toHaveBeenCalledWith(mockQrImage, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
   });
+
+  const NOTE =
+    "Match abandoned: Rain / Inclement Weather. Halted at 7.2 overs, no play possible before sunset";
+  const ON = "Harbour Town Cricket Club Second Eleven go through";
+
+  // An abandoned match has no player of the match, a tied one has no note.
+  it.each([
+    ["portrait, after a note", drawSummaryPortrait, NOTE, null, 364],
+    ["portrait, above a player", drawSummaryPortrait, "Match tied", "Asha Rao", 364],
+    ["landscape, after a note", drawSummary, NOTE, null, 322],
+    ["landscape, above a player", drawSummary, "Match tied", "Asha Rao", 322],
+  ] as const)(
+    "says who goes through whole, on lines of its own: %s",
+    (_, draw, result, playerOfTheMatch, bottom) => {
+      const drawn: { text: string; y: number }[] = [];
+      const summary = { ...mockSummary, result, playerOfTheMatch, on: ON };
+      draw(canvas(drawn), summary, null);
+      // From the result down to the edge of its card.
+      const from = drawn.findIndex((d) => d.text.startsWith(result.slice(0, 10)));
+      const lines = drawn.slice(from).filter((d) => d.y < bottom);
+      expect(lines.map((d) => d.text).join(" ")).toContain(ON);
+      expect(lines.some((d) => d.text.startsWith("Harbour Town"))).toBe(true);
+      // None over another, and the last one above the edge.
+      const ys = [...lines.map((d) => d.y), bottom];
+      expect(Math.min(...ys.slice(1).map((y, i) => y - ys[i]!))).toBeGreaterThanOrEqual(19);
+    },
+  );
 });

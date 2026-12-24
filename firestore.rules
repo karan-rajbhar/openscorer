@@ -94,5 +94,11 @@ service cloud.firestore {
     // Admin SDK only.
     match /auction_lots/{id}             { allow read, write: if false; }
     match /auction_registrations/{id}    { allow read, write: if false; }
+
+    // "This is me": who says they are which player, the players' own links
+    // (under the hash of their secret), and who went into whom: Admin SDK only.
+    match /player_claims/{id}            { allow read, write: if false; }
+    match /player_links/{id}             { allow read, write: if false; }
+    match /player_merges/{id}            { allow read, write: if false; }
   }
 }

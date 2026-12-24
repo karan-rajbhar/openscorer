@@ -654,6 +654,13 @@ export function applyLiveState(
     current_ball: live.current_ball ?? match.current_ball,
     result_type: live.result_type ?? match.result_type,
     result_description: live.result_description ?? match.result_description,
+    // Whom the organisers put through belongs to the result it was said of:
+    // with another one there may be a winner.
+    through:
+      live.result_description &&
+      live.result_description !== match.result_description
+        ? null
+        : match.through,
   };
   // A Test's day and break (lists may not carry the fields).
   if (live.innings_per_side === 2) {

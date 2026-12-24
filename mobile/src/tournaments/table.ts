@@ -137,11 +137,12 @@ export const formOf = (teamId: string, matches: CupMatch[]): Form[] => matchesOf
 
 const EVEN: Partial<Record<Form, string>> = { T: "Tied", D: "Drawn", NR: "No result" };
 
-/** "Won by 12 runs", "Lost in a Super Over": the result from this team's side. */
+/** "Won by 12 runs", "Lost in a Super Over", "Tied, went through": the result from this team's side. */
 export function resultFor(teamId: string, m: CupMatch): string {
   const form = formIn(teamId, m);
   const even = EVEN[form];
-  if (even) return even;
+  const { team_ids: on = [], cup } = m.through ?? {};
+  if (even) return on.includes(teamId) ? `${even}, ${on.length > 1 ? "shared the cup" : cup ? "got the cup" : "went through"}` : even;
   const told = m.result_description ?? "";
   const how = /\(super over\)/i.test(told) ? " in a Super Over" : (/ by (?:an innings and )?\d+ \w+/i.exec(told)?.[0] ?? "");
   return `${form === "W" ? "Won" : "Lost"}${how}`;

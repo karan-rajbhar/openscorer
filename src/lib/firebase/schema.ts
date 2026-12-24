@@ -303,6 +303,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "win_margin",
     "result_description",
     "dls_revision",
+    "through",
     // Two-innings matches (`~/lib/multi-innings`).
     "innings_per_side",
     "days",
@@ -980,6 +981,7 @@ const STRUCTURED_COLUMNS: {
     team1_snapshot: true,
     team2_snapshot: true,
     dls_revision: true,
+    through: true,
     close_of_play: true,
     match_admins: true,
     match_streamers: true,

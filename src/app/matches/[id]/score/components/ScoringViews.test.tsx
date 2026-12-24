@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { Tabs } from "~/components/ui/tabs";
 import type { Innings, Match, TeamPlayer } from "~/lib/match-types";
+import { makeMatch } from "~/test/factories";
 import type { ScoringSide } from "../scoring-views";
 import type { LoggedBall } from "../ball-correction";
 import type { FixInnings } from "../fix-mistake";
@@ -150,5 +151,9 @@ describe("ScoringScoreLine", () => {
       />,
     );
     expect(screen.getByText("HIL won by 4 wickets")).toBeInTheDocument();
+    // Nobody won: it goes on with who goes through.
+    const tied = makeMatch({ status: "completed", result_description: "Match tied", through: { team_ids: ["t1"], cup: false } });
+    rerender(<ScoringScoreLine match={tied} innings={inn()} battingName="HIL" />);
+    expect(screen.getByText("Match tied. Royal Tigers go through")).toBeInTheDocument();
   });
 });

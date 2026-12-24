@@ -31,15 +31,8 @@ describe("the tabs of a tournament", () => {
     expect(tabs(cup())).toEqual(["overview", "teams"]);
     expect(tabs(cup(), true)).toEqual(["overview", "matches", "teams"]);
     const played = cup({ table: [row("a", 2, 1), row("b", 0, 1)], entries: [entry("a"), entry("b")], matches: [won("a", "b")], tournament: { status: "completed", auction_status: "finished" } });
-    expect(tabs(played)).toEqual(["overview", "matches", "table", "stats", "teams", "auction"]);
+    expect(tabs(played)).toEqual(["overview", "matches", "table", "stats", "teams"]);
     expect(tabs(cup({ tournament: { status: "completed" } }), true)).toEqual(["overview"]);
-  });
-
-  it("has a tab for the auction once there is one, for everyone once it has begun", () => {
-    const setup = cup({ tournament: { auction_status: "setup" } });
-    expect(tabs(setup)).not.toContain("auction");
-    expect(tabs(setup, true)).toContain("auction");
-    expect(tabs(cup({ tournament: { auction_status: "live" } }))).toContain("auction");
   });
 
   it("keeps the points table of a knockout back until somebody has played", () => {
@@ -49,7 +42,7 @@ describe("the tabs of a tournament", () => {
   });
 
   it("opens the tab a link from the site asks for", () => {
-    expect(["standings", "fixtures", "teams", "analysis", "auction"].map((t) => tabFrom(t))).toEqual(["table", "matches", "teams", "stats", "auction"]);
+    expect(["standings", "fixtures", "teams", "analysis"].map((t) => tabFrom(t))).toEqual(["table", "matches", "teams", "stats"]);
     expect([tabFrom(), tabFrom("toString"), tabFrom("nothing"), tabFrom(["teams"])]).toEqual(["overview", "overview", "overview", "overview"]);
     expect([siteTab("stats"), siteTab("overview")]).toEqual(["analysis", ""]);
   });
@@ -143,10 +136,10 @@ describe("what waits for the organiser", () => {
     expect(todosOf(knockout([]), NOW)[0]?.title).toBe("Make the first round");
     expect(todos(knockout([won("a", "d", semi), match("b", "c", semi)]))).toEqual([]);
     expect(todosOf(knockout([won("a", "d", semi), won("b", "c", semi)]), NOW)[0]).toMatchObject({ key: "round", title: "Make the next round", note: "Final: everything before it is played" });
-    expect(todosOf(knockout([won("a", "d", semi), won("b", "c", { ...semi, winning_team_id: null, result_type: "tie" })]), NOW)[0]?.title).toBe("A match has no winner");
+    expect(todosOf(knockout([won("a", "d", semi), won("b", "c", { ...semi, winning_team_id: null, result_type: "tie" })]), NOW)[0]).toEqual({ key: "round", title: "Who goes through?", note: "Royal Tigers or Coastal Kings" });
     const over = knockout([won("a", "d", semi), won("b", "c", semi), won("a", "b", { stage: "knockout", round: 2 })]);
-    expect(todosOf(over, NOW)).toEqual([{ key: "close", title: "Close the tournament", note: "The final is played" }]);
-    expect(winnerOf(over)).toEqual({ teamId: "a", words: "Winners" });
+    expect(todosOf(over, NOW)).toEqual([{ key: "close", title: "Close the tournament", note: "The final is over" }]);
+    expect(winnerOf(over)).toEqual({ teamIds: ["a"], words: "Winners" });
     // One of the quarter-finals is there, the others were deleted.
     const eight = [..."abcdefgh"];
     const wet = cup({ entries: eight.map((t) => entry(t)), matches: [won("c", "f", semi)], tournament: { tournament_format: "knockout", knockout_seeds: eight } });
@@ -170,7 +163,7 @@ describe("what waits for the organiser", () => {
   it("names the winner only when it is certain", () => {
     const played = { table: [row("a", 2, 1), row("b", 0, 1)], entries: [entry("a"), entry("b")], matches: [won("a", "b")] };
     expect(winnerOf(cup(played))).toBeNull();
-    expect(winnerOf(cup({ ...played, tournament: { status: "completed" } }))).toEqual({ teamId: "a", words: "Finished first" });
+    expect(winnerOf(cup({ ...played, tournament: { status: "completed" } }))).toEqual({ teamIds: ["a"], words: "Finished first" });
     expect(winnerOf(cup({ ...played, tournament: { status: "completed", tournament_format: "knockout" } }))).toBeNull();
   });
 
@@ -180,7 +173,10 @@ describe("what waits for the organiser", () => {
     const final = (more: Partial<CupMatch>) => cup({ entries: four, tournament: { tournament_format: "knockout" }, matches: [...drawn, match("c", "a", { ...round(2, "Final: c vs a"), ...more })] });
     expect(winnerOf(final({}))).toBeNull();
     const over = final({ status: "completed", result_type: "win", winning_team_id: "a" });
-    expect([winnerOf(over)?.teamId, todos(over)]).toEqual(["a", ["close"]]);
+    expect([winnerOf(over)?.teamIds, todos(over)]).toEqual([["a"], ["close"]]);
+    // Nobody won it, and the cup was given: that stands, whoever is taken out of the tournament since.
+    const given = final({ status: "abandoned", result_type: "abandoned", through: { team_ids: ["a", "c"], cup: true } });
+    expect([winnerOf(given), todos(given)]).toEqual([{ teamIds: ["a", "c"], words: "Joint winners" }, ["close"]]);
   });
 
   it("goes on in a cup with those who had a bye, and names no winner while a semi-final is gone", () => {
@@ -204,7 +200,7 @@ describe("what waits for the organiser", () => {
     expect(todos(knockout([...half, { ...replay, status: "live", result_type: null, winning_team_id: null }]))).toEqual([]);
     expect(todosOf(knockout([...half, replay]), NOW)).toEqual([{ key: "round", title: "Make the next round", note: "Final: everything before it is played" }]);
     const final = won("a2", "a1", { created_at: "2026-07-12T10:00:00.000Z" });
-    expect([winnerOf(knockout([...half, replay, final])), todos(knockout([...half, replay, final]))]).toEqual([{ teamId: "a2", words: "Winners" }, ["close"]]);
+    expect([winnerOf(knockout([...half, replay, final])), todos(knockout([...half, replay, final]))]).toEqual([{ teamIds: ["a2"], words: "Winners" }, ["close"]]);
   });
 });
 

@@ -1,4 +1,5 @@
-import { CalendarPlus, CircleCheckBig, Gavel, Swords, Trophy, UserPlus, Users, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Swords, Trophy, UserPlus, Users, type LucideIcon } from "lucide-react-native";
+import { AuctionEntry } from "@/auction/entry";
 import type { TournamentPage } from "@/data/tournament";
 import { LeadersBrief } from "@/leaders/leaders";
 import { isOverdue } from "@/matches/list-parts";
@@ -45,7 +46,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const played = matches.filter((m) => fitsStatus(m.status, "completed"));
   const todos = viewer.organiser ? todosOf(d) : [];
   const winner = winnerOf(d);
-  const champion = winner && d.entries.find((e) => e.team_id === winner.teamId)?.team;
+  const champions = d.entries.flatMap((e) => (e.team && winner?.teamIds.includes(e.team_id) ? [e.team] : []));
   const has = (tab: TournamentTab) => tabs.some((x) => x.value === tab);
   // A knockout is told by its rounds, not by points; who is in no group is on the full table.
   const tables = played.length > 0 && has("table") && t.tournament_format !== "knockout" ? tablesOf(d).filter(({ name }) => name !== NO_GROUP) : [];
@@ -56,6 +57,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const about = t.description?.trim();
   return (
     <>
+      <AuctionEntry d={d} viewer={viewer} at="overview" />
       {todos.length > 0 ? (
         <List>
           {todos.map(({ key, title, note }) => {
@@ -64,11 +66,8 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
           })}
         </List>
       ) : null}
-      {has("auction") && (t.auction_status === "live" || t.auction_status === "paused") ? (
-        <List><Row title="The player auction is on" note="Follow the bids as they come" lead={<Gavel size={22} color={colors.onSoft} />} onPress={() => onTab("auction")} /></List>
-      ) : null}
-      {champion ? (
-        <List><Row title={champion.name} note={winner.words} lead={<Crest name={champion.name} short={champion.short_name} url={champion.logo_url} size={48} />} end={<Trophy size={24} color={colors.brand} />} onPress={() => go(`/teams/${champion.id}`)} /></List>
+      {champions.length > 0 ? (
+        <List>{champions.map((team) => <Row key={team.id} title={team.name} note={winner?.words} lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={48} />} end={<Trophy size={24} color={colors.brand} />} onPress={() => go(`/teams/${team.id}`)} />)}</List>
       ) : null}
       <LiveNow matches={live} />
       {upcoming.length > 0 ? (

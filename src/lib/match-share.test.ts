@@ -45,6 +45,24 @@ describe("matchShareSummary", () => {
     expect(s.sides.map((x) => x.note)).toEqual(["", ""]);
   });
 
+  it("says who goes through where nobody won, in the picture on a line of its own", () => {
+    const tied: ShareMatch = {
+      ...byStatus("completed"),
+      result_description: "Match tied",
+      winning_team_id: null,
+    };
+    const through = { team_ids: [tied.team1_id!], cup: false };
+    const s = matchShareSummary({ ...tied, through });
+    const said = "Match tied. Metropolitan Strikers go through";
+    expect(s.title).toBe(`Metropolitan Strikers vs Riverside Warriors — ${said}`);
+    expect(s.description).toContain(`). ${said}`);
+    expect(s.footer).toBe(said);
+    expect(s.lines).toEqual(["Match tied", "Metropolitan Strikers go through"]);
+    // Another address for the picture, which may be kept for a day.
+    expect(s.version).not.toBe(matchShareSummary(tied).version);
+    expect(matchShareSummary(tied).lines).toEqual(["Match tied"]);
+  });
+
   it("shows teams only before the start, and changes version with the score", () => {
     const base = byStatus("live");
     const scheduled = matchShareSummary({

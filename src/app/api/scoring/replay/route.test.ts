@@ -88,7 +88,7 @@ const ballAction = (id: string, runs = 1) => ({
     nonStrikerId: "a2",
     event: { runsScored: runs },
   },
-  queuedAt: 1,
+  queuedAt: Date.now(),
 });
 
 async function json(res: Response) {

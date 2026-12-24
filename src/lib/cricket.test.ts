@@ -38,6 +38,8 @@ import {
   rankPlayersByImpact,
   calculateSuperstars,
   formatMatchResult,
+  endWithoutWinner,
+  type MatchResultContext,
   chaseLine,
   dlsRevisionFor,
   displayStatusOf,
@@ -46,6 +48,7 @@ import {
   matchFormatName,
   namedFormat,
 } from "./cricket";
+import type { PutThrough } from "./firebase/types";
 import type { BowlingPerformance, FallOfWicket, Innings } from "./match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -1636,6 +1639,34 @@ describe("cricket math & formatting utilities", () => {
       expect(result).toBe("Team Beta won by 6 wickets");
     });
 
+    it("adds who goes on from a match that nobody won, as the organisers say", () => {
+      const said = (through: PutThrough | null, more: Partial<MatchResultContext> = {}) =>
+        formatMatchResult({
+          status: "abandoned",
+          result_description: "Match abandoned: Rain",
+          team1: { id: "t1", name: "Royal Tigers" },
+          team2: { id: "t2", name: "Coastal Kings" },
+          through,
+          ...more,
+        });
+      expect(said(null)).toBe("Match abandoned: Rain");
+      expect(said({ team_ids: ["t2"], cup: false })).toBe("Match abandoned: Rain. Coastal Kings go through");
+      const tied = { status: "completed", result_description: "Match tied." };
+      expect(said({ team_ids: ["t1"], cup: true }, tied)).toBe("Match tied. Royal Tigers get the cup");
+      expect(said({ team_ids: ["t1", "t2"], cup: true }, tied)).toBe("Match tied. The cup is shared");
+      // How it ended comes first, always: a name in front is the winner's.
+      expect(said({ team_ids: ["t2"], cup: false }, { result_description: null })).toBe("Abandoned. Coastal Kings go through");
+      // It goes on, or was won, and the page has not read that nobody is put through now.
+      expect(said({ team_ids: ["t2"], cup: false }, { status: "live", result_description: "Super Over in progress" })).toBe("Super Over in progress");
+      expect(said({ team_ids: ["t2"], cup: false }, { winning_team_id: "t1", result_description: "Won by 1 run" })).toBe("Royal Tigers won by 1 run");
+    });
+
+    it("has a word or two for how a match ended that nobody won", () => {
+      const end = (status: string, result_type: string | null = null) => endWithoutWinner({ status, result_type });
+      expect([end("abandoned", "no_result"), end("completed", "tie"), end("completed", "draw"), end("completed", "no_result")]).toEqual(["Abandoned", "Tied", "Drawn", "No result"]);
+      expect([end("completed", "win"), end("completed")]).toEqual([null, null]);
+    });
+
     it("returns Match completed fallback when completed without description", () => {
       expect(formatMatchResult({ status: "completed", result_description: null })).toBe(
         "Match completed",
@@ -1783,6 +1814,13 @@ describe("match format wording", () => {
       matchFormatName({ match_format: "Custom", overs_per_innings: 8 }),
     ).toBe("8 overs");
     expect(matchFormatName({ match_format: "Custom" })).toBe("Match");
+  });
+
+  it("says one over, as a first try of the app often has", () => {
+    const one = { match_format: "Custom", overs_per_innings: 1 };
+    expect(matchFormatLabel(one)).toBe("1 over");
+    expect(matchFormatLabel(one, "ov")).toBe("1 ov");
+    expect(matchFormatName(one)).toBe("1 over");
   });
 });
 

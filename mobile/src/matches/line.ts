@@ -62,6 +62,15 @@ addListener("offline", tell);
 addListener("online", () => { tell(); look(); });
 addListener("visibilitychange", () => look());
 
+/** Something has just come over it: it carries, whatever the last question said. */
+export function cameThrough(): void {
+  if (!missed) return;
+  missed = 0;
+  rest();
+  next = setTimeout(look, EVERY_MS);
+  tell();
+}
+
 /** Told when `lineDown` changes. Asks only while somebody wants to know. */
 export function watchLine(changed: () => void): () => void {
   if (!watchers.size) {

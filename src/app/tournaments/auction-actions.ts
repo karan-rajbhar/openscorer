@@ -11,6 +11,7 @@ import {
   createAuction,
   createPoolPlayer,
   createPoolPlayers,
+  discardAuction,
   inviteOwner,
   listRegistrations,
   mergePoolPlayer,
@@ -61,11 +62,12 @@ type Result<T> = { data: T; error: null } | { data: null; error: string };
 type Db = Awaited<ReturnType<typeof createServerClient>>;
 
 /**
- * Runs `work` for the signed-in user. Setting the auction up and starting
- * it over (`tournamentId` given) also refresh the tournament's page, which
- * decides from the auction's status whether to offer its tab. Nothing else
- * does: the tab follows the auction's documents itself, and re-rendering
- * the page for every player added would cost its reads each time.
+ * Runs `work` for the signed-in user. Setting the auction up, starting it
+ * over and removing it (`tournamentId` given) also refresh the tournament's
+ * page, which decides from the auction's status whether to offer its tab.
+ * Nothing else does: the tab follows the auction's documents itself, and
+ * re-rendering the page for every player added would cost its reads each
+ * time.
  */
 async function run<T>(
   tournamentId: string | null,
@@ -102,6 +104,18 @@ export async function setUpAuction(id: string): Promise<Result<true>> {
     await ensureUserProfile(db, user);
     await spend(db, "entry");
     await createAuction(serverDataSource(), userId, id);
+    return true as const;
+  });
+}
+
+/**
+ * Takes the auction off the tournament again, before the start only. True
+ * when it is gone, also when it was already. The phone app calls it too
+ * (`api/app/actions.ts`).
+ */
+export async function removeAuction(id: string): Promise<Result<true>> {
+  return run(id, async (userId) => {
+    await discardAuction(serverDataSource(), userId, id);
     return true as const;
   });
 }
@@ -336,9 +350,11 @@ export async function unplaceAuctionPlayer(
 export async function recordAuctionTrade(
   id: string,
   trade: TradeInput,
+  /** The same for every try of this trade. A page from before has none. */
+  requestId?: string,
 ): Promise<Result<true>> {
   return run(null, async (userId) => {
-    await recordTrade(serverDataSource(), userId, id, trade);
+    await recordTrade(serverDataSource(), userId, id, trade, requestId);
     return true as const;
   });
 }

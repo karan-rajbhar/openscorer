@@ -13,7 +13,6 @@ import type {
   AuctionDoc,
   AuctionRules,
   AuctionTeam,
-  LiveDoc,
   LiveLot,
   PoolDoc,
   PoolPlayer,
@@ -84,7 +83,7 @@ export function summarise(
   auction: Pick<AuctionDoc, "teams" | "rules">,
   pool: Pick<PoolDoc, "players"> | null,
   results: Pick<ResultsDoc, "sales" | "unsold" | "adjustments"> | null,
-  live: Pick<LiveDoc, "lot"> | null,
+  live: { lot: Pick<LiveLot, "player_id" | "name"> | null } | null,
 ): AuctionSummary {
   const players = pool?.players ?? [];
   const sales = results?.sales ?? [];
@@ -383,6 +382,9 @@ export function squadMix(
       return { n, text: `${n} ${n === 1 ? one : many}` };
     })
     .sort((a, b) => b.n - a.n);
+  // "4 others" beside nothing else says nothing.
+  const n = players.length;
+  if (roles.length === 0 && n > 0) return n === 1 ? "1 player" : `${n} players`;
   const known = new Set(ROLE_WORDS.map(([role]) => role));
   const others = [...counts]
     .filter(([role]) => !known.has(role))
@@ -555,6 +557,28 @@ export function biddersText(
   return `Owners bid from their own phones${rules.timer_seconds ? `, ${rules.timer_seconds} seconds a bid` : ""}`;
 }
 
+/** For whoever is about to finish: the teams with too few players; null when all have enough. */
+export function shortSquads(
+  teams: ReadonlyArray<{
+    team: Pick<AuctionTeam, "name">;
+    players: readonly unknown[];
+  }>,
+  { min_squad }: Pick<AuctionRules, "min_squad">,
+): string | null {
+  const names = teams
+    .filter(({ players }) => players.length < min_squad)
+    .map(({ team }) => team.name);
+  if (names.length === 0) return null;
+  const what =
+    min_squad === 1 ? "no player yet" : `fewer than ${min_squad} players`;
+  if (names.length === 1) return `${names[0]} has ${what}.`;
+  const who =
+    names.length > 3
+      ? `${names.length} teams`
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${who} have ${what}.`;
+}
+
 /** The rules in a few lines, as the organiser set them. */
 export function ruleLines(rules: AuctionRules): string[] {
   const opening = standingOf(rules, { spent: 0, count: 0 });
@@ -565,7 +589,7 @@ export function ruleLines(rules: AuctionRules): string[] {
   ];
   if (others > 0) {
     lines.push(
-      `A team may bid up to ${formatAmount(opening.max_bid, rules)} for its first player: it keeps the lowest base price for each of the ${others === 1 ? "1 other" : `${others} others`} it still needs`,
+      `A team may bid up to ${formatAmount(opening.max_bid, rules)} for its first player: it keeps the lowest base price for ${others === 1 ? "the other one" : `each of the ${others} others`} it still needs`,
     );
   }
   for (const category of rules.categories) {

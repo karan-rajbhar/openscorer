@@ -7,7 +7,8 @@ vi.mock("~/lib/match-cache", () => ({ invalidateMatchCache: vi.fn() }));
 
 import { createMatch } from "~/app/matches/mutations";
 import { generateTournamentFixtures, overridePointsTableEntry } from "~/app/tournaments/actions";
-import { createNextRound, previewNextRound } from "~/app/tournaments/bracket-actions";
+import { createNextRound, previewNextRound, putThrough } from "~/app/tournaments/bracket-actions";
+import { formatMatchResult } from "~/lib/cricket";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { inningsSummaryOf } from "~/lib/firebase/derive.mjs";
@@ -175,7 +176,7 @@ describe("a cup's group tables, the points table and the next round", () => {
     const final = await byHand("t2", "t1");
     expect(await next()).toEqual({ app: "waiting", site: "waiting" });
     await ds().update("matches", final, won("t2", "t1"));
-    expect([winnerOf(await open()), (await previewNextRound(CUP)).data!.message]).toEqual([{ teamId: "t2", words: "Winners" }, "Team t2 won the tournament."]);
+    expect([winnerOf(await open()), (await previewNextRound(CUP)).data!.message]).toEqual([{ teamIds: ["t2"], words: "Winners" }, "Team t2 won the tournament."]);
 
     // All of it is gone: one of each group again, or as many as are chosen now.
     await ds().delete("matches", final);
@@ -189,6 +190,41 @@ describe("a cup's group tables, the points table and the next round", () => {
     await ds().update("matches", semi, won("t4", "t2"));
     await ds().update("matches", String((await between("t1", "t3"))[0]!.id), won("t1", "t3"));
     expect(await next()).toEqual(semis(["t1", "t4"]));
+  });
+
+  it("go on with whom the organisers put through, and count no win for it", async () => {
+    await groupsPlayed();
+    await createNextRound(CUP);
+    const semi = (await between("t2", "t4")).at(-1)!;
+    const rained = (id: string) => ds().update("matches", id, { status: "abandoned", result_type: "abandoned", result_description: "Match abandoned: Rain", winning_team_id: null });
+    await ds().update("matches", String((await between("t1", "t3")).at(-1)!.id), won("t1", "t3"));
+    await rained(String(semi.id));
+    /** Each group's table, and the stored one, which counts the knockout as well. */
+    const tables = async () => {
+      await recalculateTournamentStandings(ds(), CUP);
+      const d = await open();
+      return [...tablesOf(d).map((t) => t.rows), d.table].map((rows) => rows.map((r) => [r.team_id, ...FIGURES.map((f) => r[f])]));
+    };
+    const before = await tables();
+    const page = async () => {
+      const d = await open();
+      return { todo: todosOf(d).map((t) => `${t.title} ${t.note}`), said: formatMatchResult(d.matches.find((m) => m.id === semi.id)!), winner: winnerOf(d) };
+    };
+    expect(await page()).toEqual({ todo: ["Who goes through? Team t2 or Team t4"], said: "Match abandoned: Rain", winner: null });
+
+    expect(await putThrough(CUP, String(semi.id), ["t4"])).toEqual({ error: null });
+    expect([await next(), await tables()]).toEqual([semis(["t1", "t4"]), before]);
+    expect(await page()).toEqual({ todo: ["Make the next round Final: everything before it is played"], said: "Match abandoned: Rain. Team t4 go through", winner: null });
+
+    // The final is rained off as well, and they share the cup.
+    await createNextRound(CUP);
+    const final = String((await between("t1", "t4")).at(-1)!.id);
+    await rained(final);
+    const after = await tables();
+    expect(await page()).toMatchObject({ todo: ["Who gets the cup? Team t1 or Team t4"], winner: null });
+    expect(await putThrough(CUP, final, ["t1", "t4"])).toEqual({ error: null });
+    expect(await page()).toMatchObject({ todo: ["Close the tournament The final is over"], winner: { teamIds: ["t1", "t4"], words: "Joint winners" } });
+    expect(await tables()).toEqual(after);
   });
 
   it("has a side that came late in a table of its own", async () => {

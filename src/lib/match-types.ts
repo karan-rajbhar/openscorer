@@ -12,6 +12,7 @@ import type {
   ClubSide,
   CloseOfPlay,
   DlsRevision,
+  PutThrough,
   PlayBreak,
   Tables,
 } from "~/lib/firebase/types";
@@ -223,6 +224,8 @@ export interface Match {
   result_description?: string | null;
   /** The chase target revised by DLS, if any (innings, target, overs). */
   dls_revision?: DlsRevision | null;
+  /** Who goes on from a knockout match that nobody won, as its organisers say. */
+  through?: PutThrough | null;
   weather_conditions?: string | null;
   pitch_conditions?: string | null;
   ball_type?: string | null;
