@@ -476,6 +476,19 @@ describe("useScoring: Undo of a ball this page did not see scored", () => {
     await settled(result, 5, 2);
   });
 
+  it("puts the balls it took back in again, in their order", async () => {
+    const result = await opened();
+    await undo(result);
+    await undo(result);
+    for (const ball of ["1", "4"]) {
+      expect(result.current.undoNotice).toMatchObject({ label: ball, canRedo: true });
+      await act(async () => void (await result.current.handleRedo()));
+    }
+    expect(shown(result)).toEqual([7, 3, "2 1 4"]);
+    expect(result.current.undoNotice).toBeNull();
+    await settled(result, 7, 3);
+  });
+
   it("without a signal goes back as far as the last two overs tell, and says when they do not", async () => {
     await scoredBefore(async (result) => {
       for (const runs of [0, 0, 0]) await score(result, runs);

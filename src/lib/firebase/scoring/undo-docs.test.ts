@@ -136,6 +136,7 @@ async function play(
     overs_per_innings: tied ? 1 : any([2, 3, 4]),
     balls_per_over: any([6, 6, 8]),
     wickets_per_innings: any([4, 10]),
+    innings_per_side: !tied && seed % 4 === 3 ? 2 : 1,
     wide_runs_to_batsman: chance(0.3),
     noball_extras_to_batsman: chance(0.3),
     wide_counts_as_ball_faced: chance(0.3),
@@ -325,6 +326,23 @@ describe("the undo the phone works out", () => {
     expect(of("worked", false)).toBe(0);
   }, 30_000);
 
+  /** The next ball, by whoever bowls to whoever faces. */
+  async function ball(
+    { ds, ctx }: Pick<ReturnType<typeof stage2Driver>, "ds" | "ctx">,
+    entered: { p_runs_scored: number; p_extras?: number; p_extra_type?: string } = { p_runs_scored: 1 },
+  ) {
+    const { batting, bowling } = inningsOf(ds);
+    const crease = batting!.filter((b) => b.is_current_batsman);
+    await recordBall(ctx, {
+      p_match_id: M,
+      p_bowler_id: bowling!.find((b) => b.is_current_bowler)!.user_id,
+      p_batsman_id: crease.find((b) => b.is_striker)!.user_id,
+      p_non_striker_id: crease.find((b) => !b.is_striker)!.user_id,
+      ...entered,
+    });
+  }
+  const WIDE = { p_runs_scored: 0, p_extras: 1, p_extra_type: "wide" };
+
   /** An innings of `balls`, a run each, a bowler an over; `first` comes before them. */
   async function innings(
     balls: number,
@@ -336,16 +354,8 @@ describe("the undo the phone works out", () => {
     await setCurrentBatsmen(ctx, M, A[0]!, A[1]!);
     await first(ctx, B);
     for (let n = 0; n < balls; n += 1) {
-      const bowler = B[Math.floor(n / 6)]!;
-      if (n % 6 === 0) await setCurrentBowler(ctx, M, bowler);
-      const crease = inningsOf(ds).batting!.filter((b) => b.is_current_batsman);
-      await recordBall(ctx, {
-        p_match_id: M,
-        p_bowler_id: bowler,
-        p_batsman_id: crease.find((b) => b.is_striker)!.user_id,
-        p_non_striker_id: crease.find((b) => !b.is_striker)!.user_id,
-        p_runs_scored: 1,
-      });
+      if (n % 6 === 0) await setCurrentBowler(ctx, M, B[Math.floor(n / 6)]!);
+      await ball({ ds, ctx });
     }
     return { ds, ctx };
   }
@@ -356,13 +366,7 @@ describe("the undo the phone works out", () => {
     // The over before is two balls short now, so it is not over any more:
     // the last one that is lies before the two.
     for (const n of [8, 9]) {
-      await updateBall(ctx, {
-        p_match_id: M,
-        p_ball_id: ballLogOf(oversOf(ds))[n]!.id!,
-        p_runs_scored: 0,
-        p_extras: 1,
-        p_extra_type: "wide",
-      });
+      await updateBall(ctx, { p_match_id: M, p_ball_id: ballLogOf(oversOf(ds))[n]!.id!, ...WIDE });
     }
     expect(entryFromDocs(await screenOf(ds), NAMES)).toBeNull();
 
@@ -373,6 +377,33 @@ describe("the undo the phone works out", () => {
       await awardPenaltyRuns(to, { p_match_id: M, p_runs: 5, p_type: "penalty" });
     });
     expect(entryFromDocs(await screenOf(awarded.ds), NAMES)).toBeNull();
+  });
+
+  it.each([
+    ["after six balls", false],
+    ["by a wide corrected to a ball", true],
+  ])("waits when a ball of the next over lies before the last one, not at hand (the over was full %s)", async (_, wide) => {
+    // A wide begins the second over; then the first is found a ball short.
+    const { ds, ctx } = await innings(wide ? 0 : 6);
+    const correct = (to: object) =>
+      updateBall(ctx, { p_match_id: M, p_ball_id: ballLogOf(oversOf(ds))[0]!.id!, p_runs_scored: 0, ...to });
+    if (wide) {
+      await setCurrentBowler(ctx, M, B[0]!);
+      await ball({ ds, ctx }, WIDE);
+      for (let n = 0; n < 5; n += 1) await ball({ ds, ctx });
+      await correct({ p_extras: 0, p_extra_type: null });
+    }
+    await setCurrentBowler(ctx, M, B[1]!);
+    await ball({ ds, ctx }, WIDE);
+    await correct(WIDE);
+    await ball({ ds, ctx });
+    expect(ballLogOf(oversOf(ds)).map((b) => b.over_number).slice(-3)).toEqual([0, 1, 0]);
+    expect(entryFromDocs(await screenOf(ds), NAMES)).toBeNull();
+    // With a bowler chosen that over is on the screen, the wide in it.
+    await setCurrentBowler(ctx, M, B[2]!);
+    const shown = await screenOf(ds);
+    expect(shown.snapshot.thisOverDeliveries).toMatchObject([{ extra_type: "wide" }]);
+    expect(entryFromDocs(shown, NAMES)).not.toBeNull();
   });
 
   it("waits when the innings' figures do not add up to its log", async () => {
