@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { play } from "@/bridge/haptics";
+import type { Whom } from "~/lib/blocks/words";
 import type { Match } from "~/lib/match-types";
 import { STEPS, type Step } from "./more";
 
@@ -8,8 +9,10 @@ interface Shown {
   open: boolean;
   /** Stays while the sheet slides away. */
   match: Match | null;
-  /** `menu`: a match held under the finger; `more`: "⋯" on its page, and the steps from there; `picture`: the score as one; `award`: the player of the match. */
-  view: "menu" | "more" | Step | "picture" | "award";
+  /** `menu`: a match held under the finger; `more`: "⋯" on its page, and the steps from there; `picture`: the score as one; `award`: the player of the match; `block`: after a report, whoever made it. */
+  view: "menu" | "more" | Step | "picture" | "award" | "block";
+  /** Whom `block` asks about. */
+  whom: Whom | null;
   /** The club that step begins with when "Add this match to your club?" opened it; null from "⋯". */
   club: string | null;
   /** A step waits for the server's answer. */
@@ -19,7 +22,7 @@ interface Shown {
 }
 
 /** One sheet for every match on every page: `<MatchSheet />`, in the root layout. */
-export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", club: null, busy: false, scorers: null }));
+export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", whom: null, club: null, busy: false, scorers: null }));
 
 export const isStep = (view: Shown["view"]): view is Step => (STEPS as readonly string[]).includes(view);
 
@@ -28,6 +31,7 @@ export const openAward = (match: Match): void => useMatchSheet.setState({ open: 
 export const openMore = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "more", club: null });
 export const openClub = (match: Match, club: string): void => useMatchSheet.setState({ open: true, match, view: "club", club });
 export const showStep = (view: Step): void => useMatchSheet.setState({ view });
+export const showBlock = (whom: Whom): void => useMatchSheet.setState({ view: "block", whom });
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
 export const openScorers = (match: Match): void => useMatchSheet.setState({ open: false, scorers: match.id });
 

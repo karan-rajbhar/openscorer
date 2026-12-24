@@ -2,6 +2,7 @@ import { useKeptFresh, useOpened } from "@/data/in-front";
 import { partsMs, SLOW_MS } from "@/data/list-query";
 import { LIVE_MS, useAllMatches, useLive, useMyMatches, useSoon, useWho, type Parts } from "@/data/matches";
 import { loadState } from "@/ui/load-state";
+import { useShownMatches } from "~/lib/blocks/use-blocks";
 import { isMine } from "~/lib/listed-match";
 import type { Match } from "~/lib/match-types";
 import type { Foot, Listed, Of, Tab } from "./list-parts";
@@ -24,23 +25,24 @@ export function useTabLists(tab: Tab) {
   const inParts = [next, over, myNext, myOver];
   const fresh = useKeptFresh([[live, LIVE_MS], [soon, SLOW_MS], [teams, SLOW_MS], ...inParts.map((q) => [q, partsMs(q)] as const)]);
 
+  const shown = useShownMatches(who?.teamIds);
   // Begun since the fixtures were read: it is on, not to come.
   const begun = new Set(live.data?.map((m) => m.id));
   const coming = (matches: Match[]) => matches.filter((m) => !begun.has(m.id));
   const lists: Record<Tab, Partial<Record<Of, Listed>>> = {
     all: {
-      live: { state: loadState(live), matches: live.data ?? [] },
-      next: { state: loadState(soon), matches: coming(soon.data ?? []) },
-      over: { state: loadState(over), matches: over.matches, foot: footOf(over) },
+      live: { state: loadState(live), matches: shown(live.data ?? []) },
+      next: { state: loadState(soon), matches: coming(shown(soon.data ?? [])) },
+      over: { state: loadState(over), matches: shown(over.matches), foot: footOf(over) },
     },
     mine: {
       live: { state: loadState(live), matches: (live.data ?? []).filter((m) => who && isMine(m, who)) },
       next: { state: loadState(who ? myNext : teams), matches: coming(myNext.matches), foot: footOf(myNext) },
       over: { state: loadState(who ? myOver : teams), matches: myOver.matches, foot: footOf(myOver) },
     },
-    live: { live: { state: loadState(live), matches: live.data ?? [] } },
-    scheduled: { next: { state: loadState(next), matches: coming(next.matches), foot: footOf(next) } },
-    completed: { over: { state: loadState(over), matches: over.matches, foot: footOf(over) } },
+    live: { live: { state: loadState(live), matches: shown(live.data ?? []) } },
+    scheduled: { next: { state: loadState(next), matches: coming(shown(next.matches)), foot: footOf(next) } },
+    completed: { over: { state: loadState(over), matches: shown(over.matches), foot: footOf(over) } },
   };
   const growing: Partial<Record<Of, Parts>> = tab === "mine" ? { next: myNext, over: myOver } : { next, over };
   return {
@@ -49,6 +51,7 @@ export function useTabLists(tab: Tab) {
     error: [live, soon, teams, ...inParts].find((q) => q.isEnabled && q.error)?.error,
     more: (of: Of) => void growing[of]?.fetchNextPage(),
     again: () => { for (const q of [live, soon, teams, ...inParts]) if (q.isEnabled && loadState(q) === "failed") void q.refetch(); },
+    shown,
     ...fresh,
   };
 }

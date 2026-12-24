@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState, type ComponentRef, type Ref } 
 import { Platform, TextInput, View, type TextInputProps } from "react-native";
 import { IconButton } from "./button";
 import { UnderKeyboard } from "./keyboard-room";
+import { useReadOut } from "./read-out";
 import { T } from "./text";
 import { alpha, font, radius, TOUCH, useColors, type Colors } from "./theme";
 
@@ -28,6 +29,7 @@ export function Field({ label, hint, error, style, ...rest }: FieldProps) {
   const [focused, setFocused] = useState(false);
   const { room, reveal } = useContext(UnderKeyboard);
   const box = useRef<ComponentRef<typeof View>>(null);
+  useReadOut(error);
   useEffect(() => {
     if (!focused || !room) return;
     // A frame later the page has its new room to scroll in.

@@ -118,6 +118,7 @@ describe("signed out", () => {
     expect(sentTo("/auth/login?invite=ravi@example.com", false)).toBeNull();
     expect(sentTo("/dashboard", false)).toBe("/auth/login?redirect=%2Fdashboard");
     expect(sentTo("/invitations", false)).toBe("/auth/login?redirect=%2Finvitations");
+    expect(sentTo("/blocked", false)).toBe("/auth/login?redirect=%2Fblocked");
     expect(sentTo("/dashboard", true)).toBeNull();
   });
 });

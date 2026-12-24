@@ -14,9 +14,9 @@ import { read } from "./pages";
 
 /** What the teams' pages read. */
 
-export interface TeamRow { id: string; name: string; short_name: string | null; logo_url: string | null; club?: { id: string; name: string } | null; name_lower?: string }
+export interface TeamRow { id: string; name: string; short_name: string | null; logo_url: string | null; created_by?: string | null; club?: { id: string; name: string } | null; name_lower?: string }
 
-const ROW = "id, name, short_name, logo_url, club:clubs(id, name)";
+const ROW = "id, name, short_name, logo_url, created_by, club:clubs(id, name)";
 
 /** All teams by name, a page at a time. */
 export async function readTeams(after: string | null): Promise<Listed<TeamRow>> {

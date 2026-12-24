@@ -8,6 +8,7 @@ import { inTime } from "@/claims/claims";
 import { FirstTime } from "@/claims/first-time";
 import { calledLikeMe } from "@/data/claims";
 import { readListsAgain } from "@/data/list-query";
+import { WithLinks } from "@/legal/with-links";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Screen } from "@/ui/screen";
@@ -17,6 +18,7 @@ import { radius, TOUCH, useColors } from "@/ui/theme";
 import { useAuth } from "@/bridge/auth";
 import type { AuthError } from "~/lib/firebase/auth-types";
 import { invitedEmail } from "~/lib/invited";
+import { BY_CONTINUING } from "~/lib/legal/text";
 
 /** Made-up people of the sample data (`firebase/seed/data.json`). */
 const SAMPLES = [
@@ -109,6 +111,7 @@ export default function SignIn() {
         </Press>
       ) : null}
       {error ? <T c="danger" center accessibilityLiveRegion="polite">{error}</T> : null}
+      <WithLinks v="small" c="muted" center text={BY_CONTINUING} />
       {SAMPLE_DATA ? (
         <Card style={{ padding: 16, gap: 10 }}>
           <T v="label">Sample data</T>

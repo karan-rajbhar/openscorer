@@ -8,6 +8,7 @@ import { MatchMoreMenu } from "./match-more-menu";
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
+  usePathname: () => "/matches/m1",
 }));
 vi.mock("~/app/matches/mutations", () => ({ deleteMatch: vi.fn() }));
 vi.mock("~/app/matches/reschedule", () => ({ rescheduleMatch: vi.fn() }));
@@ -37,6 +38,8 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useClubRecordsQuery: () => ({ data: undefined }),
 }));
 vi.mock("~/app/matches/club", () => ({ setMatchClub: vi.fn() }));
+vi.mock("~/app/reports/actions", () => ({ sendReport: vi.fn() }));
+vi.mock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => new Set() }));
 let clubOffer = false;
 const clubChoices = vi.fn();
 
@@ -173,14 +176,20 @@ describe("MatchMoreMenu", () => {
       ).toBeNull();
     });
 
-    it("has no button at all with nothing to offer", () => {
+    it("has Report for everybody, also with nothing else to offer", async () => {
       isAdmin = false;
       canDelete = false;
       user = null;
       render(<MatchMoreMenu match={{ ...match, status: "abandoned" }} />);
+      openMenu();
+      const report = await screen.findByRole("menuitem", {
+        name: "Report this match",
+      });
+      expect(screen.getAllByRole("menuitem")).toEqual([report]);
+      fireEvent.click(report);
       expect(
-        screen.queryByRole("button", { name: "More match actions" }),
-      ).toBeNull();
+        await screen.findByRole("dialog", { name: "Report this match" }),
+      ).toBeInTheDocument();
     });
   });
 

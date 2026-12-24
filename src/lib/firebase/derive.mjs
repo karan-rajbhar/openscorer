@@ -247,14 +247,15 @@ export const SEARCH_FIELDS = {
 
 /**
  * The derived search fields of a document (`{ name_lower, search_prefixes }`
- * or `{ title_lower, search_prefixes }`), or null for other collections.
+ * or `{ title_lower, search_prefixes }`), or null for other collections and
+ * for somebody who deleted their account: no search or list finds them.
  * @param {string} table
  * @param {Record<string, any>} doc
  * @returns {Record<string, unknown> | null}
  */
 export function searchFieldsOf(table, doc) {
   const spec = SEARCH_FIELDS[table];
-  if (!spec) return null;
+  if (!spec || doc.is_former === true) return null;
   return {
     [spec.sort]: normalizeText(doc[spec.from]),
     search_prefixes: searchPrefixes(spec.sources.map((f) => doc[f])),

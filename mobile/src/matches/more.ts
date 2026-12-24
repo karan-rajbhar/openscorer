@@ -4,12 +4,13 @@ import { inningsBalls, rankPlayersByImpact } from "~/lib/cricket";
 import type { ClubSide } from "~/lib/firebase/types";
 import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
+import { reportTitle } from "~/lib/reports/words";
 import { matchReport } from "../files/app-files";
 import { bpoOf, isLive } from "./match-words";
 import { hasPlayed, REPLACE } from "./replace";
 
-/** What "⋯" on a match's page leads on to: each is a step inside the same sheet. */
-export const STEPS = ["report", "wrong", "when", "club", "delete"] as const;
+/** What "⋯" on a match's page leads on to: each is a step inside the same sheet. `report`: its scorecard as a file; `flag`: that it should not be here. */
+export const STEPS = ["report", "wrong", "flag", "when", "club", "delete"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** A step's name, on its row and above what it shows. */
@@ -17,6 +18,7 @@ export function stepName(step: Step, match: Match): string {
   switch (step) {
     case "report": return "Full match report";
     case "wrong": return "Something wrong?";
+    case "flag": return reportTitle("match");
     case "when": return "Day, time, ground or umpires";
     case "club": return match.club_id ? "Change its club" : "Add it to a club";
     case "delete": return "Delete the match";
@@ -40,6 +42,7 @@ export function moreOf(match: Match, { scorer, streamer, organiser, club }: Righ
   if (scorer && hasPlayed(match)) read.push({ key: "replace", ...REPLACE });
   // Its link is open to all, as on the site; a stream that outlasts the last ball is theirs who run it.
   if (!hasEnded(match) || scorer || streamer) read.push({ key: "stream", title: "Stream this match", note: "The score on top of your video" });
+  read.push(step("flag"));
   const change: MoreItem[] = [];
   if (scorer && !isOver(match)) change.push({ key: "scorers", title: "Scorers", note: "Who may score this match" });
   if (organiser && match.status === "scheduled") change.push(step("when"));
@@ -47,10 +50,6 @@ export function moreOf(match: Match, { scorer, streamer, organiser, club }: Righ
   if (organiser) change.push(step("delete"));
   return [read, change].filter((group) => group.length > 0);
 }
-
-/** Whether "⋯" is there at all, by what the page knows already: what an organiser may is asked only once it is open. */
-export const offersMore = (match: Match, scorer: boolean): boolean =>
-  scorer || moreOf(match, { scorer: false, streamer: false, organiser: false, club: false }).length > 0;
 
 /** For a scorer. A chat opens with the cursor at the end: there goes what is wrong. */
 export const mistakeMessage = (match: Match, site: string): string =>

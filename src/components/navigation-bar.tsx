@@ -10,6 +10,7 @@ import { ThemeToggle } from "~/components/ui/theme-toggle";
 import {
   Home as HomeIcon,
   LogOut,
+  Menu,
   MonitorSmartphone,
   Mail,
   Search,
@@ -331,6 +332,14 @@ export function NavigationBar() {
                   </Link>
                 </DropdownMenuItem>
                 <InstallAppMenuItem />
+                {/* What only that page has: whom one blocked, the terms,
+                    deleting the account. */}
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/more" className="flex items-center gap-2">
+                    <Menu className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span>More</span>
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleSignOut}

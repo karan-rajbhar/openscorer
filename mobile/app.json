@@ -23,6 +23,7 @@
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "intentFilters": [
         {
           "action": "VIEW",
@@ -119,7 +120,8 @@
       "expo-sharing",
       "expo-quick-actions",
       "./plugins/with-shortcuts",
-      "./plugins/with-back-preview"
+      "./plugins/with-back-preview",
+      "./plugins/with-any-phone"
     ],
     "experiments": {
       "typedRoutes": true,

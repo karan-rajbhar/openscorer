@@ -10,6 +10,7 @@ import { WebVitalsReporter } from "~/components/web-vitals-reporter";
 import { QueryProvider } from "~/providers/query-provider";
 import { ThemeProvider } from "~/lib/theme-provider";
 import { AppShell } from "~/components/layout/app-shell";
+import { AcceptTerms } from "~/components/legal/accept-terms";
 import type { Metadata, Viewport } from "next";
 
 // Urbanist for text; Outfit for figures (tabular digits, so scores don't
@@ -97,6 +98,7 @@ export default async function RootLayout({
           <AuthProvider initialUser={initialUser}>
             <QueryProvider>
               <AppShell>{children}</AppShell>
+              <AcceptTerms />
               <Toaster />
               <ServiceWorkerRegistrar />
             </QueryProvider>

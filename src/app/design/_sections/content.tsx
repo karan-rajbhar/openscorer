@@ -63,6 +63,7 @@ import { PdfLink } from "~/components/ds/pdf-link";
 import { ScreenBar, ScreenWash, Sheet } from "~/components/ds/screen";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import { TAB_BAR_ITEMS, TEAMS } from "../_components/sample";
+import { LegalSpecimen } from "./legal";
 
 function ScreenTop() {
   return (
@@ -88,7 +89,7 @@ function ScreenTop() {
       <div className="overflow-hidden rounded-xl">
         <ScreenWash className="px-4 pb-10 pt-4">
           <ScreenBar
-            title="Rohan vs Omkar"
+            title="Nikhil vs Varun"
             backHref="#content"
             action={
               <Button variant="surface" size="icon" aria-label="Match info">
@@ -305,6 +306,7 @@ export function ContentSection() {
       <CardSpecimens />
       <DisclosureSpecimen />
       <ListSpecimen />
+      <LegalSpecimen />
     </DocSection>
   );
 }

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BellRing, Check, Download, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone, SunMoon } from "lucide-react-native";
+import { Ban, BellRing, Check, Download, ExternalLink, FileText, Hand, LogOut, Mail, MonitorSmartphone, ShieldCheck, Smartphone, SunMoon, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -7,16 +7,19 @@ import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
 import { getApp, OWN_VERSION, useNewestApp } from "@/data/newest-app";
 import { isNewer } from "@/home/newer-app";
+import { writeToUs } from "@/legal/write-to-us";
 import { openSitePage } from "@/links/site-page";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
 import { FeelSheet } from "@/feel/feel-sheet";
 import { Button } from "@/ui/button";
+import { go } from "@/ui/go";
 import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { setLook, useColors, useLook, type Look } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { SUPPORT_EMAIL } from "~/lib/legal/text";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 
@@ -60,6 +63,7 @@ export default function Settings() {
           <SectionTitle title="Your account" />
           <T c="muted">{user.email}</T>
           <List>
+            <Row icon={Ban} title="People you blocked" onPress={() => go("/blocked")} />
             <Row testID="sign-out" icon={LogOut} title="Sign out" onPress={() => (getTotalPendingCount() > 0 ? setAsking("unsent") : void leave(signOut))} />
             <Row icon={MonitorSmartphone} title="Sign out on every device" note="If a phone was lost or lent" onPress={() => setAsking("everywhere")} />
           </List>
@@ -68,8 +72,19 @@ export default function Settings() {
       <SectionTitle title="About" />
       <List>
         {newer ? <Row testID="get-new-version" icon={Download} title={`Get version ${newer.version}`} note={`You have ${OWN_VERSION}`} onPress={() => getApp(newer)} /> : null}
+        <Row icon={ShieldCheck} title="Privacy policy" onPress={() => go("/privacy")} />
+        <Row icon={FileText} title="Terms" onPress={() => go("/terms")} />
+        <Row icon={Mail} title="Write to us" note={SUPPORT_EMAIL} onPress={writeToUs} />
         <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void openSitePage(SITE_URL)} />
       </List>
+      {/* Last and by itself: nobody comes past it on the way to something else. */}
+      {user && (
+        <View style={{ paddingTop: 16 }}>
+          <List>
+            <Row testID="delete-account" danger icon={Trash2} title="Delete your account" note="At once, and for good" onPress={() => go("/account/delete")} />
+          </List>
+        </View>
+      )}
       <T v="small" c="muted" center>Version {OWN_VERSION}{newest?.version === OWN_VERSION ? ", the newest" : ""}</T>
       <Sheet open={looking} onClose={() => setLooking(false)} title="Look">
         <List>

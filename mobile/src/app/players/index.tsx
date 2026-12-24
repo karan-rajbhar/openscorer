@@ -18,6 +18,8 @@ import { usePull } from "@/ui/screen";
 import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
+import { withoutThem } from "~/lib/blocks/hide";
+import { useBlocked } from "~/lib/blocks/use-blocks";
 
 const PAUSE_MS = 250;
 
@@ -40,7 +42,8 @@ export default function Players() {
   const { isPlaceholderData: earlier, errorUpdateCount, fetchStatus } = players;
   // What was shown before stays in sight meanwhile, but it is no answer to this.
   const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount, fetchStatus } : players);
-  const rows = state === "failed" ? [] : (players.data?.pages.flatMap((p) => p.rows) ?? []);
+  const blocked = useBlocked();
+  const rows = state === "failed" ? [] : withoutThem(players.data?.pages.flatMap((p) => p.rows) ?? [], blocked);
   const { refresh } = useKeptFresh([[players, partsMs(players)]]);
   const pull = usePull(refresh);
   return (

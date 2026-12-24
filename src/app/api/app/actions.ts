@@ -1,3 +1,5 @@
+import * as account from "~/app/account/actions";
+import * as blocked from "~/app/blocked/actions";
 import * as clubs from "~/app/clubs/actions";
 import { getClubMembers } from "~/app/clubs/club-members";
 import * as clubTeams from "~/app/clubs/club-teams";
@@ -15,9 +17,11 @@ import { getLinkCode } from "~/app/overlay/link-code";
 import * as sponsors from "~/app/overlay/sponsor-actions";
 import * as players from "~/app/players/actions";
 import * as claims from "~/app/players/claims";
+import * as reports from "~/app/reports/actions";
 import * as search from "~/app/search/actions";
 import * as teams from "~/app/teams/actions";
 import { getTeamViewer } from "~/app/teams/team-viewer";
+import * as terms from "~/app/terms/actions";
 import * as tournaments from "~/app/tournaments/actions";
 import * as auctions from "~/app/tournaments/auction-actions";
 import * as brackets from "~/app/tournaments/bracket-actions";
@@ -33,6 +37,8 @@ import * as tournamentViewer from "~/app/tournaments/viewer";
  * or change what it takes, while such an app is in use.
  */
 export const APP_ACTIONS = {
+  account,
+  blocked,
   clubs: { ...clubs, ...clubTeams, ...clubViewer, getClubMembers },
   dashboard,
   follows,
@@ -48,8 +54,10 @@ export const APP_ACTIONS = {
   // (`/api/overlay/command`).
   overlay: { ...streamLinks, ...sponsors, getLinkCode },
   players: { ...players, ...claims },
+  reports,
   search,
   teams: { ...teams, getTeamViewer },
+  terms,
   tournaments: {
     ...tournaments,
     ...brackets,

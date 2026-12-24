@@ -5,6 +5,10 @@ name: Android app
 # every time, so a new one installs over the old one and Google sign-in
 # (tied to that key) works. "Run workflow" on main does the same by hand; on
 # another branch it only shows whether the app builds, and how fast.
+#
+# With "For Google Play" ticked it makes the store's file instead (Scorer.aab,
+# at the bottom of the run's page), signed with the same key: also for older
+# phones, and without the notice of a newer file on the Releases page.
 on:
   push:
     branches: [main]
@@ -13,10 +17,15 @@ on:
       - "src/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
+    inputs:
+      play:
+        description: "For Google Play: Scorer.aab, not put on the Releases page"
+        type: boolean
+        default: false
 
 # Only the newest matters: a later merge stops the build of an older one.
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-${{ github.ref }}-${{ inputs.play && 'play' || 'page' }}
   cancel-in-progress: true
 
 permissions:
@@ -64,7 +73,27 @@ jobs:
           npm ci
           npm ci --prefix mobile
 
+      # Its number cannot be put in afterwards, and it is made seldom.
+      - name: Build the file for Google Play
+        if: inputs.play
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_PUBLIC_STORE: play
+          NODE_ENV: production
+        run: |
+          jq --arg version "1.0.$GITHUB_RUN_NUMBER" --argjson code $((100 + GITHUB_RUN_NUMBER)) \
+            '.expo.version = $version | .expo.android.versionCode = $code' app.json > app.next.json
+          mv app.next.json app.json
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:bundleRelease -x :app:lintVitalRelease --build-cache \
+            -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g" "-Pkotlin.daemon.jvmargs=-Xmx3g" \
+            --no-daemon --console=plain
+
       - name: Build the APK
+        if: ${{ !inputs.play }}
         working-directory: mobile
         env:
           EXPO_NO_TELEMETRY: "1"
@@ -101,14 +130,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
-          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: mobile/android/app/build/outputs/${{ inputs.play && 'bundle/release/app-release.aab' || 'apk/release/app-release.apk' }}
           if-no-files-found: error
           retention-days: 3
 
   # Holds the signing key; runs nothing but Android's own tools and gh.
   release:
     name: Sign and release
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.play
     needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -149,3 +178,37 @@ jobs:
           gh release create "$VERSION" Scorer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Scorer for Android $VERSION" --generate-notes --latest \
             --notes "Download **Scorer.apk** below on an Android phone and open it to install."
+
+  # The same for the store's file. It is uploaded to Google by hand.
+  play:
+    name: Sign for Google Play
+    if: github.ref == 'refs/heads/main' && inputs.play
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: android-release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+
+      - name: Sign with OpenScorer's key
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          CERTIFICATE_SHA1: d209db34dc7c79fa1130d311178538f684f48726
+        run: |
+          KEY="$RUNNER_TEMP/signing.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$KEY"
+          jarsigner -keystore "$KEY" -storepass:env SIGNING_PASSWORD -signedjar Scorer.aab app-release.aab openscorer
+          jarsigner -verify Scorer.aab | grep "jar verified"
+          keytool -printcert -jarfile Scorer.aab | tr -d ':' | grep -i "$CERTIFICATE_SHA1"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Scorer-for-Google-Play
+          path: Scorer.aab
+          if-no-files-found: error
+          retention-days: 14

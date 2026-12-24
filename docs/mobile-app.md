@@ -22,7 +22,9 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too. What was opened keeps its name and picture with it; its page puts both right each time it is read (`asItem` of `Detail`), and takes it off the list once it is gone.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
+- **Which version of the terms somebody accepted**, until the next person does: `localStorage`. It counts there at once, and the server hears of it when it can be reached.
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
+- **Whom they blocked**, so that the lists leave them out without waiting; what was reported from here without an account, for a week, so that it goes only once; and how many reports wait, for who reads them (below): `localStorage`. Signing out clears the first and the last.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -68,6 +70,12 @@ Whose name and photo the app shows is their profile's, as everybody else sees it
 
 A photo uploaded here comes small from the site's image service, which takes nothing else (`ui/picture-source.ts`). Somebody without one has Google's in their profile: that is asked for from Google itself, in the size needed.
 
+## The terms and the privacy policy
+
+The words are the site's (`src/lib/legal`), drawn with the app's pieces (`mobile/src/legal`), so they can be read without a signal. An app has the text it was built with: a change reaches a phone with the next version.
+
+Signing in accepts them, as the line under the button says. Who was signed in before there were any is asked once by a sheet that hangs in `_layout.tsx` (`TermsSheet`): on Home, or before the first page where something can be made (`asksOn`, tests: `src/lib/legal`). It is never over a match or an auction, and comes only once the server has said that it knows of no yes. Closed on Home it stays away until the app is started anew; closed before a form it leads to Home.
+
 ## The score on the lock screen
 
 `mobile/src/live`. While somebody scores, their phone shows the score as a quiet notification (Android) or a Live Activity (iPhone). It is for the scorer only: a phone stops an app in the background, so for somebody *watching* the figure would freeze and be wrong. That needs messages pushed from the server (Firebase Cloud Messaging and Apple's push keys).
@@ -82,7 +90,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A match's page may lie open in the background since before the last ball: it is read anew first (`LinkToReport`). A page only the site has (its terms) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A match's page may lie open in the background since before the last ball: it is read anew first (`LinkToReport`). A page only the site has opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 **An invitation** is the link to the match, club, team or auction itself with the email it is for: `?invite=<email>` (`src/lib/invited.ts`). The page has a card on top then (`mobile/src/invite`): signed out it says what the invitation is for and which account to sign in with, to somebody else whom it is for. In the auction it stands where owners are asked to sign in. It is only words. What they may do comes from the invitation on the server, which takes it up while the sign-in page is still open, so that page has everything read anew (`sign-in.tsx`). Scoring leads whoever may not score to the match: that is where a scorer's card is, and from there they go on to scoring by themselves. On an iPhone Google begins with the invited account. Android asks which one: its hint has to name an account that is on the phone, and nobody has tried what it does with another.
 
@@ -117,7 +125,7 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 
 **Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
 
-- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Who may do what is asked once the sheet is open, with the site's own questions. "Report this match" is there for everybody, so "⋯" always is.
 - "Scorers", until the match is over, is the scoring page's own sheet (`scoring/scorers-sheet.tsx`). Before the match that page asks for the toss first.
 - Day and time are by the phone's clock, as on the site. A tournament's page has the same form for each of its matches (`matches/move-form.tsx`). All of it is sent each time: the server takes off the ground and the umpires who are not.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
@@ -287,6 +295,14 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
 
+## Reporting and blocking
+
+Google wants both inside the app: `mobile/src/reports`, `mobile/src/blocks`, the pages `/reports` and `/blocked`. The rules, the words and the questions to the server are the site's (`src/lib/reports`, `src/lib/blocks`). Tests: `src/lib/app-reports` draws the sheets and pages over the server's own actions.
+
+- **"Report this ..."** is the last row for everybody behind the "⋯" of a player, a team, a club, a tournament and a match. The tap on a reason sends it. Then come the thanks, a line of text if they like, and "Block whoever made this too". A page's one sheet gets these steps from `reportShown` (`reports/report-view.tsx`), and so should a new page with a "⋯".
+- **Blocking** says first what it does. Lists leave out whom one blocked and what they made, but for one's own matches (`useBlocked`, `useShownMatches`): a new list or search in the app has to ask one of them. The pages, squads and scorecards stay whole. `/blocked` unblocks, and brings a phone up to what was blocked on another one.
+- **Reading the reports** is for who is in `moderators`. For everybody else `/reports` is a page that does not exist, and `<ReportsRow />` on More draws nothing: it asks once a day at most.
+
 ## "This is me"
 
 A scorer types a name in the middle of a match, and that makes a player without an account. The real person signs in weeks later: "That's me", whoever runs the team says yes, and the matches are theirs. The rules are the server's. What the website says too is in `src/lib/claims/words.ts`; the app's part is `mobile/src/claims`, and what it asks is in `data/claims.ts` (tests: `src/lib/app-claims`).
@@ -404,11 +420,14 @@ An app from the Releases page is told of the next one by nobody, and an old one 
 - **The phone's browser** gets the file, which is then opened by hand. To install by itself an app needs a permission that Google Play does not give to one like ours.
 - **Only our own releases, or our page in the Play Store,** are opened, whatever the answer says (`home/newer-app.ts`, tested in `src/lib/app-home`). Once the app is in the store, let the route name that page.
 - **To take a bad version back,** delete its release: the one before is the newest again. Phones that have it keep it until there is a higher number.
+- **An app from Google Play says nothing of all this** and asks nothing: the store brings its updates, and does not take an app that offers another one from somewhere else. It is built with `EXPO_PUBLIC_STORE=play` (`FROM_PLAY` in `bridge/env.ts`).
 
 ## Before the stores
 
+- **Google Play**: the file, the forms and the order of the steps are in `docs/play-store.md`.
+- The app's data is not copied to a phone's backup (`allowBackup` in `app.json`): who is signed in and what is not sent yet belong to this phone. Google Play offers the app to devices without a camera too (`plugins/with-any-phone.js`).
 - The Android signing key's SHA-1 in the Firebase console (Project settings, the Android app): Google refuses sign-in on Android without it. Google Play signs with a key of its own, whose SHA-1 goes there too.
 - Or give Google Play our own signing key when the app is first uploaded. With another key the store's app does not install over the one from the Releases page: whoever has that must remove it first, and with it the balls not sent yet.
 - Sign in with Apple: the App Store asks for it next to Google sign-in.
-- Deleting one's account from inside the app: both stores ask for it. The site has no such page yet.
+- Deleting one's account: `/account/delete`, in the app and on the site. Google Play asks for the site's address (`https://openscorer.in/account/delete`), which works without the app and without signing in.
 - Push messages, for followers and for a live score on the lock screen of people watching.

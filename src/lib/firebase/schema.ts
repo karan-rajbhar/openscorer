@@ -83,13 +83,23 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "username",
     "is_active",
     "is_placeholder",
+    // Their account is deleted: "Former player" (rpc/delete-account.ts).
+    "is_former",
     "name_lower",
     "search_prefixes",
     "created_at",
     "updated_at",
   ],
   // Server-only (rules deny clients); keyed by the user's id.
-  users_private: ["id", "email", "phone", "created_at", "updated_at"],
+  users_private: [
+    "id",
+    "email",
+    "phone",
+    "terms_version",
+    "terms_accepted_at",
+    "created_at",
+    "updated_at",
+  ],
   clubs: [
     "id",
     "name",

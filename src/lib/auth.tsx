@@ -24,7 +24,10 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
 import { clearShortlists } from "~/lib/auction/shortlist";
+import { forgetBlocks } from "~/lib/blocks/on-device";
+import { forgetWaiting } from "~/lib/reports/on-device";
 import { noteNewAccount } from "~/lib/claims/on-device";
+import { accept } from "~/lib/legal/accepted";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { removeDevicePush } from "~/lib/push/client";
 import {
@@ -369,6 +372,8 @@ export function AuthProvider({
 
   const finishSignIn = useCallback(
     async (firebaseUser: FirebaseUser) => {
+      // "By continuing you accept the Terms": before any page knows them.
+      accept(firebaseUser.uid);
       // The token listener may have synced this sign-in already.
       if (syncedUidRef.current !== firebaseUser.uid) {
         await syncSession(firebaseUser);
@@ -453,6 +458,8 @@ export function AuthProvider({
     clearRecentPlayers();
     clearShortlists();
     clearMyPlayers();
+    forgetBlocks();
+    forgetWaiting();
     router.push("/");
     router.refresh();
   }, [router]);

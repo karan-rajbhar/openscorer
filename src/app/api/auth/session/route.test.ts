@@ -28,6 +28,7 @@ vi.mock("~/lib/push/subscriptions", () => ({
   removeAllSubscriptions: (_ds: unknown, uid: string) =>
     removeAllSubscriptions(uid),
 }));
+vi.mock("~/lib/account-deletion", () => ({ finishOldDeletions: vi.fn() }));
 vi.mock("~/lib/firebase/datasource-admin", () => ({
   AdminDataSource: class {
     getById = async () => ({ id: "u1" });

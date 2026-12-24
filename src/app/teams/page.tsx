@@ -6,6 +6,8 @@ import { getTeams } from "./actions";
 import { TeamCard } from "~/components/teams/team-card";
 import { EmptyState } from "~/components/ui/empty-state";
 import { Skeleton } from "~/components/ui/skeleton";
+import { blockedForPage } from "~/lib/blocks/for-page";
+import { withoutTheirs } from "~/lib/blocks/hide";
 import { createServerClient } from "~/lib/firebase/server";
 import { ListSearch } from "~/components/layout/list-search";
 import { PageContainer, PageHeader } from "~/components/layout/page";
@@ -34,13 +36,17 @@ export default async function TeamsPage({
   const defaultView = user ? "mine" : "all";
   const view = resolvedParams?.view ?? defaultView;
   const {
-    data: teams,
+    data: found,
     error,
     next,
   } = await getTeams({
     ...resolvedParams,
     mine: view === "mine",
   });
+  const teams =
+    view === "all" && found
+      ? withoutTheirs(found, await blockedForPage())
+      : found;
 
   const buildHref = (nextView: "mine" | "all") => {
     const params = new URLSearchParams();

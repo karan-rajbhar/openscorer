@@ -82,5 +82,11 @@ export const GOOGLE = {
     process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? LIVE?.googleIosClientId,
 };
 
+/**
+ * The build for Google Play. The store brings its updates, and does not take
+ * an app that offers another one from somewhere else.
+ */
+export const FROM_PLAY = process.env.EXPO_PUBLIC_STORE === "play";
+
 /** Made-up data on the developer's computer: anyone may sign in as anyone. */
 export const SAMPLE_DATA = USE_EMULATOR === "true";

@@ -351,7 +351,7 @@ function StatusNote({ status, sunlight }: { status: Status; sunlight: boolean })
         <>
           <Chip tone="neutral" size="sm">
             <Users className="h-3 w-3" aria-hidden="true" />
-            Karan also scoring
+            Dev also scoring
           </Chip>
           <Check className={cn("h-3 w-3", quiet)} aria-label="Saved" />
         </>

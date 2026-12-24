@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 import { BrandMark, BrandWordmark } from "~/components/brand";
 import { GoogleMark } from "~/components/google-mark";
+import { ByContinuing } from "~/components/legal/with-links";
 import { afterSignIn } from "~/lib/after-sign-in";
 import { invitedEmail } from "~/lib/invited";
 import { placeName } from "~/lib/sign-in";
@@ -135,6 +136,7 @@ function LoginPageInner() {
                 </>
               )}
             </Button>
+            <ByContinuing />
           </CardContent>
         </Card>
 

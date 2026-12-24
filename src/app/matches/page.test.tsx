@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as draw, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { makeMatch } from "~/test/factories";
 
@@ -6,6 +7,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+vi.mock("server-only", () => ({}));
+vi.mock("~/app/blocked/actions", () => ({ getMyBlocks: async () => ({ data: [], error: null }) }));
 const session = vi.hoisted(() => ({
   user: null as { id: string } | null,
   /** Whose matches were asked for. */
@@ -47,7 +50,11 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useLiveListMatch: (m: unknown) => m,
 }));
 
+import { forgetBlocks, keepBlocks } from "~/lib/blocks/on-device";
+import { QueryProvider } from "~/providers/query-provider";
 import MatchesPage from "./page";
+
+const render = (page: ReactNode) => draw(page, { wrapper: QueryProvider });
 
 describe("Matches list", () => {
   it("stays when it could not be read again in the background", () => {
@@ -181,6 +188,30 @@ describe("My matches", () => {
       "href",
       "/auth/login?redirect=%2Fmatches%3Fstatus%3Dmine",
     );
+    window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("somebody who blocked a person", () => {
+  it("does not see what they made, but still what is their own", () => {
+    session.user = { id: "u2" };
+    keepBlocks("u2", ["x"]);
+    const by = { status: "abandoned" as const, created_by: "x" };
+    matches.push(
+      makeMatch({ id: "m3", ...by, result_description: "Match abandoned: Fog" }),
+      makeMatch({ id: "m4", ...by, match_admins: ["u2"], result_description: "Match abandoned: Snow" }),
+    );
+    render(<MatchesPage />);
+    expect(screen.queryByText("Match abandoned: Fog")).toBeNull();
+    expect(screen.getByText("Match abandoned: Snow")).toBeInTheDocument();
+    expect(screen.getByText("Match abandoned: Rain")).toBeInTheDocument();
+    matches.splice(2);
+    // One's own list has all that is there, whoever made it.
+    mine[0]!.created_by = "x";
+    fireEvent.click(screen.getByRole("button", { name: "My matches" }));
+    expect(screen.getByText("Owls won by 3 runs")).toBeInTheDocument();
+    delete mine[0]!.created_by;
+    forgetBlocks();
     window.history.replaceState(null, "", "/");
   });
 });

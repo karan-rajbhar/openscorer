@@ -15,7 +15,7 @@ vi.mock("./datasource-admin", () => ({
     return ds;
   },
 }));
-vi.mock("~/lib/push/subscriptions", () => ({ removeAllSubscriptions: vi.fn() }));
+vi.mock("~/lib/push/subscriptions", async (original) => ({ ...(await original<object>()), removeAllSubscriptions: vi.fn() }));
 
 import { admitAccount } from "./admit-account";
 import { MemoryDataSource } from "./datasource";

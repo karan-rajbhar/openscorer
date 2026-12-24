@@ -160,8 +160,8 @@ public reads the app needs.
 ## Production
 
 - **Hosting.** Firebase App Hosting, configured by `apphosting.yaml`.
-- **Database.** Firestore with delete protection, point-in-time recovery and
-  daily backups.
+- **Database.** Firestore with delete protection and a daily backup kept 14
+  days.
 - **Deploys.** `.github/workflows/ci.yml` runs lint, typecheck, tests and build on
   every PR. A merge to `main` then deploys Firestore rules and indexes, runs
   `node scripts/migrate.mjs` (pending data migrations, recorded in `_migrations`),

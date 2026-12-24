@@ -154,6 +154,14 @@ export class StorageFolder {
       };
     }
   }
+
+  /** Every file in the folder `path` of this one. */
+  async removeAll(path: string): Promise<void> {
+    await getAdminStorage()
+      .bucket(firebaseStorageBucket)
+      // The slash: "a1/" is not the beginning of "a11/".
+      .deleteFiles({ prefix: `${objectPath(this.folder, path)}/` });
+  }
 }
 
 async function toBuffer(

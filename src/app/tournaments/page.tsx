@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { blockedForPage } from "~/lib/blocks/for-page";
+import { withoutTheirs } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
 import { TournamentCard } from "~/components/tournaments/tournament-card";
@@ -15,10 +17,11 @@ export const metadata = { title: "Tournaments" };
 export const dynamic = "force-dynamic";
 
 const COLUMNS =
-  "id, name, description, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, start_date, end_date, venue";
+  "id, name, description, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, start_date, end_date, venue, created_by";
 
 type TournamentRow = React.ComponentProps<typeof TournamentCard>["tournament"] & {
   id: string;
+  created_by?: string | null;
 };
 
 export default async function TournamentsPage({
@@ -60,6 +63,7 @@ export default async function TournamentsPage({
     tournaments = page.rows;
     next = page.next;
   }
+  tournaments = withoutTheirs(tournaments, await blockedForPage());
 
   return (
     <PageContainer>

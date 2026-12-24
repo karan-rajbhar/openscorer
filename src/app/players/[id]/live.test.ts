@@ -25,7 +25,8 @@ import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { LivePerformanceCard } from "~/components/players/live-performance-card";
 import { PlayerActivityTabs } from "~/components/players/player-activity-tabs";
-import PlayerPage from "./page";
+import { FORMER_PLAYER } from "~/lib/former-player";
+import PlayerPage, { generateMetadata } from "./page";
 
 const seed = JSON.parse(
   readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8"),
@@ -75,6 +76,19 @@ async function render(userId: string) {
   const card = propsOf(tree, LivePerformanceCard)?.performances ?? null;
   return { card, reads: ds.billedReads - before, ds };
 }
+
+describe("the page of somebody who deleted their account", () => {
+  it("is not there, by its own address or that of who became them", async () => {
+    const { ds } = await render(batter.user_id);
+    await ds.insert("users", [{ id: batter.user_id, full_name: FORMER_PLAYER, is_former: true }]);
+    await ds.insert("player_merges", [{ id: "was-added-by-name", to: batter.user_id, matches: [], squads: [], profile: { id: "was-added-by-name" } }]);
+    state.ds = ds;
+    const open = (id: string) => PlayerPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+    await expect(open(batter.user_id)).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(open("was-added-by-name")).rejects.toThrow(`NEXT_REDIRECT /players/${batter.user_id}`);
+    expect(await generateMetadata({ params: Promise.resolve({ id: batter.user_id }) })).toEqual({ title: "Player" });
+  });
+});
 
 describe("player page: innings in progress", () => {
   it("shows a batter's live figures from live_scorecard", async () => {
