@@ -2752,9 +2752,17 @@ export function useScoring(
       const at = copied ?? match ?? confirmed.match;
       const { counts, start, rest } = countOnDevice(waiting, confirmed);
       const all = replayOnDevice(start, rest, at);
-      const missing = missingFrom(shown, start, rest, at);
+      const counted = !rest.some((a) => isCorrection(a) && !counts.includes(a));
+      let missing = missingFrom(shown, start, rest, at);
+      let ctx: ReplayedContext = shown;
+      // The copy is from before the last balls that count on the confirmed
+      // state, and the innings has ended since: those come first.
+      if (!missing && counted && start.currentInnings === shown.currentInnings && all.currentInnings > start.currentInnings) {
+        showOnDevice(start);
+        ctx = start;
+        missing = rest;
+      }
       if (missing?.length) {
-        let ctx: ReplayedContext = shown;
         let now = at;
         for (const action of missing) {
           const ball = action.type === "recordBall" ? action.payload.event : undefined;
@@ -2772,7 +2780,6 @@ export function useScoring(
       if (all.currentInnings > shown.currentInnings) return;
       // The copy has something else (a ball taken back just before the app was
       // killed): what waits is what will be sent, when all of it counts here.
-      const counted = !rest.some((a) => isCorrection(a) && !counts.includes(a));
       if (missing ? last.unseen && last.type !== "recordBall" : last.unseen || (copied && counted)) {
         if (all.currentInnings < shown.currentInnings) {
           turnTo(at, (m) => matchWithInningsReopened(m, all.currentInnings));
