@@ -670,3 +670,27 @@ it("Undo leaves an End innings that was sent: the server may have it", async () 
   expect(lists(r)[0]).toBe(1);
   expect(ballsStored()).toEqual([1]);
 });
+
+it("a ball put back without a signal brings back who came in and who bowled", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await balls(r, 1, { isWicket: true, dismissalType: "bowled", dismissedPlayerId: "a1" });
+  await bat(r, "a2", "a3");
+  await bowl(r, "b2");
+  await balls(r, 1, { runsScored: 2 });
+  await saved();
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  await doing(() => r.current.handleUndo());
+  await doing(() => r.current.handleRedo());
+  expect([r.current.strikerId, r.current.nonStrikerId, r.current.currentBowlerId]).toEqual(["a2", null, null]);
+  await doing(() => r.current.handleRedo());
+  expect([r.current.strikerId, r.current.nonStrikerId, r.current.currentBowlerId]).toEqual(["a2", "a3", "b2"]);
+  await balls(r, 1, { runsScored: 4 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([8]);
+});

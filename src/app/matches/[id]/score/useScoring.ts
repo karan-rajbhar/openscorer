@@ -2689,8 +2689,18 @@ export function useScoring(
       clearUndone();
       return { data: null, error: null };
     }
-    redoRef.current.pop();
-    const next = redoRef.current.at(-1);
+    const rest = redoRef.current.slice(0, -1);
+    // Who came in, or was picked to bowl, before it was undone with it.
+    if (strikerId !== ball.batsmanId || nonStrikerId !== ball.nonStrikerId) {
+      const { error } = await handleConfirmBatsmen(ball.batsmanId, ball.nonStrikerId);
+      if (error) return { data: null, error };
+    }
+    if (currentBowlerId !== ball.bowlerId) {
+      const { error } = await handleConfirmBowler(ball.bowlerId);
+      if (error) return { data: null, error };
+    }
+    redoRef.current = rest;
+    const next = rest.at(-1);
     setUndoNotice(next ? noticeFor(next) : null);
     scheduleUndoSave();
     return handleScore(ball.bowlerId, ball.batsmanId, ball.nonStrikerId, ball.event, {
