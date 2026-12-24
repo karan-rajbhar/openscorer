@@ -68,14 +68,16 @@ function countNames(text: string): Map<string, { name: string; times: number }> 
     .replace(IN_A_COLUMN, " - ");
   for (const piece of list.split(BETWEEN).map(cleanName)) {
     if (HEADING.test(piece)) continue;
-    const name = piece
-      .replace(ADDRESS, " - ")
-      .replace(PHONE, " - ")
-      .replace(BEFORE, "")
-      .replace(AT_THE_START, "")
-      .replace(AFTER, "")
-      .replace(AT_THE_END, "")
-      .replace(AFTER, "");
+    const name = cleanName(
+      piece
+        .replace(ADDRESS, " - ")
+        .replace(PHONE, " - ")
+        .replace(BEFORE, "")
+        .replace(AT_THE_START, "")
+        .replace(AFTER, "")
+        .replace(AT_THE_END, "")
+        .replace(AFTER, ""),
+    );
     if (name.length < 2) continue;
     const key = name.toLowerCase();
     const before = all.get(key);

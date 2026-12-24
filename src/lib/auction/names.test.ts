@@ -203,6 +203,12 @@ describe("what is private, in a pasted list", () => {
     }
   });
 
+  it("leaves one space where it was, as the server has it in its answer", () => {
+    expect(
+      namesFrom("Asha Rao\tasha@example.com\tLions\nDev Patel https://a.example/dev Pune"),
+    ).toEqual(["Asha Rao - Lions", "Dev Patel - Pune"]);
+  });
+
   it("is left out: an email address and a link", () => {
     expect(
       namesFrom(
