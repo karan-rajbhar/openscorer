@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 
 /**
  * Where a player puts their name forward for a tournament's auction. Open
- * to everyone, signed in or not: sign-in is by invite, and most players
- * have no account. Nothing sent from here becomes a player until an
+ * to everyone, signed in or not: most players have no account, and need
+ * none for it. Nothing sent from here becomes a player until an
  * organiser approves it (`POST /api/auction/register`).
  */
 export default async function AuctionRegisterPage({
