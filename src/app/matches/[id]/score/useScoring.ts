@@ -2571,7 +2571,8 @@ export function useScoring(
     undoTargetsRef.current.set(queueId, entry.before);
     refreshQueueState();
     noteUndone(entry.ball, sideEffectsOf(shown, entry.before));
-    scheduleUndoSave();
+    // At once: opened again without it, the screen shows the ball once more.
+    saveUndoHistory();
     const drawn = renderShown();
     // Before the wait: what is queued with no pass under way counts as stuck.
     if (!isOfflineNow()) void flushQueue();

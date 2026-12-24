@@ -1190,6 +1190,22 @@ it("of two open pages the one on top sends, and the first goes on once that is c
   expect(ballsStored()).toEqual([3]);
 });
 
+it("a ball taken back without a signal stays away when scoring is closed at once and opened again", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 4 });
+  await saved();
+  await settled();
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  cleanup();
+  const again = await open();
+  expect(again.current.match!.innings![0]!.total_runs).toBe(0);
+  expect(again.current.strikerId).toBe("a1");
+});
+
 /** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
 describe("a ball on its way in a match with a limit of balls an over", () => {
   async function onItsWay() {
