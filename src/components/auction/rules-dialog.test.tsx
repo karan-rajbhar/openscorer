@@ -291,6 +291,47 @@ describe("one rule's form", () => {
     });
   });
 
+  it("has the owners' clock again after their bids were turned off by mistake", async () => {
+    const owners = () =>
+      screen.getByRole("checkbox", {
+        name: /Team owners may bid from their own phones/,
+      });
+    const open = (now: AuctionRules) =>
+      render(
+        <RulesDialog
+          tournamentId="turned off"
+          rules={now}
+          part="bids"
+          open
+          onOpenChange={vi.fn()}
+        />,
+      );
+    stored = {
+      ...rules,
+      owner_bidding: true,
+      timer_seconds: 20,
+      auto_close: true,
+    };
+    const page = open(stored);
+    fireEvent.click(owners());
+    save();
+    const off = await saved();
+    // The server does not keep it.
+    expect(off).toMatchObject({ owner_bidding: false, timer_seconds: null });
+    page.unmount();
+
+    open(off);
+    fireEvent.click(owners());
+    expect(
+      screen.getByLabelText<HTMLInputElement>(/^Clock for each bid/).value,
+    ).toBe("20");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Sell by itself when the clock runs out/,
+      }),
+    ).toBeChecked();
+  });
+
   it("shows the server's refusal and stays open", async () => {
     saveAuctionRules.mockResolvedValue({
       data: null,

@@ -903,6 +903,16 @@ export function RuleList({
   );
 }
 
+/**
+ * The owners' clock as it was when their bids were turned off, by the
+ * tournament's id: the stored rules lose it, and whoever turned them off by
+ * mistake gets it back with them, also after the dialog was closed.
+ */
+const clocks = new Map<
+  string,
+  Pick<AuctionRules, "timer_seconds" | "auto_close">
+>();
+
 /** The fields of one rule, with its own Save. */
 function PartForm({
   tournamentId,
@@ -915,7 +925,13 @@ function PartForm({
   part: RulePart;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(rules));
+  const [draft, setDraft] = useState<Draft>(() =>
+    draftOf(
+      rules.owner_bidding
+        ? rules
+        : { ...rules, ...clocks.get(tournamentId) },
+    ),
+  );
   const { errors, show, clear } = useFieldErrors<string>();
   const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
@@ -963,6 +979,10 @@ function PartForm({
       );
       if (result.error !== null) show(form.current, { form: result.error });
       else {
+        if (part === "bids" && rules.owner_bidding && !draft.owner_bidding) {
+          const { timer_seconds, auto_close } = rules;
+          clocks.set(tournamentId, { timer_seconds, auto_close });
+        }
         toast.success("Rules saved");
         onDone();
       }
