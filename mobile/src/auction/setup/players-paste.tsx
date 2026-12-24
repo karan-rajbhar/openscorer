@@ -85,7 +85,8 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   const full = fullSaid(people.length, coming);
   const landed = (lines ?? []).filter((line) => goal?.includes(line.name) && isIn(line, there)).length;
   const change = () => { setGoal(null); setTyping(true); };
-  const finish = () => { setText(""); setLines(null); change(); leave(); };
+  // Whom this list has made is on OpenScorer from now on: the next one is looked up anew.
+  const finish = () => { looked.current.clear(); setText(""); setLines(null); change(); leave(); };
 
   const add = () => {
     let [done, held] = [landed, 0];

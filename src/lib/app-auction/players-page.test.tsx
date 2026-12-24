@@ -240,6 +240,27 @@ describe("a list of names from a chat", () => {
 });
 
 describe("a list of names, once it has been looked up", () => {
+  it("pasted anew it is looked up anew: who was made from it and taken out is known by now", async () => {
+    const p = await phone();
+    const paste = async () => {
+      await p.tap("add-players");
+      await p.tap("way-paste");
+      await p.type("names", "Ola Reed\nBala Iyer");
+      await p.tap("check-names", 1_000);
+    };
+    await paste();
+    await p.tap("add-list", 2_000);
+    await p.tap("close");
+    await p.other(async () => { const { pool } = await hall.docs(); await store.removePoolPlayer(hall.ds, ORG, ID, pool.players.find((of) => of.name === "Ola Reed")!.id); });
+    await paste();
+    expect(p.says("line-Ola Reed")).toContain("Is this Ola Reed?");
+    await p.tap("decide");
+    await p.tap("Ola Reed");
+    await p.tap("add-list", 2_000);
+    expect(hall.ds.all("users").filter((u) => u.full_name === "Ola Reed")).toHaveLength(1);
+    expect(await p.names()).toContain("Ola Reed");
+  });
+
   it("is not left, nor looked at again, by the second tap of a hasty finger", async () => {
     const p = await phone();
     await p.tap("add-players");
