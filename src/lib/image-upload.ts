@@ -41,7 +41,8 @@ function startsWith(bytes: Uint8Array, sig: number[], at = 0): boolean {
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
 
-function rasterType(
+/** Which kind of picture the bytes are, of those made of dots; null for anything else. */
+export function rasterType(
   bytes: Uint8Array,
 ): { contentType: RasterType; ext: string } | null {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {

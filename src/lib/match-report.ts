@@ -412,8 +412,9 @@ export interface OverData {
 
 function getInningsOverComparison(
   inn: InningsRow,
-  rules: FacedRules = {},
+  rules: FacedRules & { balls_per_over?: number | null } = {},
 ): OverData[] {
+  const bpo = rules.balls_per_over || 6;
   const deliveries = (inn.ball_by_ball ?? [])
     .filter((d) => countsForInnings(d, inn))
     .sort((a, b) => {
@@ -504,14 +505,14 @@ function getInningsOverComparison(
     cumulativeRuns += overRuns;
     cumulativeWickets += overWickets;
 
-    if (overBowlerRuns === 0 && overLegalBalls >= 6 && overBowlerId) {
+    if (overBowlerRuns === 0 && overLegalBalls >= bpo && overBowlerId) {
       const bwStat = bowlerStats.get(overBowlerId);
       if (bwStat) bwStat.maidens++;
     }
 
     const currentBowlerProg = overBowlerId ? bowlerStats.get(overBowlerId) : null;
     const bowlerOversStr = currentBowlerProg
-      ? oversFromBalls(currentBowlerProg.balls)
+      ? oversFromBalls(currentBowlerProg.balls, bpo)
       : "1.0";
 
     const bowlerPerf = inn.bowling_performances?.find(

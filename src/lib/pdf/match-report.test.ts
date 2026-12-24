@@ -102,6 +102,8 @@ describe("a match report", () => {
     const sides = { team1: about.team1, team2: about.team2 };
     expect(ownWords({ ...sides, title: "Harbour Kites vs Mill Owls" })).toBe("");
     expect(ownWords({ ...sides, title: "Harbour Kites vs Mill Owls (Round 2)" })).toBe("Round 2");
+    expect(ownWords({ ...sides, title: "Harbour Kites v Mill Owls" })).toBe("");
+    expect(ownWords({ ...sides, title: "Final: Harbour Kites v The Old Mill" })).toBe("Final");
     expect(ownWords({ ...sides, title: "Sunday tennis ball" })).toBe("Sunday tennis ball");
   });
 

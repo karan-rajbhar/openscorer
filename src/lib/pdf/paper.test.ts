@@ -42,6 +42,39 @@ describe("words on paper", () => {
     expect(parts.join("")).toBe("Venkatasubramanian");
   });
 
+  it("are parted there too when a dot comes after them: a map's link as the ground, one long category", () => {
+    const link = `https://www.google.com/maps/place/${"x".repeat(90)}`;
+    const parts = lines([link, " · T20"], 300);
+    expect(parts.join("")).toBe(`${link} · T20`);
+    expect(parts.at(-1)).toContain(" · T20");
+    expect(lines("Batsman/Bowler/Allrounder · Placed", 60).join(" ")).toContain("· Placed");
+    expect(new Paper("Test").widthOf([link, " · T20"])).toBeGreaterThan(300);
+  });
+
+  it("are shaped once however often they are measured, in scripts pdfkit does not remember", () => {
+    const paper = new Paper("Test");
+    paper.nextPage();
+    // Only now does the document open that font, and the next line is written with it.
+    paper.widthOf("है");
+    const { font } = (paper as unknown as { doc: { _font: { font: { layout(text: string): unknown } } } }).doc._font;
+    const shaped = vi.spyOn(font, "layout");
+    for (const size of [7, 18, 7]) paper.text("इशान वर्मा", { size })(300).draw(28, 28);
+    const said = shaped.mock.calls.map(([text]) => text);
+    expect(said.length).toBeGreaterThan(0);
+    expect(new Set(said).size).toBe(said.length);
+    expect(paper.widthOf("इशान", { size: 18 })).toBeCloseTo(2 * paper.widthOf("इशान", { size: 9 }), 5);
+  });
+
+  it("from right to left are shaped as a whole: by words the first one would stand on the left", () => {
+    const paper = new Paper("Test");
+    paper.nextPage();
+    paper.widthOf("خان");
+    const { font } = (paper as unknown as { doc: { _font: { font: { layout(text: string): unknown } } } }).doc._font;
+    const shaped = vi.spyOn(font, "layout");
+    paper.text("شاہین خان")(300).draw(28, 28);
+    expect(shaped.mock.calls.at(-1)![0]).toBe("شاہین خان");
+  });
+
   it("follow each other without a space where there is none", () => {
     const [piece] = drawn([{ text: "178", size: 16 }, "/5", " (20.0)"], 200).pieces;
     expect(piece!.words).toBe("178/5 (20.0)");
@@ -86,6 +119,19 @@ describe("letters", () => {
     expect(lines("ક્રિષ્ના પટેલ")).toEqual(["ક્રિષ્ના પટેલ"]);
     expect(lines("கார்த்திக்")).toEqual(["கார்த்திக்"]);
     expect(lines("₹50,000")).toEqual(["₹50,000"]);
+  });
+
+  it.each([
+    ["Bengali", "রহিম শেখ"], ["Gurmukhi", "ਗੁਰਪ੍ਰੀਤ ਸਿੰਘ"], ["Telugu", "రవి కృష్ణ"], ["Kannada", "ರವಿ ಕೃಷ್ಣ"],
+    ["Malayalam", "രവി കൃഷ്ണൻ"], ["Oriya", "ରବି କୃଷ୍ଣ"], ["Sinhala", "රවි ක්‍රිෂ්ණ"], ["Arabic", "روی کرشنا"],
+  ])("of %s are there as well", (script, name) => {
+    expect(lines(name)).toEqual([name]);
+    expect(files(name).join(" ")).toContain(script);
+  });
+
+  it("with a stroke or an accent no font has lose that, and stay letters", () => {
+    expect(lines("Łukasz Đorđe Şükrü")).toEqual(["Lukasz Dorde Şükrü"]);
+    expect(lines("Nguyễn Hồng Ơn")).toEqual(["Nguyen Hong On"]);
   });
 
   it("no font has leave no gap when they are emojis", () => {

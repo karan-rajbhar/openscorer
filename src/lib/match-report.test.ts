@@ -24,6 +24,18 @@ describe("overs of another length", () => {
     expect(team1.scoreLine).toBe("90/2 (19.3)");
     expect(team1.bowlers[0]).toMatchObject({ overs: "4.3", econ: "5.00" });
   });
+
+  it.each([5, 8])("are counted as such over by over: a bowler's last line there is the one on their card, %i balls an over", (balls_per_over) => {
+    for (const dice of [1, 2, 3]) {
+      const match = playedMatch({ dice, match: { balls_per_over, overs_per_innings: 20 } });
+      const { rows } = buildMatchReport(match).overs!;
+      for (const i of [0, 1] as const) {
+        const last = rows.flatMap((row) => row[i] ?? []).map((o) => [o.bowlerName, `${o.bowlerOvers}-${o.bowlerMaidens}-${o.bowlerRuns}-${o.bowlerWickets}`]);
+        const card = allInnings(match)[i]!.bowlers.map((b) => [b.name, `${b.overs}-${b.maidens}-${b.runs}-${b.wickets}`]);
+        expect(Object.fromEntries(last)).toEqual(Object.fromEntries(card));
+      }
+    }
+  });
 });
 
 describe("extras", () => {

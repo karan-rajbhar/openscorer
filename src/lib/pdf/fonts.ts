@@ -17,7 +17,19 @@ const SCRIPTS: readonly (readonly [RegExp, string])[] = [
   [/[\p{scx=Devanagari}₹]/u, "NotoSansDevanagari_500Medium.ttf"],
   [/\p{scx=Gujarati}/u, "NotoSansGujarati_500Medium.ttf"],
   [/\p{scx=Tamil}/u, "NotoSansTamil_500Medium.ttf"],
+  [/\p{scx=Bengali}/u, "NotoSansBengali_400Regular.ttf"],
+  [/\p{scx=Gurmukhi}/u, "NotoSansGurmukhi_400Regular.ttf"],
+  [/\p{scx=Telugu}/u, "NotoSansTelugu_400Regular.ttf"],
+  [/\p{scx=Kannada}/u, "NotoSansKannada_400Regular.ttf"],
+  [/\p{scx=Malayalam}/u, "NotoSansMalayalam_400Regular.ttf"],
+  [/\p{scx=Oriya}/u, "NotoSansOriya_400Regular.ttf"],
+  [/\p{scx=Sinhala}/u, "NotoSansSinhala_400Regular.ttf"],
+  // Urdu.
+  [/\p{scx=Arabic}/u, "NotoNaskhArabic_400Regular.ttf"],
 ];
+
+/** Letters with a stroke, which no normal form takes off. */
+const STROKED: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", Ħ: "H", ħ: "h" };
 
 /** Marks, and what joins or parts two letters: they go with the letter before them. */
 const FOLLOWS = /[\p{M}\u200c\u200d]/u;
@@ -32,6 +44,14 @@ export const isUrbanist = (font: string) => Object.values(URBANIST).includes(fon
 
 export const reachOf = (font: string): Reach => (isUrbanist(font) ? { up: 0.74, down: 0.21 } : { up: 0.9, down: 0.41 });
 
+/** What pdfkit keeps of a font it has opened: its types leave it out. */
+interface Opened {
+  font: { hasGlyphForCodePoint(code: number): boolean };
+  layout(text: string): unknown;
+  /** The same, remembered by the text. */
+  layoutCached(text: string): unknown;
+}
+
 /** The fonts of one document. A file is read when the first letter needs it: most reports need none but Urbanist. */
 export class Fonts {
   /** Which files were read. */
@@ -42,8 +62,16 @@ export class Fonts {
 
   /** Makes `font` the one the document writes and measures with. */
   use(font: string, size: number): void {
-    this.read.add(font);
     this.doc.font(join(FOLDER, font)).fontSize(size);
+    if (this.read.has(font)) return;
+    this.read.add(font);
+    // By itself pdfkit takes the words one by one. From right to left they would stand in the wrong order.
+    const opened = this.opened();
+    if (!isUrbanist(font)) opened.layout = (text) => opened.layoutCached(text);
+  }
+
+  private opened(): Opened {
+    return (this.doc as unknown as { _font: Opened })._font;
   }
 
   /** `text` in runs, each in the first font that has its letters. */
@@ -62,15 +90,16 @@ export class Fonts {
 
   /**
    * In letters there is a font for: one of fancy make (𝓡) in its plain form,
-   * one no font has as "?", so that a name is never nothing. Any other sign
-   * no font has (an emoji) is left out.
+   * one with an accent or a stroke no font has without it (ễ, Ł), any other
+   * as "?", so that a name is never nothing. Any other sign no font has (an
+   * emoji) is left out.
    */
   private writable(text: string, own: string): string {
     return Array.from(text.normalize("NFC"), (letter) => {
       if (FOLLOWS.test(letter) || this.fontOf(letter, own)) return letter;
-      const plain = letter.normalize("NFKC");
-      if (Array.from(plain).every((l) => this.fontOf(l, own))) return plain;
-      return /\p{L}/u.test(letter) ? "?" : "";
+      const plainer = [letter.normalize("NFKC"), letter.normalize("NFD").replace(/\p{M}/gu, ""), STROKED[letter] ?? ""];
+      const plain = plainer.find((text) => text && Array.from(text).every((l) => this.fontOf(l, own)));
+      return plain ?? (/\p{L}/u.test(letter) ? "?" : "");
     }).join("");
   }
 
@@ -84,9 +113,7 @@ export class Fonts {
     let has = this.known.get(key);
     if (has === undefined) {
       this.use(font, 1);
-      // What pdfkit keeps of the font it opened: its types leave it out.
-      const { _font } = this.doc as unknown as { _font: { font: { hasGlyphForCodePoint(code: number): boolean } } };
-      has = _font.font.hasGlyphForCodePoint(letter.codePointAt(0)!);
+      has = this.opened().font.hasGlyphForCodePoint(letter.codePointAt(0)!);
       this.known.set(key, has);
     }
     return has;
