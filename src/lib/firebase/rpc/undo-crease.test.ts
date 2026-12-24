@@ -180,3 +180,52 @@ describe("a bowler brought on in the middle of the over", () => {
     expect(crease().bowler).toBe("b9");
   });
 });
+
+describe("a strike turned by hand", () => {
+  /** A dot ball, then a1's single: a2 would face, but the scorer has a1 face again. */
+  async function turned(incremental = true) {
+    const { side, replay, crease } = setup(incremental);
+    await replay.step({ kind: "ball", ball: { runs: 0 } });
+    await replay.step({ kind: "ball", ball: { runs: 1 } });
+    await setCurrentBatsmen(side.ctx, "M", "a1", "a2");
+    /** Ball `n` was so many runs instead. */
+    const correct = (n: number, runs: number) => {
+      const [over] = side.ds.all("overs") as unknown as OversRow[];
+      return updateBall(side.ctx, {
+        p_match_id: "M",
+        p_ball_id: over!.balls[n]!.id!,
+        p_runs_scored: runs,
+        p_extras: 0,
+        p_extra_type: null,
+        p_is_wicket: false,
+      });
+    };
+    return { side, replay, crease, correct };
+  }
+  type Turned = Awaited<ReturnType<typeof turned>>;
+  const FIELDING_RUNS = { p_match_id: "M", p_runs: 5, p_type: "penalty", p_team_id: "TB" };
+
+  it.each<[string, (at: Turned) => Promise<unknown>, string?]>([
+    ["an earlier ball is corrected", ({ correct }) => correct(0, 4)],
+    ["the last ball is, and they crossed all the same", ({ correct }) => correct(1, 3)],
+    ["the last ball is, as there was no run", ({ correct }) => correct(1, 0)],
+    ["somebody else bowled the over", ({ side }) => side.reassignBowler("M", "b9")],
+    ["runs go to the fielding side", ({ side: { ctx } }) => awardPenaltyRuns(ctx, FIELDING_RUNS)],
+    [
+      "the other batter is replaced",
+      ({ side: { ctx } }) =>
+        replaceBatter(ctx, { p_match_id: "M", p_from_id: "a2", p_to_id: "a5" }),
+      "a5",
+    ],
+  ])("stays when %s", async (_what, change, other = "a2") => {
+    const at = await turned();
+    await change(at);
+    expect(at.crease()).toMatchObject({ striker: "a1", nonStriker: other });
+  });
+
+  it.each([true, false])("turns with the next run (incremental: %s)", async (incremental) => {
+    const { replay, crease } = await turned(incremental);
+    await replay.step({ kind: "ball", ball: { batsman: "a1", nonStriker: "a2", runs: 1 } });
+    expect(crease()).toMatchObject({ striker: "a2", nonStriker: "a1" });
+  });
+});

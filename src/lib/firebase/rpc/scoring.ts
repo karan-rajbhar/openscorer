@@ -3067,7 +3067,8 @@ export async function replaceBatter(
           : b,
       );
     const edited = { ...bundle, batting };
-    const out = runRecompute(edited, balls, now);
+    // From the log with their name in it: nobody changes ends by this.
+    const out = runRecompute({ ...edited, balls }, balls, now);
     const after = writeRecompute(t, edited, out, balls, now);
     await syncIfCompleted(t, match, innings, after, now);
     inningsNumber = innings.innings_number;
