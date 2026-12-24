@@ -1,0 +1,38 @@
+name: Built server (trial)
+on:
+  push:
+    branches: ["try/built-server"]
+permissions:
+  contents: read
+jobs:
+  built:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_FIREBASE_USE_EMULATOR: "true"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-openscorer
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci
+      - run: SKIP_ENV_VALIDATION=1 npm run build
+      - run: |
+          ls -la .next/standalone .next/standalone/src/lib/pdf/fonts || true
+          ls .next/standalone/node_modules | grep -E "pdfkit|fontkit|sharp|@img" || true
+          ls .next/standalone/node_modules/@img || true
+          du -sh .next/standalone
+      - run: ./scripts/emulators.sh exec "bash scripts/trial/run.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trial-out
+          path: trial-out
+          retention-days: 3
