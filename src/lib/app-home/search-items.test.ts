@@ -35,6 +35,16 @@ describe("what was opened from the search", () => {
     expect(withOpened(seven, item(4)).map((i) => i.title)).toEqual(["Team 4", "Team 7", "Team 6", "Team 5", "Team 3", "Team 2"]);
   });
 
+  // It said "Upcoming" while the tournament was played, as on the day it was opened.
+  it("says when a tournament is, not how it stood that day", () => {
+    const cup = { id: "k", name: "Summer Cup", status: "upcoming", start_date: "2020-07-04", end_date: "2020-07-05" };
+    const [kept] = withOpened([], tournamentItem(cup, new Date(2020, 6, 1)));
+    expect(kept!.note).toBe("Sat 4 Jul 2020 to Sun 5 Jul 2020");
+    // Opened from there, it is kept once more.
+    expect(withOpened([], kept!)[0]!.note).toBe("Sat 4 Jul 2020 to Sun 5 Jul 2020");
+    expect(withOpened([], tournamentItem({ ...cup, start_date: null, end_date: null }))[0]!.note).toBe("");
+  });
+
   it("loses what is found deleted, and nothing else", () => {
     [1, 11, 2].forEach((n) => rememberOpened(item(n)));
     forgetGone("1");
