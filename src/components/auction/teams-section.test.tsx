@@ -32,23 +32,25 @@ import {
   auctionData,
   lot,
   T,
+  team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
 import { TeamsSection } from "./teams-section";
 
 const onEditRules = vi.fn();
 
-function show(options: FixtureOptions) {
+function section(options: FixtureOptions) {
   const data = auctionData(options);
-  render(
+  return (
     <TeamsSection
       tournament={{ id: T, name: "Summer League" }}
       auction={data.auction!}
       summary={summarise(data.auction!, data.pool, data.results, data.live)}
       onEditRules={onEditRules}
-    />,
+    />
   );
 }
+const show = (options: FixtureOptions) => render(section(options));
 
 beforeEach(() => onEditRules.mockReset());
 
@@ -157,5 +159,48 @@ describe("choosing the teams", () => {
     expect(await screen.findByLabelText(/Hawks/)).toBeChecked();
     expect(createTournamentTeam).toHaveBeenCalledTimes(1);
     expect(registerTeamForTournament).toHaveBeenCalledWith(T, "hawks");
+  });
+
+  const inTournament = (...names: Array<[id: string, name: string]>) =>
+    vi.mocked(getAuctionTeamChoices).mockResolvedValue({
+      data: names.map(([id, name]) => ({ id, name, short_name: null })),
+      error: null,
+    });
+  const saved = async () => {
+    vi.mocked(setAuctionTeams).mockClear();
+    const save = screen.getByRole("button", { name: "Save teams" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(setAuctionTeams).toHaveBeenCalled());
+    return vi.mocked(setAuctionTeams).mock.calls[0]![1];
+  };
+
+  it("saves without a team that has left the tournament, and says that it goes", async () => {
+    // The server takes none of them with one the tournament has not.
+    inTournament(["ta", "Lions"], ["tc", "Hawks"]);
+    show({ status: "setup" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose teams" }));
+    fireEvent.click(await screen.findByLabelText("Hawks"));
+    expect(
+      screen.getByText(
+        "Tigers is no longer in the tournament and leaves the auction.",
+      ),
+    ).toBeTruthy();
+    expect(await saved()).toEqual(["ta", "tc"]);
+  });
+
+  it("saves what was ticked here over the teams the auction has by then", async () => {
+    inTournament(["ta", "Lions"], ["tb", "Tigers"], ["tc", "Hawks"]);
+    const page = show({ status: "setup" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose teams" }));
+    fireEvent.click(await screen.findByLabelText("Hawks"));
+    // Another organiser takes the Tigers out and makes the Kites meanwhile.
+    inTournament(["ta", "Lions"], ["tb", "Tigers"], ["tc", "Hawks"], ["td", "Kites"]);
+    page.rerender(
+      section({ status: "setup", teams: [team("ta", "Lions"), team("td", "Kites")] }),
+    );
+    // New in the tournament, and not gone from it.
+    expect(screen.queryByText(/no longer in the tournament/)).toBeNull();
+    expect(await saved()).toEqual(["ta", "tc", "td"]);
   });
 });

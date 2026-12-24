@@ -55,9 +55,7 @@ export function lostSaid(out: readonly TeamSummary[]): string | null {
   return `${inShort(lose.map((t) => t.team.name))} ${lose.length === 1 ? "loses" : "lose"} ${listed(what)}.`;
 }
 
-/** Teams of the auction that have left the tournament meanwhile: saved again, it is without them. */
-export const goneSaid = (names: readonly string[]): string | null =>
-  names.length === 0 ? null : `${inShort(names)} ${names.length === 1 ? "is no longer in the tournament and leaves" : "are no longer in the tournament and leave"} the auction.`;
+export { goneSaid } from "~/lib/auction/setup-words";
 
 /** The tournament's teams that are not in the auction. */
 export const leftOutSaid = (names: readonly string[]): string | null =>

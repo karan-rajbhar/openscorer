@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { formatAmount, playersText } from "~/lib/auction/format";
+import { goneSaid } from "~/lib/auction/setup-words";
 import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionSummary } from "~/lib/auction/summary";
 import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
@@ -45,28 +46,45 @@ import { attempt } from "./attempt";
 
 function ChooseTeamsDialog({
   tournamentId,
-  chosen,
+  teams,
   open,
   onOpenChange,
 }: {
   tournamentId: string;
-  chosen: string[];
+  /** Those in the auction now: another organiser changes them too. */
+  teams: AuctionTeam[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [choices, setChoices] = useState<Array<{
-    id: string;
-    name: string;
-    short_name: string | null;
-  }> | null>(null);
+  const inAuction = teams.map((team) => team.id).join();
+  /** The tournament's teams, and the auction's as they were asked for. */
+  const [read, setRead] = useState<{
+    choices: Array<{ id: string; name: string; short_name: string | null }>;
+    inAuction: string;
+  } | null>(null);
+  const choices = read?.choices ?? null;
+  const upToDate = read?.inAuction === inAuction;
   /** The try whose answer was a failure; a new try clears it. */
   const [failedTry, setFailedTry] = useState<number | null>(null);
   const [attemptNo, setAttemptNo] = useState(0);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(chosen));
+  /** What was ticked and unticked here; all else is as the auction has it. */
+  const [tapped, setTapped] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const failed = failedTry === attemptNo;
   const makeTeam = useTournamentTeam();
+  // Of the tournament's teams only: with one that has left it the server
+  // takes none of them.
+  const ticked = (choices ?? [])
+    .map((team) => team.id)
+    .filter((id) => tapped[id] ?? teams.some((team) => team.id === id));
+  const gone =
+    upToDate &&
+    goneSaid(
+      teams
+        .filter((team) => !choices?.some((choice) => choice.id === team.id))
+        .map((team) => team.name),
+    );
 
   /** Makes a team, in the tournament and ticked here: what failed, or null. */
   const create = async (name: string, shortName: string) => {
@@ -76,8 +94,8 @@ function ChooseTeamsDialog({
     if (same) return `${same.name} is already in this tournament.`;
     const { team, error } = await makeTeam(tournamentId, name, shortName);
     if (!team) return error;
-    setChoices((list) => [...(list ?? []), team]);
-    setPicked((ids) => new Set(ids).add(team.id));
+    setRead((was) => was && { ...was, choices: [...was.choices, team] });
+    setTapped((was) => ({ ...was, [team.id]: true }));
     setCreating(false);
     return null;
   };
@@ -87,8 +105,8 @@ function ChooseTeamsDialog({
     getAuctionTeamChoices(tournamentId)
       .then((result) => {
         if (!live) return;
-        if (result.error !== null) setFailedTry(attemptNo);
-        else setChoices(result.data);
+        setFailedTry(result.error === null ? null : attemptNo);
+        if (result.error === null) setRead({ choices: result.data, inAuction });
       })
       .catch(() => {
         if (live) setFailedTry(attemptNo);
@@ -96,13 +114,15 @@ function ChooseTeamsDialog({
     return () => {
       live = false;
     };
-  }, [tournamentId, attemptNo]);
+    // Again when another organiser changes the auction's teams: one of them
+    // may be new in the tournament too, and has not left it.
+  }, [tournamentId, attemptNo, inAuction]);
   const load = () => setAttemptNo((n) => n + 1);
 
   const save = async () => {
     setBusy(true);
     try {
-      const result = await setAuctionTeams(tournamentId, [...picked]);
+      const result = await setAuctionTeams(tournamentId, ticked);
       if (result.error !== null) toast.error(result.error);
       else {
         toast.success("Teams saved");
@@ -162,13 +182,10 @@ function ChooseTeamsDialog({
                 // A row to tap, not a 16 px box.
                 className="min-h-11 items-center"
                 label={team.name}
-                checked={picked.has(team.id)}
-                onChange={(e) => {
-                  const next = new Set(picked);
-                  if (e.target.checked) next.add(team.id);
-                  else next.delete(team.id);
-                  setPicked(next);
-                }}
+                checked={ticked.includes(team.id)}
+                onChange={(e) =>
+                  setTapped({ ...tapped, [team.id]: e.target.checked })
+                }
               />
             ))
           )}
@@ -183,6 +200,7 @@ function ChooseTeamsDialog({
               <Plus aria-hidden="true" />
               New team
             </Button>
+            {gone && <p className="text-sm text-destructive">{gone}</p>}
             <DialogFooter>
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
@@ -190,7 +208,7 @@ function ChooseTeamsDialog({
               <Button
                 onClick={() => void save()}
                 loading={busy}
-                disabled={choices === null}
+                disabled={!upToDate}
               >
                 Save teams
               </Button>
@@ -449,7 +467,7 @@ export function TeamsSection({
       {choosing && (
         <ChooseTeamsDialog
           tournamentId={tournament.id}
-          chosen={auction.teams.map((team) => team.id)}
+          teams={auction.teams}
           open
           onOpenChange={setChoosing}
         />
