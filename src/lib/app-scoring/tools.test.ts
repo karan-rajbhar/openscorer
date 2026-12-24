@@ -18,9 +18,11 @@ describe("what Match tools offers", () => {
     });
   });
 
-  it("has the target in a chase alone, and no innings to end twice", () => {
-    expect(tools(chasing)["This innings"]).toEqual(["retire", "end", "target"]);
-    expect(tools(chasing, { inningsOver: true })["This innings"]).toEqual(["target"]);
+  it("has rain and the target in a chase alone, and no innings to end twice", () => {
+    expect(tools(chasing)["This innings"]).toEqual(["retire", "end", "rain", "target"]);
+    expect(tools(chasing, { inningsOver: true })["This innings"]).toEqual(["rain", "target"]);
+    // More overs than the table of DLS has: by hand alone.
+    expect(tools({ ...chasing, overs_per_innings: 60 })["This innings"]).toEqual(["retire", "end", "target"]);
   });
 
   it("has nothing to correct before the first ball", () => {

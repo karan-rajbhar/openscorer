@@ -36,7 +36,7 @@ export interface ParEnd {
 }
 
 /** The table goes no further. */
-const MOST_OVERS = 50;
+export const MOST_OVERS = 50;
 
 const inningsOf = <I extends ParInnings>(innings: readonly I[]) =>
   [1, 2].map((n) => innings.find((i) => i.innings_number === n));
@@ -89,6 +89,13 @@ export function parEnd(
     chase?.target_runs !== (first?.total_runs ?? 0) + 1;
   return inPlay && !changed ? parScoreOf(match, innings) : null;
 }
+
+/** Asked once before it ends, on the site and in the app. */
+export const ASK_END = {
+  title: "End it now?",
+  note: "If play goes on after all, Undo opens the match again, but takes the last ball with it.",
+  yes: "End it",
+};
 
 export interface ParWords {
   par: number;

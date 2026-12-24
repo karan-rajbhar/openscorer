@@ -2,13 +2,14 @@ import { offersSuperOver } from "~/app/matches/[id]/score/after-match";
 import type { Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
 import { hasPlayed } from "../matches/replace";
+import { sumsReach } from "./rain";
 import { chaseOf } from "./settings";
 
 /** What "Match tools" offers, apart from how it is shown. No phone code: tested with the site. */
 
 export type Tool =
   | "fix" | "penalty"
-  | "retire" | "end" | "target" | "break"
+  | "retire" | "end" | "rain" | "target" | "break"
   | "superOver" | "scorecard" | "share" | "stream" | "squads" | "replace" | "settings" | "scorers" | "draw" | "abandon"
   | "sunlight" | "voice" | "lockScreen";
 
@@ -24,7 +25,7 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
   const now = (tools: [Tool, boolean][]) => tools.flatMap(([tool, on]) => (on ? [tool] : []));
   return [
     { title: "This ball", tools: now([["fix", scores || (isScorer && over)], ["penalty", scores]]) },
-    { title: "This innings", tools: now([["retire", scores && !inningsOver], ["end", scores && !inningsOver], ["target", scores && chaseOf(match) !== null], ["break", twoInnings && !match.play_break]]) },
+    { title: "This innings", tools: now([["retire", scores && !inningsOver], ["end", scores && !inningsOver], ["rain", scores && sumsReach(match)], ["target", scores && chaseOf(match) !== null], ["break", twoInnings && !match.play_break]]) },
     { title: "The match", tools: now([
       ["superOver", isScorer && offersSuperOver(match)],
       ["scorecard", live],

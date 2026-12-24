@@ -3,7 +3,7 @@ import type { MatchesRow } from "~/lib/firebase/types";
 import { dlsChange, type SettingsInnings } from "~/lib/match-changes";
 import type { Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { afterRain, rainOf, stopWords } from "../../../mobile/src/scoring/rain";
+import { afterRain, endAfterRain, rainOf, sumsReach, stopWords } from "../../../mobile/src/scoring/rain";
 
 const first = makeInnings({ id: "i1", innings_number: 1, total_balls: 120, total_runs: 160, total_wickets: 7, is_completed: true });
 const second = makeInnings({ id: "i2", innings_number: 2, team_id: "t2", total_balls: 30, total_runs: 30, total_wickets: 1, target_runs: 161 });
@@ -14,6 +14,51 @@ const server = (match: Match, overs: number, targetRuns = 100) => {
   const change = dlsChange(match as unknown as MatchesRow, (match.innings ?? []) as SettingsInnings[], { inningsId: "i2", targetRuns, overs });
   return "error" in change ? change.error : null;
 };
+
+describe("where rain is asked about", () => {
+  it("is a chase, of no more overs than the table has", () => {
+    expect(sumsReach(chasing)).toBe(true);
+    // Before its first ball too: play goes on later, with fewer overs.
+    expect(sumsReach({ ...chasing, innings: [first, { ...second, total_balls: 0 }] })).toBe(true);
+    expect(sumsReach({ ...chasing, overs_per_innings: 50 })).toBe(true);
+    expect(sumsReach({ ...chasing, overs_per_innings: 60 })).toBe(false);
+    expect(sumsReach({ ...chasing, innings_per_side: 2 })).toBe(false);
+    expect(sumsReach({ ...chasing, current_innings: 4, innings: [first, second, { ...first, innings_number: 3 }, { ...second, innings_number: 4, target_runs: 8 }] })).toBe(false);
+    expect(sumsReach({ ...chasing, status: "completed" })).toBe(false);
+    expect(sumsReach(makeMatch({ innings: [{ ...first, is_completed: false }] }))).toBe(false);
+  });
+});
+
+describe("the end of the match after rain", () => {
+  /** Why it is not over, and what was done, in order. */
+  async function ending(balls: "sent" | "waiting" | "refused", answer: () => Promise<{ error: string | null }>) {
+    const done: string[] = [];
+    const why = await endAfterRain({
+      sendBalls: async () => { done.push("balls"); return balls; },
+      end: () => { done.push("end"); return answer(); },
+      read: async () => { done.push("read"); },
+    });
+    return { why, done };
+  }
+
+  it("comes after the last balls, and the page reads the match again", async () => {
+    expect(await ending("sent", async () => ({ error: null }))).toEqual({ why: null, done: ["balls", "end", "read"] });
+  });
+
+  it("does not come while a ball waits, or was refused", async () => {
+    const never = () => Promise.reject(new Error("not asked"));
+    expect(await ending("waiting", never)).toEqual({ why: "The last balls are not sent yet. Try again when there is a signal.", done: ["balls"] });
+    expect(await ending("refused", never)).toEqual({ why: "Something you scored was not saved. Look at that first: the match is not over yet.", done: ["balls"] });
+  });
+
+  it("reads the match again when the server says no: the score is another one", async () => {
+    expect(await ending("sent", async () => ({ error: "The score has changed since." }))).toEqual({ why: "The score has changed since.", done: ["balls", "end", "read"] });
+  });
+
+  it("does not say that nothing was done when only the answer was lost", async () => {
+    expect(await ending("sent", () => Promise.reject(new Error("Network request failed")))).toEqual({ why: "No answer came. Look whether the match is over, and try again if not.", done: ["balls", "end", "read"] });
+  });
+});
 
 describe("what the target after rain is worked out from", () => {
   it("is filled in from the score", () => {
