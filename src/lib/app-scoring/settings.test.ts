@@ -4,7 +4,7 @@ import { settingsChange, type SettingsInnings } from "~/lib/match-changes";
 import type { MatchesRow } from "~/lib/firebase/types";
 import type { Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { changedSettings, chaseOf, roomFor, settingsNotes } from "../../../mobile/src/scoring/settings";
+import { changedSettings, chaseOf, formatsFor, roomFor, settingsNotes } from "../../../mobile/src/scoring/settings";
 
 const first = makeInnings({ id: "i1", innings_number: 1, total_balls: 50, total_runs: 87, total_wickets: 4 });
 const chase = makeInnings({ id: "i2", innings_number: 2, team_id: "t2", total_balls: 12, total_wickets: 1, target_runs: 88 });
@@ -44,6 +44,25 @@ describe("how far the overs and wickets go", () => {
   it("has no overs in a match without a limit", () => {
     expect(room(makeMatch({ match_format: "Test", overs_per_innings: null, innings_per_side: 2 })).overs).toBeNull();
     expect(room(makeMatch({ match_format: "Test", overs_per_innings: 90, innings_per_side: 2 })).overs).toMatchObject({ max: 200 });
+  });
+});
+
+describe("what the match is called", () => {
+  const two = makeMatch({ match_format: "Test", overs_per_innings: null, innings_per_side: 2 });
+
+  it("can be any format the server takes, but not of a match of two innings each", () => {
+    expect(formatsFor(batting).map(([format]) => format)).toContain(settingsOf(batting).matchFormat);
+    for (const [format] of formatsFor(batting)) expect(server(batting, { matchFormat: format })).toBeNull();
+    expect(formatsFor(two)).toEqual([]);
+    expect(server(two, { matchFormat: "T20" })).toContain("keeps the format");
+  });
+
+  it("is only its overs where the format has others: that is said before it is saved", () => {
+    expect(settingsNotes(batting, { matchFormat: "T10" })).toEqual(["T10 means 10 overs a side. The match is shown as 20 overs."]);
+    expect(settingsNotes(batting, { matchFormat: "T10", oversPerInnings: 10 })).toEqual([]);
+    expect(settingsNotes(batting, { matchFormat: "Custom" })).toEqual([]);
+    // A T20 cut short by rain is one still: nobody is asked about its name.
+    expect(settingsNotes(batting, { oversPerInnings: 15 })).toEqual([]);
   });
 });
 
