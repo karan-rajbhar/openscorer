@@ -75,7 +75,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
@@ -98,12 +98,26 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 
 **Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
 
-- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Who may do what is asked once the sheet is open, with the site's own questions. A follower finds "Stream this match" there until the match is over, and afterwards whom to tell of a mistake.
 - Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
 - Still only on the site: other umpires, another player in a team, the ball-by-ball file.
 
 **Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.
+
+## Streaming a match
+
+`/matches/<id>/stream`, the site's own address (`mobile/src/streams`). The link that lays the score over a video is for everybody. What the stream shows besides is for the match's scorers and streamers: they see the rest of the page.
+
+- **What is on the picture** is `overlay_state/{matchId}`, read and changed by the site's own hook (`useOverlayProducer`), which runs here as it is. `use-desk.ts` shows a tap at once, sends one at a time and says why one did not get there. Nothing is offered before the state was read once.
+- **Drinks, rain and one's own words** stay until somebody takes them off (`durationMs: -1`). Whether anything that goes by itself is still there we do not say: the phone's clock is not the server's.
+- **Steps and help** for PRISM, OBS and vMix are one text with the site (`src/lib/overlay/stream-help.ts`), and so are the notices and the places of the score bar (`desk.ts` beside it). Buttons are called what the tool's own help pages call them.
+- **The code to scan**: the server gives its squares (`getLinkCode`), because the package that works them out is not in the app.
+- The app must never take links to `/overlay/`: a phone that films would open the app instead of the score.
+
+**Sponsors** (`sponsors/[scope]/[id]`, of a club or a tournament) and **the links of a club's grounds** (`clubs/streams`) are behind the "⋯" of each. A logo is never cut and keeps what is see-through (`data/photos.ts`); it goes by `POST /api/app/photo/sponsor`. A new logo or link carries a request id (`data/one-request.ts`), so that asking again after a lost answer makes no second one.
+
+Still only on the site: the control room with all its graphics, two colours of one's own, keys for a Stream Deck, replays.
 
 ## What is felt in the hand
 
@@ -192,7 +206,7 @@ The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `m
 - **A new club** needs a name. `createClub` takes no year and no links: those are saved right after.
 - **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two.
 
-On the website only: a club's banner (our cutter makes circles and squares), its live stream settings, a team's colours. A season is made current only in the app.
+On the website only: a club's banner (our cutter makes circles and squares), a team's colours. A season is made current only in the app.
 
 ## Sheets and moving between pages
 
@@ -261,7 +275,7 @@ To try it with the sample data: as Sample Scorer add a "nils" to a team, then si
 - **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
 - **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
 - **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
-- **On the website**: sponsors, and setting up a player auction.
+- **On the website**: setting up a player auction.
 
 ## A player auction
 
