@@ -6,6 +6,7 @@ import { StatTile } from "~/components/ui/stat-tile";
 import { Activity, FileSpreadsheet, FileText } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useTimeZoneParam } from "~/components/ds/local-date";
+import { PdfLink } from "~/components/ds/pdf-link";
 import { EmptyState } from "~/components/ui/empty-state";
 import { LeaderboardView } from "~/components/leaderboard/leaderboard-view";
 import { LeaderboardData } from "~/lib/leaderboard";
@@ -112,13 +113,13 @@ export function ClubStatsTab({
               </a>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <a href={`/clubs/${clubId}/stats-report.pdf?${tz}`} download>
+              <PdfLink href={`/clubs/${clubId}/stats-report.pdf?${tz}`}>
                 <FileText
                   className="mr-1.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
                 All statistics PDF
-              </a>
+              </PdfLink>
             </Button>
           </div>
         )}

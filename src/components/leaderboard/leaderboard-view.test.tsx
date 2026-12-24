@@ -1,8 +1,11 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { LeaderboardView } from "./leaderboard-view";
 import { buildLeaderboardData } from "~/lib/leaderboard";
+
+vi.mock("sonner", () => ({ toast: vi.fn() }));
 
 /** Radix tabs switch on pointer down, as a real click starts. */
 function selectTab(tab: HTMLElement) {
@@ -279,6 +282,15 @@ describe("LeaderboardView Component", () => {
         expect(pdf).toHaveAttribute("download");
         expect(pdf).not.toHaveAttribute("target");
       }
+    });
+
+    it("says at the tap that a PDF is being made, and nothing for a spreadsheet, which is there at once", () => {
+      render(<LeaderboardView data={mockData} downloads={downloads as never} />);
+      selectTab(screen.getByRole("tab", { name: /batting/i }));
+      fireEvent.click(screen.getByRole("link", { name: "Batting CSV" }));
+      expect(toast).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("link", { name: "Batting PDF" }));
+      expect(toast).toHaveBeenCalledWith("Making the PDF", expect.anything());
     });
 
     it("shows none when the page gives no download links", () => {

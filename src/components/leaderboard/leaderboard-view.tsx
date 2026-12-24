@@ -1,5 +1,6 @@
 "use client";
 
+import { PdfLink } from "~/components/ds/pdf-link";
 import { PlayerLink } from "~/components/ds/player-link";
 import { playerHrefOf } from "~/lib/player-href";
 import { useState, useMemo } from "react";
@@ -633,10 +634,10 @@ function TabDownloads({
         </a>
       </Button>
       <Button variant="outline" size="sm" asChild>
-        <a href={links.pdf} download>
+        <PdfLink href={links.pdf}>
           <FileText className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {label} PDF
-        </a>
+        </PdfLink>
       </Button>
     </div>
   );

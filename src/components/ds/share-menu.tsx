@@ -2,6 +2,7 @@
 
 import { Check, Share2, type LucideIcon } from "lucide-react";
 import { Button } from "~/components/ds/button";
+import { PdfLink } from "~/components/ds/pdf-link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +14,7 @@ export type ShareMenuItem = {
   label: string;
   icon: LucideIcon;
   onSelect?: () => void;
-  /** The address of a file: the item is a link to it, which the browser saves at once. */
+  /** The address of a report (PDF): the item is a link to it, which the browser saves. */
   file?: string;
   disabled?: boolean;
 };
@@ -69,9 +70,7 @@ export function ShareMenu({
               className="flex min-h-11 cursor-pointer items-center gap-2"
             >
               {link ? (
-                <a href={file} download>
-                  {words}
-                </a>
+                <PdfLink href={file}>{words}</PdfLink>
               ) : (
                 words
               )}
