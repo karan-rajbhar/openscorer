@@ -153,6 +153,7 @@ import {
   matchWithEnded,
   matchWithInningsEnded,
   matchWithSuperOver,
+  isEnded,
   isSameScore,
   leavesOpen,
   missingFrom,
@@ -2704,8 +2705,12 @@ export function useScoring(
     const { batting, bowling } = playersRef.current;
     const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling, ball);
     if (ctx.ended) setMatch((prev) => prev && matchWithEnded(prev, ctx));
+    // Ended, an innings has nobody in: a ball there would be refused.
+    const ended = isEnded(ctx)
+      ? { innings_completed: true, striker_id: null, non_striker_id: null, bowler_id: null }
+      : {};
     // Nothing is decided on the device: no result, no innings break.
-    applyState({ ...state, match_completed: false, innings_break: false }, false);
+    applyState({ ...state, ...ended, match_completed: false, innings_break: false }, false);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
 

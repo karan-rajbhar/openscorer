@@ -1511,6 +1511,66 @@ describe("without a signal the app is killed just after a tap", () => {
     expect(seen(again).slice(0, 4)).toEqual([1, 3, 13, 0]);
   });
 
+  it.each<[string, (r: Screen) => Promise<Screen>]>([
+    [
+      "the app killed",
+      async (r) => {
+        await killedAfter(() => ends(r));
+        return open();
+      },
+    ],
+    [
+      "a line without answers, and scoring opened again",
+      async (r) => {
+        net.answers = 0;
+        signal(true);
+        await ends(r);
+        await settled();
+        cleanup();
+        return open();
+      },
+    ],
+    [
+      "a ball of it put right",
+      async (r) => {
+        await ends(r);
+        await doing(() =>
+          r.current.handleUpdateBall({
+            ballId: r.current.rawDeliveries[0]!.id,
+            runsScored: 2,
+            extras: 0,
+            extraType: null,
+            isWicket: false,
+            dismissalType: null,
+          }),
+        );
+        return r;
+      },
+    ],
+  ])("the chase is ended, then %s: it stays over", async (_what, then) => {
+    seed({ overs_per_innings: 5 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 2, { runsScored: 6 });
+    await ends(r);
+    await saved();
+    await settled();
+    await opened(r, "b", "a11");
+    await saved();
+    await settled();
+    signal(false);
+    const now = await then(r);
+    await settled();
+    const { match, strikerId, nonStrikerId, currentBowlerId } = now.current;
+    expect(match!.innings![1]!.is_completed).toBe(true);
+    expect([strikerId, nonStrikerId, currentBowlerId]).toEqual([null, null, null]);
+    net.answers = Infinity;
+    await signalBack(now);
+    expect(notSaved()).toEqual([]);
+    expect(now.current.match!.status).toBe("completed");
+  });
+
   it.each<[string, (r: Screen) => Promise<unknown>]>([
     ["the super over", (r) => doing(() => r.current.handleStartSuperOver())],
     [

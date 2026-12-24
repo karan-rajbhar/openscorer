@@ -359,6 +359,10 @@ export const matchWithEnded = (prev: Match, ctx: ReplayedContext): Match => ({
   ),
 });
 
+/** Whether the innings in play has ended on the way to `ctx`, and nothing opened after it (a chase). */
+export const isEnded = (ctx: ReplayedContext): boolean =>
+  ctx.ended?.at(-1)?.innings_number === ctx.currentInnings;
+
 /** Whether two are the same score: innings, balls, runs and wickets. */
 export const isSameScore = (a: LocalScoringContext, b: LocalScoringContext): boolean =>
   (["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const).every(
@@ -379,7 +383,7 @@ export function missingFrom(
   let level = isSameScore(ctx, shown) ? 0 : null;
   for (const [i, action] of actions.entries()) {
     ctx = replayOnDevice(ctx, [action], match);
-    if (isSameScore(ctx, shown)) level = i + 1;
+    if (isSameScore(ctx, shown) && !isEnded(ctx)) level = i + 1;
   }
   return level === null ? null : actions.slice(level);
 }
