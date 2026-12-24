@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import {
@@ -37,8 +38,15 @@ const knockoutPreview = {
   teamCount: 4,
 };
 
+/** The next round cannot be read: the server refuses, or there is no network. */
+const UNREAD = "Could not work out the next round";
+const unread = (how: string) =>
+  how === "is refused"
+    ? vi.mocked(previewNextRound).mockResolvedValueOnce({ data: null, error: UNREAD })
+    : vi.mocked(previewNextRound).mockRejectedValueOnce(new Error("offline"));
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("isBracketFormat", () => {
@@ -75,6 +83,16 @@ describe("NextRoundDialog", () => {
       new Date("2099-12-10T14:30").toISOString(),
     );
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("says so when the round did not get through, and can send it again", async () => {
+    vi.mocked(previewNextRound).mockResolvedValue({ data: knockoutPreview, error: null });
+    vi.mocked(createNextRound).mockRejectedValue(new Error("offline"));
+    render(<NextRoundDialog tournamentId="r1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create 2 matches" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(NETWORK_ERROR_MESSAGE));
+    expect(await screen.findByRole("button", { name: "Create 2 matches" })).toBeEnabled();
   });
 
   it("offers the day after the latest fixture, at its time", () => {
@@ -148,7 +166,9 @@ describe("NextRoundDialog", () => {
       render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
       fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     };
-    const side = (name: string) => screen.findByRole("radio", { name });
+    const final = (away: string): Partial<NextRoundPreview> => ({ kind: "knockout", label: "Final", message: null, matches: [{ label: "Final", home: "Strikers", away }] });
+    const side = (name: string) => screen.findByRole("button", { name });
+    const expectChosen = async (name: string, yes = true) => expect(await side(name)).toHaveAttribute("aria-pressed", String(yes));
 
     it("asks who goes through, and goes on to the next round", async () => {
       asked({});
@@ -159,20 +179,20 @@ describe("NextRoundDialog", () => {
       expect(screen.getByRole("group", { name: /Who goes through\?$/ })).toBeInTheDocument();
       expect(screen.queryByText(/no winner yet/)).toBeNull();
       expect(screen.getByRole("link", { name: "Open the match" })).toHaveAttribute("href", "/matches/m2");
-      expect(screen.queryByRole("radio", { name: "They share it" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "They share it" })).toBeNull();
       expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
 
       fireEvent.click(await side("Thunder"));
       // On its way: it shows, and another tap sends nothing.
-      expect(await side("Thunder")).toBeChecked();
+      await expectChosen("Thunder");
       fireEvent.click(await side("Warriors"));
       expect(putThrough).toHaveBeenCalledExactlyOnceWith("r1", "m2", ["t3"]);
-      expect(await side("Thunder")).toBeChecked();
+      await expectChosen("Thunder");
 
-      asked({ chosen: ["t3"] }, { kind: "knockout", label: "Final", message: null, matches: [{ label: "Final", home: "Strikers", away: "Thunder" }] });
+      asked({ chosen: ["t3"] }, final("Thunder"));
       answer({ error: null });
       expect(await screen.findByText("Strikers vs Thunder")).toBeInTheDocument();
-      expect(await side("Thunder")).toBeChecked();
+      await expectChosen("Thunder");
       expect(await screen.findByRole("button", { name: "Create 1 match" })).toBeEnabled();
       expect(screen.queryByRole("link", { name: "Open the match" })).toBeNull();
       expect(refresh).toHaveBeenCalled();
@@ -187,7 +207,7 @@ describe("NextRoundDialog", () => {
       openIt();
       fireEvent.click(await side("Warriors"));
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NETWORK_ERROR_MESSAGE));
-      await waitFor(async () => expect(await side("Warriors")).not.toBeChecked());
+      await waitFor(() => expectChosen("Warriors", false));
       // Offline the page behind cannot be read again.
       expect(refresh).not.toHaveBeenCalled();
 
@@ -208,10 +228,103 @@ describe("NextRoundDialog", () => {
       fireEvent.click(await side("They share it"));
       expect(await screen.findByText("Warriors and Thunder share the cup.")).toBeInTheDocument();
       expect(putThrough).toHaveBeenCalledWith("r1", "m2", ["t2", "t3"]);
-      expect(await side("They share it")).toBeChecked();
+      await expectChosen("They share it");
       // It is saved, and nothing is left to create.
       expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     });
+
+    it("is not answered by the keys that scroll", async () => {
+      const user = userEvent.setup();
+      vi.mocked(putThrough).mockResolvedValue({ error: null });
+      asked({ chosen: ["t2"] }, final("Warriors"));
+      openIt();
+      (await side("Warriors")).focus();
+      await user.keyboard("{ArrowDown}{ArrowRight}{ArrowUp}");
+      expect(putThrough).not.toHaveBeenCalled();
+      await user.keyboard("{Escape}");
+
+      // Opened again it does not begin on a side: Space would choose it.
+      asked({ chosen: ["t3"] }, final("Thunder"));
+      await user.click(screen.getByRole("button", { name: "Create next round" }));
+      await side("Warriors");
+      await user.keyboard("{ArrowDown} ");
+      expect(putThrough).not.toHaveBeenCalled();
+
+      asked({ chosen: ["t3"] }, final("Thunder"));
+      await user.click(screen.getByRole("button", { name: "Create next round" }));
+      (await side("Warriors")).focus();
+      asked({ chosen: ["t2"] }, final("Warriors"));
+      await user.keyboard("{Enter}");
+      expect(putThrough).toHaveBeenCalledExactlyOnceWith("r1", "m2", ["t2"]);
+      expect(await screen.findByText("Strikers vs Warriors")).toBeInTheDocument();
+      expect(await side("Warriors")).toHaveFocus();
+    });
+
+    it.each(["is refused", "fails"])("keeps a saved answer and drops the old round when the read after it %s", async (how) => {
+      vi.mocked(putThrough).mockResolvedValue({ error: null });
+      asked({ chosen: ["t2"] }, final("Warriors"));
+      openIt();
+      expect(await screen.findByText("Strikers vs Warriors")).toBeInTheDocument();
+      unread(how);
+      fireEvent.click(await side("Thunder"));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(UNREAD));
+      await waitFor(() => expect(screen.getByRole("group")).not.toHaveAttribute("aria-busy"));
+      await expectChosen("Thunder");
+      expect(refresh).toHaveBeenCalled();
+      expect(screen.queryByText("Strikers vs Warriors")).toBeNull();
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    });
+
+    it("has the other question wait for the answer on its way", async () => {
+      const first: UndecidedMatch = {
+        ...wet,
+        id: "m1",
+        label: "Semi-final 1",
+        teams: [
+          { id: "t1", name: "Strikers", short_name: null, logo_url: null },
+          { id: "t4", name: "Titans", short_name: null, logo_url: null },
+        ],
+      };
+      let answer = (_: { error: string | null }) => {};
+      vi.mocked(putThrough).mockReturnValue(new Promise((done) => { answer = done; }));
+      asked({}, { undecided: [first, wet] });
+      openIt();
+      fireEvent.click(await side("Titans"));
+      expect(await side("Thunder")).toBeDisabled();
+      // Switched off as well it would lose the focus.
+      expect(await side("Titans")).toBeEnabled();
+      asked({}, { undecided: [{ ...first, chosen: ["t4"] }, wet] });
+      answer({ error: null });
+      await waitFor(async () => expect(await side("Thunder")).toBeEnabled());
+      await expectChosen("Titans");
+    });
+  });
+
+  it("says so when it cannot be read, and offers no round", async () => {
+    unread("fails");
+    render(<NextRoundDialog tournamentId="r1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(UNREAD));
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
+  it.each(["is refused", "fails"])("drops the old round when the read for another number of groups %s", async (how) => {
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    vi.mocked(previewNextRound).mockResolvedValueOnce({
+      data: { ...knockoutPreview, kind: "groups", label: "Group stage", needsGroupCount: true, teamCount: 8 },
+      error: null,
+    });
+    render(<NextRoundDialog tournamentId="r1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    fireEvent.click(await screen.findByLabelText("Groups"));
+    unread(how);
+    fireEvent.click(await screen.findByRole("option", { name: "3 groups" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(UNREAD));
+    await waitFor(() => expect(screen.queryByText("Strikers vs Titans")).toBeNull());
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    // The number can still be changed.
+    expect(screen.getByLabelText("Groups")).toHaveTextContent("3 groups");
   });
 
   it("asks how many groups for a mixed tournament", async () => {
