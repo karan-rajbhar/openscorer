@@ -121,7 +121,7 @@ describe("AuctionShareMenu", () => {
     for (const name of [
       "Share the board link",
       "Squads image",
-      "Auction report",
+      "Auction report (PDF)",
     ]) {
       expect(await item(name)).toBeInTheDocument();
     }
@@ -133,25 +133,22 @@ describe("AuctionShareMenu", () => {
       "aria-disabled",
     );
     expect(await item("Squads image")).toHaveAttribute("aria-disabled", "true");
-    expect(await item("Auction report")).toHaveAttribute(
+    expect(await item("Auction report (PDF)")).toHaveAttribute(
       "aria-disabled",
       "true",
     );
+    expect(await item("Auction report (PDF)")).not.toHaveAttribute("href");
     // Nothing to draw yet.
     expect(drawn.auctionSquadsImageFile).not.toHaveBeenCalled();
 
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    fireEvent.click(await item("Auction report"));
     fireEvent.click(await item("Squads image"));
-    expect(opened).not.toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
     expect(sharing.shareImage).not.toHaveBeenCalled();
   });
 
   it("offers the image and the report once someone has been placed", async () => {
     open(placed);
     expect(await item("Squads image")).not.toHaveAttribute("aria-disabled");
-    expect(await item("Auction report")).not.toHaveAttribute("aria-disabled");
+    expect(await item("Auction report (PDF)")).not.toHaveAttribute("aria-disabled");
   });
 
   it("downloads the squads and every player as spreadsheets", async () => {
@@ -248,18 +245,12 @@ describe("AuctionShareMenu", () => {
     );
   });
 
-  it("opens the report in a window of its own", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue({} as Window);
+  it("saves the report at once, its times in the viewer's zone", async () => {
     open(placed);
-    fireEvent.click(await item("Auction report"));
-    expect(opened.mock.calls[0]?.[0]).toBe("/tournaments/t1/auction/report");
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  it("opens the report in this tab when the browser blocks the window", async () => {
-    vi.spyOn(window, "open").mockReturnValue(null);
-    open(placed);
-    fireEvent.click(await item("Auction report"));
-    expect(push).toHaveBeenCalledWith("/tournaments/t1/auction/report");
+    const report = await item("Auction report (PDF)");
+    const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(report).toHaveAttribute("href", `/tournaments/t1/auction/report.pdf?tz=${zone}`);
+    expect(report).toHaveAttribute("download");
+    expect(report).not.toHaveAttribute("target");
   });
 });

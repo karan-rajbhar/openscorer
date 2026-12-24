@@ -10,7 +10,6 @@ import { isTaskPath } from "~/lib/navigation";
 import { useTaskScreenStore } from "~/lib/stores/useTaskScreenStore";
 import { NavigationBar } from "~/components/navigation-bar";
 import { useTrackVisits } from "~/lib/in-app-history";
-import { isReportPath } from "~/lib/report-route";
 import {
   sidebarClasses,
   sidebarModeOf,
@@ -51,12 +50,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const task = isTaskPath(pathname) || heldTask;
-
-  // The printable reports (match, club statistics) bring their own toolbar
-  // and layout.
-  if (isReportPath(pathname)) {
-    return <div className="min-h-screen bg-background">{children}</div>;
-  }
 
   return (
     // Phones: room at the bottom for the floating tab bar (none on a task).

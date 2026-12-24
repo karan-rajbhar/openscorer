@@ -83,6 +83,19 @@ describe("sw.js routing", () => {
     expect(sw.classifyRequest(req("/", nav), ORIGIN)).toBe("navigate");
   });
 
+  it("leaves a file to the browser: the offline page would be saved under its name", () => {
+    for (const file of [
+      "/matches/m1/report.pdf?tz=Asia/Kolkata",
+      "/clubs/c1/stats-report.pdf?tab=batting",
+      "/clubs/c1/stats.csv",
+      "/tournaments/t1/auction/report.pdf",
+    ]) {
+      for (const mode of ["navigate", "cors"]) {
+        expect(sw.classifyRequest(req(file, { mode }), ORIGIN), `${mode} ${file}`).toBe("bypass");
+      }
+    }
+  });
+
   it("never intercepts writes, APIs, auth helpers, RSC or other origins", () => {
     const never = [
       req("/matches/m1/score", { method: "POST", mode: "navigate" }),

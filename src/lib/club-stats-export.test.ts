@@ -107,13 +107,12 @@ describe("clubStatsFileName", () => {
     expect(
       clubStatsFileName(
         "Unity Cricket Club",
-        "csv",
         new Date("2026-10-25T10:00:00Z"),
       ),
     ).toBe("Unity Cricket Club – statistics 2026-10-25.csv");
     expect(
-      clubStatsFileName('A/B: "C"', "pdf", new Date("2026-01-02T00:00:00Z")),
-    ).toBe("A B C – statistics 2026-01-02.pdf");
+      clubStatsFileName('A/B: "C"', new Date("2026-01-02T00:00:00Z")),
+    ).toBe("A B C – statistics 2026-01-02.csv");
   });
 });
 
@@ -183,7 +182,6 @@ describe("clubStatsFileName with a label", () => {
     expect(
       clubStatsFileName(
         "Unity",
-        "csv",
         new Date("2026-10-25T00:00:00Z"),
         "batting",
       ),

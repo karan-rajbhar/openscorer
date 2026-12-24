@@ -139,7 +139,7 @@ export function FixtureHero() {
 export const MATCH_SHARE_ITEMS: readonly ShareMenuItem[] = [
   { label: "Share link", icon: Link2 },
   { label: "Share image", icon: ImageIcon },
-  { label: "Match report", icon: FileText },
+  { label: "Match report (PDF)", icon: FileText },
 ];
 
 /** The bar: back, the match's own title, Share and the ⋯ menu. */

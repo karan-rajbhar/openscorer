@@ -190,7 +190,7 @@ function ShareActions() {
   return (
     <Specimen
       title="Share menu"
-      usage="One Share button for a screen with several things to send, so they do not each take a button on the page: a finished match's link, summary image and report. A screen with only a link shares it in one tap, with no menu."
+      usage="One Share button for a screen with several things to send, so they do not each take a button on the page: a finished match's link, summary image and report. An item that is a file is a link the browser saves at once (`file`), and its words say what comes. A screen with only a link shares it in one tap, with no menu."
     >
       <div className="flex justify-center py-1">
         <ShareMenu items={MATCH_SHARE_ITEMS} />
@@ -370,7 +370,7 @@ function DismissalDetail() {
   return (
     <Specimen
       title="Dismissal detail"
-      usage="On the match page a batter's name opens their profile (so do bowlers' names, and the top batters and bowlers on the summary), and the dismissal is a button: it opens the ball, who bowled to whom, how the batter went and the score at the fall, under their row. Several can be open; not-out batters stay plain. The printed report keeps the static card."
+      usage="On the match page a batter's name opens their profile (so do bowlers' names, and the top batters and bowlers on the summary), and the dismissal is a button: it opens the ball, who bowled to whom, how the batter went and the score at the fall, under their row. Several can be open; not-out batters stay plain."
     >
       <div className="max-w-xl" data-specimen="dismissal-detail">
         <BattingCard {...BATTING_DETAIL} expandable />
@@ -383,7 +383,7 @@ function Award() {
   return (
     <Specimen
       title="Player of the match"
-      usage="On the match page, one row at the top of Summary (PlayerAwardRow): picture with the award mark, name, figures at the end. In the report, which has the room, the full card under the result: name and side, and what they did as figure tiles."
+      usage="On the match page, one row at the top of Summary (PlayerAwardRow): picture with the award mark, name, figures at the end. On a card of its own, which has the room, the full card under the result: name and side, and what they did as figure tiles."
     >
       <div className="space-y-3" data-specimen="award">
         <PlayerAwardRow award={RESULT_AWARD} href="#cricket" />

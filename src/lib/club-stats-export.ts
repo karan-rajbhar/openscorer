@@ -139,9 +139,8 @@ export function parseStatsTab(raw: string | null | undefined): StatsTab | null {
 export interface TabColumn<E> {
   /** The spreadsheet's heading. */
   head: string;
-  /** The printed heading and what it stands for. */
+  /** The printed heading. */
   short: string;
-  full?: string;
   /** A method, so a table of any entry type passes as a generic one. */
   value(entry: E): string | number;
   /** The figure the tab ranks by. */
@@ -168,169 +167,147 @@ function ranked<E>(list: readonly E[], metric: (e: E) => number) {
 }
 
 const BATTING_COLUMNS: readonly TabColumn<BattingLeaderboardEntry>[] = [
-  { head: "Matches", short: "M", full: "Matches", value: (e) => e.matches },
-  { head: "Innings", short: "Inn", full: "Innings", value: (e) => e.innings },
-  { head: "Not outs", short: "NO", full: "Not outs", value: (e) => e.notOuts },
+  { head: "Matches", short: "M", value: (e) => e.matches },
+  { head: "Innings", short: "Inn", value: (e) => e.innings },
+  { head: "Not outs", short: "NO", value: (e) => e.notOuts },
   {
     head: "Runs",
     short: "R",
-    full: "Runs",
     value: (e) => e.runs,
     strong: true,
   },
   {
     head: "Balls faced",
     short: "B",
-    full: "Balls faced",
     value: (e) => e.balls,
   },
   {
     head: "Highest score",
     short: "HS",
-    full: "Highest score",
     value: (e) => e.highestScoreDisplay,
   },
   {
     head: "Batting average",
     short: "Avg",
-    full: "Batting average",
     value: (e) => e.averageDisplay,
   },
   {
     head: "Strike rate",
     short: "SR",
-    full: "Strike rate",
     value: (e) => e.strikeRateDisplay,
   },
-  { head: "Fours", short: "4s", full: "Fours", value: (e) => e.fours },
-  { head: "Sixes", short: "6s", full: "Sixes", value: (e) => e.sixes },
-  { head: "Fifties", short: "50", full: "Fifties", value: (e) => e.fifties },
+  { head: "Fours", short: "4s", value: (e) => e.fours },
+  { head: "Sixes", short: "6s", value: (e) => e.sixes },
+  { head: "Fifties", short: "50", value: (e) => e.fifties },
   {
     head: "Hundreds",
     short: "100",
-    full: "Hundreds",
     value: (e) => e.centuries,
   },
   {
     head: "Boundary runs",
     short: "Bnd%",
-    full: "Share of runs in boundaries",
     value: (e) => e.boundaryPercent,
   },
 ];
 
 const BOWLING_COLUMNS: readonly TabColumn<BowlingLeaderboardEntry>[] = [
-  { head: "Matches", short: "M", full: "Matches", value: (e) => e.matches },
-  { head: "Innings", short: "Inn", full: "Innings", value: (e) => e.innings },
-  { head: "Overs", short: "O", full: "Overs", value: (e) => e.overs },
-  { head: "Maidens", short: "Mdn", full: "Maidens", value: (e) => e.maidens },
+  { head: "Matches", short: "M", value: (e) => e.matches },
+  { head: "Innings", short: "Inn", value: (e) => e.innings },
+  { head: "Overs", short: "O", value: (e) => e.overs },
+  { head: "Maidens", short: "Mdn", value: (e) => e.maidens },
   {
     head: "Runs conceded",
     short: "R",
-    full: "Runs conceded",
     value: (e) => e.runsConceded,
   },
   {
     head: "Wickets",
     short: "W",
-    full: "Wickets",
     value: (e) => e.wickets,
     strong: true,
   },
   {
     head: "Best bowling",
     short: "BBI",
-    full: "Best bowling",
     value: (e) => e.bestBowling.display,
   },
   {
     head: "Bowling average",
     short: "Avg",
-    full: "Bowling average",
     value: (e) => e.averageDisplay,
   },
   {
     head: "Economy",
     short: "Econ",
-    full: "Economy",
     value: (e) => e.economyDisplay,
   },
   {
     head: "Bowling strike rate",
     short: "SR",
-    full: "Bowling strike rate",
     value: (e) => e.strikeRateDisplay,
   },
   {
     head: "Three-wicket hauls",
     short: "3w",
-    full: "Three-wicket hauls",
     value: (e) => e.threeWickets,
   },
   {
     head: "Five-wicket hauls",
     short: "5w",
-    full: "Five-wicket hauls",
     value: (e) => e.fiveWickets,
   },
 ];
 
 const FIELDING_COLUMNS: readonly TabColumn<FieldingLeaderboardEntry>[] = [
-  { head: "Matches", short: "M", full: "Matches", value: (e) => e.matches },
-  { head: "Catches", short: "Ct", full: "Catches", value: (e) => e.catches },
+  { head: "Matches", short: "M", value: (e) => e.matches },
+  { head: "Catches", short: "Ct", value: (e) => e.catches },
   {
     head: "Stumpings",
     short: "St",
-    full: "Stumpings",
     value: (e) => e.stumpings,
   },
-  { head: "Run outs", short: "RO", full: "Run outs", value: (e) => e.runOuts },
+  { head: "Run outs", short: "RO", value: (e) => e.runOuts },
   {
     head: "Dismissals",
     short: "Total",
-    full: "Dismissals",
     value: (e) => e.totalDismissals,
     strong: true,
   },
 ];
 
 const MVP_COLUMNS: readonly TabColumn<MvpLeaderboardEntry>[] = [
-  { head: "Matches", short: "M", full: "Matches", value: (e) => e.matches },
+  { head: "Matches", short: "M", value: (e) => e.matches },
   {
     head: "Batting points",
     short: "Bat",
-    full: "Batting points",
     value: (e) => e.battingPoints,
   },
   {
     head: "Bowling points",
     short: "Bowl",
-    full: "Bowling points",
     value: (e) => e.bowlingPoints,
   },
   {
     head: "Fielding points",
     short: "Field",
-    full: "Fielding points",
     value: (e) => e.fieldingPoints,
   },
   {
     head: "Points",
     short: "Pts",
-    full: "Total points",
     value: (e) => e.totalPoints,
     strong: true,
   },
-  { head: "Runs", short: "R", full: "Runs", value: (e) => e.runs },
-  { head: "Wickets", short: "W", full: "Wickets", value: (e) => e.wickets },
-  { head: "Catches", short: "Ct", full: "Catches", value: (e) => e.catches },
+  { head: "Runs", short: "R", value: (e) => e.runs },
+  { head: "Wickets", short: "W", value: (e) => e.wickets },
+  { head: "Catches", short: "Ct", value: (e) => e.catches },
   {
     head: "Stumpings",
     short: "St",
-    full: "Stumpings",
     value: (e) => e.stumpings,
   },
-  { head: "Run outs", short: "RO", full: "Run outs", value: (e) => e.runOuts },
+  { head: "Run outs", short: "RO", value: (e) => e.runOuts },
 ];
 
 interface TabTables {
@@ -366,7 +343,7 @@ export function tabTable<K extends StatsTab>(
     },
     mvp: {
       label: "Points",
-      rankedBy: "Ranked by total points",
+      rankedBy: "Ranked by batting, bowling and fielding together",
       columns: MVP_COLUMNS,
       rows: ranked(data.mvp, (e) => e.totalPoints),
     },
@@ -396,7 +373,6 @@ export function tabCsv(
 /** "Unity Cricket Club – statistics 2026-10-25.csv" */
 export function clubStatsFileName(
   clubName: string,
-  extension: "csv" | "pdf",
   date: Date = new Date(),
   label = "statistics",
 ): string {
@@ -405,5 +381,5 @@ export function clubStatsFileName(
       .replace(/[\\/:*?"<>|\r\n]+/g, " ")
       .replace(/\s+/g, " ")
       .trim() || "Club";
-  return `${safe} – ${label} ${date.toISOString().slice(0, 10)}.${extension}`;
+  return `${safe} – ${label} ${date.toISOString().slice(0, 10)}.csv`;
 }

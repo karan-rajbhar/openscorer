@@ -1,7 +1,5 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { isReportPath } from "./report-route";
 import {
   createContext,
   useContext,
@@ -44,8 +42,6 @@ export function ThemeProvider({
   });
 
   const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("light");
-  // The match report is a printed document: always light.
-  const forceLight = isReportPath(usePathname());
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -55,9 +51,7 @@ export function ThemeProvider({
       root.classList.remove("light", "dark");
 
       let effectiveTheme: "dark" | "light";
-      if (forceLight) {
-        effectiveTheme = "light";
-      } else if (currentTheme === "system") {
+      if (currentTheme === "system") {
         effectiveTheme = mediaQuery.matches ? "dark" : "light";
       } else {
         effectiveTheme = currentTheme;
@@ -84,7 +78,7 @@ export function ThemeProvider({
 
     mediaQuery.addEventListener("change", handleSystemChange);
     return () => mediaQuery.removeEventListener("change", handleSystemChange);
-  }, [theme, forceLight]);
+  }, [theme]);
 
   const setTheme = (newTheme: Theme) => {
     localStorage.setItem(storageKey, newTheme);
