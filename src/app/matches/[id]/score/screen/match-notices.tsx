@@ -7,6 +7,8 @@ import { Loader2, Award, Play, Eye, Share2, Pencil } from "lucide-react";
 import { LiveIndicator } from "~/components/matches/live-indicator";
 import { formatMatchResult, rankPlayersByImpact } from "~/lib/cricket";
 import { totalsLine } from "../after-match";
+import { scorecardMatchOf } from "../scoring-views";
+import { matchSidesOf } from "./match-sides";
 import type { LoadedScreen } from "./use-scoring-screen";
 
 /** Notices for a match not started, finished, or watched. */
@@ -114,9 +116,10 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
           </div>
         </div>
       )}
-      {/* A finished match whose players play for the scorer's club. */}
+      {/* A finished match whose players play for the scorer's club: told by
+          the squads, which this screen's match comes without. */}
       <ClubSuggestionCard
-        match={match}
+        match={scorecardMatchOf(match, matchSidesOf(s).sides)}
         isScorer={isScorer}
         onAdded={() => void syncFromDb()}
       />
