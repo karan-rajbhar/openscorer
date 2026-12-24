@@ -1,9 +1,9 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { CircleCheckBig, Gavel, Lock } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { toTournament } from "@/auction/entry";
-import { useRegister } from "@/auction/registration-data";
+import { useRegister } from "@/auction/register-data";
 import { AuctionBones } from "@/auction/when-there";
 import { play } from "@/bridge/haptics";
 import { useKeptFresh } from "@/data/in-front";
@@ -27,13 +27,8 @@ import { BATTING_HANDS, BOWLING_STYLES, PLAYING_ROLES } from "~/lib/player-profi
 /** Where a player puts their own name forward, by the link the organisers sent. Nobody signs in for it: an organiser decides. */
 export default function RegisterPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return (
-    <>
-      <Stack.Screen options={{ title: "Register" }} />
-      {/* A link to another one begins anew. */}
-      <Register key={id} id={id} />
-    </>
-  );
+  // A link to another one begins anew.
+  return <Register key={id} id={id} />;
 }
 
 function Register({ id }: { id: string }) {

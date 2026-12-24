@@ -4,7 +4,7 @@ import type { Part } from "../links";
 
 /** The parts of an auction's set-up in words. No phone code: tested in `src/lib/app-auction`. */
 
-export const PART_TITLE: Record<Part, string> = { rules: "Rules", teams: "Teams and owners", players: "Players", categories: "Categories", registration: "Registration" };
+export const PART_TITLE: Record<Part, string> = { rules: "Rules", teams: "Teams and owners", players: "Players", categories: "Categories", registration: "Names sent in" };
 
 /** What there is of a part by now, under its name. */
 export function partNote(part: Part, auction: Pick<AuctionDoc, "rules" | "teams" | "registration_open">, pool: Pick<PoolDoc, "players"> | null): string {

@@ -144,7 +144,9 @@ describe("a request of the phone app to the site", () => {
     expect(end).toEqual({ error: cut, at: 8_000 });
     expect(out).toHaveLength(1);
   });
+});
 
+describe("who a request of the phone app says it is", () => {
   it("says where it comes from when it sends something, as a page of the site does", async () => {
     const init = { method: "POST", body: "{}" };
     await fetch("/api/auction/register", init);

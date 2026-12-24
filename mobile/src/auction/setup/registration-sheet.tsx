@@ -1,0 +1,188 @@
+import { Search } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useWindowDimensions, View } from "react-native";
+import { toast } from "@/bridge/toast";
+import { SearchNote } from "@/teams/found-players";
+import { Avatar } from "@/ui/avatar";
+import { Button } from "@/ui/button";
+import { SearchField } from "@/ui/field";
+import { List, Row } from "@/ui/list";
+import { Sheet } from "@/ui/sheet";
+import { T, useTextScale } from "@/ui/text";
+import { approveAuctionRegistration, rejectAuctionRegistration } from "~/app/tournaments/auction-actions";
+import { registrationDetailLine } from "~/components/auction/registration-message";
+import type { AuctionRegistration, PoolPlayer } from "~/lib/auction/types";
+import { useAuth } from "~/lib/auth";
+import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
+import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
+import type { MyPlayer } from "~/lib/my-players";
+import { SUGGESTIONS_SHOWN, typedHandle } from "~/lib/player-search";
+import type { LiveAuction } from "../use-live-auction";
+import { findPlayers, useDecide, useFound } from "./registration-data";
+import { cameOf, likely, moreSaid, queueFrom, sentAt, twinOf, twinSaid, type Likely } from "./registration-words";
+
+interface Turn {
+  open: boolean;
+  /** Who waited when the sheet was opened, as on screen, and who was tapped. */
+  ids: string[];
+  tapped: string;
+  /** Whom it is about. What they sent in does not change. */
+  at: AuctionRegistration;
+  /** What it asks: who they are; that, by another name; and once more, before a second one of their name or before a no. */
+  view: "who" | "look" | "second" | "no";
+  /** What came of the one before. */
+  said: ReturnType<typeof cameOf> | null;
+}
+
+/**
+ * One after the other: once it is decided about somebody, by a tap here or by
+ * another organiser, the next one who waits is there by itself. After the last
+ * one the sheet closes.
+ */
+export function useTurns(rows: AuctionRegistration[] | undefined, uid: string, over: boolean) {
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const [end, setEnd] = useState<{ text: string; good: boolean; description: string } | null>(null);
+  const queue = turn && rows ? queueFrom(rows, turn.ids, turn.tapped) : [];
+  const first = over ? undefined : queue[0];
+  if (turn?.open && first?.id !== turn.at.id) {
+    const said = cameOf(turn.at, rows, uid);
+    if (first) setTurn({ ...turn, at: first, view: "who", said });
+    else {
+      setTurn({ ...turn, open: false });
+      setEnd(over ? { text: "The auction is over", good: false, description: "Nobody can be added now" } : { ...said, description: "Nobody else is waiting" });
+    }
+  }
+  useEffect(() => {
+    if (end) (end.good ? toast.success : toast.info)(end.text, { description: end.description });
+  }, [end]);
+  return {
+    turn,
+    more: queue.length - 1,
+    next: queue[1]?.name ?? "",
+    begin: (waiting: AuctionRegistration[], at: AuctionRegistration) => setTurn({ open: true, ids: waiting.map((r) => r.id), tapped: at.id, at, view: "who", said: null }),
+    show: (view: Turn["view"]) => setTurn((now) => now && { ...now, view }),
+    close: () => setTurn((now) => now && { ...now, open: false }),
+  };
+}
+
+/** A tap sooner than this was meant for who, or what, was there before. */
+const TURN_MS = 500;
+const NOBODY = { open: false, at: null, view: "who", said: null } as const;
+
+interface SheetOf { now: LiveAuction; turns: ReturnType<typeof useTurns>; clubId: string | null }
+
+/** Who somebody is who sent in their name: a player of OpenScorer already, a new one, or nobody for this auction. */
+export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf) {
+  const { open, at, view, said } = turns.turn ?? NOBODY;
+  const uid = useAuth().user?.id ?? "";
+  const { busy, decide } = useDecide(id, uid);
+  // Without the player just made of this name: that one is live, and here before the answer.
+  const around = { pool: (pool?.players ?? []).filter((p) => p.id !== at?.id), mine: useMyPlayers(uid) };
+  const found = useFound(at?.name ?? "", clubId);
+  // Whom the next one may be is there when they are.
+  useFound(open ? turns.next : "", clubId);
+  const since = useRef(0);
+  useEffect(() => { since.current = Date.now(); }, [at, view, found.status]);
+  const tooSoon = () => Date.now() - since.current < TURN_MS;
+
+  if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
+  const shown = likely(at.name, { ...around, found: found.players }).slice(0, SUGGESTIONS_SHOWN);
+  const twin = twinOf(at.name, shown);
+  /** What is under way: for this one its button, or the id of the player they are said to be. */
+  const doing = busy && (busy.startsWith(at.id) ? busy.slice(at.id.length + 1) : "for another");
+  const show = (to: Turn["view"]) => { if (!tooSoon()) turns.show(to); };
+  const them = (playerId: string) => { if (!tooSoon()) decide(at, playerId, () => approveAuctionRegistration(id, at.id, { player_id: playerId }), { status: "approved", player_id: playerId }); };
+  const asNew = () => { if (!tooSoon()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true }), { status: "approved", player_id: at.id }); };
+  const leaveOut = () => { if (!tooSoon()) decide(at, "no", () => rejectAuctionRegistration(id, at.id), { status: "rejected", player_id: null }); };
+
+  const footer = view === "who" ? (
+    <>
+      {said ? <T v="small" c={said.good ? "success" : "muted"} center accessibilityLiveRegion="polite">{said.text}</T> : null}
+      {/* Waits for the search: who is on OpenScorer already is not made a second time. */}
+      <Key of="new" doing={doing} disabled={found.status === "searching"} look={shown.length ? "outline" : "primary"} label={shown.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
+      <Key of="leave-out" doing={doing} look="ghost" label="Do not add" onPress={() => show("no")} />
+    </>
+  ) : (
+    <>
+      <T v="small" accessibilityLiveRegion="polite">{view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin)}</T>
+      {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} label="Yes, add as new" onPress={asNew} />}
+      <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
+    </>
+  );
+  // While they type, the keyboard leaves no room for it.
+  return (
+    <Sheet open={open} onClose={view === "who" ? turns.close : () => turns.show("who")} tall title={at.name} note={moreSaid(turns.more)} footer={view === "look" ? undefined : footer}>
+      {view === "look" ? (
+        <>
+          <Look around={around} clubId={clubId} doing={doing} onThem={them} />
+          <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
+        </>
+      ) : (
+        <>
+          <Sent of={at} />
+          {shown.length ? <T v="label" c="muted">Is it one of these?</T> : null}
+          <People of={shown} doing={doing} onThem={them} />
+          <SearchNote search={{ ...found, more: false }} typed={at.name} found={shown.length} />
+          <Button testID="look" size="sm" look="ghost" icon={Search} label="Find by another name" disabled={doing !== null} onPress={() => show("look")} />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+const Key = ({ of, doing, disabled = false, ...rest }: Pick<ComponentProps<typeof Button>, "label" | "look" | "disabled" | "onPress"> & { of: string; doing: string | null }) =>
+  <Button {...rest} testID={of} wide busy={doing === of} disabled={disabled || doing !== null} />;
+
+function Sent({ of: r }: { of: AuctionRegistration }) {
+  const detail = registrationDetailLine(r);
+  return (
+    <View style={{ gap: 4 }}>
+      {detail ? <T v="label">{detail}</T> : null}
+      {r.note ? <T>{`"${r.note}"`}</T> : null}
+      <T v="small" c="muted">{sentAt(r.created_at, new Date())}</T>
+    </View>
+  );
+}
+
+interface PeopleOf { doing: string | null; onThem: (playerId: string) => void }
+
+/** Each with a button of its own: a finger that only meant to scroll adds nobody. */
+function People({ of, doing, onThem }: PeopleOf & { of: Likely[] }) {
+  const { width } = useWindowDimensions();
+  // Beside it there would be no room for a name.
+  const under = width / useTextScale() < 340;
+  if (!of.length) return null;
+  return (
+    <List>
+      {of.map(({ player: p, hint }) => {
+        const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null} onPress={() => onThem(p.id)} />;
+        return (
+          <View key={p.id}>
+            <Row title={p.name} note={hint} noteLines={3} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />
+            {under ? <View style={{ paddingLeft: 64, paddingBottom: 12 }}>{button}</View> : null}
+          </View>
+        );
+      })}
+    </List>
+  );
+}
+
+/** As many as one looks through; the others are found by more of the name. */
+const LOOKED = 20;
+
+/** Somebody who is called otherwise on OpenScorer: by a nickname, or by their whole name. */
+function Look({ around, clubId, ...people }: PeopleOf & { around: { pool: PoolPlayer[]; mine: MyPlayer[] }; clubId: string | null }) {
+  const [typed, setTyped] = useState("");
+  const name = typed.trim().replace(/\s+/g, " ");
+  const isWord = (typedHandle(name) ?? name).length > 1;
+  const find = useCallback((words: string) => findPlayers(words, clubId), [clubId]);
+  const search = usePlayerSearch(isWord ? name : "", find);
+  const all = isWord ? likely(name, { ...around, found: search.players }, true) : [];
+  return (
+    <>
+      <SearchField autoFocus value={typed} onChange={setTyped} placeholder="Name or @username" />
+      <People of={all.slice(0, LOOKED)} {...people} />
+      {isWord ? <SearchNote search={{ ...search, more: search.more || all.length > LOOKED }} typed={name} found={all.length} /> : null}
+    </>
+  );
+}

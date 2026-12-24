@@ -32,12 +32,12 @@ const page = new Proxy(own, { get: (of, name: string) => of[name] ?? (parts as R
 const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["button", "choices", "dock", "field", "go", "leave-guard", "screen", "states", "text"].map((name) => `@/ui/${name}`),
+  ...["button", "choices", "dock", "field", "go", "leave-guard", "list", "screen", "states", "text", "theme"].map((name) => `@/ui/${name}`),
   ...["auction/entry", "auction/when-there", "bridge/haptics", "data/in-front", "data/matches"].map((name) => `@/${name}`),
 ]) vi.doMock(file, () => page);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
-for (const own of ["auction/registration-data", "data/pages", "data/use-sending", "ui/load-state"]) vi.doMock(`@/${own}`, () => vi.importActual(`${APP}/src/${own}`));
+for (const own of ["auction/register-data", "data/list-query", "data/pages", "data/use-sending", "ui/load-state"]) vi.doMock(`@/${own}`, () => vi.importActual(`${APP}/src/${own}`));
 vi.doMock("server-only", () => ({}));
 vi.doMock("~/lib/auth", () => ({ useAuth: () => auth }));
 vi.doMock("~/lib/firebase/server-ds", () => ({ serverDataSource: () => state.ds }));
