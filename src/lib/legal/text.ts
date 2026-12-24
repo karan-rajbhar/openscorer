@@ -8,7 +8,7 @@
 export const SUPPORT_EMAIL = "support@openscorer.in";
 
 /** The day the texts last changed, as it stands at their top. */
-export const LAST_CHANGED = "24 December 2026";
+export const LAST_CHANGED = "25 December 2026";
 
 /**
  * One more when something changes that people have to say yes to again:

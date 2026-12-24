@@ -300,7 +300,7 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 Google wants both inside the app: `mobile/src/reports`, `mobile/src/blocks`, the pages `/reports` and `/blocked`. The rules, the words and the questions to the server are the site's (`src/lib/reports`, `src/lib/blocks`). Tests: `src/lib/app-reports` draws the sheets and pages over the server's own actions.
 
 - **"Report this ..."** is the last row for everybody behind the "⋯" of a player, a team, a club, a tournament and a match. The tap on a reason sends it. Then come the thanks, a line of text if they like, and "Block whoever made this too". A page's one sheet gets these steps from `reportShown` (`reports/report-view.tsx`), and so should a new page with a "⋯".
-- **Blocking** says first what it does. Lists leave out whom one blocked and what they made (`useBlocked`, `useShownMatches`): a new list or search in the app has to ask one of them. The pages, squads and scorecards stay whole. `/blocked` unblocks, and brings a phone up to what was blocked on another one.
+- **Blocking** says first what it does. Lists leave out whom one blocked and what they made, but for one's own matches (`useBlocked`, `useShownMatches`): a new list or search in the app has to ask one of them. The pages, squads and scorecards stay whole. `/blocked` unblocks, and brings a phone up to what was blocked on another one.
 - **Reading the reports** is for who is in `moderators`. For everybody else `/reports` is a page that does not exist, and `<ReportsRow />` on More draws nothing: it asks once a day at most.
 
 ## "This is me"
