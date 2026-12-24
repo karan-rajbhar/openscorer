@@ -18,7 +18,7 @@ vi.mock("~/lib/firebase/realtime", () => ({
 
 const who = vi.hoisted(() => ({ user: null as { id: string } | null, loading: false, viewer: undefined as { organiser: boolean } | null | undefined }));
 const screen = vi.hoisted(() => ({ on: false, warm: false }));
-const line = vi.hoisted(() => ({ down: false, watchers: new Set<() => void>() }));
+const line = vi.hoisted(() => ({ down: false, watchers: new Set<() => void>(), cameThrough: vi.fn() }));
 const clock = vi.hoisted(() => ({ ahead: null as number | null, watched: 0, heard: [] as string[] }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: who.user, loading: who.loading }) }));
 vi.mock("~/lib/hooks/useWakeLock", () => ({ useWakeLock: (on: boolean) => { screen.on = on; } }));
@@ -27,6 +27,7 @@ vi.mock("../../../mobile/src/data/tournament", () => ({ useViewerQuery: () => ({
 vi.mock("../../../mobile/src/matches/line", () => ({
   lineDown: () => line.down,
   watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },
+  cameThrough: line.cameThrough,
 }));
 vi.mock("../../../mobile/src/auction/server-clock", () => ({
   serverAhead: () => clock.ahead,
@@ -113,6 +114,22 @@ describe("the auction behind both its pages", () => {
     act(() => line.watchers.forEach((changed) => changed()));
     say("connected");
     expect(here(now).line).toBe("good");
+  });
+
+  it("knows by the next price that the line carries again, and not by what the phone still had", () => {
+    open();
+    answered();
+    line.cameThrough.mockClear();
+    say("connecting");
+    // The price of before, out of the phone's own store.
+    hear("auction_live", live());
+    expect(line.cameThrough).not.toHaveBeenCalled();
+    hear("auction_live", live({ version: 5, updated_at: "2026-12-24T12:00:09.000Z" }));
+    say("connected");
+    expect(line.cameThrough).toHaveBeenCalledTimes(1);
+    // A line that was silent for a moment only: the listener never knew.
+    hear("auction_live", live({ version: 6, updated_at: "2026-12-24T12:00:12.000Z" }));
+    expect(line.cameThrough).toHaveBeenCalledTimes(2);
   });
 
   it("asks for the line and the server's time only while an auction goes on", () => {

@@ -7,7 +7,7 @@ import { useAuth } from "~/lib/auth";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useViewerQuery } from "../data/tournament";
-import { lineDown, watchLine } from "../matches/line";
+import { cameThrough, lineDown, watchLine } from "../matches/line";
 import { heardChange, serverAhead, watchServerClock } from "./server-clock";
 import { noticeOf } from "./words";
 
@@ -61,6 +61,10 @@ export function useLiveAuction(id: string, { runs = false }: { runs?: boolean } 
     if (stamp) heardChange(stamp);
   }, [stamp]);
   const down = useSyncExternalStore(begun ? watchLine : never, lineDown);
+  // The keys are on with the new price, and not only when the line is asked next.
+  useEffect(() => {
+    if (stamp && heard === "connected") cameThrough();
+  }, [stamp, heard]);
 
   const mine = auction && user ? ownedTeamIds(auction, user.id) : [];
   // Who only follows it may let the screen go dark.

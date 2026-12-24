@@ -31,6 +31,7 @@ vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when
 vi.doMock(`${APP}/src/matches/line`, () => ({
   lineDown: () => line.down,
   watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },
+  cameThrough: () => undefined,
 }));
 vi.doMock("~/lib/firebase/realtime", () => ({
   watchDoc: (_db: unknown, table: string, _id: string, ear: { next: (doc: unknown) => void }) => { ears.set(table, ear); return () => ears.delete(table); },

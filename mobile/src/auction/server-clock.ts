@@ -72,21 +72,17 @@ function learn(now: Ahead): void {
 async function question(): Promise<Ahead | null> {
   const from = Date.now();
   const stop = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Of its own: `stop` does not reach the wait for a new sign-in, which comes first (`bridge/globals.ts`).
-  const late = new Promise<null>((give) => {
-    timer = setTimeout(() => { stop.abort(); give(null); }, LATE_MS);
-  });
-  const answer = fetch("/api/health", { cache: "no-store", signal: stop.signal })
-    .then(async (res) => {
-      const heard = Date.now();
-      const { timestamp } = (await res.json()) as { timestamp?: string };
-      return byAnswer(Date.parse(timestamp ?? ""), from, heard);
-    })
-    .catch(() => null);
-  const said = await Promise.race([answer, late]);
-  clearTimeout(timer);
-  return said;
+  const late = setTimeout(() => stop.abort(), LATE_MS);
+  try {
+    const answer = await fetch("/api/health", { cache: "no-store", signal: stop.signal });
+    const heard = Date.now();
+    const { timestamp } = (await answer.json()) as { timestamp?: string };
+    return byAnswer(Date.parse(timestamp ?? ""), from, heard);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(late);
+  }
 }
 
 async function ask(): Promise<void> {
