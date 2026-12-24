@@ -151,8 +151,18 @@ describe("POST /api/app/{area}/{name}", () => {
       "deleteStreamChannel",
       "getStreamChannelsForMatch",
       "putMatchOnChannel",
+      "getLinkCode",
     ]) {
       expect(APP_ACTIONS).toHaveProperty(["overlay", name]);
+    }
+    // Who runs a stream's graphics, and does not score.
+    for (const name of [
+      "getMatchStreamers",
+      "addMatchStreamer",
+      "removeMatchStreamer",
+      "inviteMatchStreamer",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["matches", name]);
     }
   });
 
