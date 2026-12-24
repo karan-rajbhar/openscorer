@@ -17,6 +17,7 @@ describe("a rule in its row", () => {
     expect(says("unit", { unit: "money", currency: "$" })).toBe("Money, in $");
     expect(says("squads")).toBe("3 to 5 players");
     expect(says("squads", { min_squad: 5 })).toBe("5 players");
+    expect(says("squads", { min_squad: 1, max_squad: 1 })).toBe("1 player");
     expect(says("increments")).toBe("100 pts");
     expect(says("increments", { increments: [{ from: 0, step: 100 }, { from: 1_000, step: 250 }] })).toBe("100 pts below 1,000 pts, and 250 pts from 1,000 pts");
     expect(says("order")).toBe("You choose");

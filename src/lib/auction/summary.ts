@@ -6,7 +6,7 @@
  */
 
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
-import { formatAmount } from "./format";
+import { formatAmount, playersText } from "./format";
 import {
   basePriceOf,
   floorPrice,
@@ -594,7 +594,7 @@ export function affordText(rules: AuctionRules): string {
   const { purse, min_squad: min, max_squad: max } = rules;
   const amount = (n: number) => formatAmount(n, rules);
   const others = min - 1;
-  const has = `Each team has ${amount(purse)} for ${min === max ? max : `${min} to ${max}`} players.`;
+  const has = `Each team has ${amount(purse)} for ${min === max ? playersText(max) : `${min} to ${max} players`}.`;
   if (others === 0) return `${has} It can spend all of it on one player.`;
   const { max_bid } = standingOf(rules, { spent: 0, count: 0 });
   return `${has} The most it can bid for its first player is ${amount(max_bid)}: it keeps ${amount(floorPrice(rules))} for ${others === 1 ? "the other one" : `each of the ${others} others`} it still needs.`;

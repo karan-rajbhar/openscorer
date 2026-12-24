@@ -96,6 +96,18 @@ describe("the list of rules", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Bid steps/ }));
     expect(onPick).toHaveBeenCalledWith("steps");
   });
+
+  it("speaks of one player where a squad is one", () => {
+    render(
+      <RuleList
+        rules={{ ...rules, min_squad: 1, max_squad: 1 }}
+        onPick={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Squad size/ })).toHaveTextContent(
+      "1 player a team",
+    );
+  });
 });
 
 describe("one rule's form", () => {

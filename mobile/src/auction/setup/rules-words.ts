@@ -1,4 +1,4 @@
-import { amountHint, typedAmount, type AmountStyle } from "~/lib/auction/format";
+import { amountHint, playersText, typedAmount, type AmountStyle } from "~/lib/auction/format";
 import { levelMistake, typedLadder, type TypedLevel } from "~/lib/auction/levels";
 import { basePriceOf, changedRules, type RulesChange } from "~/lib/auction/rules";
 import { affordText, stepsText } from "~/lib/auction/summary";
@@ -53,7 +53,7 @@ export function ruleSays(rule: Rule, rules: AuctionRules): string {
     case "purse":
     case "base_price": return amountOf(rules[rule], rules);
     case "unit": return rules.unit === "money" ? `Money, in ${rules.currency}` : "Points";
-    case "squads": return `${min === max ? max : `${min} to ${max}`} players`;
+    case "squads": return min === max ? playersText(max) : `${min} to ${max} players`;
     case "increments": return whole(stepsText(rules).replace(/^Each bid adds /, ""));
     case "order": {
       const name = ORDERS.find(([value]) => value === order)![1];

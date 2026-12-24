@@ -481,6 +481,9 @@ describe("affordText", () => {
     expect(affordText({ ...rules, min_squad: 1 })).toBe(
       "Each team has 10,000 pts for 1 to 5 players. It can spend all of it on one player.",
     );
+    expect(affordText({ ...rules, min_squad: 1, max_squad: 1 })).toBe(
+      "Each team has 10,000 pts for 1 player. It can spend all of it on one player.",
+    );
   });
 });
 

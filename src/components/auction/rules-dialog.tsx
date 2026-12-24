@@ -18,6 +18,7 @@ import {
 import {
   amountHint,
   formatAmount,
+  playersText,
   typedAmount,
   unitSuffix,
   type AmountStyle,
@@ -218,7 +219,7 @@ const PARTS: Record<
     fields: ["min_squad", "max_squad"],
     says: ({ min_squad, max_squad }) =>
       min_squad === max_squad
-        ? `${min_squad} players a team`
+        ? `${playersText(min_squad)} a team`
         : `${min_squad} to ${max_squad} players a team`,
   },
   steps: {
