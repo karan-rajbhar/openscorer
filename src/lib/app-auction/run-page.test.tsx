@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
 import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
-import { next, owner, server } from "./__fixtures__/hall";
+import { next, owner, server, start, type Team } from "./__fixtures__/hall";
 import { feels, parts } from "./__fixtures__/parts";
 
 // The page needs a document. In a browser's environment its imports would be
@@ -85,6 +85,8 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   };
 }
 
+const bid = (team_id: Team, amount: number): AuctionAction => ({ type: "bid", team_id, amount });
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
@@ -125,7 +127,7 @@ describe("another amount than the next step", () => {
     p.tap("team-Lions");
     await p.pass(1_000);
     expect(p.says("amount-500")).not.toBeNull();
-    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    await p.other(bid("tigers", 300), owner("tigers"));
     await p.pass(100);
     p.tap("amount-600");
     expect(feels.at(-1)).toBe("refused");
@@ -150,8 +152,56 @@ describe("another amount than the next step", () => {
     p.tap("team-Lions");
     await p.pass(1_000);
     p.down("amount-500");
-    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    await p.other(bid("tigers", 300), owner("tigers"));
     p.lift("amount-500");
     expect(p.all()).toContain("Who bids 500 pts?");
+  });
+});
+
+describe("Undo", () => {
+  const BIDS = [start, next("p1"), bid("lions", 200), bid("tigers", 300), bid("bears", 400)];
+
+  it.each([60, 150, 250, 390])("tapped again after %i ms, in the noise, takes one bid back, and the second is not felt", async (ms) => {
+    const p = await phone({}, BIDS);
+    p.tap("undo");
+    await p.pass(ms);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["undo"]);
+    expect(feels).toEqual(["undo"]);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "tigers", amount: 300 });
+  });
+
+  it("tapped twice on purpose takes two back", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("undo");
+    await p.pass(500);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "lions", amount: 200 });
+    expect(feels).toEqual(["undo", "undo"]);
+  });
+
+  it("goes through right after the wrong team, and tapped twice it takes nothing else", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("team-Hawks");
+    await p.pass(250);
+    p.tap("undo");
+    await p.pass(150);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "bears", amount: 400 });
+  });
+
+  it("of a sale that is on its way, tapped twice, leaves the bid it sold at", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("sell");
+    await p.pass(50);
+    p.tap("undo");
+    await p.pass(150);
+    p.tap("undo");
+    await p.pass(1_500);
+    expect(p.out).toEqual(["sell", "undo"]);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "bears", amount: 400 });
   });
 });

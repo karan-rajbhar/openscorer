@@ -1,5 +1,5 @@
 import { Play, Undo2, type LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
@@ -11,6 +11,7 @@ import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { radius, useColors, type Colors } from "@/ui/theme";
 import { useAim } from "~/components/auction/use-aim";
+import { AIM_MS } from "~/lib/auction/aim";
 import type { AuctionRules, LiveDoc, LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { Amounts } from "./amounts";
 import { NO_RIPPLE, useReadOut, useScale } from "./bar-parts";
@@ -241,13 +242,17 @@ interface EndOf {
 function End({ id, wide, icon: Icon, main = false, look, said, what, own, feel, onTap }: EndOf) {
   const colors = useColors();
   const { onPressIn, mayGo, missed } = useAim(what, { own });
+  const went = useRef(-Infinity);
   const on = look === "on";
   const c = !on ? "mutedText" : main ? "onPrimary" : "foreground";
   const below = look === "sending" ? "Sending" : missed && on ? "Tap again" : said.what;
   const press = () => {
     const may = mayGo();
-    if (look === "sending") return;
-    play(on && may === "go" && onTap() ? feel : "refused");
+    // Tapped twice in the noise, it is one: a second Undo would take back a bid that stands.
+    if (look === "sending" || performance.now() - went.current < AIM_MS) return;
+    const did = on && may === "go" && onTap();
+    if (did) went.current = performance.now();
+    play(did ? feel : "refused");
   };
   return (
     <Press
