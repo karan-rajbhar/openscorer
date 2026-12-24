@@ -104,7 +104,7 @@ export function ClubStatsTab({
           >
             <Button variant="outline" size="sm" asChild>
               {/* Files, not pages: plain links, so the browser saves them. */}
-              <a href={`/clubs/${clubId}/stats.csv`} download>
+              <a href={`/clubs/${clubId}/stats.csv?${tz}`} download>
                 <FileSpreadsheet
                   className="mr-1.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
@@ -162,7 +162,7 @@ export function ClubStatsTab({
           data={leaderboardData}
           showHighlights={true}
           downloads={(tab) => ({
-            csv: `/clubs/${clubId}/stats.csv?tab=${tab}`,
+            csv: `/clubs/${clubId}/stats.csv?tab=${tab}&${tz}`,
             pdf: `/clubs/${clubId}/stats-report.pdf?tab=${tab}&${tz}`,
           })}
         />

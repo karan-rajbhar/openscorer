@@ -76,7 +76,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A page only the site has (the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A match's page may lie open in the background since before the last ball: it is read anew first (`LinkToReport`). A page only the site has (the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
@@ -100,10 +100,10 @@ The voice, the picture, the shortcuts and the phone's Downloads need native code
 The app gives them out itself, never by way of a browser: `mobile/src/files`. What there is, its words and its name lie in `app-files.ts`, without phone code; tests in `src/lib/app-files`.
 
 - **What there is**: a match's report from its first ball on (Share, and "⋯" once it is over), a club's figures (all of them in its "⋯", one table on its leaderboards), and of an auction that is over its report and two lists. The server makes the PDFs and the club's spreadsheet, and the app's token goes along, so a private club's members get theirs. The auction's lists are made on the phone.
-- **Two rows for each** (`<FileList />`, always in a sheet): share it, or download it. On an iPhone and before Android 10 an app has no Downloads to put it into: there it is one row, as the phone's share sheet saves and prints too.
+- **Two rows for each** (`<FileList />`, always in a sheet): share it, or download it. On an iPhone it is one row, as its share sheet saves and prints too. Before Android 10 it is only shared: an app has no Downloads to put it into there, and that share sheet only sends. While balls of a match still wait on this phone its report waits too: the server would make it without them.
 - **Downloads** are our own module, `mobile/modules/downloads`: Expo's file system would ask for a folder first. `MediaStore` takes a file without asking, and gives a second one of the same name a "(1)".
 - **One at a time**, for 40 seconds at most: the server may have to wake up. The sheet can be closed meanwhile. Then nothing opens by itself: a message offers the file. With another app in front it waits until they are back.
-- **A file is kept** for two minutes, so that shared and then downloaded it comes once, and for an hour for the app it was sent to. When somebody signs out all of them go, and what is on its way comes to nothing.
+- **A file is kept** for two minutes, so that shared and then downloaded it comes once, and for an hour for the app it was sent to. A club's figures are fetched each time: nothing tells the phone that one was put right. When somebody signs out all of them go, and what is on its way comes to nothing.
 
 ## On a match's page
 

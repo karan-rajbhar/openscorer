@@ -77,7 +77,9 @@ describe("a link to the site, tapped on a phone with the app", () => {
     for (const [path, page] of [
       ["/matches/abc123/report", "/matches/abc123?report=1"],
       ["/matches/abc123/report.pdf?tz=Asia%2FKolkata", "/matches/abc123?report=1"],
-      ["/clubs/abc123/stats-report?tab=batting", "/clubs/abc123?files=1"],
+      ["/clubs/abc123/stats-report?tab=batting", "/clubs/abc123?files=batting"],
+      ["/clubs/abc123/stats.csv?tab=mvp&tz=Asia%2FKolkata", "/clubs/abc123?files=mvp"],
+      ["/clubs/abc123/stats-report?tab=../x", "/clubs/abc123?files=1"],
       ["/clubs/abc123/stats-report.pdf", "/clubs/abc123?files=1"],
       ["/clubs/abc123/stats.csv", "/clubs/abc123?files=1"],
       ["/tournaments/abc123/auction/report/", "/tournaments/abc123/auction"],

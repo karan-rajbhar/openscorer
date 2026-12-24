@@ -180,11 +180,12 @@ describe("ClubStatsTab Component", () => {
       />,
     );
 
+    // Both have the day in their name: the reader's.
+    const tz = `tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
     expect(
       screen.getByRole("link", { name: /all statistics csv/i }),
-    ).toHaveAttribute("href", "/clubs/club-1/stats.csv");
+    ).toHaveAttribute("href", `/clubs/club-1/stats.csv?${tz}`);
     const pdf = screen.getByRole("link", { name: /all statistics pdf/i });
-    const tz = `tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
     expect(pdf).toHaveAttribute("href", `/clubs/club-1/stats-report.pdf?${tz}`);
     expect(pdf).toHaveAttribute("download");
     expect(pdf).not.toHaveAttribute("target");
@@ -197,7 +198,7 @@ describe("ClubStatsTab Component", () => {
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: /mvp/i }), { button: 0, ctrlKey: false });
     expect(screen.getByRole("link", { name: "Points PDF" })).toHaveAttribute("href", `/clubs/club-1/stats-report.pdf?tab=mvp&${tz}`);
-    expect(screen.getByRole("link", { name: "Points CSV" })).toHaveAttribute("href", "/clubs/club-1/stats.csv?tab=mvp");
+    expect(screen.getByRole("link", { name: "Points CSV" })).toHaveAttribute("href", `/clubs/club-1/stats.csv?tab=mvp&${tz}`);
   });
 
   it("offers no download while nobody is ranked", () => {

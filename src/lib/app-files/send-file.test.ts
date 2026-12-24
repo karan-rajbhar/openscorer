@@ -12,6 +12,8 @@ const phone = vi.hoisted(() => ({
   disk: new Map<string, string | Uint8Array>(),
   folders: new Set<string>(),
   full: false,
+  /** With less room than a file needs a part of it is written, and nobody is told. */
+  room: Infinity,
   /** How long a file takes to be written, in ms. */
   writes: 0,
   state: "active",
@@ -31,14 +33,15 @@ vi.mock("../../../mobile/node_modules/expo-file-system", () => {
   }
   class File extends Entry {
     get exists() { return phone.disk.has(this.uri); }
-    async write(content: string | Uint8Array) {
+    get size() { return phone.disk.get(this.uri)?.length ?? 0; }
+    async write(content: Uint8Array) {
       if (phone.full) throw new Error("write failed: ENOSPC (No space left on device)");
       const folder = this.uri.slice(0, this.uri.lastIndexOf("/"));
       if (!phone.folders.has(folder)) throw new Error("No such folder");
       // Its folder may be cleared in between, and is there again with it.
       if (phone.writes) await new Promise((ok) => { setTimeout(ok, phone.writes); });
       new Directory(folder).create();
-      phone.disk.set(this.uri, content);
+      phone.disk.set(this.uri, content.slice(0, phone.room));
     }
   }
   class Directory extends Entry {
@@ -110,7 +113,7 @@ beforeEach(() => {
   phone.disk.clear();
   phone.folders.clear();
   Object.assign(phone, {
-    full: false, writes: 0, state: "active", said: [], told: [],
+    full: false, room: Infinity, writes: 0, state: "active", said: [], told: [],
     share: async (uri: string, how: object) => { shared.push({ uri, how }); },
     downloads: { save: vi.fn(async () => "content://media/external/downloads/7"), open: vi.fn(async () => true) },
   });
@@ -156,7 +159,7 @@ describe("sharing a file", () => {
     await sendFile({ kind: "csv", called: "the squad list", note: "", name: "Harvest Cup squads.csv", from: () => "\ufeffTeam,Player\r\n" }, "share", sheet());
     expect(asked).toEqual([]);
     expect(shared).toMatchObject([{ uri: expect.stringMatching(/\/Harvest Cup squads\.csv$/) as string, how: { mimeType: "text/csv", UTI: "public.comma-separated-values-text" } }]);
-    expect(phone.disk.get(shared[0]!.uri)).toBe("\ufeffTeam,Player\r\n");
+    expect(new TextDecoder("utf-8", { ignoreBOM: true }).decode(phone.disk.get(shared[0]!.uri) as Uint8Array)).toBe("\ufeffTeam,Player\r\n");
   });
 
   it("says so when the phone cannot, and can be tried again", async () => {
@@ -234,6 +237,15 @@ describe("a file fetched a moment ago", () => {
     expect(asked).toHaveLength(4);
   });
 
+  // A club's: a wrong figure is put right, and the file is wanted again.
+  it("is fetched again when nothing tells an old one from a new one", async () => {
+    const club: AppFile = { kind: "pdf", called: "the PDF", note: "", name: "Kites statistics", from: "/clubs/c1/stats-report.pdf" };
+    await sendFile(club, "share", sheet());
+    await pass(30_000);
+    await sendFile(club, "share", sheet());
+    expect(asked).toHaveLength(2);
+  });
+
   it("goes from the cache after an hour, when the app it went to has read it", async () => {
     const now = Date.now();
     const old = (name: string) => `file:///cache/files/${name}`;
@@ -276,6 +288,23 @@ describe("while it is on its way", () => {
     await pass(1);
     expect(shared).toHaveLength(1);
     expect(asked).toHaveLength(1);
+  });
+
+  it("the message waits for another file that is on its way by then: it is gone with the tap", async () => {
+    takes = 5_000;
+    const from = sheet();
+    const sent = sendFile(report, "share", from);
+    from.is.is = false;
+    await pass(5_000);
+    await sent;
+    void sendFile({ ...report, from: "/matches/m2/report.pdf" }, "save", sheet());
+    phone.said[0]!.action!.onClick();
+    await pass(4_000);
+    expect(shared).toEqual([]);
+    await pass(10_000);
+    expect(phone.downloads!.save).toHaveBeenCalledTimes(1);
+    expect(shared).toHaveLength(1);
+    expect(asked).toHaveLength(2);
   });
 
   it("a download is saved with the sheet closed, and leaves the next sheet alone", async () => {
@@ -373,6 +402,17 @@ describe("a file that does not come", () => {
   it("because the phone is full", async () => {
     phone.full = true;
     expect(await why()).toBe("Your phone may be full.");
+  });
+
+  it("because only a part of it went in: half a report is never sent, nor kept", async () => {
+    phone.room = 6;
+    await sendFile(report, "share", sheet());
+    expect(shared).toEqual([]);
+    expect(phone.said).toMatchObject([{ message: "Could not get the report", description: "Your phone may be full." }]);
+    phone.room = Infinity;
+    await sendFile(report, "share", sheet());
+    expect(shared).toHaveLength(1);
+    expect(phone.disk.get(shared[0]!.uri)).toHaveLength("%PDF-1.3 of now".length);
   });
 });
 

@@ -25,13 +25,13 @@ vi.doMock("@/data/under-way", () => ({ useUnderWay: (pick: (all: object) => unkn
 vi.doMock("@/ui/list", () => ({ Row, List: ({ children }: { children: ReactNode }) => <section>{children}</section> }));
 vi.doMock("@/ui/sheet", () => ({ useSheetUp: () => now.up }));
 vi.doMock("@/ui/theme", () => ({ useColors: () => ({}) }));
-vi.doMock(`${APP}/src/files/downloads`, () => ({ downloads: {} }));
+vi.doMock(`${APP}/src/files/downloads`, () => ({ savesTo: "downloads" }));
 vi.doMock(`${APP}/src/files/send-file`, () => ({
   doing: ({ from }: AppFile, how: How) => `${from as string} ${how}`,
   sendFile: (_: AppFile, how: How, asker: { there: () => boolean; done: () => void }) => { sent.push({ how, ...asker }); },
 }));
 
-interface ListOf { file: AppFile | null; onDone: () => void; busy?: boolean; children?: ReactNode }
+interface ListOf { file: AppFile | null; onDone: () => void; busy?: boolean; waits?: string; children?: ReactNode }
 const { FileList } = (await import("../../../mobile/src/files/file-list" as string)) as { FileList: ComponentType<ListOf> };
 
 const file: AppFile = { kind: "pdf", called: "the report", note: "Every over", name: "Kites v Owls", from: "/m1.pdf" };
@@ -61,6 +61,13 @@ describe("the rows of a file", () => {
     now.files = "/m2.pdf save";
     page.rerender(list());
     expect(rows()).toEqual(["off Share the report: Every over", "off Download the report: Into your phone's Downloads", "Share the link"]);
+  });
+
+  it("wait for what still has to be sent, and say so", () => {
+    const page = render(<FileList file={file} onDone={done} waits="Once every ball is sent"><Row title="Share the link" onPress={() => undefined} /></FileList>);
+    expect(rows()).toEqual(["off Share the report: Once every ball is sent", "off Download the report: Once every ball is sent", "Share the link"]);
+    page.rerender(list());
+    expect(rows()[0]).toBe("Share the report: Every over");
   });
 
   it("know that their sheet goes down before it is gone: nothing may open on it then", () => {

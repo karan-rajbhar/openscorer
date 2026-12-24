@@ -10,6 +10,7 @@ import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { leaveClub } from "~/app/clubs/actions";
+import type { StatsTab } from "~/lib/club-stats-export";
 import { clubLinkText } from "./club";
 import type { ViewProps } from "./club-sheet";
 
@@ -48,7 +49,7 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
   );
 }
 
-export const StatsFiles = ({ d: { club }, onClose }: ViewProps) => clubFiles(club).map((file) => <FileList key={file.kind} file={file} onDone={onClose} />);
+export const StatsFiles = ({ d: { club }, onClose, table }: ViewProps & { table?: StatsTab }) => clubFiles(club, table).map((file) => <FileList key={file.kind} file={file} onDone={onClose} />);
 
 export function LeaveClub({ d: { club }, onClose }: ViewProps) {
   const { act, busy } = useAct();

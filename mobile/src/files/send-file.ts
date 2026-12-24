@@ -2,7 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { inFront } from "../bridge/in-front";
 import { toast } from "../bridge/toast";
-import { once } from "../data/under-way";
+import { afterThat, once } from "../data/under-way";
 import { isOurFault, whyFailed } from "../ui/load-state";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { describeError, reportClientError } from "~/lib/report-error";
@@ -18,6 +18,8 @@ const TYPE: Record<Kind, { mimeType: string; UTI: string }> = {
 const TIMEOUT_MS = 40_000;
 /** Shared and then downloaded, a file comes once. No longer than this: what is put right has to be in it. */
 const KEPT_MS = 2 * 60_000;
+/** Of one that has no `state`: only for the message that it is ready. */
+const NO_STATE_MS = 15_000;
 /** Until then the app it was sent to may still be reading it. */
 const OLD_MS = 60 * 60_000;
 /** Long enough to be seen and tapped. */
@@ -73,7 +75,10 @@ async function write(name: string, content: string | Uint8Array): Promise<Got> {
     place.create({ intermediates: true, idempotent: true });
     clearOld();
     const file = new File(place, name);
-    await file.write(content);
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    await file.write(bytes);
+    // With little room left a phone may write a part of it, and says nothing.
+    if (file.size !== bytes.length) throw new Error(`${file.size} of ${bytes.length} bytes`);
     return { uri: file.uri, name };
   } catch (error) {
     tell("written", error);
@@ -108,7 +113,7 @@ async function get(file: AppFile): Promise<Got> {
   if (typeof from === "function") return write(nameOf(file, null), await from());
   const key = `${from} ${state}`;
   const had = kept.get(key);
-  if (had && Date.now() - had.at < KEPT_MS && new File(had.uri).exists) return had;
+  if (had && Date.now() - had.at < (state === undefined ? NO_STATE_MS : KEPT_MS) && new File(had.uri).exists) return had;
   const now = turn;
   const { content, sent } = await fetched(from, TYPE[file.kind]);
   // Not even for a moment.
@@ -155,7 +160,7 @@ export const sendFile = (file: AppFile, how: How, { there, done }: Asker = A_TOA
       await inFront();
       if (now !== turn) return;
       if (!there()) {
-        toast.success(`${called.replace(/^t/, "T")} is ready`, { description: name, duration: STAYS_MS, action: { label: "Share", onClick: () => void sendFile(file, "share") } });
+        toast.success(`${called.replace(/^t/, "T")} is ready`, { description: name, duration: STAYS_MS, action: { label: "Share", onClick: () => void afterThat("files").then(() => sendFile(file, "share")) } });
         return;
       }
       await shareAsync(uri, { ...TYPE[kind], dialogTitle: `Share ${called}` }).catch((error: unknown) => {

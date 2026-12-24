@@ -1,10 +1,10 @@
 import { ArrowUpRight, Image as ImageIcon, Link2, Radio, Share2, Table2 } from "lucide-react-native";
 import { useRef, useState, type ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { useUnsent } from "@/data/unsent";
 import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowRow } from "@/follow/follow-button";
-import { useAsked } from "@/links/use-asked";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -42,12 +42,6 @@ export function MatchSheet() {
   );
 }
 
-/** On a match's page, for who came by a link to its report. Before the first ball there is none. */
-export function LinkToReport({ match }: { match: Match }) {
-  useAsked("report", () => { if (matchReport(match)) openShare(match); });
-  return null;
-}
-
 const ICON = { open: ArrowUpRight, scorecard: Table2, score: Radio, share: Share2 };
 
 function Menu({ match }: { match: Match }) {
@@ -80,6 +74,7 @@ function Picture({ listed, award }: { listed: Match; award: Award | null }) {
   const failed = !match && loadState(found) !== "loading";
   // A list's match has its scores: the rows do not wait for the picture.
   const report = award ? null : matchReport(match ?? listed);
+  const unsent = useUnsent(listed.id);
   // All of it in sight, with what is below: the rows of a report take more.
   const most = report ? Math.max(140, height - 480) : height * 0.55;
   const scale = Math.min(1, (Math.min(width, 640) - 32) / PICTURE_WIDTH, tall ? most / tall : 1);
@@ -104,7 +99,8 @@ function Picture({ listed, award }: { listed: Match; award: Award | null }) {
         <T c="muted" center>The picture could not be made. You can still share the link.</T>
       ) : <Bone height={most * 0.8} round={radius.md} />}
       {failed ? null : <Button testID="share-picture" wide icon={ImageIcon} label="Share the picture" busy={busy} disabled={!match} onPress={() => match && send(sharePicture(picture, match, said))} />}
-      <FileList file={report} busy={busy} onDone={closeMatchSheet}>
+      {/* The site makes it: a chase that ended without a signal would still be going on in it. */}
+      <FileList file={report} busy={busy} waits={unsent > 0 ? "Once every ball is sent" : undefined} onDone={closeMatchSheet}>
         <Row testID="share-link" icon={Link2} title="Share the link" end={<View />} disabled={busy} onPress={() => send(shareMatch(match ?? listed, said))} />
       </FileList>
     </>

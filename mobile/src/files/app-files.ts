@@ -7,6 +7,8 @@ import type { LiveAuction } from "../auction/use-live-auction";
 
 export type Kind = "pdf" | "csv";
 export type How = "share" | "save";
+/** Where a file can be kept on this phone (`./downloads`); null: only sent to another app. */
+export type SavesTo = "downloads" | "share sheet" | null;
 
 export interface AppFile {
   kind: Kind;
@@ -18,7 +20,7 @@ export interface AppFile {
   name: string;
   /** Where the site makes it, or the app itself. */
   from: string | (() => string | Promise<string>);
-  /** Another one when what it holds has changed: the report of a moment ago has an older score. */
+  /** Another one when what it holds has changed: the report of a moment ago has an older score. Without it nothing tells, and the file is fetched each time. */
   state?: string;
 }
 
@@ -44,8 +46,8 @@ export function nameOf({ kind, name }: Pick<AppFile, "kind" | "name">, dispositi
   return `${fits || "report"}.${kind}`;
 }
 
-/** Of the site's, with the days and times in it by this phone's clock. */
-function pdf(path: string): string {
+/** Of the site's, with the days and times in it, and in its name, by this phone's clock. */
+function ofSite(path: string): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return zone ? `${path}${path.includes("?") ? "&" : "?"}tz=${encodeURIComponent(zone)}` : path;
 }
@@ -57,7 +59,7 @@ export function matchReport(match: Match): AppFile | null {
   return {
     kind: "pdf", called: "the report", note: "PDF with scorecards, charts and every over",
     name: `${match.team1.name} v ${match.team2.name}`,
-    from: pdf(`/matches/${match.id}/report.pdf`),
+    from: ofSite(`/matches/${match.id}/report.pdf`),
     // All of it: another batter for a four, or a name put right, changes no total.
     state: JSON.stringify(match),
   };
@@ -68,8 +70,8 @@ export function clubFiles({ id, name }: { id: string; name: string }, tab?: Stat
   const of = tab ? `?tab=${tab}` : "";
   const called = `${name} ${tab ?? "statistics"}`;
   return [
-    { kind: "pdf", called: "the PDF", note: "To read or print", name: called, from: pdf(`/clubs/${id}/stats-report.pdf${of}`) },
-    { kind: "csv", called: "the spreadsheet", note: "For Excel or Google Sheets", name: called, from: `/clubs/${id}/stats.csv${of}` },
+    { kind: "pdf", called: "the PDF", note: "To read or print", name: called, from: ofSite(`/clubs/${id}/stats-report.pdf${of}`) },
+    { kind: "csv", called: "the spreadsheet", note: "For Excel or Google Sheets", name: called, from: ofSite(`/clubs/${id}/stats.csv${of}`) },
   ];
 }
 
@@ -77,14 +79,14 @@ export function clubFiles({ id, name }: { id: string; name: string }, tab?: Stat
 export function auctionFiles({ id, auction, pool, results, sum, status }: Pick<LiveAuction, "id" | "auction" | "pool" | "results" | "sum" | "status">): AppFile[] {
   if (status !== "finished" || sum.sold === 0) return [];
   return [
-    { kind: "pdf", called: "the report", note: "PDF with every squad and price", name: `${auction.name} auction`, from: pdf(`/tournaments/${id}/auction/report.pdf`), state: String(results?.version) },
+    { kind: "pdf", called: "the report", note: "PDF with every squad and price", name: `${auction.name} auction`, from: ofSite(`/tournaments/${id}/auction/report.pdf`), state: String(results?.version) },
     { kind: "csv", called: "the squad list", note: "Who went where, for Excel or Google Sheets", name: auctionFileName(auction.name, "squads"), from: () => squadsCsv(auction, sum) },
     { kind: "csv", called: "the player list", note: "Sold or not, with their figures", name: auctionFileName(auction.name, "players"), from: () => playersCsv(auction, pool, sum, status) },
   ];
 }
 
-/** What is offered for a file. `saves`: the phone has a Downloads the app may put it into; else its share sheet does both. */
-export const rowsOf = ({ called, note }: Pick<AppFile, "called" | "note">, saves: boolean): { how: How; title: string; note: string }[] =>
-  saves
-    ? [{ how: "share", title: `Share ${called}`, note }, { how: "save", title: `Download ${called}`, note: "Into your phone's Downloads" }]
-    : [{ how: "share", title: `Share or save ${called}`, note }];
+/** What is offered for a file. */
+export const rowsOf = ({ called, note }: Pick<AppFile, "called" | "note">, to: SavesTo): { how: How; title: string; note: string }[] => [
+  { how: "share", title: `${to === "share sheet" ? "Share or save" : "Share"} ${called}`, note },
+  ...(to === "downloads" ? [{ how: "save" as const, title: `Download ${called}`, note: "Into your phone's Downloads" }] : []),
+];
