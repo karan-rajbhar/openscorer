@@ -30,8 +30,8 @@ const ball = (
   }) as LoggedBall;
 
 /**
- * A chase as on 15 November: Sandeep sir (a) and Vinayak (b) open, the
- * third ball is caught and given to Vinayak, Mahesh (c) comes in.
+ * A chase: Asha (a) and Ben (b) open, the third ball is caught and given to
+ * Ben, Cal (c) comes in.
  */
 const chase = (): LoggedBall[] => [
   ball(0, 1, { batsman_id: "a", non_striker_id: "b", runs_scored: 1 }),
@@ -61,27 +61,27 @@ const player = (team: string, id: string, name: string): TeamPlayer => ({
 const teams: FixTeam[] = [
   {
     id: "ta",
-    name: "Vinayak 11",
+    name: "Lions 11",
     players: [
-      player("ta", "a", "Sandeep sir"),
-      player("ta", "b", "Vinayak"),
-      player("ta", "c", "Mahesh"),
+      player("ta", "a", "Asha"),
+      player("ta", "b", "Ben"),
+      player("ta", "c", "Cal"),
     ],
   },
   {
     id: "tb",
-    name: "Omkar 11",
+    name: "Tigers 11",
     players: [
-      player("tb", "w1", "Kishor"),
-      player("tb", "w2", "Karan"),
-      player("tb", "f1", "Abhi"),
+      player("tb", "w1", "Wren"),
+      player("tb", "w2", "Wes"),
+      player("tb", "f1", "Finn"),
     ],
   },
 ];
 
 const innings: FixInnings[] = [
-  { id: "i1", number: 1, teamId: "tb", label: "1st innings · Omkar 11" },
-  { id: "i2", number: 2, teamId: "ta", label: "2nd innings · Vinayak 11" },
+  { id: "i1", number: 1, teamId: "tb", label: "1st innings · Tigers 11" },
+  { id: "i2", number: 2, teamId: "ta", label: "2nd innings · Lions 11" },
 ];
 
 const rules = {
@@ -138,7 +138,7 @@ describe("FixMistakeDialog", () => {
     // Nothing is chosen for the scorer.
     expect(confirm).toBeDisabled();
 
-    // To the end of the over: the wicket moves to Sandeep sir, who then bats on.
+    // To the end of the over: the wicket moves to Asha, who then bats on.
     fireEvent.click(screen.getByRole("radio", { name: /The end of this over/ }));
     expect(screen.getByRole("alert")).toHaveTextContent(/after they were out/);
     expect(confirm).toBeDisabled();
@@ -154,6 +154,16 @@ describe("FixMistakeDialog", () => {
     });
   });
 
+  it("asks nothing when there is one end only, as from the last ball", async () => {
+    const { onSwapBatters } = open();
+    fireEvent.click(await screen.findByRole("button", { name: /Ball 1\.2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /The batters were at the wrong ends/ }));
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: /The end of the innings/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Swap them" }));
+    expect(onSwapBatters).toHaveBeenCalledWith({ inningsId: "i2", fromBallId: "b1.2", toBallId: null, strikerId: "a" });
+  });
+
   it("gives a wicket to the other batter, showing the figures that change", async () => {
     const { onSwapBatters, onOpenChange } = open({
       start: { inningsId: "i2", ballId: "b0.3", mode: "wrong_batter_out" },
@@ -162,14 +172,14 @@ describe("FixMistakeDialog", () => {
       await screen.findByText("The wrong batter was given out"),
     ).toBeInTheDocument();
     const changes = screen.getByText("What changes").parentElement!;
-    expect(within(changes).getByText(/Sandeep sir: 4\* \(3\)/)).toHaveTextContent(
+    expect(within(changes).getByText(/Asha: 4\* \(3\)/)).toHaveTextContent(
       "1 (2), caught",
     );
-    expect(within(changes).getByText(/Vinayak: 4 \(2\), caught/)).toHaveTextContent(
+    expect(within(changes).getByText(/Ben: 4 \(2\), caught/)).toHaveTextContent(
       "7* (3)",
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Give the wicket to Sandeep sir" }),
+      screen.getByRole("button", { name: "Give the wicket to Asha" }),
     );
     expect(onSwapBatters).toHaveBeenCalledWith({
       inningsId: "i2",
@@ -186,12 +196,12 @@ describe("FixMistakeDialog", () => {
       await screen.findByRole("button", { name: "Change the bowler of over 2" }),
     );
     expect(screen.getByRole("button", { name: "Choose who bowled" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("radio", { name: "Kishor" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Wren" }));
     const changes = screen.getByText("What changes").parentElement!;
-    expect(within(changes).getByText(/Karan \(bowling\)/)).toHaveTextContent(
+    expect(within(changes).getByText(/Wes \(bowling\)/)).toHaveTextContent(
       "0.2-0-3-0",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Give over 2 to Kishor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give over 2 to Wren" }));
     expect(onCorrectOverBowler).toHaveBeenCalledWith({
       inningsId: "i2",
       overNumber: 1,
@@ -201,8 +211,8 @@ describe("FixMistakeDialog", () => {
 
   it("switches to another innings", async () => {
     open();
-    fireEvent.click(await screen.findByRole("radio", { name: "1st innings · Omkar 11" }));
-    expect(screen.getByText(/Over 1 · Sandeep sir/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("radio", { name: "1st innings · Tigers 11" }));
+    expect(screen.getByText(/Over 1 · Asha/)).toBeInTheDocument();
   });
 
   it("opens on a ball's choices from the Balls view; Back closes it", async () => {
@@ -216,7 +226,7 @@ describe("FixMistakeDialog", () => {
   it("opens on an over's bowler from the Balls view", async () => {
     open({ start: { inningsId: "i2", over: 1, mode: "bowler" } });
     expect(await screen.findByText(/over 2/i)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Kishor/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Wren/ })).toBeInTheDocument();
   });
 
   it("says it needs a connection offline", () => {

@@ -773,7 +773,7 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     const REGULARS = [
       mine("a", "Anil Kumble", 9), // in this squad already
       mine("s", "Sagar More", 8),
-      mine("o", "Omkar Patil", 6), // in the other side's squad
+      mine("o", "Oren Vale", 6), // in the other side's squad
       mine("n", "Nilesh Jadhav", 1),
     ];
     function renderWithRegulars(
@@ -841,9 +841,9 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
         screen.getByRole("button", { name: /Add Sagar More to Lions/ }),
       ).toBeInTheDocument();
       // Someone on the other side shows when asked for, with where they are.
-      type("omk");
+      type("ore");
       expect(
-        screen.getByRole("button", { name: /Add Omkar Patil to Lions/ }),
+        screen.getByRole("button", { name: /Add Oren Vale to Lions/ }),
       ).toHaveTextContent("Plays for Tigers");
       expect(search).not.toHaveBeenCalled();
     });

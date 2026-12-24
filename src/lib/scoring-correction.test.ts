@@ -41,6 +41,13 @@ describe("swapBattersFixes", () => {
     expect(after.slice(0, 2)).toEqual(log.slice(0, 2));
   });
 
+  it("is made already when the one who faced is at the other end by now", () => {
+    expect(swapBattersFixes(log, "3", null, "b")!.fixes).toHaveLength(2);
+    expect(swapBattersFixes(log, "3", null, "a")!.fixes).toEqual([]);
+    // Named by the id they had before, or somebody else by now: still to do.
+    expect(swapBattersFixes(log, "3", null, "x")!.fixes).toHaveLength(2);
+  });
+
   it("is null for a range that is not one", () => {
     expect(swapBattersFixes(log, "x", null)).toBeNull();
     expect(swapBattersFixes(log, "3", "1")).toBeNull();

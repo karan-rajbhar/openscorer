@@ -23,6 +23,10 @@ describe("UnsavedActionsDialog", () => {
       screen.getByRole("heading", { name: "2 actions not saved" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Four, Starc to Kohli")).toBeInTheDocument();
+    // Its answer may have been lost: sent again, it would count twice.
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /Look at the score first: some of this may be on it already\./,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     expect(onResend).toHaveBeenCalled();
   });

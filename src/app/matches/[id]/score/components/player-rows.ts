@@ -186,7 +186,7 @@ export function bowlerQuota(oversPerInnings?: number | null): number | null {
 /**
  * Bowling candidates, ordered: bowlers already in the attack, then the rest
  * of the side, then those past the usual quota (still allowed: the engine
- * does not enforce it), then the bowler of the previous over and anyone of
+ * does not enforce it), then who bowled in the previous over and anyone of
  * the other side (disabled). A to Z inside each group, so a bowler keeps
  * their place from over to over (by overs bowled, they moved as the innings
  * went on, under a scorer's thumb).
@@ -197,7 +197,7 @@ export function buildBowlerRows({
   excludeIds,
   batterIds = [],
   currentBowlerId,
-  lastOverBowlerId,
+  lastOverBowlerIds,
   oversPerInnings,
   side,
 }: {
@@ -206,7 +206,8 @@ export function buildBowlerRows({
   excludeIds?: Set<string>;
   batterIds?: Array<string | null | undefined>;
   currentBowlerId?: string | null;
-  lastOverBowlerId?: string | null;
+  /** Two when one could not finish the over. */
+  lastOverBowlerIds?: readonly string[];
   oversPerInnings?: number | null;
   side?: SideRules;
 }): { rows: PickerRow[]; onlyEligibleId: string | null } {
@@ -239,7 +240,7 @@ export function buildBowlerRows({
     };
     if (!perf && applySide(row, side)) {
       blocked.push(row);
-    } else if (lastOverBowlerId && p.user_id === lastOverBowlerId) {
+    } else if (lastOverBowlerIds?.includes(p.user_id)) {
       row.disabledReason = "Bowled last over";
       blocked.push(row);
     } else if (left === 0) {

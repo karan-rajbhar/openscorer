@@ -140,11 +140,11 @@ async function run(
         }),
       );
     case "reassignOverBowler":
-      return withoutDelta(
+      return withDelta(
         await reassignCurrentOverBowler(matchId, action.payload.bowlerId, id),
       );
     case "replaceBatter":
-      return withoutDelta(
+      return withDelta(
         await replaceBatter(
           matchId,
           action.payload.fromId,
@@ -153,15 +153,15 @@ async function run(
         ),
       );
     case "updateBall":
-      return withoutDelta(
+      return withDelta(
         await updateBall({ matchId, ...action.payload, clientActionId: id }),
       );
     case "swapBatters":
-      return withoutDelta(
+      return withDelta(
         await swapBatters({ matchId, ...action.payload, clientActionId: id }),
       );
     case "correctOverBowler":
-      return withoutDelta(
+      return withDelta(
         await correctOverBowler({
           matchId,
           ...action.payload,

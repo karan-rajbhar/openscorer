@@ -17,11 +17,11 @@ const player = (team: string, id: string, name: string): TeamPlayer =>
   ({ id: `tp_${id}`, team_id: team, user_id: id, user: { id, full_name: name } }) as TeamPlayer;
 
 const SIDES: ScoringSide[] = [
-  { id: "ta", name: "Vinayak 11", players: [player("ta", "a", "Sandeep sir"), player("ta", "b", "Vinayak")] },
-  { id: "tb", name: "Omkar 11", players: [player("tb", "w1", "Kishor"), player("tb", "w2", "Karan")] },
+  { id: "ta", name: "Lions 11", players: [player("ta", "a", "Asha"), player("ta", "b", "Ben")] },
+  { id: "tb", name: "Tigers 11", players: [player("tb", "w1", "Wren"), player("tb", "w2", "Wes")] },
 ];
 const INNINGS: FixInnings[] = [
-  { id: "i1", number: 1, teamId: "ta", label: "1st innings · Vinayak 11" },
+  { id: "i1", number: 1, teamId: "ta", label: "1st innings · Lions 11" },
 ];
 
 const ball = (over: number, n: number, extra: Partial<LoggedBall> = {}): LoggedBall =>
@@ -87,9 +87,9 @@ describe("ScoringBalls", () => {
     const onBall = vi.fn();
     const onBowler = vi.fn();
     renderBalls({ onBall, onBowler });
-    expect(await screen.findByText(/Over 2 · Karan/)).toBeInTheDocument();
+    expect(await screen.findByText(/Over 2 · Wes/)).toBeInTheDocument();
     const headings = screen.getAllByText(/^Over \d/).map((p) => p.textContent);
-    expect(headings).toEqual(["Over 2 · Karan · 6 runs", "Over 1 · Kishor · 5 runs"]);
+    expect(headings).toEqual(["Over 2 · Wes · 6 runs", "Over 1 · Wren · 5 runs"]);
     fireEvent.click(screen.getByRole("button", { name: /^Ball 0\.2/ }));
     expect(onBall).toHaveBeenCalledWith("i1", "b0.2");
     fireEvent.click(screen.getByRole("button", { name: "Change the bowler of over 1" }));
@@ -98,7 +98,7 @@ describe("ScoringBalls", () => {
 
   it("shows the balls without buttons to someone who does not score", async () => {
     renderBalls();
-    expect(await screen.findByText(/Over 2 · Karan/)).toBeInTheDocument();
+    expect(await screen.findByText(/Over 2 · Wes/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Ball / })).toBeNull();
     expect(screen.queryByText(/Change bowler/)).toBeNull();
     expect(screen.queryByText(/Tap a ball to fix it/)).toBeNull();

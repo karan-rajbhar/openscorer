@@ -127,7 +127,7 @@ describe("buildBowlerRows", () => {
         bowl("capped", { overs_bowled: 4 }),
       ],
       batterIds: ["bat"],
-      lastOverBowlerId: "last",
+      lastOverBowlerIds: ["last"],
       oversPerInnings: 20,
     });
     // The attack A to Z, not by overs: a bowler keeps their place.
@@ -149,9 +149,21 @@ describe("buildBowlerRows", () => {
   it("reports the only eligible bowler", () => {
     const { onlyEligibleId } = buildBowlerRows({
       players: [p("x"), p("y")],
-      lastOverBowlerId: "x",
+      lastOverBowlerIds: ["x"],
     });
     expect(onlyEligibleId).toBe("y");
+  });
+
+  it("marks both who shared the last over", () => {
+    const { rows } = buildBowlerRows({
+      players: [p("hurt"), p("other"), p("then")],
+      lastOverBowlerIds: ["then", "hurt"],
+    });
+    expect(rows.map((r) => [r.id, r.disabledReason])).toEqual([
+      ["other", undefined],
+      ["hurt", "Bowled last over"],
+      ["then", "Bowled last over"],
+    ]);
   });
 
   it("has no quota for short games", () => {
@@ -181,12 +193,12 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
     ...extra,
   });
   const squad = [
-    named("5", "Kumar", { role_in_team: "wicket_keeper" }),
-    named("1", "Tatya"),
-    named("4", "Dnyaneshwar"),
-    named("2", "akashy"),
-    named("3", "Mahesh"),
-    named("6", "Bade Sir"),
+    named("5", "Kit", { role_in_team: "wicket_keeper" }),
+    named("1", "Tess"),
+    named("4", "Dot"),
+    named("2", "arlo"),
+    named("3", "Milo"),
+    named("6", "Bex"),
   ];
 
   it("batters: yet to bat A to Z; the crease and the out keep their cricket order", () => {
@@ -202,12 +214,12 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
       nonStrikerId: null,
     });
     expect(rows.map((r) => r.name)).toEqual([
-      "akashy",
-      "Kumar",
-      "Dnyaneshwar", // retired hurt
-      "Mahesh", // at the crease
-      "Tatya", // out first
-      "Bade Sir", // out second
+      "arlo",
+      "Kit",
+      "Dot", // retired hurt
+      "Milo", // at the crease
+      "Tess", // out first
+      "Bex", // out second
     ]);
   });
 
@@ -216,31 +228,31 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
       players: squad,
       performances: [
         bowl("3", { overs_bowled: 1 }),
-        bowl("1", { overs_bowled: 3 }), // more overs: still after Mahesh
+        bowl("1", { overs_bowled: 3 }), // more overs: still after Milo
         bowl("6", { overs_bowled: 2 }),
       ],
-      lastOverBowlerId: "6",
+      lastOverBowlerIds: ["6"],
       oversPerInnings: 20,
     });
     expect(rows.map((r) => r.name)).toEqual([
-      "Mahesh",
-      "Tatya",
-      "akashy",
-      "Dnyaneshwar",
-      "Kumar",
-      "Bade Sir", // bowled the last over: disabled, last
+      "Milo",
+      "Tess",
+      "arlo",
+      "Dot",
+      "Kit",
+      "Bex", // bowled the last over: disabled, last
     ]);
   });
 
   it("fielders: A to Z, the marked keeper in place", () => {
     const rows = buildFielderRows({ players: squad });
     expect(rows.map((r) => r.name)).toEqual([
-      "akashy",
-      "Bade Sir",
-      "Dnyaneshwar",
-      "Kumar",
-      "Mahesh",
-      "Tatya",
+      "arlo",
+      "Bex",
+      "Dot",
+      "Kit",
+      "Milo",
+      "Tess",
     ]);
   });
 });

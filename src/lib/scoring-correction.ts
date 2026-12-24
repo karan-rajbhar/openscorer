@@ -96,13 +96,17 @@ export interface BallPlayersFix {
  * the two batters at the crease on the first entry, `a` (striker) and `b`,
  * change places wherever the range names them, as striker, non-striker or
  * batter out. Null when the range is not one (unknown entries, the end
- * before the start, nobody at an end). The engine's `swap_batters` and the
- * screen's preview both use this, so they cannot differ.
+ * before the start, nobody at an end). `faced`: who faced the first entry
+ * when the swap was asked for. At the other end by now, it is made already
+ * (both scorers saw it, or it is sent again) and twice would undo it.
+ * The engine's `swap_batters` and the screen's preview both use this, so
+ * they cannot differ.
  */
 export function swapBattersFixes<T extends CorrectableBall>(
   balls: readonly T[],
   fromId: string,
   toId: string | null,
+  faced?: string | null,
 ): { fixes: BallPlayersFix[]; a: string; b: string; first: T; last: T | null } | null {
   const start = balls.findIndex((x) => x.id === fromId);
   const end = toId ? balls.findIndex((x) => x.id === toId) : balls.length - 1;
@@ -113,7 +117,7 @@ export function swapBattersFixes<T extends CorrectableBall>(
   if (!a || !b || a === b) return null;
   const swap = (id: string) => (id === a ? b : id === b ? a : id);
   const fixes: BallPlayersFix[] = [];
-  for (const ball of balls.slice(start, end + 1)) {
+  for (const ball of faced === b ? [] : balls.slice(start, end + 1)) {
     const fix: BallPlayersFix = { ball_id: ball.id };
     if (ball.batsman_id && swap(ball.batsman_id) !== ball.batsman_id)
       fix.batsman_id = swap(ball.batsman_id);

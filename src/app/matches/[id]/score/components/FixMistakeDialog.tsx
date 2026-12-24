@@ -528,11 +528,13 @@ function SwapBatters({
   onBack: () => void;
   onConfirm: (toBallId: string | null, done: string) => Result;
 }) {
-  const [until, setUntil] = useState<Until | null>(wrongOut ? "innings" : null);
+  const [chosen, setChosen] = useState<Until | null>(wrongOut ? "innings" : null);
   const { saving, error, run } = useSaving();
   const a = from.batsman_id ?? null;
   const b = from.non_striker_id ?? null;
   const options = swapUntils(log, from);
+  // From the last ball there is one end only: nothing to ask.
+  const until = chosen ?? (options.length === 1 ? options[0]!.until : null);
   const plan = until ? planSwap(rules, inningsTeamId, log, from, until) : null;
 
   const at = position(from);
@@ -565,7 +567,7 @@ function SwapBatters({
             description: o.at ? `To ${o.at}` : undefined,
           }))}
           value={until}
-          onChange={setUntil}
+          onChange={setChosen}
         />
       )}
       {plan?.blocked ? (

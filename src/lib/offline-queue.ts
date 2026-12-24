@@ -94,6 +94,8 @@ export interface QueuedActionBase {
   instant?: boolean;
   /** When it was last sent (ms since epoch); set before each attempt. */
   sentAt?: number;
+  /** Sent on its own, and shown only once it was answered: closed before that, no copy of the screen has it. */
+  unseen?: boolean;
   /**
    * The score it was entered against (instant scoring's actions): the
    * server refuses it once the score has moved on, e.g. another phone
@@ -212,7 +214,7 @@ export interface SwapBattersPayload {
   inningsId: string;
   fromBallId: string;
   toBallId: string | null;
-  /** Who faces the first of them before it; for this device only. */
+  /** Who faces the first of them before it: at the other end by then, it is made already. */
   strikerId?: string | null;
 }
 
@@ -284,6 +286,13 @@ export type QueuedAction =
   | QueuedSetFollowOn
   | QueuedDrawMatch
   | QueuedAddSquadPlayer;
+
+/** Queued actions that add an entry to the ball log (what an undo removes). */
+export const LOG_ENTRY_TYPES: ReadonlySet<QueuedActionType> = new Set([
+  "recordBall",
+  "retireBatter",
+  "awardPenalty",
+]);
 
 // ---------------------------------------------------------------------------
 // Storage helpers
@@ -447,6 +456,11 @@ export function noteSent(ids: readonly string[]): void {
   while (sent.size > SENT_KEPT) sent.delete(sent.values().next().value!);
 }
 
+/** Taken back here though the server may have it: then its change is news. */
+export function forgetSent(id: string): void {
+  sent.delete(id);
+}
+
 /** Whether this page sent the action `id`: the change it made is not news here. */
 export function sentFromHere(id: string): boolean {
   return sent.has(id);
@@ -596,6 +610,8 @@ export function enqueueAction(
      * the server had not seen it.
      */
     sent?: boolean;
+    /** Not on the screen yet (see `QueuedActionBase.unseen`). */
+    unseen?: boolean;
     /** The score it was entered against (see `QueuedActionBase.basis`). */
     basis?: ScoreBasis | null;
   },
@@ -610,6 +626,7 @@ export function enqueueAction(
     enqueuedAt: now,
     ...(options?.instant ? { instant: true } : {}),
     ...(options?.sent ? { sentAt: now } : {}),
+    ...(options?.unseen ? { unseen: true } : {}),
     ...(options?.basis ? { basis: options.basis } : {}),
   } as QueuedAction;
 
@@ -763,19 +780,48 @@ function deadLetterItem(action: QueuedAction, error: string): DeadLetterItem {
 }
 
 /**
+ * The undo `pending` has for `action`, a ball or a logged event: each takes
+ * back the last entry before it that still stands.
+ */
+function undoOf(
+  action: QueuedAction,
+  pending: readonly QueuedAction[],
+): QueuedAction | undefined {
+  const at = pending.findIndex((a) => a.queueId === action.queueId);
+  if (at < 0 || !LOG_ENTRY_TYPES.has(action.type)) return undefined;
+  let standing = 1;
+  return pending.slice(at + 1).find((a) => {
+    if (LOG_ENTRY_TYPES.has(a.type)) standing += 1;
+    if (a.type === "undoLastBall") standing -= 1;
+    return standing === 0;
+  });
+}
+
+/**
  * Adds `moved` to the match's not-saved list, then leaves `pending` as its
  * queue, never losing one (`moveBetween`): false when the storage could
  * not take them, and they stayed queued as they were.
+ *
+ * One that was taken back here is gone, and its undo with it: there is
+ * nothing to send again, and the undo alone would take back the ball before.
  */
 function deadLetter(
   matchId: string,
   moved: Array<{ action: QueuedAction; error: string }>,
   pending: QueuedAction[],
 ): boolean {
-  const ids = new Set(moved.map((m) => m.action.queueId));
+  const undone = new Set(
+    moved.flatMap(({ action }) => {
+      const undo = undoOf(action, pending);
+      return undo ? [action.queueId, undo.queueId] : [];
+    }),
+  );
+  const ids = new Set([...undone, ...moved.map((m) => m.action.queueId)]);
   const list = [
     ...getDeadLetterActions(matchId),
-    ...moved.map((m) => deadLetterItem(m.action, m.error)),
+    ...moved
+      .filter((m) => !undone.has(m.action.queueId))
+      .map((m) => deadLetterItem(m.action, m.error)),
   ];
   const kept = pending.filter((a) => !ids.has(a.queueId));
   const done = moveBetween(
@@ -1276,6 +1322,14 @@ function rejectWithDependents(
   return moved ? dropped.length - 1 : null;
 }
 
+/** Instant actions that take nothing with them when they are refused. */
+const STANDS_ALONE: ReadonlySet<QueuedAction["type"]> = new Set([
+  "addSquadPlayer",
+  "updateBall",
+  "swapBatters",
+  "correctOverBowler",
+]);
+
 async function flushSequentially(
   matchId: string,
   send: ReplayTransport,
@@ -1369,10 +1423,11 @@ async function flushSequentially(
       // The server words its refusals for people ("The batters at the
       // crease had changed..."), so the code says which failures are final.
       const refused = res.code === "action_refused";
-      // A player who could not be put in the squad changes nothing on the
-      // score: what was scored after goes on, and the server says of each
-      // ball with them whether they may play.
-      if (action.instant && action.type !== "addSquadPlayer") {
+      // What was scored after a player who could not be put in the squad,
+      // after a correction or a ball taken back, goes on: the server says of
+      // each ball whether it still fits.
+      const alone = STANDS_ALONE.has(action.type) || undoOf(action, getPendingActions(matchId));
+      if (action.instant && !alone) {
         // One more try for a transient failure, then give up on it and on
         // what was predicted on top of it: the screen re-reads.
         if (!refused && !isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {

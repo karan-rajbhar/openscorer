@@ -3,24 +3,25 @@
  *
  * The server's undo removes the match's last ball-log entry and restores the
  * crease and bowler that ball was recorded with: the state just before the
- * ball. The screen keeps that state for the recent balls it has seen happen
- * ({@link UndoEntry}), so an undo can show it at once while the undo is
+ * ball. The screen works that state out from the documents at hand
+ * ({@link entryFromDocs}), so an undo can show it at once while the undo is
  * saved in the background (`UndoTargets` in `~/lib/scoring-prediction`).
  *
- * An entry is only used for the ball it was made for: the match's last
- * entry must still be that ball (its `seq`), and the scorecard after it must
- * still be what it was (a fingerprint of the figures, crease and bowler
- * choices aside), so an edit, a penalty or another scorer's ball in between
- * never brings back a stale state, nor the overs or the target the match had
- * before they were changed. With no such entry one is made from the
- * documents at hand ({@link entryFromDocs}); the screen waits for the server
- * only when these do not tell.
+ * Where these do not tell, it goes by the state it kept for the recent balls
+ * it has seen happen ({@link UndoEntry}). One is only used for the ball it
+ * was made for: the match's last entry must still be that ball (its `seq`),
+ * and the scorecard after it must still be what it was (a fingerprint of the
+ * figures, crease and bowler choices aside), so an edit, a penalty or another
+ * scorer's ball in between never brings back a stale state, nor the overs or
+ * the target the match had before they were changed. With neither, the screen
+ * waits for the server.
  */
 
 import { settingsOf } from "~/app/matches/[id]/score/match-settings";
 import type { BallEvent } from "~/app/matches/types";
 import type { LastBall } from "./firebase/scorecard";
 import { seqCounterOf } from "./firebase/scorecard";
+import { penaltyCountsFor } from "./firebase/scoring/recompute";
 import { docsBeforeLast } from "./firebase/scoring/undo-docs";
 import type { MatchesRow } from "./firebase/types";
 import type { Match } from "./match-types";
@@ -219,11 +220,14 @@ export function undoneBallOf(b: LastBall): UndoneBall {
  * The undo entry for a change from `before` to `after` that added exactly
  * one ball-log entry (the counter moved by one) which is now the match's
  * last: a ball the screen predicted, or one it saw confirmed (its own on the
- * waiting path, a co-scorer's, a retirement). Null for anything else.
+ * waiting path, a co-scorer's, a retirement). Null for anything else, and for
+ * a ball that closed the innings unless it is one's `own`: what may have come
+ * with it (a correction) does not show from the next innings.
  */
 export function entryForChange<S extends StateLike>(
   before: S,
   after: S,
+  own = false,
 ): UndoEntry<S> | null {
   const from = counterOf(before);
   const to = counterOf(after);
@@ -241,6 +245,14 @@ export function entryForChange<S extends StateLike>(
   const rules = rulesOf(after.snapshot, inningsId);
   if (!afterFp || rulesOf(before.snapshot, inningsId) !== rules) return null;
   const last = now.sameInnings ? after.base!.innings.last_ball : null;
+  const total = ({ snapshot }: S) =>
+    num(snapshot.match.innings?.find((i) => i.id === inningsId)?.total_runs);
+  // Penalty runs to the side that has not batted yet are logged here, and
+  // count in its own innings.
+  const elsewhere = last?.penalty_team_id && !penaltyCountsFor(last, after.base!.innings);
+  const added = elsewhere ? 0 : num(last?.runs_scored) + num(last?.extras);
+  // Another ball was corrected with it: `before` does not have that.
+  if (last ? total(after) - total(before) !== added : !own) return null;
   return {
     ballSeq: to,
     inningsId,
@@ -302,10 +314,8 @@ export function takeUndo<S extends StateLike>(
 }
 
 /**
- * The entry for the match's last ball when the screen has none for it: the
- * page was just opened, or a ball corrected since. The state before the
- * ball is worked out from the documents at hand (`docsBeforeLast`). Null
- * when it cannot be: the undo then waits for the server.
+ * The entry for the match's last ball, the state before it worked out from
+ * the documents at hand (`docsBeforeLast`). Null when it cannot be.
  */
 export function entryFromDocs<
   M extends Parameters<typeof scoringPosition>[0],
