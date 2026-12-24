@@ -1,6 +1,6 @@
 import type { PickerRow } from "~/app/matches/[id]/score/components/player-rows";
 import { matchParts, partFigures, partInWords, type MatchPart } from "~/lib/match-players";
-import type { Match, MatchTeam } from "~/lib/match-types";
+import type { Match, MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { byName, inSquadOrder } from "~/lib/player-order";
 import { inningsInPlayOf } from "./match-words";
 
@@ -20,6 +20,9 @@ export interface Side {
   others: { id: string; name: string; note: string | null }[];
 }
 
+/** A squad may hold two of one name: this tells them apart, as on the site's page. */
+const handleOf = ({ user }: TeamPlayer): string | null => (user?.username ? `@${user.username}` : null);
+
 export function sidesOf(match: Match): Side[] {
   const parts = matchParts(match);
   return [match.team1, match.team2].map((team) => {
@@ -30,7 +33,7 @@ export function sidesOf(match: Match): Side[] {
       played,
       others: others.map((tp) => {
         const elsewhere = parts.find((p) => p.id === tp.user_id);
-        return { id: tp.user_id, name: tp.user?.full_name || "Player", note: elsewhere ? `Played for ${elsewhere.teamName}` : null };
+        return { id: tp.user_id, name: tp.user?.full_name || "Player", note: elsewhere ? `Played for ${elsewhere.teamName}` : handleOf(tp) };
       }),
     };
   });
@@ -49,6 +52,7 @@ export function whoRows(sides: readonly Side[], teamId: string, fromId: string):
     id: tp.user_id,
     name: tp.user?.full_name || "Player",
     username: tp.user?.username,
+    detail: handleOf(tp),
     disabledReason: tp.user_id === fromId ? "Recorded by mistake" : has.has(tp.user_id) ? HAS_PART : null,
   }));
   return [...squad.filter((r) => !r.disabledReason), ...squad.filter((r) => r.disabledReason)];

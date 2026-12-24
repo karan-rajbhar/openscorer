@@ -40,7 +40,7 @@ describe("who may be recorded by mistake", () => {
 
   it("keeps the rest of each squad apart, and says who played for the other side", () => {
     const [tigers, kings] = sidesOf(match());
-    expect(tigers!.others).toEqual([{ id: "asif", name: "Asif", note: null }, { id: "dev", name: "Dev", note: null }]);
+    expect(tigers!.others).toEqual([{ id: "asif", name: "Asif", note: "@asif.k" }, { id: "dev", name: "Dev", note: null }]);
     expect(kings!.others).toEqual([{ id: "kim", name: "Kim", note: null }, { id: "omar", name: "Omar", note: "Played for Tigers" }]);
   });
 });
@@ -54,7 +54,8 @@ describe("who really played", () => {
       ["Omar", "Already in this match"],
       ["Ravi", "Recorded by mistake"],
     ]);
-    expect(whoRows(sidesOf(m), "t1", "ravi")[0]).toMatchObject({ id: "asif", username: "asif.k" });
+    // A squad may hold two of one name.
+    expect(whoRows(sidesOf(m), "t1", "ravi")[0]).toMatchObject({ id: "asif", username: "asif.k", detail: "@asif.k" });
   });
 
   // Two people's runs would become one person's.
