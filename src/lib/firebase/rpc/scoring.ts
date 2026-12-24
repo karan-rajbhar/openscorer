@@ -391,10 +391,13 @@ function stageClientActions(
   if (matchWrite?.kind === "delete") return;
   const own = id ? [id] : [];
   if (matchWrite) {
-    // Room for all of the innings' and as many of the match's own.
-    const next = [...new Set([...appliedActionIdsOf(match, innings), ...own])].slice(
-      -2 * CLIENT_ACTION_MEMORY,
-    );
+    // Room for all of the innings' and as many of the match's own. A finished
+    // match takes no ball, and every list of matches brings it whole: there
+    // the innings keeps its own, unless it goes, and the match its newest few.
+    const ended = t.docAfter("matches", match.id)?.status === "completed";
+    const goes = innings && t.pending("innings", innings.id)?.kind === "delete";
+    const all = [...appliedActionIdsOf(match, ended && !goes ? null : innings), ...own];
+    const next = [...new Set(all)].slice(ended ? -20 : -2 * CLIENT_ACTION_MEMORY);
     if (!sameIds(next, match.recent_client_actions ?? [])) {
       t.patch("matches", match.id, { recent_client_actions: next });
     }
