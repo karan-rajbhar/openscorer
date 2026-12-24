@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { GET } from "~/app/.well-known/assetlinks.json/route";
@@ -8,42 +6,12 @@ import { invitedTo } from "~/lib/invited";
 import { appRewrites } from "~/lib/next-rewrites.mjs";
 import { config as proxyConfig } from "~/proxy";
 import { landingOf } from "../../../mobile/src/links/where";
+import { APP_PAGES, expo, FILTER, SITE_PAGES, taken } from "./__fixtures__/pages";
 
 const SITE = "https://openscorer.in";
 
-/**
- * The pages under a folder, by the path that opens them ("/clubs/[id]").
- * `file` is the end of a page's file name that is not in its path; files
- * such as `_layout` and `+not-found` are no pages.
- */
-const pagesIn = (dir: string, file: RegExp) =>
-  new Set(
-    readdirSync(join(process.cwd(), dir), { recursive: true })
-      .map((f) => String(f).replace(/\\/g, "/"))
-      .filter((f) => file.test(f) && !/(^|\/)[_+][^/]*$/.test(f))
-      .map((f) => {
-        const parts = f.replace(file, "").split("/").filter((part) => part && !part.startsWith("("));
-        return `/${parts.map((part) => (part.startsWith("[") ? "[id]" : part)).join("/")}`;
-      }),
-  );
-const SITE_PAGES = pagesIn("src/app", /(^|\/)(page\.tsx|route\.tsx?)$/);
-const APP_PAGES = pagesIn("mobile/src/app", /((^|\/)index)?\.tsx?$/);
-
-interface IntentFilter {
-  action: string;
-  autoVerify?: boolean;
-  data: Record<string, string>[];
-  category: string[];
-}
-const { expo } = JSON.parse(readFileSync(join(process.cwd(), "mobile/app.json"), "utf8")) as {
-  expo: { android: { package: string; intentFilters: IntentFilter[] } };
-};
-const FILTER = expo.android.intentFilters[0]!;
-const FOLDERS = FILTER.data.map((d) => d.pathPrefix!);
-
 /** What the site makes, the app shares and saves itself. */
 const isFile = (page: string) => /\/(report|stats-report)$|\.(pdf|csv)$/.test(page);
-const taken = (page: string) => FOLDERS.some((folder) => `${page}/`.startsWith(folder));
 const open = (page: string) => page.replace(/\[id\]/g, "abc123");
 
 describe("a link to the site, tapped on a phone with the app", () => {
