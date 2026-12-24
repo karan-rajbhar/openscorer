@@ -999,6 +999,8 @@ export function useScoring(
     const held = dropSaved(matchId, applied);
     held.forEach(hearSaved);
     if (held.length > 0) refreshQueueState();
+    // What is on its way too: it is on the screen now, its answer may get lost.
+    for (const id of applied) appliedRef.current.add(id);
     await applySnapshot(
       result.data as unknown as Snapshot,
       (result as { base?: PredictionBase | null }).base ?? null,
@@ -1092,7 +1094,8 @@ export function useScoring(
       if (
         !next ||
         snapshotRef.current !== prev ||
-        flushesRef.current !== flushes
+        flushesRef.current !== flushes ||
+        unanswered()
       ) {
         return false;
       }
@@ -1120,7 +1123,7 @@ export function useScoring(
       );
       return true;
     },
-    [applySnapshot, squadNames],
+    [applySnapshot, squadNames, unanswered],
   );
 
   const loadMatch = useCallback(async () => {
@@ -1785,14 +1788,14 @@ export function useScoring(
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
       if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, unseen: true, basis: action.basis });
-      const left = { error: null, delta: null, offline: false, queueId };
+      const settled = { error: null, delta: null, offline: false, queueId };
       try {
         const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
           if (waits && !isRelieved()) removeAction(matchId, queueId);
         });
         if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
         const out = await answer;
-        if (waits && isRelieved()) return left;
+        if (waits && isRelieved()) return settled;
         if (!out.ok) {
           return {
             error:
@@ -1806,13 +1809,8 @@ export function useScoring(
         }
         const result = out.response.results[0];
         if (result?.status === "applied" || result?.status === "duplicate") {
-          noteSaved(action);
-          return {
-            error: null,
-            delta: out.response.delta ?? null,
-            offline: false,
-            queueId,
-          };
+          if (!appliedRef.current.has(queueId)) noteSaved(action);
+          return { ...settled, delta: out.response.delta ?? null };
         }
         // Refused by the engine's rules (the batters or the score changed,
         // mostly on another phone): show what the server has, so the next
@@ -1825,8 +1823,9 @@ export function useScoring(
           queueId,
         };
       } catch {
-        if (waits && isRelieved()) return left;
-        return { error: null, delta: null, offline: true, queueId, basis: action.basis };
+        // Or read since: queued as well, it would be in the score twice.
+        if ((waits && isRelieved()) || appliedRef.current.has(queueId)) return settled;
+        return { ...settled, offline: true, basis: action.basis };
       }
     },
     [matchId, syncFromDb, noteSaved, isRelieved],

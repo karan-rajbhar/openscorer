@@ -1643,6 +1643,42 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     expect(r.current.loading).toBe(true);
   });
 
+  it("counts once when the score is read with it before its own answer is lost", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await saved();
+    let read!: () => void;
+    net.state = () => new Promise((go) => (read = go));
+    act(() => void r.current.syncFromDb());
+    await settled();
+    net.state = async () => {};
+    const online = fetch;
+    let lose!: () => void;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      await online(url, init);
+      await new Promise<void>((go) => (lose = go));
+      throw new TypeError("Failed to fetch");
+    });
+    act(() => void r.current.handleScore("b1", "a1", "a2", { runsScored: 4 } as never));
+    await settled();
+    await doing(async () => read());
+    await settled();
+    expect(score(r)).toEqual([1, 4]);
+    vi.stubGlobal("fetch", online);
+    net.answers = 0;
+    await doing(async () => lose());
+    await settled();
+    expect(score(r)).toEqual([1, 4]);
+    await balls(r, 1, { runsScored: 1 });
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(runsStored()).toEqual([4, 1]);
+    expect(score(r)).toEqual([2, 5]);
+  });
+
   it("is sent once, also when the queue is sent meanwhile", async () => {
     const { r, sent, end } = await onItsWay();
     act(() => void r.current.flushOfflineQueue());
