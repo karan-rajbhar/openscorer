@@ -2,7 +2,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { ComponentRef, RefObject } from "react";
 import type { View } from "react-native";
 import { captureRef } from "react-native-view-shot";
-import { PHOTO_PX } from "~/lib/image-resize";
+import { BANNER_MAX_PX, fitWithin, PHOTO_PX } from "~/lib/image-resize";
 import type { Crop, Size } from "~/lib/photo-crop";
 import { cropBox, mustDraw, staysClear, type Opened } from "./crop-box";
 
@@ -28,19 +28,27 @@ export async function openPicture({ uri, width = 0, height = 0, mimeType }: Part
   return { uri: saved.uri, width: saved.width, height: saved.height, whole: logo, clear };
 }
 
-/**
- * Drawn afresh, so it no longer says where it was taken: these pictures are
- * public. `paper` holds the picture as it was placed, for what is not cut
- * but drawn (`mustDraw`).
- */
+/** Drawn afresh, so it no longer says where it was taken: these pictures are public. */
+async function readyToSend(work: ReturnType<typeof ImageManipulator.manipulate>, clear: boolean): Promise<Cut> {
+  const image = await work.renderAsync();
+  const saved = await image.saveAsync({ format: clear ? SaveFormat.WEBP : SaveFormat.JPEG, compress: clear ? 0.9 : 0.85, base64: true });
+  if (!saved.base64) throw new Error("The photo came back empty");
+  return { uri: saved.uri, bytes: Uint8Array.from(atob(saved.base64), (c) => c.charCodeAt(0)), type: clear ? "image/webp" : "image/jpeg" };
+}
+
+/** All of a wide picture, only smaller: the pages show the middle of it. */
+export async function wholePicture(picture: Opened): Promise<Cut> {
+  const work = ImageManipulator.manipulate(picture.uri);
+  const smaller = fitWithin(picture.width, picture.height, BANNER_MAX_PX);
+  if (smaller) work.resize(smaller);
+  return readyToSend(work, staysClear(picture));
+}
+
+/** `paper` holds the picture as it was placed, for what is not cut but drawn (`mustDraw`). */
 export async function cutPicture(picture: Opened, crop: Crop, paper: RefObject<ComponentRef<typeof View> | null>): Promise<Cut> {
   const box = cropBox(picture, crop);
   const drawn = mustDraw(picture, crop);
   const work = drawn ? ImageManipulator.manipulate(await captureRef(paper, { format: "png" })) : ImageManipulator.manipulate(picture.uri).crop(box);
   if (drawn || box.width > PHOTO_PX) work.resize({ width: PHOTO_PX, height: PHOTO_PX });
-  const image = await work.renderAsync();
-  const clear = staysClear(picture);
-  const saved = await image.saveAsync({ format: clear ? SaveFormat.WEBP : SaveFormat.JPEG, compress: clear ? 0.9 : 0.85, base64: true });
-  if (!saved.base64) throw new Error("The cropped photo came back empty");
-  return { uri: saved.uri, bytes: Uint8Array.from(atob(saved.base64), (c) => c.charCodeAt(0)), type: clear ? "image/webp" : "image/jpeg" };
+  return readyToSend(work, staysClear(picture));
 }
