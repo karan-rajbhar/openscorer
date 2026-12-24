@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { answerShown } from "@/claims/answer";
 import type { SquadPlayer, TeamPage } from "@/data/team";
+import { reportShown, type ReportStep } from "@/reports/report-view";
 import { Sheet } from "@/ui/sheet";
 import type { TeamViewerInfo } from "~/app/teams/team-viewer";
 import type { ClaimToAnswer } from "~/lib/claims/types";
@@ -17,7 +18,8 @@ export type TeamView =
   /** The first is asked about, the others after it. */
   | { at: "answer"; claims: ClaimToAnswer[] }
   /** `to`: who it may be. `onApart`: they are two people after all. */
-  | { at: "merge"; from: Person; to?: Person; onApart?: () => void };
+  | { at: "merge"; from: Person; to?: Person; onApart?: () => void }
+  | ReportStep;
 
 export interface ViewProps {
   d: TeamPage;
@@ -38,6 +40,7 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
     case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
     case "drop-player": return { title: `Remove ${nameOf(view.player)} from the squad?`, note: "Their past matches stay.", body: <DropPlayer {...p} player={view.player} /> };
     case "claim": return { title: `Invite ${nameOf(view.player)}`, note: "Once they sign in with Google by this email, the profile and every match it has played become theirs.", body: <ClaimProfile {...p} player={view.player} /> };
+    case "report": case "block": return reportShown(view, { kind: "team", id: team.id, onView: p.onView, onClose: p.onClose });
     case "answer": return answerShown(view.claims, (left) => (left.length ? p.onView({ at: "answer", claims: left }) : p.onClose()));
     case "merge": return view.to
       ? { title: `Are ${view.from.name} and ${view.to.name} one person?`, body: <MergePlayers {...p} from={view.from} to={view.to} onApart={view.onApart} /> }

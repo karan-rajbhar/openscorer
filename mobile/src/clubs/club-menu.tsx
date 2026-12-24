@@ -1,4 +1,4 @@
-import { CalendarPlus, CalendarRange, FileText, Handshake, LogOut, Pencil, Plus, Share2, Trophy, UserPlus, UsersRound, Video, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CalendarRange, FileText, Flag, Handshake, LogOut, Pencil, Plus, Share2, Trophy, UserPlus, UsersRound, Video, type LucideIcon } from "lucide-react-native";
 import { Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { useAct } from "@/data/use-act";
@@ -10,6 +10,7 @@ import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { leaveClub } from "~/app/clubs/actions";
 import type { StatsTab } from "~/lib/club-stats-export";
+import { reportTitle } from "~/lib/reports/words";
 import { clubLinkText } from "./club";
 import type { ViewProps } from "./club-sheet";
 
@@ -42,6 +43,7 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
         {/* A calendar is not signed in: a private club is not shown to it. */}
         {CALENDAR_FOLLOWS && club.is_public !== false && matches > 0 ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("club", club.id)), "Its matches, kept up to date") : null}
         {live.length + last.length > 0 ? row(FileText, "All statistics as a file", () => onView({ at: "files" })) : null}
+        {row(Flag, reportTitle("club"), () => onView({ at: "report" }))}
         {/* Its owner cannot leave it (`leaveClub`). */}
         {viewer?.isMember && !viewer.isOwner ? <Row icon={LogOut} danger title="Leave the club" onPress={() => onView({ at: "leave" })} /> : null}
       </List>

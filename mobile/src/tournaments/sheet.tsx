@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CircleCheckBig, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Flag, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
 import { toast } from "@/bridge/toast";
 import { tournamentKey, type TournamentPage } from "@/data/tournament";
 import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
 import { stepName } from "@/matches/more";
+import { reportShown, type ReportStep } from "@/reports/report-view";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -15,6 +16,7 @@ import { completeTournament, deleteTournament, reopenTournament } from "~/app/to
 import { setUpAuction } from "~/app/tournaments/auction-actions";
 import { isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
+import { reportTitle } from "~/lib/reports/words";
 import { AddTeamsView } from "./add-teams";
 import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
@@ -25,8 +27,8 @@ import { nameOf, NO_GROUP, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
 
-/** What the sheet shows: a page of it, a team of the table, or a match to be moved. */
-export type SheetView = "menu" | "add" | "fixtures" | "round" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string };
+/** What the sheet shows: a page of it, a team of the table, a match to be moved, or a report. */
+export type SheetView = "menu" | "add" | "fixtures" | "round" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string } | ReportStep;
 
 interface SheetOf {
   open: boolean;
@@ -57,6 +59,7 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
       body: <TeamView tournamentId={d.tournament.id} row={row} matches={d.matches} organiser={viewer.organiser} onClose={onClose} />,
     };
   }
+  if (typeof view === "object" && "at" in view) return reportShown(view, { kind: "tournament", id: d.tournament.id, onView, onClose });
   if (typeof view === "object") {
     const match = d.matches.find((m) => m.id === view.move && m.status === "scheduled");
     return match ? { title: stepName("when", match), note: `${match.team1.name} v ${match.team2.name}`, body: <MoveView match={match} onClose={onClose} /> } : { title: "", body: null };
@@ -109,6 +112,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
         {!organiser && !over && viewer.teams.length > 0 ? row(UserPlus, "Register a team", () => onView("add")) : null}
         {row(Share2, "Share", closeAfter(() => shareTournament(t)))}
         {CALENDAR_FOLLOWS && matches.length > 0 ? row(CalendarPlus, "Add to my calendar", leave(() => addToCalendar("tournament", t.id)), "Its matches, kept up to date") : null}
+        {row(Flag, reportTitle("tournament"), () => onView({ at: "report" }))}
       </List>
       {organiser ? (
         <List>

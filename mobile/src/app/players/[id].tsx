@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useLocalSearchParams, type Href } from "expo-router";
-import { Pencil, Share2, UserRound } from "lucide-react-native";
+import { Ellipsis, Pencil, Share2, UserRound } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Share, useWindowDimensions } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -15,6 +15,7 @@ import { Batting, Bowling, Fielding } from "@/players/figure-tabs";
 import { careerOf, inAll, inYear, playerTabs, yearsOf, type PlayerTab } from "@/players/figures";
 import { Matches } from "@/players/matches";
 import { Overview } from "@/players/overview";
+import { PlayerSheet, type PlayerView } from "@/players/player-sheet";
 import { SeasonPicker } from "@/players/season-picker";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -58,6 +59,8 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
   /** Null: all time. It rules every tab. */
   const [year, setYear] = useState<number | null>(null);
   const [picked, setPicked] = useState(asked);
+  const [sheet, setSheet] = useState<{ open: boolean; view: PlayerView }>({ open: false, view: { at: "menu" } });
+  const onView = (view: PlayerView) => setSheet({ open: true, view });
   const { width, fontScale } = useWindowDimensions();
   // Narrow, or with large text: more of it for the name.
   const photo = width / Math.min(fontScale, 1.4) < 340 ? 72 : 96;
@@ -76,7 +79,13 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
   const figures = { career, year, records, onYear: setYear };
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <>{mine ? null : <FollowButton kind="player" id={user.id} name={user.full_name} />}<IconButton icon={Share2} label="Share this player" onPress={share} /></> }} />
+      <Stack.Screen options={{ headerRight: () => (
+        <>
+          {mine ? null : <FollowButton kind="player" id={user.id} name={user.full_name} />}
+          <IconButton icon={Share2} label="Share this player" onPress={share} />
+          {mine ? null : <IconButton icon={Ellipsis} label="More about this player" onPress={() => onView({ at: "menu" })} />}
+        </>
+      ) }} />
       <TabbedPage
         tabs={tabs}
         value={tab}
@@ -104,6 +113,7 @@ function Profile({ page, asked, refresh }: { page: PlayerPage; asked?: string; r
             {mine ? <MatchesMissing /> : null}
           </>}
       </TabbedPage>
+      <PlayerSheet {...sheet} whom={{ id: user.id, name: user.full_name }} onView={onView} onClose={() => setSheet((s) => ({ ...s, open: false }))} />
     </>
   );
 }
