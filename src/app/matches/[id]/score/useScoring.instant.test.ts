@@ -2169,6 +2169,39 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings.total_runs).toBe(0);
   });
 
+  it.each(["overs", "target"] as const)("takes back the ball, not the %s set since, or just before another phone's ball", async (what) => {
+    const { overs_per_innings: overs } = MATCH;
+    const shows = (to: number) => (what === "overs" ? { match: { overs_per_innings: to } } : { innings: { target_runs: to } });
+    const set = (to: number) => {
+      if (what === "overs") MATCH.overs_per_innings = to;
+      else server.innings = { ...server.innings, target_runs: to };
+    };
+    try {
+      const { result } = await open();
+      const seen = async (to: number, runs: number) => {
+        await act(async () => void (await result.current.syncFromDb()));
+        server.hold = true;
+        await act(async () => void (await result.current.handleUndo()));
+        expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+        expect(currentInnings(result.current.match)).toMatchObject({ total_runs: runs, ...shows(to).innings });
+        expect(result.current.match).toMatchObject(shows(to).match ?? {});
+        server.hold = false;
+        await act(async () => server.release());
+        await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      };
+      await act(async () => void (await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 })));
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      set(15);
+      await seen(15, 0);
+      // The other phone sets it and scores a ball, before this one looks again.
+      set(12);
+      elsewhere(2);
+      await seen(12, 0);
+    } finally {
+      MATCH.overs_per_innings = overs;
+    }
+  });
+
   it.each([true, false])("brings the ball back, not to be put back twice, when its undo is refused (the score read again: %s)", async (read) => {
     elsewhere(4);
     const { result } = await open();

@@ -11,16 +11,19 @@
  * entry must still be that ball (its `seq`), and the scorecard after it must
  * still be what it was (a fingerprint of the figures, crease and bowler
  * choices aside), so an edit, a penalty or another scorer's ball in between
- * never brings back a stale state. With no such entry one is made from the
+ * never brings back a stale state, nor the overs or the target the match had
+ * before they were changed. With no such entry one is made from the
  * documents at hand ({@link entryFromDocs}); the screen waits for the server
  * only when these do not tell.
  */
 
+import { settingsOf } from "~/app/matches/[id]/score/match-settings";
 import type { BallEvent } from "~/app/matches/types";
 import type { LastBall } from "./firebase/scorecard";
 import { seqCounterOf } from "./firebase/scorecard";
 import { docsBeforeLast } from "./firebase/scoring/undo-docs";
 import type { MatchesRow } from "./firebase/types";
+import type { Match } from "./match-types";
 import { applyLiveResync, type scoringPosition } from "./scoring-delta";
 import type { PredictionBase, ScreenState } from "./scoring-prediction";
 
@@ -51,6 +54,7 @@ interface StateLike {
         extras_total?: number | null;
         extras_penalties?: number | null;
         extras_bonuses?: number | null;
+        target_runs?: number | null;
         batting_performances?: unknown[];
         bowling_performances?: unknown[];
       }>;
@@ -66,6 +70,8 @@ export interface UndoEntry<S extends StateLike = StateLike> {
   inningsId: string;
   /** {@link scorecardFingerprint} of that innings right after it. */
   afterFp: string;
+  /** {@link rulesOf} the match at that time. None in one an older version kept. */
+  rules?: string;
   /** The screen state just before it: what the undo shows. */
   before: S;
   ball: UndoneBall | null;
@@ -130,6 +136,13 @@ export function scorecardFingerprint(
     bowling,
   ]);
 }
+
+/** What the match is played by: any of it may be set between two balls. */
+const rulesOf = ({ match }: StateLike["snapshot"], inningsId: string): string =>
+  JSON.stringify([
+    settingsOf(match as unknown as Match),
+    match.innings?.find((i) => i.id === inningsId)?.target_runs ?? null,
+  ]);
 
 /** The match's ball `seq` counter as the state holds it. */
 function counterOf(state: StateLike): number | null {
@@ -218,12 +231,14 @@ export function entryForChange<S extends StateLike>(
     return null;
   }
   const afterFp = scorecardFingerprint(after.snapshot, inningsId);
-  if (!afterFp) return null;
+  const rules = rulesOf(after.snapshot, inningsId);
+  if (!afterFp || rulesOf(before.snapshot, inningsId) !== rules) return null;
   const last = now.sameInnings ? after.base!.innings.last_ball : null;
   return {
     ballSeq: to,
     inningsId,
     afterFp,
+    rules,
     before,
     ball: last ? undoneBallOf(last) : null,
   };
@@ -265,9 +280,12 @@ export function takeUndo<S extends StateLike>(
   if (!now.sameInnings && top.inningsId === current.base!.innings.id) {
     return { entry: null, stack: kept };
   }
-  if (scorecardFingerprint(current.snapshot, top.inningsId) !== top.afterFp) {
-    // Something changed the scorecard since (an edit): that entry's state
-    // is stale, and so are those below it.
+  if (
+    scorecardFingerprint(current.snapshot, top.inningsId) !== top.afterFp ||
+    rulesOf(current.snapshot, top.inningsId) !== top.rules
+  ) {
+    // Something changed the scorecard since (an edit), or what the match is
+    // played by: that entry's state is stale, and so are those below it.
     return { entry: null, stack: [] };
   }
   return { entry: top, stack: kept.slice(0, -1) };
@@ -303,6 +321,7 @@ export function entryFromDocs<
     ballSeq: last.seq ?? -1,
     inningsId: base.innings.id,
     afterFp: scorecardFingerprint(snapshot, base.innings.id)!,
+    rules: rulesOf(snapshot, base.innings.id),
     before: { snapshot: before, base: docs },
     ball: undoneBallOf(last),
   };
