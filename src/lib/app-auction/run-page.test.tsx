@@ -5,7 +5,7 @@ import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
 import type { Actor, AuctionAction, AuctionCommand, AuctionOrder, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
 import { next, owner, server, start, type Team } from "./__fixtures__/hall";
-import { feels, parts } from "./__fixtures__/parts";
+import { back, feels, parts } from "./__fixtures__/parts";
 
 // The page needs a document. In a browser's environment its imports would be
 // looked up before the test can stand in for them, and `@/` is not known here.
@@ -290,5 +290,28 @@ describe("the group to draw from", () => {
     p.hall.rule({ order: "category" });
     await p.hear();
     expect(p.says("draw")).toBe("Draw from Batters");
+  });
+});
+
+describe("\"Start over\" on the website while a tap is on its way", () => {
+  it.each([
+    ["auction_live", "before"],
+    ["auctions", "before"],
+    ["auctions", "after"],
+  ])("leaves the phone running the auction (%s first, the answer %s the new start)", async (first, answer) => {
+    const p = await phone();
+    p.tap("team-Lions");
+    p.hall.over();
+    await p.hear(first);
+    await p.hear();
+    if (answer === "before") await p.pass(1_000);
+    await p.other(start);
+    await p.pass(1_000);
+    p.tap("draw");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["bid lions 200", "next"]);
+    expect(p.says("price")).toContain("200");
+    expect(back.held).toBe(false);
+    expect(p.says("said")).toBe("");
   });
 });

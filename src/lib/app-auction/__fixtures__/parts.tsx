@@ -9,6 +9,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 /** What was felt in the hand, in order. */
 export const feels: string[] = [];
 const play = (feel: string) => void feels.push(feel);
+/** Whether the way back is held. */
+export const back = { held: false };
 
 /** Whatever any of them is given, as far as it matters here. */
 interface Of {
@@ -85,6 +87,7 @@ const PARTS: Record<string, unknown> = {
   Platform: { OS: "android" }, Keyboard: { dismiss: () => undefined },
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }), useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }), useKeyboardRoom: () => ({ room: 0 }),
   useColors: () => ({}), radius: {}, play, playNext: play,
+  usePreventRemove: (held: boolean) => { back.held = held; },
   useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({}), useQuery: () => ({}),
   // Whoever looks runs the auction, and their clock is the server's.
   useAuth: () => ({ user: { id: "org" }, loading: false }), useViewerQuery: () => ({ data: { organiser: true } }),
