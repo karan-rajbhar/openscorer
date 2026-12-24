@@ -23,16 +23,24 @@ import {
   type AmountStyle,
 } from "~/lib/auction/format";
 import {
-  bidLadder,
+  levelMistake,
+  levelsFrom,
+  nextLevel,
+  typedLadder,
+} from "~/lib/auction/levels";
+import {
   cleanRules,
-  floorPrice,
-  standingOf,
   MAX_SLABS,
   MAX_TIMER_SECONDS,
   MIN_TIMER_SECONDS,
   type RulesChange,
 } from "~/lib/auction/rules";
-import { biddersText, stepsText, unsoldText } from "~/lib/auction/summary";
+import {
+  affordText,
+  biddersText,
+  stepsText,
+  unsoldText,
+} from "~/lib/auction/summary";
 import {
   AuctionError,
   type AmountUnit,
@@ -315,50 +323,6 @@ const STEP_MODES: ReadonlyArray<{
   },
 ];
 
-/** A whole figure typed in a field, or null while it is not one. */
-function whole(text: string): number | null {
-  const n = figure(text);
-  return Number.isInteger(n) && n >= 0 ? n : null;
-}
-
-/**
- * Three levels from one step, the way IPL steps grow: the step, twice it
- * from five base prices, five times it from fifteen.
- */
-function levelsFrom(draft: Draft): Draft["increments"] {
-  const step = whole(draft.increments[0]?.step ?? "") || 100;
-  const base = whole(draft.base_price) || step * 2;
-  return [
-    { from: "0", step: String(step) },
-    { from: String(base * 5), step: String(step * 2) },
-    { from: String(base * 15), step: String(step * 5) },
-  ];
-}
-
-/**
- * A mistake in the order of the levels, which `cleanRules` would quietly
- * sort: each must start above the one before it. Keyed as its field.
- */
-export function levelMistake(
-  increments: Draft["increments"],
-): { field: string; message: string } | null {
-  for (let i = 1; i < increments.length; i++) {
-    const from = whole(increments[i]!.from);
-    // A level before with no start yet is its own mistake (cleanRules').
-    const before = i === 1 ? 0 : whole(increments[i - 1]!.from);
-    if (from !== null && before !== null && from <= before) {
-      return {
-        field: `increments.${i}.from`,
-        message:
-          i === 1
-            ? "Must be more than 0"
-            : `Must be more than ${before.toLocaleString("en-IN")}, where the level before starts`,
-      };
-    }
-  }
-  return null;
-}
-
 /** How the draft's amounts read: points, or money with its sign. */
 function styleOf(draft: Draft): AmountStyle {
   return draft.unit === "money"
@@ -368,7 +332,7 @@ function styleOf(draft: Draft): AmountStyle {
 
 /** A typed amount as the auction shows it ("₹1,00,000", "1,000"); "…" until it is one. */
 function amountText(draft: Draft, text: string): string {
-  const n = whole(text);
+  const n = typedAmount(text);
   if (n === null) return "…";
   return draft.unit === "money"
     ? formatAmount(n, {
@@ -380,23 +344,13 @@ function amountText(draft: Draft, text: string): string {
 
 /** "200 → 300 → 400 → … → 1,000 → 1,200 → …" in the rules' own amounts. */
 function ladderText(draft: Draft): string | null {
-  const raw = rulesOf(draft);
-  const base = whole(draft.base_price);
-  const increments = raw.increments as Array<{ from: number; step: number }>;
-  const valid =
-    base !== null &&
-    base > 0 &&
-    increments.every(
-      (slab) =>
-        Number.isInteger(slab.from) &&
-        Number.isInteger(slab.step) &&
-        slab.step > 0,
-    ) &&
-    levelMistake(draft.increments) === null;
-  if (!valid) return null;
-  return bidLadder({ increments }, base)
-    .map((n) => (n === null ? "…" : amountText(draft, String(n))))
-    .join(" → ");
+  const ladder = typedLadder(draft.increments, typedAmount(draft.base_price));
+  return (
+    ladder &&
+    ladder
+      .map((n) => (n === null ? "…" : amountText(draft, String(n))))
+      .join(" → ")
+  );
 }
 
 function Slabs({
@@ -466,7 +420,6 @@ function Slabs({
     return i === 0 ? `Bids up to ${to}` : `Bids from ${from} to ${to}`;
   };
   const ladder = ladderText(draft);
-  const last = levels.at(-1)!;
 
   return (
     <div className="space-y-4">
@@ -479,7 +432,12 @@ function Slabs({
         onChange={(next) =>
           change({
             increments:
-              next === "same" ? levels.slice(0, 1) : levelsFrom(draft),
+              next === "same"
+                ? levels.slice(0, 1)
+                : levelsFrom(
+                    typedAmount(levels[0]!.step),
+                    typedAmount(draft.base_price),
+                  ),
           })
         }
       />
@@ -528,23 +486,14 @@ function Slabs({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            const from = whole(last.from) ?? 0;
-            const step = whole(last.step) || 100;
+          onClick={() =>
             change({
               increments: [
                 ...levels,
-                {
-                  from: String(
-                    from === 0
-                      ? (whole(draft.base_price) || step) * 5
-                      : from * 2,
-                  ),
-                  step: String(step * 2),
-                },
+                nextLevel(levels, typedAmount(draft.base_price)),
               ],
-            });
-          }}
+            })
+          }
         >
           <Plus aria-hidden="true" />
           Add a price level
@@ -867,11 +816,7 @@ function Squads({
   );
 }
 
-/**
- * What the purse and squad sizes mean for a team, as they are typed: the
- * most it can bid for its first player, keeping the lowest base price for
- * each other player it must still buy.
- */
+/** What the purse and squad sizes mean for a team, as they are typed. */
 function Afford({ typed }: { typed: Record<string, unknown> }) {
   let rules: AuctionRules;
   try {
@@ -879,19 +824,12 @@ function Afford({ typed }: { typed: Record<string, unknown> }) {
   } catch {
     return null;
   }
-  const opening = standingOf(rules, { spent: 0, count: 0 });
-  const others = rules.min_squad - 1;
-  const amount = (n: number) => formatAmount(n, rules);
   return (
     <p
       className="rounded-lg bg-muted p-3 text-sm text-foreground"
       aria-live="polite"
     >
-      Each team has {amount(rules.purse)} for {rules.min_squad} to{" "}
-      {rules.max_squad} players.{" "}
-      {others > 0
-        ? `The most it can bid for its first player is ${amount(opening.max_bid)}: it keeps ${amount(floorPrice(rules))} for each of the ${others === 1 ? "1 other" : `${others} others`} it still needs.`
-        : `It can spend all of it on one player.`}
+      {affordText(rules)}
     </p>
   );
 }

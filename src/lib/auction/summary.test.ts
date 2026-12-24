@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultRules } from "./rules";
 import {
+  affordText,
   outbidBy,
   setupSteps,
   playerFigures,
@@ -465,6 +466,20 @@ describe("ruleLines", () => {
     expect(lines).toContain("Unsold players do not come back");
     expect(lines).toContain(
       "Owners bid from their own phones, 20 seconds a bid",
+    );
+  });
+});
+
+describe("affordText", () => {
+  it("says what the purse means for a team's first player", () => {
+    expect(affordText(rules)).toBe(
+      "Each team has 10,000 pts for 3 to 5 players. The most it can bid for its first player is 9,600 pts: it keeps 200 pts for each of the 2 others it still needs.",
+    );
+    expect(affordText({ ...rules, min_squad: 2, max_squad: 2 })).toBe(
+      "Each team has 10,000 pts for 2 players. The most it can bid for its first player is 9,800 pts: it keeps 200 pts for the other one it still needs.",
+    );
+    expect(affordText({ ...rules, min_squad: 1 })).toBe(
+      "Each team has 10,000 pts for 1 to 5 players. It can spend all of it on one player.",
     );
   });
 });

@@ -7,7 +7,13 @@
 
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
 import { formatAmount } from "./format";
-import { basePriceOf, standingOf, teamTotals, type Standing } from "./rules";
+import {
+  basePriceOf,
+  floorPrice,
+  standingOf,
+  teamTotals,
+  type Standing,
+} from "./rules";
 import type {
   AuctionCategory,
   AuctionDoc,
@@ -577,6 +583,21 @@ export function shortSquads(
       ? `${names.length} teams`
       : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return `${who} have ${what}.`;
+}
+
+/**
+ * What the purse and the squad sizes mean for a team, for whoever sets them:
+ * the most it can bid for its first player, keeping the lowest base price
+ * for each other player it must still buy.
+ */
+export function affordText(rules: AuctionRules): string {
+  const { purse, min_squad: min, max_squad: max } = rules;
+  const amount = (n: number) => formatAmount(n, rules);
+  const others = min - 1;
+  const has = `Each team has ${amount(purse)} for ${min === max ? max : `${min} to ${max}`} players.`;
+  if (others === 0) return `${has} It can spend all of it on one player.`;
+  const { max_bid } = standingOf(rules, { spent: 0, count: 0 });
+  return `${has} The most it can bid for its first player is ${amount(max_bid)}: it keeps ${amount(floorPrice(rules))} for ${others === 1 ? "the other one" : `each of the ${others} others`} it still needs.`;
 }
 
 /** The rules in a few lines, as the organiser set them. */
