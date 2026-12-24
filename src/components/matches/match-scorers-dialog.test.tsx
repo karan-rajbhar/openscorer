@@ -27,6 +27,7 @@ vi.mock("~/app/matches/streamers", () => ({
 const inviteToApp = vi.fn();
 vi.mock("~/app/invitations/actions", () => ({
   inviteToApp: (email: string, matchId?: string) => inviteToApp(email, matchId),
+  getInvitedStreamers: vi.fn().mockResolvedValue({ data: [], error: null }),
 }));
 
 vi.mock("~/lib/auth", () => ({
