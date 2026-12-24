@@ -24,12 +24,11 @@ const tintOf = (tone: Tone, colors: Colors) =>
 export function BidBar({ now, bids }: { now: LiveAuction; bids: Bids }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
-  const { bar, said, chosen, choose, most } = bids;
+  const { bar, said, chosen, choose, most, look } = bids;
   const lot = now.live?.lot ?? null;
   useReadOut(spoken(bar.says));
   useReadOut(said && said.text);
-  // The keyboard lies over the bar: somebody new, or a bid gone past theirs, they have to see.
-  const look = lot && `${lot.seq} ${bar.tone === "warn"}`;
+  // The keyboard lies over the bar.
   useEffect(() => {
     if (look) Keyboard.dismiss();
   }, [look]);
