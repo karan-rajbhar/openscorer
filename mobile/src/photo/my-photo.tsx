@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Camera } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { readNamesAgain } from "@/data/list-query";
 import { sendPhoto } from "@/data/photos";
 import { Avatar } from "@/ui/avatar";
 import { Press } from "@/ui/press";
@@ -22,7 +23,7 @@ export function MyPhoto({ name, url, size = 84 }: { name: string; url: string | 
   const saved = (uri: string | null) => {
     setJust({ uri });
     void refreshUser();
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    void readNamesAgain(queries);
   };
   return (
     <>

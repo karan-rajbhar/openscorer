@@ -13,6 +13,7 @@ import { Members, Stats, Teams, Tournaments } from "@/clubs/tabs";
 import { useClub, useClubViewer, type ClubPage } from "@/data/club";
 import { readAgain } from "@/data/match-pages";
 import { Invited } from "@/invite/invited";
+import { clubItem } from "@/search/items";
 import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
@@ -22,6 +23,8 @@ import { TabbedPage } from "@/ui/tabbed-page";
 import { useAuth } from "~/lib/auth";
 import { invitedEmail } from "~/lib/invited";
 
+const asItem = (d: ClubPage | "private") => (d === "private" ? null : clubItem(d.club));
+
 export default function Club() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   // The tab a link asked for, until another is tapped or asked for.
@@ -30,7 +33,7 @@ export default function Club() {
   // Together with the club, not after it: who looks decides what its head offers.
   useClubViewer(id);
   return (
-    <Detail whole query={club} what="club" icon={Shield}>
+    <Detail whole query={club} what="club" icon={Shield} asItem={asItem}>
       {(d) => (d === "private" ? <MembersOnly id={id} query={club} /> : <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />)}
     </Detail>
   );

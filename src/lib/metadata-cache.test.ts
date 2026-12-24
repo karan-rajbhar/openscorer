@@ -1,6 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryDataSource } from "./firebase/datasource";
+import { derivedFieldsDataSource } from "./firebase/derived-fields";
+import { linkPreview } from "./link-preview";
 import {
   cachedForMetadata,
   clearMetadataCache,
@@ -75,6 +78,40 @@ describe("cachedForMetadata", () => {
       .mockResolvedValueOnce("Rohan");
     await expect(cachedForMetadata("player:1", load)).rejects.toThrow();
     expect(await cachedForMetadata("player:1", load)).toBe("Rohan");
+  });
+});
+
+/** Whoever gives a team a new name has just seen its page, and sends the link next. */
+describe("a name that was changed", () => {
+  it("is in the next title and link preview, by whichever address the page is known", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "team-1", name: "Lions" }],
+      users: [{ id: "user-1", full_name: "Asha Roa", username: "asha" }],
+    });
+    const titles = () =>
+      Promise.all([
+        cachedForMetadata("team:team-1", async () => (await ds.getById("teams", "team-1"))?.name),
+        ...["user-1", "@asha"].map((id) => cachedForMetadata(`player-meta:${id}`, async () => (await ds.getById("users", "user-1"))?.full_name)),
+      ]);
+    expect(await titles()).toEqual(["Lions", "Asha Roa", "Asha Roa"]);
+    const saves = derivedFieldsDataSource(ds);
+    await saves.update("teams", "team-1", { name: "Harbour Lions" });
+    await saves.update("users", "user-1", { full_name: "Asha Rao" });
+    expect(await titles()).toEqual(["Harbour Lions", "Asha Rao", "Asha Rao"]);
+  });
+
+  it("is forgotten for the pages when it was saved in the phone app: routes are built with a copy of this module", async () => {
+    await cachedForMetadata("team:team-1", async () => "Lions");
+    vi.resetModules();
+    const inRoutes = await import("./metadata-cache");
+    inRoutes.forgetMetadata("team-1");
+    expect(await cachedForMetadata("team:team-1", async () => "Harbour Lions")).toBe("Harbour Lions");
+  });
+
+  it("has a picture of its own: the old one is kept for a day on the way", () => {
+    const picture = (title: string) => linkPreview({ title, description: "", url: "https://x.test/teams/1" }).twitter?.images;
+    expect(picture("Lions & Co")).toEqual(["https://x.test/teams/1/og?v=Lions%20%26%20Co"]);
+    expect(picture("Harbour Lions")).not.toEqual(picture("Lions & Co"));
   });
 });
 

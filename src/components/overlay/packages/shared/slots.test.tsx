@@ -1,5 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { PlayerPhoto } from "../../overlay-kit";
 import { CANVAS, lowerThirdAnchor, lowerThirdBottom, SAFE, SAFE_WIDTH, scoreBugAnchor } from "./layout";
 import { AvatarSlot, CrestSlot } from "./slots";
 
@@ -23,6 +24,16 @@ describe("CrestSlot", () => {
 });
 
 describe("AvatarSlot", () => {
+  // A photo changed during the match: the file the profile named before is deleted.
+  it("shows initials on the standard look's card too when the photo has gone", () => {
+    const { container, rerender } = render(<PlayerPhoto url="https://x/old.jpg" name="Asha Rao" />);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toBe("AR");
+    rerender(<PlayerPhoto url="https://x/new.jpg" name="Asha Rao" />);
+    expect(container.querySelector("img")).toHaveAttribute("src", "https://x/new.jpg");
+  });
+
   it("shows the photo, else initials or the fallback, never a broken image", () => {
     const { container, rerender } = render(<AvatarSlot url="https://x/p.png" name="Ravi Iyer" />);
     fireEvent.error(container.querySelector("img")!);

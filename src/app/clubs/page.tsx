@@ -7,6 +7,7 @@ import { Shield, Plus } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
 import { ClubLogo } from "~/components/clubs/club-logo";
 import { formatClubType } from "~/lib/cricket";
+import { MineAllList } from "~/components/layout/mine-all-list";
 import { MineAllSwitch } from "~/components/layout/mine-all-switch";
 import { ListSearch } from "~/components/layout/list-search";
 import { PageContainer, PageHeader } from "~/components/layout/page";
@@ -161,7 +162,14 @@ export default async function ClubsPage({
           hidden={{ view: "all" }}
         />
       </div>
-      {list}
+      <MineAllList
+        enabled={Boolean(user)}
+        view={view}
+        mine="/clubs"
+        all="/clubs?view=all"
+      >
+        {list}
+      </MineAllList>
     </PageContainer>
   );
 }

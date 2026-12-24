@@ -10,6 +10,7 @@ import { readAgain, useMatchPages } from "@/data/match-pages";
 import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
 import { FollowButton } from "@/follow/follow-button";
 import { Invited } from "@/invite/invited";
+import { teamItem } from "@/search/items";
 import { Squad } from "@/teams/squad";
 import { openTab, teamTabs, type TeamTab } from "@/teams/team";
 import { TeamHead } from "@/teams/team-head";
@@ -21,6 +22,8 @@ import { Detail } from "@/ui/detail";
 import { TabbedPage } from "@/ui/tabbed-page";
 import { useAuth } from "~/lib/auth";
 
+const asItem = (d: TeamPage) => teamItem(d.team);
+
 export default function Team() {
   /** `me`: by the link sent to the team's group. `yes`: by a player's reminder. */
   const { id, tab, me, yes } = useLocalSearchParams<{ id: string; tab?: string; me?: string; yes?: string }>();
@@ -29,7 +32,7 @@ export default function Team() {
   // Together with the team, not after it: a manager without players is led to the squad.
   useTeamViewer(id);
   return (
-    <Detail whole query={useTeam(id)} what="team" icon={UsersRound}>
+    <Detail whole query={useTeam(id)} what="team" icon={UsersRound} asItem={asItem}>
       {(d) => <Page d={d} byGroupLink={Boolean(me)} byReminder={Boolean(yes)} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}
     </Detail>
   );

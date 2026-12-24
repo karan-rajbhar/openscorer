@@ -26,6 +26,7 @@ import { USER_REFERENCES } from "../schema";
 import { CAREER_COLLECTION } from "../stats.mjs";
 import { PLAYER_MATCHES_COLLECTION } from "../scorecard";
 import type { DataSource, Doc } from "../datasource";
+import { liveMatchesOf } from "../live-state";
 import type { UsersRow } from "../types";
 import { getUserPrivate, USERS_PRIVATE } from "../user-private";
 import { runScoringTransaction, type ScoringTx } from "../scoring/tx";
@@ -88,25 +89,6 @@ export async function recordedMatches(ds: DataSource, userId: string): Promise<s
     { field: "user_id", op: "==", value: userId },
   ]);
   return Array.from(new Set(rows.map((r) => String(r.match_id))));
-}
-
-/**
- * Live matches of these teams: an innings in play has no records yet, so
- * `recordedMatches` cannot see them.
- */
-export async function liveMatchesOf(ds: DataSource, teams: string[]): Promise<Doc[]> {
-  const live = new Map<string, Doc>();
-  for (let i = 0; i < teams.length; i += 10) {
-    const group = teams.slice(i, i + 10);
-    for (const field of ["team1_id", "team2_id"]) {
-      const matches = await ds.query("matches", [
-        { field, op: "in", value: group },
-        { field: "status", op: "==", value: "live" },
-      ]);
-      for (const m of matches) live.set(m.id, m);
-    }
-  }
-  return [...live.values()];
 }
 
 interface MergeArgs {

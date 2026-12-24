@@ -159,7 +159,7 @@ function TabsAndFilters() {
   return (
     <Specimen
       title="Tabs and filters"
-      usage="Pill tabs switch panels: the selected one is black with a soft shadow, the rest white with a hairline. Segmented buttons filter one list. Both scroll sideways on phones rather than wrap."
+      usage="Pill tabs switch panels: the selected one is black with a soft shadow, the rest white with a hairline. Segmented buttons filter one list. Both scroll sideways on phones rather than wrap, and keep the chosen one in sight."
       bodyClassName="space-y-6"
     >
       <Tabs defaultValue="summary">

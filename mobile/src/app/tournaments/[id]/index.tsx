@@ -10,6 +10,7 @@ import { LIVE_MS } from "@/data/matches";
 import { useTournamentPage, useTournamentViewer, useViewerQuery, type TournamentPage } from "@/data/tournament";
 import { FollowButton } from "@/follow/follow-button";
 import { Leaders } from "@/leaders/leaders";
+import { tournamentItem } from "@/search/items";
 import { Matches } from "@/tournaments/matches";
 import { Overview } from "@/tournaments/overview";
 import { factsOf, statusOf, tabFrom, tabsOf, type TournamentTab } from "@/tournaments/page";
@@ -25,11 +26,13 @@ import { TabbedPage } from "@/ui/tabbed-page";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 
+const asItem = (d: TournamentPage) => tournamentItem(d.tournament);
+
 export default function Tournament() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const query = useTournamentPage(id);
   useKeptFresh([[query, LIVE_MS], [useViewerQuery(id), LIVE_MS]]);
-  return <Detail whole query={query} what="tournament" icon={Trophy}>{(d) => <Page key={d.tournament.id} d={d} asked={tab} refetch={query.refetch} />}</Detail>;
+  return <Detail whole query={query} what="tournament" icon={Trophy} asItem={asItem}>{(d) => <Page key={d.tournament.id} d={d} asked={tab} refetch={query.refetch} />}</Detail>;
 }
 
 function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetch: () => Promise<unknown> }) {

@@ -3,6 +3,7 @@ import { Camera, Images } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import type { Club } from "@/data/club";
+import { readNamesAgain } from "@/data/list-query";
 import { sendPhoto } from "@/data/photos";
 import { PhotoSheet } from "@/photo/photo-sheet";
 import { WIDE_HEIGHT, WidePicture } from "@/photo/wide-picture";
@@ -29,9 +30,7 @@ export function CrestSheet({ of, hasCrest, open, onClose, onSaved }: CrestSheetP
   const queries = useQueryClient();
   const saved = (uri: string | null) => {
     onSaved?.(uri);
-    // A team's stands beside its matches, and where a new one is set up.
-    const areas = of.kind === "team" ? ["app", "matches", "matchWizardData", "matchWizardScope"] : ["app"];
-    for (const area of areas) void queries.invalidateQueries({ queryKey: [area] });
+    void readNamesAgain(queries);
   };
   return (
     <PhotoSheet

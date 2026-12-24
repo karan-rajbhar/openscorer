@@ -10,6 +10,7 @@ import { createServerClient } from "~/lib/firebase/server";
 import { ListSearch } from "~/components/layout/list-search";
 import { PageContainer, PageHeader } from "~/components/layout/page";
 import { Pager } from "~/components/layout/pager";
+import { MineAllList } from "~/components/layout/mine-all-list";
 import { MineAllSwitch } from "~/components/layout/mine-all-switch";
 
 export const metadata = { title: "Teams" };
@@ -71,12 +72,14 @@ export default async function TeamsPage({
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <MineAllSwitch
-          label="Team list"
-          view={view}
-          mine={{ label: "My teams", href: buildHref("mine") }}
-          all={{ label: "All teams", href: buildHref("all") }}
-        />
+        {user && (
+          <MineAllSwitch
+            label="Team list"
+            view={view}
+            mine={{ label: "My teams", href: buildHref("mine") }}
+            all={{ label: "All teams", href: buildHref("all") }}
+          />
+        )}
         <ListSearch
           action="/teams"
           value={resolvedParams?.search}
@@ -86,63 +89,70 @@ export default async function TeamsPage({
         />
       </div>
 
-      {error ? (
-        <EmptyState
-          icon={AlertCircle}
-          title="Unable to load teams"
-          description={`There was an issue fetching teams: ${error}`}
-          primaryAction={{
-            label: "Browse all teams",
-            href: "/teams?view=all",
-          }}
-        />
-      ) : (
-        <Suspense fallback={<TeamsLoading />}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {teams?.map((team) => (
-              <TeamCard key={team.id} team={team} />
-            ))}
-            {teams?.length === 0 && (
-              <EmptyState
-                icon={Users}
-                title={
-                  view === "mine"
-                    ? "You're not in any teams yet"
-                    : "No teams found"
-                }
-                description={
-                  view === "mine"
-                    ? "Create your squad to manage players, compete in tournaments, and track match records."
-                    : resolvedParams?.search
-                      ? `No teams matching "${resolvedParams.search}". Try a different keyword.`
-                      : "No teams have been created on the platform yet."
-                }
-                primaryAction={{
-                  label: "New team",
-                  href: "/teams/create",
-                  icon: Plus,
-                }}
-                secondaryAction={
-                  view === "mine"
-                    ? {
-                        label: "Browse all teams",
-                        href: "/teams?view=all",
-                      }
-                    : undefined
-                }
-                className="col-span-full"
-              />
-            )}
-          </div>
-        </Suspense>
-      )}
-      {view === "all" && !resolvedParams?.search && (
-        <TeamsPager
-          type={resolvedParams?.type}
-          after={resolvedParams?.after}
-          next={next ?? null}
-        />
-      )}
+      <MineAllList
+        enabled={Boolean(user)}
+        view={view}
+        mine={buildHref("mine")}
+        all={buildHref("all")}
+      >
+        {error ? (
+          <EmptyState
+            icon={AlertCircle}
+            title="Unable to load teams"
+            description={`There was an issue fetching teams: ${error}`}
+            primaryAction={{
+              label: "Browse all teams",
+              href: "/teams?view=all",
+            }}
+          />
+        ) : (
+          <Suspense fallback={<TeamsLoading />}>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {teams?.map((team) => (
+                <TeamCard key={team.id} team={team} />
+              ))}
+              {teams?.length === 0 && (
+                <EmptyState
+                  icon={Users}
+                  title={
+                    view === "mine"
+                      ? "You're not in any teams yet"
+                      : "No teams found"
+                  }
+                  description={
+                    view === "mine"
+                      ? "Create your squad to manage players, compete in tournaments, and track match records."
+                      : resolvedParams?.search
+                        ? `No teams matching "${resolvedParams.search}". Try a different keyword.`
+                        : "No teams have been created on the platform yet."
+                  }
+                  primaryAction={{
+                    label: "New team",
+                    href: "/teams/create",
+                    icon: Plus,
+                  }}
+                  secondaryAction={
+                    view === "mine"
+                      ? {
+                          label: "Browse all teams",
+                          href: "/teams?view=all",
+                        }
+                      : undefined
+                  }
+                  className="col-span-full"
+                />
+              )}
+            </div>
+          </Suspense>
+        )}
+        {view === "all" && !resolvedParams?.search && (
+          <TeamsPager
+            type={resolvedParams?.type}
+            after={resolvedParams?.after}
+            next={next ?? null}
+          />
+        )}
+      </MineAllList>
     </PageContainer>
   );
 }

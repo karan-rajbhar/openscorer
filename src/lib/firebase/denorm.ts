@@ -110,12 +110,13 @@ export async function addToRoster(
 
 /**
  * A profile's display fields changed (or it was created / re-keyed):
- * refresh its roster entries and leaderboard names.
+ * refresh its roster entries and leaderboard names. Returns the teams whose
+ * squads have the player.
  */
 export async function refreshPlayerIdentity(
   ds: DataSource,
   userId: string,
-): Promise<void> {
+): Promise<string[]> {
   const [memberships, records, clubs, user] = await Promise.all([
     ds.query("team_players", [{ field: "user_id", op: "==", value: userId }]),
     ds.query("player_matches", [{ field: "user_id", op: "==", value: userId }]),
@@ -142,7 +143,7 @@ export async function refreshPlayerIdentity(
   const keys = Array.from(
     new Set(records.flatMap((r) => boardKeysOf(r as never))),
   );
-  if (!keys.length) return;
+  if (!keys.length) return teamIds;
   await runScoringTransaction({ ds }, async (t) => {
     const [user, boards] = await Promise.all([
       t.getById("users", userId),
@@ -166,4 +167,5 @@ export async function refreshPlayerIdentity(
       });
     }
   });
+  return teamIds;
 }

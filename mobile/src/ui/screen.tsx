@@ -7,6 +7,7 @@ import { UnderKeyboard, useKeyboardRoom } from "./keyboard-room";
 import { whyFailed } from "./load-state";
 import { T } from "./text";
 import { useColors } from "./theme";
+import { ToTop } from "./to-top";
 
 /** Pulling down reads again; the wheel stays until it is done. */
 export function usePull(refresh?: () => Promise<unknown>) {
@@ -63,7 +64,7 @@ export function Screen({ children, refresh, title, actions, contentContainerStyl
         ]}
       >
         {title ? <ScreenTitle title={title} actions={actions} /> : null}
-        {children}
+        <ToTop value={() => page.current?.scrollTo({ y: 0, animated: false })}>{children}</ToTop>
       </ScrollView>
     </UnderKeyboard>
   );

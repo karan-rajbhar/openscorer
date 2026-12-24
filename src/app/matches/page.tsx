@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useSwipeTabs } from "~/lib/hooks/useSwipeTabs";
 import { setUrlParam } from "~/lib/url-state";
 import { textHas } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
@@ -38,6 +39,7 @@ const statusOptions = [
 ] as const;
 
 type StatusFilter = (typeof statusOptions)[number]["value"];
+const STATUSES = statusOptions.map((o) => o.value);
 const isStatusFilter = (v: string | null): v is StatusFilter =>
   statusOptions.some((o) => o.value === v);
 
@@ -96,6 +98,15 @@ function Matches() {
     setStatus(next);
     setUrlParam("status", next, "all");
   };
+  // A finger along the list opens the one beside it, from its top.
+  const swipe = useSwipeTabs({
+    tabs: STATUSES,
+    value: statusFilter,
+    onChange: (next) => {
+      setStatusFilter(next);
+      window.scrollTo({ top: 0 });
+    },
+  });
   const setSearchQuery = (next: string) => {
     setSearch(next);
     setUrlParam("search", next.trim(), "");
@@ -237,8 +248,12 @@ function Matches() {
         />
       </div>
 
-      {/* Matches List / Skeletons / Empty state */}
-      <div className="space-y-8">
+      {/* Matches List / Skeletons / Empty state. With little in it, a finger
+          under it turns it too. */}
+      <div
+        {...swipe}
+        className="touch-pan-y touch-pinch-zoom space-y-8 max-md:min-h-[60svh]"
+      >
         {loading || authLoading ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <MatchCardSkeleton />

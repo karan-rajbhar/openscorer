@@ -40,8 +40,13 @@ export const matchItem = (m: Match): Item =>
 
 const KEPT = 6;
 
+const asKept = (now: Item): Item => ({ ...now, note: now.lasting ?? now.note });
+
 /** The one opened last first, each once. */
-export const withOpened = (before: readonly Item[], now: Item): Item[] => [{ ...now, note: now.lasting ?? now.note }, ...before.filter((i) => i.path !== now.path)].slice(0, KEPT);
+export const withOpened = (before: readonly Item[], now: Item): Item[] => [asKept(now), ...before.filter((i) => i.path !== now.path)].slice(0, KEPT);
+
+/** Those that were opened, one of them as it is called and looks now. */
+export const withNews = (before: readonly Item[], now: Item): Item[] => before.map((i) => (i.path === now.path ? asKept(now) : i));
 
 /** Where all of a kind are, with the words looked for already in the box. */
 export const listPath = (list: "players" | "teams" | "clubs" | "tournaments" | "matches", words: string): string => `/${list}?q=${encodeURIComponent(words)}`;
