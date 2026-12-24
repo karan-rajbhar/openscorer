@@ -927,7 +927,9 @@ export function useScoring(
         scheduleUndoSave();
       }
       const shown = await renderShown();
-      if (shown) promptForNeeds(needsOf(shown), false);
+      // Nobody bowls the next over of an innings whose last ball waits.
+      const over = localCtxRef.current && isInningsOver(localCtxRef.current);
+      if (shown && !over) promptForNeeds(needsOf(shown), false);
       // An undone ball goes back only to those it was bowled to and by: they
       // may have changed elsewhere since (a wrong player replaced).
       const ball = redoRef.current.at(-1);

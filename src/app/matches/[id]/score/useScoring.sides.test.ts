@@ -1353,6 +1353,22 @@ it("opened again on a line without answers: who has just come in is there, with 
   expect(current.isProcessing).toBe(false);
 });
 
+it("opened again on a line without answers while the innings' last ball waits: no bowler is asked for", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  await settled();
+  net.answers = 0;
+  await balls(r, 1, { runsScored: 0 });
+  cleanup();
+  const onNeedsBowler = vi.fn();
+  await open({ onNeedsBowler });
+  expect(onNeedsBowler).not.toHaveBeenCalled();
+});
+
 it("every copy the phone keeps of the screen is one that was on it", async () => {
   const kept = vi.spyOn(IDBObjectStore.prototype, "put");
   seed({ overs_per_innings: 1 });
