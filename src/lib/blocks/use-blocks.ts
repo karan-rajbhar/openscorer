@@ -5,7 +5,6 @@ import { useEffect, useMemo } from "react";
 import { getMyBlocks, setBlocked } from "~/app/blocked/actions";
 import { fetchMyTeamIds } from "~/app/matches/match-list";
 import { useAuth } from "~/lib/auth";
-import { createClient } from "~/lib/firebase/client";
 import { followKey } from "~/lib/follows/store";
 import { followingFeedQueryKey, followsQueryKey } from "~/lib/follows/use-follows";
 import { isMine } from "~/lib/listed-match";
@@ -63,7 +62,8 @@ export function useShownMatches(teamIds?: string[]): (matches: Match[]) => Match
   const blocked = useBlocked();
   const { data: theirs } = useQuery({
     queryKey: ["app", "my-teams", id],
-    queryFn: () => fetchMyTeamIds(createClient(), id),
+    // Loaded when it is asked: Firebase opens a store of its own as soon as it is.
+    queryFn: async () => fetchMyTeamIds((await import("~/lib/firebase/client")).createClient(), id),
     enabled: Boolean(id) && blocked.size > 0 && !teamIds,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
