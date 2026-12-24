@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
-import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
+import type { Actor, AuctionAction, AuctionCommand, AuctionOrder, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
 import { next, owner, server, start, type Team } from "./__fixtures__/hall";
 import { feels, parts } from "./__fixtures__/parts";
 
@@ -238,5 +238,57 @@ describe("a sheet that was open when the page under it changed", () => {
     await p.hear();
     expect(p.says("start")).not.toBeNull();
     expect(p.says("sheet")).toBeNull();
+  });
+});
+
+describe("the group to draw from", () => {
+  // Two of the four players in each.
+  const categories = [{ id: "bat", name: "Batters", base_price: 200, max_per_team: null }, { id: "bowl", name: "Bowlers", base_price: 200, max_per_team: null }];
+
+  it.each<[AuctionOrder, string]>([["category", "Draw from Batters"], ["random", "Draw the next player"], ["manual", "Draw the next player"]])("chosen here, is kept for the players after one brought up by name (order: %s)", async (order, before) => {
+    const p = await phone({ order, categories }, [start]);
+    expect(p.says("draw")).toBe(before);
+    p.tap("choice-bowl");
+    p.tap("next-Player p2");
+    await p.pass(1_500);
+    p.tap("unsold");
+    await p.pass(1_500);
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+    await p.other({ type: "pause" });
+    await p.other({ type: "resume" });
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+  });
+
+  it("is the one this phone drew from last, whatever somebody else draws from", async () => {
+    const p = await phone({ order: "random", categories }, [start]);
+    p.tap("draw");
+    await p.pass(1_500);
+    p.tap("unsold");
+    await p.pass(1_500);
+    await p.other({ type: "next", from: "bowl" });
+    await p.other({ type: "unsold" });
+    expect(p.says("draw")).toBe("Draw the next player");
+  });
+
+  it("is through once everybody in it has come up, which is said once", async () => {
+    const p = await phone({ order: "category", categories }, [start]);
+    const nobody = async () => { p.tap("draw"); await p.pass(1_500); p.tap("unsold"); await p.pass(1_500); };
+    p.tap("choice-bowl");
+    await nobody();
+    await nobody();
+    expect(p.says("draw")).toBe("Draw from Batters");
+    expect(p.all()).toContain("Everyone in Bowlers has come up");
+    await nobody();
+    expect(p.says("draw")).toBe("Draw from Batters");
+    expect(p.all()).not.toContain("Everyone in Bowlers has come up");
+  });
+
+  it("no longer counts once the order is another", async () => {
+    const p = await phone({ order: "random", categories }, [start]);
+    p.tap("choice-bowl");
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+    p.hall.rule({ order: "category" });
+    await p.hear();
+    expect(p.says("draw")).toBe("Draw from Batters");
   });
 });

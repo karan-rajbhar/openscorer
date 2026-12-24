@@ -46,6 +46,8 @@ export function server(rules: Partial<AuctionRules> = {}, done = [start, next("p
   done.forEach((action) => other(action));
   return {
     run, other,
+    /** Other rules, set on the website. */
+    rule: (changed: Partial<AuctionRules>) => { auction = { ...auction, rules: { ...auction.rules, ...changed } }; },
     /** "Start over" on the website. */
     over: () => {
       auction = { ...auction, status: "setup", run: auction.run + 1 };
