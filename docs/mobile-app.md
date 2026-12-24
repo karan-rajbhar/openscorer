@@ -111,7 +111,7 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 **Replace a player** (`/matches/[id]/players`, the site's address; `matches/replace-sheet.tsx`, its lists and words: `matches/replace.ts`) is for somebody recorded by mistake, during the match and after it. Three ways lead there: "⋯", Match tools, and "Somebody else played" in the squads (`?player=`: with that one open).
 
 - What was scored here goes first (`sendBallsFirst`): a ball that waits still names the wrong player. If it cannot be sent, nobody is replaced.
-- The scoring page that lies below reads the match again before the sheet says that it is done (`ownerOf` in `queue-owner.ts`): the next ball names who really plays. On another phone it hears of it like of any change made elsewhere, and a ball scored in the second or two before that is refused and goes to "Not saved". Both: `replaced-player.test.tsx` beside `use-scoring-screen.ts`.
+- The scoring page that lies below reads the match again before the sheet says that it is done (`readAgain` in `sending/send-waiting.ts`): the next ball names who really plays. If it is closed, the copy it opens from without a signal is renewed. On another phone it hears of it like of any change made elsewhere, and a ball scored in the second or two before that is refused and goes to "Not saved". All of it: `replaced-player.test.tsx` beside `use-scoring-screen.ts`.
 - An answer lost on a weak signal: the match, read again, says whether it was done.
 
 **Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.

@@ -7,7 +7,7 @@ import { useTeamViewer } from "@/data/team";
 import { useAct } from "@/data/use-act";
 import { PlayerPicker } from "@/scoring/player-picker";
 import { NO_SIGNAL } from "@/scoring/words";
-import { sendBallsFirst } from "@/sending/background";
+import { sendBallsFirst, tellScoring } from "@/sending/background";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -22,7 +22,6 @@ import type { Match, MatchTeam } from "~/lib/match-types";
 import { getPendingCount } from "~/lib/offline-queue";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer } from "~/lib/player-search";
-import { ownerOf } from "~/lib/queue-owner";
 import { changeOf, figuresOf, HAS_PART, isReplaced, leftoverWords, NOT_SENT, waitingWords, whoRows, type Side } from "./replace";
 
 interface Person { id: string; name: string }
@@ -120,8 +119,7 @@ function Sure({ match, sides, asked: { part, to }, turn }: At<"sure">) {
     if (sent !== "sent") return { error: NOT_SENT[sent] };
     try {
       const { error, leftover } = await replacePlayerInMatch(match.id, part.id, to.id);
-      // The next ball is refused as long as the scoring page below names the wrong one.
-      if (!error) await ownerOf(match.id)?.({ read: true });
+      if (!error) await tellScoring(match.id);
       // Two of one person are put together in the squad, by who runs it.
       if (!error) turn(leftover && (leftover.otherMatches === 0 || manages) ? { at: "left", part, to, otherMatches: leftover.otherMatches } : null);
       return { error };

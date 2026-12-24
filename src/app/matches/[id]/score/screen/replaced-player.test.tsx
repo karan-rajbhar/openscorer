@@ -5,9 +5,10 @@
  * as the engine writes it. Only the network is made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { readAgain, type Phone } from "../../../../../../mobile/src/sending/send-waiting";
 
 /** Each test its own match: the live document is followed for a while after a screen has closed. */
 const here = vi.hoisted(() => ({ id: "" }));
@@ -42,12 +43,13 @@ import { replayActions } from "~/app/api/scoring/replay/dispatch";
 import { createPlayerQuick } from "~/app/teams/actions";
 import { setMatchClub } from "~/app/matches/club";
 import { removeReplacedPlayer, replacePlayerInMatch } from "~/app/matches/mutations";
+import { getScoringState } from "~/app/matches/queries";
 import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
 import { LIVE_REFETCH_DELAY_MS } from "~/lib/hooks/useLiveState";
+import { getConfirmedState } from "~/lib/offline-match-cache";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
-import { ownerOf } from "~/lib/queue-owner";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { useScoringScreen } from "./use-scoring-screen";
 
@@ -85,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function doing<T>(work: () => Promise<T>): Promise<T> {
@@ -102,13 +105,17 @@ const heard = () =>
     }
     await vi.advanceTimersByTimeAsync(LIVE_REFETCH_DELAY_MS + 200);
   });
-async function open(): Promise<Screen> {
+async function mount(): Promise<Screen> {
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useScoringScreen(), { wrapper });
   await waitFor(() => expect(result.current.loading).toBe(false));
-  await heard();
   return result;
+}
+async function open(): Promise<Screen> {
+  const r = await mount();
+  await heard();
+  return r;
 }
 const saved = async () => {
   await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
@@ -137,6 +144,16 @@ const caught = async (r: Screen, out: string, by: string, next: string, stays: s
   await saved();
   await bat(r, next, stays);
 };
+/** What the phone app does as soon as somebody is replaced, with its own way to read (`sending/background.ts`). */
+const told = () =>
+  doing(() =>
+    readAgain(M, {
+      read: async (id) => {
+        const { data, base = null } = (await getScoringState(id)) as { data: unknown; base?: unknown };
+        return { snapshot: data, base };
+      },
+    } as Phone),
+  );
 /** As the page Replace a player does it. */
 const replace = async (from: string, to: string) => {
   expect(await doing(() => replacePlayerInMatch(M, from, to))).toMatchObject({ success: true });
@@ -179,11 +196,25 @@ describe("the scoring screen while a player is replaced", () => {
   it("has read it when the page that replaced them closes, in the phone app", async () => {
     const r = await begun();
     expect(await doing(() => replacePlayerInMatch(M, "a1", "a5"))).toMatchObject({ success: true });
-    await doing(async () => ownerOf(M)!({ read: true }));
+    await told();
     expect(crease(r)).toEqual(["a5", "a2", "b1"]);
     await ball(r, 2);
     expect(card(r).batting).toEqual([["Player A5", 6], ["Player A2", 0]]);
     expect(getDeadLetterActions(M)).toEqual([]);
+  });
+
+  // From "⋯" on the match's page. Every ball until the signal is back would name the wrong one, and be refused.
+  it("names the right one, too, when it was closed and opens without a signal, in the phone app", async () => {
+    await begun();
+    cleanup();
+    expect(await replacePlayerInMatch(M, "a1", "a5")).toMatchObject({ success: true });
+    await told();
+    await vi.waitFor(async () => expect(await getConfirmedState(M)).toMatchObject({ snapshot: { strikerId: "a5" } }));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    server.client = new Promise(() => undefined);
+    const r = await mount();
+    expect(toast.info).toHaveBeenCalledWith("Offline: showing the score saved on this device");
+    expect(crease(r)).toEqual(["a5", "a2", "b1"]);
   });
 
   it("shows the right bowler, who bowls the over to its end", async () => {
