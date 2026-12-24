@@ -21,7 +21,7 @@ import { Tiles } from "./ball-sheets";
 import { afterRain, rainOf, type Rain } from "./rain";
 import { RainView } from "./rain-view";
 import { endTitle, toolGroups, type Tool } from "./tools";
-import { NO_SIGNAL } from "./words";
+import { NO_SIGNAL, OTHER, whyAbandoned } from "./words";
 
 const teamsOf = (s: LoadedScreen) => [
   { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
@@ -90,15 +90,29 @@ export function EndInningsSheet({ s }: { s: LoadedScreen }) {
 
 export function RetireSheet({ s }: { s: LoadedScreen }) {
   const who = s.retireTarget;
+  const [note, setNote] = useState("");
+  const close = () => {
+    setNote("");
+    s.setRetireTarget(null);
+  };
   const retire = (type: "retired_hurt" | "retired_out") => {
     if (!who) return;
-    s.setRetireTarget(null);
-    void s.handleRetirePlayerConfirm({ playerId: who.playerId, type });
+    close();
+    void s.handleRetirePlayerConfirm({ playerId: who.playerId, type, reason: note.trim() || null });
   };
   return (
-    <Sheet open={Boolean(who)} onClose={() => s.setRetireTarget(null)} title={`${who?.playerName ?? "Batter"} retires`}>
-      <Button wide label="Hurt: may bat again later" onPress={() => retire("retired_hurt")} />
-      <Button wide look="soft" label="Out: will not bat again" onPress={() => retire("retired_out")} />
+    <Sheet
+      open={Boolean(who)}
+      onClose={close}
+      title={`${who?.playerName ?? "Batter"} retires`}
+      footer={
+        <>
+          <Button testID="retire-hurt" wide label="Hurt: may bat again later" onPress={() => retire("retired_hurt")} />
+          <Button testID="retire-out" wide look="soft" label="Out: will not bat again" onPress={() => retire("retired_out")} />
+        </>
+      }
+    >
+      <Field testID="retire-note" label="Note (optional)" value={note} onChangeText={setNote} placeholder="Hamstring" hint="Everybody sees it among the balls" maxLength={120} returnKeyType="done" />
     </Sheet>
   );
 }
@@ -174,23 +188,28 @@ function TargetForm({ s }: { s: LoadedScreen }) {
   );
 }
 
-const WHY = ["Rain", "Bad light", "Ground not fit", "A side did not turn up", "Other"].map((v) => ({ value: v, label: v }));
+const WHY = ["Rain", "Bad light", "Ground not fit", "A side did not turn up", OTHER].map((v) => ({ value: v, label: v }));
 
 export function AbandonSheet({ s }: { s: LoadedScreen }) {
   return s.showAbandonMatchDialog ? <Abandon s={s} /> : null;
 }
 function Abandon({ s }: { s: LoadedScreen }) {
   const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState("");
   const [result, setResult] = useState<"no_result" | "win">("no_result");
   const [winner, setWinner] = useState<string | null>(null);
   const close = () => s.setShowAbandonMatchDialog(false);
   const { saving, save } = useSave(`abandon:${s.matchId}`, close);
+  const other = reason === OTHER;
+  const why = whyAbandoned(reason, note);
+  const missing = !reason ? "Choose why" : !why ? "Say what happened" : result === "win" && !winner ? "Choose the winner" : null;
   const send = () => {
-    if (reason) save(() => s.handleAbandonMatchConfirm({ reason, resultType: result, winningTeamId: result === "win" ? winner : null }));
+    if (why) save(() => s.handleAbandonMatchConfirm({ ...why, resultType: result, winningTeamId: result === "win" ? winner : null }));
   };
   return (
-    <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button wide look="danger" label={!reason ? "Choose why" : result === "win" && !winner ? "Choose the winner" : "Abandon the match"} busy={saving} disabled={!reason || (result === "win" && !winner)} onPress={send} />}>
+    <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button testID="abandon-match" wide look="danger" label={s.isOffline ? NO_SIGNAL : (missing ?? "Abandon the match")} busy={saving} disabled={s.isOffline || missing !== null} onPress={send} />}>
       <Tiles items={WHY} value={reason} onChange={setReason} />
+      <Field testID="abandon-note" label={other ? "What happened?" : "Note (optional)"} value={note} onChangeText={setNote} placeholder={other ? "The floodlights went out" : "Stopped after 7.2 overs"} hint="Everybody sees it with the result" maxLength={300} returnKeyType="done" />
       <T v="label" c="muted">Result</T>
       <Segmented label="Result" value={result} onChange={setResult} items={[{ value: "no_result", label: "No result" }, { value: "win", label: "Awarded to a side" }]} />
       {result === "win" && <Segmented label="Winner" value={winner} onChange={setWinner} items={teamsOf(s)} />}

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { MatchesRow } from "~/lib/firebase/types";
 import type { LiveLastChange } from "~/lib/hooks/useLiveState";
+import { endEarlyChange } from "~/lib/match-changes";
 import type { Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { newPlayerWords, otherScorerWords, refusedWords, standingWords } from "../../../mobile/src/scoring/words";
+import { newPlayerWords, OTHER, otherScorerWords, refusedWords, standingWords, whyAbandoned } from "../../../mobile/src/scoring/words";
 
 describe("a change the server refused", () => {
   it("names it, says why, and what waits behind it", () => {
@@ -17,6 +19,25 @@ describe("a change the server refused", () => {
 
   it("does without a reason, a name or anything behind it", () => {
     expect(refusedWords(null, null, 1)).toEqual({ what: "This change", title: '"This change" was not saved', text: "The server refused it.", after: null });
+  });
+});
+
+describe("why a match was abandoned", () => {
+  /** The result everybody reads then, in the server's own words. */
+  const result = (reason: string, note: string) => {
+    const change = endEarlyChange(makeMatch() as unknown as MatchesRow, [], { ...whyAbandoned(reason, note)!, resultType: "no_result" }, "2026-10-17T12:00:00.000Z");
+    return "match" in change ? change.match.result_description : change;
+  };
+
+  it("goes on with the note, if there is one", () => {
+    expect(result("Rain", "")).toBe("Match abandoned: Rain");
+    expect(result("Rain", " Stopped after 7.2 overs ")).toBe("Match abandoned: Rain. Stopped after 7.2 overs");
+  });
+
+  it("is what was typed where \"Other\" was chosen, which tells nobody anything", () => {
+    expect(result(OTHER, "The floodlights went out")).toBe("Match abandoned: The floodlights went out");
+    expect(whyAbandoned(OTHER, " ")).toBeNull();
+    expect(whyAbandoned(null, "The floodlights went out")).toBeNull();
   });
 });
 

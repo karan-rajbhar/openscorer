@@ -54,6 +54,16 @@ export const newPlayerWords = ({ looking, twin, failed, others, team }: { lookin
 /** Done without a signal, by what the phone keeps and sends by itself. */
 export const SENT_LATER = "Kept on this phone, and sent when there is a signal.";
 
+/** Why a match is given up, when it is none of the usual reasons. */
+export const OTHER = "Other";
+
+/** What goes into the result everybody reads. "Other" tells them nothing: there it is what was typed, and null until something is. */
+export function whyAbandoned(reason: string | null, note: string): { reason: string; notes: string | null } | null {
+  const said = note.trim();
+  if (reason === OTHER) return said ? { reason: said, notes: null } : null;
+  return reason ? { reason, notes: said || null } : null;
+}
+
 /** Beside what was closed before the answer. */
 export const SAVING_LAST = "Still saving the last change.";
 
