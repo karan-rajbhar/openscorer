@@ -866,8 +866,21 @@ export function useScoring(
       }
       const shown = await renderShown();
       if (shown) promptForNeeds(needsOf(shown), false);
+      // An undone ball goes back only to those it was bowled to and by: they
+      // may have changed elsewhere since (a wrong player replaced).
+      const ball = redoRef.current.at(-1);
+      if (
+        shown &&
+        ball &&
+        notConfirmed().length === 0 &&
+        (ball.batsmanId !== shown.strikerId ||
+          ball.nonStrikerId !== shown.nonStrikerId ||
+          ball.bowlerId !== shown.bowlerId)
+      ) {
+        clearUndone();
+      }
     },
-    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds],
+    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed, clearUndone],
   );
 
   /**
@@ -3761,6 +3774,7 @@ export function useScoring(
     setCurrentBowlerId,
     setMatch,
     loadPlayers,
+    readSquads,
     syncFromDb,
     syncFromLive,
     handleStartMatch,

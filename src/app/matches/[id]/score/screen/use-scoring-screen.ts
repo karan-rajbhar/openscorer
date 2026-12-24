@@ -219,6 +219,7 @@ export function useScoringScreen() {
     handleSetFollowOn,
     handleDrawMatch,
     loadPlayers,
+    readSquads,
     syncFromDb,
     syncFromLive,
     access,
@@ -262,11 +263,14 @@ export function useScoringScreen() {
   const remoteSync = useCallback(async () => {
     remoteSyncRef.current = true;
     try {
-      return await syncFromDb();
+      const read = await syncFromDb();
+      // A change that names no part of the score may be a squad's.
+      if (read) readSquads();
+      return read;
     } finally {
       remoteSyncRef.current = false;
     }
-  }, [syncFromDb]);
+  }, [syncFromDb, readSquads]);
   const remoteSyncLive = useCallback(
     async (changes: LiveChanges) => {
       remoteSyncRef.current = true;
