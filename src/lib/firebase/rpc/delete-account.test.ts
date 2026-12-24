@@ -259,6 +259,48 @@ describe("an account deleted", () => {
   });
 });
 
+describe("an address that is another account's too", () => {
+  it("stays with that one: they sign in with it", async () => {
+    const its = await world();
+    const co = { id: "co", email: WHO.email, phone: WHO.phone, created_at: AT.toISOString(), updated_at: AT.toISOString() };
+    await its.raw.insert("users_private", [co]);
+    await goes(its);
+    expect(its.all().get("users_private/co")).toEqual(co);
+    // With a player added by name it was theirs, and with whoever is no more.
+    expect(its.all().get("users_private/named")).toMatchObject({ email: null });
+  });
+});
+
+describe("a match in play between two teams they are in neither of", () => {
+  const NOT_THEIRS = { team1_id: "TX", team2_id: "TY", tournament_id: null, created_by: "b1", match_admins: ["b1"], match_streamers: [] };
+  /** `M` once more, between others. */
+  async function another(its: Awaited<ReturnType<typeof world>>, live: object, card: object) {
+    const as = (at: string, more: object) => ({ ...its.all().get(`${at}/M`)!, ...more, id: "G" });
+    const { snapshots: _, ...overlay } = as("overlay_state", { match_id: "G" }) as Doc & { snapshots: unknown };
+    for (const [table, doc] of Object.entries({ matches: as("matches", NOT_THEIRS), live_state: as("live_state", { last_change: null, ...live }), live_scorecard: as("live_scorecard", card), overlay_state: overlay })) {
+      await its.raw.insert(table, [doc]);
+    }
+  }
+  const its = (all: Map<string, Doc>) => new Map([...all].filter(([at]) => at.endsWith("/G")));
+
+  it("does not name them any more when they are a guest in it", async () => {
+    const here = await world();
+    await another(here, {}, {});
+    expect(traces(its(here.all()))).toHaveLength(4);
+    await goes(here);
+    expect(traces(here.all())).toEqual([]);
+  });
+
+  it("is left alone when its umpire only has the same name", async () => {
+    const here = await world();
+    await another(here, { striker_id: "x1", striker_name: "Player X1", non_striker_id: "x2", non_striker_name: "Player X2", refs: { names: { x1: "Player X1" } } }, { players: ["x1"], names: ["Player X1"], live: null });
+    const before = its(here.all());
+    expect(traces(before)).toHaveLength(3);
+    await goes(here);
+    expect(its(here.all())).toEqual(before);
+  });
+});
+
 describe("an auction they have not come up in yet", () => {
   it("goes on without them: nobody can buy who will not play", async () => {
     const its = await world();

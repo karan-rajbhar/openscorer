@@ -73,6 +73,8 @@ const isId = (id: unknown): id is string => typeof id === "string" && id !== "";
 const idsIn = (docs: Doc[], field: string) => [...new Set(docs.map((d) => d[field]).filter(isId))];
 const where = (ds: DataSource, table: string, field: string, value: string) => ds.query(table, [{ field, op: "==", value }]);
 const listing = (ds: DataSource, table: string, field: string, value: string) => ds.query(table, [{ field, op: "array-contains", value }]);
+/** Somebody who signs in: not a player added by name, nor who has gone. */
+const hasAccount = (who: Doc) => isHere(who) && who.is_placeholder !== true;
 
 /** So many at a time. One that fails holds up none of the others, and is said once they are done. */
 async function allOf(steps: (() => Promise<unknown>)[], atOnce = 10): Promise<void> {
@@ -163,14 +165,15 @@ async function unfollow(ds: DataSource, uid: string): Promise<void> {
   await allOf(followers.map((f) => () => setFollowTarget(ds, f.id, key, false)));
 }
 
-/** Their address and number where others put them: on an invitation, with a player added by name. */
+/** Their address and number where others put them: on an invitation, with a player added by name. Another account that has the same keeps it. */
 async function forgetContact(ctx: DeletionContext, uid: string, own: UsersPrivateRow | null): Promise<void> {
   const { ds } = ctx;
   for (const [field, value] of [["email", own?.email], ["phone", own?.phone]] as const) {
     if (!value) continue;
     for (const table of ["club_invitations", "invitations"]) await deleteWhere(ds, table, field, value);
-    const others = (await where(ds, USERS_PRIVATE, field, value)).filter((r) => r.id !== uid);
-    await allOf(others.map((r) => () => change(ctx, USERS_PRIVATE, r.id, () => ({ [field]: null }))));
+    const others = idsIn(await where(ds, USERS_PRIVATE, field, value), "id").filter((id) => id !== uid);
+    const accounts = idsIn((await ds.getByIds("users", others)).filter(hasAccount), "id");
+    await allOf(others.filter((id) => !accounts.includes(id)).map((id) => () => change(ctx, USERS_PRIVATE, id, () => ({ [field]: null }))));
   }
 }
 
@@ -284,7 +287,7 @@ async function othersRun(ds: DataSource, uid: string, table: Run, id: unknown): 
     people.push(club?.owner_id, ...members.filter(runsClub).map((m) => m.user_id));
   }
   const others = await ds.getByIds("users", [...new Set(people.filter(isId))].filter((who) => who !== uid));
-  return others.some((who) => isHere(who) && who.is_placeholder !== true);
+  return others.some(hasAccount);
 }
 
 /** Something of theirs that nobody else can go on with; its page is `/{kind}/{id}`. */
@@ -432,11 +435,13 @@ async function forgetName(ctx: DeletionContext, uid: string, name: string | null
     where(ds, CORRECTIONS_COLLECTION, "by_uid", uid),
     where(ds, "club_hall_of_fame", "player_id", uid),
   ]);
+  // An innings in play has no records, and they may be a guest in it. Only
+  // where they are: another match can have an umpire of the same name.
+  const boards = await ds.getByIds(LIVE_STATE_COLLECTION, idsIn(await where(ds, "matches", "status", "live"), "id"));
   const matches = await Promise.all([
+    boards.filter((board) => uid in ((board as unknown as LiveStateDoc).refs?.names ?? {})),
     where(ds, "matches", "created_by", uid),
     where(ds, LIVE_STATE_COLLECTION, "last_change.uid", uid),
-    // An innings in play has no records, and they may be a guest in it.
-    where(ds, "matches", "status", "live"),
     // Put on and taken off again, they are in no record; and a stream shows a tournament's best.
     ...idsIn(squads, "team_id").flatMap((team) => [where(ds, "matches", "team1_id", team), where(ds, "matches", "team2_id", team)]),
     ...idsIn(records, "tournament_id").map((id) => where(ds, "matches", "tournament_id", id)),
