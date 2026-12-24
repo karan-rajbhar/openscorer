@@ -164,6 +164,19 @@ describe("a switch", () => {
     expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
   });
 
+  it("turns while another page of the tournament is sending something of its own", async () => {
+    const { once } = await import("../../../mobile/src/data/under-way");
+    const p = await open();
+    // As the squads go into the teams, from the auctioneer's page below.
+    const squads = once("t1", "copy", () => new Promise((done) => setTimeout(done, 5_000)));
+    p.tap("rule-reoffer_unsold");
+    await p.pass(600);
+    expect(sent).toEqual([{ reoffer_unsold: false }]);
+    expect(p.on("rule-reoffer_unsold")).toBe(false);
+    await p.pass(5_000);
+    await squads;
+  });
+
   it("of the owners, turned by mistake and back again, brings back their seconds", async () => {
     const p = await open({ rules: { owner_bidding: true, timer_seconds: 20, auto_close: true } });
     p.tap("rule-owner_bidding");

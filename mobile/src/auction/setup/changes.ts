@@ -65,7 +65,8 @@ export function useChanges(now: LiveAuction) {
   const heard = useRef(now);
   useEffect(() => { heard.current = now; });
   const made = useMade((all) => all[id]);
-  const { busy, send } = useSend();
+  // A name of its own: under the tournament's alone, a switch would do nothing while another page sends.
+  const { busy, send } = useSend(`${id} rules`);
   const change = <Data,>(what: string, action: () => Promise<{ data: Data | null; error: string | null }>, as: (docs: Docs, data: Data) => Docs, { done, waits = false }: Sending<Data> = {}) =>
     inLine(() => {
       const before = newer(heard.current, useMade.getState()[id]);
