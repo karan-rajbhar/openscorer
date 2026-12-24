@@ -70,7 +70,7 @@ const card = (tall: boolean, color: string) =>
   ({ flexGrow: tall ? 1 : 0, flexShrink: 1, width: "100%", maxWidth: 640, alignSelf: "center", backgroundColor: color, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" }) as const;
 
 const inside = (footer: ReactNode, room: number) =>
-  ({ paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : room + 20, gap: 14 }) as const;
+  ({ flexGrow: 1, paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : room + 20, gap: 14 }) as const;
 
 /** Longer than an iPhone takes to slide a sheet away. */
 const GONE_MS = 450;

@@ -87,8 +87,8 @@ export function useSwipe<V extends string>({ items, value, onChange }: SwipeOf<V
   return { hands, style };
 }
 
-/** For one in a sheet: no higher than what is in it, or a low sheet would grow and a short one scroll. */
-export const IN_SHEET = { minHeight: 0, gap: 14 } as const;
+/** For one in a sheet: down to its foot, where a thumb is, but no higher than the sheet, which would grow or scroll for it. */
+export const IN_SHEET = { minHeight: 0, flexGrow: 1, gap: 14 } as const;
 
 /** The page under a row of tabs. */
 export function Swipe<V extends string>({ children, style, onChange, ...of }: SwipeOf<V> & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
