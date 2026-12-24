@@ -21,6 +21,12 @@ const SPOKEN: Record<BallKind, string> = {
   extra: "extra",
 };
 
+/** Between two balls: as quiet as a dot, and none. */
+const RETIRED: Record<string, string> = {
+  rh: "retired hurt",
+  ro: "retired out",
+};
+
 /**
  * One delivery, as `deliveryLabel` spells it: "0", "1", "4", "6", "W",
  * "W+3", "wd+1", "nb+2". Colour says what happened (4 green, 6 violet, W
@@ -50,11 +56,14 @@ export function BallChip({
     >
       <span aria-hidden="true">{label}</span>
       <span className="sr-only">
-        {kind === "run" && label === "1"
-          ? "1 run"
-          : kind === "run" || kind === "extra" || (kind === "wicket" && label !== "W")
-            ? `${label} ${SPOKEN[kind]}`
-            : SPOKEN[kind]}
+        {RETIRED[label] ??
+          (kind === "run" && label === "1"
+            ? "1 run"
+            : kind === "run" ||
+                kind === "extra" ||
+                (kind === "wicket" && label !== "W")
+              ? `${label} ${SPOKEN[kind]}`
+              : SPOKEN[kind])}
       </span>
     </span>
   );

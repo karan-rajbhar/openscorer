@@ -32,7 +32,7 @@ describe("GET /clubs/[id]/stats.csv", () => {
     expect(res.headers.get("content-type")).toMatch(/^text\/csv/);
     expect(res.headers.get("content-disposition")).toContain("attachment");
     expect(res.headers.get("content-disposition")).toContain(
-      encodeURIComponent("Unity Cricket Club – statistics"),
+      encodeURIComponent("Unity Cricket Club statistics, "),
     );
     expect(res.headers.get("cache-control")).toContain("no-store");
     // text() strips the byte order mark Excel needs: check the bytes.
@@ -65,7 +65,7 @@ describe("GET /clubs/[id]/stats.csv", () => {
     });
     const res = await call("c1", "?tab=bowling");
     expect(res.headers.get("content-disposition")).toContain(
-      encodeURIComponent("Unity Cricket Club – bowling"),
+      encodeURIComponent("Unity Cricket Club bowling, "),
     );
     const text = new TextDecoder().decode(
       new Uint8Array(await res.arrayBuffer()).slice(3),

@@ -13,7 +13,8 @@
  *   NAV_GIVE_UP_MS (an installed app has no reload button: a page that never
  *   answers left a blank screen until the app was closed).
  * - Everything else (POST / server actions, RSC fetches, /api, /__/auth,
- *   /__/firebase, cross-origin Firestore / Google APIs) is never touched.
+ *   /__/firebase, cross-origin Firestore / Google APIs, and the files people
+ *   save: reports as PDF, statistics as CSV) is never touched.
  *
  * Push notifications (matches the user follows, see ~/lib/push): `push`
  * shows the message's title and body, one notification per match (tag);
@@ -60,6 +61,8 @@ const STATIC_FILES = new Set(PRECACHE_URLS);
 /** Same-origin prefixes that must always go straight to the network. */
 const NEVER_INTERCEPT_PREFIXES = ["/api/", "/__/", "/_next/image", "/_next/data/"];
 const NEVER_INTERCEPT_FILES = new Set(["/sw.js", CONFIG_URL]);
+/** Saved, not shown: the offline page in its place would be saved under its name. */
+const SAVED_FILE = /\.(pdf|csv)$/;
 
 const SCORE_PAGE = /^\/matches\/[^/]+\/score\/?$/;
 
@@ -83,6 +86,7 @@ function classifyRequest(req, origin) {
   const path = url.pathname;
   if (NEVER_INTERCEPT_FILES.has(path)) return "bypass";
   if (NEVER_INTERCEPT_PREFIXES.some((p) => path.startsWith(p))) return "bypass";
+  if (SAVED_FILE.test(path)) return "bypass";
   const header = (name) => (req.headers ? req.headers.get(name) : null);
   // Server actions and RSC / prefetch payloads belong to the network.
   if (header("next-action") || header("rsc") || header("next-router-prefetch"))

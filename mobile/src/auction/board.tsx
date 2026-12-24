@@ -30,6 +30,7 @@ import { ToTournament } from "./entry";
 import { PlayerSheet } from "./player-sheet";
 import { PlayerUp } from "./player-up";
 import { FoldHead, PlayerRow } from "./pool";
+import { ResultFiles } from "./result-files";
 import { Squads } from "./squads";
 import { useBids } from "./use-bids";
 import { useOrganiser, type LiveAuction } from "./use-live-auction";
@@ -150,6 +151,7 @@ function Shown({ part, now, list, onPlayer }: ShownOf) {
     case "up": return <Up now={now} list={list} onPlayer={onPlayer} />;
     case "squads": return (
       <>
+        <ResultFiles now={now} />
         <SectionTitle title="Teams" />
         <Squads sum={sum} rules={rules} first={mine} holder={live?.lot?.team_id} status={status} onPlayer={(p) => onPlayer(p.player)} />
       </>

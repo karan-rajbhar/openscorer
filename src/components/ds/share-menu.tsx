@@ -2,6 +2,7 @@
 
 import { Check, Share2, type LucideIcon } from "lucide-react";
 import { Button } from "~/components/ds/button";
+import { PdfLink } from "~/components/ds/pdf-link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +14,8 @@ export type ShareMenuItem = {
   label: string;
   icon: LucideIcon;
   onSelect?: () => void;
+  /** The address of a report (PDF): the item is a link to it, which the browser saves. */
+  file?: string;
   disabled?: boolean;
 };
 
@@ -50,17 +53,30 @@ export function ShareMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        {items.map(({ label: item, icon: Icon, onSelect, disabled }) => (
-          <DropdownMenuItem
-            key={item}
-            disabled={disabled}
-            onSelect={onSelect}
-            className="flex min-h-11 cursor-pointer items-center gap-2"
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{item}</span>
-          </DropdownMenuItem>
-        ))}
+        {items.map(({ label: item, icon: Icon, onSelect, file, disabled }) => {
+          const link = !!file && !disabled;
+          const words = (
+            <>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{item}</span>
+            </>
+          );
+          return (
+            <DropdownMenuItem
+              key={item}
+              asChild={link}
+              disabled={disabled}
+              onSelect={onSelect}
+              className="flex min-h-11 cursor-pointer items-center gap-2"
+            >
+              {link ? (
+                <PdfLink href={file}>{words}</PdfLink>
+              ) : (
+                words
+              )}
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { INK } from "~/lib/pdf/ink";
 
 /** `--name: h s% l%` of a theme, as [h, s, l]. */
 type Tokens = Record<string, readonly [number, number, number]>;
@@ -85,6 +86,14 @@ describe.each([[":root", "light"], [".dark", "dark"]])("the colours of %s", (sel
   it("show marks and lines of a chart on a card", () => {
     const poor = ["brand", "series-1", "series-2"].map((t) => [t, contrast(at(t), at("card"))] as const).filter(([, ratio]) => ratio < 3);
     expect(poor).toEqual([]);
+  });
+});
+
+describe("the colours of the PDF reports", () => {
+  it("are the light theme's", () => {
+    const site = web(":root");
+    const hex = (token: string) => `#${rgb(site[token]!).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
+    expect(INK).toEqual(Object.fromEntries(Object.keys(INK).map((name) => [name, hex(SAME[name]!)])));
   });
 });
 

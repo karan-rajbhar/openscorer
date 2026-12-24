@@ -20,12 +20,13 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
 // The app has its own copy of React: its pages are drawn by the one here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+vi.doMock("@/files/app-files", () => vi.importActual(`${APP}/src/files/app-files`));
 vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
 vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));
 vi.doMock(`${APP}/src/matches/line`, () => ({
@@ -322,6 +323,25 @@ describe("\"Start over\" on the website while a tap is on its way", () => {
     expect(p.says("price")).toContain("200");
     expect(back.held).toBe(false);
     expect(p.says("said")).toBe("");
+  });
+});
+
+describe("the result as a file", () => {
+  it("is there once it is over and somebody is in a team, and stays with the page", async () => {
+    const p = await phone({}, [start, next("p1"), bid("lions", 200), { type: "sell" }]);
+    expect(p.says("result-files")).toBeNull();
+    await p.other({ type: "finish" });
+    await p.pass(1_000);
+    p.tap("result-files");
+    expect(p.says("sheet")).toContain("The result as a file");
+    await p.other({ type: "reopen" });
+    expect(p.says("sheet")).toBeNull();
+  });
+
+  it("is not there when nobody went to a team", async () => {
+    const p = await phone({}, [start, { type: "finish" }]);
+    expect(p.all()).toContain("The auction is over");
+    expect(p.says("result-files")).toBeNull();
   });
 });
 

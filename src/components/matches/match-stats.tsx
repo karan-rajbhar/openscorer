@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Disclosure } from "~/components/ds/disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
+import { storiesOf } from "~/lib/ball-feed";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
   inningsBalls as inningsBallCount,
@@ -14,6 +15,7 @@ import {
 } from "~/lib/cricket";
 import { MatchSuperstars } from "./match-superstars";
 import { WagonWheel } from "./wagon-wheel";
+import type { ChartSide } from "./match-chart-card";
 import { MatchWormChart } from "./match-worm-chart";
 import { MatchManhattan } from "./match-manhattan";
 import {
@@ -40,8 +42,6 @@ const HeadToHead = dynamic(
   { ssr: false },
 );
 
-type Ball = BallEvent;
-
 interface MatchStatsProps {
   match: Match;
 }
@@ -59,10 +59,10 @@ const JUMPS = [
 
 /**
  * Where a jump lands: clear of what is pinned above it (the match's tabs and
- * their strip; from tablets up the jump bar too).
+ * their strip; from tablets up the jump bar too, `--pinned-jumps`).
  */
 const JUMP_MARGIN =
-  "scroll-mt-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.5rem)] md:scroll-mt-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+3.5rem)]";
+  "scroll-mt-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+var(--pinned-jumps,0px)+0.5rem)]";
 
 /** Scrolls to a section, opening it first if it is folded. */
 function jumpTo(id: string) {
@@ -72,30 +72,38 @@ function jumpTo(id: string) {
 }
 
 export function MatchStats({ match }: MatchStatsProps) {
-  const { data } = useMatchBallLogQuery(match.id);
-  // Pass through `undefined` while loading so the worm shows its spinner
-  // instead of a "no deliveries" flash; same query key = shared cache.
-  const ballLog = (data ?? undefined) as Ball[] | null | undefined;
+  const log = useMatchBallLogQuery(match.id);
+  const ballLog = log.data as BallEvent[] | undefined;
 
   const sortedInnings = useMemo(
     () => [...(match.innings || [])].sort((a, b) => a.innings_number - b.innings_number),
     [match.innings],
   );
 
-  const tables = useMemo(
+  const sides = useMemo(
     () =>
-      sortedInnings.map((inn) => ({
-        innings: inn,
-        table: buildOverTable(inningsBalls(inn, ballLog), inn),
-      })),
-    [sortedInnings, ballLog],
+      sortedInnings.map((inn, i): ChartSide => {
+        const team = inn.team_id === match.team1_id ? match.team1 : match.team2;
+        return {
+          key: inn.id,
+          name: team.name,
+          label: team.short_name?.trim() || team.name,
+          score: `${inn.total_runs}/${inn.total_wickets}`,
+          series: i === 0 ? 1 : 2,
+          table: buildOverTable(inningsBalls(inn, ballLog), inn),
+          stories: storiesOf(match, inn, ballLog),
+        };
+      }),
+    [match, sortedInnings, ballLog],
   );
+  const runs = { match, sides: sides.slice(0, 2), log };
 
   return (
-    <div className="@container w-full space-y-6">
-      {/* Jump bar: from tablets up it pins under the match's tabs. A phone
-          has no room for a third pinned row, so there it stays here. */}
-      <div className="no-scrollbar flex items-center gap-1 rounded-full bg-card/90 p-1 shadow-soft ring-1 ring-border/40 backdrop-blur-sm max-md:overflow-x-auto md:sticky md:top-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.25rem)] md:z-10 md:flex-wrap">
+    <div className="@container w-full space-y-6 md:[--pinned-jumps:3rem]">
+      {/* Jump bar: from tablets up it pins under the match's tabs, in one row
+          as `--pinned-jumps` says. A phone has no room for a third pinned
+          row, so there it stays here. */}
+      <div className="no-scrollbar flex items-center gap-1 rounded-full bg-card/90 p-1 shadow-soft ring-1 ring-border/40 backdrop-blur-sm overflow-x-auto md:sticky md:top-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.25rem)] md:z-10">
         <span className="hidden px-2.5 text-xs text-muted-foreground @3xl:inline-block">
           Jump to
         </span>
@@ -142,7 +150,7 @@ export function MatchStats({ match }: MatchStatsProps) {
 
         {/* 2. Worm chart — deferred off-screen */}
         <div id="stats-worm" className={`chart-defer min-w-0 ${JUMP_MARGIN}`}>
-          <MatchWormChart match={match} ballLog={ballLog} />
+          <MatchWormChart {...runs} />
         </div>
 
         {/* 3. Manhattan — deferred off-screen */}
@@ -150,7 +158,7 @@ export function MatchStats({ match }: MatchStatsProps) {
           id="stats-manhattan"
           className={`chart-defer min-w-0 ${JUMP_MARGIN}`}
         >
-          <MatchManhattan match={match} />
+          <MatchManhattan {...runs} />
         </div>
       </div>
 
@@ -161,7 +169,7 @@ export function MatchStats({ match }: MatchStatsProps) {
           className={`grid gap-2 md:grid-cols-2 md:gap-4 ${JUMP_MARGIN}`}
         >
           {sortedInnings.map((innings, ii) => {
-            const table = tables[ii]?.table ?? [];
+            const table = sides[ii]?.table ?? [];
             const best = bestOver(table);
             const last5 = lastNOvers(table, 5);
             // No phases without an overs limit (a Test).

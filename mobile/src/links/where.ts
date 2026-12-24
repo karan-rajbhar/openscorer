@@ -1,3 +1,5 @@
+import { parseStatsTab } from "~/lib/club-stats-export";
+
 /** Where a tapped link to the site goes in the app. No phone code: tested with the site. */
 
 /** The site whose links the phone gives us; `app.json` names the same host, and the folders. */
@@ -25,6 +27,17 @@ const APP_PAGES = [
   "/tournaments/[id]/auction/run",
   "/join/[id]",
 ].map((page) => page.split("/").filter(Boolean));
+
+/** What the site makes as a file, the app hands out itself: on the page above, with what opens the sheet for it there (`useAsked`). A club's `?tab=` is one of its tables. */
+const FILES: Record<string, string> = {
+  "/matches/[id]/report": "?report=1",
+  "/matches/[id]/report.pdf": "?report=1",
+  "/clubs/[id]/stats-report": "?files=1",
+  "/clubs/[id]/stats-report.pdf": "?files=1",
+  "/clubs/[id]/stats.csv": "?files=1",
+  "/tournaments/[id]/auction/report": "",
+  "/tournaments/[id]/auction/report.pdf": "",
+};
 
 /** What the site has in an id's place ("/clubs/create"): never somebody's id. */
 const NOT_AN_ID = ["create"];
@@ -58,8 +71,13 @@ export function landingOf(link: string): Landing | null {
     return { page: `/${path.join("/")}/auction`, site: url.searchParams.has("part") ? url.href : null };
   }
   if (inApp(path)) return { page: `/${path.join("/")}${url.search}`, site: null };
-  // Behind the browser: the nearest page above it, at the least Home.
   let above = path.slice(0, -1);
+  const file = isId(path[1] ?? "") ? FILES[`/${path[0]}/[id]/${path.slice(2).join("/")}`] : undefined;
+  if (file !== undefined) {
+    const table = path[0] === "clubs" && parseStatsTab(url.searchParams.get("tab"));
+    return { page: `/${above.join("/")}${table ? file.replace("1", table) : file}`, site: null };
+  }
+  // Behind the browser: the nearest page above it, at the least Home.
   while (!inApp(above)) above = above.slice(0, -1);
   return { page: `/${above.join("/")}`, site: url.href };
 }

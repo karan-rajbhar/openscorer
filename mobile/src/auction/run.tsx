@@ -18,6 +18,7 @@ import { useTimeUp } from "./clock";
 import { ToTournament, useAuctionSite } from "./entry";
 import { Pad } from "./pad";
 import { PlayerSheet } from "./player-sheet";
+import { ResultFiles } from "./result-files";
 import { RunSheet, type RunView } from "./run-sheet";
 import { messageOf, onTop, startOf } from "./run-words";
 import { Squads } from "./squads";
@@ -142,6 +143,7 @@ function End({ now, onPlayer }: { now: LiveAuction; onPlayer: (player: PoolPlaye
         <Button testID="results" wide label="Put the squads into the teams" onPress={() => void site("results")} />
         <T v="small" c="muted" center>On the website, where you can share the result too</T>
       </View>
+      <ResultFiles now={now} />
       <Squads sum={now.sum} rules={now.auction.rules} status="finished" onPlayer={(p) => onPlayer(p.player)} />
       <ToTournament now={now} />
     </Screen>

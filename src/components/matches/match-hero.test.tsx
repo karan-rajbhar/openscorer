@@ -74,7 +74,7 @@ describe("MatchHero on the match page", () => {
     vi.useRealTimers();
   });
 
-  it("leaves the report's header as it was", () => {
+  it("says all of it on a card of its own", () => {
     const match = finished();
     render(
       <MatchHero

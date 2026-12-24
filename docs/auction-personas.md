@@ -200,7 +200,7 @@ screen, or is cut with no ellipsis.
 
 ## What the walk does not cover
 
-- Real phones: Web Share of the squads image, printing the report, the
+- Real phones: Web Share of the squads image, saving the report, the
   installed app, a real weak signal.
 - Two organisers running the auctioneer's screen at once (covered by the
   engine's tests: one of two taps entered at the same moment wins).

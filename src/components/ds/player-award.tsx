@@ -63,8 +63,7 @@ function awardFigures({ batting, bowling }: PlayerAward): string[] {
 /**
  * Player of the match in one row, at the top of a match's Summary: picture
  * with the award mark, name, and their figures at the end. The match page
- * keeps its first screen for the content, so the card below is for the
- * printed report, which has the room.
+ * keeps its first screen for the content; the card below has more room.
  */
 export function PlayerAwardRow({
   award,
@@ -111,9 +110,8 @@ export function PlayerAwardRow({
 
 /**
  * Player of the match in full: their picture with the award mark, name and
- * side, and what they did (batting, bowling) as figure tiles. For the
- * report. On phones the tiles go under the name: two side by side, one
- * across the width.
+ * side, and what they did (batting, bowling) as figure tiles. On phones the
+ * tiles go under the name: two side by side, one across the width.
  */
 export function PlayerAwardCard({
   award,

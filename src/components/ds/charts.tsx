@@ -4,6 +4,7 @@ import * as React from "react";
 import { niceTicks, overTicks } from "~/lib/chart-ticks";
 import { useWidth } from "~/lib/hooks/useWidth";
 import { cn } from "~/lib/utils";
+import { useOverStory, type ToldSide } from "./over-story";
 
 /*
  * Charts in the design system. Drawn at the container's real pixel width
@@ -11,7 +12,8 @@ import { cn } from "~/lib/utils";
  * from tokens through classes, so dark mode follows: the two sides are
  * `series-1` / `series-2` (a validated, colour-blind-safe pair), wickets
  * `wicket`, structure `border` / `muted-foreground`. Thin marks, quiet
- * horizontal gridlines, a legend with direct values, and a hover layer.
+ * horizontal gridlines, a legend with direct values, and what happened in
+ * an over (`./over-story`) at a touch, the mouse or the arrow keys.
  */
 
 export type SeriesKey = 1 | 2;
@@ -23,8 +25,8 @@ const SERIES: Record<SeriesKey, { stroke: string; fill: string; bg: string }> =
   };
 
 /**
- * The drawing box: a fixed width scales like an image (for print, where the
- * page is laid out at A4 width whatever the screen), else the container's.
+ * The drawing box: a fixed width scales like an image (the stream's chart
+ * card, the same on every canvas), else the container's.
  * `k` is screen pixels per chart unit, for the hover layer.
  */
 function useChartBox(fixed?: number) {
@@ -40,7 +42,7 @@ function useChartBox(fixed?: number) {
         }
       : { width, height, className: "touch-pan-y" };
   /** The chart x under the pointer. */
-  const pointerX = (e: React.PointerEvent<SVGSVGElement>) => {
+  const pointerX = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return (e.clientX - rect.left) * (width / Math.max(1, rect.width));
   };
@@ -211,10 +213,7 @@ function TooltipRows({
   );
 }
 
-export type WormSeries = {
-  key: string;
-  label: string;
-  series: SeriesKey;
+export type WormSeries = ToldSide & {
   /** One point per over: runs so far and wickets that fell in the over. */
   points: readonly {
     over: number;
@@ -243,7 +242,7 @@ function WormLine({
         `${i ? "L" : "M"}${x(p.over).toFixed(1)},${y(p.runs).toFixed(1)}`,
     )
     .join(" ");
-  const at = hover !== null && hover > 0 ? s.points[hover - 1] : undefined;
+  const at = s.points.find((p) => p.over === hover);
   return (
     <g>
       <path
@@ -281,7 +280,8 @@ function WormLine({
 
 /**
  * Run progression (worm): cumulative runs by over for each side, wickets
- * marked on the line. Hover shows every side's score at that over.
+ * marked on the line. With each side's `stories` an over tells what happened
+ * in it; without them (print, the overlay) hover shows the scores.
  */
 export function WormChart({
   series,
@@ -295,7 +295,7 @@ export function WormChart({
   height?: number;
   /** Accessible summary of the chart. */
   label: string;
-  /** Draw at this width and scale to fit (print). */
+  /** Draw at this width and scale to fit (the stream's chart card). */
   width?: number;
 }) {
   const { ref, width, k, svg, pointerX } = useChartBox(fixedWidth);
@@ -311,28 +311,40 @@ export function WormChart({
   const yMax = yTicks[yTicks.length - 1] ?? top;
   const x = (o: number) => m.l + (o / Math.max(1, maxOvers)) * pw;
   const y = (r: number) => m.t + ph - (r / yMax) * ph;
+  const overAt = (e: React.MouseEvent<SVGSVGElement>) =>
+    ((pointerX(e) - m.l) / pw) * maxOvers;
+  const story = useOverStory({
+    frame: ref,
+    wide: width * k,
+    sides: series,
+    overAt,
+    x: (o) => x(o) * k,
+  });
+  const over = story ? story.over : hover;
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const o = Math.round(((pointerX(e) - m.l) / pw) * maxOvers);
-    setHover(Math.max(0, Math.min(maxOvers, o)));
+    setHover(Math.max(0, Math.min(maxOvers, Math.round(overAt(e)))));
   };
+  const box = svg(height);
 
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className="relative w-full" {...story?.frame}>
       {width > 0 && (
         <svg
-          {...svg(height)}
           role="img"
-          aria-label={label}
           onPointerMove={onMove}
           onPointerLeave={() => setHover(null)}
+          {...story?.drawing}
+          {...box}
+          className={cn(box.className, story?.drawing.className)}
+          aria-label={label}
         >
           <YGrid ticks={yTicks} y={y} left={m.l} width={pw} />
           <OverTicks maxOvers={maxOvers} x={x} bottom={height - 8} />
-          {hover !== null && (
+          {over !== null && (
             <line
-              x1={x(hover)}
-              x2={x(hover)}
+              x1={x(over)}
+              x2={x(over)}
               y1={m.t}
               y2={m.t + ph}
               className="stroke-muted-foreground/50"
@@ -340,11 +352,12 @@ export function WormChart({
             />
           )}
           {series.map((s) => (
-            <WormLine key={s.key} s={s} x={x} y={y} hover={hover} />
+            <WormLine key={s.key} s={s} x={x} y={y} hover={over} />
           ))}
         </svg>
       )}
-      {hover !== null && hover > 0 && (
+      {story?.card}
+      {!story && hover !== null && hover > 0 && (
         <ChartTooltip x={x(hover) * k} width={width * k}>
           <TooltipRows
             over={hover}
@@ -364,10 +377,7 @@ export function WormChart({
   );
 }
 
-export type OverBarsSeries = {
-  key: string;
-  label: string;
-  series: SeriesKey;
+export type OverBarsSeries = ToldSide & {
   overs: readonly { over: number; runs: number; wickets: number }[];
 };
 
@@ -506,7 +516,7 @@ function barsRow(s: OverBarsSeries, over: number) {
 
 /**
  * Runs per over (Manhattan): one bar per side per over, wickets as red
- * dots above the bar. Hover shows the over's runs and wickets per side.
+ * dots above the bar. `stories` as in `WormChart`.
  */
 export function OverBarsChart({
   series,
@@ -519,7 +529,7 @@ export function OverBarsChart({
   maxOvers: number;
   height?: number;
   label: string;
-  /** Draw at this width and scale to fit (print). */
+  /** Draw at this width and scale to fit (the stream's chart card). */
   width?: number;
 }) {
   const { ref, width, k, svg, pointerX } = useChartBox(fixedWidth);
@@ -527,24 +537,37 @@ export function OverBarsChart({
   const g = barsGeometry(series, maxOvers, width, height);
   const { m, pw, ph, yTicks, slots, slotW, gap, bw, base, y, mid } = g;
 
+  const story = useOverStory({
+    frame: ref,
+    wide: width * k,
+    sides: series,
+    // The middle of an over's bars is the over itself.
+    overAt: (e) => (pointerX(e) - m.l) / slotW + 0.5,
+    x: (o) => mid(o) * k,
+  });
+  const over = story ? story.over : hover;
+
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const i = Math.floor((pointerX(e) - m.l) / slotW);
     setHover(i >= 0 && i < slots ? i + 1 : null);
   };
+  const box = svg(height);
 
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className="relative w-full" {...story?.frame}>
       {width > 0 && (
         <svg
-          {...svg(height)}
           role="img"
-          aria-label={label}
           onPointerMove={onMove}
           onPointerLeave={() => setHover(null)}
+          {...story?.drawing}
+          {...box}
+          className={cn(box.className, story?.drawing.className)}
+          aria-label={label}
         >
-          {hover !== null && (
+          {over !== null && (
             <rect
-              x={mid(hover) - slotW / 2}
+              x={mid(over) - slotW / 2}
               y={m.t}
               width={slotW}
               height={ph}
@@ -578,7 +601,8 @@ export function OverBarsChart({
           />
         </svg>
       )}
-      {hover !== null && (
+      {story?.card}
+      {!story && hover !== null && (
         <ChartTooltip x={mid(hover) * k} width={width * k}>
           <TooltipRows
             over={hover}

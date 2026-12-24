@@ -1,8 +1,8 @@
 /**
- * The auction's printed report: what it shows beyond the summary every
- * screen shares (`summarise`). Each team's squad as rows, the players who
- * went unsold, the trades in words, and how its blocks fall onto A4
- * sheets. A plain module: the page, the view and the share menu read it.
+ * The auction's report: what it says beyond the summary every screen shares
+ * (`summarise`). Each team's squad as rows, the players who went unsold and
+ * the trades in words. `~/lib/pdf/auction-report` draws it. A plain module:
+ * the share menu reads it too.
  */
 
 import { playingRoleLabel } from "~/lib/player-profile";
@@ -11,6 +11,7 @@ import {
   categoryOf,
   saleKindLabel,
   summarise,
+  TOP_BUYS,
   type AuctionSummary,
 } from "./summary";
 import type {
@@ -69,7 +70,7 @@ export type TradeLine =
 
 export interface ReportTrade {
   id: string;
-  /** ISO: the view shows it in the reader's time zone. */
+  /** ISO: said in the reader's time zone. */
   at: string;
   lines: TradeLine[];
   note: string | null;
@@ -85,22 +86,22 @@ export interface AuctionReport {
   purse: number;
   teams: ReportTeam[];
   sold: number;
+  /** Still to come: never brought up, or on the block right now. */
+  waiting: number;
   total_spent: number;
+  /** As many as there are teams, whose table stands beside them; five at least. */
   top_buys: ReportBuy[];
   unsold: ReportUnsold[];
   trades: ReportTrade[];
-  /** Whether any placed player has a role, or a category: columns to show. */
-  has_roles: boolean;
-  has_categories: boolean;
 }
 
 /** The auction's public board: what a shared link and the QR code open. */
 export const auctionBoardPath = (tournamentId: string) =>
   `/tournaments/${tournamentId}/auction`;
 
-/** The printable report (a page with no app shell, always light). */
+/** Its results as a PDF, which the server draws. */
 export const auctionReportPath = (tournamentId: string) =>
-  `${auctionBoardPath(tournamentId)}/report`;
+  `${auctionBoardPath(tournamentId)}/report.pdf`;
 
 /** Whether anyone has been placed in a team: there is something to send. */
 export function hasPlacements(
@@ -184,7 +185,6 @@ export function buildAuctionReport(
   const teams = teamsOf(summary, rules, results.adjustments);
   const names = namesOf(data);
   const teamNames = new Map(auction.teams.map((t) => [t.id, t.name]));
-  const rows = teams.flatMap((t) => t.rows);
 
   return {
     name: name?.trim() || auction.name,
@@ -193,13 +193,16 @@ export function buildAuctionReport(
     purse: rules.purse,
     teams,
     sold: summary.sold,
+    waiting: summary.waiting.length + (summary.on_block ? 1 : 0),
     total_spent: summary.total_spent,
-    top_buys: summary.top_buys.map((buy) => ({
-      id: buy.id,
-      name: buy.name,
-      team: buy.team.name,
-      price: buy.price,
-    })),
+    top_buys: summary.buys
+      .slice(0, Math.max(TOP_BUYS, teams.length))
+      .map((buy) => ({
+        id: buy.id,
+        name: buy.name,
+        team: buy.team.name,
+        price: buy.price,
+      })),
     unsold: summary.unsold.map(({ player, entry }) => ({
       id: player.id,
       name: player.name,
@@ -215,60 +218,5 @@ export function buildAuctionReport(
       ),
       note: trade.note,
     })),
-    has_roles: rows.some((r) => r.role),
-    has_categories: rows.some((r) => r.category),
   };
-}
-
-export interface SheetLimits {
-  /** What one sheet holds under its running header, CSS px. */
-  sheet: number;
-  /** The space between two blocks. */
-  gap: number;
-  /** Sheets one page (one canvas of the PDF) may run to. */
-  perPage: number;
-}
-
-/**
- * The report's blocks (a squad, the unsold list, the trades, the footer),
- * given by their estimated heights, as pages of sheets of block numbers.
- * Blocks stay in order and whole: a sheet takes them while they fit, and a
- * block taller than a sheet has one to itself. A page holds a few sheets
- * and no more, because the PDF draws each page as one picture and a phone
- * cannot draw a very tall one.
- */
-export function planSheets(
-  heights: readonly number[],
-  { sheet, gap, perPage }: SheetLimits,
-): number[][][] {
-  const sheets: number[][] = [];
-  let used = 0;
-  heights.forEach((height, i) => {
-    const current = sheets.at(-1);
-    if (current && used + gap + height <= sheet) {
-      current.push(i);
-      used += gap + height;
-    } else {
-      sheets.push([i]);
-      used = height;
-    }
-  });
-  const pages: number[][][] = [];
-  for (let i = 0; i < sheets.length; i += Math.max(1, perPage)) {
-    pages.push(sheets.slice(i, i + Math.max(1, perPage)));
-  }
-  return pages;
-}
-
-/** "Lions – auction results 2026-12-16.pdf": safe as a file name. */
-export function auctionReportFileName(
-  name: string,
-  date: Date = new Date(),
-): string {
-  const safe =
-    name
-      .replace(/[\\/:*?"<>|\r\n]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim() || "Auction";
-  return `${safe} – auction results ${date.toISOString().slice(0, 10)}.pdf`;
 }

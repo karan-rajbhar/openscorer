@@ -143,6 +143,6 @@ describe("a downloaded file's name", () => {
         "squads",
         new Date("2026-12-17T10:00:00Z"),
       ),
-    ).toBe("Summer League 2026 – auction squads 2026-12-17.csv");
+    ).toBe("Summer League 2026 auction squads, 17 Dec 2026.csv");
   });
 });

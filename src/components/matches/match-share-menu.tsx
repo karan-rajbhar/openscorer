@@ -1,8 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { FileText, ImageIcon, Link2 } from "lucide-react";
-import { toast } from "sonner";
+import { useTimeZoneParam } from "~/components/ds/local-date";
 import { ShareMenu } from "~/components/ds/share-menu";
 import type { Match } from "~/lib/match-types";
 import { useShareLink } from "./share-match-button";
@@ -10,8 +9,8 @@ import { useMatchShare } from "./use-match-share";
 
 /**
  * What a finished match has to send, behind one Share button: its link, the
- * summary image (the share sheet on phones, a download elsewhere) and the
- * printable report, a page that shares or prints as a PDF. The image starts
+ * summary image (the share sheet on phones, a download elsewhere) and its
+ * report, a PDF the server makes and the browser saves. The image starts
  * when the menu opens, because browsers open the share sheet only right
  * after a tap. The ball-by-ball data (Cricsheet) is in the ⋯ menu.
  */
@@ -27,25 +26,9 @@ export function MatchShareMenu({
   text?: string;
   className?: string;
 }) {
-  const router = useRouter();
   const link = useShareLink(match.id, title, text);
   const image = useMatchShare(match);
-
-  const openReport = () => {
-    try {
-      const reportUrl = `/matches/${match.id}/report`;
-      const isMobile = window.innerWidth < 768;
-      const w = window.open(
-        reportUrl,
-        "_blank",
-        isMobile ? undefined : "width=860,height=950",
-      );
-      if (!w) router.push(reportUrl);
-    } catch (err) {
-      console.error("Match report error:", err);
-      toast.error("Could not open the match report");
-    }
-  };
+  const tz = useTimeZoneParam();
 
   return (
     <>
@@ -67,7 +50,11 @@ export function MatchShareMenu({
             disabled: image.busy,
             onSelect: () => void image.share(),
           },
-          { label: "Match report", icon: FileText, onSelect: openReport },
+          {
+            label: "Match report (PDF)",
+            icon: FileText,
+            file: `/matches/${match.id}/report.pdf?${tz}`,
+          },
         ]}
       />
       <span role="status" className="sr-only">

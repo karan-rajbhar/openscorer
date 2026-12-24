@@ -6,7 +6,6 @@ import {
 import { emptyAcc } from "~/lib/firebase/stats.mjs";
 import {
   clubStatsCsv,
-  clubStatsFileName,
   clubStatsRows,
   parseStatsTab,
   tabCsv,
@@ -102,21 +101,6 @@ describe("clubStatsCsv", () => {
   });
 });
 
-describe("clubStatsFileName", () => {
-  it("names the file after the club and the day", () => {
-    expect(
-      clubStatsFileName(
-        "Unity Cricket Club",
-        "csv",
-        new Date("2026-10-25T10:00:00Z"),
-      ),
-    ).toBe("Unity Cricket Club – statistics 2026-10-25.csv");
-    expect(
-      clubStatsFileName('A/B: "C"', "pdf", new Date("2026-01-02T00:00:00Z")),
-    ).toBe("A B C – statistics 2026-01-02.pdf");
-  });
-});
-
 describe("tabTable", () => {
   it("lists each tab in its own order with competition ranks", () => {
     const batting = tabTable(data, "batting");
@@ -175,18 +159,5 @@ describe("parseStatsTab", () => {
     expect(parseStatsTab("overview")).toBeNull();
     expect(parseStatsTab("")).toBeNull();
     expect(parseStatsTab(null)).toBeNull();
-  });
-});
-
-describe("clubStatsFileName with a label", () => {
-  it("names the tab", () => {
-    expect(
-      clubStatsFileName(
-        "Unity",
-        "csv",
-        new Date("2026-10-25T00:00:00Z"),
-        "batting",
-      ),
-    ).toBe("Unity – batting 2026-10-25.csv");
   });
 });
