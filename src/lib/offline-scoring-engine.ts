@@ -15,6 +15,9 @@ import type { MatchesRow } from "~/lib/firebase/types";
 import { inningsPerSideOf } from "~/lib/multi-innings";
 import type { TeamPlayer } from "~/lib/match-types";
 
+/** By player: a batter's runs and balls; a bowler's runs, legal balls and wickets. */
+type Figures = Readonly<Record<string, readonly number[]>>;
+
 /**
  * Context containing all state required to process a delivery.
  */
@@ -63,6 +66,41 @@ export interface LocalScoringContext {
    * whose 4th innings, not its 2nd, decides it. Absent: 1.
    */
   inningsPerSide?: 1 | 2;
+  /** What those who are not in have in this innings: they may come back. */
+  figures?: { batting: Figures; bowling: Figures };
+}
+
+/** `ctx` with these players in, each with their own figures. Who leaves keeps theirs. */
+export function withPlayersIn<C extends LocalScoringContext>(
+  ctx: C,
+  players: Partial<Pick<LocalScoringContext, "strikerId" | "nonStrikerId" | "bowlerId">>,
+): C {
+  const batting = {
+    ...ctx.figures?.batting,
+    ...(ctx.strikerId && { [ctx.strikerId]: [ctx.strikerRuns, ctx.strikerBalls] }),
+    ...(ctx.nonStrikerId && { [ctx.nonStrikerId]: [ctx.nonStrikerRuns, ctx.nonStrikerBalls] }),
+  };
+  const bowling = {
+    ...ctx.figures?.bowling,
+    ...(ctx.bowlerId && {
+      [ctx.bowlerId]: [ctx.bowlerRunsConceded, ctx.bowlerBallsBowled, ctx.bowlerWickets],
+    }),
+  };
+  const now = { ...ctx, ...players, figures: { batting, bowling } };
+  const [strikerRuns = 0, strikerBalls = 0] = batting[now.strikerId ?? ""] ?? [];
+  const [nonStrikerRuns = 0, nonStrikerBalls = 0] = batting[now.nonStrikerId ?? ""] ?? [];
+  const [bowlerRunsConceded = 0, bowlerBallsBowled = 0, bowlerWickets = 0] =
+    bowling[now.bowlerId ?? ""] ?? [];
+  return {
+    ...now,
+    strikerRuns,
+    strikerBalls,
+    nonStrikerRuns,
+    nonStrikerBalls,
+    bowlerRunsConceded,
+    bowlerBallsBowled,
+    bowlerWickets,
+  };
 }
 
 /** Whether the context's innings decides the match when it ends. */
@@ -491,6 +529,17 @@ export function buildContextFromMatch(
     targetRuns: innings?.target_runs || null,
     maxBallsPerOver: match.max_balls_per_over ?? null,
     deliveriesInOver,
+    figures: {
+      batting: Object.fromEntries(
+        (innings?.batting_performances ?? []).map((b) => [b.user_id, [b.runs_scored, b.balls_faced]]),
+      ),
+      bowling: Object.fromEntries(
+        (innings?.bowling_performances ?? []).map((b) => [
+          b.user_id,
+          [b.runs_conceded, b.balls_bowled, b.wickets_taken],
+        ]),
+      ),
+    },
   };
 }
 

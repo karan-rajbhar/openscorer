@@ -76,6 +76,7 @@ import {
   processDeliveryLocally,
   buildContextFromMatch,
   deliveryResultToScoringState,
+  withPlayersIn,
   isInningsOver,
 } from "~/lib/offline-scoring-engine";
 import type { LocalScoringContext } from "~/lib/offline-scoring-engine";
@@ -149,8 +150,13 @@ import {
   penaltyLocally,
   endInningsLocally,
   deliveriesThisOver,
+  matchWithEnded,
   matchWithInningsEnded,
+  matchWithSuperOver,
+  isEnded,
+  isSameScore,
   leavesOpen,
+  missingFrom,
   replayOnDevice,
   undoneOnDevice,
   withoutUndone,
@@ -615,8 +621,11 @@ export function useScoring(
   /** "Restore ball" read back from the device, checked once a state shows. */
   const savedRedoRef = useRef<unknown>(null);
   const restoreRedoRef = useRef<() => void>(() => {});
-  /** Shows a ball that was on its way when scoring was closed, or is saved and not read back (set further down). */
-  const showOnItsWayRef = useRef<() => void>(() => {});
+  /**
+   * Puts what waits and is not on the screen there (set further down). `copied`:
+   * the match of this device's copy, which has just been shown.
+   */
+  const showOnItsWayRef = useRef<(copied?: Match) => void>(() => {});
 
   /** Save the undo history on the device (debounced; on page hide too). */
   const saveUndoHistory = useCallback(() => {
@@ -760,16 +769,6 @@ export function useScoring(
     setRawDeliveries(currentOverDeliveries);
     setLastBalls(currentOverDeliveries.map(deliveryLabel));
 
-    // Cache for offline use and rebuild local scoring context
-    cacheMatchData(matchId, {
-      match: m,
-      battingTeamPlayers: playersRef.current.batting,
-      bowlingTeamPlayers: playersRef.current.bowling,
-      strikerId: s,
-      nonStrikerId: ns,
-      bowlerId: b,
-      lastOverBowlerId: lob ?? null,
-    });
     localCtxRef.current = buildContextFromMatch(
       m,
       s,
@@ -865,15 +864,16 @@ export function useScoring(
    * score would go back, to an innings that is over perhaps, and what is
    * tapped there would be refused.
    */
-  const renderShown = useCallback(async (): Promise<Snapshot | null> => {
+  const renderShown = useCallback(async function show(): Promise<Snapshot | null> {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
     const pending = notConfirmed();
     if (localCtxRef.current && pending.some(inOfflineMode)) return null;
+    const names = squadNames();
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
-      squadNames(),
+      names,
       undefined,
       undoTargetsRef.current,
     );
@@ -884,6 +884,9 @@ export function useScoring(
     const keysOn = stop && !inOfflineMode(stop) && (!stop.instant || changesBalls(stop));
     setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
+    // The first read brings the squads after it: who has just come in, and
+    // still waits, has a name only now.
+    if (folded.reason === "snapshot" && squadNames().size > names.size) return show();
     return folded.state.snapshot;
   }, [notConfirmed, renderSnapshot, squadNames]);
 
@@ -898,7 +901,9 @@ export function useScoring(
       snapshotRef.current = data;
       baseRef.current = base;
       setFromDevice(false);
-      const own = savedRef.current.some((a) => LOG_ENTRY_TYPES.has(a.type));
+      // Saved with a correction, a pick or an Undo, `prev` is not the state before it.
+      const since = savedRef.current.filter((a) => !isSquadAddition(a));
+      const own = since.length === 1 && LOG_ENTRY_TYPES.has(since[0]!.type);
       // Every caller's `data` is from after these were saved.
       setSaved([]);
       // Another phone has scored since: put back now, the ball would count
@@ -923,7 +928,9 @@ export function useScoring(
         scheduleUndoSave();
       }
       const shown = await renderShown();
-      if (shown) promptForNeeds(needsOf(shown), false);
+      // Nobody bowls the next over of an innings whose last ball waits.
+      const over = localCtxRef.current && isInningsOver(localCtxRef.current);
+      if (shown && !over) promptForNeeds(needsOf(shown), false);
       // An undone ball goes back only to those it was bowled to and by: they
       // may have changed elsewhere since (a wrong player replaced).
       const ball = redoRef.current.at(-1);
@@ -1194,8 +1201,7 @@ export function useScoring(
       localCtxRef.current = now;
       // Scored on the page that was over this one: put back now, the ball
       // would count after that.
-      const score = ["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const;
-      if (before && score.some((figure) => before[figure] !== now[figure])) clearUndone();
+      if (before && !isSameScore(before, now)) clearUndone();
       setPendingCount(getPendingCount(matchId));
       loadedSquadTeamsRef.current = resolveSquadTeamIds(cached.match);
       // The confirmed state and its documents: predicting from them shows
@@ -1208,7 +1214,7 @@ export function useScoring(
         baseRef.current = confirmed.base;
         void renderShown();
       }
-      showOnItsWayRef.current();
+      showOnItsWayRef.current(cached.match);
       setFromDevice(true);
       if (!asking && !uncovered) toast.info("Offline: showing the score saved on this device");
       return true;
@@ -1271,7 +1277,9 @@ export function useScoring(
         }
         shown = true;
         restoreRedoRef.current();
-        showOnItsWayRef.current();
+        // Not again on what was read since: the other scorer's ball may be the
+        // same one.
+        if (!deviceConfirmedRef.current) showOnItsWayRef.current();
       } finally {
         // Whatever the device's storage does, the screen does not stay
         // loading.
@@ -1284,6 +1292,7 @@ export function useScoring(
     };
   }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut, clearUndone]);
 
+  // The one place the copy is kept: what a handler has is from before its tap.
   useEffect(() => {
     if (!match) return;
     cacheMatchData(matchId, {
@@ -1901,6 +1910,9 @@ export function useScoring(
       setLastOverBowlerId(state.last_bowler_id);
     }
 
+    // The state has the bowler's overs only; what is bowled next is counted in balls.
+    const bowlerBalls = localCtxRef.current?.bowlerBallsBowled;
+
     // Optimistically update match state so UI components reflect scores immediately
     setMatch((prev) => {
       if (!prev) return prev;
@@ -2025,6 +2037,7 @@ export function useScoring(
                   is_current_bowler:
                     !state.needs_bowler && bp.user_id === state.bowler_id,
                   overs_bowled: effectiveOvers ?? bp.overs_bowled,
+                  balls_bowled: bowlerBalls ?? bp.balls_bowled,
                   maidens: effectiveMaidens ?? bp.maidens,
                   runs_conceded: effectiveRuns ?? bp.runs_conceded,
                   wickets_taken: effectiveWickets ?? bp.wickets_taken,
@@ -2048,7 +2061,7 @@ export function useScoring(
                 innings_id: inn.id,
                 user_id: effectiveBowlerId,
                 overs_bowled: effectiveOvers ?? 0,
-                balls_bowled: 0,
+                balls_bowled: bowlerBalls ?? 0,
                 maidens: effectiveMaidens ?? 0,
                 runs_conceded: effectiveRuns ?? 0,
                 wickets_taken: effectiveWickets ?? 0,
@@ -2228,6 +2241,7 @@ export function useScoring(
       names,
       undefined,
       undoTargetsRef.current,
+      before,
     );
     if (folded.applied === pending.length && folded.reason === "same_bowler_next_over") {
       const error = "This bowler bowled the last over. Choose someone else.";
@@ -2346,12 +2360,11 @@ export function useScoring(
         return { data: null, error: "Innings is complete" };
       }
 
-      const ctxToProcess = {
-        ...currentCtx,
+      const ctxToProcess = withPlayersIn(currentCtx, {
         strikerId: batsmanId,
         nonStrikerId: nonStriker,
-        bowlerId: bowlerId,
-      };
+        bowlerId,
+      });
 
       const queuedBall = enqueuePendingBall(
         {
@@ -2398,17 +2411,6 @@ export function useScoring(
       setRawDeliveries((prev) => [...prev, newDeliveryToEdit]);
 
       applyState(computedState);
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
-          strikerId: result.strikerId,
-          nonStrikerId: result.nonStrikerId,
-          bowlerId: result.needsBowler ? null : result.bowlerId,
-          lastOverBowlerId: result.overCompleted ? bowlerId : lastOverBowlerId,
-        });
-      }
 
       setPendingCount(getPendingCount(matchId));
       setIsProcessing(false);
@@ -2697,13 +2699,18 @@ export function useScoring(
     return replayOnDevice(start, rest, match);
   };
 
-  /** The score `ctx`, worked out on this device, on the screen. */
-  const showOnDevice = (ctx: ReplayedContext) => {
+  /** The score `ctx`, worked out on this device, on the screen. `ball`: its last one, when that is new there. */
+  const showOnDevice = (ctx: ReplayedContext, ball?: BallEvent) => {
     localCtxRef.current = ctx;
     const { batting, bowling } = playersRef.current;
-    const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling);
+    const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling, ball);
+    if (ctx.ended) setMatch((prev) => prev && matchWithEnded(prev, ctx));
+    // Ended, an innings has nobody in: a ball there would be refused.
+    const ended = isEnded(ctx)
+      ? { innings_completed: true, striker_id: null, non_striker_id: null, bowler_id: null }
+      : {};
     // Nothing is decided on the device: no result, no innings break.
-    applyState({ ...state, match_completed: false, innings_break: false }, false);
+    applyState({ ...state, ...ended, match_completed: false, innings_break: false }, false);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
 
@@ -2713,15 +2720,66 @@ export function useScoring(
     if (confirmed) showOnDevice(scoreOnDevice(notConfirmed(), confirmed));
   };
 
-  // Such a ball was on no screen yet: missing there, it would be entered once
-  // more. What was scored after it was scored on a screen that had it.
+  /** `at` with another innings in play, on the screen too: its sides, and nothing bowled in it yet. */
+  const turnTo = (at: Match, turn: (m: Match) => Match): Match => {
+    const now = turn(at);
+    setMatch((prev) => prev && turn(prev));
+    if (now.current_innings === at.current_innings) return now;
+    setLastBalls([]);
+    setRawDeliveries([]);
+    const { batting, bowling } = playersRef.current;
+    const isIn = (squad: Player[], teamId: string | null) =>
+      !squad[0] || squad[0].team_id === teamId;
+    const teams = resolveSquadTeamIds(now);
+    if (isIn(batting, teams.bowling) && isIn(bowling, teams.batting)) {
+      playersRef.current = { batting: bowling, bowling: batting };
+      setBattingTeamPlayers(bowling);
+      setBowlingTeamPlayers(batting);
+    }
+    return now;
+  };
+
+  // A ball that was on its way when scoring was closed, that is saved and not
+  // read back, or that was tapped just before the app was killed: missing on
+  // the screen, it would be entered once more.
   useEffect(() => {
-    showOnItsWayRef.current = () => {
+    showOnItsWayRef.current = (copied) => {
       const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
+      const shown = localCtxRef.current;
       const waiting = notConfirmed();
-      if (!confirmed || !waiting.filter(inOfflineMode).at(-1)?.unseen) return;
-      const { start, rest } = countOnDevice(waiting, confirmed);
-      showOnDevice(replayOnDevice(start, rest, confirmed.match));
+      const last = waiting.filter(inOfflineMode).at(-1);
+      if (!confirmed || !shown || !last || !(copied || last.unseen)) return;
+      const at = copied ?? match ?? confirmed.match;
+      const { counts, start, rest } = countOnDevice(waiting, confirmed);
+      const all = replayOnDevice(start, rest, at);
+      const missing = missingFrom(shown, start, rest, at);
+      if (missing?.length) {
+        let ctx: ReplayedContext = shown;
+        let now = at;
+        for (const action of missing) {
+          const ball = action.type === "recordBall" ? action.payload.event : undefined;
+          if (ball && !ctx.deliveriesInOver) setLastBalls([]);
+          const { totalRuns } = ctx;
+          ctx = replayOnDevice(ctx, [action], now);
+          if (action.type === "endInnings") {
+            now = turnTo(now, (m) => matchWithInningsEnded(m, totalRuns));
+          } else if (action.type === "startSuperOver") now = turnTo(now, matchWithSuperOver);
+          showOnDevice(ctx, ball);
+        }
+        setLastOverBowlerId(all.lastOverBowlerId ?? null);
+        return;
+      }
+      if (all.currentInnings > shown.currentInnings) return;
+      // The copy has something else (a ball taken back just before the app was
+      // killed): what waits is what will be sent, when all of it counts here.
+      const counted = !rest.some((a) => isCorrection(a) && !counts.includes(a));
+      if (missing ? last.unseen && last.type !== "recordBall" : last.unseen || (copied && counted)) {
+        if (all.currentInnings < shown.currentInnings) {
+          turnTo(at, (m) => matchWithInningsReopened(m, all.currentInnings));
+        }
+        showOnDevice(all);
+        if (!all.overCompleted) setLastBalls((was) => was.slice(0, all.deliveriesInOver));
+      }
     };
   });
 
@@ -3241,44 +3299,7 @@ export function useScoring(
       const inn2 = match?.innings?.find((i) => i.innings_number === 2);
       const superOverBattingTeamId = inn2?.team_id ?? match?.team2_id;
 
-      setMatch((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          status: "live",
-          current_innings: newInningsNum,
-          current_over: 0,
-          current_ball: 0,
-          winning_team_id: null,
-          result_type: null,
-          result_description: "Super Over in progress",
-          innings: [
-            ...(prev.innings ?? []).map((i) =>
-              i.is_completed ? i : { ...i, is_completed: true },
-            ),
-            {
-              id: `local-super-over-${newInningsNum}`,
-              match_id: prev.id,
-              innings_number: newInningsNum,
-              team_id: superOverBattingTeamId ?? prev.team2_id,
-              total_runs: 0,
-              total_wickets: 0,
-              total_balls: 0,
-              total_overs: 0,
-              is_completed: false,
-              target_runs: null,
-              extras_total: 0,
-              extras_byes: 0,
-              extras_leg_byes: 0,
-              extras_wides: 0,
-              extras_no_balls: 0,
-              extras_penalties: 0,
-              batting_performances: [],
-              bowling_performances: [],
-            },
-          ],
-        };
-      });
+      setMatch((prev) => prev && matchWithSuperOver(prev));
 
       setStrikerId(null);
       setNonStrikerId(null);
@@ -3323,19 +3344,8 @@ export function useScoring(
           oversPerInnings: 1,
           wicketsPerInnings: 2,
           deliveriesInOver: 0,
+          figures: undefined,
         };
-      }
-
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
-          strikerId: null,
-          nonStrikerId: null,
-          bowlerId: null,
-          lastOverBowlerId: null,
-        });
       }
 
       optionsRef.current?.onNeedsBatsman?.({ inningsBreak: true });
@@ -3427,8 +3437,7 @@ export function useScoring(
       setStrikerId(sId);
       setNonStrikerId(nsId);
       if (localCtxRef.current) {
-        localCtxRef.current.strikerId = sId;
-        localCtxRef.current.nonStrikerId = nsId;
+        localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
       }
       setMatch((prev) => {
         if (!prev) return prev;
@@ -3479,17 +3488,6 @@ export function useScoring(
         return { ...prev, innings };
       });
       setPendingCount(getPendingCount(matchId));
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers: squads.batting,
-          bowlingTeamPlayers: squads.bowling,
-          strikerId: sId,
-          nonStrikerId: nsId,
-          bowlerId: currentBowlerId,
-          lastOverBowlerId,
-        });
-      }
       setIsProcessing(false);
       return { error: null };
     }
@@ -3514,8 +3512,7 @@ export function useScoring(
         setStrikerId(sId);
         setNonStrikerId(nsId);
         if (localCtxRef.current) {
-          localCtxRef.current.strikerId = sId;
-          localCtxRef.current.nonStrikerId = nsId;
+          localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
         }
       }
       setPendingCount(getPendingCount(matchId));
@@ -3559,24 +3556,8 @@ export function useScoring(
         setRawDeliveries([]);
       }
 
-      // Lookup new bowler's existing performance in current innings or default to 0
-      const currentInn = match?.innings?.find(
-        (i) => i.innings_number === match?.current_innings,
-      );
-      const existingPerf = currentInn?.bowling_performances?.find(
-        (bp) => bp.user_id === bowlerId,
-      );
-
-      const bowlerRuns = existingPerf?.runs_conceded ?? 0;
-      const bowlerBalls = existingPerf?.balls_bowled ?? 0;
-      const bowlerWickets = existingPerf?.wickets_taken ?? 0;
-
-      // Update local scoring engine context with new bowler's stats
       if (localCtxRef.current) {
-        localCtxRef.current.bowlerId = bowlerId;
-        localCtxRef.current.bowlerRunsConceded = bowlerRuns;
-        localCtxRef.current.bowlerBallsBowled = bowlerBalls;
-        localCtxRef.current.bowlerWickets = bowlerWickets;
+        localCtxRef.current = withPlayersIn(localCtxRef.current, { bowlerId });
       }
 
       setCurrentBowlerId(bowlerId);
@@ -3643,17 +3624,6 @@ export function useScoring(
       }
       showLocally();
       setPendingCount(getPendingCount(matchId));
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers: squads.batting,
-          bowlingTeamPlayers: squads.bowling,
-          strikerId,
-          nonStrikerId,
-          bowlerId,
-          lastOverBowlerId,
-        });
-      }
       setIsProcessing(false);
       return { error: null };
     }

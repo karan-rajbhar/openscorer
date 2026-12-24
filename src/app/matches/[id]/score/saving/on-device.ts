@@ -16,6 +16,7 @@ import { type UndoneBall } from "~/lib/scoring-undo";
 import {
   processDeliveryLocally,
   deliveriesIn,
+  withPlayersIn,
 } from "~/lib/offline-scoring-engine";
 import type {
   DeliveryResult,
@@ -37,9 +38,10 @@ export function retireLocally(
   p: RetireBatterPayload,
 ): LocalScoringContext {
   return {
-    ...ctx,
-    strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
-    nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
+    ...withPlayersIn(ctx, {
+      strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
+      nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
+    }),
     // Retired hurt is not out; retired out is a wicket.
     totalWickets: ctx.totalWickets + (p.type === "retired_out" ? 1 : 0),
   };
@@ -93,6 +95,7 @@ export function endInningsLocally(
     bowlerWickets: 0,
     targetRuns: next.target,
     deliveriesInOver: 0,
+    figures: undefined,
   };
 }
 
@@ -148,6 +151,46 @@ export function matchWithInningsEnded(prev: Match, runs: number): Match {
   };
 }
 
+/** The match with a super over begun on this device: who batted second bats first. */
+export function matchWithSuperOver(prev: Match): Match {
+  const innings = prev.innings ?? [];
+  const number =
+    Math.max(prev.current_innings ?? 2, ...innings.map((i) => i.innings_number)) + 1;
+  return {
+    ...prev,
+    status: "live",
+    current_innings: number,
+    current_over: 0,
+    current_ball: 0,
+    winning_team_id: null,
+    result_type: null,
+    result_description: "Super Over in progress",
+    innings: [
+      ...innings.map((i) => (i.is_completed ? i : { ...i, is_completed: true })),
+      {
+        id: `local-super-over-${number}`,
+        match_id: prev.id,
+        innings_number: number,
+        team_id: innings.find((i) => i.innings_number === 2)?.team_id ?? prev.team2_id,
+        total_runs: 0,
+        total_wickets: 0,
+        total_balls: 0,
+        total_overs: 0,
+        is_completed: false,
+        target_runs: null,
+        extras_total: 0,
+        extras_byes: 0,
+        extras_leg_byes: 0,
+        extras_wides: 0,
+        extras_no_balls: 0,
+        extras_penalties: 0,
+        batting_performances: [],
+        bowling_performances: [],
+      },
+    ],
+  };
+}
+
 /** Shown by the offline engine alone: neither predicted nor a correction of balls. */
 export const inOfflineMode = (a: QueuedAction): boolean =>
   !a.instant && !isCorrection(a) && !isSquadAddition(a);
@@ -173,9 +216,19 @@ export function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] 
   return out;
 }
 
+/** An innings as it stood when it was ended on the device. */
+type EndedInnings = Pick<
+  NonNullable<Match["innings"]>[number],
+  "innings_number" | "total_runs" | "total_wickets" | "total_balls"
+>;
+
 /** A local context with what its last delivery left to do (over, crease, innings). */
 export type ReplayedContext = LocalScoringContext &
-  Partial<DeliveryResult> & { lastOverBowlerId?: string | null };
+  Partial<DeliveryResult> & {
+    lastOverBowlerId?: string | null;
+    /** The innings that ended on the way here. */
+    ended?: readonly EndedInnings[];
+  };
 
 /** What a delivery left to do, settled by what came after it. */
 const SETTLED: Partial<ReplayedContext> = {
@@ -200,25 +253,21 @@ const REPLAY_STEPS: {
 } = {
   recordBall: (ctx, { payload: p }) => {
     const after = processDeliveryLocally(
-      {
-        ...ctx,
+      withPlayersIn(ctx, {
         strikerId: p.batsmanId || ctx.strikerId,
         nonStrikerId: p.nonStrikerId || ctx.nonStrikerId,
         bowlerId: p.bowlerId || ctx.bowlerId,
-      },
+      }),
       p.event,
     );
     return { ...after, lastOverBowlerId: after.overCompleted ? p.bowlerId : ctx.lastOverBowlerId };
   },
   setBatsmen: (ctx, { payload: p }) => ({
-    ...ctx,
-    strikerId: p.strikerId,
-    nonStrikerId: p.nonStrikerId,
+    ...withPlayersIn(ctx, { strikerId: p.strikerId, nonStrikerId: p.nonStrikerId }),
     needsBatsman: false,
   }),
   setBowler: (ctx, { payload: p }) => ({
-    ...ctx,
-    bowlerId: p.bowlerId,
+    ...withPlayersIn(ctx, { bowlerId: p.bowlerId }),
     needsBowler: false,
   }),
   reassignOverBowler: (ctx, { payload: p }) => ({ ...ctx, bowlerId: p.bowlerId }),
@@ -248,6 +297,15 @@ const REPLAY_STEPS: {
           : { target: ctx.totalRuns + 1 },
     ),
     ...SETTLED,
+    ended: [
+      ...(ctx.ended ?? []),
+      {
+        innings_number: ctx.currentInnings,
+        total_runs: ctx.totalRuns,
+        total_wickets: ctx.totalWickets,
+        total_balls: ctx.totalBalls,
+      },
+    ],
   }),
   startSuperOver: (ctx) => ({
     ...ctx,
@@ -265,6 +323,7 @@ const REPLAY_STEPS: {
     oversPerInnings: 1,
     wicketsPerInnings: 2,
     deliveriesInOver: 0,
+    figures: undefined,
   }),
 };
 
@@ -285,6 +344,48 @@ export function replayOnDevice(
     if (step) ctx = step(ctx, action, match);
   }
   return ctx;
+}
+
+/**
+ * The match with the innings that ended on the way to `ctx`, and the target
+ * after them: a ball of theirs may have been corrected since.
+ */
+export const matchWithEnded = (prev: Match, ctx: ReplayedContext): Match => ({
+  ...prev,
+  innings: prev.innings?.map((i) =>
+    i.innings_number === ctx.currentInnings
+      ? { ...i, target_runs: ctx.targetRuns }
+      : { ...i, ...ctx.ended?.find((e) => e.innings_number === i.innings_number) },
+  ),
+});
+
+/** Whether the innings in play has ended on the way to `ctx`, and nothing opened after it (a chase). */
+export const isEnded = (ctx: ReplayedContext): boolean =>
+  ctx.ended?.at(-1)?.innings_number === ctx.currentInnings;
+
+/** Whether two are the same score: innings, balls, runs and wickets. */
+export const isSameScore = (a: LocalScoringContext, b: LocalScoringContext): boolean =>
+  (["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const).every(
+    (figure) => a[figure] === b[figure],
+  );
+
+/**
+ * Which of `actions`, replayed from `start`, the score `shown` does not have:
+ * those after the last it is level with. Null when it is level with none.
+ */
+export function missingFrom(
+  shown: LocalScoringContext,
+  start: ReplayedContext,
+  actions: readonly QueuedAction[],
+  match: DeviceInningsMatch | null,
+): QueuedAction[] | null {
+  let ctx = start;
+  let level = isSameScore(ctx, shown) ? 0 : null;
+  for (const [i, action] of actions.entries()) {
+    ctx = replayOnDevice(ctx, [action], match);
+    if (isSameScore(ctx, shown) && !isEnded(ctx)) level = i + 1;
+  }
+  return level === null ? null : actions.slice(level);
 }
 
 /**
