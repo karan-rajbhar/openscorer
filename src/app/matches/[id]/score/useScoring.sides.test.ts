@@ -761,3 +761,27 @@ describe.each([null, 8])("bowled the whole over, without a signal (balls an over
     expect([ballsStored(), bowlers()]).toEqual([[7], [["b5"], ["b2"]]]);
   });
 });
+
+it("back on the first of two open pages of a match, what was scored on the second is there", async () => {
+  seed({ overs_per_innings: 5 });
+  const first = await open();
+  await bat(first, "a1", "a2");
+  await bowl(first, "b1");
+  await balls(first, 1, { runsScored: 0 });
+  await saved();
+  const over = renderHook(() => useScoring(M));
+  await waitFor(() => expect(over.result.current.loading).toBe(false));
+  await balls(over.result, 1, { runsScored: 1 });
+  await saved();
+  signal(false);
+  await balls(over.result, 1, { runsScored: 3 });
+  over.unmount();
+  await settled();
+  const { match, strikerId, nonStrikerId } = first.current;
+  expect([match!.innings![0]!.total_balls, match!.innings![0]!.total_runs]).toEqual([3, 4]);
+  expect([strikerId, nonStrikerId]).toEqual(["a1", "a2"]);
+  await balls(first, 1, { runsScored: 4 });
+  await signalBack(first);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([4]);
+});

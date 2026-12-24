@@ -422,6 +422,8 @@ export function useScoring(
   const [access, setAccess] = useState<ScoringAccess | null>(null);
   /** The screen shows this device's copy: the server has not answered yet. */
   const [fromDevice, setFromDevice] = useState(false);
+  /** How often this page came back from under another one of the match (the phone app). */
+  const [uncovered, setUncovered] = useState(0);
   /**
    * When the server last answered who may score; null: not yet, or it is
    * to be asked again with the next read (it refused what was sent).
@@ -545,7 +547,11 @@ export function useScoring(
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    return ownQueue(matchId, () => flushQueueRef.current?.());
+    return ownQueue(
+      matchId,
+      () => flushQueueRef.current?.(),
+      () => setUncovered((times) => times + 1),
+    );
   }, [matchId, refreshQueueState]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
@@ -1132,7 +1138,7 @@ export function useScoring(
         void renderShown();
       }
       setFromDevice(true);
-      if (!asking) toast.info("Offline: showing the score saved on this device");
+      if (!asking && !uncovered) toast.info("Offline: showing the score saved on this device");
       return true;
     };
     const init = async () => {
@@ -1169,9 +1175,11 @@ export function useScoring(
         void history.then(() => {
           if (!cancelled && shown) restoreRedoRef.current();
         });
-        // Offline: don't wait for a server call that cannot succeed.
+        // Offline: don't wait for a server call that cannot succeed. What was
+        // scored on the page over this one is on the device too: shown at
+        // once, and read behind it (`fromDevice`).
         let fromDevice = false;
-        if (isOfflineNow()) {
+        if (isOfflineNow() || uncovered) {
           await atMost(history, DEVICE_WAIT_MS);
           fromDevice = await restoreFromCache();
         }
@@ -1201,7 +1209,7 @@ export function useScoring(
     return () => {
       cancelled = true;
     };
-  }, [readFromServer, matchId, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut]);
+  }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut]);
 
   useEffect(() => {
     if (!match) return;
