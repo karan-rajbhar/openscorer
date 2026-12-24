@@ -63,6 +63,7 @@ import { PdfLink } from "~/components/ds/pdf-link";
 import { ScreenBar, ScreenWash, Sheet } from "~/components/ds/screen";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import { TAB_BAR_ITEMS, TEAMS } from "../_components/sample";
+import { LegalSpecimen } from "./legal";
 
 function ScreenTop() {
   return (
@@ -305,6 +306,7 @@ export function ContentSection() {
       <CardSpecimens />
       <DisclosureSpecimen />
       <ListSpecimen />
+      <LegalSpecimen />
     </DocSection>
   );
 }

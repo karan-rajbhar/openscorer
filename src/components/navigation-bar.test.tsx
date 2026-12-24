@@ -91,6 +91,15 @@ describe("NavigationBar Component", () => {
     expect(screen.getByRole("button", { name: /user menu/i })).toHaveTextContent(
       "KS",
     );
+    // The way to what only More has, such as leaving for good: no tab bar here.
+    fireEvent.pointerDown(screen.getByRole("button", { name: /user menu/i }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(screen.getByRole("menuitem", { name: "More" })).toHaveAttribute(
+      "href",
+      "/more",
+    );
   });
 
   it("triggers search navigation on query submission", () => {

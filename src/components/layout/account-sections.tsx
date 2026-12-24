@@ -3,12 +3,16 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
+  Ban,
   Download,
+  FileText,
   LogOut,
   Mail,
   MonitorSmartphone,
   PlusCircle,
   Shield,
+  ShieldCheck,
+  Trash2,
   Trophy,
   UserCheck,
   UserPlus,
@@ -25,6 +29,7 @@ import { Button } from "~/components/ui/button";
 import { useAuth } from "~/lib/auth";
 import { firebaseAppCheckSiteKey } from "~/lib/firebase/config";
 import { useSignOut, useUsername } from "~/lib/hooks/useAccount";
+import { SUPPORT_EMAIL } from "~/lib/legal/text";
 import { useTheme, type Theme } from "~/lib/theme-provider";
 
 const PLACES = [
@@ -155,8 +160,9 @@ export function InvitesSection() {
 const noSubscribe = () => () => {};
 
 /**
- * This device (install, notifications, theme), then Sign out when signed
- * in (N29): what belongs to the phone in one card, in the rows' look.
+ * This device (install, notifications, theme), then whom one blocked and
+ * Sign out when signed in (N29): what belongs to the phone in one card, in
+ * the rows' look.
  */
 export function SettingsSection() {
   const { user } = useAuth();
@@ -207,6 +213,11 @@ export function SettingsSection() {
       {user && (
         <ListCard>
           <ListRow
+            href="/blocked"
+            leading={<RowIcon icon={Ban} />}
+            title="People you blocked"
+          />
+          <ListRow
             onClick={() => void signOut()}
             disabled={pending}
             leading={<LogOut className="h-4.5 w-4.5 shrink-0 text-destructive" aria-hidden="true" />}
@@ -233,6 +244,52 @@ export function SettingsSection() {
           </a>{" "}
           apply.
         </p>
+      )}
+    </section>
+  );
+}
+
+/** What we promise and what we ask, where to write, and, last and apart, the way out for good. */
+export function AboutSection() {
+  const { user } = useAuth();
+  return (
+    <section className="space-y-3">
+      <SectionHeader title="About" />
+      <ListCard>
+        <ListRow
+          href="/privacy"
+          leading={<RowIcon icon={ShieldCheck} />}
+          title="Privacy policy"
+        />
+        <ListRow
+          href="/terms"
+          leading={<RowIcon icon={FileText} />}
+          title="Terms"
+        />
+        {/* The address itself: not everybody has an app for mail here. */}
+        <ListRow
+          href={`mailto:${SUPPORT_EMAIL}`}
+          leading={<RowIcon icon={Mail} />}
+          title="Write to us"
+          subtitle={SUPPORT_EMAIL}
+        />
+      </ListCard>
+      {user && (
+        <ListCard className="mt-8">
+          <ListRow
+            href="/account/delete"
+            leading={
+              <Trash2
+                className="h-4.5 w-4.5 shrink-0 text-destructive"
+                aria-hidden="true"
+              />
+            }
+            title={
+              <span className="text-destructive">Delete your account</span>
+            }
+            subtitle="At once, and for good"
+          />
+        </ListCard>
       )}
     </section>
   );
