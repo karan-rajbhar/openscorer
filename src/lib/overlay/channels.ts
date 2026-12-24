@@ -36,7 +36,7 @@ export const MAX_CHANNELS = 20;
 /** A refusal or bad input, with a message to show as is. */
 export class ChannelError extends Error {}
 
-function toChannel(row: StreamChannelsRow): StreamChannel {
+export function toChannel(row: StreamChannelsRow): StreamChannel {
   return {
     id: row.id,
     name: row.name,
@@ -52,7 +52,7 @@ function byName(a: StreamChannel, b: StreamChannel): number {
 
 export function cleanChannelName(raw: unknown): string {
   const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
-  if (!name) throw new ChannelError("Give the channel a name");
+  if (!name) throw new ChannelError("Give the link a name");
   if (name.length > MAX_CHANNEL_NAME) {
     throw new ChannelError(
       `Keep the name under ${MAX_CHANNEL_NAME} characters`,
@@ -69,7 +69,7 @@ async function channelOf(
     STREAM_CHANNELS,
     channelId,
   )) as unknown as StreamChannelsRow | null;
-  if (!row) throw new ChannelError("Channel not found");
+  if (!row) throw new ChannelError("This link is not there any more");
   return row;
 }
 
@@ -125,26 +125,29 @@ export function listPersonalChannels(
   return queryChannels(ds, "owner_id", userId);
 }
 
-/** A club channel (club admins) or, without `clubId`, a personal one. */
+/**
+ * A club channel (club admins) or, without `clubId`, a personal one. `id`:
+ * of the request it is made for (`~/lib/made-once`).
+ */
 export async function createChannel(
   ds: DataSource,
   userId: string,
-  input: { clubId?: string | null; name: unknown },
+  input: { id?: string | null; clubId?: string | null; name: unknown },
 ): Promise<StreamChannel> {
   const name = cleanChannelName(input.name);
   const clubId = input.clubId || null;
   if (clubId && !(await isClubAdmin(ds, clubId, userId))) {
-    throw new ChannelError("Only club admins can add the club's channels");
+    throw new ChannelError("Only club admins can add the club's links");
   }
   const existing = clubId
     ? await listClubChannels(ds, clubId)
     : await listPersonalChannels(ds, userId);
   if (existing.length >= MAX_CHANNELS) {
-    throw new ChannelError(`There can be up to ${MAX_CHANNELS} channels`);
+    throw new ChannelError(`There can be up to ${MAX_CHANNELS} links`);
   }
   const now = new Date().toISOString();
   const row: StreamChannelsRow = {
-    id: newId(),
+    id: input.id ?? newId(),
     club_id: clubId,
     owner_id: clubId ? null : userId,
     name,
@@ -166,7 +169,7 @@ export async function renameChannel(
   const name = cleanChannelName(rawName);
   const row = await channelOf(ds, channelId);
   if (!(await canManageChannel(ds, row, userId))) {
-    throw new ChannelError("You cannot change this channel");
+    throw new ChannelError("You cannot change this link");
   }
   await ds.update(STREAM_CHANNELS, channelId, {
     name,
@@ -183,7 +186,7 @@ export async function deleteChannel(
 ): Promise<void> {
   const row = await channelOf(ds, channelId);
   if (!(await canManageChannel(ds, row, userId))) {
-    throw new ChannelError("You cannot delete this channel");
+    throw new ChannelError("You cannot delete this link");
   }
   await ds.delete(STREAM_CHANNELS, channelId);
 }
@@ -239,13 +242,13 @@ export async function setChannelMatch(
       (row.club_id !== null &&
         (await clubsOfMatch(ds, match)).includes(row.club_id));
     if (!allowed) {
-      throw new ChannelError("This channel belongs to another club");
+      throw new ChannelError("This link belongs to another club");
     }
   } else if (
     !manages &&
     !(row.match_id && (await canProduceOverlay(ds, row.match_id, userId)))
   ) {
-    throw new ChannelError("You cannot take this channel off air");
+    throw new ChannelError("You cannot take the match off this link");
   }
 
   if ((row.match_id ?? null) !== matchId) {

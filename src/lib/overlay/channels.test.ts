@@ -118,7 +118,7 @@ describe("stream channels", () => {
     );
     await setChannelMatch(ds, "owner", ch.id, "A");
     await expect(setChannelMatch(ds, "stranger", ch.id, null)).rejects.toThrow(
-      /off air/,
+      /off this link/,
     );
     await expect(setChannelMatch(ds, "owner", ch.id, "nope")).rejects.toThrow(
       /Match not found/,
