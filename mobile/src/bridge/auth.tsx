@@ -17,6 +17,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { signOutEverywhere } from "@/data/account";
 import { clearFiles } from "@/files/send-file";
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
+import { clearPastedText } from "~/lib/auction/pasted-text";
 import { clearShortlists } from "~/lib/auction/shortlist";
 import { forgetBlocks } from "~/lib/blocks/on-device";
 import { forgetWaiting } from "~/lib/reports/on-device";
@@ -131,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearMyPlayers();
     clearRecentPlayers();
     clearShortlists();
+    clearPastedText();
     forgetBlocks();
     forgetWaiting();
     if (GOOGLE.webClientId) await GoogleSignin.signOut().catch(() => undefined);

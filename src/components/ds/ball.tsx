@@ -84,7 +84,9 @@ export function OverStrip({
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <span className="shrink-0 text-xs text-muted-foreground">{title}</span>
-      <ol className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+      {/* relative: the balls' hidden words (absolute) stay in this scroll
+          box, not in the page's width. */}
+      <ol className="no-scrollbar relative flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
         {balls.map((b, i) => (
           <li key={i}>
             <BallChip kind={b.kind} label={b.label} />

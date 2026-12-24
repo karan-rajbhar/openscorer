@@ -89,6 +89,8 @@ export interface ExportTeamStats {
   bowlers: ExportBowler[];
   /** The side `bowlers` play for. */
   bowlingSide: string;
+  /** The other side won: two sides of one club may have the same name. */
+  lost: boolean;
 }
 
 export interface MatchExportSummary {
@@ -165,6 +167,7 @@ export function buildExportSummary(
       econ: bowlerEconomy(b, bpo),
     })),
     bowlingSide: bowling.team.name,
+    lost: Boolean(match.winning_team_id) && match.winning_team_id !== team.id,
     };
   };
 
@@ -1022,6 +1025,22 @@ export function allInnings(match: Match): ReportInnings[] {
     .map((inn) =>
       reportInnings(inn, inningsHeading(match, inn), teamOf(inn), match),
     );
+}
+
+/**
+ * The innings a scorecard opens at: the one in play (at a break the one just
+ * over, which has something in it), or a finished match from its start.
+ * `watched`: it was in play when it was opened, and keeps the innings it
+ * ended with.
+ */
+export function openInnings(
+  match: Match,
+  watched = false,
+): ReportInnings | undefined {
+  const all = allInnings(match);
+  if (!watched && (match.status === "completed" || match.status === "abandoned"))
+    return all[0];
+  return all.filter((i) => i.batters.length > 0 || i.runs > 0).at(-1) ?? all[0];
 }
 
 /** One way all through a report: with two innings a side "213" all out, "450/7d", "180/4"; with one as on the match page, "120/10". */

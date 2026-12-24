@@ -155,7 +155,7 @@ export function ThisIsMeSection() {
       <Specimen
         id="spec-waiting-for-your-answer"
         title="Waiting for your answer"
-        usage="For whoever runs the team: above the squad, and on Home. Three at once. Yes and no both take a second look, as neither can be taken back. The row says what came of it, in its place."
+        usage="For whoever runs the team: above the squad, and on Home. Three at once. Yes and no both take a second look, as neither can be taken back. Once answered, a row says what came of it, below under 'Answered'."
         bodyClassName="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
       >
         {THEIRS.map(([caption, answered, error, claim = toAnswer]) => (

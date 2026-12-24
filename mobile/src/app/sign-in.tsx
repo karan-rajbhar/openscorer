@@ -101,6 +101,7 @@ export default function SignIn() {
       </View>
       {GOOGLE.webClientId ? (
         <Press
+          once
           onPress={() => void run("google", () => signInWithGoogle(email ?? undefined))}
           disabled={busy !== null}
           accessibilityLabel="Continue with Google"

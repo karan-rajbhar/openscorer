@@ -1,5 +1,5 @@
 import { formatFowOvers, inningsInPlay } from "~/lib/cricket";
-import { allInnings, type ReportBatter, type ReportBowler, type ReportInnings } from "~/lib/match-report";
+import type { ReportBatter, ReportBowler, ReportInnings } from "~/lib/match-report";
 import type { Innings, Match } from "~/lib/match-types";
 import { bestStandOf, ordinal, standDataOf } from "~/lib/stands";
 import { initialAndSurname } from "~/lib/surname";
@@ -33,16 +33,6 @@ export interface StandRow {
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/**
- * The innings to open first: the one in play (at a break the one just over, which has something in it), or a finished match from its start.
- * `watched`: it was in play when it was opened, and keeps the innings it ended with.
- */
-export function openInnings(match: Match, watched = false): ReportInnings | undefined {
-  const all = allInnings(match);
-  if (!watched && (match.status === "completed" || match.status === "abandoned")) return all[0];
-  return all.filter((i) => i.batters.length > 0 || i.runs > 0).at(-1) ?? all[0];
-}
 
 /** Under the score: "20 ov · RR 7.39". A super over's rate says nothing. */
 export const paceOf = (inn: ReportInnings, extra = false): string | null =>

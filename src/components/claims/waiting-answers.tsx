@@ -86,17 +86,16 @@ export function WaitingAnswers({
   }
   const cameOf = (c: ClaimToAnswer) =>
     answered.find((a) => questionOf(a.claim) === questionOf(c));
-  // One answered stays with what came of it, and the next one joins it.
+  // What came of an answered one stands below, and the next takes its place.
   const open = claims.filter((c) => !cameOf(c));
-  const later = all ? [] : open.slice(AT_ONCE);
-  return (
-    <section aria-label={TITLE} className="space-y-3">
-      <SectionHeader title={TITLE} as={teamId ? "h3" : "h2"} />
-      <ListCard>
-        <ul className="divide-y divide-border">
-          {claims
-            .filter((c) => !later.includes(c))
-            .map((claim) => (
+  const now = all ? open : open.slice(0, AT_ONCE);
+  const part = (title: string, some: ClaimToAnswer[], more = 0) =>
+    some.length > 0 && (
+      <section aria-label={title} className="space-y-3">
+        <SectionHeader title={title} as={teamId ? "h3" : "h2"} />
+        <ListCard>
+          <ul className="divide-y divide-border">
+            {some.map((claim) => (
               <Question
                 key={questionOf(claim)}
                 uid={uid}
@@ -105,14 +104,20 @@ export function WaitingAnswers({
                 as={teamId ? "h4" : "h3"}
               />
             ))}
-        </ul>
-      </ListCard>
-      {later.length > 0 && (
-        <Button variant="ghost" onClick={() => setAll(true)}>
-          Show {later.length} more
-        </Button>
-      )}
-    </section>
+          </ul>
+        </ListCard>
+        {more > 0 && (
+          <Button variant="ghost" onClick={() => setAll(true)}>
+            Show {more} more
+          </Button>
+        )}
+      </section>
+    );
+  return (
+    <>
+      {part(TITLE, now, open.length - now.length)}
+      {part("Answered", claims.filter(cameOf))}
+    </>
   );
 }
 

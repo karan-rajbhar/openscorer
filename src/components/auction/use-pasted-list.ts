@@ -9,6 +9,7 @@ import {
 } from "~/app/tournaments/auction-actions";
 import { playersText } from "~/lib/auction/format";
 import { namesFrom } from "~/lib/auction/names";
+import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
 import {
   AT_ONCE,
   heldBack,
@@ -29,7 +30,7 @@ import { newRequestId } from "./send-command";
  * A pasted list of names from the text to the pool: each name is looked up,
  * whoever may be somebody known is asked about, and only then does anybody go
  * in, as a new name becomes a page everybody can see. Kept while the page is
- * open: a dialog is soon closed by mistake.
+ * open, and its text on the device: a dialog or a page is soon left by mistake.
  */
 export function usePastedList({
   tournamentId,
@@ -46,7 +47,12 @@ export function usePastedList({
   /** All of it is in, and what was typed is gone. */
   onDone: () => void;
 }) {
-  const [text, setText] = useState("");
+  // Drawn in an open dialog alone, never on the server.
+  const [text, setOwnText] = useState(() => pastedText(tournamentId));
+  const setText = (text: string) => {
+    setOwnText(text);
+    keepPastedText(tournamentId, text);
+  };
   /** What becomes of each name; null until they were looked up. */
   const [lines, setLines] = useState<Pasted[] | null>(null);
   /** The list is typed or changed, and not looked through. */

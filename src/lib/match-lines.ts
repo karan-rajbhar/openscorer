@@ -13,6 +13,7 @@ import {
   isTwoInningsMatch,
   lastMainInningsOf,
   standingLine,
+  type InningsLine,
 } from "~/lib/multi-innings";
 import { playerHrefOf } from "~/lib/player-href";
 import { surnameOf } from "~/lib/surname";
@@ -39,9 +40,9 @@ export const teamRef = (
  * side's `earlier` innings in a two-innings match ("245 & ...").
  */
 export const ref = (
-  inn: Innings,
+  inn: InningsLine & Pick<Innings, "total_balls" | "total_overs">,
   bpo: number,
-  earlier: readonly Innings[] = [],
+  earlier: readonly InningsLine[] = [],
 ): InningsRef => ({
   runs: inn.total_runs ?? 0,
   wickets: inn.total_wickets ?? 0,

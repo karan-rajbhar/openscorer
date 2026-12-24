@@ -853,7 +853,6 @@ export function useScoringScreen() {
   ) => {
     if (match?.status === "scheduled") {
       setTossDialogDismissed(false);
-      toast.info("Record the toss to start the match");
       return;
     }
     if (!currentBowlerId || !strikerId || !nonStrikerId) {

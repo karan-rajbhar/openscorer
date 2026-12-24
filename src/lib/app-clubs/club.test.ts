@@ -155,6 +155,8 @@ describe("a club's seasons", () => {
   it("begin with the first year not taken", () => {
     expect(nextSeasonName([], 2026)).toBe("2026");
     expect(nextSeasonName([{ name: " 2026" }, { name: "2027" }], 2026)).toBe("2028");
+    // With more words around it the year is there all the same.
+    expect(nextSeasonName([{ name: "Season 2026" }], 2026)).toBe("2027");
   });
 });
 

@@ -68,15 +68,18 @@ const drafts = new Map<string, typeof EMPTY>();
 export function NewSeason({ d: { club, seasons }, onView }: ViewProps) {
   const { act, busy } = useAct();
   const { now: { typed, from, to, current }, set, done } = useDraft(drafts, club.id, EMPTY);
-  // Worked out once: after a lost answer this season may be in the list, and a second tap would add the next year.
-  const [suggested] = useState(() => nextSeasonName(seasons, new Date().getFullYear()));
-  const name = (typed ?? suggested).trim();
+  // The one just added may not be in the list yet: the suggestion goes along with it until it is asked for. Then it stays, as after a lost answer that one may be in the list, and a second tap would add the next year.
+  const [asked, setAsked] = useState<string | null>(null);
+  const name = (typed ?? asked ?? nextSeasonName(seasons, new Date().getFullYear())).trim();
   const backwards = Boolean(from && to && to < from);
-  const add = () => act(async () => {
-    const answer = await createSeason(club.id, name, from || null, to || null, current);
-    if (!answer.error) done();
-    return answer;
-  }, `${name} is added`).then((added) => added && onView({ at: "seasons" }));
+  const add = () => {
+    setAsked(name);
+    return act(async () => {
+      const answer = await createSeason(club.id, name, from || null, to || null, current);
+      if (!answer.error) done();
+      return answer;
+    }, `${name} is added`).then((added) => added && onView({ at: "seasons" }));
+  };
   return (
     <>
       <Field testID="season-name" label="Name" value={typed ?? name} selectTextOnFocus={typed === null} onChangeText={(v) => set({ typed: v })} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />

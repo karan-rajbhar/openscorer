@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
+  CalendarPlus,
   CloudRain,
   FileJson,
   Flag,
@@ -20,6 +21,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { ActionMenu } from "~/components/ds/action-menu";
 import { useAuth } from "~/lib/auth";
+import { googleEventLink } from "~/lib/calendar/ics";
 import {
   useCanDeleteMatchQuery,
   useCanProduceOverlayQuery,
@@ -77,7 +79,8 @@ const ENDED = new Set(["completed", "abandoned", "cancelled"]);
 
 /**
  * The match page's "More" menu: the tools few people need (streaming the
- * match, which leads on to the control room; inviting scorers until it ends;
+ * match, which leads on to the control room; a match to come in Google
+ * Calendar; inviting scorers until it ends;
  * the DLS calculator while live; a finished match's ball-by-ball data;
  * Report, for everybody) and, for its organisers (who may delete it),
  * Reschedule before the start and Delete match.
@@ -142,6 +145,10 @@ export function MatchMoreMenu({
   // A finished scorecard can be wrong: its scorers fix it (Balls → a
   // ball), anyone else is told whom to ask.
   const finished = match.status === "completed";
+  const event =
+    menuOpen && match.status === "scheduled"
+      ? googleEventLink(match, window.location.origin)
+      : null;
 
   return (
     <>
@@ -167,6 +174,13 @@ export function MatchMoreMenu({
                 label: "Stream this match",
                 icon: Tv,
                 href: `/matches/${match.id}/stream`,
+              },
+              event !== null && {
+                key: "calendar",
+                label: "Add to Google Calendar",
+                icon: CalendarPlus,
+                href: event,
+                external: true,
               },
               isAdmin === true &&
                 !ended && {

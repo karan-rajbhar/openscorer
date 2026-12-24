@@ -35,7 +35,9 @@ const noSubscribe = () => () => {};
 /**
  * "Add to calendar" for a team's, tournament's or club's fixtures: a
  * subscription (webcal://) that calendar apps refresh by themselves, the
- * same feed in Google Calendar, or its address to paste elsewhere.
+ * same feed in Google Calendar, or its address to paste elsewhere. An
+ * Android phone gets the last only: Google's app opens with the other two
+ * and adds nothing (`mobile/src/links/calendar.ts`).
  */
 export function CalendarSubscribe({
   scope,
@@ -54,6 +56,11 @@ export function CalendarSubscribe({
     () => "",
   );
   const links = calendarLinks(origin, scope, id);
+  const android = useSyncExternalStore(
+    noSubscribe,
+    () => /android/i.test(navigator.userAgent),
+    () => false,
+  );
 
   const copy = async () => {
     try {
@@ -80,26 +87,32 @@ export function CalendarSubscribe({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          Fixtures update in your calendar every few hours.
+          {android
+            ? "Add this link to Google Calendar on a computer, and it keeps the fixtures up to date. A single match is added from the ⋯ menu of its page."
+            : "Fixtures update in your calendar every few hours."}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <a href={links.webcal} className="flex cursor-pointer items-center gap-2">
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            <span>Subscribe in calendar app</span>
-          </a>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a
-            href={links.google}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex cursor-pointer items-center gap-2"
-          >
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            <span>Add to Google Calendar</span>
-          </a>
-        </DropdownMenuItem>
+        {!android && (
+          <>
+            <DropdownMenuItem asChild>
+              <a href={links.webcal} className="flex cursor-pointer items-center gap-2">
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Subscribe in calendar app</span>
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a
+                href={links.google}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex cursor-pointer items-center gap-2"
+              >
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Add to Google Calendar</span>
+              </a>
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuItem
           onSelect={() => void copy()}
           className="flex cursor-pointer items-center gap-2"

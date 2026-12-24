@@ -10,9 +10,10 @@ import {
   formatMatchResult,
   goingOn,
   matchFormatLabel,
-  oversFromBalls,
 } from "./cricket";
 import type { MatchesRow } from "./firebase/types";
+import { ref, scoreFigures } from "./match-lines";
+import { isTwoInningsMatch } from "./multi-innings";
 
 export type ShareMatch = Pick<
   MatchesRow,
@@ -39,9 +40,9 @@ export type ShareMatch = Pick<
 export interface ShareSide {
   name: string;
   shortName: string | null;
-  /** "145/6", or null before the side bats. */
+  /** "145/6" ("306 & 88/3" batting twice), or null before the side bats. */
   score: string | null;
-  /** "18.2", or null before the side bats. */
+  /** "18.2", or null before the side bats, or when it bats twice. */
   overs: string | null;
   batting: boolean;
   /** "Batting now", "Innings closed", "Yet to bat" or "" (finished). */
@@ -82,14 +83,18 @@ const ballsOf = (inn: Entry, bpo: number): number =>
       Math.round((inn.total_overs % 1) * 10)
     : 0);
 
-function scoreOf(inn: Entry, bpo: number) {
-  const runs = inn.total_runs ?? 0;
-  const wickets = inn.total_wickets ?? 0;
-  return {
-    score: `${runs}/${wickets}`,
-    overs: oversFromBalls(ballsOf(inn, bpo), bpo),
-  };
+/** A side's score so far, from its innings: as in the page's header. */
+function scoreOf(own: Entry[], twice: boolean, bpo: number) {
+  const last = own.at(-1);
+  if (!last) return null;
+  const inn = { ...last, total_overs: last.total_overs ?? 0, total_balls: ballsOf(last, bpo) };
+  const r = ref(inn, bpo, twice ? own.slice(0, -1) : []);
+  return { score: scoreFigures(r), overs: twice ? null : r.overs };
 }
+
+/** "145/6 (18.2 ov)". */
+const said = (s: Pick<ShareSide, "score" | "overs">) =>
+  s.overs ? `${s.score} (${s.overs} ov)` : s.score;
 
 /** "Strikers need 39 runs from 38 balls" while a chase is on. */
 function chaseOf(
@@ -118,6 +123,7 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   );
   const latest = innings[innings.length - 1] ?? null;
   const live = match.status === "live";
+  const twice = isTwoInningsMatch(match);
 
   const side = (
     teamId: string | null | undefined,
@@ -126,7 +132,7 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   ): ShareSide => {
     const own = innings.filter((i) => i.team_id === teamId);
     const last = own[own.length - 1];
-    const s = last ? scoreOf(last, bpo) : null;
+    const s = scoreOf(own, twice, bpo);
     const batting = Boolean(
       live && last && latest && last.id === latest.id && !last.is_completed,
     );
@@ -165,13 +171,12 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   if (match.status === "completed" && result) {
     title = `${vs} — ${result}`;
   } else if (latest && (live || match.status === "completed")) {
-    const s = scoreOf(latest, bpo);
-    title = `${vs} — ${s.score} (${s.overs} ov)`;
+    title = `${vs} — ${said(sides[latest.team_id === match.team2_id ? 1 : 0])}`;
   }
 
   const lines = sides
     .filter((s) => s.score)
-    .map((s) => `${s.name} ${s.score} (${s.overs} ov)`);
+    .map((s) => `${s.name} ${said(s)}`);
   const format = [matchFormatLabel(match), match.venue]
     .filter(Boolean)
     .join(" · ");

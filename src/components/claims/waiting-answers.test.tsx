@@ -260,6 +260,30 @@ describe("many at once", () => {
   });
 });
 
+describe("once it is answered", () => {
+  it("waits no longer: what came of it stands under a heading of its own", async () => {
+    answers("done");
+    const other = { ...question, id: `c${n}b`, who: { ...question.who, name: "Asha More" }, player: { ...question.player, id: "p2" } };
+    vi.mocked(actions.claimsToAnswer).mockResolvedValue(ok([question, other]));
+    page();
+    const part = (name: string) => within(screen.getByRole("region", { name }));
+    const sayYes = async () => {
+      fireEvent.click(part("Waiting for your answer").getAllByRole("button", { name: "Yes, it is" })[0]!);
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Yes, it is" }));
+    };
+    await screen.findByText("Is Nils Holm your nils?");
+    await sayYes();
+    await screen.findByText("nils is Nils Holm now.");
+    expect(part("Answered").getByText("nils is Nils Holm now.")).toBeInTheDocument();
+    expect(part("Waiting for your answer").getAllByRole("listitem")).toHaveLength(1);
+
+    await sayYes();
+    await screen.findByText("nils is Asha More now.");
+    expect(part("Answered").getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText("Waiting for your answer")).toBeNull();
+  });
+});
+
 describe("later", () => {
   it("what was answered is not shown on the next page, from what is still kept", async () => {
     answers("done");

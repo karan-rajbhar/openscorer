@@ -19,6 +19,7 @@ import { inningsOverNotice } from "../innings-notice";
 import { TAKING_BACK } from "../saving/undo-notice";
 import { cn } from "~/lib/utils";
 import { Lock, Clock } from "lucide-react";
+import { toast } from "sonner";
 import { deliveryKind, deliveryLabel, oversFromBalls } from "~/lib/cricket";
 import type { LoadedScreen } from "./use-scoring-screen";
 
@@ -206,7 +207,13 @@ export function ConsoleBanners({ s }: { s: LoadedScreen }) {
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                onClick={startNextInnings}
+                onClick={() => {
+                  // The note that asked for this lies over the window's title on a phone.
+                  for (const note of toast.getToasts()) {
+                    if ("type" in note && note.type === "info") toast.dismiss(note.id);
+                  }
+                  startNextInnings();
+                }}
                 disabled={isProcessing}
                 className="font-medium max-sm:min-h-11"
               >
