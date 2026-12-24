@@ -92,6 +92,8 @@ describe("a player in a category", () => {
   it("is told with a price of their own, as that one counts", () => {
     expect(inItSaid(RULES, player("p1", "Asha", { category_id: "a", role: "batter" }))).toBe("Batter");
     expect(plain(inItSaid(RULES, player("p1", "Asha", { category_id: "a", base_price: 900 })))).toBe("Starts at 900 pts, a price of their own");
+    // First, as a long one is cut at its end.
+    expect(inItSaid(RULES, player("p1", "Asha", { category_id: "a", role: "batter" }), true)).toBe("If you take them out, Undo no longer brings them back · Batter");
   });
 });
 

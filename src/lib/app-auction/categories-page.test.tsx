@@ -198,6 +198,20 @@ describe("one category", () => {
     expect(heard.toasts).toEqual(["Player p1 is out of Captains", "Not moved: Player p1 (on the block)"]);
   });
 
+  it("says of who went unsold last that Undo no longer brings them back once they are out", async () => {
+    const p = await one("a");
+    await p.put(["p1", "p2"], "a");
+    for (const action of [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "unsold" }] as const) await p.command(action);
+    expect(p.says("in-Player p1")).toContain("If you take them out, Undo no longer brings them back");
+    expect(p.says("in-Player p2")).toBe("Player p2");
+    p.tap("Take Player p1 out of Captains");
+    await p.pass(600);
+    heard.back!();
+    await p.pass(600);
+    // It is so by now: there is nothing left to lose.
+    expect(p.says("in-Player p1")).toBe("Player p1");
+  });
+
   it("keeps who was bought in it, and says where they are", async () => {
     const p = await one("a", { done: [] });
     await p.put(["p1", "p2"], "a");

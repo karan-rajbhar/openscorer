@@ -21,6 +21,7 @@ import type { AuctionCategory, PoolPlayer } from "~/lib/auction/types";
 import { byName } from "~/lib/player-order";
 import { textHas } from "~/lib/utils";
 import { partPath } from "../links";
+import { undoEnds } from "../sheet-words";
 import type { LiveAuction } from "../use-live-auction";
 import { categoryPath, categorySays, inItSaid, leftSaid, stuckOf, withoutSaid } from "./categories-words";
 import { CategorySheet } from "./category-sheet";
@@ -62,6 +63,7 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
   const why = whyNotNow(now, "categories");
   const over = now.status === "finished";
   const stuck = stuckOf(now);
+  const last = undoEnds(now.live) && now.live?.last?.player_id;
   const all = useMemo(() => byName(pool?.players.filter((p) => p.category_id === id) ?? [], (p) => p.name), [pool, id]);
   const shown = all.filter((p) => textHas(p.name, typed.trim()));
   // Without it the lowest base price may be another, and more than a purse can fill a squad with.
@@ -110,7 +112,7 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
         }
         renderItem={({ item: p, index }) => (
           <InIt
-            id={p.id} name={p.name} url={p.avatar_url} note={stuck.get(p.id) ?? inItSaid(rules, p)} from={over || stuck.has(p.id) ? null : name} leaving={leaving.includes(p.id)}
+            id={p.id} name={p.name} url={p.avatar_url} note={stuck.get(p.id) ?? inItSaid(rules, p, p.id === last)} from={over || stuck.has(p.id) ? null : name} leaving={leaving.includes(p.id)}
             first={index === 0} last={index === shown.length - 1} onTake={take}
           />
         )}

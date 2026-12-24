@@ -46,9 +46,9 @@ export function checkCategory(rules: AuctionRules, id: string | null, { name, ba
 export const stuckOf = ({ sum, live }: Pick<LiveAuction, "sum" | "live">): Map<string, string> =>
   new Map([...sum.teams.flatMap(({ team, players }) => players.map((p) => [p.id, `In ${team.name}`] as const)), ...(live?.lot ? [[live.lot.player_id, "On the block"] as const] : [])]);
 
-/** Under the name of a player in a category. A price of their own goes before the category's. */
-export const inItSaid = (rules: AuctionRules, player: PoolPlayer): string =>
-  [describePlayer({ categories: [] }, player), player.base_price !== null && `Starts at ${amountOf(player.base_price, rules)}, a price of their own`].filter(Boolean).join(" · ");
+/** Under the name of a player in a category. A price of their own goes before the category's. `last`: Undo would still bring them back up, in this one. */
+export const inItSaid = (rules: AuctionRules, player: PoolPlayer, last = false): string =>
+  [last && "If you take them out, Undo no longer brings them back", describePlayer({ categories: [] }, player), player.base_price !== null && `Starts at ${amountOf(player.base_price, rules)}, a price of their own`].filter(Boolean).join(" · ");
 
 export interface Choice {
   id: string;
