@@ -717,7 +717,11 @@ export function AuctionBoard({
   // A rival's bid or another player under the thumb: that tap is no bid.
   const aim = useAim(
     auction && lot ? `${lot.seq}:${nextBidOf(auction.rules, lot)}` : "",
-    { rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS, own: own === "bid" },
+    {
+      rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS,
+      own: own === "bid",
+      busy,
+    },
   );
   const seconds = useCountdown(lot?.deadline, snap.offset);
   // An owner's phone closes the lot only when the auctioneer's has not:
