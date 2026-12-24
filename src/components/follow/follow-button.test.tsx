@@ -45,7 +45,7 @@ describe("FollowButton", () => {
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "Follow" }));
     const dialog = await screen.findByRole("dialog", { name: "Follow Strikers" });
-    expect(dialog).toHaveTextContent(/Accounts are by invite/);
+    expect(dialog).toHaveTextContent(/Anybody with a Google account can sign in/);
     expect(dialog).toHaveTextContent(/this page updates by itself/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
