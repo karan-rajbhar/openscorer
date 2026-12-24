@@ -369,6 +369,19 @@ describe("deciding, one after the other", () => {
     expect(p.all()).toContain("Asha Rao Not added · Today 09:0");
   });
 
+  it("is looked up below when it was a mistake: the last decision first, whenever they sent in their name", async () => {
+    await sendIn("Asha Rao", "Binod Rai", "Chetan Shah");
+    const p = await open();
+    for (const name of ["Chetan Shah", "Asha Rao"]) {
+      await p.begin(name);
+      p.tap("new");
+      await p.pass(60_000);
+      p.tap("back");
+    }
+    p.tap("Show");
+    expect(p.all()).toContain("Asha Rao Added · Today 09:04 Chetan Shah Added · Today 09:03 ");
+  });
+
   it("takes one step back with the phone's back key, and closes from the first", async () => {
     await sendIn("Asha Rao");
     const p = await open();

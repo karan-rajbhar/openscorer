@@ -91,7 +91,7 @@ export function Registration({ now }: { now: LiveAuction }) {
         }
         ListFooterComponent={
           <View style={{ gap: 14, paddingTop: 14 }}>
-            <Decided rows={(query.data ?? []).filter((r) => r.status !== "pending")} now={now} read={read} />
+            <Decided rows={(query.data ?? []).filter((r) => r.status !== "pending").sort((a, b) => b.updated_at.localeCompare(a.updated_at))} now={now} read={read} />
             <ToTournament now={now} />
           </View>
         }
@@ -117,7 +117,7 @@ function useSwitch({ id, auction }: LiveAuction) {
   return { open, toggle: () => void send("open", turn, undefined, true) };
 }
 
-/** Who is decided about, folded: one looks there only for a mistake. */
+/** Who is decided about, folded: one looks there only for a mistake, and that was the last thing one did. */
 function Decided({ rows, now, read }: { rows: AuctionRegistration[]; now: LiveAuction; read: Date }) {
   const [open, setOpen] = useState(false);
   if (!rows.length) return null;
