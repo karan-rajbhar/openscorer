@@ -173,9 +173,19 @@ export function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] 
   return out;
 }
 
+/** An innings as it stood when it was ended on the device. */
+type EndedInnings = Pick<
+  NonNullable<Match["innings"]>[number],
+  "innings_number" | "total_runs" | "total_wickets" | "total_balls"
+>;
+
 /** A local context with what its last delivery left to do (over, crease, innings). */
 export type ReplayedContext = LocalScoringContext &
-  Partial<DeliveryResult> & { lastOverBowlerId?: string | null };
+  Partial<DeliveryResult> & {
+    lastOverBowlerId?: string | null;
+    /** The innings that ended on the way here. */
+    ended?: readonly EndedInnings[];
+  };
 
 /** What a delivery left to do, settled by what came after it. */
 const SETTLED: Partial<ReplayedContext> = {
@@ -248,6 +258,15 @@ const REPLAY_STEPS: {
           : { target: ctx.totalRuns + 1 },
     ),
     ...SETTLED,
+    ended: [
+      ...(ctx.ended ?? []),
+      {
+        innings_number: ctx.currentInnings,
+        total_runs: ctx.totalRuns,
+        total_wickets: ctx.totalWickets,
+        total_balls: ctx.totalBalls,
+      },
+    ],
   }),
   startSuperOver: (ctx) => ({
     ...ctx,
@@ -286,6 +305,19 @@ export function replayOnDevice(
   }
   return ctx;
 }
+
+/**
+ * The match with the innings that ended on the way to `ctx`, and the target
+ * after them: a ball of theirs may have been corrected since.
+ */
+export const matchWithEnded = (prev: Match, ctx: ReplayedContext): Match => ({
+  ...prev,
+  innings: prev.innings?.map((i) =>
+    i.innings_number === ctx.currentInnings
+      ? { ...i, target_runs: ctx.targetRuns }
+      : { ...i, ...ctx.ended?.find((e) => e.innings_number === i.innings_number) },
+  ),
+});
 
 /** Whether two are the same score: innings, balls, runs and wickets. */
 export const isSameScore = (a: LocalScoringContext, b: LocalScoringContext): boolean =>

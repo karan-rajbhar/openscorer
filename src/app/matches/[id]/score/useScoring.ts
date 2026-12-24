@@ -149,6 +149,7 @@ import {
   penaltyLocally,
   endInningsLocally,
   deliveriesThisOver,
+  matchWithEnded,
   matchWithInningsEnded,
   isSameScore,
   leavesOpen,
@@ -2690,6 +2691,7 @@ export function useScoring(
     localCtxRef.current = ctx;
     const { batting, bowling } = playersRef.current;
     const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling, ball);
+    if (ctx.ended) setMatch((prev) => prev && matchWithEnded(prev, ctx));
     // Nothing is decided on the device: no result, no innings break.
     applyState({ ...state, match_completed: false, innings_break: false }, false);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);

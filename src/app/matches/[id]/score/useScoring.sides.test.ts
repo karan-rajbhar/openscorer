@@ -1008,6 +1008,32 @@ describe("a correction", () => {
     expect([ballsStored(), runsStored()]).toEqual([[6, 2], [5, 4]]);
   });
 
+  it.each(LIMITS)("once the next innings was opened here, on a line without answers: the chase is for the right total (limit %s)", async (limit) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
+    const r = await bowled(1, 1, 1);
+    const first = idOf(r, 1);
+    net.answers = 0;
+    await doing(() => r.current.handleEndInnings());
+    const innings = () => r.current.match!.innings!.map((i) => [i.total_runs, i.target_runs ?? null]);
+    expect(innings()).toEqual([[3, null], [0, 4]]);
+    await correct(r, first, { runsScored: 7 });
+    expect(innings()).toEqual([[9, null], [0, 10]]);
+    await correct(r, first, { runsScored: 6 });
+    expect(innings()).toEqual([[8, null], [0, 9]]);
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, 1, { runsScored: 4 });
+    // The old target: the innings is not over here.
+    const { handleScore } = r.current;
+    const more = await doing(() => handleScore("a11", "b1", "b2", { runsScored: 1 } as never));
+    expect(more.error).toBeNull();
+    expect(innings()).toEqual([[8, null], [5, 9]]);
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), runsStored()]).toEqual([[3, 2], [8, 5]]);
+  });
+
   it("that leaves a ball to come in an innings that is over: it stays over, until Undo", async () => {
     seed({ overs_per_innings: 1 });
     const r = await bowled(0, 0, 0, 0, 0);
