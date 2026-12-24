@@ -189,6 +189,22 @@ describe("instant scoring predictions", () => {
     });
   });
 
+  // Each tap adds to what waits: with ten overs waiting, that is not worked
+  // out from the first ball twice.
+  it("goes on from what was worked out already", () => {
+    const [one, two, three] = over([1, 4, 0]) as [QueuedAction, QueuedAction, QueuedAction];
+    const before = foldPending(stateOf(), [one, two], NAMES, "");
+    const known = { ...one, type: "startSuperOver", payload: {} } as QueuedAction;
+    expect(foldPending(stateOf(), [known, known, three], NAMES, "", undefined, before)).toEqual(
+      foldPending(stateOf(), [one, two, three], NAMES, ""),
+    );
+    const all = foldPending(stateOf(), over([0, 0, 0, 0, 0, 1]), NAMES);
+    expect(foldPending(stateOf(), [...over([0, 0, 0, 0, 0, 1]), three], NAMES, "", undefined, all)).toMatchObject({
+      applied: 6,
+      reason: "after_innings_end",
+    });
+  });
+
   it("refuses what the engine refuses, or what it cannot reproduce", () => {
     // The dismissed player must be at the crease.
     expect(
