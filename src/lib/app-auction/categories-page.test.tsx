@@ -97,6 +97,17 @@ describe("one category", () => {
     expect(p.says("in-Player p3")).toBe("Player p3");
   });
 
+  it("keeps the search while something is typed in it, also when no more than eight are left", async () => {
+    const p = await one("a", { players: 9 });
+    await p.put(Array.from({ length: 9 }, (_, i) => `p${i + 1}`), "a");
+    p.type("search", "p7");
+    p.tap("Take Player p7 out of Captains");
+    await p.pass(600);
+    expect(p.all()).toContain("Nobody of this name is in it");
+    p.type("search", "");
+    expect(p.says("in-Player p1")).toBe("Player p1");
+  });
+
   it("says when a player cannot be put back", async () => {
     const p = await one("a", { done: [{ type: "start" }] });
     await p.put(["p1"], "a");
@@ -189,6 +200,15 @@ describe("the players for a category", () => {
     expect(guard.held).toBe(false);
     expect(heard.went).toEqual(["back"]);
     expect(heard.toasts).toEqual(["2 players are in Captains"]);
+  });
+
+  it("can still be looked for when the list becomes a short one under what is typed", async () => {
+    const p = await choose({ players: 9 });
+    p.type("search", "p7");
+    await p.drop("p1");
+    expect(p.says("tick-Player p2")).toBeNull();
+    p.type("search", "");
+    expect(p.says("tick-Player p2")).not.toBeNull();
   });
 
   it("stand by name, not in the order they were put up", async () => {

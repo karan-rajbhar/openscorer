@@ -217,6 +217,8 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     pool: async () => ((await ds.getById(AUCTION_POOL, "t1"))!.players as { id: string; category_id: string | null }[]),
     /** Players go into a category, or out of it, on another phone. */
     put: async (ids: string[], category: string | null) => { await store.setPlayersCategory(ds, "org", "t1", ids, category); await hear(); },
+    /** Another organiser takes a player off the list. */
+    drop: async (id: string) => { await store.removePoolPlayer(ds, "org", "t1", id); await hear(); },
   };
 }
 

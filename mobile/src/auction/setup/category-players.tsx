@@ -91,7 +91,7 @@ function Choose({ now, changes: { auction: { rules }, pool, busy, movePlayers },
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* It stays in reach: ten names are typed one after the other. */}
-      {players.length > 8 ? <View style={{ width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 8 }}><SearchField value={typed} onChange={setTyped} placeholder="Find a player" /></View> : null}
+      {players.length > 8 || typed ? <View style={{ width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 8 }}><SearchField value={typed} onChange={setTyped} placeholder="Find a player" /></View> : null}
       <FlatList
         ref={list}
         data={lines}

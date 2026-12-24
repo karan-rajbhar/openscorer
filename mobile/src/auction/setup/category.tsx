@@ -100,7 +100,8 @@ function There({ now, changes, category, onDeleted }: { now: LiveAuction; change
             <NotNow id={now.id} why={why} note={over ? null : "Its players can be moved all the same"} />
             <List><Row testID="category-rules" icon={Pencil} title={name} titleLines={0} note={categorySays(category, rules)} noteLines={0} onPress={why ? undefined : () => setSheet("change")} /></List>
             {all.length > 0 ? <SectionTitle title="Players in it" /> : null}
-            {all.length > 8 ? <SearchField value={typed} onChange={setTyped} placeholder="Find a player" /> : null}
+            {/* With something typed it stays, however few are left: nothing else would bring the others back. */}
+            {all.length > 8 || typed ? <SearchField value={typed} onChange={setTyped} placeholder="Find a player" /> : null}
           </View>
         }
         renderItem={({ item: p, index }) => (
