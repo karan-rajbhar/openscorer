@@ -745,6 +745,20 @@ describe("a correction", () => {
     expect(atTheCrease(r)).toEqual([Object.keys(runs).find((id) => id !== "a2"), "a2"]);
   });
 
+  it("of wrong ends three times without a signal, there and back and there: the third counts too", async () => {
+    const r = await bowled(0, 0);
+    const [first, inningsId] = [idOf(r, 1), r.current.match!.innings![0]!.id];
+    signal(false);
+    for (const strikerId of ["a1", "a2", "a1"]) {
+      await doing(() => r.current.handleSwapBatters({ inningsId, fromBallId: first, toBallId: null, strikerId }));
+    }
+    expect(atTheCrease(r)).toEqual(["a2", "a1"]);
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([3, 4, { a1: 0, a2: 4 }]);
+  });
+
   it("refused, takes nothing with it that stands without it", async () => {
     const r = await bowled(0, 0);
     signal(false);

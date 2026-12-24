@@ -3091,16 +3091,16 @@ export function useScoring(
    * innings, during or after the match): the server swaps them on every
    * ball between and the screen shows what it committed. Twice would put
    * them back: asked for again while the first is on its way, or kept
-   * here, it is that one.
+   * here, it is that one. Swapped back since, it is another.
    */
   const handleSwapBatters = (payload: SwapBattersPayload) => {
     const key = JSON.stringify(payload);
     const sent = swapsRef.current.get(key);
     if (sent) return sent;
-    const isKept = notConfirmed().some(
-      (a) => a.type === "swapBatters" && JSON.stringify(a.payload) === key,
-    );
-    if (isKept) return Promise.resolve({ error: null, queued: true });
+    const kept = notConfirmed().filter((a) => a.type === "swapBatters").at(-1);
+    if (kept && JSON.stringify(kept.payload) === key) {
+      return Promise.resolve({ error: null, queued: true });
+    }
     clearUndone();
     if (scoreInstantly("swapBatters", payload)) {
       return Promise.resolve({ error: null, queued: isOfflineNow() });
