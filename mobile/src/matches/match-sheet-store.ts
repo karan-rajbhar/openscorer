@@ -13,12 +13,12 @@ interface Shown {
   club: string | null;
   /** A step waits for the server's answer. */
   busy: boolean;
-  /** Who may score it, once this one is closed: the scoring page's sheet, on the match's page. */
-  scorers: boolean;
+  /** The match whose scorers are open, once this one is closed: the scoring page's sheet, on that match's page. */
+  scorers: string | null;
 }
 
 /** One sheet for every match on every page: `<MatchSheet />`, in the root layout. */
-export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", club: null, busy: false, scorers: false }));
+export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", club: null, busy: false, scorers: null }));
 
 export const isStep = (view: Shown["view"]): view is Step => (STEPS as readonly string[]).includes(view);
 
@@ -28,7 +28,7 @@ export const openMore = (match: Match): void => useMatchSheet.setState({ open: t
 export const openClub = (match: Match, club: string): void => useMatchSheet.setState({ open: true, match, view: "club", club });
 export const showStep = (view: Step): void => useMatchSheet.setState({ view });
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
-export const openScorers = (): void => useMatchSheet.setState({ open: false, scorers: true });
+export const openScorers = (match: Match): void => useMatchSheet.setState({ open: false, scorers: match.id });
 
 /** The cross, back or a pull down: from a step to where it came from, else away. What is being sent is waited for. */
 export const leaveMatchSheet = (): void =>

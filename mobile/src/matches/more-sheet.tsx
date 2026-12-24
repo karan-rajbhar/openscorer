@@ -57,8 +57,8 @@ export function MatchButtons({ match }: { match: Match }) {
 export function MatchScorers({ match }: { match: Match }) {
   const { user } = useAuth();
   const isOffline = !useOnline();
-  const open = useMatchSheet((s) => s.scorers && s.match?.id === match.id);
-  return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: false })} />;
+  const open = useMatchSheet((s) => s.scorers === match.id);
+  return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
 const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
@@ -86,7 +86,7 @@ export function More({ match }: { match: Match }) {
   const choose = ({ key }: MoreItem) => {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
     else if (key === "replace") leaveFor(replacePath(match.id));
-    else if (key === "scorers") openScorers();
+    else if (key === "scorers") openScorers(match);
     // An iPhone shows the page on top of this sheet: closed first, it would take the page along.
     else if (key === "report") void openSitePage(`${SITE_URL}/matches/${match.id}/report`).then(closeMatchSheet);
     else showStep(key);
