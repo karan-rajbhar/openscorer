@@ -615,7 +615,7 @@ export function useScoring(
   /** "Restore ball" read back from the device, checked once a state shows. */
   const savedRedoRef = useRef<unknown>(null);
   const restoreRedoRef = useRef<() => void>(() => {});
-  /** A ball that was on its way when scoring was closed, on the screen (set further down). */
+  /** Shows a ball that was on its way when scoring was closed, or is saved and not read back (set further down). */
   const showOnItsWayRef = useRef<() => void>(() => {});
 
   /** Save the undo history on the device (debounced; on page hide too). */
@@ -1847,8 +1847,11 @@ export function useScoring(
       if (delta) await applyDelta(delta);
       else await syncFromDb();
       announceChange(before, snapshotRef.current);
-      // Not read back (no answer): read again shortly.
-      if (savedRef.current.length > 0) retryIfStuck(false, true);
+      if (savedRef.current.length === 0) return;
+      // Not read back (no answer): a ball is shown all the same, or it would
+      // be entered once more, and it is read again shortly.
+      showOnItsWayRef.current();
+      retryIfStuck(false, true);
     },
     [applyDelta, syncFromDb, announceChange, retryIfStuck],
   );

@@ -1685,6 +1685,28 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     expect(score(r)).toEqual([2, 5]);
   });
 
+  it.each([
+    ["the next innings is there once it is read", async () => {}],
+    ["End innings is tapped meanwhile", (r: Screen) => doing(() => r.current.handleEndInnings())],
+  ])("shows when it is saved, ends the innings, and the score cannot be read after it: %s", async (_what, meanwhile) => {
+    seed({ overs_per_innings: 1, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 5, { runsScored: 0 });
+    net.reads = false;
+    await balls(r, 1, { runsScored: 4 });
+    expect(getPendingActions(M)).toEqual([]);
+    expect(score(r)).toEqual([6, 4]);
+    await meanwhile(r);
+    net.reads = true;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([6, 0]);
+    expect(r.current.match!.current_innings).toBe(2);
+    expect(score(r)).toEqual([6, 4]);
+  });
+
   it("is sent once, also when the queue is sent meanwhile", async () => {
     const { r, sent, end } = await onItsWay();
     act(() => void r.current.flushOfflineQueue());
