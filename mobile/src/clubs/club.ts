@@ -3,6 +3,7 @@ import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
 import { clubSeasonOf, NO_SEASON, type SeasonSpan } from "~/lib/club-seasons";
 import { dateRange, shortDate } from "~/lib/dates";
+import { invitedTo } from "~/lib/invited";
 import { compareNames } from "~/lib/player-order";
 
 /** By the names the site's links use ("?tab=hall-of-fame"). */
@@ -129,7 +130,7 @@ export const signInLink = (site: string, email: string, next: string) => `${site
 /** For someone whose email has no account yet: signing in with it makes them a member. */
 export const inviteText = (inviter: string | null | undefined, club: { id: string; name: string }, email: string, site: string) =>
   `${inviter?.trim() || "Someone"} invited you to join ${club.name} on OpenScorer\n` +
-  `Open ${signInLink(site, email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`;
+  `Open ${site}${invitedTo(`/clubs/${club.id}`, email)} and sign in with Google using ${email}.`;
 
 export const clubLinkText = (club: { id: string; name: string }, site: string) => `${club.name} on OpenScorer\n${site}/clubs/${club.id}`;
 

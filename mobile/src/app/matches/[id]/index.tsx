@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { play } from "@/bridge/haptics";
 import { feelOfBall } from "@/feel/patterns";
+import { InvitedToScore } from "@/invite/invited";
 import { Balls } from "@/matches/balls";
 import { sideSaid } from "@/matches/card-words";
 import { competitionOf } from "@/matches/details";
@@ -53,7 +54,7 @@ export default function MatchPage() {
           <>
             <Stack.Screen options={{ title: [match.team1, match.team2].map((t) => t.short_name?.trim() || t.name).join(" v "), headerRight: () => <MatchButtons match={match} /> }} />
             {isLive(match) && <Follow match={match} />}
-            <TabbedPage key={turn} head={<Score match={match} />} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
+            <TabbedPage key={turn} head={<View style={{ gap: 12 }}><InvitedToScore match={match} /><Score match={match} /></View>} tabs={tabs} value={open} onChange={(next) => setPicked({ asked: tab, tab: next })} refresh={refresh}>
               {open === "scorecard" ? <Scorecard match={match} picked={innings} onPick={setInnings} /> : open === "balls" ? <Balls match={match} /> : open === "stats" ? <Stats match={match} /> : open === "squads" ? <Squads match={match} /> : <Summary match={match} onInnings={openInnings} />}
             </TabbedPage>
           </>

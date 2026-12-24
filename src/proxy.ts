@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { afterSignIn } from "~/lib/after-sign-in";
 import { sessionCookieValue } from "~/lib/firebase/session-cookie";
+import { invitedEmail } from "~/lib/invited";
 
 /**
  * Route guard (Next.js 16 `proxy`). The session cookie is verified by the
@@ -21,6 +22,18 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
+  // Invited to this page: they sign in first, with that email, and come back
+  // to it (the sign-in page has an `invite` of its own).
+  const email = invitedEmail(searchParams.get("invite"));
+  if (email && !hasSession && !pathname.startsWith("/auth/login")) {
+    const page = request.nextUrl.clone();
+    page.searchParams.delete("invite");
+    const login = new URL("/auth/login", request.url);
+    login.searchParams.set("invite", email);
+    login.searchParams.set("next", page.pathname + page.search);
+    return NextResponse.redirect(login);
+  }
+
   // `again`: sent here by a page that found the session over, so the cookie
   // says nothing. Going on would lead back to that page, round and round.
   if (
@@ -36,6 +49,15 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
+// All written out: Next.js reads this as text and passes over a variable.
 export const config = {
-  matcher: ["/dashboard/:path*", "/invitations/:path*", "/auth/login"],
+  matcher: [
+    "/dashboard/:path*",
+    "/invitations/:path*",
+    "/auth/login",
+    // The pages somebody is invited to (`~/lib/invited`).
+    { source: "/matches/:id/score", has: [{ type: "query", key: "invite" }] },
+    { source: "/clubs/:id", has: [{ type: "query", key: "invite" }] },
+    { source: "/teams/:id", has: [{ type: "query", key: "invite" }] },
+  ],
 };

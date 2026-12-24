@@ -67,6 +67,7 @@ import type { ExtraType, NoBallRuns } from "../../../types";
 import { toast } from "sonner";
 import { economyRate } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
+import { invitedEmail, invitedTo } from "~/lib/invited";
 import { matchParts, playedForTeams, sideRuleOf, withPlayed } from "~/lib/match-players";
 import type { SideRules } from "../components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
@@ -315,9 +316,13 @@ export function useScoringScreen() {
     isAdmin: isAdminData,
     offline: isOffline,
   });
+  // In the phone app the link's own `?invite=` is among the params: the match
+  // page then says whom it is for.
+  const invited = invitedEmail(params.invite);
   useEffect(() => {
-    if (spectator) router.replace(`/matches/${matchId}`);
-  }, [spectator, router, matchId]);
+    const page = `/matches/${matchId}`;
+    if (spectator) router.replace(invited ? invitedTo(page, invited) : page);
+  }, [spectator, router, matchId, invited]);
   useEffect(() => {
     isScorerRef.current = isScorer;
     if (isScorer) void sendQueued();

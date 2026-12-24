@@ -103,7 +103,7 @@ describe("a squad", () => {
   it("asks a player to take over the profile made for them", () => {
     const text = claimText("Asha Rao", TEAM, "new@example.com", SITE);
     expect(text).toMatch(/^Asha Rao added you to Riverside on OpenScorer\n/);
-    expect(new URL(/https:\S+/.exec(text)![0]).searchParams.get("next")).toBe("/teams/t1?tab=squad");
+    expect(text).toContain("https://openscorer.in/teams/t1?tab=squad&invite=new@example.com and");
   });
 });
 

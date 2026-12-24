@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
-import { toast } from "@/bridge/toast";
+import { useOtherAccount } from "@/data/use-other-account";
 import { Swell } from "@/scoring/board-motion";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -20,7 +20,6 @@ import { useShortlist } from "~/components/auction/use-shortlist";
 import { ruleLines } from "~/lib/auction/summary";
 import type { LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
-import { getTotalPendingCount } from "~/lib/offline-queue";
 import { useReadOut, useScale } from "./bar-parts";
 import { BidBar, BidFoot } from "./bid-bar";
 import { spoken, standsOf } from "./bid-words";
@@ -199,24 +198,12 @@ function ToRun({ now: { id, status } }: { now: LiveAuction }) {
 
 /** An owner on the wrong account learns which one this is. */
 function AskOwner() {
-  const { user, signOut } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const other = async () => {
-    // Settings says what becomes of balls that are not sent yet, before anybody leaves.
-    if (getTotalPendingCount() > 0) return go("/settings");
-    setBusy(true);
-    try {
-      await signOut();
-      go("/sign-in");
-    } catch {
-      toast.error("Signing out did not work. Check your connection and try again.");
-    }
-    setBusy(false);
-  };
+  const { user } = useAuth();
+  const { change, busy } = useOtherAccount();
   return (
     <Card style={{ padding: 16, gap: 12 }}>
       <T>{user ? `Team owner? The organiser has not named ${user.email ?? "this account"}.` : "Team owners: sign in to bid for your team."}</T>
-      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void other() : go("/sign-in"))} />
+      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void change() : go("/sign-in"))} />
     </Card>
   );
 }

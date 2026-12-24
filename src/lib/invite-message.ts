@@ -4,16 +4,20 @@
  */
 
 import { cardDate, timeOfDay } from "~/lib/dates";
+import { invitedTo } from "~/lib/invited";
 
 /**
- * Sign-in link for an invite. Keeps `@` readable while still escaping `+`;
- * `next` sends them somewhere specific after signing in.
+ * Sign-in link for an invite to nothing in particular, or (`next`) to a page
+ * that is on the site only or has no word for an invite in the phone app.
  */
 export function inviteLink(email: string, next?: string): string {
-  const param = encodeURIComponent(email).replace("%40", "@");
   const after = next ? `&next=${encodeURIComponent(next)}` : "";
-  return `${window.location.origin}/auth/login?invite=${param}${after}`;
+  return `${window.location.origin}${invitedTo("/auth/login", email)}${after}`;
 }
+
+/** The match, club or team they are invited to: opens in the phone app. */
+export const invitedLink = (email: string, page: string): string =>
+  window.location.origin + invitedTo(page, email);
 
 /** The match a scorer is invited to, as the message names it. */
 export interface InviteMatch {
@@ -51,11 +55,13 @@ export function inviteMessage(
       : "to help score a match on OpenScorer"
     : "to OpenScorer";
   const when = match ? inviteMatchWhen(match) : "";
-  const next = match ? `/matches/${match.id}/score` : undefined;
+  const link = match
+    ? invitedLink(email, `/matches/${match.id}/score`)
+    : inviteLink(email);
   return (
     `${who} invited you ${what}\n` +
     (when ? `${when}\n` : "") +
-    `Open ${inviteLink(email, next)} and sign in with Google using ${email}.`
+    `Open ${link} and sign in with Google using ${email}.`
   );
 }
 
@@ -68,7 +74,7 @@ export function clubInviteMessage(
   const who = inviter?.trim() || "Someone";
   return (
     `${who} invited you to join ${club.name} on OpenScorer\n` +
-    `Open ${inviteLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
+    `Open ${invitedLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
   );
 }
 

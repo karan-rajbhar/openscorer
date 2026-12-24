@@ -16,6 +16,7 @@ import { AlertCircle } from "lucide-react";
 import { BrandMark, BrandWordmark } from "~/components/brand";
 import { GoogleMark } from "~/components/google-mark";
 import { afterSignIn } from "~/lib/after-sign-in";
+import { invitedEmail } from "~/lib/invited";
 import { placeName } from "~/lib/sign-in";
 
 function LoginPageInner() {
@@ -37,10 +38,7 @@ function LoginPageInner() {
   );
 
   // Invite links carry the invited email so Google suggests that account.
-  const inviteEmail = (() => {
-    const value = searchParams.get("invite")?.trim().toLowerCase();
-    return value?.includes("@") ? value : undefined;
-  })();
+  const inviteEmail = invitedEmail(searchParams.get("invite")) ?? undefined;
 
   // Redirect authenticated users to destination or dashboard (side effects belong in effects,
   // never in render).

@@ -1,15 +1,17 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { unstable_doesMiddlewareMatch as isAsked } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE_NAME } from "~/lib/firebase/session-cookie";
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 const SITE = "https://openscorer.example.com";
 
 /** Where the guard sends the request (without the site's name), or null when the page opens. */
 function sentTo(path: string, signedIn: boolean): string | null {
+  if (!isAsked({ config, url: SITE + path })) return null;
   const request = new NextRequest(SITE + path, {
     headers: signedIn ? { cookie: `${SESSION_COOKIE_NAME}=x` } : {},
   });
@@ -56,6 +58,33 @@ describe("the sign-in page, opened by somebody signed in", () => {
     const redirects = pages.flatMap((page) => page.match(/redirect\(\s*[`"]\/auth\/login[^;]*;/g) ?? []);
     expect(redirects.length).toBeGreaterThan(1);
     for (const redirect of redirects) expect(redirect).toContain("&again=1");
+  });
+});
+
+describe("an invitation to a page (`?invite=`)", () => {
+  it("leads signed out to the sign-in page, which knows the email and the way back", () => {
+    for (const [link, back] of [
+      ["/matches/m1/score?invite=new%2B1@example.com", "/matches/m1/score"],
+      ["/clubs/c1?invite=new%2B1@example.com", "/clubs/c1"],
+      ["/teams/t1?tab=squad&invite=new%2B1@example.com", "/teams/t1?tab=squad"],
+    ] as const) {
+      const to = new URL(sentTo(link, false)!, SITE);
+      expect(to.pathname).toBe("/auth/login");
+      expect(to.searchParams.get("invite")).toBe("new+1@example.com");
+      expect(to.searchParams.get("next")).toBe(back);
+    }
+  });
+
+  it("opens the page for whoever is signed in", () => {
+    expect(sentTo("/clubs/c1?invite=ravi@example.com", true)).toBeNull();
+    expect(sentTo("/matches/m1/score?invite=ravi@example.com", true)).toBeNull();
+  });
+
+  it("holds nobody up who has none, or only words in its place", () => {
+    expect(sentTo("/clubs/c1?invite=ask%20ravi", false)).toBeNull();
+    for (const page of ["/clubs/c1", "/matches/m1/score", "/teams/t1?tab=squad", "/matches/m1?invite=ravi@example.com", "/clubs/c1/stats?invite=ravi@example.com"]) {
+      expect(isAsked({ config, url: SITE + page })).toBe(false);
+    }
   });
 });
 
