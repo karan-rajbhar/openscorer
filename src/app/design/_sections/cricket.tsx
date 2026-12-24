@@ -188,7 +188,7 @@ function ShareActions() {
   return (
     <Specimen
       title="Share menu"
-      usage="One Share button for a screen with several things to send, so they do not each take a button on the page: a finished match's link, summary image and report. A screen with only a link shares it in one tap, with no menu."
+      usage="One Share button for a screen with several things to send, so they do not each take a button on the page: a finished match's link, summary image and report. An item that is a file is a link the browser saves at once (`file`), and its words say what comes. A screen with only a link shares it in one tap, with no menu."
     >
       <div className="flex justify-center py-1">
         <ShareMenu items={MATCH_SHARE_ITEMS} />

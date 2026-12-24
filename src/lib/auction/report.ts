@@ -100,7 +100,7 @@ export const auctionBoardPath = (tournamentId: string) =>
 
 /** The printable report (a page with no app shell, always light). */
 export const auctionReportPath = (tournamentId: string) =>
-  `${auctionBoardPath(tournamentId)}/report`;
+  `${auctionBoardPath(tournamentId)}/report.pdf`;
 
 /** Whether anyone has been placed in a team: there is something to send. */
 export function hasPlacements(

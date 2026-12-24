@@ -443,6 +443,6 @@ describe("names and paths", () => {
 
   it("puts the report under the board", () => {
     expect(auctionBoardPath("t1")).toBe("/tournaments/t1/auction");
-    expect(auctionReportPath("t1")).toBe("/tournaments/t1/auction/report");
+    expect(auctionReportPath("t1")).toBe("/tournaments/t1/auction/report.pdf");
   });
 });

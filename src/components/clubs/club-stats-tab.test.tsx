@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ClubStatsTab } from "./club-stats-tab";
 
@@ -180,9 +180,15 @@ describe("ClubStatsTab Component", () => {
     expect(
       screen.getByRole("link", { name: /all statistics csv/i }),
     ).toHaveAttribute("href", "/clubs/club-1/stats.csv");
-    expect(
-      screen.getByRole("link", { name: /all statistics pdf/i }),
-    ).toHaveAttribute("href", "/clubs/club-1/stats-report");
+    const pdf = screen.getByRole("link", { name: /all statistics pdf/i });
+    const tz = `tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+    expect(pdf).toHaveAttribute("href", `/clubs/club-1/stats-report.pdf?${tz}`);
+    expect(pdf).toHaveAttribute("download");
+    expect(pdf).not.toHaveAttribute("target");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /mvp/i }), { button: 0, ctrlKey: false });
+    expect(screen.getByRole("link", { name: "Points PDF" })).toHaveAttribute("href", `/clubs/club-1/stats-report.pdf?tab=mvp&${tz}`);
+    expect(screen.getByRole("link", { name: "Points CSV" })).toHaveAttribute("href", "/clubs/club-1/stats.csv?tab=mvp");
   });
 
   it("offers no download while nobody is ranked", () => {

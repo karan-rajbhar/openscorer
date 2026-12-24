@@ -1,5 +1,5 @@
 import { MAX_IMAGE_PIXELS } from "./src/lib/image-limits.mjs";
-import { appRewrites, FRAME_HEADERS_SOURCE } from "./src/lib/next-rewrites.mjs";
+import { appRedirects, appRewrites, FRAME_HEADERS_SOURCE } from "./src/lib/next-rewrites.mjs";
 
 /**
  * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation.
@@ -157,6 +157,9 @@ const config = {
         headers: [{ key: "Cache-Control", value: "no-cache" }],
       },
     ];
+  },
+  async redirects() {
+    return appRedirects();
   },
   async rewrites() {
     return appRewrites();

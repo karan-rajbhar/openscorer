@@ -276,7 +276,8 @@ describe("LeaderboardView Component", () => {
         expect(csv).toHaveAttribute("download");
         const pdf = screen.getByRole("link", { name: `${label} PDF` });
         expect(pdf).toHaveAttribute("href", `/files/${tab}.pdf`);
-        expect(pdf).toHaveAttribute("target", "_blank");
+        expect(pdf).toHaveAttribute("download");
+        expect(pdf).not.toHaveAttribute("target");
       }
     });
 
