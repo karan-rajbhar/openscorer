@@ -63,6 +63,13 @@ export const goneSaid = (names: readonly string[]): string | null =>
 export const leftOutSaid = (names: readonly string[]): string | null =>
   names.length === 0 ? null : `${inShort(names)} ${names.length === 1 ? "is in the tournament and does" : "are in the tournament and do"} not take part.`;
 
+/** Teams whose captains asked for a place, by the link they were sent: they are in the tournament once the organiser says yes. */
+export const askingSaid = (names: readonly string[]): { title: string; note: string } | null =>
+  names.length === 0 ? null : {
+    title: names.length === 1 ? "A team wants to play" : `${names.length} teams want to play`,
+    note: `${inShort(names)}. Accept ${names.length === 1 ? "it" : "them"} in the tournament first`,
+  };
+
 /** Why no team can be taken in or out any more; null while one can. */
 export const fixedSaid = (status: AuctionStatus): string | null =>
   status === "setup" ? null : "The teams are fixed since the auction started. To change them, start the bidding over: under ⋯ on the auctioneer's page.";

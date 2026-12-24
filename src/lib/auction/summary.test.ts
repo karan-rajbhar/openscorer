@@ -589,4 +589,15 @@ describe("getting an auction ready", () => {
     ]);
     expect(steps.next).toEqual({ key: "teams", label: "Next: choose teams" });
   });
+
+  it("does not say how many players it takes before there are two teams", () => {
+    const said = (n: number, among: AuctionTeam[]) =>
+      setupSteps(
+        { rules, teams: among },
+        { players: Array.from({ length: n }, (_, i) => player(`p${i}`, "P")) },
+      ).items.find((i) => i.key === "players")!;
+    expect(said(0, []).detail).toBe("None yet");
+    expect(said(5, [])).toMatchObject({ detail: "5 players", short: false });
+    expect(said(1, teams.slice(0, 1)).detail).toBe("1 player");
+  });
 });

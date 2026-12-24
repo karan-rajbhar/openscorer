@@ -201,10 +201,10 @@ function Yours({ now: { auction, mine } }: { now: LiveAuction }) {
   );
 }
 
-/** In the place of this page, as from there to here: with both open, both would listen. */
+/** In the place of this page, as from there to here: with both open, both would listen. Before the start that is all there is to do here. */
 function ToRun({ now: { id, status } }: { now: LiveAuction }) {
   const label = status === "setup" ? "Get the auction ready" : status === "finished" ? "The auctioneer's page" : "Run the auction";
-  return <Button testID="run" wide look="outline" icon={Gavel} label={label} onPress={() => router.replace(`/tournaments/${id}/auction/run`)} />;
+  return <Button testID="run" wide look={status === "setup" ? "primary" : "outline"} icon={Gavel} label={label} onPress={() => router.replace(`/tournaments/${id}/auction/run`)} />;
 }
 
 /** An owner on the wrong account learns which one this is, and from their invitation which one it has to be. */

@@ -59,12 +59,20 @@ export function overSaid({ auction, live, results }: Pick<LiveAuction, "auction"
   ];
 }
 
+type Squads = Pick<LiveAuction, "auction" | "results">;
+
+/** A sale or a trade that came after the squads went into the teams. */
+const changedSince = (at: string, results: Squads["results"]) => [...(results?.sales ?? []), ...(results?.trades ?? [])].some((s) => s.at > at);
+
 /** Under "Put the squads into the teams": what it is for, that it is done, or that a trade or a new start came after it. */
-export function squadsSaid({ auction: { squads_synced_at: at }, results }: Pick<LiveAuction, "auction" | "results">): string {
+export function squadsSaid({ auction: { squads_synced_at: at }, results }: Squads): string {
   if (!at) return "Then matches and scoring use them";
-  const since = [...(results?.sales ?? []), ...(results?.trades ?? [])].some((s) => s.at > at);
-  return since ? "The squads have changed since. Put them in again" : "They are in. Do it again after a change";
+  return changedSince(at, results) ? "The squads have changed since. Put them in again" : "They are in. Do it again after a change";
 }
+
+/** Once it is over, whether that is the next thing to do: somebody is in a team, and the teams do not have the squads as the auction left them. */
+export const squadsDue = ({ auction: { squads_synced_at: at }, results, sum }: Squads & { sum: Pick<LiveAuction["sum"], "sold"> }): boolean =>
+  sum.sold > 0 && (!at || changedSince(at, results));
 
 /** After the squads went into the teams: what was done (null: nothing was theirs to do), and whom it left out. */
 export function copiedSaid({ added, removed, missing, skipped, covered }: SquadSync): { done: string | null; left: string[] } {

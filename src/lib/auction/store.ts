@@ -601,12 +601,6 @@ const OTHER_TEAMS_PLAYER =
   "Plays for a team you do not run: ask that team to put them forward";
 
 /**
- * Whether the organiser may put this player without an account forward:
- * they are in one of the auction's squads, or the organiser has a say over
- * a team that has them (the rule for adding one to a squad), or no team
- * has them at all.
- */
-/**
  * Which of these players without an account the organiser may put
  * forward: one in an auction team's squad, one whose team the organiser
  * has a say over (the rule for adding one to a squad), or one nobody has:
@@ -1320,11 +1314,15 @@ export async function removePoolPlayer(
     if (!player) return;
     const results = await resultsIn(t, id);
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
-    const placed =
-      results.sales.some((sale) => sale.player_id === playerId) ||
+    if (results.sales.some((sale) => sale.player_id === playerId)) {
+      throw new AuctionError(
+        `${player.name} is in a team already. Take them out of it first`,
+      );
+    }
+    if (
       results.unsold.some((u) => u.player_id === playerId) ||
-      live?.lot?.player_id === playerId;
-    if (placed) {
+      live?.lot?.player_id === playerId
+    ) {
       throw new AuctionError(
         `${player.name} has come up in the auction. Put them back in the pool first`,
       );
@@ -1360,6 +1358,9 @@ export async function updatePoolPlayer(
   const now = iso();
   await tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     const pool = await poolIn(t, id);
     const player = pool.players.find((p) => p.id === playerId);
     if (!player) throw new AuctionError(auctionMessage("unknown_player"));
@@ -1436,6 +1437,9 @@ export async function setPlayersCategory(
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     if (
       categoryId !== null &&
       !auction.rules.categories.some((c) => c.id === categoryId)
@@ -1980,9 +1984,15 @@ export async function resetAuction(
     await stageTournamentStatus(t, id, "setup");
     // A new run: its lots take ids of their own, so the old log can be
     // cleared afterwards without meeting a lot of the run that follows.
+    // The squads in the teams stay, but they are not this run's.
     return putAuction(
       t,
-      { ...current, status: "setup", run: current.run + 1 },
+      {
+        ...current,
+        status: "setup",
+        run: current.run + 1,
+        squads_synced_at: null,
+      },
       now,
     );
   });

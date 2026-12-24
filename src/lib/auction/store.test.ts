@@ -398,12 +398,22 @@ describe("the pool", () => {
   it("keeps a player the auction has placed", async () => {
     await ready();
     await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    // A captain placed before the start has not come up.
     await expect(removePoolPlayer(ds, ORG, T, "p1")).rejects.toThrow(
-      /Player p1/,
+      "Player p1 is in a team already. Take them out of it first",
     );
     await removePoolPlayer(ds, ORG, T, "p2");
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.map((p) => p.id)).not.toContain("p2");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p3" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
+    await send({ type: "unsold" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
   });
 });
 
@@ -723,6 +733,18 @@ describe("starting over and deleting", () => {
     // And it can start again.
     await send({ type: "start" });
     expect((await live()).lots).toBe(0);
+  });
+
+  it("does not go on saying that the squads are in the teams", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await send({ type: "start" });
+    await syncSquads(ds, ORG, T);
+    const copied = async () =>
+      auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at;
+    expect(await copied()).not.toBeNull();
+    await resetAuction(ds, ORG, T);
+    expect(await copied()).toBeNull();
   });
 
   it("puts a player placed early back in that team, though traded since", async () => {
@@ -1597,6 +1619,30 @@ describe("an auction that is over", () => {
       approveRegistration(ds, ORG, T, sent.id, { create: true }),
     ).rejects.toThrow(/finished/);
     expect(ds.all("users")).toHaveLength(users);
+  });
+
+  it("changes nobody's category or price any more", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: null },
+      ],
+    });
+    await send({ type: "start" });
+    await send({ type: "finish" });
+    const before = poolOf(await ds.getById(AUCTION_POOL, T));
+    await expect(
+      setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m"),
+    ).rejects.toThrow("The auction has finished");
+    await expect(
+      updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 }),
+    ).rejects.toThrow("The auction has finished");
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))).toEqual(before);
+    // Opened again, it can be put right.
+    await send({ type: "reopen" });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m");
+    await updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 });
+    const [first] = poolOf(await ds.getById(AUCTION_POOL, T))!.players;
+    expect(first).toMatchObject({ category_id: "m", base_price: 500 });
   });
 });
 
