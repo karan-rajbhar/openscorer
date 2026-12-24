@@ -75,7 +75,7 @@ function begin({ teams, groups, through }: Cup, { kept, marks, wet, again, title
     const created_at = now();
     // Ids are in no order.
     const id = String((n * 7919) % 10007).padStart(5, "0");
-    const match: TournamentMatch = { id, status: "completed", result_type: "win", winning_team_id: (n * 7919) % 5 < 2 ? away : home, team1_id: home, team2_id: away, created_at, ...more };
+    const match: TournamentMatch = { id, status: "completed", result_type: "win", winning_team_id: (n * 7919) % 5 < 2 ? away : home, team1_id: home, team2_id: away, created_at, actual_end_time: created_at.replace(":00.000Z", ":30.000Z"), ...more };
     rows.push(match);
     return match;
   };

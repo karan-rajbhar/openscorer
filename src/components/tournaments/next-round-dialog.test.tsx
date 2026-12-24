@@ -24,6 +24,7 @@ const knockoutPreview = {
   message: null,
   needsGroupCount: false,
   needsQualifiers: false,
+  qualifiersPerGroup: 2,
   teamCount: 4,
 };
 
@@ -131,5 +132,19 @@ describe("NextRoundDialog", () => {
     render(<NextRoundDialog tournamentId="r1" />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(await screen.findByLabelText("Groups")).toBeInTheDocument();
+  });
+
+  it("has as many go through as the server plans with, until another number is chosen", async () => {
+    vi.mocked(previewNextRound).mockResolvedValue({
+      data: { ...knockoutPreview, needsQualifiers: true, qualifiersPerGroup: 1, matches: knockoutPreview.matches.slice(0, 1), label: "Final" },
+      error: null,
+    });
+    vi.mocked(createNextRound).mockResolvedValue({ data: { count: 1, label: "Final" }, error: null });
+    render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    expect(await screen.findByLabelText("Teams through from each group")).toHaveTextContent("1");
+    expect(previewNextRound).toHaveBeenCalledWith("r1", { groupCount: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Create 1 match" }));
+    await waitFor(() => expect(createNextRound).toHaveBeenCalledWith("r1", { groupCount: 2, qualifiersPerGroup: 1 }, expect.any(String)));
   });
 });

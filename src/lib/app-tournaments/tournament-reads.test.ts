@@ -177,9 +177,10 @@ describe("a cup's group tables, the points table and the next round", () => {
     await ds().update("matches", final, won("t2", "t1"));
     expect([winnerOf(await open()), (await previewNextRound(CUP)).data!.message]).toEqual([{ teamId: "t2", words: "Winners" }, "Team t2 won the tournament."]);
 
-    // All of it is gone: made afresh, with two of each group.
+    // All of it is gone: one of each group again, or as many as are chosen now.
     await ds().delete("matches", final);
-    expect((await createNextRound(CUP)).data).toEqual({ count: 2, label: "Semi-final" });
+    expect([nextRoundOf(await open()), (await previewNextRound(CUP)).data]).toMatchObject([{ label: "Final" }, { label: "Final", qualifiersPerGroup: 1 }]);
+    expect((await createNextRound(CUP, { qualifiersPerGroup: 2 })).data).toEqual({ count: 2, label: "Semi-final" });
     await ds().delete("matches", String((await between("t2", "t4"))[0]!.id));
     expect([await next(), await said()]).toEqual([semis(["t2", "t4"]), ["Semi-final 2 was deleted", "Semi-final 2 was deleted"]]);
     later();

@@ -124,10 +124,8 @@ export function NextRoundDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState<NextRoundOptions>({
-    groupCount: 2,
-    qualifiersPerGroup: 2,
-  });
+  // How many go through is the server's to say until one is chosen.
+  const [options, setOptions] = useState<NextRoundOptions>({ groupCount: 2 });
   const [preview, setPreview] = useState<NextRoundPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -166,7 +164,11 @@ export function NextRoundDialog({
     }
     setCreating(true);
     try {
-      const res = await createNextRound(tournamentId, options, firstMatchAt);
+      const res = await createNextRound(
+        tournamentId,
+        { ...options, qualifiersPerGroup: through },
+        firstMatchAt,
+      );
       if (res.error || !res.data) {
         toast.error(res.error ?? "Could not create the next round");
         return;
@@ -181,6 +183,7 @@ export function NextRoundDialog({
     }
   };
 
+  const through = options.qualifiersPerGroup ?? preview?.qualifiersPerGroup;
   const canCreate =
     !!preview && (preview.kind === "groups" || preview.kind === "knockout");
 
@@ -231,7 +234,7 @@ export function NextRoundDialog({
                   Teams through from each group
                 </Label>
                 <Select
-                  value={String(options.qualifiersPerGroup ?? 2)}
+                  value={String(through)}
                   onValueChange={(v) =>
                     choose({ ...options, qualifiersPerGroup: Number(v) })
                   }

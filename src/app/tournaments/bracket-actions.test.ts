@@ -317,16 +317,31 @@ describe("the rounds after the first", () => {
     expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "1 match of the current round still to finish." });
   });
 
+  /** Made with New match, a while later. */
+  const newMatch = async (team1Id: string, team2Id: string) => {
+    vi.setSystemTime(Date.now() + 60_000);
+    const { data, error } = await createMatch({ title: "", matchFormat: "T20", oversPerInnings: 20, team1Id, team2Id, tournamentId: MIXED, scheduledAt: "2026-07-20T10:00:00.000Z" });
+    expect(error).toBeNull();
+    return String(data!.id);
+  };
+  const wonBy = (id: string, winning_team_id: string) => {
+    vi.setSystemTime(Date.now() + 60_000);
+    return ds.update("matches", id, { status: "completed", result_type: "win", winning_team_id, actual_end_time: new Date().toISOString() });
+  };
+  const next = async () => (await previewNextRound(MIXED)).data;
+
+  it("does not take a match of the groups, rained off and played late, for the final of the same two", async () => {
+    await playedGroups();
+    const its = (await ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }])).find((m) => [m.team1_id, m.team2_id].sort().join() === "t1,t4")!;
+    await ds.update("matches", its.id, { status: "abandoned", result_type: "no_result", winning_team_id: null });
+    await createNextRound(MIXED);
+    await wonBy(await newMatch("t1", "t4"), "t4");
+    for (const m of await knockoutMatches(MIXED)) await wonBy(m.id, [m.team1_id, m.team2_id].includes("t1") ? "t1" : "t4");
+    expect(await next()).toMatchObject({ label: "Final", matches: [{ label: "Final", home: "T1", away: "T4" }] });
+    expect((await createNextRound(MIXED)).data).toEqual({ count: 1, label: "Final" });
+  });
+
   it("takes a semi-final and a final made again with New match for those that were deleted", async () => {
-    /** Made with New match, a while later. */
-    const newMatch = async (team1Id: string, team2Id: string) => {
-      vi.setSystemTime(Date.now() + 60_000);
-      const { data, error } = await createMatch({ title: "", matchFormat: "T20", oversPerInnings: 20, team1Id, team2Id, tournamentId: MIXED, scheduledAt: "2026-07-20T10:00:00.000Z" });
-      expect(error).toBeNull();
-      return String(data!.id);
-    };
-    const wonBy = (id: string, winning_team_id: string) => ds.update("matches", id, { status: "completed", result_type: "win", winning_team_id });
-    const next = async () => (await previewNextRound(MIXED)).data;
     await playedGroups();
     await newMatch("t1", "t3");
     await createNextRound(MIXED);
@@ -371,6 +386,16 @@ describe("the rounds after the first", () => {
     const semiFinals = (await knockoutMatches(MIXED)).filter((m) => m.round === 2);
     expect(semiFinals.map((m) => [m.team1_id, m.team2_id])).toEqual([["t1", "t3"], ["t2", "t4"]]);
     expect(await seedsKept(MIXED)).toEqual(["t1", "t2", "t4", "t3", "t5", "t6"]);
+  });
+
+  it("has as many go through as before when all of its first round is deleted", async () => {
+    await playedGroups();
+    expect((await next())).toMatchObject({ label: "Semi-final", needsQualifiers: true, qualifiersPerGroup: 2 });
+    await createNextRound(MIXED, { qualifiersPerGroup: 1 });
+    await ds.delete("matches", (await knockoutMatches(MIXED))[0]!.id);
+    expect(await next()).toMatchObject({ label: "Final", needsQualifiers: true, qualifiersPerGroup: 1, matches: [{ home: "T1", away: "T2" }] });
+    expect((await previewNextRound(MIXED, { qualifiersPerGroup: 2 })).data).toMatchObject({ label: "Semi-final", qualifiersPerGroup: 2 });
+    expect((await createNextRound(MIXED)).data).toEqual({ count: 1, label: "Final" });
   });
 
   it("goes on without a team that came late, and not with one that has left", async () => {

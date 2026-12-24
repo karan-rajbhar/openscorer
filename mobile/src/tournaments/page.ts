@@ -98,7 +98,8 @@ export interface Todo {
 }
 
 /** Whether a cup has its first step behind it. All of a first round can be made by hand, and then only the plan tells. */
-const hasBegun = (matches: TournamentPage["matches"], round: NextRound | null) => matches.some((m) => m.stage) || (round?.kind === "knockout" && round.round > 1);
+const hasBegun = (matches: TournamentPage["matches"], round: NextRound | null) =>
+  matches.some((m) => m.stage) || !(round?.kind === "groups" || round?.kind === "invalid" || (round?.kind === "knockout" && round.round === 1));
 
 /** The matches to make now: all of a league's, or a round of a knockout. */
 function matchesToMake({ tournament: t, entries, matches }: TournamentPage, round: NextRound | null): Todo | null {

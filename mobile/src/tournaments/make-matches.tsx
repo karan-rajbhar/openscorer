@@ -68,7 +68,8 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
   const { busy, send } = useSend();
   const [when, setWhen] = useState(() => firstDay(d));
   const [groupCount, setGroups] = useState(2);
-  const [qualifiersPerGroup, setThrough] = useState(2);
+  // Not chosen: the server plans with its own number, and says which.
+  const [qualifiersPerGroup, setThrough] = useState<number>();
   const { data: answer, error, refetch, isFetching } = useQuery({
     queryKey: ["app", "next-round", id, groupCount, qualifiersPerGroup],
     queryFn: () => previewNextRound(id, { groupCount, qualifiersPerGroup }),
@@ -81,14 +82,15 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
       ? <><T c="muted">{answer?.error ?? whyFailed(error)}</T><Button wide look="outline" label="Try again" busy={isFetching} onPress={() => void refetch()} /></>
       : <><Bone height={56} /><Bone height={56} /><Bone height={56} /></>;
   }
+  const through = qualifiersPerGroup ?? data.qualifiersPerGroup;
   const make = () => {
     const at = localDateTimeToIso(when.day, when.time);
-    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup }, at), (res, there) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); if (there) onClose(); });
+    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup: through }, at), (res, there) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); if (there) onClose(); });
   };
   return (
     <>
       {data.needsGroupCount ? <><T v="label">How many groups</T><Tiles across={4} items={UP_TO(Math.min(8, Math.floor(data.teamCount / 2)), 2)} value={groupCount} onChange={setGroups} /></> : null}
-      {data.needsQualifiers ? <><T v="label">How many of each group go on</T><Tiles across={4} items={UP_TO(4, 1)} value={qualifiersPerGroup} onChange={setThrough} /></> : null}
+      {data.needsQualifiers ? <><T v="label">How many of each group go on</T><Tiles across={4} items={UP_TO(4, 1)} value={through} onChange={setThrough} /></> : null}
       {data.message ? <T c="muted">{data.message}</T> : null}
       {data.matches.length > 0 ? (
         <>

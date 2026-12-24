@@ -271,6 +271,7 @@ export interface TournamentMatch extends NrrMatch {
   winning_team_id?: string | null;
   result_type?: string | null;
   created_at?: string | null;
+  actual_end_time?: string | null;
   innings?: readonly NrrInnings[] | null;
 }
 
@@ -340,6 +341,7 @@ export function bracketMatches(
     winnerId: m.winning_team_id ?? null,
     resultType: m.result_type ?? null,
     madeAt: m.created_at ?? null,
+    endedAt: m.actual_end_time ?? null,
     totals: nrrFigures(m, m.innings ?? []),
   }));
 }
@@ -361,6 +363,7 @@ export interface BracketMatch {
   /** "win", "tie", "draw", "no_result", "abandoned". */
   resultType: string | null;
   madeAt?: string | null;
+  endedAt?: string | null;
   /** Each innings' runs and overs (`nrrFigures`), for group net run rate. */
   totals?: NrrFigure[];
 }
@@ -549,7 +552,7 @@ export interface PlanInput {
   knockoutMadeAt?: string | null;
   /** Mixed: groups to create (default 2). */
   groupCount?: number;
-  /** Mixed: teams from each group into the knockout (default 2). */
+  /** Mixed: teams from each group into the knockout (default {@link usualThrough}). */
   qualifiersPerGroup?: number;
 }
 
@@ -561,6 +564,9 @@ const pairOf = (m: BracketMatch) => pairKey(m.team1Id, m.team2Id);
 const winnerOf = (m: BracketMatch) => teamsOf(m).find((t) => t === m.winnerId);
 const roundOf = (m: BracketMatch) => m.round ?? 1;
 const madeAt = (m: BracketMatch) => m.madeAt ?? "";
+const latest = (times: string[]) => [...times].sort().at(-1) ?? "";
+/** When it was over; when it was made, where that is not known. */
+const overAt = (m: BracketMatch) => latest([madeAt(m), m.endedAt ?? ""]);
 
 const CHANGED: NextRound = {
   kind: "invalid",
@@ -568,8 +574,9 @@ const CHANGED: NextRound = {
     "The teams no longer match the first round; schedule the next match by hand",
 };
 
-/** Two teams of a round: who won, and the match that tells or is waited for. */
+/** Two teams of a round: who is through, and the match that tells or is waited for. */
 interface Place {
+  teams: string[];
   match?: BracketMatch;
   winner?: string;
   /** The match to make for them, where theirs is gone. */
@@ -580,6 +587,8 @@ interface Place {
  * The places of a round that `alive` play, best seed first: those that have
  * their match, then those whose match is gone. One made by hand (`byHand`, the
  * latest first) counts where it is gone, and where it ended without a winner.
+ * If none tells, the one of the two that was put against a team already
+ * through went on without (a walkover, or the better seed after rain).
  */
 function placesOf(
   alive: string[],
@@ -592,16 +601,17 @@ function placesOf(
   const later = knockout.filter((m) => roundOf(m) > round).flatMap(teamsOf);
 
   const placeOf = (a: string, b: string, own: BracketMatch[]): Place => {
+    const teams = [a, b];
     // Who plays in a later round has won, whatever became of the match since.
-    const on = [a, b].filter((t) => later.includes(t));
-    if (on.length === 1) return { winner: on[0] };
+    const on = teams.filter((t) => later.includes(t));
+    if (on.length === 1) return { teams, winner: on[0] };
     const played = [
       ...own,
       ...byHand.filter((m) => pairOf(m) === pairKey(a, b)),
     ];
     const match =
       played.find((m) => !isFinished(m) || winnerOf(m)) ?? played[0];
-    return { match, winner: match && winnerOf(match) };
+    return { teams, match, winner: match && winnerOf(match) };
   };
 
   // Those in none of its matches meet as planned, or as it is left to them
@@ -618,7 +628,7 @@ function placesOf(
       ),
   );
   const gone = pairBestWorst(free, round, knockoutRoundLabel(alive.length));
-  return [
+  const places: Place[] = [
     ...its.map((m) => placeOf(m.team1Id, m.team2Id, [m])),
     ...gone.map((f, i) => {
       const { slot, label } = names[i] ?? f;
@@ -628,6 +638,38 @@ function placesOf(
       };
     }),
   ];
+
+  // Since when each is through, and since when one of two without a winner may be.
+  const through = new Map(byes.map((t) => [t, ""]));
+  const undecided = new Map<string, string>();
+  const lower: string[] = [];
+  for (const { teams, match, winner } of places) {
+    if (winner) through.set(winner, match ? overAt(match) : "");
+    else if (match && isFinished(match)) {
+      for (const t of teams) undecided.set(t, overAt(match));
+      lower.push(...alive.filter((t) => teams.includes(t)).slice(1));
+    }
+  }
+  const nextOnes = byHand.filter((m) => {
+    // One that a group lacks (`withGroups`) may be no more than the group's.
+    if (m.stage === "group") return false;
+    const teams = teamsOf(m);
+    const by = (since: Map<string, string>) => (t: string) =>
+      madeAt(m) > (since.get(t) ?? "~");
+    // The lower seeds of two matches without a winner play for the third place.
+    return (
+      teams.some(by(through)) ||
+      (teams.every(by(undecided)) && !teams.every((t) => lower.includes(t)))
+    );
+  });
+  return places.map((p) => {
+    if (p.winner || (p.match && !isFinished(p.match))) return p;
+    const others = nextOnes.filter(
+      (m) => !teamsOf(m).every((t) => p.teams.includes(t)),
+    );
+    const on = p.teams.filter((t) => others.flatMap(teamsOf).includes(t));
+    return on.length === 1 ? { ...p, winner: on[0] } : p;
+  });
 }
 
 /**
@@ -645,9 +687,13 @@ function nextKnockoutRound(
   let alive = entrants;
   /** When the round before was made: nothing older is a match of this one. */
   let before = "";
+  /** When it was over: until then a match its group lacked was the group's. */
+  let over = "";
   for (let round = 1; alive.length > 1; round += 1) {
     const { fixtures: planned, byes } = knockoutFirstRound(alive);
-    const since = byHand.filter((m) => madeAt(m) > before);
+    const since = byHand.filter(
+      (m) => madeAt(m) > (m.stage === "group" ? over : before),
+    );
     const places = placesOf(alive, round, knockout, since);
     const open = places.flatMap((p) =>
       p.fixture && !p.match && !p.winner ? p.fixture : [],
@@ -681,8 +727,13 @@ function nextKnockoutRound(
     const on = [...byes, ...places.map((p) => p.winner)];
     alive = alive.filter((t) => on.includes(t));
     if (alive.length !== byes.length + planned.length) return CHANGED;
-    const times = places.flatMap((p) => (p.match ? madeAt(p.match) : []));
-    before = [before, ...times].sort().at(-1)!;
+    const its = [
+      ...knockout.filter((m) => roundOf(m) === round),
+      ...places.flatMap((p) => p.match ?? []),
+    ];
+    // By the first of them: one can have been made again since.
+    before = latest([before, its.map(madeAt).sort()[0] ?? ""]);
+    over = latest([over, ...its.map(overAt)]);
   }
   return { kind: "complete", championId: alive[0]! };
 }
@@ -783,6 +834,18 @@ function carryOn(input: PlanInput): NextRound | null {
   return playing.every((t) => input.seeds.includes(t)) ? next : CHANGED;
 }
 
+/**
+ * How many of each group go on when nobody chose: as many as in the first
+ * round that was made before and is gone, else two.
+ */
+export function usualThrough(
+  groups: number,
+  knockoutSeeds?: readonly string[] | null,
+): number {
+  const before = (knockoutSeeds?.length ?? 0) / groups;
+  return before > 0 && Number.isInteger(before) ? before : 2;
+}
+
 /** What "Create next round" creates for a knockout or mixed tournament. */
 export function planNextRound(input: PlanInput): NextRound {
   const groupMatches = input.matches.filter((m) => m.stage === "group");
@@ -825,7 +888,8 @@ export function planNextRound(input: PlanInput): NextRound {
   if (going) return going;
   const groups = groupsOfMatches(groupMatches);
   const standings = groupStandings(groups, groupMatches, input.table);
-  const perGroup = input.qualifiersPerGroup ?? 2;
+  const perGroup =
+    input.qualifiersPerGroup ?? usualThrough(groups.length, input.knockoutSeeds);
   const most = Math.min(
     ...[...standings.values()].map((rows) => rows.filter(playsOn).length),
   );
