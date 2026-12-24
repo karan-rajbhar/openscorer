@@ -4,6 +4,7 @@ import { inFront } from "../bridge/in-front";
 import { toast } from "../bridge/toast";
 import { once } from "../data/under-way";
 import { isOurFault, whyFailed } from "../ui/load-state";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { describeError, reportClientError } from "~/lib/report-error";
 import { nameOf, type AppFile, type How, type Kind } from "./app-files";
 import { downloads } from "./downloads";
@@ -89,7 +90,10 @@ async function fetched(path: string, { mimeType }: { mimeType: string }): Promis
     const type = res.headers.get("content-type");
     // A page that says it is sorry is no report.
     if (!res.ok || !type?.startsWith(mimeType)) throw new Error(`${res.status} ${type} for ${path}`);
-    return { content: new Uint8Array(await res.arrayBuffer()), sent: res.headers.get("content-disposition") };
+    // It answered, and the line went before all of it was here.
+    const content = await res.arrayBuffer().catch(() => null);
+    if (!content) throw new Error(NETWORK_ERROR_MESSAGE);
+    return { content: new Uint8Array(content), sent: res.headers.get("content-disposition") };
   } catch (error) {
     // By our own clock: a request that is given up is worded like a lost line.
     throw stop.signal.aborted ? new Failed("get", "It took too long. Try again.") : error;

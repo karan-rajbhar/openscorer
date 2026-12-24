@@ -76,6 +76,12 @@ describe("the report of a match", () => {
     const at = (total_balls: number, status: "live" | "completed" = "live") => matchReport(makeMatch({ status, innings: [makeInnings({ total_balls })] }))!.state;
     expect(at(6)).toBe(at(6));
     expect(new Set([at(6), at(7), at(7, "completed")]).size).toBe(3);
+    // The same total, and another batter has the four: that report is an old one too.
+    const with4 = (user_id: string) => matchReport(makeMatch({ innings: [makeInnings({ total_balls: 6, batting_performances: [{ user_id, runs_scored: 4 }] as never })] }))!.state;
+    expect(with4("p1")).toBe(with4("p1"));
+    expect(with4("p1")).not.toBe(with4("p2"));
+    // Nor has one with a name put right the old one.
+    expect(matchReport(makeMatch({ venue: "Hall", innings: [makeInnings({ total_balls: 6 })] }))!.state).not.toBe(matchReport(makeMatch({ venue: "Hall 2", innings: [makeInnings({ total_balls: 6 })] }))!.state);
   });
 });
 

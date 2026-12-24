@@ -335,6 +335,15 @@ describe("a file that does not come", () => {
     expect(phone.told).toEqual([]);
   });
 
+  it("because the line went half way through it", async () => {
+    answer = () => new Response(new ReadableStream({
+      start(half) { half.enqueue(new Uint8Array(20)); },
+      pull(half) { half.error(new Error("java.io.EOFException")); },
+    }), { headers: { "content-type": "application/pdf" } });
+    expect(await why()).toBe("Check your connection and try again.");
+    expect(phone.told).toEqual([]);
+  });
+
   it("because it is not there, or not for them", async () => {
     answer = () => new Response("There is no such match.", { status: 404 });
     expect(await why()).toBe("It is not there any more, or you may not see it.");

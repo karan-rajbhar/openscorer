@@ -58,7 +58,8 @@ export function matchReport(match: Match): AppFile | null {
     kind: "pdf", called: "the report", note: "PDF with scorecards, charts and every over",
     name: `${match.team1.name} v ${match.team2.name}`,
     from: pdf(`/matches/${match.id}/report.pdf`),
-    state: [match.status, ...innings.map((i) => `${i.total_runs}/${i.total_wickets}/${i.total_balls}`)].join(" "),
+    // All of it: another batter for a four, or a name put right, changes no total.
+    state: JSON.stringify(match),
   };
 }
 
