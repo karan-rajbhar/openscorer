@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { GET } from "~/app/.well-known/assetlinks.json/route";
+import { auctionRegistrationPath } from "~/components/auction/registration-message";
 import { appRewrites } from "~/lib/next-rewrites.mjs";
 import { config as proxyConfig } from "~/proxy";
 import { landingOf } from "../../../mobile/src/links/where";
@@ -98,6 +99,13 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(`${SITE}/tournaments/abc123?tab=auction&part=results`)).toEqual({ page: "/tournaments/abc123/auction", site: null });
     expect(landingOf(`${SITE}/tournaments/abc123?tab=teams`)?.page).toBe("/tournaments/abc123?tab=teams");
     expect(landingOf(`${SITE}/tournaments/create?tab=auction`)?.page).toBe("/tournaments/create?tab=auction");
+  });
+
+  // Everybody in the group taps it, and most have never signed in.
+  it("opens the form for an auction in the app, from the link the organisers send", () => {
+    const path = auctionRegistrationPath("abc123");
+    expect(landingOf(SITE + path)).toEqual({ page: path, site: null });
+    expect(APP_PAGES).toContain(auctionRegistrationPath("[id]"));
   });
 
   it("never ends on a page the app does not have, however deep the link", () => {

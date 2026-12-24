@@ -60,7 +60,7 @@ One sheet at a time: a second question takes the place of the first, and closing
 
 ## Who is asking
 
-The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
+The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. What it sends names the site as its `Origin`, as a browser does: a route that asks nobody to sign in (a name for an auction) knows the site's own pages by nothing else. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
 
 ## The score on the lock screen
 
@@ -301,6 +301,8 @@ Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`
 - **A trade** (`trade.tsx`, `trade-words.ts`) is a page and no sheet, as one pulled down by accident would lose it. What is wrong with it is counted as the server does (`tradeIn`, `overLimit`). Its request id lives outside the page: sent again after a lost answer it counts once, and the page knows it by that id as soon as the documents have it.
 - **What the server took shows at once**: the teams saved and the trade recorded are drawn from what was sent until the documents bring anything newer. On a dead line the old ones could stand there for seconds, as if nothing was done.
 - **Whoever runs a team but not the auction** puts its squad into the team from the page everybody follows, once it is over (`fillOf`). Who only bid for one reads who does it: the server lets nobody else change a squad.
+- **Names sent in** (`setup/registration*`): an organiser decides about one after the other in one sheet. Who it may be comes first from what the phone has (the list of players, their own teams), then from the search, which is made ahead for the next one; so nobody moves from under the thumb. Each has a button of its own. For half a second after the next name or a question has come no tap counts, nor one on "Add as new" once the search has answered. The keys stay where they are and mean somebody else by then, so what has come is read out as well (`Said`). The names are not live: a decision is marked on the phone (`useDecide`), and the list is read again when it is old, on coming back, by pulling down and after a refusal. "Already decided" after a lost answer is a yes.
+- **A player's own form** (`app/tournaments/[id]/auction/register.tsx`) opens from the link in a chat, for who is not signed in too. What it sends and why it is refused are the site's (`components/auction/send-registration.ts`).
 - **Links**: `?tab=auction` opens the page. With `&part=` it is the page of that part.
 
 ## Where an iPhone differs from Android
