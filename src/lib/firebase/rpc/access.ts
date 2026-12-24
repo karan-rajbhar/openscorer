@@ -211,16 +211,23 @@ export async function inviteEmail(
   const pending = (
     (await ds.query("invitations", byEmail)) as unknown as InvitationsRow[]
   ).find((i) => i.status === "pending");
-  if (pending) {
-    const matchIds = pending.scorer_match_ids ?? [];
-    if (matchId && !matchIds.includes(matchId)) {
-      await ds.update("invitations", pending.id, {
-        scorer_match_ids: [...matchIds, matchId],
-        updated_at: now,
-      });
-    }
-    return { status: "already_invited" };
-  }
+  // As it is then, like a match's scorers: a match taken out of it meanwhile
+  // came back, or this one went into an invite that had just ended.
+  const added =
+    pending &&
+    (await runScoringTransaction({ ds }, async (t) => {
+      const invite = await t.doc<InvitationsRow>("invitations", pending.id);
+      if (invite?.status !== "pending") return false;
+      const matchIds = invite.scorer_match_ids ?? [];
+      if (matchId && !matchIds.includes(matchId)) {
+        t.patch("invitations", invite.id, {
+          scorer_match_ids: [...matchIds, matchId],
+          updated_at: now,
+        });
+      }
+      return true;
+    }));
+  if (added) return { status: "already_invited" };
 
   await ds.insert("invitations", [
     {
