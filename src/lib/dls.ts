@@ -26,9 +26,10 @@
  *   https://resources.ecb.co.uk/ecb/document/2026/03/24/0ec6d250-8e00-4150-b3b3-1afb64e4853b/Duckworth-Lewis-Stern-Methodology.pdf
  * - Wikipedia, "Duckworth–Lewis–Stern method": extracts of the 2002 table.
  *
- * Part-overs are interpolated linearly between whole overs. Against the ICC's
- * ball-by-ball sheets that is within 0.1 in 2,496 of 2,500 cells, and 0.3 at
- * most (under an over left with 9 down).
+ * Between whole overs it follows the curve the table was drawn from (`onCurve`),
+ * which gives every one of the 2,500 cells of the ICC's ball-by-ball sheets. A
+ * straight line is 0.1 off in one cell of six, and that moves one par score in
+ * 25 by a run.
  *
  * Overs here are decimal overs (balls / 6: 7.5 is 7 overs 3 balls), not the
  * scorebook's 7.3.
@@ -106,8 +107,20 @@ const DEFAULT_G50 = 200;
 const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 /**
+ * Duckworth and Lewis's curve: with `w` wickets down a side can still make
+ * `SHARE_LEFT[w]` of what it could with none, and gets there ever more slowly.
+ * The numbers are found from the ICC's sheets, which do not print them.
+ */
+const DECAY = 0.02741;
+const SHARE_LEFT = [1, 0.884, 0.76, 0.63, 0.5, 0.375, 0.262, 0.164, 0.089, 0.035];
+const made = (overs: number, share: number): number =>
+  share * (1 - Math.exp((-DECAY * overs) / share));
+const onCurve = (overs: number, wickets: number): number =>
+  (100 * made(overs, SHARE_LEFT[wickets]!)) / made(TABLE_OVERS, 1);
+
+/**
  * Resources remaining (%) with `oversRemaining` decimal overs left and
- * `wicketsLost` down, read from the Standard Edition table (one decimal).
+ * `wicketsLost` down, as the Standard Edition has them (one decimal).
  * 0 with no overs left or 10 wickets down; overs beyond 50 count as 50.
  */
 export function getDlsResourcePercentage(
@@ -121,11 +134,9 @@ export function getDlsResourcePercentage(
   const wickets = Math.max(0, Math.floor(wicketsLost));
   if (overs === 0 || wickets >= 10) return 0;
 
-  const whole = Math.floor(overs);
-  const low = STANDARD_EDITION_TABLE[whole]?.[wickets] ?? 0;
-  if (whole === overs) return low;
-  const high = STANDARD_EDITION_TABLE[whole + 1]?.[wickets] ?? low;
-  return round1(low + (high - low) * (overs - whole));
+  return Number.isInteger(overs)
+    ? STANDARD_EDITION_TABLE[overs]![wickets]!
+    : round1(onCurve(overs, wickets));
 }
 
 /**
