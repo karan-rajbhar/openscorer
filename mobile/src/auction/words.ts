@@ -73,4 +73,4 @@ const TOO_OLD = ["unsupported_version", "invalid_command", "unreadable"];
 
 /** As the app says it: what the site does about it, to load the page again, it cannot do. */
 export const noticeOf = (notice: CommandNotice | null): CommandNotice | null =>
-  notice?.code && TOO_OLD.includes(notice.code) ? { ...notice, text: "This app is too old for the auction. Update it, or use the website" } : notice;
+  notice?.code && TOO_OLD.includes(notice.code) ? { ...notice, text: "This app is too old for the auction. Install the new version" } : notice;
