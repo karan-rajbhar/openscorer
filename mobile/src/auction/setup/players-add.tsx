@@ -51,7 +51,7 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
   const people = (now.pool?.players ?? []).map((p): FoundPlayer => ({ id: p.id, name: p.name, username: p.username, photo: p.avatar_url, matches: p.stats?.matches }));
   const of: AddOf = {
     ...sends, now, club, people,
-    went: (names, skipped = []) => setDone((is) => ({ names: [...is.names, ...names], skipped: [...is.skipped, ...skipped] })),
+    went: (names, skipped = []) => setDone((is) => ({ names: [...is.names, ...names], skipped: [...is.skipped.filter((s) => skipped.every((again) => again.id !== s.id)), ...skipped] })),
   };
   const paste = usePaste(of, open, () => setWay((is) => (is.at === "paste" ? FIND : is)));
   const find = useFind(of, { done, waiting: paste.waiting, onWay: setWay });

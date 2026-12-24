@@ -448,6 +448,10 @@ describe("everybody of the club, with the sheet closed meanwhile", () => {
     expect(said).toMatchObject([{ kind: "success", text: "2 players added" }]);
     await p.tap("add-players");
     expect(p.says("sheet")).toContain("Not added: Member m2. Plays for a team you do not run");
+    // Tried once more, and still named once.
+    await p.tap("way-club");
+    await p.tap("add-many");
+    expect(p.says("sheet")).toContain("Not added: Member m2. Plays for a team you do not run");
     // Read by now.
     await p.tap("close");
     await p.tap("add-players");
