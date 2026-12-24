@@ -1,12 +1,13 @@
 import {
   clubStatsCsv,
-  clubStatsFileName,
   parseStatsTab,
   tabCsv,
   tabTable,
 } from "~/lib/club-stats-export";
+import { shortDate } from "~/lib/dates";
+import { fileName } from "~/lib/file-name";
 import { loadClubStatsExport } from "~/lib/firebase/club-stats-data";
-import { noReport, reportRoute } from "~/lib/pdf/response";
+import { noReport, reportRoute, zoneOf } from "~/lib/pdf/response";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +23,10 @@ export const GET = reportRoute(async (id, request) => {
   const tab = parseStatsTab(new URL(request.url).searchParams.get("tab"));
   const table = tab ? tabTable(stats.data, tab) : null;
   const body = table ? tabCsv(table) : clubStatsCsv(stats.rows);
-  const name = clubStatsFileName(
-    stats.club.name,
-    new Date(),
-    table ? table.label.toLowerCase() : "statistics",
-  );
+  // As the PDF beside it is called.
+  const about = table ? table.label.toLowerCase() : "statistics";
+  const day = shortDate(new Date(), zoneOf(request));
+  const name = fileName(`${stats.club.name} ${about}, ${day}`, "csv");
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

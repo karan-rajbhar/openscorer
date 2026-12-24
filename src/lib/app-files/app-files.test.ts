@@ -106,7 +106,7 @@ describe("the files of an auction", () => {
     expect(text(squads)).toContain("Lions,Player p1");
     expect(text(squads)).not.toContain("Player p2");
     expect(text(players)).toContain("Player p2,Not auctioned");
-    expect(nameOf(squads!, null)).toMatch(/^Harvest Cup.* squads \d{4}-\d\d-\d\d\.csv$/);
+    expect(nameOf(squads!, null)).toMatch(/^Harvest Cup.* auction squads, \d+ \w+ \d{4}\.csv$/);
   });
 
   it("are new ones after a trade", () => {

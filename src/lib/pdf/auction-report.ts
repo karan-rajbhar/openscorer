@@ -2,7 +2,7 @@ import "server-only";
 import { amountsAlike, formatAmount, playersText } from "~/lib/auction/format";
 import type { AuctionReport, ReportTeam, ReportTrade, ReportUnsold } from "~/lib/auction/report";
 import { shortDate, timeOfDay } from "~/lib/dates";
-import { fileName } from "./file-name";
+import { fileName } from "~/lib/file-name";
 import { drawPdf, type Item, type Pdf, type Section, type Strip } from "./flow";
 import { INK } from "./ink";
 import { masthead, type Head } from "./masthead";

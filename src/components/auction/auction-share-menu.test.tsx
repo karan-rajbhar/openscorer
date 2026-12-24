@@ -177,7 +177,7 @@ describe("AuctionShareMenu", () => {
     fireEvent.click(await item("Squads spreadsheet"));
     await waitFor(() => expect(sharing.downloadFile).toHaveBeenCalledTimes(1));
     const squads = sharing.downloadFile.mock.calls[0]![0] as File;
-    expect(squads.name).toMatch(/ – auction squads \d{4}-\d{2}-\d{2}\.csv$/);
+    expect(squads.name).toMatch(/ auction squads, \d+ \w+ \d{4}\.csv$/);
     expect(squads.type).toMatch(/^text\/csv/);
     expect(await squads.text()).toMatch(/^\uFEFF?Team,Player,/);
 
@@ -189,7 +189,7 @@ describe("AuctionShareMenu", () => {
     fireEvent.click(await item("All players spreadsheet"));
     await waitFor(() => expect(sharing.downloadFile).toHaveBeenCalledTimes(2));
     const players = sharing.downloadFile.mock.calls[1]![0] as File;
-    expect(players.name).toMatch(/ – auction players /);
+    expect(players.name).toMatch(/ auction players, /);
   });
 
   it("offers the squads spreadsheet only once someone has been placed", async () => {

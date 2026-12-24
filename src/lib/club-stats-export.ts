@@ -369,17 +369,3 @@ export function tabCsv(
   ];
   return `${BOM}${lines.join("\r\n")}\r\n`;
 }
-
-/** "Unity Cricket Club – statistics 2026-10-25.csv" */
-export function clubStatsFileName(
-  clubName: string,
-  date: Date = new Date(),
-  label = "statistics",
-): string {
-  const safe =
-    clubName
-      .replace(/[\\/:*?"<>|\r\n]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim() || "Club";
-  return `${safe} – ${label} ${date.toISOString().slice(0, 10)}.csv`;
-}
