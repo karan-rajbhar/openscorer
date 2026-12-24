@@ -8,11 +8,12 @@ import { summarise } from "~/lib/auction/summary";
 import { AUCTION_LIVE, AUCTION_POOL, AUCTION_RESULTS, AUCTIONS, AuctionError, type AuctionDoc, type AuctionRules, type LiveDoc, type PoolDoc, type PoolPlayer, type ResultsDoc } from "~/lib/auction/types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { playerMatches, similarNamePlayer, type FoundPlayer } from "~/lib/player-search";
-import { parts } from "./__fixtures__/parts";
+import { parts, scrolled } from "./__fixtures__/parts";
 
 // As in `run-page.test.tsx`: the page needs a document, and its imports must be stood in for before.
 await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, fireEvent, render } = await import("@testing-library/react");
+const { finger } = await import("../app-ui/__fixtures__/finger");
 vi.doMock("server-only", () => ({}));
 const store = await import("~/lib/auction/store");
 
@@ -752,6 +753,23 @@ describe("the page of players", () => {
     expect([p.has("player-Asha Rao"), p.has("player-Amit Jaiswal")]).toEqual([true, false]);
     await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "asha", { category_id: null }));
     expect([p.has("player-Asha Rao"), p.has("player-Amit Jaiswal")]).toEqual([true, true]);
+  });
+
+  it("opens the next category with a finger, from its top and with the search as it was", async () => {
+    const members = Array.from({ length: 9 }, (_, i) => `m${i + 1}`);
+    const p = await phone({ inside: members, members, rules: { categories: [MARQUEE] } });
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "m9", { category_id: "m" }));
+    await p.type("search", "Member");
+    scrolled.length = 0;
+    finger(-200);
+    expect([p.has("player-Member m9"), p.has("player-Member m1"), p.value("search"), scrolled]).toEqual([true, false, "Member", [0]]);
+    // The one after is of those in no category.
+    finger(-200);
+    expect([p.has("player-Member m9"), p.has("player-Member m1")]).toEqual([false, true]);
+    // Whoever reads further down stays there while others change something.
+    scrolled.length = 0;
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "m9", { category_id: null }));
+    expect([p.has("player-Member m9"), scrolled]).toEqual([true, []]);
   });
 
   it("is searched by name, says when there is nobody, and does not lose the search with the ninth player", async () => {

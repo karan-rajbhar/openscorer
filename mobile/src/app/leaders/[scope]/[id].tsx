@@ -15,13 +15,14 @@ import { SearchField } from "@/ui/field";
 import { usePull } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { Empty } from "@/ui/states";
+import { Swipe } from "@/ui/swipe";
 import { Tabs } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { textHas } from "~/lib/utils";
 
-/** Everybody in one ranking of a club or tournament; the row of chips changes the question. */
+/** Everybody in one ranking of a club or tournament; the row of chips changes the question, and so does a finger along the list. */
 export default function LeadersScreen() {
   const { scope, id, by } = useLocalSearchParams<{ scope: Scope; id: string; by?: string }>();
   const found = useLeaders(scope, id);
@@ -45,6 +46,7 @@ function Lists({ name, board, scope, id, asked, refresh }: LeadersPage & { scope
   const by = all.find((q) => q === (picked ?? asked)) ?? all[0];
   if (!by) return <Empty icon={ChartColumn} title="No figures yet" note={`Runs, wickets and records come with the first match of ${name}.`} />;
   const { title, tab } = QUESTIONS[by];
+  const tabs = all.map((q) => ({ value: q, label: QUESTIONS[q].chip }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen
@@ -54,10 +56,12 @@ function Lists({ name, board, scope, id, asked, refresh }: LeadersPage & { scope
         }}
       />
       <View style={{ paddingVertical: 6 }}>
-        <Tabs items={all.map((q) => ({ value: q, label: QUESTIONS[q].chip }))} value={by} onChange={setPicked} />
+        <Tabs items={tabs} value={by} onChange={setPicked} />
       </View>
-      {/* Anew for each question: from its top, and with who is in sight counted again. */}
-      <Everybody key={`${by} ${user?.id}`} scope={scope} id={id} name={name} by={by} board={board} me={user?.id} query={query} onQuery={board.mvp.length >= SEARCH_FROM ? setQuery : undefined} refresh={refresh} />
+      <Swipe items={tabs} value={by} onChange={setPicked} style={{ flex: 1, minHeight: 0 }}>
+        {/* Anew for each question: from its top, and with who is in sight counted again. */}
+        <Everybody key={`${by} ${user?.id}`} scope={scope} id={id} name={name} by={by} board={board} me={user?.id} query={query} onQuery={board.mvp.length >= SEARCH_FROM ? setQuery : undefined} refresh={refresh} />
+      </Swipe>
       <Sheet open={files} onClose={() => setFiles(false)} title={`${TABLE[tab]} as a file`} note={name}>
         {clubFiles({ id, name }, tab).map((file) => <FileList key={file.kind} file={file} onDone={() => setFiles(false)} />)}
       </Sheet>

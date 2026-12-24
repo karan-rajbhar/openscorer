@@ -27,25 +27,29 @@ function tabValuesOf(root: HTMLElement | null): string[] {
 const FADE_PX = 24;
 
 /**
- * Scroll a tab bar sideways (never the page) so the selected tab is in
+ * Scroll a row of tabs sideways (never the page) so the selected one is in
  * full view, clear of the edge fades; left alone when it already is.
  */
+export function revealInRow(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
+  if (list.scrollWidth <= list.clientWidth) return;
+  const t = tab.getBoundingClientRect();
+  const l = list.getBoundingClientRect();
+  if (t.left >= l.left + FADE_PX && t.right <= l.right - FADE_PX) return;
+  const reduce = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  list.scrollTo?.({
+    // Centre it.
+    left: list.scrollLeft + (t.left + t.width / 2 - (l.left + l.width / 2)),
+    behavior: smooth && !reduce ? "smooth" : "auto",
+  });
+}
+
 function revealTab(root: HTMLElement | null, value: string, smooth: boolean) {
   requestAnimationFrame(() => {
     const tab = ownTabsOf(root).find((t) => t.dataset.tabValue === value);
     const list = tab?.closest<HTMLElement>('[role="tablist"]');
-    if (!tab || !list || list.scrollWidth <= list.clientWidth) return;
-    const t = tab.getBoundingClientRect();
-    const l = list.getBoundingClientRect();
-    if (t.left >= l.left + FADE_PX && t.right <= l.right - FADE_PX) return;
-    const reduce = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    list.scrollTo?.({
-      // Centre it.
-      left: list.scrollLeft + (t.left + t.width / 2 - (l.left + l.width / 2)),
-      behavior: smooth && !reduce ? "smooth" : "auto",
-    });
+    if (tab && list) revealInRow(list, tab, smooth);
   });
 }
 

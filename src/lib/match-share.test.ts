@@ -100,6 +100,9 @@ describe("matchShareSummary", () => {
     expect(matchShareSummary(next).version).not.toBe(
       matchShareSummary(base).version,
     );
+    // The picture names both sides.
+    const renamed = { ...base, team1_snapshot: { ...base.team1_snapshot!, name: "Harbour Titans" } };
+    expect(matchShareSummary(renamed).version).not.toBe(matchShareSummary(base).version);
   });
 
   it("falls back when team snapshots are missing", () => {

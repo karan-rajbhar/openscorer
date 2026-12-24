@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push }),
 }));
 vi.mock("server-only", () => ({}));
 
@@ -12,6 +13,7 @@ vi.mock("~/lib/firebase/server", () => ({
 }));
 
 import ClubsPage from "~/app/clubs/page";
+import TeamsPage from "~/app/teams/page";
 import TournamentsPage from "~/app/tournaments/page";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { searchFieldsOf } from "~/lib/firebase/derive.mjs";
@@ -97,6 +99,48 @@ describe("Clubs list", () => {
     await clubsAt({});
     expect(screen.queryByRole("link", { name: "Teams" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Players" })).toBeNull();
+  });
+});
+
+describe("a finger along my clubs or teams, or everybody's", () => {
+  const flick = (text: string, fromX: number, toX: number) => {
+    const at = screen.getByText(text);
+    fireEvent.touchStart(at, { touches: [{ clientX: fromX, clientY: 200 }] });
+    fireEvent.touchEnd(at, { changedTouches: [{ clientX: toX, clientY: 205 }] });
+  };
+  const teamsAt = (searchParams: Record<string, string>) =>
+    show(TeamsPage({ searchParams: Promise.resolve(searchParams) }));
+  beforeEach(() => push.mockClear());
+
+  it("opens the other list, where the switch leads", async () => {
+    start({ id: "u1" });
+    const clubs = await clubsAt({});
+    flick("Tigers CC", 300, 100);
+    expect(push).toHaveBeenLastCalledWith("/clubs?view=all");
+    clubs.unmount();
+    await teamsAt({ view: "all", search: "lions" });
+    flick("No teams found", 100, 300);
+    expect(push).toHaveBeenLastCalledWith("/teams?search=lions");
+  });
+
+  it("does nothing for a visitor, who has none of their own", async () => {
+    start(null);
+    const clubs = await clubsAt({});
+    flick("Tigers CC", 100, 300);
+    clubs.unmount();
+    await teamsAt({});
+    flick("No teams found", 100, 300);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("offers a visitor no My teams either, which would show everybody's", async () => {
+    start(null);
+    const teams = await teamsAt({});
+    expect(screen.queryByRole("link", { name: "My teams" })).toBeNull();
+    teams.unmount();
+    start({ id: "u1" });
+    await teamsAt({});
+    expect(screen.getByRole("link", { name: "My teams" })).toBeInTheDocument();
   });
 });
 

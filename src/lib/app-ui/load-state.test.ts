@@ -18,6 +18,8 @@ describe("what a page of the phone app says when it has nothing to show", () => 
       new Error("fetch failed: java.io.IOException: unexpected end of stream on https://openscorer.test/..."),
       new Error("fetch failed: java.net.UnknownHostException: Unable to resolve host \"openscorer.test\": No address associated with hostname"),
       new Error("fetch failed: Could not connect to the server."),
+      // Who is signed in, asked as the app starts (`bridge/admit`).
+      Object.assign(new Error("app/unreachable"), { code: "app/unreachable" }),
     ]) {
       expect(whyFailed(error), error.message).toMatch(/connection/i);
       expect(isOurFault(error), error.message).toBe(false);

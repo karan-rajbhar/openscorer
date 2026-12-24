@@ -100,6 +100,22 @@ describe("matchEventLines", () => {
     );
   });
 
+  it("names the winner as they are called now", () => {
+    const lines = matchEventLines(
+      {
+        ...fixture,
+        status: "completed",
+        result_description: "Strikers won by 12 runs",
+        winning_team_id: "t1",
+        team1_snapshot: { id: "t1", name: "Harbour Strikers" },
+        team2_snapshot: { id: "t2", name: "Warriors" },
+      },
+      ORIGIN,
+      NOW,
+    )!;
+    expect(lines.find((l) => l.startsWith("DESCRIPTION:"))).toContain("\\nHarbour Strikers won by 12 runs\\n");
+  });
+
   it("marks an abandoned match cancelled", () => {
     const lines = matchEventLines(
       { ...fixture, status: "abandoned" },

@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from "react";
 
 /**
  * The parts of a phone, and the app's own, as plain elements: enough to try
@@ -13,6 +13,8 @@ const play = (feel: string) => void feels.push(feel);
 export const went: string[] = [];
 /** Whether the way back is held. */
 export const back = { held: false };
+/** Where a list was sent to, in order. */
+export const scrolled: number[] = [];
 
 /** Whatever any of them is given, as far as it matters here. */
 interface Of {
@@ -69,6 +71,7 @@ const Choices = ({ items, value, onChange }: { items: [string, string][]; value:
   items.map(([v, text]) => <Press key={v} testID={`choice-${v}`} onPress={() => onChange(v === value ? "" : v)}>{text}</Press>);
 
 interface ListOf<Item> {
+  ref?: Ref<{ scrollToOffset: (to: { offset: number }) => void }>;
   data: Item[];
   keyExtractor: (item: Item) => string;
   renderItem: (of: { item: Item; index: number }) => ReactNode;
@@ -76,13 +79,16 @@ interface ListOf<Item> {
   ListEmptyComponent?: ReactNode;
   ListFooterComponent?: ReactNode;
 }
-const FlatList = <Item,>({ data, keyExtractor, renderItem, ...of }: ListOf<Item>) => (
-  <>
-    {of.ListHeaderComponent}
-    {data.length ? data.map((item, index) => <div key={keyExtractor(item)}>{renderItem({ item, index })}</div>) : of.ListEmptyComponent}
-    {of.ListFooterComponent}
-  </>
-);
+const FlatList = <Item,>({ ref, data, keyExtractor, renderItem, ...of }: ListOf<Item>) => {
+  useImperativeHandle(ref, () => ({ scrollToOffset: ({ offset }) => void scrolled.push(offset) }), []);
+  return (
+    <>
+      {of.ListHeaderComponent}
+      {data.length ? data.map((item, index) => <div key={keyExtractor(item)}>{renderItem({ item, index })}</div>) : of.ListEmptyComponent}
+      {of.ListFooterComponent}
+    </>
+  );
+};
 
 /** The bar at the top. */
 const Screen = ({ options }: { options: { title: string; headerRight?: () => ReactNode } }) => <header>{options.title} {options.headerRight?.()}</header>;

@@ -117,6 +117,35 @@ describe("the Matches filters live in the URL (M5)", () => {
   });
 });
 
+describe("a finger along the list", () => {
+  const flick = (fromX: number, toX: number) => {
+    const list = screen.getByRole("heading", { name: /^Results/ });
+    fireEvent.touchStart(list, { touches: [{ clientX: fromX, clientY: 200 }] });
+    fireEvent.touchEnd(list, { changedTouches: [{ clientX: toX, clientY: 205 }] });
+  };
+  const chosen = () =>
+    screen
+      .getAllByRole("button", { pressed: true })
+      .map((b) => b.textContent);
+
+  it("opens the filter beside it from its top, with the search as it was", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    window.history.replaceState(null, "", "/matches?status=scheduled&search=tigers");
+    render(<MatchesPage />);
+    flick(300, 100);
+    expect(chosen()).toEqual(["Results"]);
+    expect(window.location.search).toBe("?status=completed&search=tigers");
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+    // Results is the last one.
+    flick(300, 100);
+    expect(chosen()).toEqual(["Results"]);
+    flick(100, 300);
+    expect(chosen()).toEqual(["Upcoming"]);
+    scrollTo.mockRestore();
+    window.history.replaceState(null, "", "/");
+  });
+});
+
 describe("My matches", () => {
   const open = () => fireEvent.click(screen.getByRole("button", { name: "My matches" }));
 

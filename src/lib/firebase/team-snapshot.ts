@@ -7,7 +7,8 @@
  *   server write hook fills any that are missing).
  * - Refreshed by the server write hook whenever a team's name, short name,
  *   logo or colours change, or a match's team ids change. Matches created
- *   before colours existed get them at the team's next edit.
+ *   before colours existed get them at the team's next edit. A new name goes
+ *   into the match's title too.
  * - Readers call {@link attachMatchTeams}, which uses the snapshot and only
  *   reads `teams` for matches that predate it.
  */
@@ -84,8 +85,24 @@ export async function matchTeamSnapshots(
 }
 
 /**
- * Rewrites the snapshot of `team` on every match that plays it (2 indexed
- * queries, one write per match whose copy is out of date).
+ * A match's title with a side's new name, where it is made of both names
+ * ("Final: Lions vs Tigers"). One that somebody typed stays as it is.
+ */
+function retitled(match: MatchesRow, side: "team1" | "team2", name: string): { title?: string } {
+  const was = { team1: match.team1_snapshot?.name, team2: match.team2_snapshot?.name };
+  const names = `${was.team1} vs ${was.team2}`;
+  const title = match.title ?? "";
+  // As a new match, a round and a group are titled. Anywhere else the names
+  // may be a part of others: "Riverside Lions vs Tigers Blue".
+  const made = title === names || title.endsWith(`: ${names}`) || title.startsWith(`${names} (`);
+  if (was[side] === name || !made) return {};
+  const now = { ...was, [side]: name };
+  return { title: title.replace(names, () => `${now.team1} vs ${now.team2}`) };
+}
+
+/**
+ * Rewrites the snapshot of `team` on every match that plays it, and the title
+ * made of it (2 indexed queries, one write per match whose copy is out of date).
  */
 export async function refreshTeamSnapshots(
   ds: DataSource,
@@ -99,7 +116,10 @@ export async function refreshTeamSnapshots(
     ])) as unknown as MatchesRow[];
     for (const match of matches) {
       if (sameSnapshot(match[`${side}_snapshot`], snap)) continue;
-      await ds.update("matches", match.id, { [`${side}_snapshot`]: snap });
+      await ds.update("matches", match.id, {
+        [`${side}_snapshot`]: snap,
+        ...retitled(match, side, snap.name),
+      });
       writes += 1;
     }
   }

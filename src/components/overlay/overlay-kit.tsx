@@ -330,7 +330,7 @@ export function FullScreen({ children }: { children: ReactNode }) {
   );
 }
 
-/** A player's photo, or their initials on the panel colour. */
+/** A player's photo, or their initials on the panel colour: also when it cannot be loaded (a replaced one is deleted). */
 export function PlayerPhoto({
   url,
   name,
@@ -340,6 +340,7 @@ export function PlayerPhoto({
   name: string | null | undefined;
   className?: string;
 }) {
+  const photo = useImageFallback(url);
   const initials = (name ?? "")
     .split(/\s+/)
     .filter(Boolean)
@@ -354,9 +355,9 @@ export function PlayerPhoto({
         className,
       )}
     >
-      {url ? (
+      {photo.show ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="h-full w-full object-cover" />
+        <img src={url!} alt="" onError={photo.onError} className="h-full w-full object-cover" />
       ) : (
         <span className="text-2xl font-semibold">{initials}</span>
       )}

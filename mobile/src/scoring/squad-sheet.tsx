@@ -8,7 +8,8 @@ import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
-import { Sheet } from "@/ui/sheet";
+import { Sheet, useKeyboardUp } from "@/ui/sheet";
+import { IN_SHEET, Swipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
@@ -31,6 +32,8 @@ function Squads({ s }: { s: LoadedScreen }) {
   const { battingTeam, bowlingTeam } = s;
   const [teamId, setTeamId] = useState<string | null>(battingTeam?.id ?? null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // A finger is then on its way to a name that was found, and what is typed would go with the side.
+  const typing = useKeyboardUp();
   const batting = teamId !== bowlingTeam?.id;
   const team = batting ? battingTeam : bowlingTeam;
   const players = batting ? s.battingSquad : s.bowlingSquad;
@@ -53,19 +56,22 @@ function Squads({ s }: { s: LoadedScreen }) {
       </Sheet>
     );
   }
+  const sides = [battingTeam, bowlingTeam].flatMap((t) => (t ? [{ value: t.id, label: t.name }] : []));
   return (
     <Sheet open tall onClose={() => s.setShowAddPlayerDialog(false)} title="Squads" note="Somebody added can bat or bowl at once">
-      <Segmented label="Side" value={team.id} onChange={setTeamId} items={[battingTeam, bowlingTeam].flatMap((t) => (t ? [{ value: t.id, label: t.name }] : []))} />
-      <T v="small" c="muted" figures>{squadCount(rows.length)}</T>
-      {s.isOffline ? <T v="small" c="muted">No signal: somebody you add is kept on this phone and sent later.</T> : null}
-      <PlayerPicker
-        key={team.id}
-        rows={rows}
-        onOpen={manages ? setOpenId : undefined}
-        joins={joining(s, batting ? "batting" : "bowling")}
-        onAdded={(name) => toast.success(`${name} is in ${team.name} now`)}
-      />
-      {manages === false && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
+      <Segmented label="Side" value={team.id} onChange={setTeamId} items={sides} />
+      <Swipe items={typing ? [] : sides} value={team.id} onChange={setTeamId} style={IN_SHEET}>
+        <T v="small" c="muted" figures>{squadCount(rows.length)}</T>
+        {s.isOffline ? <T v="small" c="muted">No signal: somebody you add is kept on this phone and sent later.</T> : null}
+        <PlayerPicker
+          key={team.id}
+          rows={rows}
+          onOpen={manages ? setOpenId : undefined}
+          joins={joining(s, batting ? "batting" : "bowling")}
+          onAdded={(name) => toast.success(`${name} is in ${team.name} now`)}
+        />
+        {manages === false && rows.length > 0 ? <T v="small" c="muted" center>{`Only those who run ${team.name} can change its captain or keeper, or take somebody out.`}</T> : null}
+      </Swipe>
     </Sheet>
   );
 }

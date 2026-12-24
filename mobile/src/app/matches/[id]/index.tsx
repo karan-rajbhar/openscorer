@@ -18,6 +18,7 @@ import { Squads } from "@/matches/squads";
 import { Stats } from "@/matches/stats";
 import { Summary } from "@/matches/summary";
 import { useLineDown } from "@/matches/use-line-down";
+import { matchItem } from "@/search/items";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Detail } from "@/ui/detail";
@@ -47,7 +48,7 @@ export default function MatchPage() {
   const openInnings = (inningsId: string) => { setInnings(inningsId); setPicked({ asked: tab, tab: "scorecard" }); setTurn(turn + 1); };
   const refresh = () => Promise.all([found.refetch(), queries.invalidateQueries({ queryKey: ["matchBallLog", id] })]);
   return (
-    <Detail<Match> query={found} what="match" icon={CircleAlert} whole>
+    <Detail<Match> query={found} what="match" icon={CircleAlert} whole asItem={matchItem}>
       {(match) => {
         const tabs = matchTabsOf(match);
         const open = tabs.some((t) => t.value === shown) ? shown : "summary";

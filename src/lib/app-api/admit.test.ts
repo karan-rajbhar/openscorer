@@ -19,7 +19,10 @@ const answers = (status: number, body: unknown) =>
   );
 
 describe("the phone app's sign-in, once Google has said yes", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it("says nothing when the server lets the person in", async () => {
     answers(200, { ok: true });
@@ -28,10 +31,10 @@ describe("the phone app's sign-in, once Google has said yes", () => {
 
   it("tells who was never here before", async () => {
     answers(200, { user: { id: "u1" }, fresh: true });
-    expect(await admit()).toEqual({ fresh: true });
+    expect(await admit()).toEqual({ user: { id: "u1" }, fresh: true });
     // Also a server that is older than the app, which does not say.
     answers(200, { user: { id: "u1" } });
-    expect(await admit()).toEqual({ fresh: false });
+    expect(await admit()).toEqual({ user: { id: "u1" }, fresh: false });
   });
 
   it("says in plain words that the site cannot be reached", async () => {
@@ -46,6 +49,19 @@ describe("the phone app's sign-in, once Google has said yes", () => {
     expect(await said()).toBe(
       "OpenScorer cannot be reached right now. Check your connection and try again in a moment.",
     );
+  });
+
+  it("says so too when nothing comes at all: the phone itself would wait for ever", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      (_path: string, { signal }: RequestInit) =>
+        new Promise((_, gone) => signal?.addEventListener("abort", () => gone(new Error("fetch failed: The operation was aborted.")))),
+    );
+    let words: string | null | undefined;
+    void said().then((w) => (words = w));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(words).toMatch(/cannot be reached/);
   });
 
   it("asks to try again when the server fails, without a code on screen", async () => {

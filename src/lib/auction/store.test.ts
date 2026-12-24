@@ -1888,6 +1888,46 @@ describe("a player's figures", () => {
     expect(await shown()).toEqual([null, null]);
   });
 
+  it("carry a team's new name, short name and colour as well", async () => {
+    await ready();
+    await send({ type: "start" });
+    const saves = derivedFieldsDataSource(ds);
+    const teamA = async () => auctionOf(await ds.getById(AUCTIONS, T))!.teams.find((t) => t.id === "ta")!;
+    const { owners } = await teamA();
+    // The form sends all it has.
+    await saves.update("teams", "ta", { name: "Harbour Lions", short_name: "HAR", description: "", primary_color: "#0f766e" });
+    expect(await teamA()).toEqual({ id: "ta", name: "Harbour Lions", short_name: "HAR", logo_url: null, primary_color: "#0f766e", owners });
+    const { version } = auctionOf(await ds.getById(AUCTIONS, T))!;
+    await saves.update("teams", "ta", { name: "Harbour Lions", short_name: "HAR", description: "Home side", primary_color: "#0f766e" });
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.version).toBe(version);
+  });
+
+  it("go by the tournament's name of today", async () => {
+    await ready();
+    const saves = derivedFieldsDataSource(ds);
+    await saves.update("tournaments", T, { name: "Harbour Cup" });
+    expect(auctionOf(await ds.getById(AUCTIONS, T))!.name).toBe("Harbour Cup");
+    // One without an auction is not looked for.
+    await ds.insert("tournaments", [{ id: "plain", name: "Plain Cup" }]);
+    const reads = vi.spyOn(ds, "getById");
+    await saves.update("tournaments", "plain", { name: "Plainer Cup" });
+    expect(reads.mock.calls.map(([table]) => table)).toEqual(["tournaments"]);
+    vi.restoreAllMocks();
+  });
+
+  it("call a player what they call themselves now, not whom the organiser named or who was sold", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    await ds.update(AUCTION_POOL, T, { players: pool.players.map((p) => (p.id === "p3" ? { ...p, name: "Asha Rao" } : p)) });
+    const saves = derivedFieldsDataSource(ds);
+    for (const id of ["p1", "p2", "p3"]) await saves.update("users", id, { full_name: `Renamed ${id}` });
+    const names = new Map(poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => [p.id, p.name]));
+    expect([names.get("p1"), names.get("p2"), names.get("p3")]).toEqual(["Renamed p1", "Renamed p2", "Asha Rao"]);
+    const [sale] = (await results()).sales;
+    expect(sale).toMatchObject({ player_id: "p1", name: "Player p1" });
+  });
+
   /** Saves a new photo for `id` right after the first read of figures. */
   function photoChangesMidway(id: string, url: string) {
     const read = ds.getByIds.bind(ds);

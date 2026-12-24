@@ -61,7 +61,7 @@ export interface MatchShareSummary {
    * from a match that nobody won has one of its own.
    */
   lines: string[];
-  /** Changes with the score, and with who goes through (cache key for the image URL). */
+  /** Changes with the score, the names and who goes through (cache key for the image URL). */
   version: string;
 }
 
@@ -194,6 +194,7 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
     lines: (on ? [desc, on] : [footer]).filter(Boolean),
     version: [
       match.status,
+      ...sides.map((s) => s.name),
       ...(match.through?.team_ids ?? []),
       ...innings.map(
         (i) =>
