@@ -121,8 +121,12 @@ export function tryOut(rules: AuctionRules, change: RulesChange): Tried {
 }
 
 export function check(rules: AuctionRules, rule: Rule, draft: Draft): Tried {
-  // Levels in the wrong order the server would only sort.
-  const wrong = rule === "increments" ? levelMistake(draft.levels) : null;
+  const wrong =
+    // Levels in the wrong order the server would only sort.
+    rule === "increments" ? levelMistake(draft.levels)
+      // And seconds without owners who bid it would leave out, both without a word.
+      : rule === "timer_seconds" && !rules.owner_bidding ? { field: null, message: "Owners no longer bid from their phones. Turn that on first" }
+        : null;
   return wrong ? { next: null, wrong } : tryOut(rules, changeOf(rule, draft));
 }
 

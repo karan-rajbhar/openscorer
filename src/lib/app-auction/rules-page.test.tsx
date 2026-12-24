@@ -217,6 +217,21 @@ describe("the seconds for each bid, while somebody else changes them", () => {
     await p.other({ timer_seconds: 60 });
     expect([p.value("timer_seconds"), p.on("tile-10")]).toEqual(["10", false]);
   });
+
+  it("are not saved once the owners do not bid from their phones any more, which is said", async () => {
+    const p = await open({ rules: { owner_bidding: true } });
+    p.tap("rule-timer_seconds");
+    p.tap("tile-15");
+    await p.other({ owner_bidding: false });
+    p.tap("save-rule");
+    expect(p.says("sheet")).toContain("Owners no longer bid from their phones. Turn that on first");
+    await p.pass(600);
+    expect(sent).toEqual([]);
+    await p.other({ owner_bidding: true });
+    p.tap("save-rule");
+    await p.pass(600);
+    expect(p.says("rule-timer_seconds")).toContain("15 seconds");
+  });
 });
 
 describe("how much a bid adds", () => {
