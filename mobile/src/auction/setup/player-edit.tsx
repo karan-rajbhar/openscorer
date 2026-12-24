@@ -159,12 +159,15 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
       {rules.categories.length === 0 || !may.price ? null : may.category ? (
         <List><Row title={categoryOf(rules, player.category_id)?.name ?? "No category"} note={may.category} /></List>
       ) : (
-        <Choices label="Category" items={[...rules.categories.map((c) => [c.id, c.name] as const), [NO_CATEGORY, "No category"]]} value={categoryOf(rules, player.category_id)?.id ?? NO_CATEGORY} onChange={intoCategory} />
+        // Pale and at rest while something is on its way, as the rows are.
+        <View pointerEvents={busy === null ? "auto" : "none"} style={{ opacity: busy === null ? 1 : 0.45 }}>
+          <Choices label="Category" items={[...rules.categories.map((c) => [c.id, c.name] as const), [NO_CATEGORY, "No category"]]} value={categoryOf(rules, player.category_id)?.id ?? NO_CATEGORY} onChange={intoCategory} />
+        </View>
       )}
       {rules.categories.length && may.undo ? <T v="small" c="muted">{may.undo}</T> : null}
       <List>
         {may.price ? <Row testID="edit-price" icon={Tag} title="Base price" note={priceSaid(rules, player)} noteLines={0} disabled={busy !== null} onPress={() => onStep({ at: "price" })} /> : null}
-        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="A captain, or somebody they keep" disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
+        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="A captain, or somebody a team keeps" disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
         {may.unplace && team ? <Row testID="edit-unplace" icon={LogOut} title={`Take out of ${team.name}`} note={team.price > 0 ? `The team gets ${amountOf(team.price, rules)} back` : null} end={wait("unplace")} disabled={busy !== null} onPress={() => outOfTeam(team)} /> : null}
         {may.merge ? <Row testID="edit-merge" icon={UserRoundSearch} title="Already on OpenScorer?" note="Find the page they have" disabled={busy !== null} onPress={() => onStep({ at: "find" })} /> : null}
         <Row testID="edit-page" icon={UserRound} title="Their page" onPress={() => { onClose(); go(`/players/${player.id}`); }} />

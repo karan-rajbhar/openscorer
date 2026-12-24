@@ -173,6 +173,7 @@ async function phone({ rules = {}, inside = ["asha", "amit"], members = [] }: { 
     type: async (id: string, value: string, wait = 600) => { fireEvent.input(page.getByTestId(id), { target: { value } }); await pass(wait); },
     value: (id: string) => (page.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value,
     has: (id: string) => page.queryByTestId(id) !== null,
+    rests: (id: string) => page.getByTestId(id).closest("[data-rest]") !== null,
     fades: () => page.getByTestId("sheet").dataset.fades === "true",
     says: (id: string) => page.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ").trim() ?? null,
     all: () => page.container.textContent!.replace(/\u00a0/g, " "),
@@ -187,6 +188,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
   said.length = 0;
+  // One that failed half way leaves nothing on its way for the next.
+  useUnderWay.setState({ [`${ID} players`]: undefined });
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -435,9 +438,11 @@ describe("one player", () => {
     await p.tap("player-Asha Rao");
     hall.trouble = () => "lost";
     await p.tap("choice-m", 25);
-    // Its price is that of the category at once.
+    // Its price is that of the category at once, and until that is through no other one can be tapped.
     expect(p.says("edit-price")).toContain("900 pts, as all in Marquee");
+    expect(p.rests("choice-m")).toBe(true);
     await p.pass(600);
+    expect(p.rests("choice-m")).toBe(false);
     expect(said.at(-1)!.kind).toBe("error");
     expect(p.says("edit-price")).toContain("200 pts, the usual one");
   });
