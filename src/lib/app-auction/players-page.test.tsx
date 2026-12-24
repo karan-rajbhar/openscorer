@@ -230,6 +230,16 @@ describe("a list of names from a chat", () => {
     expect(p.has("way-paste")).toBe(true);
   });
 
+  it("holds up to 200 names", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", Array.from({ length: 201 }, (_, i) => `Player ${i}`).join("\n"));
+    expect(p.says("sheet")).toContain("Paste up to 200 names at a time");
+    await p.tap("check-names");
+    expect(p.says("check-names")).toBe("Check 201 names");
+  });
+
   it("says who was in the auction, and whose name stands there twice", async () => {
     const p = await phone();
     await p.tap("add-players");
@@ -243,6 +253,19 @@ describe("a list of names from a chat", () => {
 });
 
 describe("a list of names, once it has been looked up", () => {
+  it("is there as a whole when the sheet was closed at one of its questions", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nOla Reed");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    await p.tap("close");
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    expect(p.says("sheet")).toContain("Who comes in? 1 new · 1 to decide");
+  });
+
   it("offers whom the server knew and the list did not: they came to OpenScorer meanwhile", async () => {
     const p = await phone();
     await p.tap("add-players");
@@ -291,6 +314,11 @@ describe("a list of names, once it has been looked up", () => {
     await p.tap("leave-out", 200);
     await p.tap("change-list");
     expect(p.says("add-list")).toBe("Add 1 player");
+    // And "Add" where "Somebody else" was: nobody has seen the list yet.
+    await p.tap("line-Dev Patel");
+    await p.tap("as-new", 200);
+    await p.tap("add-list");
+    expect(hall.sent).toEqual([]);
     // And "Check" where "Change the list" was: all of it is looked up, so that would be the list again at once.
     await p.tap("change-list", 200);
     await p.tap("check-names");
@@ -306,6 +334,8 @@ describe("a list of names on a weak line", () => {
     await p.tap("way-paste");
     await p.type("names", names.join("\n"));
     await p.tap("check-names", 2_000);
+    // The answers alone tell who is in: the documents may be late on such a line.
+    hall.tell = async () => undefined;
     let parts_ = 0;
     hall.trouble = (sent) => (sent.startsWith("names") && ++parts_ === 2 ? "lost" : undefined);
     await p.tap("add-list", 3_000);
@@ -313,7 +343,9 @@ describe("a list of names on a weak line", () => {
     expect(said.at(-1)!.kind).toBe("error");
     expect(p.says("sheet")).toContain("25 of 30 are in. Go on with the rest.");
     expect(p.says("add-list")).toBe("Add 5 players");
-    await p.tap("add-list", 3_000);
+    await p.tap("add-list", 50);
+    expect(p.says("add-list")).toBe("Adding 25 of 30");
+    await p.pass(3_000);
     expect(await p.names()).toHaveLength(30);
     // The whole of it, once.
     expect(said.at(-1)).toMatchObject({ kind: "success", text: "30 players added" });
@@ -344,8 +376,10 @@ describe("a list of names on a weak line", () => {
     await p.tap("check-names", 1_000);
     expect(said.at(-1)!.kind).toBe("error");
     expect(p.value("names")).toBe("Amit\nOla Reed");
-    hall.trouble = () => undefined;
+    const asked: string[] = [];
+    hall.trouble = (sent) => { asked.push(sent); return undefined; };
     await p.tap("check-names", 1_000);
+    expect(asked).toEqual(["look up Ola Reed"]);
     await p.tap("decide");
     await p.tap("as-new");
     await p.tap("change-list");
@@ -363,7 +397,59 @@ describe("a list of names on a weak line", () => {
   });
 });
 
+describe("a list of names, of which only some get through", () => {
+  it("makes nobody twice of those who go in by themselves", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nAmit");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    await p.tap("as-new");
+    await p.tap("as-new");
+    // The first is in, and it was heard. The second is in too, and nobody heard of it.
+    hall.trouble = (sent) => (sent.startsWith('new ["Amit"') ? "unheard" : undefined);
+    await p.tap("add-list", 2_000);
+    expect(p.says("add-list")).toBe("Add 1 player");
+    hall.trouble = () => undefined;
+    await p.tap("add-list", 2_000);
+    expect((await p.names()).sort()).toEqual(["Amit", "Amit Jaiswal", "Asha Rao", "Dev Patel"]);
+    expect(said.at(-1)).toMatchObject({ kind: "success", text: "2 players added" });
+  });
+
+  it("asks again for nobody who is in, or whom the server will not have", async () => {
+    const p = await phone();
+    await hall.ds.insert("users", [{ ...known("ivo", "Ivo Penn"), is_placeholder: true }]);
+    await hall.ds.insert("teams", [{ id: "tx", name: "Panthers", created_by: "else", club_id: null, roster: [] }]);
+    await hall.ds.insert("team_players", [{ id: "tx_ivo", team_id: "tx", user_id: "ivo" }]);
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nIvo Penn\nOla Reed");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    await p.tap("Dev Patel");
+    await p.tap("Ivo Penn");
+    hall.tell = async () => undefined;
+    hall.trouble = (sent) => (sent.startsWith("names") ? "lost" : undefined);
+    await p.tap("add-list", 2_000);
+    expect(p.says("sheet")).toContain("1 of 3 are in. Go on with the rest.");
+    expect(p.says("line-Ivo Penn")).toContain("Plays for a team you do not run");
+    expect(p.says("add-list")).toBe("Add 1 player");
+  });
+});
+
 describe("everybody of the club", () => {
+  it("is too many for one auction, and that is said before anybody goes in", async () => {
+    const p = await phone({ inside: [], members: Array.from({ length: 401 }, (_, i) => `m${100 + i}`) });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    expect(p.says("sheet")).toContain("An auction holds up to 400 players: 1 too many.");
+    await p.tap("add-many");
+    expect(await p.names()).toEqual([]);
+    await p.tap("pick-Member m100");
+    expect(p.says("sheet")).not.toContain("too many");
+  });
+
   it("goes in a hundred at a time, whoever is taken off stays out, and a failure is gone on from", async () => {
     const members = Array.from({ length: 151 }, (_, i) => `m${100 + i}`);
     const p = await phone({ members });
@@ -435,6 +521,20 @@ describe("whoever of the club stays out", () => {
 });
 
 describe("everybody of the club, with the sheet closed meanwhile", () => {
+  it("is found on its way, and leads nobody away from what they do next", async () => {
+    const p = await phone({ members: ["m1", "m2"] });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    await p.tap("add-many", 25);
+    await p.tap("close", 0);
+    await p.tap("add-players", 25);
+    expect(p.says("add-many")).toBe("Adding 0 of 2");
+    await p.tap("back", 0);
+    await p.tap("way-paste");
+    expect(await p.of("m2")).toBeDefined();
+    expect(p.has("names")).toBe(true);
+  });
+
   it("names who was left out, and why, when it is opened again", async () => {
     const p = await phone({ members: ["m1", "m2", "m3"] });
     // One without an account, whose team somebody else runs.
@@ -463,7 +563,10 @@ describe("somebody by name", () => {
   it("is not made twice: who may be them is asked about, and a second tap adds a second one", async () => {
     const p = await phone();
     await p.tap("add-players");
-    await p.type("search", "Dev Patel");
+    await p.type("search", "Dev Patel", 25);
+    // Not offered before it is known who has that name.
+    expect(p.has("new-player")).toBe(false);
+    await p.pass(600);
     await p.tap("new-player");
     expect(p.says("sheet")).toContain("Is this Dev Patel?");
     await p.tap("same-player");
@@ -565,6 +668,17 @@ describe("the page of players", () => {
     expect([p.has("player-Asha Rao"), p.has("player-Amit Jaiswal")]).toEqual([true, true]);
   });
 
+  it("is searched by name, says when there is nobody, and does not lose the search with the ninth player", async () => {
+    const members = Array.from({ length: 9 }, (_, i) => `m${i + 1}`);
+    const p = await phone({ inside: members, members });
+    await p.type("search", "m9");
+    expect([p.has("player-Member m9"), p.has("player-Member m1")]).toEqual([true, false]);
+    await p.other(() => store.removePoolPlayer(hall.ds, ORG, ID, "m1"));
+    expect(p.has("search")).toBe(true);
+    await p.type("search", "Zoe");
+    expect(p.all()).toContain('Nobody here for "Zoe"');
+  });
+
   it("reads their figures again, also while something else of the tournament is on its way", async () => {
     const p = await phone();
     useUnderWay.setState({ [ID]: "copy" });
@@ -625,6 +739,10 @@ describe("one player", () => {
     expect(p.says("sheet")).toContain("Enter a whole amount above 0");
     await p.tap("save-price");
     expect(hall.sent).toEqual([]);
+    // The usual one, as before: there is nothing to send.
+    await p.type("own-price", "");
+    await p.tap("save-price");
+    expect([p.says("sheet"), hall.sent]).toEqual([null, []]);
   });
 
   it("keeps the category that was tapped in sight, and goes back to the old one when it is refused", async () => {
@@ -641,6 +759,15 @@ describe("one player", () => {
     expect(p.says("edit-price")).toContain("200 pts, the usual one");
   });
 
+  it("stays in a category that is tapped once more, and follows another organiser out of it", async () => {
+    const p = await phone({ rules: { categories: [MARQUEE] } });
+    await p.tap("player-Asha Rao");
+    await p.tap("choice-m");
+    await p.tap("choice-m");
+    expect(hall.sent).toEqual(['update ["asha",{"category_id":"m"}]']);
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "asha", { category_id: null }));
+    expect(p.says("edit-price")).toContain("200 pts, the usual one");
+  });
 });
 
 describe("one player, taken out by mistake", () => {
@@ -719,7 +846,7 @@ describe("one player, while something else happens", () => {
     await p.type("place-price", "9800", 0);
     await p.tap("do-place", 200);
     expect(p.says("do-place")).toBe("Placing");
-    expect(p.says("sheet")).not.toMatch(/must keep enough|already/);
+    expect(p.says("sheet")).not.toMatch(/must keep enough|already|that much left/);
     await p.pass(600);
     expect(p.says("sheet")).toBeNull();
   });
@@ -765,8 +892,12 @@ describe("one the auction made", () => {
     await p.other(() => store.createPoolPlayer(hall.ds, ORG, ID, "Dev Patell", "request-1"));
     await p.tap("player-Dev Patell");
     await p.tap("edit-merge");
+    // They themselves are nobody to choose.
+    expect(p.has("Dev Patell")).toBe(false);
     await p.tap("Dev Patel");
     expect(p.says("sheet")).toContain("Dev Patel takes the place of Dev Patell in the auction");
+    // The page knows before the answer is here: it is said once.
+    hall.trouble = () => "late";
     await p.tap("do-merge");
     expect((await p.names()).sort()).toEqual(["Amit Jaiswal", "Asha Rao", "Dev Patel"]);
     expect(said).toEqual([{ kind: "success", text: "Dev Patell is Dev Patel from now on", action: undefined }]);
