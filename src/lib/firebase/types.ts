@@ -65,6 +65,11 @@ export interface UsersRow {
    * takes it over (`ensureOwnProfile`).
    */
   is_placeholder?: boolean | null;
+  /**
+   * They deleted their account (`rpc/delete-account.ts`): the matches they
+   * were in name them by this id, and nothing else is left of them.
+   */
+  is_former?: boolean | null;
   /** Search keys (stage 3, `derive.mjs`); maintained on every write. */
   name_lower?: string;
   search_prefixes?: string[];
@@ -81,6 +86,9 @@ export interface UsersPrivateRow {
   /** Lower-cased. Placeholder players get `...@players.local`. */
   email: string | null;
   phone: string | null;
+  /** The version of the terms they accepted last, and when (`~/app/terms/actions`). */
+  terms_version?: number;
+  terms_accepted_at?: string;
   created_at: string | null;
   updated_at: string | null;
 }

@@ -81,6 +81,7 @@ describe("a player's own link, signed out", () => {
       screen.getByText("12 matches, 154 runs and 6 wickets become yours, and so does the place in the squad. This cannot be undone."),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
     fireEvent.click(button("Continue with Google"));
     // Not by way of the sign-in page, whose address would hold the link's.
     expect(auth.signInWithGoogle).toHaveBeenCalledTimes(1);

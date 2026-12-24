@@ -18,11 +18,14 @@ import { signOutEverywhere } from "@/data/account";
 import { clearFiles } from "@/files/send-file";
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
 import { clearShortlists } from "~/lib/auction/shortlist";
+import { forgetBlocks } from "~/lib/blocks/on-device";
+import { forgetWaiting } from "~/lib/reports/on-device";
 import { toAuthError, type AppUser, type AuthError } from "~/lib/firebase/auth-types";
 import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { accept } from "~/lib/legal/accepted";
 import { admit, Refused } from "./admit";
 import { GOOGLE } from "./env";
 import { describeError, reportClientError } from "./report-error";
@@ -88,6 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { user: signedIn } = await signInWithCredential(auth, credential);
       const { fresh } = await queries.fetchQuery(meOf(signedIn.uid));
+      // "By continuing you accept the Terms", says the page.
+      accept(signedIn.uid);
       return { error: null, fresh: fresh ? signedIn.uid : undefined };
     } catch (err) {
       // Half signed in would look signed in and be refused at every tap.
@@ -126,6 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearMyPlayers();
     clearRecentPlayers();
     clearShortlists();
+    forgetBlocks();
+    forgetWaiting();
     if (GOOGLE.webClientId) await GoogleSignin.signOut().catch(() => undefined);
     await firebaseSignOut(getFirebaseAuth());
   }, []);

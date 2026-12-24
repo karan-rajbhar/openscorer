@@ -99,6 +99,12 @@ export async function isAccountBlocked(
   return (await accountStatus(uid, maxAgeMs)).blocked;
 }
 
+/** Blocks an account, as "Disable account" in the console does: out everywhere, and not let in again. */
+export async function blockAccount(uid: string): Promise<void> {
+  await getAdminAuth().updateUser(uid, { disabled: true });
+  await signOutEverywhere(uid);
+}
+
 /** Whether a sign-in no longer counts (`auth_time`: when it was made, s). */
 export async function isSessionOver(session: {
   uid: string;
@@ -143,5 +149,15 @@ export async function keepFace(
 /** Ends every session of an account, on all its devices. */
 export async function signOutEverywhere(uid: string): Promise<void> {
   await getAdminAuth().revokeRefreshTokens(uid);
+  seen.delete(uid);
+}
+
+/** Deletes the sign-in itself, for good. Gone already is as good. */
+export async function deleteSignIn(uid: string): Promise<void> {
+  try {
+    await getAdminAuth().deleteUser(uid);
+  } catch (err) {
+    if ((err as { code?: string }).code !== "auth/user-not-found") throw err;
+  }
   seen.delete(uid);
 }

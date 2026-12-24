@@ -41,6 +41,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { isNewAccount } from "~/lib/claims/on-device";
+import { useAccepted } from "~/lib/legal/accepted";
+import { TERMS_VERSION } from "~/lib/legal/text";
 import {
   AuthProvider,
   shouldFallbackToRedirect,
@@ -162,6 +164,52 @@ describe("an account's first time here", () => {
   ])("is not noted for %s, and signing in works", async (_, body) => {
     expect(await signInAnswered(body)).toEqual({ error: null });
     expect(isNewAccount("u1")).toBe(false);
+  });
+});
+
+describe("accepting the terms by signing in, as the line under the button says", () => {
+  const theirs = () => {
+    const { uid, version } = useAccepted.getState();
+    return { uid, version };
+  };
+  const yes = { uid: "u1", version: TERMS_VERSION };
+  const nothing = { uid: null, version: 0 };
+  beforeEach(() => useAccepted.setState(useAccepted.getInitialState(), true));
+
+  it("counts before the page knows who signed in, so nobody is asked as well", async () => {
+    let known: object | null = null;
+    fetchMock.mockImplementation(async () => {
+      known = theirs();
+      return new Response(null, { status: 200 });
+    });
+    firebaseAuth.signInWithPopup.mockResolvedValue({ user: googleUser });
+    renderProvider();
+    await act(async () => {
+      await ctx.signInWithGoogle();
+    });
+    expect(known).toEqual(yes);
+  });
+
+  it("counts for who comes back from Google's page", async () => {
+    sessionStorage.setItem("cric_google_redirect", "1");
+    firebaseAuth.getRedirectResult.mockResolvedValue({ user: googleUser });
+    await act(async () => {
+      renderProvider();
+    });
+    expect(theirs()).toEqual(yes);
+  });
+
+  it("is not taken from who was signed in already, nor from who closed Google's window", async () => {
+    renderProvider();
+    await emitUser(googleUser);
+    expect(theirs()).toEqual(nothing);
+    firebaseAuth.signInWithPopup.mockRejectedValue({
+      code: "auth/popup-closed-by-user",
+    });
+    await act(async () => {
+      await ctx.signInWithGoogle();
+    });
+    expect(theirs()).toEqual(nothing);
   });
 });
 

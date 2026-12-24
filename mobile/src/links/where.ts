@@ -10,6 +10,8 @@ const SITE = "https://openscorer.in";
 /** The site's pages that the app has too, at the same path. All others open in the in-app browser. */
 const APP_PAGES = [
   "/",
+  "/blocked",
+  "/reports",
   "/matches",
   "/matches/create",
   "/matches/[id]",
@@ -33,6 +35,9 @@ const APP_PAGES = [
   "/tournaments/[id]/auction/setup",
   ...PARTS.map((part) => partPath("[id]", part)),
   "/join/[id]",
+  "/privacy",
+  "/terms",
+  "/account/delete",
 ].map((page) => page.split("/").filter(Boolean));
 
 /** What the site makes as a file, the app hands out itself: on the page above, with what opens the sheet for it there (`useAsked`). A club's `?tab=` is one of its tables. */

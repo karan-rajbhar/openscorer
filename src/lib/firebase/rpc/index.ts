@@ -28,6 +28,7 @@ import {
   isTournamentOrganiser,
 } from "./auth-helpers";
 import { deleteAuction } from "~/lib/auction/store";
+import { assertMayAdd } from "~/lib/blocks/store";
 import {
   changeMatchScorer,
   inviteEmail,
@@ -480,7 +481,13 @@ export async function callRpc(
         str(args, "p_team_id"),
         str(args, "p_user_id"),
         optStr(args, "p_match_id"),
+        args.p_queued === true,
       );
+    case "assert_may_add":
+      // Server-only: for actions that add or name somebody themselves.
+      if (!ctx.uid) throw new DbQueryError("Authentication required", "42501");
+      await assertMayAdd(ctx.ds, ctx.uid, str(args, "p_user_id"));
+      return null;
     case "delete_match":
       return deleteMatch(
         { ds: ctx.ds, db: ctx.db, uid: ctx.uid },

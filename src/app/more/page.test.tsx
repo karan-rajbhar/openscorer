@@ -15,6 +15,7 @@ vi.mock("~/components/follow/push-settings", () => ({
   NotificationSettings: () => null,
 }));
 vi.mock("~/components/invite-dialog", () => ({ InviteDialog: () => null }));
+vi.mock("~/components/reports/reports-row", () => ({ ReportsRow: () => null }));
 
 import MorePage from "./page";
 
@@ -67,6 +68,44 @@ describe("More", () => {
     expect(screen.getByRole("link", { name: "Players" })).toHaveAttribute(
       "href",
       "/players",
+    );
+  });
+
+  const link = (name: RegExp) => screen.queryByRole("link", { name });
+
+  it.each([
+    ["a visitor", null],
+    ["a signed-in user", { id: "u1", user_metadata: {} }],
+  ])("shows %s the policy, the terms and where to write, legible without a mail app", (_who, user) => {
+    useAuth.mockReturnValue({ user, loading: false });
+    render(<MorePage />);
+    expect(link(/^Privacy policy/)).toHaveAttribute("href", "/privacy");
+    expect(link(/^Terms/)).toHaveAttribute("href", "/terms");
+    expect(link(/^Write to us support@openscorer\.in/)).toHaveAttribute(
+      "href",
+      "mailto:support@openscorer.in",
+    );
+  });
+
+  it("has the people one blocked and leaving for good, only for who has an account", () => {
+    useAuth.mockReturnValue({ user: null, loading: false });
+    const { unmount } = render(<MorePage />);
+    expect(link(/blocked/)).toBeNull();
+    expect(link(/Delete/)).toBeNull();
+    unmount();
+    useAuth.mockReturnValue({
+      user: { id: "u1", user_metadata: {} },
+      loading: false,
+    });
+    render(<MorePage />);
+    expect(link(/^People you blocked/)).toHaveAttribute("href", "/blocked");
+    expect(link(/^Delete your account/)).toHaveAttribute(
+      "href",
+      "/account/delete",
+    );
+    // The last of all: nobody comes past it on the way to something else.
+    expect(screen.getAllByRole("link").at(-1)).toBe(
+      link(/^Delete your account/),
     );
   });
 

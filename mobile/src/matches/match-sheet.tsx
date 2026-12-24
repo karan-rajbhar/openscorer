@@ -2,6 +2,7 @@ import { ArrowUpRight, Image as ImageIcon, Link2, Radio, Share2, Table2 } from "
 import { useRef, useState, type ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useFileWaits } from "@/data/unsent";
+import { BlockView } from "@/blocks/block-view";
 import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowRow } from "@/follow/follow-button";
@@ -14,6 +15,7 @@ import { Bone } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { blockTitle } from "~/lib/blocks/words";
 import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { matchShareMessage } from "~/lib/share-match";
@@ -29,12 +31,13 @@ import { shareMatch, sharePicture } from "./share";
 
 /** What a held match offers, what is behind "⋯" on its page, and its picture to send: one sheet, for all the cards of all the pages. */
 export function MatchSheet() {
-  const { open, match, view } = useMatchSheet();
+  const { open, match, view, whom } = useMatchSheet();
   if (!match) return null;
   const teams = `${match.team1.name} v ${match.team2.name}`;
   if (isStep(view)) {
     return <Sheet open={open} onClose={leaveMatchSheet} title={`${stepName(view, match)}${view === "delete" ? "?" : ""}`} note={teams}><StepView step={view} match={match} /></Sheet>;
   }
+  if (view === "block" && whom) return <Sheet open={open} onClose={closeMatchSheet} title={blockTitle(whom)}><BlockView whom={whom} onClose={closeMatchSheet} /></Sheet>;
   return (
     <Sheet open={open} onClose={closeMatchSheet} title={view === "award" ? "Player of the match" : view === "picture" ? "Share the match" : teams}>
       {view === "menu" ? <Menu match={match} /> : view === "more" ? <More match={match} /> : <Picture key={`${match.id}${view}`} listed={match} award={view === "award" ? awardOf(match) : null} />}

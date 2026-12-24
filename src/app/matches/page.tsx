@@ -26,6 +26,7 @@ import {
 import { CalendarDays, Plus, Radio, Search, Trophy, Users } from "lucide-react";
 import { signInHref } from "~/lib/sign-in";
 import { useAuth } from "~/lib/auth";
+import { useShownMatches } from "~/lib/blocks/use-blocks";
 import type { Match } from "~/lib/match-types";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { cn } from "~/lib/utils";
@@ -134,7 +135,8 @@ function Matches() {
   } = mine ? own : everyones;
   const { data: adminClubsSet } = useUserAdminClubIdsQuery(user?.id);
 
-  const matches = matchesData ?? [];
+  const shown = useShownMatches();
+  const matches = mine ? (matchesData ?? []) : shown(matchesData ?? []);
   const loading = matchesLoading && matches.length === 0;
   const error = matchesQueryError
     ? matchesQueryError instanceof Error

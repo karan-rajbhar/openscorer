@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AboutSection,
   AccountCard,
   CreateSection,
   InvitesSection,
@@ -8,13 +9,15 @@ import {
   SettingsSection,
 } from "~/components/layout/account-sections";
 import { PageContainer, PageHeader } from "~/components/layout/page";
+import { ReportsRow } from "~/components/reports/reports-row";
 import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
 
 /**
  * The last tab: a real page, so Back, reload and sharing work. It holds what
  * has no tab (Teams, Players, the account) and repeats no tab. On tablets and
- * desktop the sidebar and the header's menus hold the same things.
+ * desktop the sidebar and the header's menus hold most of it, and the
+ * account's menu leads here for the rest.
  */
 export default function MorePage() {
   const { user } = useAuth();
@@ -30,12 +33,14 @@ export default function MorePage() {
       >
         <div className="space-y-6 sm:space-y-8">
           <AccountCard />
+          <ReportsRow />
           <PlacesSection />
           {user && <CreateSection />}
         </div>
         <div className="space-y-6 sm:space-y-8">
           {user && <InvitesSection />}
           <SettingsSection />
+          <AboutSection />
         </div>
       </div>
     </PageContainer>

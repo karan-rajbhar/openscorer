@@ -617,9 +617,10 @@ describe("\"This is me\"", () => {
       return cost(() => claimsToAnswer());
     };
     const one = await waiting(me, added[0]!);
-    expect(one).toBeLessThanOrEqual(11);
+    expect(one).toBeLessThanOrEqual(12);
     const other: Doc = { id: "me2", full_name: "Jason Lee", is_placeholder: false };
     await ds.insert("users", [other]);
+    // Whom the captain blocked is read once, however many ask.
     // The question, who asks, what each of the two has played, whether somebody
     // has a yes for that player, and whether that player runs the club.
     expect((await waiting(other, added[1]!)) - one).toBeLessThanOrEqual(7);

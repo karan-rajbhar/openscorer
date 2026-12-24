@@ -126,7 +126,9 @@ describe("generateMetadata on prefetched pages", () => {
   })
     .split("\n")
     .filter((f) => /\/(page|layout)\.tsx$/.test(f))
-    .filter((f) => readFileSync(f, "utf8").includes("generateMetadata"));
+    .filter((f) => readFileSync(f, "utf8").includes("generateMetadata"))
+    // Its title depends on who looks, and only who reads the reports is given a link to it.
+    .filter((f) => f !== "src/app/reports/page.tsx");
 
   it("finds the pages to check", () => {
     expect(pages.length).toBeGreaterThanOrEqual(5);

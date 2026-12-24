@@ -15,6 +15,7 @@ import {
   type MatchProgress,
 } from "~/lib/push/notify";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
+import { isHere } from "~/lib/former-player";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import {
   closeOfPlayOf,
@@ -2115,8 +2116,8 @@ export interface MatchScorerUser {
 const SCORER_FIELDS = "id, full_name, avatar_url, username";
 /** How many times `limit` profiles a name search reads, past placeholders. */
 const CANDIDATE_LOOKAHEAD = 3;
-/** Candidates also bring the placeholder flag, to leave those players out. */
-const CANDIDATE_FIELDS = `${SCORER_FIELDS}, is_placeholder`;
+/** Candidates also bring these flags, to leave those players out. */
+const CANDIDATE_FIELDS = `${SCORER_FIELDS}, is_placeholder, is_former`;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A whole email address, not one still being typed. */
@@ -2124,7 +2125,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 /** Firebase Auth uids (28 letters and digits) and similar opaque ids. */
 const OPAQUE_ID_RE = /^[A-Za-z0-9]{20,40}$/;
 
-type Candidate = MatchScorerUser & { is_placeholder?: boolean | null };
+type Candidate = MatchScorerUser & { is_placeholder?: boolean | null; is_former?: boolean | null };
 
 /**
  * Players with an account: a squad player who has never signed in (a
@@ -2132,7 +2133,7 @@ type Candidate = MatchScorerUser & { is_placeholder?: boolean | null };
  */
 function withAccounts(rows: unknown[] | null | undefined): MatchScorerUser[] {
   return ((rows ?? []) as Candidate[])
-    .filter((u) => u.is_placeholder !== true)
+    .filter((u) => isHere(u) && u.is_placeholder !== true)
     .map((u) => ({
       id: u.id,
       full_name: u.full_name,
@@ -2238,16 +2239,15 @@ export async function getMatchScorers(matchId: string): Promise<{
 
     const { data: users, error: userErr } = await db
       .from("users")
-      .select(SCORER_FIELDS)
+      .select(CANDIDATE_FIELDS)
       .in("id", allUserIds);
 
     if (userErr) {
       return { data: null, error: userErr.message };
     }
 
-    const userMap = new Map(
-      (users ?? []).map((u) => [u.id, u as MatchScorerUser]),
-    );
+    // Whoever made it and deleted their account corrects nothing any more.
+    const userMap = new Map(withAccounts(users).map((u) => [u.id, u]));
     const createdBy = userMap.get(match.created_by) ?? null;
     const matchAdmins = (match.match_admins ?? [])
       .filter((id: string) => id !== match.created_by)

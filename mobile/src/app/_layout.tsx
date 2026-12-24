@@ -10,6 +10,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { followApp } from "@/bridge/app-focus";
 import { CarryOn } from "@/claims/carry-on";
 import { FeelPlayer } from "@/feel/player";
+import { TermsSheet } from "@/legal/terms-sheet";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
 import { startLockScreen } from "@/live/use-lock-screen";
@@ -104,6 +105,8 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
               <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in", ...(ANDROID && !still && { animation: "fade_from_bottom" }) }} />
               <Stack.Screen name="search" options={{ title: "Search" }} />
+              <Stack.Screen name="blocked" options={{ title: "People you blocked" }} />
+              <Stack.Screen name="reports" options={{ title: "Reports" }} />
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
@@ -140,9 +143,13 @@ export default function RootLayout() {
               <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
               <Stack.Screen name="join/index" options={{ title: "This is me" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+              <Stack.Screen name="terms" options={{ title: "Terms" }} />
+              <Stack.Screen name="account/delete" options={{ title: "Delete your account" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
             <MatchSheet />
+            <TermsSheet />
             <Toaster />
             <FeelPlayer />
             <Shortcuts />

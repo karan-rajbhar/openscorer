@@ -19,4 +19,20 @@ describe("the secret of a player's own link", () => {
   it("leaves every other address as it is", () => {
     for (const url of ["/players/p1?me=1", "/teams/t1?tab=squad&me=1", "https://site.example/joined/now"]) expect(withoutToken(url)).toBe(url);
   });
+
+  it("leaves out whom an invitation was sent to", () => {
+    expect(withoutToken("https://openscorer.in/clubs/c1?invite=asha%40example.com&tab=teams")).toBe(
+      "https://openscorer.in/clubs/c1?invite=…&tab=teams",
+    );
+    expect(withoutToken("https://openscorer.in/matches/m1/score?invite=asha@example.com#top")).toBe(
+      "https://openscorer.in/matches/m1/score?invite=…#top",
+    );
+    // Inside the address to come back to after signing in.
+    expect(withoutToken("/sign-in?next=%2Fclubs%2Fc1%3Finvite%3Dasha%2540example.com%26tab%3Dteams")).toBe(
+      "/sign-in?next=%2Fclubs%2Fc1%3Finvite%3D…%26tab%3Dteams",
+    );
+    expect(withoutToken('{"url":"/teams/t1?invite=asha%40example.com","message":"boom"}')).toBe(
+      '{"url":"/teams/t1?invite=…","message":"boom"}',
+    );
+  });
 });

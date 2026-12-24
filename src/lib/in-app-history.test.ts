@@ -57,6 +57,16 @@ describe("in-app history", () => {
     },
   );
 
+  // The line at the sign-in leads to them, and so does the question before a form: neither is used up by reading.
+  it.each(["/terms", "/privacy"])("returns to it from %s, read on the way", (text) => {
+    for (const from of ["/auth/login", "/teams/create"]) {
+      resetVisits();
+      noteVisit(from, 1);
+      noteVisit(text, 2);
+      expect(backTarget()).toBe(from);
+    }
+  });
+
   it("skips a page that would send you straight back", () => {
     noteVisit("/matches/m1/score", 1);
     noteVisit("/matches/m1", 2);

@@ -62,6 +62,22 @@ describe("Login page: where a signed-in user goes", () => {
   });
 });
 
+describe("what signing in accepts", () => {
+  it("stands under the button, with both texts to read first", () => {
+    auth.user = null;
+    params.value = new URLSearchParams("");
+    render(<LoginPage />);
+    expect(screen.getByText(/^By continuing you accept/)).toBeInTheDocument();
+    for (const [name, to] of [
+      ["Terms", "/terms"],
+      ["Privacy policy", "/privacy"],
+    ] as const) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", to);
+    }
+    auth.user = { id: "u1" };
+  });
+});
+
 describe("the sign-in page and its URL (N8)", () => {
   it("never shows text from the URL as its own error, and survives a stray %", () => {
     auth.user = null;

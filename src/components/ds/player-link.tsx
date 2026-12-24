@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { FORMER_PLAYER } from "~/lib/former-player";
 import { cn } from "~/lib/utils";
 
 /**
  * A player's name, opening their profile when there is one: plain text
- * without an `href`, so a name that cannot be linked reads the same. Not
+ * without an `href`, or for somebody who deleted their account, so a name
+ * that cannot be linked reads the same. Not
  * prefetched: a scorecard lists every player and fetched each page again and
  * again while open (1,638 fetches in a match day, 18 of them real visits).
  */
@@ -23,7 +25,7 @@ export function PlayerLink({
    */
   stretch?: boolean;
 }) {
-  if (!href) return <>{name}</>;
+  if (!href || name === FORMER_PLAYER) return <>{name}</>;
   return (
     <Link
       href={href}

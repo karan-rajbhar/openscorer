@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Video, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, Flag, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Video, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -11,6 +11,7 @@ import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowButton } from "@/follow/follow-button";
 import { canFollowMatch } from "@/follow/follow-words";
+import { ReportView } from "@/reports/report-view";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
 import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
@@ -37,21 +38,18 @@ import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
 import { clubAnswered } from "./club-asked";
-import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
-import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
+import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showBlock, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
+import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
 import { replacePath } from "./replace";
 
-/** On top of a match's page: the star while it is not over, Share, and "⋯" for who finds something there. */
+/** On top of a match's page: the star while it is not over, Share, and "⋯". */
 export function MatchButtons({ match }: { match: Match }) {
-  const { user } = useAuth();
-  // The page asks this too, for its scoring button: no read more.
-  const { data: scorer } = useMatchAdminQuery(match.id, user?.id);
   return (
     <View style={{ flexDirection: "row", gap: 4 }}>
       {canFollowMatch(match.status, false) ? <FollowButton kind="match" id={match.id} name={`${match.team1.name} v ${match.team2.name}`} /> : null}
       <IconButton icon={Share2} label="Share the match" onPress={() => openShare(match)} />
-      {offersMore(match, scorer === true) ? <IconButton icon={Ellipsis} label="More for this match" onPress={() => openMore(match)} /> : null}
+      <IconButton icon={Ellipsis} label="More for this match" onPress={() => openMore(match)} />
     </View>
   );
 }
@@ -64,7 +62,7 @@ export function MatchScorers({ match }: { match: Match }) {
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
+const ICON = { report: FileText, wrong: MessageCircle, flag: Flag, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -105,7 +103,6 @@ export function More({ match }: { match: Match }) {
             {items.map((item) => <Row key={item.key} testID={`more-${item.key}`} icon={ICON[item.key]} title={item.title} note={item.note} danger={item.key === "delete"} onPress={() => choose(item)} />)}
           </List>
         ))}
-      {groups.length === 0 ? <T c="muted">Who made the match, or runs its club or tournament, can move or delete it.</T> : null}
     </>
   );
 }
@@ -115,6 +112,7 @@ export function StepView({ step, match }: { step: Step; match: Match }) {
   switch (step) {
     case "report": return <Files match={match} />;
     case "wrong": return <Wrong match={match} />;
+    case "flag": return <ReportView kind="match" id={match.id} onBlock={showBlock} onClose={closeMatchSheet} />;
     case "when": return <Move match={match} />;
     case "club": return <Club match={match} />;
     case "delete": return <Delete match={match} />;

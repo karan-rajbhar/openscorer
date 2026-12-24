@@ -4,6 +4,7 @@ import type { Club } from "@/data/club";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Field, type FieldRef } from "@/ui/field";
+import { T } from "@/ui/text";
 import { updateClub, updateClubSocialLinks } from "~/app/clubs/actions";
 import { deriveShortName } from "~/lib/utils";
 import { CLUB_KINDS, clubChanges, clubFields, clubFormOf, clubProblems, clubSocials, type ClubForm } from "./club";
@@ -97,6 +98,7 @@ export function ClubFields({ form, more: open = false, focus = false }: { form: 
           <Choices label="Kind of club" items={CLUB_KINDS} value={now.kind} onChange={(v) => set("kind")(v || now.kind)} />
           {/* The number pads of an iPhone have no key to go on with. */}
           <Line {...line} of="founded" label="Founded" maxLength={4} placeholder="1998" keyboardType="number-pad" />
+          <T v="small" c="muted">{"Everybody can see these on the club's page:"}</T>
           <Line {...line} of="phone" label="Phone" maxLength={30} placeholder="+91 98765 43210" keyboardType="phone-pad" hint="With the country in front, WhatsApp works from abroad too" />
           <Line {...line} of="email" next="website" label="Email" maxLength={200} keyboardType="email-address" autoCapitalize="none" />
           <Line {...line} of="website" next="instagram" label="Website" maxLength={300} keyboardType="url" autoCapitalize="none" />

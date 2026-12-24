@@ -15,9 +15,9 @@ import { MATCH_COLUMNS, read, readMatches } from "./pages";
 
 /** What the clubs' pages read. What a phone may not read itself (who is in a club) the server answers. */
 
-export interface ClubRow { id: string; name: string; short_name: string | null; location: string | null; logo_url: string | null; team_count?: number | null; is_public?: boolean | null; name_lower?: string }
+export interface ClubRow { id: string; name: string; short_name: string | null; location: string | null; logo_url: string | null; team_count?: number | null; is_public?: boolean | null; owner_id?: string | null; name_lower?: string }
 
-const ROW = "id, name, short_name, location, logo_url, is_public, team_count";
+const ROW = "id, name, short_name, location, logo_url, is_public, owner_id, team_count";
 
 /** Public clubs by name, a page at a time. */
 export async function readClubs(after: string | null): Promise<Listed<ClubRow>> {

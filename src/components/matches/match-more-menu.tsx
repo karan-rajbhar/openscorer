@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CloudRain,
   FileJson,
+  Flag,
   MessageCircle,
   MoreHorizontal,
   Trash2,
@@ -26,6 +27,7 @@ import {
   useMatchClubChoices,
 } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
+import { reportTitle } from "~/lib/reports/words";
 import { DeleteMatchDialog } from "./delete-match-dialog";
 import { MatchClubDialog } from "./match-club-dialog";
 import { RescheduleMatchDialog } from "./reschedule-match-dialog";
@@ -37,6 +39,12 @@ const DlsCalculatorModal = dynamic(
 );
 const MatchScorersDialog = dynamic(
   () => import("./match-scorers-dialog").then((m) => m.MatchScorersDialog),
+  { ssr: false },
+);
+
+const ReportDialog = dynamic(
+  () =>
+    import("~/components/reports/report-dialog").then((m) => m.ReportDialog),
   { ssr: false },
 );
 
@@ -70,9 +78,9 @@ const ENDED = new Set(["completed", "abandoned", "cancelled"]);
 /**
  * The match page's "More" menu: the tools few people need (streaming the
  * match, which leads on to the control room; inviting scorers until it ends;
- * the DLS calculator while live; a finished match's ball-by-ball data) and,
- * for its organisers (who may delete it), Reschedule before the start and
- * Delete match. With nothing to offer, no button.
+ * the DLS calculator while live; a finished match's ball-by-ball data;
+ * Report, for everybody) and, for its organisers (who may delete it),
+ * Reschedule before the start and Delete match.
  *
  * Once the match ends, Stream stays for its scorers and streamers only: a
  * stream outlasts the last ball (the result, sponsors), and this is the one
@@ -116,6 +124,7 @@ export function MatchMoreMenu({
   const canReschedule = canDelete === true && match.status === "scheduled";
   const [showDls, setShowDls] = useState(false);
   const [showScorers, setShowScorers] = useState(false);
+  const [showMistake, setShowMistake] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const dls =
     dlsMatch &&
@@ -133,10 +142,6 @@ export function MatchMoreMenu({
   // A finished scorecard can be wrong: its scorers fix it (Balls → a
   // ball), anyone else is told whom to ask.
   const finished = match.status === "completed";
-  // Scorers can always stream, so they always have something here.
-  const hasItems =
-    canStream || canSetClub || canDownload || canDelete || finished;
-  if (!hasItems) return null;
 
   return (
     <>
@@ -181,10 +186,10 @@ export function MatchMoreMenu({
                 },
               isAdmin !== true &&
                 finished && {
-                  key: "report",
+                  key: "mistake",
                   label: "Something wrong?",
                   icon: MessageCircle,
-                  onSelect: () => setShowReport(true),
+                  onSelect: () => setShowMistake(true),
                 },
               // The team sheet, where any player can be replaced.
               isAdmin === true && {
@@ -223,6 +228,12 @@ export function MatchMoreMenu({
                 icon: CalendarClock,
                 onSelect: () => setShowReschedule(true),
               },
+              {
+                key: "report",
+                label: reportTitle("match"),
+                icon: Flag,
+                onSelect: () => setShowReport(true),
+              },
               canDelete === true && {
                 key: "delete",
                 label: "Delete match",
@@ -234,11 +245,19 @@ export function MatchMoreMenu({
           },
         ]}
       />
-      {showReport && (
+      {showMistake && (
         <ReportMistakeDialog
           open
-          onOpenChange={setShowReport}
+          onOpenChange={setShowMistake}
           match={{ id: match.id, title: match.title }}
+        />
+      )}
+      {showReport && (
+        <ReportDialog
+          kind="match"
+          id={match.id}
+          open
+          onOpenChange={setShowReport}
         />
       )}
       {showScorers && (

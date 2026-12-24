@@ -2334,8 +2334,9 @@ async function isOfSide(
  * who made the match. A phone without a signal takes them along as one of
  * the scorer's own players, and the server may then refuse to put them in
  * the squad (`assertMayActForPlaceholder`): they play here all the same, or
- * every ball after them would be lost. Nobody else's players may: they would
- * get figures from strangers.
+ * every ball after them would be lost. So is one who has left that team since
+ * the match was made, as whoever deletes their account does. Nobody else's
+ * players may: they would get figures from strangers.
  */
 async function isTeamMate(
   { uid }: Scorer,
@@ -2343,16 +2344,25 @@ async function isTeamMate(
   match: MatchesRow,
   userId: string,
 ): Promise<boolean> {
-  const teamsOf = async (id: string) =>
-    (
-      await t.where<TeamPlayersRow>("team_players", [["user_id", "==", id]])
-    ).map((r) => r.team_id);
+  const teamsOf = async (id: string) => {
+    const [squads, left] = await Promise.all([
+      t.where<TeamPlayersRow>("team_players", [["user_id", "==", id]]),
+      t.where<SquadLeaver>(SQUAD_LEAVERS, [["user_id", "==", id]]),
+    ]);
+    const now = squads.map((r) => r.team_id);
+    const since = left.filter((l) => l.left_at >= (match.created_at ?? ""));
+    return { now, all: [...now, ...since.map((l) => l.team_id)] };
+  };
+  const isSide = (team: string | null) =>
+    team === match.team1_id || team === match.team2_id;
   const theirs = await teamsOf(userId);
-  if (theirs.includes(match.team1_id) || theirs.includes(match.team2_id)) return false;
+  if (theirs.now.some(isSide)) return false;
   const ours = await Promise.all(
     [...new Set([uid, match.created_by].filter(isId))].map(teamsOf),
   );
-  return ours.flat().some((team) => theirs.includes(team));
+  return ours
+    .flatMap((o) => o.all)
+    .some((team) => !isSide(team) && theirs.all.includes(team));
 }
 
 /**

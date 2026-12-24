@@ -9,6 +9,7 @@
  * (`acceptInvitations`).
  */
 
+import { assertMayAdd } from "~/lib/blocks/store";
 import type { DataSource } from "../datasource";
 import { DbQueryError, newId } from "../query-builder";
 import type { InvitationsRow, MatchesRow, UsersRow } from "../types";
@@ -53,6 +54,7 @@ export async function changeMatchStreamer(
     if (streams ? producesAlready(match, userId) : !streamers.includes(userId)) {
       return "already";
     }
+    if (streams && by) await assertMayAdd(t, by, userId);
     t.patch("matches", matchId, {
       match_streamers: streams
         ? [...streamers, userId]

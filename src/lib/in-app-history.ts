@@ -60,14 +60,18 @@ export function subscribeVisits(listener: () => void): () => void {
  */
 const SPENT = /\/create$|^\/auth\//;
 
+/** Read before one goes on with either: they use nothing up. */
+const READ_FIRST = /^\/(terms|privacy)$/;
+
 /**
  * Where Back can safely go through history, or null to use the page's
  * parent: the first page of the visit, a spent page, or `avoid`.
  */
 export function backTarget(avoid?: string): string | null {
-  const previous = trail[trail.length - 2] ?? null;
-  if (!previous || previous === avoid || SPENT.test(previous)) return null;
-  return previous;
+  const previous = trail[trail.length - 2];
+  if (!previous || previous === avoid) return null;
+  const here = trail[trail.length - 1]!;
+  return SPENT.test(previous) && !READ_FIRST.test(here) ? null : previous;
 }
 
 /** Starts a fresh trail (tests). */

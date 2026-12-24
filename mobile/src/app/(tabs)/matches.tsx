@@ -83,9 +83,9 @@ export default function Matches() {
   const state = words === q ? searchState(found) : "loading";
   const answer = state === "ready" ? found.data : undefined;
 
-  const { lists, loaded, error, more, again, refresh, now } = useTabLists(tab);
+  const { lists, loaded, error, more, again, shown, refresh, now } = useTabLists(tab);
   const search = useKeptFresh([[found, Infinity]]);
-  const hits = searching ? foundOf(answer ? loaded : [...loaded, ...(found.data ?? [])], answer ?? [], q, now) : [];
+  const hits = searching ? shown(foundOf(answer ? loaded : [...loaded, ...(found.data ?? [])], answer ?? [], q, now)) : [];
   const others = answer !== undefined && answer.length >= length;
   const parts = searching ? inRows(hits, false) : partsOf(tab, lists, everyNext, now);
   const states = Object.values(lists).map((l) => l.state);

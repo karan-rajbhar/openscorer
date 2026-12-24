@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ClubPage, ClubSeason, Honour } from "@/data/club";
 import { TABLE } from "@/leaders/rankings";
 import { useAsked } from "@/links/use-asked";
+import { reportShown, type ReportStep } from "@/reports/report-view";
 import { Sheet } from "@/ui/sheet";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
@@ -22,7 +23,8 @@ export type ClubView =
   | { at: "season" | "drop-season"; season: ClubSeason }
   | { at: "member" | "drop-member"; member: MemberRow }
   | { at: "invitation"; invite: Invited }
-  | { at: "drop-honour"; honour: Honour };
+  | { at: "drop-honour"; honour: Honour }
+  | ReportStep;
 
 export interface ViewProps {
   d: ClubPage;
@@ -38,6 +40,7 @@ function shownOf(view: ClubView, p: ViewProps): Shown {
   switch (view.at) {
     case "menu": return { title: club.name, body: <ClubMenu {...p} /> };
     case "files": return { title: `${view.table ? TABLE[view.table] : "All statistics"} as a file`, body: <StatsFiles {...p} table={view.table} /> };
+    case "report": case "block": return reportShown(view, { kind: "club", id: club.id, onView: p.onView, onClose: p.onClose });
     case "leave": return { title: `Leave ${club.name}?`, note: club.is_public === false ? "To come back you need a new invitation." : "You can join again at any time.", body: <LeaveClub {...p} /> };
     case "invite": return { title: "Invite members", body: <Invite {...p} /> };
     case "invitation": return { title: view.invite.email, note: `${view.invite.created_at ? `Invited ${cardDate(view.invite.created_at)}, not` : "Not"} signed in yet`, body: <Invitation {...p} invite={view.invite} /> };

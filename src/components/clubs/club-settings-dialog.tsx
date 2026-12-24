@@ -239,10 +239,18 @@ export function ClubSettingsDialog({ club }: ClubSettingsDialogProps) {
           </div>
 
           {/* Contact Details */}
-          <div className="border-t border-border/60 pt-3">
-            <div className="mb-2 text-sm font-medium text-foreground">
+          <div
+            role="group"
+            aria-labelledby="club-contact"
+            aria-describedby="club-contact-seen"
+            className="border-t border-border/60 pt-3"
+          >
+            <div id="club-contact" className="text-sm font-medium text-foreground">
               Contact & links
             </div>
+            <p id="club-contact-seen" className="mb-2 text-xs text-muted-foreground">
+              Everybody can see these on the club&apos;s page.
+            </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="club-email" className="text-xs">

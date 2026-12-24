@@ -14,6 +14,12 @@
  */
 
 import { createHash } from "node:crypto";
+import {
+  blockersOf,
+  CANNOT_BE_ADDED,
+  hasBlocked,
+  renameInBlocks,
+} from "~/lib/blocks/store";
 import { chunk, type DataSource, type Doc } from "~/lib/firebase/datasource";
 import { canonicalJson } from "~/lib/firebase/derive.mjs";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
@@ -29,6 +35,7 @@ import {
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
@@ -486,6 +493,10 @@ export async function inviteOwner(
     throw new AuctionError(OWNERS_FULL);
   }
   if (memberId) {
+    const owns = team.owners.some((owner) => owner.id === memberId);
+    if (!owns && (await hasBlocked(ds, memberId, by))) {
+      throw new AuctionError(CANNOT_BE_ADDED);
+    }
     const result = await addOwner(ds, id, teamId, memberId);
     if (result !== "missing") {
       const member = (await ds.getById(
@@ -793,10 +804,11 @@ export async function addPoolPlayers(
   if (auction.status === "finished") {
     throw new AuctionError("The auction has finished");
   }
-  const [users, stats] = await Promise.all([
+  const [found, stats] = await Promise.all([
     ds.getByIds("users", ids) as unknown as Promise<UsersRow[]>,
     ds.getByIds("player_career_stats", ids),
   ]);
+  const users = found.filter(isHere);
   const statsOf = new Map(stats.map((row) => [row.id, row]));
   const teamIds = auction.teams.map((team) => team.id);
   const skipped: PoolAddResult["skipped"] = [];
@@ -808,10 +820,21 @@ export async function addPoolPlayers(
     unsigned.length > 0
       ? await poolablePlaceholders(ds, by, unsigned, teamIds)
       : new Set<string>();
+  // Not of those who sent in their name themselves.
+  const blockedBy =
+    trusted || sentIn || unsigned.length === users.length
+      ? new Set<string>()
+      : await blockersOf(ds, by);
   for (const user of users) {
     const allowed =
       trusted || user.is_placeholder !== true || poolable.has(user.id);
-    if (allowed) {
+    if (blockedBy.has(user.id)) {
+      skipped.push({
+        id: user.id,
+        name: user.full_name || "Player",
+        reason: CANNOT_BE_ADDED,
+      });
+    } else if (allowed) {
       const card = poolPlayerOf(user, statsOf.get(user.id));
       // A profile the auction has just made may later be merged into the
       // player it turns out to be (`mergePoolPlayer`).
@@ -1055,12 +1078,15 @@ export async function mergePoolPlayer(
     );
   }
   const keeper = (await ds.getById("users", to)) as unknown as UsersRow | null;
-  if (!keeper) throw new AuctionError("That player is no longer on OpenScorer");
+  if (!isHere(keeper)) throw new AuctionError("That player is no longer on OpenScorer");
   const keeperIn = pool!.players.some((p) => p.id === to);
   if (!keeperIn && keeper.is_placeholder === true) {
     const teamIds = auction.teams.map((team) => team.id);
     const may = await poolablePlaceholders(ds, by, [to], teamIds);
     if (!may.has(to)) throw new AuctionError(OTHER_TEAMS_PLAYER);
+  }
+  if (!keeperIn && (await hasBlocked(ds, to, by))) {
+    throw new AuctionError(CANNOT_BE_ADDED);
   }
   const [leftover, squads, pools, registrations, career] = await Promise.all([
     playerLeftover(ds, from),
@@ -1215,6 +1241,7 @@ export async function mergePoolPlayer(
     followKey("player", from),
     followKey("player", to),
   );
+  await renameInBlocks(ds, from, to);
   return { name: card.name };
 }
 
@@ -1830,7 +1857,7 @@ export async function syncSquads(
   const dds = derivedFieldsDataSource(ds);
   const holder = new Map(results.sales.map((s) => [s.player_id, s.team_id]));
   const profiles = await ds.getByIds("users", [...holder.keys()]);
-  const known = new Set(profiles.map((user) => user.id));
+  const known = new Set(profiles.filter(isHere).map((user) => user.id));
   const traded = new Set(
     results.trades.flatMap((trade) => [
       ...trade.a.player_ids,

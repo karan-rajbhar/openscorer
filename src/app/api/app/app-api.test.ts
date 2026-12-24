@@ -168,6 +168,19 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has what an app asks about the terms, by names that stay", () => {
+    for (const name of ["getAcceptedTerms", "acceptTerms"]) {
+      expect(APP_ACTIONS).toHaveProperty(["terms", name]);
+    }
+  });
+
+  it("has all it takes to delete one's account", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of ["getRunAlone", "deleteOwnAccount"]) {
+      expect(APP_ACTIONS).toHaveProperty(["account", name]);
+    }
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);
@@ -183,6 +196,16 @@ describe("POST /api/app/{area}/{name}", () => {
     expect((await call("teams", "getTeams", badForm)).status).toBe(400);
     const long = { args: ["x".repeat(300 * 1024)] };
     expect((await call("teams", "getTeams", long)).status).toBe(413);
+  });
+
+  it("has all it takes to report something and to block somebody", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of ["sendReport", "addToReport", "reportsWaiting", "readReports", "actOnReport"]) {
+      expect(APP_ACTIONS).toHaveProperty(["reports", name]);
+    }
+    for (const name of ["getMyBlocks", "getBlockedPeople", "setBlocked"]) {
+      expect(APP_ACTIONS).toHaveProperty(["blocked", name]);
+    }
   });
 
   it("is of no use to another site with somebody's cookie", async () => {

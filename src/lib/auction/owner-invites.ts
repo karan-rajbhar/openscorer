@@ -10,6 +10,7 @@
 import type { DataSource } from "~/lib/firebase/datasource";
 import { runScoringTransaction } from "~/lib/firebase/scoring/tx";
 import type { InvitationsRow, UsersRow } from "~/lib/firebase/types";
+import { isHere } from "~/lib/former-player";
 import { auctionOf } from "./parse";
 import { auctionRow } from "./rows";
 import { MAX_OWNERS } from "./rules";
@@ -34,7 +35,7 @@ export async function addOwner(
     "users",
     userId,
   )) as unknown as UsersRow | null;
-  if (!user) return "missing";
+  if (!isHere(user)) return "missing";
   const now = new Date().toISOString();
   return runScoringTransaction({ ds }, async (t) => {
     const auction = auctionOf(await t.getById(AUCTIONS, auctionId));

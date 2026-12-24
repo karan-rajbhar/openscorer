@@ -403,7 +403,7 @@ export const PRINCIPLE_GROUPS: readonly PrincipleGroup[] = [
       {
         title: "Do not steer to a new player when the right one exists",
         rule: "Name a similar player in the squads before adding one, and when they cannot be picked, say which fix to use instead.",
-        why: "\"sandip\" did not find \"Sandeep sir\", who had batted and could not be picked, so a duplicate was made mid-match.",
+        why: "\"rajiv\" did not find \"Rajeev sir\", who had batted and could not be picked, so a duplicate was made mid-match.",
         evidence: "learned",
       },
       {

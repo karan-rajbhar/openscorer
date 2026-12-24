@@ -19,6 +19,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { readBlocks } from "~/lib/blocks/store";
 import type {
   ClaimToAnswer,
   MyClaim,
@@ -26,6 +27,7 @@ import type {
   NamedTeam,
   OpenedLink,
 } from "~/lib/claims/types";
+import { isHere } from "~/lib/former-player";
 import { nameSoundKey } from "~/lib/player-search";
 import type { DataSource, Doc } from "../datasource";
 import {
@@ -162,7 +164,7 @@ const whoCanAnswer = (ds: DataSource, teams: Doc[], claimer: string): Promise<Wa
       const users = new Map((await ds.getByIds("users", [...ids])).map((u) => [u.id, u]));
       const people = [...ids].flatMap((id) => {
         const user = users.get(id);
-        return user && user.is_placeholder !== true ? [{ id, name: nameOf(user) }] : [];
+        return isHere(user) && user.is_placeholder !== true ? [{ id, name: nameOf(user) }] : [];
       });
       return { team: named(team), people };
     }),
@@ -792,11 +794,16 @@ export async function claimsToAnswer(ctx: ClaimContext, teamId: string | null): 
     .sort((a, b) => a.asked_at.localeCompare(b.asked_at));
   if (!asked.length) return [];
   const players = [...new Set(asked.map((c) => c.player_id))];
-  const holders = new Map(
-    await Promise.all(players.map(async (id) => [id, await holderOf(ds, id)] as const)),
-  );
+  const [blocked, held] = await Promise.all([
+    readBlocks(ds, uid),
+    Promise.all(players.map(async (id) => [id, await holderOf(ds, id)] as const)),
+  ]);
+  const holders = new Map(held);
   // Where somebody else has a yes for the player, nobody is asked about until they take it back.
-  const open = asked.filter((c) => (holders.get(c.player_id)?.to ?? c.user_id) === c.user_id);
+  // Nor by somebody they blocked, to whom it looks as if they had not answered yet.
+  const open = asked.filter(
+    (c) => !blocked.includes(c.user_id) && (holders.get(c.player_id)?.to ?? c.user_id) === c.user_id,
+  );
   const claimers = [...new Set(open.map((c) => c.user_id))];
   const saidNo = open.flatMap((c) => (c.no && c.no.by !== uid ? [c.no.by] : []));
   const unanswered = [...new Set(open.flatMap((c) => c.team_ids.filter((id) => !c.said[id])))];
