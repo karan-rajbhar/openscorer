@@ -530,6 +530,8 @@ export function useScoring(
     () => getPendingActions(matchId).some((a) => a.sentAt && !a.refused),
     [matchId],
   );
+  /** The answer to a ball sent on its own (`sendNow`): a flush waits for it, and does not send that ball too. */
+  const ballOnItsWayRef = useRef<Promise<unknown> | null>(null);
   /** The flush in progress, and how many there have been. */
   const flushRef = useRef<Promise<FlushResult> | null>(null);
   const flushQueueRef = useRef<((how?: { read: boolean }) => Promise<FlushResult>) | null>(null);
@@ -1622,6 +1624,7 @@ export function useScoring(
       }
       flushesRef.current += 1;
       const run = (async () => {
+        await ballOnItsWayRef.current;
         let res = await flushPass(options?.manual ?? false, options?.read);
         // Actions queued while the reply was being applied (a pass that
         // failed is retried later, not straight away).
@@ -1746,8 +1749,16 @@ export function useScoring(
         : // Sent once the queue is empty: the screen shows the confirmed
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
+      // A ball is in the queue while it is on its way: closed meanwhile, the
+      // app sends it again under its id.
+      const waits = LOG_ENTRY_TYPES.has(type);
+      if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, basis: action.basis });
       try {
-        const out = await postReplayBatch(toReplayBatch(matchId, [action]));
+        const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
+          if (waits) removeAction(matchId, queueId);
+        });
+        if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
+        const out = await answer;
         if (!out.ok) {
           return {
             error:

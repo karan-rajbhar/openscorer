@@ -1190,6 +1190,53 @@ it("of two open pages the one on top sends, and the first goes on once that is c
   expect(ballsStored()).toEqual([3]);
 });
 
+/** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
+describe("a ball on its way in a match with a limit of balls an over", () => {
+  async function onItsWay() {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await saved();
+    const sent = vi.fn();
+    const online = fetch;
+    let go!: () => void;
+    const waits = new Promise<void>((done) => (go = done));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent();
+      await waits;
+      return online(url, init);
+    });
+    act(() => void r.current.handleScore("b1", "a1", "a2", { runsScored: 4 } as never));
+    await settled();
+    return { r, sent, go, online };
+  }
+
+  it("is sent when scoring is opened again, if the app was killed then", async () => {
+    const { online } = await onItsWay();
+    cleanup();
+    vi.stubGlobal("fetch", online);
+    await open();
+    await saved();
+    expect(ballsStored()).toEqual([1]);
+  });
+
+  it("is sent once, also when the queue is sent meanwhile", async () => {
+    const { r, sent, go } = await onItsWay();
+    act(() => void r.current.flushOfflineQueue());
+    await settled();
+    expect(sent).toHaveBeenCalledTimes(1);
+    go();
+    await saved();
+    await settled();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(r.current.pendingCount).toBe(0);
+    expect(r.current.match!.innings![0]!.total_balls).toBe(1);
+    expect(ballsStored()).toEqual([1]);
+  });
+});
+
 describe("both scorers enter the same two balls, one of them without a signal", () => {
   /** To the fielding side: the phone does not work it out. */
   const PENALTY = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
