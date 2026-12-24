@@ -62,9 +62,28 @@ describe("a rule", () => {
     p.tap("save-rule");
     await p.pass(300);
     expect(p.says("rule-purse")).toContain("25,000 pts");
-    // Opened again, it begins with what is there.
+  });
+
+  it("begins with what is there each time its sheet is opened", async () => {
+    const p = await open();
     p.tap("rule-purse");
-    expect(p.value("purse")).toBe("25000");
+    p.type("purse", "0");
+    p.tap("save-rule");
+    expect(p.says("sheet")).toContain("The purse is a whole amount above 0");
+    p.tap("close-sheet");
+    p.tap("rule-purse");
+    expect(p.value("purse")).toBe("10000");
+    p.type("purse", "");
+    expect(p.says("sheet")).not.toContain("The purse is a whole amount above 0");
+  });
+
+  it("is sent once for two quick taps", async () => {
+    const p = await open();
+    p.tap("rule-purse");
+    p.type("purse", "25000");
+    p.twice("save-rule");
+    await p.pass(600);
+    expect(sent).toEqual([{ purse: 25_000 }]);
   });
 
   it("refused by the server says so in its words", async () => {

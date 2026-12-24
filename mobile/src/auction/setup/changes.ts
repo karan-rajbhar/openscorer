@@ -40,9 +40,9 @@ function withRules(docs: Docs, change: RulesChange): Docs {
 /** What is on its way and what waits behind it, from whichever page. */
 let line: Promise<void> | null = null;
 
-/** A key tapped twice sends once. What `waits` comes after what is under way: another switch, another player. */
-function inLine(send: () => Promise<void>, waits: boolean): Promise<void> {
-  if (line && !waits) return line;
+/** What `waits` comes after what is under way: another switch, another player. Else nothing is sent (undefined): it is a key tapped twice. */
+function inLine(send: () => Promise<void>, waits: boolean): Promise<void> | undefined {
+  if (line && !waits) return undefined;
   const sent = line ? line.then(send) : send();
   line = sent;
   void sent.then(() => { if (line === sent) line = null; });
@@ -77,7 +77,7 @@ export function useChanges(now: LiveAuction) {
   return {
     ...newer(now, made), busy,
     saveRules: (rules: RulesChange, of?: Sending<true>) => change("rules", () => saveAuctionRules(id, rules), (docs) => withRules(docs, rules), of),
-    movePlayers: (ids: string[], category: string | null, of?: Sending<{ skipped: { id: string; name: string; reason: string }[] }>) =>
+    movePlayers: (ids: string[], category: string | null, of?: Sending<{ updated: number; skipped: { id: string; name: string; reason: string }[] }>) =>
       change("players", () => setAuctionPlayersCategory(id, ids, category), (docs, { skipped }) => withPlayers(docs, ids.filter((p) => !skipped.some((s) => s.id === p)), category), of),
   };
 }

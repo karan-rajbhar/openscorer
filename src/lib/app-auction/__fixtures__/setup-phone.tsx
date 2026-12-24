@@ -16,7 +16,8 @@ await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, fireEvent, render } = await import("@testing-library/react");
 
 /** What was said in a toast, or to who cannot see the page, and where a tap led to. */
-export const heard = { toasts: [] as string[], spoken: [] as string[], went: [] as string[] };
+export const heard = { toasts: [] as string[], spoken: [] as string[], went: [] as string[], back: undefined as (() => void) | undefined };
+let tapped = "";
 /** The page's own address, as the phone has it. */
 let params: Record<string, string> = {};
 /** Whether the way back asks first. */
@@ -35,6 +36,9 @@ interface Of {
   chosen?: boolean;
   changed?: boolean;
   disabled?: boolean;
+  open?: boolean;
+  footer?: ReactNode;
+  onClose?: () => void;
   onPress?: () => void;
   onToggle?: () => void;
   onAction?: () => void;
@@ -59,13 +63,14 @@ const OWN: Record<string, unknown> = {
       <button type="button" data-testid={`${title} more`} disabled={value >= max} onClick={() => onChange(value + 1)} />
     </div>
   ),
+  Sheet: ({ open, title, note, children, footer, onClose }: Of) => (open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="close-sheet" onClick={onClose} /></section> : null),
   Dock: ({ problem, children }: Of) => <footer>{problem} {children}</footer>,
   Empty: ({ title, note, action, onAction }: Of) => <div>{title} {note} <button type="button" data-testid={action} onClick={onAction}>{action}</button></div>,
   SectionTitle: ({ title, action, onAction }: Of) => <h2>{title} {action ? <button type="button" data-testid={`${action}: ${title}`} onClick={onAction}>{action}</button> : null}</h2>,
-  LeaveGuard: ({ changed = false }: Of) => { guard.held = changed; return null; },
-  ActivityIndicator: () => <i data-testid="spinner" />,
+  LeaveGuard: ({ changed = false }: Of) => { useEffect(() => { guard.held = changed; return () => { guard.held = false; }; }, [changed]); return null; },
   AccessibilityInfo: { announceForAccessibility: (words: string) => void heard.spoken.push(words) },
-  toast: Object.fromEntries(["success", "error", "message"].map((kind) => [kind, (words: string) => void heard.toasts.push(words)])),
+  toast: Object.fromEntries(["success", "error", "message"].map((kind) => [kind, (words: string, of?: { action?: { onClick: () => void } }) => { heard.toasts.push(words); heard.back = of?.action?.onClick; }])),
+  tappedTwice: (what: string) => what === tapped || void (tapped = what),
   router: Object.fromEntries(["back", "push", "replace", "dismissTo"].map((way) => [way, (to?: string) => void heard.went.push(to ?? way)])),
   go: (path: string) => void heard.went.push(path),
   useBackOnce: (saved: boolean) => useEffect(() => { if (saved) heard.went.push("back"); }, [saved]),
@@ -85,7 +90,7 @@ const ears = new Map<string, { next: (doc: unknown) => void; status?: (said: str
 const APP = "../../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["avatar", "button", "card", "chip", "choices", "dock", "field", "go", "keyboard-room", "leave-guard", "list", "load-state", "press", "screen", "sheet", "states", "switch", "text", "theme"].map((name) => `@/ui/${name}`),
+  ...["avatar", "button", "card", "chip", "choices", "dock", "field", "go", "keyboard-room", "leave-guard", "list", "load-state", "press", "pull-down", "screen", "sheet", "states", "switch", "text", "theme"].map((name) => `@/ui/${name}`),
   ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "scoring/ball-sheets", "scoring/stepper"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
@@ -158,7 +163,8 @@ async function hall({ rules = {}, players = 0, done = [] }: Hall) {
   });
   await store.createAuction(ds, "org", "t1");
   await store.saveRules(ds, "org", "t1", { purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 3, max_squad: 5, ...rules });
-  if (ids.length) await store.addPoolPlayers(ds, "org", "t1", ids, { trusted: true });
+  // Not put up in the order of their names.
+  if (ids.length) await store.addPoolPlayers(ds, "org", "t1", [...ids].reverse(), { trusted: true });
 }
 
 let commands = 0;
@@ -184,6 +190,8 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     // In small steps: the page is drawn as each of them ends.
     pass: async (ms: number, meanwhile?: () => void) => { for (let left = ms; left > 0; left -= 25) { await act(() => vi.advanceTimersByTimeAsync(Math.min(25, left))); meanwhile?.(); } },
     tap: (id: string) => { fireEvent.click(page.getByTestId(id)); },
+    /** Two taps before the page could draw again. */
+    twice: (id: string) => { const key = page.getByTestId(id); act(() => { key.click(); key.click(); }); },
     type: (id: string, value: string) => { fireEvent.input(page.getByTestId(id), { target: { value } }); },
     value: (id: string) => (at_(id) as HTMLInputElement | null)?.value,
     /** What it says; null: it is not there. */
@@ -194,6 +202,8 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     on: (id: string) => (at_(id)?.getAttribute("aria-checked") ?? at_(id)?.getAttribute("aria-pressed")) === "true",
     all: () => plain(page.container.textContent)!,
     command: async (action: AuctionAction) => { await command(action); await hear(); },
+    /** The same, and the news of it has not come yet. */
+    unheard: command,
     /** Another organiser changes something. */
     other: async (change: RulesChange) => { await store.saveRules(ds, "org", "t1", change); await hear(); },
     /** The documents as the server has them. */
@@ -218,4 +228,6 @@ export function fresh() {
   Object.assign(net, { down: false, answer: 150, news: 150 });
   for (const list of [feels, sent, heard.toasts, heard.spoken, heard.went]) list.length = 0;
   guard.held = false;
+  tapped = "";
+  heard.back = undefined;
 }

@@ -88,13 +88,13 @@ const Turn = ({ on, fixed, onToggle, ...row }: { testID: string; title: string; 
   fixed ? <Row {...row} noteLines={0} end={<T v="strong" c="muted">{on ? "On" : "Off"}</T>} /> : <SwitchRow {...row} noteLines={0} on={on} onToggle={onToggle} />;
 
 /** Switches turn at once, and back where the server says no. */
-function useSwitches(saved: AuctionRules, save: (change: Partial<AuctionRules>) => Promise<void>) {
+function useSwitches(saved: AuctionRules, save: (change: Partial<AuctionRules>) => Promise<void> | undefined) {
   const [turned, setTurned] = useState<Partial<AuctionRules>>({});
   const waiting = useRef(0);
   const turn = (change: Partial<AuctionRules>) => {
     setTurned((t) => ({ ...t, ...change }));
     waiting.current += 1;
-    void save(change).then(() => {
+    void save(change)?.then(() => {
       waiting.current -= 1;
       if (waiting.current === 0) setTurned({});
     });

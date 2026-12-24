@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Check, Plus, X } from "lucide-react-native";
-import { useRef, useState, type ComponentProps, type ComponentType, type Ref } from "react";
+import { useState, type ComponentProps, type ComponentType, type Ref } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Stepper } from "@/scoring/stepper";
@@ -18,6 +18,7 @@ import { partPath } from "../links";
 import type { LiveAuction } from "../use-live-auction";
 import { amountOf, amountOnKey } from "../words";
 import { affordSaid, againSaid, amountSaid, changeOf, check, draftOf, inTurn, ladderSaid, moved, ORDERS, RULE_ABOUT, RULE_TITLE, whyNotNow, type Draft, type Rule } from "./rules-words";
+import { NUMBER, SaveFoot, useSheetForm } from "./sheet-form";
 
 interface RuleSheetOf {
   now: LiveAuction;
@@ -33,45 +34,25 @@ interface RuleSheetOf {
 
 /** One rule, and one key that saves it. */
 export function RuleSheet({ now, rules, open, rule, busy, onSave, onClose }: RuleSheetOf) {
-  const [was, setWas] = useState(open);
-  const [draft, setDraft] = useState(() => draftOf(rules));
-  const [tried, setTried] = useState(false);
-  // What is typed stays as typed, whatever comes in meanwhile. Opened again, it begins anew.
-  if (was !== open) {
-    setWas(open);
-    if (open) {
-      setDraft(draftOf(rules));
-      setTried(false);
-    }
-  }
-  const fields = useRef<Partial<Record<string, FieldRef | null>>>({});
+  const { typed: draft, tried, set, refuse, hold } = useSheetForm(open, draftOf(rules));
   const why = whyNotNow(now, "rules");
   const { next, wrong } = check(rules, rule, draft);
-  // Half typed, an amount is not wrong yet. The squads are not typed.
+  // The squads are not typed: what is wrong with them is wrong at once.
   const said = tried || rule === "squads" ? wrong : null;
   const here = said?.field?.startsWith(rule) ? said : null;
   const save = () => {
     if (busy || why) return;
-    setTried(true);
-    if (wrong) return fields.current[wrong.field ?? ""]?.focus();
+    if (wrong) return refuse(wrong);
     const change = changeOf(rule, draft);
     if (JSON.stringify(change) === JSON.stringify(changeOf(rule, draftOf(rules)))) onClose();
     else onSave(change);
   };
   const Body = BODY[rule];
   return (
-    <Sheet
-      open={open} onClose={onClose} title={RULE_TITLE[rule]} note={RULE_ABOUT[rule]}
-      footer={
-        <>
-          {why ? <T v="small" c="muted" accessibilityLiveRegion="polite">{why}</T> : said && !here ? <T v="small" c="danger" accessibilityLiveRegion="polite">{said.message}</T> : null}
-          <Button testID="save-rule" wide label={busy ? "Saving" : "Save"} busy={busy} disabled={why !== null} onPress={save} />
-        </>
-      }
-    >
+    <Sheet open={open} onClose={onClose} title={RULE_TITLE[rule]} note={RULE_ABOUT[rule]} footer={<SaveFoot testID="save-rule" why={why} wrong={here ? null : said?.message} busy={busy} onSave={save} />}>
       <Body
-        id={now.id} rules={rules} next={next} draft={draft} set={(part) => setDraft((d) => ({ ...d, ...part }))} onDone={save} onClose={onClose}
-        at={(field) => ({ error: here?.field === field ? here.message : null, ref: (f) => { fields.current[field] = f; } })}
+        id={now.id} rules={rules} next={next} draft={draft} set={set} onDone={save} onClose={onClose}
+        at={(field) => ({ error: here?.field === field ? here.message : null, ref: hold(field) })}
       />
     </Sheet>
   );
@@ -89,8 +70,6 @@ interface BodyOf {
   onDone: () => void;
   onClose: () => void;
 }
-
-const NUMBER = { keyboardType: "number-pad", selectTextOnFocus: true, maxLength: 14, returnKeyType: "done" } as const;
 
 const amount = (rule: "purse" | "base_price", label: string) =>
   function Amount({ rules, next, draft, set, at, onDone }: BodyOf) {
@@ -130,7 +109,7 @@ function Squads({ next, draft: { min_squad, max_squad }, set }: BodyOf) {
   return (
     <>
       <List>
-        <Stepper title="Smallest" one="player" value={min_squad} min={1} max={MAX_SQUAD} onChange={(n) => set({ min_squad: n, max_squad: Math.max(n, max_squad) })} />
+        <Stepper title="Smallest" one="player" value={min_squad} min={1} max={MAX_SQUAD} onChange={(n) => set(n > max_squad ? { min_squad: n, max_squad: n } : { min_squad: n })} />
         <Stepper title="Largest" one="player" value={max_squad} min={min_squad} max={MAX_SQUAD} onChange={(n) => set({ max_squad: n })} />
       </List>
       {next ? <T v="small" c="muted">{affordSaid(next)}</T> : null}
@@ -191,7 +170,7 @@ function Order({ id, rules: { categories }, draft: { order, turns }, set, onClos
             {/* By place and not by category: who moves one with TalkBack stays on the key. */}
             {row.map((c, i) => (
               <Row
-                key={i} title={`${i + 1}. ${c.name}`}
+                key={i} title={`${i + 1}. ${c.name}`} titleLines={0}
                 end={
                   <View style={{ flexDirection: "row" }}>
                     <IconButton icon={ArrowUp} label={`Move ${c.name} up`} disabled={i === 0} onPress={() => move(i, -1)} />

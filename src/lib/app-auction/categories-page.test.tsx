@@ -1,0 +1,283 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fresh, guard, heard, net, phone, sent } from "./__fixtures__/setup-phone";
+
+const category = (id: string, name: string, base_price = 200, max_per_team: number | null = null) => ({ id, name, base_price, max_per_team });
+const TWO = [category("a", "Captains", 500, 2), category("b", "Juniors")];
+type Of = Parameters<typeof phone>[1];
+const list = (of?: Of) => phone("categories", { rules: { categories: TWO }, ...of });
+/** The page of one of them, or the one to choose its players on. */
+const one = (id: string, of?: Of, page = "category") => phone(page, { rules: { categories: TWO }, players: 4, at: { category: id }, ...of });
+
+beforeEach(fresh);
+afterEach(() => { vi.useRealTimers(); });
+
+describe("the categories", () => {
+  it("say what each is, and one that is added stands there from the server's yes on", async () => {
+    net.news = 1_000;
+    const p = await list({ players: 1 });
+    await p.put(["p1"], "a");
+    expect(p.says("category-Captains")).toContain("from 500 pts · at most 2 a team · 1 player");
+    p.tap("add-category");
+    p.tap("save-category");
+    expect(p.says("sheet")).toContain("Give each category a name");
+    p.type("category-name", "Keepers");
+    p.type("category-base_price", "300");
+    // A second tap makes no second one.
+    p.twice("save-category");
+    await p.pass(300);
+    expect(sent).toEqual([{ category: { id: "", name: "Keepers", base_price: 300, max_per_team: null } }]);
+    expect(p.says("sheet")).toBeNull();
+    expect(p.says("category-Keepers")).toContain("from 300 pts · nobody in it yet");
+    // Its page needs the name the server gave it.
+    expect(p.takes("category-Keepers")).toBe(false);
+    await p.pass(1_000);
+    p.tap("category-Keepers");
+    expect(heard.went).toEqual([`/tournaments/t1/auction/category?category=${(await p.rules()).categories[2]!.id}`]);
+  });
+
+  it("can be as many as there may be", async () => {
+    const p = await list({ rules: { categories: Array.from({ length: 8 }, (_, i) => category(`c${i}`, `Group ${i}`)) } });
+    expect(p.says("add-category")).toBeNull();
+    expect(p.all()).toContain("There can be up to 8");
+  });
+
+  it("lead to the order they come up in, on this very page", async () => {
+    const p = await list();
+    expect(p.says("rule-order")).toContain("You choose");
+    p.tap("rule-order");
+    p.tap("order-category");
+    p.tap("Move Juniors up");
+    p.tap("save-rule");
+    await p.pass(600);
+    expect(p.says("rule-order")).toContain("Category by category: Juniors, then Captains");
+  });
+
+  it("wait for the player on the block, but can be looked into", async () => {
+    const p = await list({ players: 4, done: [{ type: "start" }, { type: "next", player_id: "p1" }] });
+    expect(p.says("why-not")).toContain("Sell or pass the player on the block, then change the categories");
+    expect(p.takes("add-category")).toBe(false);
+    expect(p.takes("rule-order")).toBe(false);
+    p.tap("category-Captains");
+    expect(heard.went).toEqual(["/tournaments/t1/auction/category?category=a"]);
+  });
+});
+
+describe("one category", () => {
+  it("is changed as it stands there: what is typed stays when somebody else changes it, and theirs is not put back", async () => {
+    const p = await one("a");
+    expect(p.says("category-rules")).toContain("Captains from 500 pts · at most 2 a team");
+    p.tap("category-rules");
+    p.type("category-name", "Icons");
+    await p.other({ category: category("a", "Captains", 700, 2) });
+    expect(p.says("category-rules")).toContain("from 700 pts");
+    expect([p.value("category-name"), p.value("category-base_price")]).toEqual(["Icons", "700"]);
+    p.type("category-max_per_team", "");
+    p.tap("save-category");
+    await p.pass(300);
+    expect(sent).toEqual([{ category: { id: "a", name: "Icons", base_price: 700, max_per_team: null } }]);
+    expect(p.says("category-rules")).toContain("Icons from 700 pts");
+    expect(p.says("category-rules")).not.toContain("at most");
+  });
+
+  it("lets go of a player with a tap, two of them one after the other", async () => {
+    const p = await one("a");
+    await p.put(["p1", "p2", "p3"], "a");
+    p.twice("Take Player p1 out of Captains");
+    p.tap("Take Player p3 out of Captains");
+    // The keys are gone at once: something turns in their place.
+    expect([p.says("Take Player p1 out of Captains"), p.says("Take Player p3 out of Captains")]).toEqual([null, null]);
+    await p.pass(600);
+    expect(sent).toEqual([[["p1"], null], [["p3"], null]]);
+    expect([p.says("in-Player p1"), p.says("in-Player p2"), p.says("in-Player p3")]).toEqual([null, "Player p2", null]);
+    // The last of them was a wrong key.
+    expect(heard.toasts.at(-1)).toBe("Player p3 is out of Captains");
+    heard.back!();
+    await p.pass(600);
+    expect(p.says("in-Player p3")).toBe("Player p3");
+  });
+
+  it("says when a player cannot be put back", async () => {
+    const p = await one("a", { done: [{ type: "start" }] });
+    await p.put(["p1"], "a");
+    p.tap("Take Player p1 out of Captains");
+    await p.pass(600);
+    await p.unheard({ type: "next", player_id: "p1" });
+    heard.back!();
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Player p1 is out of Captains", "Not moved: Player p1 (on the block)"]);
+  });
+
+  it("keeps who was bought in it, and says where they are", async () => {
+    const p = await one("a", { done: [] });
+    await p.put(["p1", "p2"], "a");
+    for (const action of [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "bid", team_id: "lions", amount: 500 }, { type: "sell" }, { type: "next", player_id: "p2" }] as const) await p.command(action);
+    expect(p.says("in-Player p1")).toContain("In Lions");
+    expect(p.says("in-Player p2")).toContain("On the block");
+    expect(p.says("Take Player p1 out of Captains")).toBeNull();
+    // Its rules wait for the player on the block, its players do not.
+    expect(p.takes("category-rules")).toBe(false);
+    expect(p.takes("delete-category")).toBe(false);
+    p.tap("put-players");
+    expect(heard.went).toEqual(["/tournaments/t1/auction/category-players?category=a"]);
+  });
+
+  it("is deleted after one question, which says what becomes of its players", async () => {
+    net.news = 1_000;
+    const p = await one("a");
+    await p.put(["p1", "p2"], "a");
+    p.tap("delete-category");
+    expect(p.says("sheet")).toContain("Its 2 players go to no category, and their bidding starts at the usual 200 pts");
+    p.twice("delete-it");
+    await p.pass(1_500, () => expect(p.all()).not.toContain("has been removed"));
+    expect(sent).toEqual([{ without_category: "a" }]);
+    expect(heard.went).toEqual(["back"]);
+    expect(heard.toasts).toEqual(["Captains is deleted"]);
+    expect((await p.pool()).every((player) => player.category_id === null)).toBe(true);
+  });
+
+  it("is still there when there was no network to delete it", async () => {
+    const p = await one("a");
+    p.tap("delete-category");
+    net.down = true;
+    p.tap("delete-it");
+    await p.pass(300);
+    expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
+    expect(p.takes("delete-it")).toBe(true);
+    expect(p.says("category-rules")).toContain("Captains");
+    expect(heard.went).toEqual([]);
+  });
+
+  it("deleted by somebody else says so, and leads to the others", async () => {
+    const p = await one("a");
+    p.tap("category-rules");
+    await p.other({ without_category: "a" });
+    expect(p.says("sheet")).toBeNull();
+    expect(p.all()).toContain("This category has been removed");
+    p.tap("See the categories");
+    expect(heard.went).toEqual(["/tournaments/t1/auction/categories"]);
+  });
+
+  it("once the auction is over is there to be read", async () => {
+    const p = await one("a", { done: [{ type: "start" }, { type: "finish" }] });
+    await p.put(["p1"], "a");
+    expect(p.says("in-Player p1")).not.toBeNull();
+    expect([p.says("put-players"), p.says("Take Player p1 out of Captains"), p.takes("category-rules")]).toEqual([null, null, false]);
+  });
+});
+
+describe("the players for a category", () => {
+  const choose = (of?: Of) => one("a", { players: 10, ...of }, "category-players");
+
+  it("are found, ticked, and put in it together", async () => {
+    const p = await choose();
+    expect(p.takes("put-ticked")).toBe(false);
+    p.type("search", "p7");
+    expect(p.says("tick-Player p1")).toBeNull();
+    p.tap("tick-Player p7");
+    // On to the next name.
+    expect(p.value("search")).toBe("");
+    p.tap("tick-Player p2");
+    p.tap("tick-Player p3");
+    p.tap("tick-Player p3");
+    expect(guard.held).toBe(true);
+    expect(p.says("ticked")).toBe("Player p2, Player p7");
+    expect(p.says("put-ticked")).toBe("Put 2 players in Captains");
+    p.twice("put-ticked");
+    await p.pass(600);
+    expect(sent).toEqual([[["p2", "p7"], "a"]]);
+    expect(guard.held).toBe(false);
+    expect(heard.went).toEqual(["back"]);
+    expect(heard.toasts).toEqual(["2 players are in Captains"]);
+  });
+
+  it("stand by name, not in the order they were put up", async () => {
+    const p = await choose();
+    expect(p.all()).toMatch(/Player p1 .*Player p2 .*Player p9 .*Player p10 /);
+  });
+
+  it("stand by name in it too", async () => {
+    const p = await one("a");
+    await p.put(["p1", "p2", "p3"], "a");
+    expect(p.all()).toMatch(/Player p1 .*Player p2 .*Player p3 /);
+  });
+
+  it("can be all who are in none, or taken out of another", async () => {
+    const p = await choose();
+    await p.put(["p1", "p2"], "b");
+    expect(p.says("tick-Player p1")).toContain("In Juniors now");
+    p.tap("Tick all: In no category");
+    expect(p.says("put-ticked")).toBe("Put 8 players in Captains");
+    p.tap("tick-Player p1");
+    expect(p.says("put-ticked")).toBe("Put 9 players in Captains");
+    p.tap("Tick none: In no category");
+    expect(p.says("put-ticked")).toBe("Put 1 player in Captains");
+  });
+
+  it("who is bought meanwhile is no longer among them, and says why", async () => {
+    const p = await choose({ done: [{ type: "start" }] });
+    p.tap("tick-Player p1");
+    p.tap("tick-Player p2");
+    for (const action of [{ type: "next", player_id: "p1" }, { type: "bid", team_id: "lions", amount: 200 }, { type: "sell" }] as const) await p.command(action);
+    expect(p.says("put-ticked")).toBe("Put 1 player in Captains");
+    expect(p.takes("tick-Player p1")).toBe(false);
+    expect(p.says("tick-Player p1")).toContain("In Lions");
+  });
+
+  it("left where they were by the server are named", async () => {
+    const p = await choose({ done: [{ type: "start" }] });
+    p.tap("tick-Player p1");
+    p.tap("tick-Player p2");
+    await p.unheard({ type: "next", player_id: "p1" });
+    p.tap("put-ticked");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Not moved: Player p1 (on the block)", "1 player is in Captains"]);
+    expect(heard.went).toEqual(["back"]);
+  });
+
+  it("nobody of whom could be moved keep their page", async () => {
+    const p = await choose({ done: [{ type: "start" }] });
+    p.tap("tick-Player p1");
+    await p.unheard({ type: "next", player_id: "p1" });
+    p.tap("put-ticked");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Not moved: Player p1 (on the block)"]);
+    expect(heard.went).toEqual([]);
+    expect(p.says("put-ticked")).toBe("Tick who goes in Captains");
+  });
+
+  it("stay ticked when there is no network", async () => {
+    const p = await choose();
+    p.tap("tick-Player p4");
+    net.down = true;
+    p.tap("put-ticked");
+    await p.pass(300);
+    expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
+    expect(p.says("put-ticked")).toBe("Put 1 player in Captains");
+    expect(guard.held).toBe(true);
+  });
+
+  it("are all in it already, which is said", async () => {
+    const p = await choose({ players: 2 });
+    await p.put(["p1", "p2"], "a");
+    expect(p.says("put-ticked")).toBe("Everybody who can move is in it");
+    expect(p.takes("put-ticked")).toBe(false);
+  });
+
+  it("cannot be moved any more once the auction is over", async () => {
+    const p = await choose({ done: [{ type: "start" }] });
+    p.tap("tick-Player p1");
+    await p.command({ type: "finish" });
+    expect(p.says("why-not")).toContain("The auction is over. Open it again to change its categories");
+    expect(p.says("put-ticked")).toBeNull();
+    expect(guard.held).toBe(false);
+  });
+
+  it("end Undo for who went unsold last, which is said before", async () => {
+    const p = await choose({ done: [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "unsold" }] });
+    p.tap("tick-Player p2");
+    expect(p.all()).not.toContain("Undo no longer");
+    p.tap("tick-Player p1");
+    expect(p.all()).toContain("After this, Undo no longer brings Player p1 back.");
+  });
+});
