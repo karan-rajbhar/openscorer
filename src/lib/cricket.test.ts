@@ -1754,6 +1754,17 @@ describe("the chase and DLS revisions", () => {
     );
   });
 
+  it("counts a super over's one over, whatever the match's were", () => {
+    const extra = { ...chase, innings_number: 4, total_runs: 4, total_balls: 2, target_runs: 12 };
+    const match = makeMatch({ overs_per_innings: 3 });
+    expect([2, 3, 4, 6].map((n) => inningsOvers(match, n))).toEqual([3, 1, 1, 1]);
+    expect(chaseLine(match, extra, "Kings")).toBe("Kings need 8 runs from 4 balls");
+    // With two innings a side these are innings of the match itself.
+    const long = makeMatch({ overs_per_innings: 40, innings_per_side: 2 });
+    expect([3, 4].map((n) => inningsOvers(long, n))).toEqual([40, 40]);
+    expect(inningsOvers(makeMatch({ overs_per_innings: null, innings_per_side: 2 }), 4)).toBe(0);
+  });
+
   it("does not call a target and overs set by hand DLS", () => {
     const dls_revision = {
       innings_number: 2,

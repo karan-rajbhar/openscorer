@@ -48,6 +48,21 @@ describe("who sends a match's queue", () => {
     stop();
   });
 
+  it("tells the page underneath when the one over it has closed, and no other", () => {
+    const [under, over] = [vi.fn(), vi.fn()];
+    const first = ownQueue("M1", vi.fn(), under);
+    const second = ownQueue("M1", vi.fn(), over);
+    ownQueue("M2", vi.fn(), under)();
+    expect(under).not.toHaveBeenCalled();
+    second();
+    expect(under).toHaveBeenCalledTimes(1);
+    const third = ownQueue("M1", vi.fn(), over);
+    first();
+    third();
+    expect(under).toHaveBeenCalledTimes(1);
+    expect(over).not.toHaveBeenCalled();
+  });
+
   it("never has two sends from outside at once, and may have another after", async () => {
     const { send, end } = slowSend();
     const first = sendUnowned("M1", send);

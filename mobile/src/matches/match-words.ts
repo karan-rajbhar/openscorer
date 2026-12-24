@@ -43,7 +43,7 @@ export const inningsInPlayOf = (match: Match): Innings | undefined => {
 };
 
 /** The overs an innings has: a super over's is one. */
-export const oversOf = (match: Match, inn: Innings) => (isSuperOverInnings(match, inn.innings_number) ? 1 : inningsOvers(match, inn.innings_number));
+export const oversOf = (match: Match, inn: Innings) => inningsOvers(match, inn.innings_number);
 
 /** The sentence under the scores: the chase, the result, or when it starts. */
 export function matchNote(match: Match, sides: MatchSide[]): string | null {
@@ -58,7 +58,7 @@ export function matchNote(match: Match, sides: MatchSide[]): string | null {
     const inn = inningsInPlayOf(match);
     if (inn && isSuperOverInnings(match, inn.innings_number)) {
       const name = teamName(match, inn.team_id);
-      return `Super over: ${chaseLine({ overs_per_innings: 1 }, inn, name, bpoOf(match)) ?? `${name} ${inn.total_runs}/${inn.total_wickets}`}`;
+      return `Super over: ${chaseLine(match, inn, name, bpoOf(match)) ?? `${name} ${inn.total_runs}/${inn.total_wickets}`}`;
     }
     const batting = sides.find((s) => s.innings && !s.innings.is_completed) ?? sides.at(-1);
     return batting ? liveLine(match, batting, bpoOf(match)) : null;

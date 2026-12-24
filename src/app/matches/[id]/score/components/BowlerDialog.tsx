@@ -35,7 +35,7 @@ interface BowlerDialogProps {
   bowlingPerformances?: BowlingPerformance[];
   oversPerInnings?: number | null;
   currentBowlerId: string | null;
-  lastOverBowlerId?: string | null;
+  lastOverBowlerIds?: readonly string[];
   strikerId?: string | null;
   nonStrikerId?: string | null;
   battingTeamPlayerIds?: Set<string>;
@@ -74,7 +74,7 @@ export function BowlerDialog({
   bowlingPerformances,
   oversPerInnings,
   currentBowlerId,
-  lastOverBowlerId,
+  lastOverBowlerIds,
   strikerId,
   nonStrikerId,
   battingTeamPlayerIds,
@@ -96,7 +96,7 @@ export function BowlerDialog({
         excludeIds: battingTeamPlayerIds,
         batterIds: [strikerId, nonStrikerId],
         currentBowlerId,
-        lastOverBowlerId,
+        lastOverBowlerIds,
         oversPerInnings,
       }),
     [
@@ -106,7 +106,7 @@ export function BowlerDialog({
       strikerId,
       nonStrikerId,
       currentBowlerId,
-      lastOverBowlerId,
+      lastOverBowlerIds,
       oversPerInnings,
       side,
     ],
@@ -145,7 +145,7 @@ export function BowlerDialog({
 
   const blockedReason = (id: string | null): string | null => {
     if (!id) return null;
-    if (lastOverBowlerId && id === lastOverBowlerId)
+    if (lastOverBowlerIds?.includes(id))
       return "This bowler bowled the last over. Choose someone else.";
     if (
       id === strikerId ||

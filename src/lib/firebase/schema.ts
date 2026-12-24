@@ -442,6 +442,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "shot_zone",
     "penalty_team_id",
     "no_ball_runs",
+    "on_bowler_id",
     "seq",
     "created_at",
   ],

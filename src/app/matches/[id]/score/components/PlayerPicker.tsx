@@ -200,8 +200,8 @@ export function PlayerPicker({
   const foundIds = new Set(search.players.map((p) => p.id));
 
   // The rows and the other people on the screen, to catch a new player
-  // whose name sounds like someone already here ("Sandip Sir" beside
-  // "Sandeep sir").
+  // whose name sounds like someone already here ("Anisa Reed" beside
+  // "Aneesa Reed").
   const onScreen = useMemo<FoundPlayer[]>(
     () => [
       ...rows.map((r) => ({

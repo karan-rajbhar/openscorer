@@ -355,7 +355,7 @@ export function BatsmenDialog({
     (r) => !r.disabledReason && !r.tag && !batted(r.id),
   );
   // Everyone else in the squad, with why they are not offered: a new name
-  // that sounds like one of them ("Sandip Sir" for "Sandeep sir") is caught
+  // that sounds like one of them ("Anisa Reed" for "Aneesa Reed") is caught
   // and pointed at Fix a mistake rather than added as a second person.
   const notOffered = rows
     .filter((r) => !correctionRows.includes(r))

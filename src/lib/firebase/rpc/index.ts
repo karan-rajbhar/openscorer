@@ -145,6 +145,14 @@ const WITH_DELTA = new Set([
   "retire_batter",
   "award_penalty_runs",
 ]);
+/** So can these, taken whatever was scored since the screen was read. */
+const CORRECTIONS = new Set([
+  "update_ball",
+  "swap_batters",
+  "correct_over_bowler",
+  "reassign_over_bowler",
+  "replace_batter",
+]);
 
 export async function callRpc(
   name: string,
@@ -172,8 +180,9 @@ export async function callRpc(
   // `p_with_delta`: answer `{ result, delta }`, the delta being the match's
   // documents as committed (the scoring screen updates from it instead of
   // re-reading its state).
-  if (args.p_with_delta === true && WITH_DELTA.has(name)) {
-    const sink = { matchId: str(args, "p_match_id"), value: null };
+  const corrects = CORRECTIONS.has(name);
+  if (args.p_with_delta === true && (corrects || WITH_DELTA.has(name))) {
+    const sink = { matchId: str(args, "p_match_id"), corrects, value: null };
     const result = await callRpc(
       name,
       { ...args, p_with_delta: false },
@@ -195,6 +204,7 @@ export async function callRpc(
         p_innings_id: str(args, "p_innings_id"),
         p_from_ball_id: str(args, "p_from_ball_id"),
         p_to_ball_id: optStr(args, "p_to_ball_id"),
+        p_striker_id: optStr(args, "p_striker_id"),
       });
     case "correct_over_bowler":
       return correctOverBowler(scoring, {

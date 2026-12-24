@@ -168,13 +168,15 @@ describe("payloads older queues hold", () => {
   it("takes the corrections of who batted and who bowled", () => {
     accepted("swapBatters", { inningsId: "i", fromBallId: "b1", toBallId: "b9" });
     // No end ball: to the end of the innings.
-    accepted("swapBatters", { inningsId: "i", fromBallId: "b1", toBallId: null });
+    const swap = { inningsId: "i", fromBallId: "b1", toBallId: null };
+    accepted("swapBatters", swap);
+    // Who faced the first ball: the server swaps them once.
+    const named = { ...swap, strikerId: "s" };
+    expect(accepted("swapBatters", named)).toEqual(named);
     accepted("correctOverBowler", { inningsId: "i", overNumber: 0, bowlerId: "b" });
   });
 
   it("leaves out what the phone keeps with an action for itself", () => {
-    const swap = { inningsId: "i", fromBallId: "b1", toBallId: null };
-    expect(accepted("swapBatters", { ...swap, strikerId: "s" })).toEqual(swap);
     expect(accepted("undoLastBall", { ballId: "b1" })).toEqual({});
   });
 

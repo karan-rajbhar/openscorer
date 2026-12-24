@@ -3,7 +3,7 @@
  * a scoring mutation committed, so the screen needs no re-read after each
  * ball / crease / bowler change.
  *
- * `record_ball`, `set_current_batsmen` and `set_current_bowler` can answer
+ * `record_ball`, a crease or bowler change and a correction can answer
  * with a {@link ScoringDelta}: the match document and every innings / over
  * document the transaction wrote, as stored after the commit. Applied to
  * the previous snapshot, it gives exactly what `getScoringState` would now
@@ -233,15 +233,18 @@ export function applyScoringDelta<M extends SnapshotMatch, D>(
       thisOverDeliveries = ballRowsOf(shown)
         .sort(bySeq)
         .map((b) => pick(b, OVER_DELIVERY_FIELDS)) as D[];
-    } else if (sameInnings && before.displayOver === pos.displayOver) {
-      thisOverDeliveries = prev.thisOverDeliveries;
     } else if (
       pos.displayOver !== null &&
       lastBallOver(written.get(pos.current.id)) < pos.displayOver
     ) {
-      // Nothing recorded in that over yet (the innings' last ball, which
-      // it caches, is in an earlier over).
+      // Nothing recorded in that over yet, or no more (the innings' last
+      // ball, which it caches, is in an earlier over). Or balls from before
+      // that one, when a correction left the earlier over a ball short.
+      const had = sameInnings && before.displayOver === pos.displayOver;
+      if (had && prev.thisOverDeliveries.length) return null;
       thisOverDeliveries = [];
+    } else if (sameInnings && before.displayOver === pos.displayOver) {
+      thisOverDeliveries = prev.thisOverDeliveries;
     } else {
       return null;
     }

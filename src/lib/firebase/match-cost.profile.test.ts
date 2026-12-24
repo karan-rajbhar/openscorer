@@ -328,8 +328,8 @@ class ScorerModel {
     await this.applyOrSync(res.delta);
   }
 
-  async afterUpdateBall(): Promise<void> {
-    await this.sync();
+  async afterUpdateBall(res: { delta?: ScoringDelta | null }): Promise<void> {
+    await this.applyOrSync(res.delta);
   }
 
   async afterSetBatsmen(res: { delta?: ScoringDelta | null }): Promise<void> {
@@ -761,7 +761,7 @@ describe("Firestore cost of a whole match", () => {
                 isWicket: false,
                 dismissalType: null,
               }),
-            () => scorer.afterUpdateBall(),
+            (res) => scorer.afterUpdateBall(res),
           );
         }
         let cur = scorer.current();

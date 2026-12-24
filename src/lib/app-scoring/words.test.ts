@@ -4,7 +4,7 @@ import type { LiveLastChange } from "~/lib/hooks/useLiveState";
 import { endEarlyChange } from "~/lib/match-changes";
 import type { Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { newPlayerWords, OTHER, otherScorerWords, refusedWords, standingWords, whyAbandoned } from "../../../mobile/src/scoring/words";
+import { newPlayerWords, nextInningsWords, OTHER, otherScorerWords, refusedWords, standingWords, whyAbandoned } from "../../../mobile/src/scoring/words";
 
 describe("a change the server refused", () => {
   it("names it, says why, and what waits behind it", () => {
@@ -101,8 +101,27 @@ describe("how the side at bat stands, on the board", () => {
     expect(standingWords(test, inn({ innings_number: 4 }), owls)).toBe("OWL need 40 runs");
   });
 
+  it("has one over in a super over, however long the match was", () => {
+    expect(standingWords(match({ overs_per_innings: 3 }), inn({ innings_number: 4, target_runs: 12, total_runs: 4, total_balls: 2 }), owls)).toBe("OWL need 8 runs from 4 balls");
+  });
+
   it("says nothing once the match is over: nobody needs those runs any more", () => {
     expect(standingWords(match({ status: "completed" }), inn(), owls)).toBeNull();
     expect(standingWords(match({ status: "abandoned" }), inn(), owls)).toBeNull();
+  });
+});
+
+describe("between two innings", () => {
+  const words = (more: Partial<Innings>, match: Partial<Match> = {}) =>
+    nextInningsWords(makeMatch({ status: "live", overs_per_innings: 3, ...match }), makeInnings({ team_id: "t2", target_runs: null, ...more }), "Mill Owls");
+
+  it("says who comes next, and what they need", () => {
+    expect(words({ innings_number: 2, target_runs: 29 })).toEqual({ text: "Mill Owls need 29 to win.", start: "Start the chase" });
+    expect(words({ innings_number: 3 }, { innings_per_side: 2 })).toEqual({ text: "Mill Owls bat next.", start: "Start the next innings" });
+  });
+
+  it("calls a super over by its name", () => {
+    expect(words({ innings_number: 3 })).toEqual({ text: "Mill Owls bat first in the super over.", start: "Start the super over" });
+    expect(words({ innings_number: 4, target_runs: 9 })).toEqual({ text: "Mill Owls need 9 to win.", start: "Start the chase" });
   });
 });

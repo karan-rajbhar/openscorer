@@ -24,7 +24,7 @@ Three matches between the same two teams, scored on phones on 15 November, neede
 | Swap ends | Keypad / `BatsmenDialog` | Changes who faces the next ball | The next ball only |
 | Wrong player: replace X | `BatsmenDialog` (`replace_batter`) | Moves everything X did in this innings to a squad player who has not batted | Whole innings only; nobody already in the match can be chosen |
 | Retire | `BatsmenDialog`, Match tools | Records a retirement | Not editable afterwards (undo only while it is the last entry) |
-| Wrong bowler / Can't finish the over | `BowlerDialog` (`reassignOverBowler`) | Fixes the bowler of the over in play | Once the over ends: ball by ball in Edit ball |
+| Wrong bowler / Can't finish the over | `BowlerDialog` (`correctOverBowler`; `reassignOverBowler` once two have bowled in it) | Fixes the bowler of the over in play | Once the over ends: ball by ball in Edit ball |
 | Replace | Match ⋯ menu → Players page (`replace_player`) | Moves a player's whole match to another player | Away from the scorecard where mistakes are noticed; anyone with a part in the match is never offered; whole match only; no notice to the other scorer |
 | Merge | Team page squad row (`mergePlayer`) | Turns a placeholder into the real player | Refuses two players who appear in the same match, even when they never played at the same time |
 
@@ -93,7 +93,7 @@ Mostly screens on the engine that exists, plus two engine operations built on `c
 
 - On a ball: *The batters were at the wrong ends from here*. The scorer picks until when: the end of this over, the next wicket, the end of the innings, or a ball they tap. The sheet shows each batter's figures before and after (`recomputeInnings` on the phone, from the ball log the dialog has read).
 - What it does: on every entry in the range the two batters at the crease on the first ball (A and B) change places: wherever the log names A it names B and the other way round (striker, non-striker, batter out). A wicket in the range moves with them, and after it the batter left in carries on under their real name.
-- Engine: `swap_batters` `{ p_match_id, p_innings_id, p_from_ball_id, p_to_ball_id | null }` (null: the end of the innings), computed on the server from the log, applied with `correctBallPlayers`.
+- Engine: `swap_batters` `{ p_match_id, p_innings_id, p_from_ball_id, p_to_ball_id | null, p_striker_id? }` (null: the end of the innings; `p_striker_id`: who faced the first ball; at the other end by then, the swap is made already and nothing changes), computed on the server from the log, applied with `correctBallPlayers`.
 - Refused (engine, so every caller is covered): a batter named on a ball after being out (except a retired-hurt batter who resumes), the same batter at both ends, a retirement of a batter who is out already.
 
 #### 1.4 The wrong batter was given out

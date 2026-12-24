@@ -43,6 +43,14 @@ export function standingWords(match: Match, inn: Innings, team: Pick<Team, "name
   return isTwoInningsMatch(match) && !isSuperOverInnings(match, inn.innings_number) ? standingLine(match.innings ?? [], inn, name) : null;
 }
 
+/** Between two innings: who comes next, and what is on the button. */
+export function nextInningsWords(match: Match, next: Pick<Innings, "innings_number" | "target_runs">, name: string): { text: string; start: string } {
+  if (next.target_runs) return { text: `${name} need ${next.target_runs} to win.`, start: "Start the chase" };
+  return isSuperOverInnings(match, next.innings_number)
+    ? { text: `${name} bat first in the super over.`, start: "Start the super over" }
+    : { text: `${name} bat next.`, start: "Start the next innings" };
+}
+
 /** Under "Add … as a new player": how sure it is that they are new. `twin`: somebody of nearly that name, asked about once. */
 export const newPlayerWords = ({ looking, twin, failed, others, team }: { looking: boolean; twin: string | null; failed: boolean; others: boolean; team: string }) =>
   looking ? "Looking for them first"

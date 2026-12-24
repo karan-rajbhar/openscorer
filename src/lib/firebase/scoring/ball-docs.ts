@@ -334,6 +334,15 @@ type BallMatch = Pick<
   | "last_ball_seq"
 > & { id: string };
 
+/** Whether this innings is in play and has its running totals. */
+export function hasRunningTotals(
+  match: BallMatch,
+  innings: WithId<InningsRow> | null,
+): innings is WithId<InningsRow> {
+  if (!innings || innings.is_completed || !hasScorecard(innings)) return false;
+  return seqCounterOf(match, innings) !== null;
+}
+
 /**
  * Whether a delivery on this innings can be applied to its running totals
  * (checked before the over document is read; {@link ballDocsAfter} has the
@@ -348,8 +357,7 @@ export function canApplyIncrementally(
     match.max_balls_per_over !== undefined
   )
     return false;
-  if (!innings || innings.is_completed || !hasScorecard(innings)) return false;
-  return seqCounterOf(match, innings) !== null;
+  return hasRunningTotals(match, innings);
 }
 
 export interface BallDocsInput {
@@ -562,6 +570,12 @@ function creaseOf(innings: InningsRow) {
   };
 }
 
+/** For an entry without a bowler: who is on, when the log does not tell. */
+export function cameOnBefore(innings: InningsRow): Pick<BallByBallRow, "on_bowler_id"> {
+  const on = creaseOf(innings).bowler?.user_id;
+  return on && on !== innings.last_ball?.bowler_id ? { on_bowler_id: on } : {};
+}
+
 /** Out in this innings: they cannot bat on, nor retire. */
 export const isOut = (
   batting: InningsRow["batting"] | null | undefined,
@@ -590,6 +604,7 @@ export function retirementFields(
     ...(atCrease
       ? { batsman_id: striker.user_id, non_striker_id: nonStriker.user_id }
       : { batsman_id: playerId }),
+    ...cameOnBefore(innings),
     is_wicket: true,
     dismissal_type: type,
     dismissed_player_id: playerId,

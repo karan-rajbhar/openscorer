@@ -114,7 +114,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
     showSelectBowler,
     bowlingTeamPlayers,
     bowlingTeam,
-    lastOverBowlerId,
+    lastOverBowlerIds,
     rawDeliveries,
     handleReassignOverBowler,
     handleReplaceBatter,
@@ -353,7 +353,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         bowlingPerformances={currentInnings?.bowling_performances}
         oversPerInnings={match.overs_per_innings}
         currentBowlerId={currentBowlerId}
-        lastOverBowlerId={lastOverBowlerId}
+        lastOverBowlerIds={lastOverBowlerIds}
         strikerId={strikerId}
         nonStrikerId={nonStrikerId}
         battingTeamPlayerIds={battingOnlyIds}

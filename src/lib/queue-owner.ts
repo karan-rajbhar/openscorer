@@ -19,21 +19,32 @@ export const HAND_OVER_MS = 4_000;
  */
 type Flush = (how?: { read: boolean }) => Promise<unknown> | undefined;
 
-/** The open scoring pages, by match (one may be open twice). */
-const pages = new Map<string, Flush[]>();
+/** An open scoring page; `uncovered`: another of its match, that lay over it, has closed. */
+interface Page {
+  flush: Flush;
+  uncovered?: () => void;
+}
+
+/** The open scoring pages, by match (one may be open twice, the last on top). */
+const pages = new Map<string, Page[]>();
 /** What is being sent with no page open, by match. */
 const sending = new Map<string, { over: Promise<unknown>; hurry: () => void }>();
 const freed = new Set<() => void>();
 
 /** A scoring page of `matchId` is open; returns how to say it has closed. */
-export function ownQueue(matchId: string, flush: Flush): () => void {
-  pages.set(matchId, [...(pages.get(matchId) ?? []), flush]);
+export function ownQueue(matchId: string, flush: Flush, uncovered?: () => void): () => void {
+  const page = { flush, uncovered };
+  pages.set(matchId, [...(pages.get(matchId) ?? []), page]);
   sending.get(matchId)?.hurry();
   return () => {
     const open = pages.get(matchId) ?? [];
-    if (!open.includes(flush)) return;
-    const left = open.filter((f) => f !== flush);
-    if (left.length > 0) return void pages.set(matchId, left);
+    if (!open.includes(page)) return;
+    const left = open.filter((p) => p !== page);
+    if (left.length > 0) {
+      pages.set(matchId, left);
+      if (page === open.at(-1)) left.at(-1)!.uncovered?.();
+      return;
+    }
     pages.delete(matchId);
     for (const tell of freed) tell();
   };
@@ -41,7 +52,7 @@ export function ownQueue(matchId: string, flush: Flush): () => void {
 
 /** How the open page of `matchId` sends its queue; undefined: none is open. */
 export function ownerOf(matchId: string): Flush | undefined {
-  return pages.get(matchId)?.at(-1);
+  return pages.get(matchId)?.at(-1)?.flush;
 }
 
 /** Calls `listener` when a match's scoring page has closed. */

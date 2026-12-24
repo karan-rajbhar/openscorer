@@ -74,7 +74,12 @@ import {
 import { SQUAD_LEAVERS, squadLeaverId, type SquadLeaver } from "../squad-leavers";
 import { DbQueryError, newId } from "../query-builder";
 import { matchPositionOf, positionOf } from "~/lib/match-position";
-import { sameScoreBasis, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
+import {
+  fitsScore,
+  sameScoreBasis,
+  scoreBasisOf,
+  type ScoreBasis,
+} from "~/lib/score-basis";
 import {
   ballLogOf,
   ballRowsOf,
@@ -102,6 +107,7 @@ import {
   ballDocsAfter,
   battingWithCrease,
   bowlingWithBowler,
+  cameOnBefore,
   canApplyIncrementally,
   checkBallArgs as checkBall,
   creaseChangeError,
@@ -208,7 +214,7 @@ export interface ScoringContext {
    * {@link scoringDeltaOf}), so the scoring screen can update itself from
    * the reply instead of re-reading its state.
    */
-  delta?: { matchId: string; value: ScoringDelta | null };
+  delta?: { matchId: string; corrects?: boolean; value: ScoringDelta | null };
 }
 
 /**
@@ -216,24 +222,47 @@ export interface ScoringContext {
  * match, and every innings / over document it writes, as stored after the
  * commit. Null when one of them cannot be known without a read (deleted,
  * or merged into a document the transaction never read).
+ *
+ * `corrects`: a correction, taken though another phone has scored since the
+ * screen was read. All it needs then: the innings in play, with the over of
+ * the last ball. Null when that is not what was corrected, or the match is
+ * over (what follows from its result is written after).
  */
 export function scoringDeltaOf(
   t: ScoringTx,
   matchId: string,
+  corrects = false,
 ): ScoringDelta | null {
   const stored = t.docAfter("matches", matchId);
   if (!stored) return null;
-  // As `select("*")` returns it: no storage-only fields.
-  const match: Record<string, unknown> = { ...stored };
-  for (const c of HIDDEN_COLUMNS.matches ?? []) delete match[c];
+  // As `select("*")` returns it: no storage-only fields. They would come with
+  // every ball, on a weak line too.
+  const shown = (table: "matches" | "innings", doc: object) => {
+    const row: Record<string, unknown> = { ...doc };
+    for (const c of HIDDEN_COLUMNS[table] ?? []) delete row[c];
+    return row;
+  };
+  const match = shown("matches", stored);
   const innings: ScoringDelta["innings"] = [];
   const overs: ScoringDelta["overs"] = [];
   for (const w of t.pendingWrites()) {
     if (w.table !== "innings" && w.table !== OVERS_COLLECTION) continue;
     const doc = t.docAfter(w.table, w.id);
     if (!doc) return null;
-    if (w.table === "innings") innings.push(doc as unknown as WithId<InningsRow>);
+    if (w.table === "innings") innings.push(shown("innings", doc) as unknown as WithId<InningsRow>);
     else overs.push(doc as unknown as OversRow);
+  }
+  if (corrects) {
+    const inPlay = innings.find((i) => i.innings_number === stored.current_innings);
+    if (stored.status !== "live" || !inPlay || overs.some((o) => o.innings_id !== inPlay.id)) {
+      return null;
+    }
+    const last = inPlay.last_ball && overDocId(inPlay.id, inPlay.last_ball.over_number);
+    if (last && !overs.some((o) => o.id === last)) {
+      const over = t.docAfter(OVERS_COLLECTION, last);
+      if (!over) return null;
+      overs.push(over as unknown as OversRow);
+    }
   }
   return { match: match as unknown as WithId<MatchesRow>, innings, overs };
 }
@@ -244,12 +273,16 @@ function captureDelta(ctx: ScoringContext) {
   if (!sink) return undefined;
   sink.value = null;
   return (t: ScoringTx) => {
-    sink.value = scoringDeltaOf(t, sink.matchId);
+    sink.value = scoringDeltaOf(t, sink.matchId, sink.corrects);
   };
 }
 
-/** How many recent client action ids a match remembers. */
-const CLIENT_ACTION_MEMORY = 20;
+/**
+ * How many recent client action ids a match remembers: those of about eight
+ * overs, for a phone that heard no answer while the other one scored on. An
+ * id is 37 bytes in the document.
+ */
+const CLIENT_ACTION_MEMORY = 60;
 
 /** Thrown inside a transaction (so nothing is written) for a replayed action. */
 class ActionAlreadyApplied extends Error {
@@ -274,15 +307,17 @@ export function mergeActionIds(
   return out.reverse().slice(-CLIENT_ACTION_MEMORY);
 }
 
-/** Client action ids a match has applied: its own and its current innings'. */
+/**
+ * Client action ids a match has applied: its own and its current innings',
+ * each at its first place. An innings opened again by an undo has older ones
+ * than the match, that undo among them.
+ */
 export function appliedActionIdsOf(
   match: Pick<MatchesRow, "recent_client_actions"> | null,
   current: Pick<InningsRow, "recent_client_actions"> | null,
 ): string[] {
-  return mergeActionIds(
-    match?.recent_client_actions,
-    current?.recent_client_actions,
-  );
+  const ids = [match, current].flatMap((doc) => doc?.recent_client_actions ?? []);
+  return [...new Set(ids)];
 }
 
 /**
@@ -318,6 +353,9 @@ async function guardClientAction(
         ? ((await loadCurrentInnings(t, match)) as WithId<InningsRow> | null)
         : null;
   if (id && appliedActionIdsOf(match, innings).includes(id)) {
+    // Sent twice at one moment, this may be the second try of the one that
+    // lost: the documents of its first were never stored.
+    if (ctx.delta) ctx.delta.value = null;
     throw new ActionAlreadyApplied();
   }
   // After the replay check: an action already applied has moved the score
@@ -327,13 +365,13 @@ async function guardClientAction(
   t.beforeCommit(() => stageClientActions(t, match, innings, id));
 }
 
-/** Refuses an action entered against a score `innings` no longer has. */
+/** Refuses an action entered against a score that `innings` has left (`fitsScore`). */
 function assertScoreBasis(
   basis: ScoreBasis | null | undefined,
   innings: InningsRow | null,
 ): void {
   const now = scoreBasisOf(innings);
-  if (basis && now && !sameScoreBasis(basis, now)) {
+  if (basis && now && !fitsScore(basis, now)) {
     throw new DbQueryError("scored_elsewhere", "22000");
   }
 }
@@ -353,11 +391,13 @@ function stageClientActions(
   if (matchWrite?.kind === "delete") return;
   const own = id ? [id] : [];
   if (matchWrite) {
-    const next = mergeActionIds(
-      match.recent_client_actions,
-      innings?.recent_client_actions,
-      own,
-    );
+    // Room for all of the innings' and as many of the match's own. A finished
+    // match takes no ball, and every list of matches brings it whole: there
+    // the innings keeps its own, unless it goes, and the match its newest few.
+    const ended = t.docAfter("matches", match.id)?.status === "completed";
+    const goes = innings && t.pending("innings", innings.id)?.kind === "delete";
+    const all = [...appliedActionIdsOf(match, ended && !goes ? null : innings), ...own];
+    const next = [...new Set(all)].slice(ended ? -20 : -2 * CLIENT_ACTION_MEMORY);
     if (!sameIds(next, match.recent_client_actions ?? [])) {
       t.patch("matches", match.id, { recent_client_actions: next });
     }
@@ -469,6 +509,7 @@ function runRecompute(
     match: bundle.match,
     innings: bundle.innings,
     balls: sortBySeq(balls),
+    before: bundle.balls,
     existingBatting: bundle.batting,
     existingBowling: bundle.bowling,
     now,
@@ -1646,7 +1687,8 @@ async function undoInTransaction(
   const match = await t.doc<MatchesRow>("matches", matchId);
   if (!match) throw new DbQueryError("match_not_found", "22000");
   const { all, current } = await currentInningsOf(t, match);
-  await guardClientAction(t, ctx, match, current);
+  // Its score is compared once the ball it takes back is known.
+  await guardClientAction(t, { ...ctx, basis: null }, match, current);
 
   // The match's last ball: the highest `seq` across its innings. A penalty
   // event carried into the next innings keeps its original `seq`; on a
@@ -1672,6 +1714,12 @@ async function undoInTransaction(
     throw new DbQueryError("nothing_to_undo", "22000");
   const target = all.find((i) => i.id === last.innings_id);
   if (!target) throw new DbQueryError("nothing_to_undo", "22000");
+  // The ball that ended an innings is undone against that innings' score: the
+  // next one is open by then. Whatever was scored in it since is not taken.
+  const { basis } = ctx;
+  if (basis && ![current, target].some((i) => i && sameScoreBasis(basis, scoreBasisOf(i)!))) {
+    throw new DbQueryError("scored_elsewhere", "22000");
+  }
 
   // Penalty runs awarded to the fielding side after their own innings
   // (Law 41.17) live in that earlier innings: undoing them removes the
@@ -1720,13 +1768,13 @@ async function undoInTransaction(
   }
 
   const remaining = bundle.balls.filter((b) => b.id !== last.id);
-  // The crease and bowler the undone entry was recorded with (a retirement
-  // has no bowler) are the state just before it, whatever the remaining log
-  // would give: a strike or a bowler changed by hand since the ball before.
+  // The crease and bowler the undone entry was recorded with are the state
+  // just before it, whatever the remaining log would give: a strike or a
+  // bowler changed by hand since the ball before.
   const out = runRecompute(bundle, remaining, now, {
     striker: last.batsman_id ?? null,
     nonStriker: last.non_striker_id ?? null,
-    bowler: last.bowler_id ?? null,
+    bowler: last.bowler_id ?? last.on_bowler_id ?? null,
   });
   // Removing the ball that closed an innings (or finished the match) reopens
   // that innings so scoring can resume from it.
@@ -2064,6 +2112,8 @@ export async function swapBatters(
     p_innings_id: string;
     p_from_ball_id: string;
     p_to_ball_id?: string | null;
+    /** Who faced the first ball, where the correction was made. */
+    p_striker_id?: string | null;
   },
 ): Promise<ScoringState> {
   return correctBalls(ctx, args.p_match_id, args.p_innings_id, ({ balls }) => {
@@ -2075,6 +2125,7 @@ export async function swapBatters(
       balls,
       args.p_from_ball_id,
       args.p_to_ball_id ?? null,
+      args.p_striker_id,
     );
     if (!range) throw new DbQueryError("invalid_input", "22000");
     const { fixes, a, b, first, last } = range;
@@ -2690,6 +2741,7 @@ async function editCurrentInnings(
     balls: BallByBallRow[];
     /** The seq assigned to an appended event (the new counter). */
     seq?: number;
+    crease?: CreaseOverride;
   }>,
 ): Promise<null> {
   const now = new Date().toISOString();
@@ -2704,8 +2756,8 @@ async function editCurrentInnings(
     await guardClientAction(t, ctx, match, innings);
     if (!innings) throw new DbQueryError("no_open_innings", "22000");
     const bundle = await loadInningsBundle(t, match, innings);
-    const { balls, seq } = await edit({ t, match, innings, bundle, now });
-    const out = runRecompute(bundle, balls, now);
+    const { balls, seq, crease } = await edit({ t, match, innings, bundle, now });
+    const out = runRecompute(bundle, balls, now, crease);
     const after = writeRecompute(
       t,
       bundle,
@@ -2811,6 +2863,7 @@ async function awardToFieldingSide(
       extras: args.p_runs,
       extra_type: type,
       penalty_team_id: args.p_team_id,
+      ...(theirs ? {} : cameOnBefore(current)),
       seq,
       commentary: `${type === "bonus" ? "Bonus" : "Penalty"}: +${args.p_runs} runs awarded to fielding team (${reason ?? ""})`,
     };
@@ -2957,6 +3010,8 @@ export async function reassignOverBowler(
             ? { ...b, bowler_id: args.p_bowler_id }
             : b,
         ),
+        // They bowl on, whoever was brought on since.
+        ...(from ? { crease: { striker: null, nonStriker: null, bowler: args.p_bowler_id } } : {}),
       };
     },
   );
@@ -3034,7 +3089,8 @@ export async function replaceBatter(
           : b,
       );
     const edited = { ...bundle, batting };
-    const out = runRecompute(edited, balls, now);
+    // From the log with their name in it: nobody changes ends by this.
+    const out = runRecompute({ ...edited, balls }, balls, now);
     const after = writeRecompute(t, edited, out, balls, now);
     await syncIfCompleted(t, match, innings, after, now);
     inningsNumber = innings.innings_number;
@@ -3138,12 +3194,14 @@ export async function movePlayer(
       t.where<InningsRow>("innings", [["match_id", "==", matchId]]),
       t.where<OversRow>(OVERS_COLLECTION, [["match_id", "==", matchId]]),
     ]);
+    // Whoever was on when a batter retired may never have bowled.
+    const part = (key: string, value: unknown) => (key === "on_bowler_id" ? undefined : value);
     const mentions = (id: string) => {
       const needle = JSON.stringify(id);
       return (
         innings.some((inn) =>
-          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null).includes(needle)),
-        ) || overs.some((o) => JSON.stringify(o.balls ?? []).includes(needle))
+          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null, part).includes(needle)),
+        ) || overs.some((o) => JSON.stringify(o.balls ?? [], part).includes(needle))
       );
     };
     if (!mentions(from)) {

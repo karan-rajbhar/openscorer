@@ -99,7 +99,7 @@ YOURS
 Questions or a mistake to report: support@openscorer.in
 ```
 
-- **Pictures**: the icon is `public/icon-512.png` (512 × 512). A wide picture of 1024 × 500 (JPEG or PNG, nothing see-through). Two to eight pictures of the app on a phone; none may be more than twice as long as it is wide, so a picture of 1080 × 2400 is refused: cut it to 1080 × 2160.
+- **Pictures**, all ready: the icon is `public/icon-512.png` (512 × 512); the wide one ("feature graphic") `docs/store/wide-1024x500.jpg`; six of the app on a phone, `docs/store/1-score.jpg` to `6-auction.jpg`, in that order. They show made-up teams and players. For newer ones: 1080 × 2160 at most, as none may be more than twice as long as it is wide, and never a real person's name or photo without asking them.
 
 ## 6. Twelve testers for fourteen days
 

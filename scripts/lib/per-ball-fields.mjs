@@ -24,7 +24,7 @@
 /** @typedef {{ id: string } & Record<string, any>} Doc */
 
 /** Mirrors CLIENT_ACTION_MEMORY in src/lib/firebase/rpc/scoring.ts. */
-export const CLIENT_ACTION_MEMORY = 20;
+export const CLIENT_ACTION_MEMORY = 60;
 
 /**
  * Ids in order, each once (at its last place), the newest kept (mirrors

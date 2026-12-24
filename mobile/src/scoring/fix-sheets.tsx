@@ -208,9 +208,12 @@ function OverBowler({ s, log, id, over, has, picked, onPick, teamId, waiting, on
 /** The two batters change places from one ball on: at the wrong ends, or the wrong one given out. */
 function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: FixProps & { ballId: string; wrongOut: boolean; onBack: () => void }) {
   const colors = useColors();
-  const [until, setUntil] = useState<Until | null>(wrongOut ? "innings" : null);
+  const [chosen, setChosen] = useState<Until | null>(wrongOut ? "innings" : null);
   const { saving, run } = useFixing(ballId, onDone);
   const from = log?.find((b) => b.id === ballId) ?? null;
+  const ends = useMemo(() => (log && from ? swapUntils(log, from) : []), [log, from]);
+  // From the last ball there is one end only: nothing to ask.
+  const until = chosen ?? (ends.length === 1 ? ends[0]!.until : null);
   const plan = useMemo(() => (until && log && from ? planSwap(s.match, teamId, log, from, until) : null), [until, log, from, s.match, teamId]);
   const a = nameOfPlayer(s, from?.batsman_id);
   const b = nameOfPlayer(s, from?.non_striker_id);
@@ -234,8 +237,8 @@ function Swap({ s, log, ballId, wrongOut, teamId, waiting, onBack, onDone }: Fix
         <>
           <T v="label" c="muted">Until</T>
           <List>
-            {swapUntils(log, from).map((u) => (
-              <Row key={u.until} testID={`until-${u.until}`} title={u.label} note={u.at ? `Ball ${u.at}` : null} chosen={u.until === until} end={u.until === until ? <Check size={20} color={colors.onSoft} /> : <View />} onPress={() => setUntil(u.until)} />
+            {ends.map((u) => (
+              <Row key={u.until} testID={`until-${u.until}`} title={u.label} note={u.at ? `Ball ${u.at}` : null} chosen={u.until === until} end={u.until === until ? <Check size={20} color={colors.onSoft} /> : <View />} onPress={() => setChosen(u.until)} />
             ))}
           </List>
         </>

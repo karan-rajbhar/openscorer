@@ -633,6 +633,50 @@ describe("Offline queue replay through /api/scoring/replay", () => {
     ]);
   });
 
+  describe("a ball that was taken back here", () => {
+    const queued = () => getPendingActions(matchId).map((a) => a.queueId);
+    const notSaved = () => getDeadLetterActions(matchId).map((d) => d.action.queueId);
+
+    it.each([false, true])("is gone with its own undo when it is refused, and what came after goes on (instant: %s)", async (instant) => {
+      enqueueAction(matchId, "recordBall", ball(6), "six", { instant });
+      enqueueAction(matchId, "recordBall", ball(4), "four", { instant });
+      enqueueAction(matchId, "undoLastBall", {}, "no-four", { instant });
+      enqueueAction(matchId, "undoLastBall", {}, "no-six", { instant });
+      enqueueAction(matchId, "recordBall", ball(1), "one", { instant });
+      const applied: string[] = [];
+      const res = await flushPendingActions(matchId, async ({ actions }) => {
+        const [first] = actions;
+        const results: ReplayActionResult[] =
+          first!.id === "six"
+            ? [{ id: "six", status: "failed", code: "action_refused", error: "Scored elsewhere" }]
+            : actions.map((a) => ({ id: a.id, status: "applied" }));
+        applied.push(...results.filter((r) => r.status === "applied").map((r) => r.id));
+        return { ok: true, response: { v: 1, results } };
+      });
+      expect(applied).toEqual(["four", "no-four", "one"]);
+      expect(res).toMatchObject({ synced: 3, failed: 1, rejected: undefined });
+      expect([queued(), notSaved()]).toEqual([[], []]);
+    });
+
+    it("is not listed with what goes because of an earlier refusal", async () => {
+      const instant = { instant: true };
+      enqueueAction(matchId, "setBowler", { bowlerId: "b9" }, "b9", instant);
+      enqueueAction(matchId, "recordBall", ball(4), "four", instant);
+      enqueueAction(matchId, "undoLastBall", {}, "no-four", instant);
+      enqueueAction(matchId, "recordBall", ball(1), "one", instant);
+      await flushPendingActions(matchId, routeLike({ setBowler: async () => ({ error: "invalid bowler" }) }));
+      expect([queued(), notSaved()]).toEqual([[], ["b9", "one"]]);
+    });
+
+    it("is not listed when the scorer lets it go, and its undo is not sent", () => {
+      enqueueAction(matchId, "retireBatter", { playerId: "a1", type: "retired_hurt" }, "hurt");
+      enqueueAction(matchId, "undoLastBall", {}, "not-hurt");
+      enqueueAction(matchId, "recordBall", ball(1), "one");
+      expect(skipHeadAction(matchId)?.queueId).toBe("hurt");
+      expect([queued(), notSaved()]).toEqual([["one"], []]);
+    });
+  });
+
   it("gives up on a player the squad could not take, and sends what came after", async () => {
     const instant = { instant: true };
     enqueueAction(
