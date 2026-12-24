@@ -22,9 +22,11 @@ const send = (action: AuctionAction) => new Promise<boolean>((resolve) => {
 const play = (feel: string) => void felt.push(feel);
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** Lions ("ta") are theirs. */
+let revs = 0;
+/** Lions ("ta") are theirs. Each is news: a state of the auction that comes after the one before. */
 function nowOf(options: FixtureOptions = {}, over: Partial<LiveAuction> = {}): LiveAuction {
-  const { auction, pool, results, live } = auctionData({ ...options, rules: { owner_bidding: true, ...options.rules } });
+  const { auction, pool, results, live: at } = auctionData({ ...options, rules: { owner_bidding: true, ...options.rules } });
+  const live = at && { ...at, rev: ++revs };
   return {
     there: "here", id: "t1", auction: auction!, pool, results, live, sum: summarise(auction!, pool, results, live), status: live?.status ?? auction!.status,
     line: "good", offset: 0, mine: ["ta"], send, busy: null, own: null, notice: null, refresh: () => undefined, ...over,
@@ -133,12 +135,18 @@ describe("the answer to it", () => {
     expect(out).toHaveLength(1);
   });
 
-  it("counted and was passed in one piece of news: outbid, and no more", async () => {
-    const page = open(theirs);
-    page.tap();
-    page.hear(nowOf({ lot: bidding(by("tb", 2_000), by("ta", 2_100), by("tb", 2_200)) }));
-    await out[0]!.answer(true);
-    expect(felt).toEqual(["outbid"]);
+  it("counted and was passed in one piece of news: outbid, and no more, whatever the answer", async () => {
+    for (const ok of [true, false]) {
+      const page = open(theirs);
+      page.tap();
+      const now = nowOf({ lot: bidding(by("tb", 2_000), by("ta", 2_100), by("tb", 2_200)) });
+      page.hear(now);
+      await out.at(-1)!.answer(ok);
+      page.hear({ ...now, notice: ok ? null : { tone: "error", code: "no_connection", text: "No answer" } });
+      expect(page.bids.said).toBeNull();
+      page.unmount();
+    }
+    expect(felt).toEqual(["outbid", "outbid"]);
   });
 
   it("counts by the server's word where the new price is late", async () => {
@@ -147,6 +155,72 @@ describe("the answer to it", () => {
     await out[0]!.answer(true);
     expect(felt).toEqual(["sent"]);
     page.hear(mine);
+    expect(felt).toEqual(["sent"]);
+  });
+});
+
+describe("the auction moves on while their bid has no answer yet", () => {
+  const says = (page: ReturnType<typeof open>) => plain(page.bids.bar.keys[0]!.says);
+  const bid = (amount: number) => ({ type: "bid", team_id: "ta", amount });
+
+  it("somebody was quicker: felt and said at once, the next one can go, and the old answer adds nothing", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear({ ...theirs, busy: "bid" });
+    page.hear(quicker);
+    expect(felt).toEqual(["refused"]);
+    expect(page.bids.said?.text).toBe("Tigers were quicker");
+    pass(AIM_MS);
+    expect(says(page)).toBe("Bid 2,200 pts");
+    page.tap();
+    expect(out.map((o) => o.action)).toEqual([bid(2_100), bid(2_200)]);
+    page.hear({ ...quicker, busy: "bid" });
+    expect(page.bids.said).toBeNull();
+    await out[0]!.answer(false);
+    expect(felt).toEqual(["refused"]);
+    await out[1]!.answer(true);
+    expect(felt).toEqual(["refused", "sent"]);
+  });
+
+  it("no answer comes at all: what has been felt and read by then is not told again", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear(quicker);
+    pass(25_000);
+    await out[0]!.answer(false);
+    page.hear({ ...quicker, notice: { tone: "error", code: "no_connection", text: "No answer" } });
+    expect(page.bids.said).toBeNull();
+    expect(felt).toEqual(["refused"]);
+  });
+
+  it("somebody else is up: the key is free for them, and nothing is felt or said of the last one", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear(nowOf({ lot: lot({ seq: 2 }) }));
+    pass(AIM_NEW_PLAYER_MS);
+    page.tap();
+    expect(out.map((o) => o.action)).toEqual([bid(2_100), bid(200)]);
+    await out[0]!.answer(false);
+    expect(felt).toEqual([]);
+    expect(page.bids.said).toBeNull();
+  });
+
+  it("sold before it got there: that is felt while nobody else is up", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear(nowOf({ last: { seq: 1, player_id: "p1", name: "Asha Rao", outcome: "sold", team_id: "tb", price: 2_000, at: "2026-12-16T10:05:00.000Z" } }));
+    await out[0]!.answer(false);
+    expect(felt).toEqual(["refused"]);
+  });
+
+  it("taken back by the auctioneer, and somebody else bids as much: nobody was quicker", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear(mine);
+    await out[0]!.answer(true);
+    page.hear(nowOf({ lot: bidding(by("tb", 2_000)) }));
+    page.hear(nowOf({ lot: bidding(by("tb", 2_000), by("tb", 2_100)) }));
+    expect(page.bids.said).toBeNull();
     expect(felt).toEqual(["sent"]);
   });
 });

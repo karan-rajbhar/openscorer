@@ -59,7 +59,7 @@ export interface AtBar extends Known {
   /** The clock has run out. */
   up: boolean;
   /** Their bid on its way: one at a time. */
-  sending: Pick<Sent, "seq" | "team_id" | "amount"> | null;
+  sending: Pick<Sent, "team_id" | "amount"> | null;
   /** What was set beside the key; null: the next step. */
   chosen: number | null;
   /** Why nobody more comes up; null: somebody does. */
@@ -180,7 +180,7 @@ export function barOf({ live, line, up, sending, chosen, done, ...known }: AtBar
     if (off || !lot || value === null) return { ...key, says: off ?? "" };
     // The server has said so: that counts more than an answer still on its way.
     if (lot.team_id === team.id) return { ...key, says: "You hold the bid", look: "yours" };
-    if (sending?.team_id === team.id && sending.seq === lot.seq) return { ...key, says: `Sending ${amountOf(sending.amount, rules)}`, look: "sending" };
+    if (sending?.team_id === team.id) return { ...key, says: `Sending ${amountOf(sending.amount, rules)}`, look: "sending" };
     if (over) return { ...key, says: "Time is up" };
     const why = whyNot(total);
     if (why) return { ...key, says: shortRefusal(why) };
@@ -213,11 +213,13 @@ export interface Sent {
   amount: number;
   /** How many bids stood then. */
   bids: number;
+  /** The state of the auction it was meant for: the server takes it for no other. */
+  rev: number;
 }
 
-/** Whether it is what stands now: the server has it. */
-export const counted = (sent: Sent, lot: LiveLot | null): boolean =>
-  lot !== null && lot.seq === sent.seq && lot.team_id === sent.team_id && lot.amount === sent.amount;
+/** The bid that got the place theirs was meant for: their own, or whose was quicker. The state keeps the last few. */
+export const inPlaceOf = (sent: Sent | null, lot: LiveLot | null): LiveLot["recent"][number] | undefined =>
+  sent && lot?.seq === sent.seq ? lot.recent[lot.recent.length - (lot.bids - sent.bids)] : undefined;
 
 /**
  * What became of the last tap, in the place of the small line. `brief`: read
@@ -227,27 +229,32 @@ export function tapSaid({ missed, sending, sent, notice, lot, rules, teams }: Pi
   /** A tap that did not count, as the key had just become another: what that one bids. */
   missed: number | null;
   sending: boolean;
+  /** The last one, until it has counted. */
   sent: Sent | null;
   notice: { tone: "slow" | "error"; text: string; code?: string } | null;
   lot: LiveLot | null;
 }): { text: string; brief: boolean } | null {
   if (missed !== null) return { text: `Now ${amountOf(missed, rules)}. Tap again`, brief: false };
   // Theirs after all: the large line says it. With two teams, the one they bid for.
-  if (!notice || !lot || lot.team_id === sent?.team_id) return null;
+  if (!sent || !lot || lot.team_id === sent.team_id) return null;
+  const first = inPlaceOf(sent, lot);
+  if (first && (!notice?.code || PASSED.has(notice.code))) return { text: `${nameOf(first.team_id, teams)} were quicker`, brief: true };
+  if (!notice) return null;
   if (notice.tone === "slow") return sending ? { text: "Weak signal, still sending. It counts once.", brief: false } : { text: notice.text, brief: true };
-  const moved = sent?.seq === lot.seq && lot.bids > sent.bids;
-  if (notice.code === "no_connection") {
-    // With the next bid one sees whether theirs is among them.
-    return moved ? null : { text: "It is not known whether your bid arrived. Look at the price, or call it out.", brief: false };
-  }
-  if (moved && (notice.code === "stale" || notice.code === "bid_too_low")) return { text: `${nameOf(lot.team_id, teams)} were quicker`, brief: true };
+  if (notice.code === "no_connection") return { text: "It is not known whether your bid arrived. Look at the price, or call it out.", brief: false };
   return { text: notice.text, brief: true };
 }
 
+/** What a bid fails with that came too late, or nobody knows of: the next price says more. */
+const PASSED = new Set(["stale", "bid_too_low", "no_connection"]);
+
 type Heard = Pick<LiveDoc, "lot" | "last">;
 
-/** What the hand is told of a change: each thing once, and one at a time. */
-export function feltOf(before: Heard, now: Heard, mine: readonly string[], wanted: ReadonlySet<string>): "won" | "outbid" | "wanted" | null {
+/**
+ * What the hand is told of a change: each thing once, and one at a time.
+ * `sent`: a bid of which it has not been told yet what became of it.
+ */
+export function feltOf(before: Heard, now: Heard, mine: readonly string[], wanted: ReadonlySet<string>, sent: Sent | null): "won" | "outbid" | "sent" | "refused" | "wanted" | null {
   const { lot, last } = now;
   if (last?.outcome === "sold" && isOne(last.team_id, mine) && last.at !== before.last?.at) return "won";
   if (!lot) return null;
@@ -256,5 +263,7 @@ export function feltOf(before: Heard, now: Heard, mine: readonly string[], wante
   const own = lot.recent.filter((bid) => mine.includes(bid.team_id)).at(-1);
   const held = own && own.amount > (seen?.amount ?? 0) ? { ...own, seq: lot.seq } : seen;
   if (outbidBy(held, lot, mine)) return "outbid";
+  const first = inPlaceOf(sent, lot);
+  if (sent && first) return first.team_id === sent.team_id ? "sent" : "refused";
   return !seen && wanted.has(lot.player_id) ? "wanted" : null;
 }

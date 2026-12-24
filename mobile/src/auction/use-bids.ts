@@ -4,7 +4,7 @@ import { useAutoClose } from "~/components/auction/use-auction";
 import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { nextBidOf, standingOf } from "~/lib/auction/rules";
 import type { LiveDoc } from "~/lib/auction/types";
-import { barOf, counted, feltOf, standsOf, stillChosen, tapSaid, type Bar, type BidKey, type Chosen, type Sent } from "./bid-words";
+import { barOf, feltOf, inPlaceOf, standsOf, stillChosen, tapSaid, type Bar, type BidKey, type Chosen, type Sent } from "./bid-words";
 import { doneSaid } from "./board-words";
 import type { LiveAuction } from "./use-live-auction";
 
@@ -57,6 +57,8 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   const chosen = stillChosen(picked, lot, rules);
   // Passed, it is gone: an Undo does not bring it back.
   if (picked && chosen === null) setPicked(null);
+  // It has counted, or its player is gone: nothing more is said of it, whatever an Undo or a new start brings back.
+  if (sent && (lot?.seq !== sent.seq || inPlaceOf(sent, lot)?.team_id === sent.team_id)) setSent(null);
   const next = lot && nextBidOf(rules, lot);
   const value = chosen ?? next;
   const sending = busy === "bid" ? sent : null;
@@ -70,37 +72,37 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   });
 
   const heard = useRef<LiveDoc | null>(null);
-  /** The bid of which they have felt what became of it. */
-  const told = useRef<Sent | null>(null);
+  /** The bid of which they have not felt yet what became of it. */
+  const open = useRef<Sent | null>(null);
   useEffect(() => {
     const before = heard.current;
     heard.current = live;
     if (!before || !live || before === live || !owns) return;
-    if (sent && told.current !== sent && counted(sent, live.lot)) {
-      told.current = sent;
-      play("sent");
-    }
-    const feel = feltOf(before, live, mine, list);
+    const feel = feltOf(before, live, mine, list, open.current);
+    if (inPlaceOf(open.current, live.lot)) open.current = null;
     if (feel) play(feel);
   });
 
   const press = (key: BidKey) => {
     // Asked once for each tap, as it takes the touch with it.
     const may = aim.mayGo();
-    if (!lot || key.bid === null) {
+    if (!live || !lot || key.bid === null) {
       // There was something to bid when the finger came down.
       if (may === "moved") play("refused");
       return;
     }
     if (may !== "go") return play("refused");
-    const bid: Sent = { seq: lot.seq, team_id: key.team_id, amount: key.bid, bids: lot.bids };
+    const bid: Sent = { seq: lot.seq, team_id: key.team_id, amount: key.bid, bids: lot.bids, rev: live.rev };
     setSent(bid);
+    open.current = bid;
     void send({ type: "bid", team_id: bid.team_id, amount: bid.amount }).then((ok) => {
-      const at = heard.current?.lot;
-      // It came back and had been passed by then: that they have felt.
-      if (told.current === bid || (ok && !(at?.seq === bid.seq && at.bids === bid.bids))) return;
-      told.current = bid;
-      play(ok ? "sent" : "refused");
+      // The news has told them, or another bid has gone out since.
+      if (open.current !== bid) return;
+      open.current = null;
+      const at = heard.current;
+      if (ok) {
+        if (at?.rev === bid.rev) play("sent");
+      } else if (!at?.lot || at.lot.seq === bid.seq) play("refused");
     });
   };
 
