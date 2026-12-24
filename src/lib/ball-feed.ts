@@ -1,13 +1,13 @@
 import { outcomeOf } from "~/lib/ball-words";
-import { deliveryKind, deliveryLabel, deliveryLabelKind, isWicketFall, oversFromBalls } from "~/lib/cricket";
+import { deliveryKind, deliveryLabel, deliveryLabelKind, isCaughtAndBowled, isWicketFall, oversFromBalls } from "~/lib/cricket";
+import { howOut } from "~/lib/dismissal-detail";
 import { batterCreditOf, bowlerConcedes, isLegalDelivery, NON_BOWLER_DISMISSALS, type BallInput, type RecomputeInput } from "~/lib/firebase/scoring/recompute";
-import { bySeq } from "~/lib/firebase/scorecard";
+import { ballsPerOverOf, bySeq } from "~/lib/firebase/scorecard";
 import { inningsBalls } from "~/lib/match-charts";
 import { allInnings, countsForInnings } from "~/lib/match-report";
 import type { BallEvent, Innings, Match } from "~/lib/match-types";
 import { inningsHeading, isTwoInningsMatch, lastMainInningsOf } from "~/lib/multi-innings";
 import { initialAndSurname } from "~/lib/surname";
-import { bpoOf } from "./match-words";
 
 /** One ball, or what happened between two, as a line of the feed. */
 export interface FeedBall {
@@ -25,10 +25,21 @@ export interface FeedBall {
   wicket: boolean;
   /** Who left, with what they had: "A Mehta 37 off 29". */
   left: string | null;
+  /** "A Mehta reached 50 off 31 balls". */
+  reached: string | null;
   /** "87/3" once it was bowled; null when the log does not say for sure. */
   score: string | null;
   /** All of it in one sentence, for who does not see it. */
   spoken: string;
+}
+
+/** What an over is remembered for, in a line of its own. */
+export interface OverEvent {
+  /** What stands before it: "W", "50", "rh", "p5". */
+  mark: string;
+  kind: "wicket" | "milestone" | "quiet";
+  /** "A Mehta 37 off 29, caught by S Field", "5 penalty runs". */
+  text: string;
 }
 
 export interface FeedOver {
@@ -43,11 +54,19 @@ export interface FeedOver {
   bowlers: string;
   /** The latest on top. */
   balls: FeedBall[];
+  /** Who got out first, then a fifty or a hundred, then the rest. */
+  events: OverEvent[];
   spoken: string;
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const outLoud = (score: string) => score.replace("/", " for ");
+const short = (p: BallEvent["batsman"]) => initialAndSurname(p?.full_name) || "Batter";
+const RANK = { wicket: 0, milestone: 1, quiet: 2 };
+
+/** What an over brought, read out: `events` only where nothing else tells them. */
+const overOutLoud = (o: Pick<FeedOver, "sum" | "score" | "bowlers">, events: OverEvent[] = []) =>
+  [o.sum, o.score && outLoud(o.score), ...events.map((e) => e.text), o.bowlers.replace(/(\d)\/(\d)/g, "$1 for $2").replace(/ \((.*?)\)/g, " in $1 overs")].filter(Boolean).join(". ");
 
 /** The reason a scorer gave, without the words the server puts around it: those are in `said`. */
 function noteOf(b: BallEvent, between: boolean): string | null {
@@ -78,7 +97,7 @@ interface Start { runs: number; wickets: number; whole: boolean }
  * than a wrong one.
  */
 function startOf(match: Match, inn: Innings, overs: BallEvent[][]): Start | null {
-  const bpo = bpoOf(match);
+  const bpo = ballsPerOverOf(match);
   const first = overs[0]?.find(isBowled);
   if (!first) return { runs: 0, wickets: 0, whole: true };
   const begins = first.over_number === 0 && first.ball_number <= 1;
@@ -101,7 +120,7 @@ function startOf(match: Match, inn: Innings, overs: BallEvent[][]): Start | null
 
 /** An innings as it is told: every over with its balls, the latest on top. */
 export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | undefined): FeedOver[] {
-  const bpo = bpoOf(match);
+  const bpo = ballsPerOverOf(match);
   const overs = oversIn([...inningsBalls(inn, log)].sort(bySeq), inn.is_completed);
   const start = startOf(match, inn, overs);
   const whole = start?.whole ?? false;
@@ -118,17 +137,23 @@ export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | und
     return of ? `${of.runs} off ${of.balls}` : null;
   };
 
-  const ballOf = (b: BallEvent): FeedBall => {
+  const ballOf = (b: BallEvent, events: OverEvent[]): FeedBall => {
     const ball = b as unknown as BallInput;
     const own = countsForInnings(b, inn);
     const bowled = isBowled(b);
     if (own) total.runs += b.runs_scored + (b.extras || 0);
     if (isWicketFall(b)) total.wickets += 1;
+    let reached: string | null = null;
     if (b.batsman_id && b.bowler_id && bowled) {
       const credit = batterCreditOf(match as RecomputeInput["match"], ball);
       const at = batterOf(b.batsman_id);
       at.runs += credit.runs;
       at.balls += credit.faced ? 1 : 0;
+      const mark = Math.floor(at.runs / 50) * 50;
+      if (whole && mark > at.runs - credit.runs) {
+        reached = `${short(b.batsman)} reached ${mark} off ${count(at.balls, "ball")}`;
+        events.push({ mark: `${mark}`, kind: "milestone", text: reached });
+      }
       const by = bowlerOf(b.bowler_id);
       by.runs += bowlerConcedes(b);
       by.balls += isLegalDelivery(b) ? 1 : 0;
@@ -145,14 +170,19 @@ export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | und
     const note = noteOf(b, !bowled);
     const name = (p: BallEvent["batsman"], none: string) => p?.full_name || none;
     const wicket = isWicketFall(b);
+    if (b.is_wicket) {
+      const who = short(b.dismissed_player ?? (gone === b.batsman_id ? b.batsman : null));
+      const how = howOut(b.dismissal_type, initialAndSurname(b.fielder?.full_name) || null, isCaughtAndBowled(b.dismissal_type, b.fielder_id, b.bowler_id));
+      events.push({ mark: wicket ? "W" : deliveryLabel(b), kind: wicket ? "wicket" : "quiet", text: `${figures ? `${who} ${figures}` : who}, ${how}` });
+    } else if (!bowled) events.push({ mark: deliveryLabel(b), kind: "quiet", text: said });
     return {
       id: b.id,
-      place, kind: deliveryKind(b), label: deliveryLabel(b), said, note, wicket, left, score,
+      place, kind: deliveryKind(b), label: deliveryLabel(b), said, note, wicket, left, reached, score,
       who: bowled ? `${initialAndSurname(b.bowler?.full_name) || "Bowler"} to ${initialAndSurname(b.batsman?.full_name) || "Batter"}` : null,
       spoken: [
         place && `Ball ${place}`,
         bowled && `${name(b.bowler, "Bowler")} to ${name(b.batsman, "Batter")}`,
-        said, left, wicket && score && outLoud(score), note,
+        said, left, reached, wicket && score && outLoud(score), note,
       ].filter(Boolean).join(". "),
     };
   };
@@ -160,7 +190,8 @@ export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | und
   return overs.map((its): FeedOver => {
     const over = its[0]!.over_number + 1;
     const before = { ...total };
-    const balls = its.map(ballOf);
+    const events: OverEvent[] = [];
+    const balls = its.map((b) => ballOf(b, events));
     const runs = total.runs - before.runs;
     const wickets = total.wickets - before.wickets;
     const legal = its.filter(isLegalDelivery).length;
@@ -178,10 +209,24 @@ export function feedOf(match: Match, inn: Innings, log: BallEvent[] | null | und
     const score = start ? `${total.runs}/${total.wickets}` : null;
     return {
       over, runs, sum, score, bowlers: said, balls: balls.reverse(),
-      spoken: [`Over ${over}`, sum, score && outLoud(score), said.replace(/(\d)\/(\d)/g, "$1 for $2").replace(/ \((.*?)\)/g, " in $1 overs")].filter(Boolean).join(". "),
+      events: events.sort((a, b) => RANK[a.kind] - RANK[b.kind]),
+      spoken: `Over ${over}. ${overOutLoud({ sum, score, bowlers: said })}`,
     };
   }).reverse();
 }
+
+/** An innings by the number of its over: what a chart tells of one at a touch. */
+export type OverStories = ReadonlyMap<number, FeedOver>;
+
+export const storiesOf = (match: Match, inn: Innings, log: BallEvent[] | null | undefined): OverStories =>
+  new Map(feedOf(match, inn, log).map((o) => [o.over, o]));
+
+/** An over of a chart read out, every side that batted in it: there nothing else tells its balls. */
+export const spokenOver = (over: number, sides: readonly { name: string; stories: OverStories }[]): string =>
+  [`Over ${over}`, ...sides.flatMap(({ name, stories }) => {
+    const o = stories.get(over);
+    return o ? [`${name}: ${overOutLoud(o, o.events)}. Balls: ${o.balls.map((b) => b.label).reverse().join(", ")}`] : [];
+  })].join(". ");
 
 export type FeedFilter = "all" | "boundaries" | "wickets";
 

@@ -1,36 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { chosenBalls, feedOf, inningsChoices } from "../../../mobile/src/matches/ball-feed";
+import { chosenBalls, feedOf, inningsChoices, spokenOver, type FeedOver } from "~/lib/ball-feed";
 import { recomputeInnings, type BallInput, type RecomputeInput } from "~/lib/firebase/scoring/recompute";
 import type { BallEvent, BattingPerformance, Innings, Match } from "~/lib/match-types";
+import { after, dots, log, out } from "~/test/ball-log";
 import { makeInnings, makeMatch } from "~/test/factories";
 
-const NAMES: Record<string, string> = { mehta: "Arjun Mehta", field: "Sam Field", brook: "Lee Brook", stone: "Max Stone", wood: "Rob Wood" };
-const who = (id?: string | null) => (id ? { id, full_name: NAMES[id]! } : null);
-
-/** Balls as they are logged: numbered by the legal balls before them. */
-function log(...entries: Partial<BallEvent>[]): BallEvent[] {
-  let legal = 0;
-  return entries.map((e, i) => {
-    const between = e.dismissal_type?.startsWith("retired") || e.extra_type === "penalty";
-    const b = {
-      id: `b${i + 1}`, match_id: "m1", innings_id: "inn-1", seq: i + 1, over_number: Math.floor(legal / 6), ball_number: (legal % 6) + 1,
-      batsman_id: "mehta", non_striker_id: "field", bowler_id: between ? null : "stone", runs_scored: 0, extras: 0, is_wicket: false, ...e,
-    } as BallEvent;
-    if (b.bowler_id && !["wide", "no_ball", "penalty"].includes(b.extra_type ?? "")) legal += 1;
-    return { ...b, batsman: who(b.batsman_id), bowler: who(b.bowler_id), fielder: who(b.fielder_id), dismissed_player: who(b.dismissed_player_id) };
-  });
-}
-const dots = (n: number, more: Partial<BallEvent> = {}) => Array.from({ length: n }, () => ({ ...more }));
-const out = (dismissal_type: string, dismissed_player_id = "mehta", more: Partial<BallEvent> = {}) => ({ is_wicket: true, dismissal_type, dismissed_player_id, ...more });
-
-/** The innings as the scoring engine leaves it after these balls. */
-function after(balls: BallEvent[], more: Partial<Innings> = {}): Innings {
-  const { inningsPatch, batting } = recomputeInnings({
-    match: { id: "m1", balls_per_over: 6 } as RecomputeInput["match"], innings: { id: "inn-1", match_id: "m1", team_id: "t1" },
-    balls: balls as unknown as BallInput[], existingBatting: [], existingBowling: [], now: "2026-07-15T09:00:00.000Z",
-  });
-  return makeInnings({ ...(inningsPatch as Partial<Innings>), batting_performances: batting as unknown as BattingPerformance[], ...more });
-}
 const feed = (balls: BallEvent[], inn = after(balls), match: Partial<Match> = {}) => feedOf(makeMatch(match), inn, balls);
 
 describe("the balls of an innings", () => {
@@ -112,6 +86,76 @@ describe("the balls of an innings", () => {
     expect(feed(balls, inn)[0]!.balls[0]!.left).toBe("L Brook 10 off 3");
     const { bowling } = recomputeInnings({ match: { id: "m1", balls_per_over: 6 } as RecomputeInput["match"], innings: { id: "inn-1", match_id: "m1", team_id: "t1" }, balls: balls as unknown as BallInput[], existingBatting: [], existingBowling: [], now: "" });
     expect(feed(balls, inn).map((o) => o.bowlers).reverse()).toEqual(bowling.map((b) => expect.stringContaining(` ${b.wickets_taken}/${b.runs_conceded} (`)));
+  });
+});
+
+describe("what an over is remembered for", () => {
+  const events = (over: FeedOver | undefined) => over!.events.map((e) => `${e.mark}: ${e.text}`);
+  const sixes = (n: number, more: Partial<BallEvent> = {}) => dots(n, { runs_scored: 6, ...more });
+
+  it("is nothing in most of them", () => {
+    expect(feed(log({ runs_scored: 1 }, { runs_scored: 4 }, { extra_type: "wide", extras: 1 }))[0]!.events).toEqual([]);
+    expect(feed(log(...dots(6)))[0]).toMatchObject({ sum: "Maiden", events: [] });
+  });
+
+  it("is who got out, with what they had and how, as it happened", () => {
+    const [over] = feed(log({ runs_scored: 4 }, { runs_scored: 2 }, out("caught", "mehta", { fielder_id: "wood" }), { batsman_id: "brook", runs_scored: 1 }, out("caught", "brook", { batsman_id: "brook", fielder_id: "stone" })));
+    expect(events(over)).toEqual(["W: A Mehta 6 off 3, caught by R Wood", "W: L Brook 1 off 2, caught and bowled"]);
+    expect(over!.events.map((e) => e.kind)).toEqual(["wicket", "wicket"]);
+  });
+
+  it("has a wicket that brought runs, and one at the other end", () => {
+    const [over] = feed(log({ batsman_id: "field", non_striker_id: "mehta", runs_scored: 3 }, out("run_out", "field", { runs_scored: 1, fielder_id: "wood" }), out("stumped", "mehta", { extra_type: "wide", extras: 1, fielder_id: "wood" })));
+    expect(events(over)).toEqual(["W: S Field 3 off 1, run out (R Wood)", "W: A Mehta 1 off 1, stumped by R Wood"]);
+  });
+
+  it("does not take somebody hurt for a wicket, and counts on when they are back", () => {
+    const [over] = feed(log({ runs_scored: 4 }, out("retired_hurt"), { batsman_id: "brook" }, { runs_scored: 6 }, out("bowled"), out("retired_out", "field")));
+    expect(events(over)).toEqual(["W: A Mehta 10 off 3, bowled", "W: S Field 0 off 0, retired out", "rh: A Mehta 4 off 1, retired hurt"]);
+    expect(over!.events.at(-1)!.kind).toBe("quiet");
+  });
+
+  it("is runs awarded, to whichever side", () => {
+    const [over] = feed(log({ runs_scored: 1 }, { extra_type: "penalty", extras: 5 }, { extra_type: "penalty", extras: 5, penalty_team_id: "t2" } as Partial<BallEvent>));
+    expect(over).toMatchObject({ sum: "6 runs", score: "6/0" });
+    expect(events(over)).toEqual(["p5: 5 penalty runs", "p5: 5 penalty runs to Coastal Kings"]);
+  });
+
+  it("is a fifty, with the balls it took; a wicket goes before it", () => {
+    const [second, first] = feed(log(...sixes(8), { runs_scored: 4 }, out("bowled")));
+    expect(first!.events).toEqual([]);
+    expect(events(second)).toEqual(["W: A Mehta 52 off 10, bowled", "50: A Mehta reached 50 off 9 balls"]);
+    expect(second!.balls[1]).toMatchObject({ said: "Four", reached: "A Mehta reached 50 off 9 balls", spoken: "Ball 1.3. Max Stone to Arjun Mehta. Four. A Mehta reached 50 off 9 balls" });
+  });
+
+  it("is a fifty once, then a hundred, of the batter's own runs", () => {
+    expect(feed(log(...sixes(17))).map(events)).toEqual([["100: A Mehta reached 100 off 17 balls"], ["50: A Mehta reached 50 off 9 balls"], []]);
+    expect(feed(log(...sixes(8), { extra_type: "bye", extras: 4 })).flatMap(events)).toEqual([]);
+  });
+
+  it("is a fifty in a Test's hundredth over, and none carried into a super over", () => {
+    const late = log(...dots(99 * 6 + 1, { batsman_id: "field" }), ...sixes(9));
+    expect(feed(late, after(late), { innings_per_side: 2, overs_per_innings: null })[0]).toMatchObject({ over: 101, events: [{ mark: "50" }] });
+    const main = log(...sixes(8));
+    const again = log({ runs_scored: 4 }, out("bowled")).map((b) => ({ ...b, innings_id: "inn-3" }));
+    expect(events(feed([...main, ...again], after(again, { id: "inn-3", innings_number: 3 }))[0])).toEqual(["W: A Mehta 4 off 2, bowled"]);
+  });
+
+  it("is no fifty that a gap in the log would only guess at", () => {
+    const all = log(...sixes(11), out("bowled"), ...sixes(9, { batsman_id: "brook" }));
+    const inn = after(all, { is_completed: true });
+    expect(feed(all, inn).flatMap(events).filter((e) => e.startsWith("50"))).toHaveLength(2);
+    expect(feed(all.slice(6), inn).flatMap(events)).toEqual(["W: A Mehta 66 off 12, bowled"]);
+    // Nobody knows what they had: who and how is left.
+    expect(events(feed(all.slice(6), { ...inn, is_completed: false }).at(-1))).toEqual(["W: A Mehta 66 off 12, bowled"]);
+    expect(events(feed(all.slice(6), { ...inn, batting_performances: [] }).at(-1))).toEqual(["W: A Mehta, bowled"]);
+  });
+
+  it("is all read out, for every side that batted in it", () => {
+    const [one, two] = [log(...dots(5), out("bowled"), { batsman_id: "brook", runs_scored: 4 }), log({ runs_scored: 1 })].map((balls) => new Map(feed(balls).map((o) => [o.over, o])));
+    const sides = [{ name: "Royal Tigers", stories: one! }, { name: "Coastal Kings", stories: two! }];
+    expect(spokenOver(1, sides)).toBe("Over 1. Royal Tigers: Maiden, 1 wicket. 0 for 1. A Mehta 0 off 6, bowled. M Stone 1 for 0 in 1 overs. Balls: 0, 0, 0, 0, 0, W. Coastal Kings: 1 run. 1 for 0. M Stone 0 for 1 in 0.1 overs. Balls: 1");
+    expect(spokenOver(2, sides)).toBe("Over 2. Royal Tigers: 4 runs. 4 for 1. M Stone 1 for 4 in 1.1 overs. Balls: 4");
   });
 });
 

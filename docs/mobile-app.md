@@ -144,7 +144,7 @@ Two parts the club and tournament pages share.
 
 ## What a match's page tells
 
-`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `ball-feed.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`.
+`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`. The balls and overs in words are in `src/lib/ball-feed.ts`: the site's charts tell them too.
 
 **Summary** (`summary.tsx`):
 
