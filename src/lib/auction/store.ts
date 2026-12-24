@@ -811,9 +811,6 @@ export async function addPoolPlayers(
 
   const now = iso();
   return tx(ds, async (t) => {
-    // Decided about in the same go: the second of two organisers at one
-    // name hears that it was, and puts nobody in.
-    if (sentIn) await pendingRegistration(t, id, sentIn);
     const pool = await poolIn(t, id);
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
@@ -823,11 +820,9 @@ export async function addPoolPlayers(
       skipped: skipped.filter((p) => !have.has(p.id)),
     };
     if (sentIn && (fresh.length > 0 || have.has(ids[0]!))) {
-      t.patch(AUCTION_REGISTRATIONS, sentIn, {
+      await decideRegistration(t, id, sentIn, by, {
         status: "approved",
         player_id: ids[0],
-        decided_by: by,
-        updated_at: now,
       });
     }
     if (fresh.length === 0) return result;
@@ -2168,6 +2163,25 @@ async function pendingRegistration(
 }
 
 /**
+ * Writes what was decided about a name in the transaction that does it: the
+ * second of two organisers at one name hears that it was, and does nothing.
+ */
+async function decideRegistration(
+  t: ScoringTx,
+  id: string,
+  registrationId: string,
+  by: string,
+  decided: { status: "approved" | "rejected"; player_id?: string },
+): Promise<void> {
+  await pendingRegistration(t, id, registrationId);
+  t.patch(AUCTION_REGISTRATIONS, registrationId, {
+    ...decided,
+    decided_by: by,
+    updated_at: iso(),
+  });
+}
+
+/**
  * Approves a registration into the pool: as the existing player the
  * organiser matched it to (`player_id`), or as a new player made from it.
  */
@@ -2231,12 +2245,7 @@ export async function rejectRegistration(
   registrationId: string,
 ): Promise<void> {
   const by = await assertOrganiser(ds, id, uid);
-  await tx(ds, async (t) => {
-    await pendingRegistration(t, id, registrationId);
-    t.patch(AUCTION_REGISTRATIONS, registrationId, {
-      status: "rejected",
-      decided_by: by,
-      updated_at: iso(),
-    });
-  });
+  await tx(ds, (t) =>
+    decideRegistration(t, id, registrationId, by, { status: "rejected" }),
+  );
 }
