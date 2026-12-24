@@ -2461,20 +2461,20 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings.total_runs).toBe(4);
   });
 
-  describe("the balls under the score, tapped to correct them", () => {
-    const elsewhere = (runsScored: number) =>
-      server.recordElsewhere({
-        matchId: M,
-        bowlerId: "b1",
-        batsmanId: "p1",
-        nonStrikerId: "p2",
-        event: { runsScored },
-      });
-    /** What is under the score, and the ball each opens. */
-    const opens = ({ lastBalls, rawDeliveries }: ReturnType<typeof useScoring>) =>
-      lastBalls.map((label, i) => [label, String(ballBehind(lastBalls, rawDeliveries, i)?.runs_scored)]);
-    const same = (labels: string[]) => labels.map((label) => [label, label]);
+  const elsewhere = (runsScored: number) =>
+    server.recordElsewhere({
+      matchId: M,
+      bowlerId: "b1",
+      batsmanId: "p1",
+      nonStrikerId: "p2",
+      event: { runsScored },
+    });
+  /** What is under the score, and the ball each opens. */
+  const opens = ({ lastBalls, rawDeliveries }: ReturnType<typeof useScoring>) =>
+    lastBalls.map((label, i) => [label, String(ballBehind(lastBalls, rawDeliveries, i)?.runs_scored)]);
+  const same = (labels: string[]) => labels.map((label) => [label, label]);
 
+  describe("the balls under the score, tapped to correct them", () => {
     it("open themselves while an undo has had no answer", async () => {
       for (const runs of [2, 4, 6, 0]) elsewhere(runs);
       const { result } = await open();
@@ -2529,6 +2529,173 @@ describe("useScoring: instant scoring", () => {
       } finally {
         MATCH.overs_per_innings = 20;
       }
+    });
+  });
+
+  describe("an undo this phone cannot work out", () => {
+    const LOST = async () => {
+      throw new TypeError("Network request failed");
+    };
+    const undo = (result: { current: ReturnType<typeof useScoring> }) =>
+      act(async () => void (await result.current.handleUndo()));
+    /** 2, 4 and 6 are on the server, and this phone has the figures without the balls. */
+    async function openWithout(base: "overs" | "documents") {
+      for (const runs of [2, 4, 6]) elsewhere(runs);
+      vi.mocked(getScoringState).mockImplementation(async () => {
+        const state = server.state();
+        return {
+          ...state,
+          base: base === "overs" ? { ...state.base, overs: [] } : null,
+        } as never;
+      });
+      return open();
+    }
+    /** The score, and the balls under it: they go together. */
+    const shows = (result: { current: ReturnType<typeof useScoring> }, labels: string[]) => {
+      expect(currentInnings(result.current.match)).toMatchObject({
+        total_runs: labels.reduce((sum, n) => sum + Number(n), 0),
+        total_balls: labels.length,
+      });
+      expect(opens(result.current)).toEqual(same(labels));
+    };
+    const SHUT = { takingBack: true, isProcessing: true, undoBusy: true };
+    const OPEN = { takingBack: false, isProcessing: false, undoBusy: false };
+
+    it("says at once what it is undoing", async () => {
+      const { result } = await openWithout("overs");
+      server.hold = true;
+      let undone: Promise<unknown>;
+      act(() => {
+        undone = result.current.handleUndo();
+      });
+      await waitFor(() =>
+        expect(result.current).toMatchObject({ ...SHUT, undoNotice: { label: "6", pending: true } }),
+      );
+      await waitFor(() => expect(server.batches.at(-1)!.actions[0]!.type).toBe("undoLastBall"));
+      await act(async () => {
+        server.release();
+        await undone;
+      });
+      expect(result.current.undoNotice).toMatchObject({ pending: false });
+      expect(result.current).toMatchObject(OPEN);
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it.each(["overs", "documents"] as const)(
+      "keeps the keys shut until it is answered (without the %s)",
+      async (missing) => {
+        const { result } = await openWithout(missing);
+        const post = globalThis.fetch;
+        vi.stubGlobal("fetch", LOST);
+        await undo(result);
+        expect(result.current).toMatchObject(SHUT);
+        shows(result, ["2", "4", "6"]);
+        // Tapped again, it does not bring the ball back.
+        await undo(result);
+        expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+        expect(toast.error).toHaveBeenLastCalledWith(
+          "Still saving the last change. Try again in a moment.",
+        );
+        expect(result.current).toMatchObject(SHUT);
+
+        vi.mocked(toast.error).mockClear();
+        vi.stubGlobal("fetch", post);
+        await act(async () => void (await result.current.flushOfflineQueue()));
+        expect(result.current).toMatchObject({ ...OPEN, undoNotice: null });
+        shows(result, ["2", "4"]);
+        await act(async () => {
+          await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
+        });
+        await savedAll(result, { runs: 7, balls: 3 });
+        expect(getDeadLetterCount(M)).toBe(0);
+      },
+    );
+
+    it("keeps them shut until the score after it is read", async () => {
+      const { result } = await openWithout("overs");
+      vi.mocked(getScoringState).mockRejectedValueOnce(new Error("No answer from the server"));
+      await undo(result);
+      expect(getPendingActions(M)).toEqual([]);
+      expect(result.current).toMatchObject({ ...SHUT, undoNotice: null });
+      shows(result, ["2", "4", "6"]);
+      await waitFor(() => expect(result.current).toMatchObject(OPEN), { timeout: 8_000 });
+      shows(result, ["2", "4"]);
+    }, 20_000);
+
+    it.each([true, false])(
+      "opens them again with the ball in place when it is refused (the score read again: %s)",
+      async (read) => {
+        const { result } = await openWithout("overs");
+        const post = globalThis.fetch;
+        vi.stubGlobal("fetch", LOST);
+        await undo(result);
+        vi.stubGlobal("fetch", post);
+        server.fail = () => "The last ball had changed.";
+        server.refuses = true;
+        if (!read) vi.mocked(getScoringState).mockRejectedValue(new Error("No answer from the server"));
+        await act(async () => void (await result.current.flushOfflineQueue()));
+        expect(getDeadLetterCount(M)).toBe(1);
+        expect(result.current).toMatchObject({ ...OPEN, undoNotice: null });
+        shows(result, ["2", "4", "6"]);
+      },
+    );
+
+    it("does not take a correction of that ball meanwhile", async () => {
+      const { result } = await openWithout("overs");
+      vi.stubGlobal("fetch", LOST);
+      await undo(result);
+      let error: string | null = null;
+      await act(async () => {
+        ({ error } = await result.current.handleUpdateBall({
+          ballId: result.current.rawDeliveries.at(-1)!.id,
+          runsScored: 1,
+          extras: 0,
+          extraType: null,
+          isWicket: false,
+          dismissalType: null,
+        }));
+      });
+      expect(error).toBe("This ball is no longer there. Open the one to correct.");
+      expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+    });
+
+    it("opens them when it is skipped, as the server cannot take it", async () => {
+      const { result } = await openWithout("overs");
+      const post = globalThis.fetch;
+      vi.stubGlobal("fetch", LOST);
+      await undo(result);
+      vi.stubGlobal("fetch", post);
+      server.fail = () => "Something went wrong. Please try again.";
+      await act(async () => void (await result.current.flushOfflineQueue()));
+      expect(result.current).toMatchObject({ ...SHUT, refusedHead: { type: "undoLastBall" } });
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => void (await result.current.handleSkipHeadAction()));
+      expect(result.current).toMatchObject({ ...OPEN, refusedHead: null });
+      shows(result, ["2", "4", "6"]);
+    });
+
+    it("keeps them shut on a page opened again without a signal", async () => {
+      const first = await openWithout("overs");
+      vi.stubGlobal("fetch", LOST);
+      await undo(first.result);
+      act(() => void window.dispatchEvent(new Event("pagehide")));
+      first.unmount();
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const { result } = await open();
+      expect(result.current).toMatchObject({ ...SHUT, lastBalls: ["2", "4", "6"] });
+      expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 12, total_balls: 3 });
+    });
+
+    it("is not begun without a signal", async () => {
+      const { result } = await openWithout("overs");
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await undo(result);
+      expect(toast.error).toHaveBeenLastCalledWith(
+        "Undo needs a connection for this one. Try again when you have signal.",
+      );
+      expect(getPendingActions(M)).toEqual([]);
+      expect(result.current).toMatchObject(OPEN);
+      shows(result, ["2", "4", "6"]);
     });
   });
 });

@@ -202,6 +202,15 @@ function isOfflineNow(): boolean {
   return typeof navigator !== "undefined" && !navigator.onLine;
 }
 
+/**
+ * Whether the first thing the confirmed state lacks is an undo this phone
+ * could not work out: nobody here knows the score the next ball goes on.
+ */
+function awaitsUndo(pending: readonly QueuedAction[]): boolean {
+  const first = pending.find((a) => !isSquadAddition(a));
+  return first?.type === "undoLastBall" && !first.instant;
+}
+
 /** An End innings sent with no reply: queued, and said so. */
 const END_NOT_CONFIRMED =
   "No connection: the end of the innings is not confirmed yet. It is sent again.";
@@ -442,12 +451,17 @@ export function useScoring(
    * Taken back or refused, one is gone from here, and so from the screen.
    */
   const [corrections, setCorrections] = useState<QueuedAction[]>([]);
+  /** An undo that only the server can work out waits for its answer. */
+  const [takingBack, setTakingBack] = useState(false);
   const noteCorrections = useCallback(() => {
-    const now = notConfirmed().filter(isCorrection);
+    const waiting = notConfirmed();
+    const now = waiting.filter(isCorrection);
     setCorrections((was) => (was.length || now.length ? now : was));
+    setTakingBack(awaitsUndo(waiting));
   }, [notConfirmed]);
   const shownDeliveries = useMemo(
-    () => withCorrections(rawDeliveries, corrections),
+    // One being taken back stays until it is gone from the score too.
+    () => withCorrections(rawDeliveries, corrections.filter((a) => a.type !== "undoLastBall")),
     [rawDeliveries, corrections],
   );
   /** Kept on the device too, for a page opened again without signal. */
@@ -2388,13 +2402,9 @@ export function useScoring(
   };
 
   /** Note the undo of `ball` in the keypad, with restore when it is a delivery. */
-  const noteUndone = (
-    ball: UndoneBall | null,
-    pending = false,
-    note: string | null = null,
-  ) => {
-    if (ball && !ball.isEvent && !pending) redoRef.current.push(ball);
-    setUndoNotice(noticeFor(ball, pending, note));
+  const noteUndone = (ball: UndoneBall | null, note: string | null = null) => {
+    if (ball && !ball.isEvent) redoRef.current.push(ball);
+    setUndoNotice(noticeFor(ball, false, note));
     scheduleUndoSave();
   };
 
@@ -2453,7 +2463,7 @@ export function useScoring(
     }
     undoTargetsRef.current.set(queueId, entry.before);
     refreshQueueState();
-    noteUndone(entry.ball, false, sideEffectsOf(shown, entry.before));
+    noteUndone(entry.ball, sideEffectsOf(shown, entry.before));
     scheduleUndoSave();
     await renderShown();
     if (!isOfflineNow()) void flushQueue();
@@ -2625,20 +2635,16 @@ export function useScoring(
           basis: res.basis,
         });
         refreshQueueState();
-        if (kept) {
-          noteUndone(undoneBall, true);
-        } else {
-          toast.error(NOT_KEPT_ON_PHONE);
-          setUndoNotice(null);
-        }
+        if (!kept) toast.error(NOT_KEPT_ON_PHONE);
       } else if (res.error) {
         toast.error(res.error);
-        setUndoNotice(null);
         await syncFromDb();
       } else {
         await confirmChange(res.delta);
-        noteUndone(undoneBall);
       }
+      // Not taken back, or not in the score here yet: nothing to put back.
+      if (res.offline || res.error || awaitsUndo(notConfirmed())) clearUndone();
+      else noteUndone(undoneBall);
       return { data: null, error: res.error };
     } finally {
       setUndoing(false);
@@ -2691,13 +2697,18 @@ export function useScoring(
         : undefined;
       if (saved) params = { ...params, ballId: saved.id };
     }
+    const undone = notConfirmed().some(
+      (a) => a.type === "undoLastBall" && a.payload.ballId === params.ballId,
+    );
     // A delivery recorded offline has no server id yet: it cannot be edited
     // until it has synced (undo it and score it again instead).
     if (
+      undone ||
       params.ballId.startsWith("offline-ball-") ||
       isPendingBallId(params.ballId)
     ) {
-      const gone = queueId && !notConfirmed().some((a) => a.queueId === queueId);
+      const gone =
+        undone || (queueId && !notConfirmed().some((a) => a.queueId === queueId));
       const err = gone
         ? "This ball is no longer there. Open the one to correct."
         : queueId && !isOfflineNow()
@@ -3696,12 +3707,7 @@ export function useScoring(
   // would open the next one: the scorer ends the innings on this device
   // (`handleEndInnings`, as in offline mode), so nothing waits for it.
   const waitsForServer =
-    awaitingServer && !(awaiting === "innings_end" && isOffline);
-  // A ball undone goes with its label: `ballBehind` counts both from the end.
-  const labels = lastBalls.filter((_, i) => {
-    const ball = rawDeliveries.at(i - lastBalls.length);
-    return !ball || shownDeliveries.some((b) => b.id === ball.id);
-  });
+    takingBack || (awaitingServer && !(awaiting === "innings_end" && isOffline));
 
   return {
     match,
@@ -3714,13 +3720,13 @@ export function useScoring(
     nonStrikerId,
     currentBowlerId,
     lastOverBowlerId,
-    lastBalls: labels,
+    lastBalls,
     rawDeliveries: shownDeliveries,
     corrections,
     // Waiting for the server (an action it must decide) blocks scoring too.
     isProcessing: isProcessing || waitsForServer,
     /** Undo is unavailable (a blocking action or a server undo runs). */
-    undoBusy: isProcessing || undoing,
+    undoBusy: isProcessing || undoing || takingBack,
     /** What the last undo took back, for the over strip (null: nothing). */
     undoNotice,
     handleRedo,
@@ -3737,6 +3743,8 @@ export function useScoring(
     refusedHead,
     /** A ball or action is waiting for the server's answer to show. */
     awaitingServer: waitsForServer,
+    /** That is an undo only it can work out: the ball is still in the score. */
+    takingBack: undoing || takingBack,
     /** This device's copy, from before the page was opened, is on the screen. */
     fromDevice,
     flushOfflineQueue,
