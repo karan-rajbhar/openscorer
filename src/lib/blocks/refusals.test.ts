@@ -48,6 +48,7 @@ import { AUCTION_POOL } from "~/lib/auction/types";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { acceptInvitations } from "~/lib/firebase/rpc/access";
 import { BLOCKS, CANNOT_BE_ADDED, setBlock } from "./store";
+import { BLOCK_DOES, BLOCKED_NOTE } from "./words";
 
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
@@ -192,6 +193,11 @@ describe("a match that is being scored", () => {
   it.each(["live", "today", "late", "no-time", "over"])("takes them from the scoring screen (%s)", async (id) => {
     expect(await addExistingPlayerQuick("t1", "shy", id)).toMatchObject({ data: { user_id: "shy" }, error: null });
     expect(squad()).toContain("shy");
+  });
+
+  it("is named where somebody blocks, and beside whom they blocked", () => {
+    expect(BLOCK_DOES.join(" ")).toContain("whoever scores a match can still put you in it");
+    expect(BLOCKED_NOTE).toContain("but a match they score");
   });
 
   it("is never held up in the queue, whatever day it was for, and pays no read for it", async () => {
