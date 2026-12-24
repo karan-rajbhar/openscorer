@@ -686,6 +686,22 @@ describe("an owner's tap while the price moves", () => {
     expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
   });
 
+  it("bids again once passed, also while the first bid has no answer", () => {
+    sendAuctionCommand.mockReturnValue(new Promise(() => undefined));
+    show(options);
+    fireEvent.click(key("Bid 400 pts"));
+    expect(screen.getByRole("button", { name: /^Bid/ })).toBeDisabled();
+    rivalBids();
+    later(400);
+    fireEvent.pointerDown(key("Bid 500 pts"));
+    fireEvent.click(key("Bid 500 pts"));
+    expect(sendAuctionCommand.mock.calls[1]).toEqual([
+      T,
+      { type: "bid", team_id: "ta", amount: 500 },
+      8,
+    ]);
+  });
+
   it("closes another amount with the player it was opened for", () => {
     show(options);
     fireEvent.click(key("Other amount"));
