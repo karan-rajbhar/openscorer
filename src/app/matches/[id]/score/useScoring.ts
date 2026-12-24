@@ -143,6 +143,7 @@ import {
   LOG_ENTRY_TYPES,
   replayOnDevice,
   undoneOnDevice,
+  withoutUndone,
   matchWithInningsReopened,
 } from "./saving/on-device";
 
@@ -2537,22 +2538,35 @@ export function useScoring(
 
   /**
    * The screen after `undone` was taken back on this device: rebuilt from
-   * the state the server last confirmed plus what is still queued.
+   * the state the server last confirmed plus what it does not hold yet, as
+   * far as that can be predicted (corrections are), then by the offline
+   * engine.
    */
   const showUndoneOnDevice = (undone: QueuedAction, confirmed: Snapshot) => {
     refreshQueueState();
+    const waiting = withoutUndone(notConfirmed());
+    const {
+      applied,
+      state: { snapshot },
+    } = foldPending(
+      { snapshot: confirmed, base: baseRef.current },
+      waiting,
+      squadNames(),
+      undefined,
+      undoTargetsRef.current,
+    );
     const ctx = replayOnDevice(
       buildContextFromMatch(
-        confirmed.match,
-        confirmed.strikerId,
-        confirmed.nonStrikerId,
-        confirmed.bowlerId,
+        snapshot.match,
+        snapshot.strikerId,
+        snapshot.nonStrikerId,
+        snapshot.bowlerId,
         deliveriesThisOver(
-          confirmed.thisOverDeliveries,
-          confirmed.match.current_over,
+          snapshot.thisOverDeliveries,
+          snapshot.match.current_over,
         ),
       ),
-      getPendingActions(matchId),
+      waiting.slice(applied),
       match,
     );
     localCtxRef.current = ctx;

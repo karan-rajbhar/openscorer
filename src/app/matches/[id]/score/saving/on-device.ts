@@ -25,7 +25,7 @@ import {
   nextInningsOnDevice,
   type DeviceInningsMatch,
 } from "../innings-notice";
-import { isCorrection } from "./corrections";
+import { changesBalls, isCorrection } from "./corrections";
 import { isSquadAddition } from "./queueing";
 
 /** A retirement on the local context (offline): the batter leaves the crease. */
@@ -159,19 +159,20 @@ export const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
 /**
  * The queued actions as the device replays them: a queued undo takes back
  * the queued ball-log entry before it, and what came after that entry (the
- * server's undo restores the crease and bowler it was recorded with). An
- * undo of an entry the server already has stays (the device cannot replay
- * it).
+ * server's undo restores the crease and bowler it was recorded with), but no
+ * correction of other balls. An undo of an entry the server already has
+ * stays (the device cannot replay it).
  */
-function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] {
+export function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] {
   const out: QueuedAction[] = [];
   for (const a of actions) {
     let at = out.length - 1;
     if (a.type === "undoLastBall") {
       while (at >= 0 && !LOG_ENTRY_TYPES.has(out[at]!.type)) at -= 1;
     }
-    if (a.type === "undoLastBall" && at >= 0) out.length = at;
-    else out.push(a);
+    if (a.type === "undoLastBall" && at >= 0) {
+      out.push(...out.splice(at).slice(1).filter(changesBalls));
+    } else out.push(a);
   }
   return out;
 }
@@ -269,9 +270,9 @@ const REPLAY_STEPS: {
 
 /**
  * The local context after the queued `actions`, replayed by the offline
- * engine from `start`, the state the server last confirmed (never the
- * screen's copy, which already holds them). `match` names the batting side
- * of each innings, the device's own included.
+ * engine from `start`, a state without them (never the screen's copy, which
+ * already holds them). `match` names the batting side of each innings, the
+ * device's own included.
  */
 export function replayOnDevice(
   start: LocalScoringContext,
@@ -279,7 +280,7 @@ export function replayOnDevice(
   match: DeviceInningsMatch | null,
 ): ReplayedContext {
   let ctx: ReplayedContext = start;
-  for (const action of withoutUndone(actions)) {
+  for (const action of actions) {
     const step = REPLAY_STEPS[action.type] as ReplayStep | undefined;
     if (step) ctx = step(ctx, action, match);
   }

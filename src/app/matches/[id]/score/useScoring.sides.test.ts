@@ -337,12 +337,12 @@ describe("an innings opened on the phone, while only some of the one before is s
   };
   const IN_PLAY = [2, "b1", "a1", 2, 1, "b1", "b2", "a11"];
   /** Ten go with a request; the next request gets no answer. */
-  async function tenSent() {
+  async function tenSent(stored = [10]) {
     net.answers = 1;
     signal(true);
     await waitFor(() => expect(getPendingActions(M).length).toBeLessThan(10));
     await settled();
-    expect(ballsStored()).toEqual([10]);
+    expect(ballsStored()).toEqual(stored);
   }
   async function scoredOn(r: Screen) {
     await balls(r, 2, { runsScored: 1 });
@@ -358,6 +358,17 @@ describe("an innings opened on the phone, while only some of the one before is s
     await tenSent();
     expect(shown(r)).toEqual(IN_PLAY);
     await scoredOn(r);
+  });
+
+  it("keeps the others when its last ball is undone", async () => {
+    seed({ overs_per_innings: 5 });
+    const r = await inningsEndedOnThePhone();
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, 4, { runsScored: 1 });
+    await tenSent([6, 2]);
+    await doing(() => r.current.handleUndo());
+    expect(shown(r)).toEqual([2, "b1", "a1", 3, 3, "b2", "b1", "a11"]);
   });
 
   it("is there when the page is opened again", async () => {
@@ -548,6 +559,23 @@ describe("a correction", () => {
     signal(false);
     await doing(() => r.current.handleUndo());
     expect(atTheCrease(r)).toEqual(["a1", "a5"]);
+  });
+
+  it("is still there when runs to the fielding side after it are undone", async () => {
+    const r = await bowled(0);
+    signal(false);
+    await correct(r, idOf(r, 1), { runsScored: 1 });
+    // The phone does not work these out: Undo rebuilds the score.
+    await doing(() =>
+      r.current.handleAwardPenalty({ teamId: "TB", type: "penalty", runs: 5, reason: "Time wasting" }),
+    );
+    await doing(() => r.current.handleUndo());
+    expect(total(r)).toBe(1);
+    expect(atTheCrease(r)).toEqual(["a2", "a1"]);
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
   });
 
   it("refused, takes nothing with it that stands without it", async () => {
