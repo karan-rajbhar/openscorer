@@ -21,6 +21,7 @@ const knockoutPreview = {
     { label: "Semi-final 2", home: "Warriors", away: "Thunder" },
   ],
   byes: [],
+  undecided: [],
   message: null,
   needsGroupCount: false,
   needsQualifiers: false,

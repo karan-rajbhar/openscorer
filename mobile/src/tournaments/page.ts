@@ -110,7 +110,11 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
     return { key: "fixtures", title: "Make the matches", note: `${count(n, "match", "matches")}: everyone against everyone` };
   }
   if (round?.kind === "groups") return { key: "round", title: "Make the groups", note: `${teams.length} teams are in` };
-  if (round?.kind === "undecided") return { key: "round", title: "A match has no winner", note: "Decide it before the next round" };
+  if (round?.kind === "undecided") {
+    const asked = matches.filter((m) => round.matchIds.includes(m.id));
+    if (asked.length > 1) return { key: "round", title: `${asked.length} matches have no winner`, note: "Say who goes through" };
+    return { key: "round", title: round.label === "Final" ? "Who gets the cup?" : "Who goes through?", note: asked.map((m) => `${m.team1.name} or ${m.team2.name}`).join() };
+  }
   if (round?.kind !== "knockout") return null;
   const n = round.fixtures.length;
   if (round.again) return { key: "round", title: `Make ${n === 1 ? "a match" : `${n} matches`} again`, note: round.again };
@@ -120,13 +124,18 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
 }
 
 /** What is to be made next in a cup. */
-export const roundTitle = (d: TournamentPage): string =>
-  hasBegun(d.matches, nextRoundOf(d)) ? "Next round" : d.tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
-
-/** Who won the knockout. The site's planner does not follow a first round drawn by hand: then the final says it. */
-function championOf(d: TournamentPage): string | null {
+export function roundTitle(d: TournamentPage): string {
   const round = nextRoundOf(d);
-  return round?.kind === "complete" ? round.championId : (d.matches.find((m) => stageOf(m) === "Final")?.winning_team_id ?? null);
+  if (round?.kind === "complete" || (round?.kind === "undecided" && round.label === "Final")) return "The final";
+  return hasBegun(d.matches, round) ? "Next round" : d.tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
+}
+
+/** Who won the knockout, or got the cup after a final that nobody won: two can share it. The site's planner does not follow a first round drawn by hand: then the final says it. */
+function championsOf(d: TournamentPage): string[] {
+  const round = nextRoundOf(d);
+  if (round?.kind === "complete") return round.championIds;
+  const winner = d.matches.find((m) => stageOf(m) === "Final")?.winning_team_id;
+  return winner ? [winner] : [];
 }
 
 /** What waits for the organiser, the first to be done first. */
@@ -139,7 +148,7 @@ export function todosOf(d: TournamentPage, now = new Date()): Todo[] {
   const ended = endedByDate(t, now);
   // Groups need more teams than a single match does.
   const short = teams.length < 2 ? "Two are needed for a match" : round?.kind === "invalid" && !matches.some((m) => m.stage) ? round.reason : null;
-  const decided = championOf(d) !== null;
+  const decided = championsOf(d).length > 0;
   const todos: (Todo | false | null)[] = [
     asking.length > 0 && {
       key: "requests",
@@ -148,16 +157,16 @@ export function todosOf(d: TournamentPage, now = new Date()): Todo[] {
     },
     !ended && short !== null && { key: "teams", title: teams.length ? "Add more teams" : "Add the teams", note: short },
     short === null && (!ended || matches.length > 0) && matchesToMake(d, round),
-    (ended || decided) && { key: "close", title: "Close the tournament", note: decided ? "The final is played" : `Its last day was ${shortDate(t.end_date)}` },
+    (ended || decided) && { key: "close", title: "Close the tournament", note: decided ? "The final is over" : `Its last day was ${shortDate(t.end_date)}` },
   ];
   return todos.filter((x) => !!x);
 }
 
 /** Who won it, once that is certain; in a closed league, who finished first. */
-export function winnerOf(d: TournamentPage): { teamId: string; words: string } | null {
-  const champion = championOf(d);
-  if (champion) return { teamId: champion, words: "Winners" };
+export function winnerOf(d: TournamentPage): { teamIds: string[]; words: string } | null {
+  const teamIds = championsOf(d);
+  if (teamIds.length) return { teamIds, words: teamIds.length > 1 ? "Joint winners" : "Winners" };
   const { status, tournament_format } = d.tournament;
   const first = d.table[0];
-  return status === "completed" && !isBracketFormat(tournament_format) && first && first.matches_played > 0 ? { teamId: first.team_id, words: "Finished first" } : null;
+  return status === "completed" && !isBracketFormat(tournament_format) && first && first.matches_played > 0 ? { teamIds: [first.team_id], words: "Finished first" } : null;
 }

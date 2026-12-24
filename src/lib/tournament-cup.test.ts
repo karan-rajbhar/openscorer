@@ -52,6 +52,8 @@ interface Way {
   since?: (round: Round, table: TableMark[], rows: TournamentMatch[]) => void;
   /** What becomes of a title. */
   titled?: (title: string, i: number) => string;
+  /** One match of every round is washed out, and the organisers say who goes on from it. */
+  said?: boolean;
   /** Matches of every round are deleted once they are played, and made again: one as it is offered, one with New match, or all of them so. */
   again?: "offered" | "by hand" | "all by hand";
 }
@@ -63,7 +65,7 @@ const nameOf = (cup: Cup) => `${cup.teams} teams, ${cup.groups} groups, ${cup.th
 const inKnockout = (m: TournamentMatch) => m.stage === "knockout";
 
 /** The cup with its groups played, and a way to play on. */
-function begin({ teams, groups, through }: Cup, { kept, marks, wet, again, titled = (t) => t }: Way) {
+function begin({ teams, groups, through }: Cup, { kept, marks, wet, said, again, titled = (t) => t }: Way) {
   const seeds = Array.from({ length: teams }, (_, i) => `t${i + 1}`);
   const drawn = splitIntoGroups(seeds, groups);
   const table = seeds.map((team_id): TableMark => ({ team_id, points_adjustment: 0, qualification_status: "in_contention" }));
@@ -125,7 +127,14 @@ function begin({ teams, groups, through }: Cup, { kept, marks, wet, again, title
       expect(offered, nameOf({ teams, groups, through })).toMatchObject({ kind: "knockout", label, fixtures: gone.slice(i) });
       made[f.slot - 1] = again !== "offered" && tellsWhoIsIn(kept, rows) ? play(f.awayTeamId, f.homeTeamId) : make(offered)[0]!;
     }
-    return { label, fixtures, made, inIt: [...byes, ...fixtures.flatMap((f) => [f.homeTeamId, f.awayTeamId])], left: [...byes, ...made.map((m) => m.winning_team_id!)] };
+    const on = made.map((m) => m.winning_team_id!);
+    if (said) {
+      const slot = round % made.length;
+      const washedOut = Object.assign(made[slot]!, { status: "abandoned", result_type: "no_result", winning_team_id: null });
+      expect(next(), nameOf({ teams, groups, through })).toEqual({ kind: "undecided", label, matchIds: [washedOut.id] });
+      washedOut.through = { team_ids: [on[slot]!], cup: label === "Final" };
+    }
+    return { label, fixtures, made, inIt: [...byes, ...fixtures.flatMap((f) => [f.homeTeamId, f.awayTeamId])], left: [...byes, ...on] };
   };
   return { table, rows, next, playRound };
 }
@@ -143,7 +152,7 @@ function faultOf(cup: Cup, way: Way): string | null {
     way.since?.(round, table, rows);
   }
   const end = next();
-  const right = left.length === 1 && end.kind === "complete" && end.championId === left[0];
+  const right = left.length === 1 && end.kind === "complete" && end.championIds.join() === left[0];
   return right ? null : `${nameOf(cup)}: ends with ${JSON.stringify(end)}`;
 }
 
@@ -212,6 +221,12 @@ describe.each([
     expect(faults({ kept, again: "by hand" })).toEqual([]);
     expect(faults({ kept, again: "by hand", since: losersOut })).toEqual([]);
     expect(faults({ kept, again: "by hand", wet: true })).toEqual([]);
+  });
+
+  it("goes on with those the organisers put through, though a match of every round is washed out", () => {
+    expect(faults({ kept, said: true })).toEqual([]);
+    expect(faults({ kept, said: true, marks: true, since: losersOut })).toEqual([]);
+    expect(faults({ kept, said: true, again: "offered" })).toEqual([]);
   });
 
   it("offers nothing of a round once a later one is there", () => {

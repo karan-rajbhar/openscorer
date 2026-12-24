@@ -4,6 +4,7 @@
  * Guarantees each pair of teams meets exactly once.
  */
 
+import type { PutThrough } from "./firebase/types";
 import { resultsOf } from "./table-check";
 import {
   nrrFigures,
@@ -270,6 +271,7 @@ export interface TournamentMatch extends NrrMatch {
   group_name?: string | null;
   winning_team_id?: string | null;
   result_type?: string | null;
+  through?: PutThrough | null;
   created_at?: string | null;
   actual_end_time?: string | null;
   innings?: readonly NrrInnings[] | null;
@@ -339,6 +341,7 @@ export function bracketMatches(
     team2Id: m.team2_id,
     status: m.status,
     winnerId: m.winning_team_id ?? null,
+    through: m.through?.team_ids,
     resultType: m.result_type ?? null,
     madeAt: m.created_at ?? null,
     endedAt: m.actual_end_time ?? null,
@@ -360,6 +363,8 @@ export interface BracketMatch {
   /** "scheduled", "live", "completed", "abandoned". */
   status: string;
   winnerId: string | null;
+  /** Who goes on though nobody won it, as the organisers say (`PutThrough`). */
+  through?: readonly string[];
   /** "win", "tie", "draw", "no_result", "abandoned". */
   resultType: string | null;
   madeAt?: string | null;
@@ -567,9 +572,10 @@ export type NextRound =
     }
   /** The current round has matches still to finish. */
   | { kind: "waiting"; matchIds: string[] }
-  /** Finished without a winner (tie, no result): decide them first. */
-  | { kind: "undecided"; matchIds: string[] }
-  | { kind: "complete"; championId: string }
+  /** Finished without a winner (tie, no result), and nobody said who goes on. */
+  | { kind: "undecided"; label: string; matchIds: string[] }
+  /** Two of them where they share the cup. */
+  | { kind: "complete"; championIds: string[] }
   | { kind: "invalid"; reason: string };
 
 export interface PlanInput {
@@ -595,6 +601,11 @@ const isFinished = (m: BracketMatch) =>
 const teamsOf = (m: BracketMatch) => [m.team1Id, m.team2Id];
 const pairOf = (m: BracketMatch) => pairKey(m.team1Id, m.team2Id);
 const winnerOf = (m: BracketMatch) => teamsOf(m).find((t) => t === m.winnerId);
+/** Who goes on from it though nobody won it. */
+const chosenOf = (m: BracketMatch) =>
+  isFinished(m) && m.through?.length === 1
+    ? teamsOf(m).find((t) => t === m.through![0])
+    : undefined;
 const roundOf = (m: BracketMatch) => m.round ?? 1;
 const madeAt = (m: BracketMatch) => m.madeAt ?? "";
 const latest = (times: string[]) => [...times].sort().at(-1) ?? "";
@@ -620,8 +631,9 @@ interface Place {
  * The places of a round that `alive` play, best seed first: those that have
  * their match, then those whose match is gone. One made by hand (`byHand`, the
  * latest first) counts where it is gone, and where it ended without a winner.
- * If none tells, the one of the two that was put against a team already
- * through went on without (a walkover, or the better seed after rain).
+ * If none has a winner, the one of the two that was put against a team already
+ * through went on without (a walkover, or the better seed after rain), or else
+ * the one that the organisers put through.
  */
 function placesOf(
   alive: string[],
@@ -643,8 +655,14 @@ function placesOf(
       ...byHand.filter((m) => pairOf(m) === pairKey(a, b)),
     ];
     const match =
-      played.find((m) => !isFinished(m) || winnerOf(m)) ?? played[0];
-    return { teams, match, winner: match && winnerOf(match) };
+      played.find((m) => !isFinished(m) || winnerOf(m)) ??
+      played.find(chosenOf) ??
+      played[0];
+    return {
+      teams,
+      match,
+      winner: match && (winnerOf(match) ?? chosenOf(match)),
+    };
   };
 
   // Those in none of its matches meet as planned, or as it is left to them
@@ -696,7 +714,8 @@ function placesOf(
     );
   });
   return places.map((p) => {
-    if (p.winner || (p.match && !isFinished(p.match))) return p;
+    const { match, winner } = p;
+    if (match ? !isFinished(match) || winnerOf(match) : winner) return p;
     const others = nextOnes.filter(
       (m) => !teamsOf(m).every((t) => p.teams.includes(t)),
     );
@@ -755,7 +774,13 @@ function nextKnockoutRound(
       return { kind: "waiting", matchIds: unfinished.map((m) => m.id) };
     }
     if (left.length > 0) {
-      return { kind: "undecided", matchIds: left.map((m) => m.id) };
+      // The two of the final share the cup.
+      if (alive.length === 2 && left[0]!.through?.length === 2) break;
+      return {
+        kind: "undecided",
+        label: knockoutRoundLabel(alive.length),
+        matchIds: left.map((m) => m.id),
+      };
     }
     const on = [...byes, ...places.map((p) => p.winner)];
     alive = alive.filter((t) => on.includes(t));
@@ -768,7 +793,7 @@ function nextKnockoutRound(
     before = latest([before, its.map(madeAt).sort()[0] ?? ""]);
     over = latest([over, ...its.map(overAt)]);
   }
-  return { kind: "complete", championId: alive[0]! };
+  return { kind: "complete", championIds: alive };
 }
 
 /** The pairs of these teams' first round, and what the match of each is called. */

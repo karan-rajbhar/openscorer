@@ -45,7 +45,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const played = matches.filter((m) => fitsStatus(m.status, "completed"));
   const todos = viewer.organiser ? todosOf(d) : [];
   const winner = winnerOf(d);
-  const champion = winner && d.entries.find((e) => e.team_id === winner.teamId)?.team;
+  const champions = d.entries.flatMap((e) => (e.team && winner?.teamIds.includes(e.team_id) ? [e.team] : []));
   const has = (tab: TournamentTab) => tabs.some((x) => x.value === tab);
   // A knockout is told by its rounds, not by points; who is in no group is on the full table.
   const tables = played.length > 0 && has("table") && t.tournament_format !== "knockout" ? tablesOf(d).filter(({ name }) => name !== NO_GROUP) : [];
@@ -67,8 +67,8 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
       {has("auction") && (t.auction_status === "live" || t.auction_status === "paused") ? (
         <List><Row title="The player auction is on" note="Follow the bids as they come" lead={<Gavel size={22} color={colors.onSoft} />} onPress={() => onTab("auction")} /></List>
       ) : null}
-      {champion ? (
-        <List><Row title={champion.name} note={winner.words} lead={<Crest name={champion.name} short={champion.short_name} url={champion.logo_url} size={48} />} end={<Trophy size={24} color={colors.brand} />} onPress={() => go(`/teams/${champion.id}`)} /></List>
+      {champions.length > 0 ? (
+        <List>{champions.map((team) => <Row key={team.id} title={team.name} note={winner?.words} lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={48} />} end={<Trophy size={24} color={colors.brand} />} onPress={() => go(`/teams/${team.id}`)} />)}</List>
       ) : null}
       <LiveNow matches={live} />
       {upcoming.length > 0 ? (
