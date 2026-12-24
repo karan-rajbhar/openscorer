@@ -17,7 +17,9 @@ const { act, fireEvent, render } = await import("@testing-library/react");
 const state = { ds: new MemoryDataSource() };
 const auth = { user: null as { id: string; user_metadata: { full_name?: string } } | null, loading: false };
 const ways: string[] = [];
+const said: string[] = [];
 
+const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
 const own: Record<string, unknown> = {
   Dock: ({ problem, children }: { problem?: string | null; children: ReactNode }) => <footer data-testid="dock">{problem} {children}</footer>,
   Empty: ({ title, note, action, onAction }: { title: string; note?: string; action?: string; onAction?: () => void }) => <section>{title} {note} {action ? <button type="button" onClick={onAction}>{action}</button> : null}</section>,
@@ -26,6 +28,7 @@ const own: Record<string, unknown> = {
   go: (path: string) => void ways.push(path),
   toTournament: (id: string) => void ways.push(`tournament ${id}`),
   useKeptFresh: () => ({ refresh: async () => undefined, now: new Date() }),
+  toast: { success: say("good"), error: say("error") },
 };
 const page = new Proxy(own, { get: (of, name: string) => of[name] ?? (parts as Record<string, unknown>)[name], has: (_of, name) => name !== "then" });
 
@@ -33,7 +36,7 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["button", "choices", "dock", "field", "go", "leave-guard", "list", "screen", "states", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["auction/entry", "auction/when-there", "bridge/haptics", "data/in-front", "data/matches"].map((name) => `@/${name}`),
+  ...["auction/entry", "auction/when-there", "bridge/haptics", "bridge/toast", "data/in-front", "data/matches"].map((name) => `@/${name}`),
 ]) vi.doMock(file, () => page);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
@@ -71,6 +74,7 @@ async function open() {
     type: (id: string, value: string) => fireEvent.input(drawn.getByTestId(id), { target: { value } }),
     tap: (id: string) => fireEvent.click(drawn.queryByTestId(id) ?? drawn.getByText(id)),
     there: (id: string) => drawn.queryByTestId(id) !== null,
+    leave: () => drawn.unmount(),
   };
 }
 const sentIn = () => listRegistrations(state.ds, "org", "t1");
@@ -88,6 +92,7 @@ beforeEach(async () => {
   line = true;
   sent = [];
   ways.length = 0;
+  said.length = 0;
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     sent.push(JSON.parse(init.body as string));
     await new Promise((done) => setTimeout(done, 100));
@@ -144,6 +149,7 @@ describe("a player's own name, sent in from the app", () => {
     p.tap("register");
     await p.pass(200);
     expect(p.all()).toContain("Could not reach the server. Try again.");
+    expect(said).toEqual([]);
     expect([p.value("register-name"), p.value("register-note")]).toEqual(["Aman Verma", "Sundays only"]);
     line = true;
     p.tap("register");
@@ -151,6 +157,19 @@ describe("a player's own name, sent in from the app", () => {
     expect(p.all()).toContain("Your name is in");
     expect(sent).toEqual([1, 2].map(() => ({ auctionId: "t1", name: "Aman Verma", role: "bowler", note: "Sundays only", website: NO_REGISTRATION.website })));
     expect(await sentIn()).toHaveLength(1);
+  });
+
+  it("is not taken for sent by who has left the page meanwhile", async () => {
+    for (const gets of [false, true]) {
+      line = gets;
+      const p = await open();
+      p.type("register-name", "Aman Verma");
+      p.tap("register");
+      p.leave();
+      await p.pass(200);
+    }
+    expect(said).toEqual(["error: Your name is not in: Could not reach the server. Try again.", "good: Your name is in"]);
+    expect((await sentIn()).map((r) => r.name)).toEqual(["Aman Verma"]);
   });
 
   it("is filled in for who is signed in, to be written over, and empty for somebody else", async () => {

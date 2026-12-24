@@ -6,6 +6,7 @@ import { toTournament } from "@/auction/entry";
 import { useRegister } from "@/auction/register-data";
 import { AuctionBones } from "@/auction/when-there";
 import { play } from "@/bridge/haptics";
+import { toast } from "@/bridge/toast";
 import { useKeptFresh } from "@/data/in-front";
 import { LIVE_MS } from "@/data/matches";
 import { useSending } from "@/data/use-sending";
@@ -35,7 +36,7 @@ function Register({ id }: { id: string }) {
   const { user } = useAuth();
   const query = useRegister(id);
   const { refresh } = useKeptFresh([[query, LIVE_MS]]);
-  const { busy, once } = useSending(`register ${id}`);
+  const { busy, there, once } = useSending(`register ${id}`);
   // Only what was typed: who is signed in may be known a moment later.
   const [typed, setTyped] = useState<Partial<typeof NO_REGISTRATION>>({});
   const [nameless, setNameless] = useState(false);
@@ -85,11 +86,14 @@ function Register({ id }: { id: string }) {
     // The second of two taps.
     if (!answer) return;
     if (!answer.ok) {
-      setProblem(answer.message);
+      // Who has left the page meanwhile would take it for sent.
+      if (there.current) setProblem(answer.message);
+      else toast.error("Your name is not in", { description: answer.message });
       // Closed meanwhile, the page says whom to ask.
       return void query.refetch();
     }
     play("sent");
+    if (!there.current) toast.success("Your name is in");
     setSent(name);
     setTyped({ name: "" });
   };
