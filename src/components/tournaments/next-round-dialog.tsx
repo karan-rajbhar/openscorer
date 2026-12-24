@@ -1,14 +1,20 @@
 "use client";
 
 import { useCallback, useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   createNextRound,
   previewNextRound,
+  putThrough,
   type NextRoundOptions,
   type NextRoundPreview,
+  type UndecidedMatch,
 } from "~/app/tournaments/bracket-actions";
+import { TeamCrest } from "~/components/ds/avatar";
+import { ChoiceGroup } from "~/components/ds/field";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -25,6 +31,7 @@ import {
   todayLocalDateInput,
   toLocalDateTimeInput,
 } from "~/lib/local-datetime";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import {
   Select,
   SelectContent,
@@ -106,10 +113,81 @@ function FirstMatchFields({
 }
 
 /**
+ * Who goes on from a match that nobody won: one tap saves it. Answered, it
+ * stays: until the next match is made it can be changed.
+ */
+function WhoGoesOn({
+  match,
+  sending,
+  onChoose,
+}: {
+  match: UndecidedMatch;
+  /** The answer on its way, of this match. */
+  sending: string | null;
+  onChoose: (teamIds: string) => void;
+}) {
+  const both = match.teams.map((t) => t.id).join();
+  const label = (value: string, words: string, crest?: React.ReactNode) => ({
+    value,
+    label: (
+      <span className="flex items-center gap-2.5">
+        {crest}
+        <span className="min-w-0 flex-1 wrap-anywhere">{words}</span>
+        {sending === value && (
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )}
+      </span>
+    ),
+  });
+  return (
+    <div aria-busy={sending !== null || undefined}>
+      <ChoiceGroup
+        legend={
+          <>
+            <span className="block text-xs font-normal text-muted-foreground">
+              {`${match.label} · ${match.ended}`}
+            </span>
+            {match.final ? "Who gets the cup?" : "Who goes through?"}
+          </>
+        }
+        name={`through-${match.id}`}
+        layout="cards"
+        value={sending ?? match.chosen.join()}
+        onChange={onChoose}
+        options={[
+          ...match.teams.map((t) =>
+            label(
+              t.id,
+              t.name,
+              <TeamCrest
+                name={t.name}
+                shortName={t.short_name}
+                logoUrl={t.logo_url}
+                size="sm"
+              />,
+            ),
+          ),
+          ...(match.final ? [label(both, "They share it")] : []),
+        ]}
+      />
+      {match.chosen.length === 0 && (
+        <Button asChild variant="link" size="sm" className="mt-1 px-0">
+          <Link href={`/matches/${match.id}`}>Open the match</Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
  * "Create next round" for a knockout or mixed tournament: shows what would
  * be created (groups, a knockout round with its byes) or why nothing can
  * be yet, and creates it on confirm from the day and time chosen (group
- * rounds a day apart, a knockout round's matches together).
+ * rounds a day apart, a knockout round's matches together). Of a match that
+ * nobody won it asks who goes on.
  */
 export function NextRoundDialog({
   tournamentId,
@@ -129,6 +207,7 @@ export function NextRoundDialog({
   const [preview, setPreview] = useState<NextRoundPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [sending, setSending] = useState<{ id: string; teamIds: string } | null>(null);
   const [start, setStart] = useState<FirstMatch>({ day: "", time: "10:00" });
 
   const refresh = useCallback(
@@ -154,6 +233,21 @@ export function NextRoundDialog({
   const choose = (next: NextRoundOptions) => {
     setOptions(next);
     void refresh(next);
+  };
+
+  const answer = async (id: string, teamIds: string) => {
+    if (sending) return;
+    setSending({ id, teamIds });
+    try {
+      const { error } = await putThrough(tournamentId, id, teamIds.split(","));
+      if (error) toast.error(error);
+      else router.refresh();
+      await refresh(options);
+    } catch {
+      toast.error(NETWORK_ERROR_MESSAGE);
+    } finally {
+      setSending(null);
+    }
   };
 
   const create = async () => {
@@ -253,10 +347,20 @@ export function NextRoundDialog({
               </div>
             )}
 
+            {preview?.undecided.map((m) => (
+              <WhoGoesOn
+                key={m.id}
+                match={m}
+                sending={sending?.id === m.id ? sending.teamIds : null}
+                onChoose={(teamIds) => void answer(m.id, teamIds)}
+              />
+            ))}
+
             <div aria-live="polite" aria-busy={loading}>
               {loading && !preview ? (
                 <p className="text-sm text-muted-foreground">Working it out…</p>
-              ) : preview?.message && !canCreate ? (
+              ) : preview?.kind === "undecided" ? null : preview?.message &&
+                !canCreate ? (
                 <p className="rounded-xl bg-muted p-3 text-sm text-foreground">
                   {preview.message}
                 </p>
@@ -299,9 +403,12 @@ export function NextRoundDialog({
 
           <DialogFooter className="gap-2 sm:gap-0">
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {preview && !canCreate ? "Close" : "Cancel"}
             </Button>
-            <Button onClick={() => void create()} disabled={!canCreate || creating || loading}>
+            <Button
+              onClick={() => void create()}
+              disabled={!canCreate || creating || loading || sending !== null}
+            >
               {creating
                 ? "Creating…"
                 : canCreate

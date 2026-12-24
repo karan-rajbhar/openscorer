@@ -1,8 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { createNextRound, previewNextRound } from "~/app/tournaments/bracket-actions";
+import {
+  createNextRound,
+  previewNextRound,
+  putThrough,
+  type NextRoundPreview,
+  type UndecidedMatch,
+} from "~/app/tournaments/bracket-actions";
 import { isBracketFormat } from "~/app/tournaments/rules";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { NextRoundDialog, suggestedStart } from "./next-round-dialog";
 
 const refresh = vi.fn();
@@ -11,6 +18,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("~/app/tournaments/bracket-actions", () => ({
   previewNextRound: vi.fn(),
   createNextRound: vi.fn(),
+  putThrough: vi.fn(),
 }));
 
 const knockoutPreview = {
@@ -117,6 +125,93 @@ describe("NextRoundDialog", () => {
     expect(await screen.findByText("Semi-final 2 was deleted")).toBeInTheDocument();
     expect(screen.getByText("Warriors vs Thunder")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create 1 match" })).toBeEnabled();
+  });
+
+  describe("after a match that nobody won", () => {
+    const wet: UndecidedMatch = {
+      id: "m2",
+      label: "Semi-final 2",
+      ended: "Abandoned",
+      final: false,
+      teams: [
+        { id: "t2", name: "Warriors", short_name: null, logo_url: null },
+        { id: "t3", name: "Thunder", short_name: null, logo_url: null },
+      ],
+      chosen: [],
+    };
+    const asked = (match: Partial<UndecidedMatch>, more: Partial<NextRoundPreview> = {}) =>
+      vi.mocked(previewNextRound).mockResolvedValueOnce({
+        data: { ...knockoutPreview, kind: "undecided", label: null, matches: [], message: "1 match has no winner yet.", undecided: [{ ...wet, ...match }], ...more },
+        error: null,
+      });
+    const openIt = () => {
+      render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
+      fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    };
+    const side = (name: string) => screen.findByRole("radio", { name });
+
+    it("asks who goes through, and goes on to the next round", async () => {
+      asked({});
+      let answer = (_: { error: string | null }) => {};
+      vi.mocked(putThrough).mockReturnValue(new Promise((done) => { answer = done; }));
+      openIt();
+      expect(await screen.findByText("Semi-final 2 · Abandoned")).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: /Who goes through\?$/ })).toBeInTheDocument();
+      expect(screen.queryByText(/no winner yet/)).toBeNull();
+      expect(screen.getByRole("link", { name: "Open the match" })).toHaveAttribute("href", "/matches/m2");
+      expect(screen.queryByRole("radio", { name: "They share it" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+      fireEvent.click(await side("Thunder"));
+      // On its way: it shows, and another tap sends nothing.
+      expect(await side("Thunder")).toBeChecked();
+      fireEvent.click(await side("Warriors"));
+      expect(putThrough).toHaveBeenCalledExactlyOnceWith("r1", "m2", ["t3"]);
+      expect(await side("Thunder")).toBeChecked();
+
+      asked({ chosen: ["t3"] }, { kind: "knockout", label: "Final", message: null, matches: [{ label: "Final", home: "Strikers", away: "Thunder" }] });
+      answer({ error: null });
+      expect(await screen.findByText("Strikers vs Thunder")).toBeInTheDocument();
+      expect(await side("Thunder")).toBeChecked();
+      expect(await screen.findByRole("button", { name: "Create 1 match" })).toBeEnabled();
+      expect(screen.queryByRole("link", { name: "Open the match" })).toBeNull();
+      expect(refresh).toHaveBeenCalled();
+      // The same again changes nothing.
+      fireEvent.click(await side("Thunder"));
+      expect(putThrough).toHaveBeenCalledOnce();
+    });
+
+    it("says why it could not be saved, and keeps the question", async () => {
+      asked({});
+      vi.mocked(putThrough).mockRejectedValueOnce(new Error("offline"));
+      openIt();
+      fireEvent.click(await side("Warriors"));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NETWORK_ERROR_MESSAGE));
+      await waitFor(async () => expect(await side("Warriors")).not.toBeChecked());
+      // Offline the page behind cannot be read again.
+      expect(refresh).not.toHaveBeenCalled();
+
+      const made = "The final is made with Thunder. Delete it first.";
+      vi.mocked(putThrough).mockResolvedValueOnce({ error: made });
+      asked({}, { kind: "waiting", message: "1 match of the current round still to finish.", undecided: [] });
+      fireEvent.click(await side("Warriors"));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(made));
+      expect(await screen.findByText("1 match of the current round still to finish.")).toBeInTheDocument();
+    });
+
+    it("asks who gets the cup, which two can share", async () => {
+      asked({ label: "Final", final: true });
+      vi.mocked(putThrough).mockResolvedValue({ error: null });
+      openIt();
+      expect(await screen.findByRole("group", { name: /Who gets the cup\?$/ })).toBeInTheDocument();
+      asked({ label: "Final", final: true, chosen: ["t2", "t3"] }, { kind: "complete", message: "Warriors and Thunder share the cup." });
+      fireEvent.click(await side("They share it"));
+      expect(await screen.findByText("Warriors and Thunder share the cup.")).toBeInTheDocument();
+      expect(putThrough).toHaveBeenCalledWith("r1", "m2", ["t2", "t3"]);
+      expect(await side("They share it")).toBeChecked();
+      // It is saved, and nothing is left to create.
+      expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    });
   });
 
   it("asks how many groups for a mixed tournament", async () => {
