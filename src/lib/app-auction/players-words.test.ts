@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { addedSaid, AT_ONCE, groupsOf, headSaid, likeOf, mayOf, mergeSaid, pastedOf, placeWhy, playersOf, priceSaid, shownOf, toSend } from "../../../mobile/src/auction/setup/players-words";
+import { addedSaid, AT_ONCE, groupsOf, headSaid, inOf, isIn, lineSaid, listSaid, mayOf, mergeSaid, pastedOf, placeWhy, playersOf, priceSaid, shownOf, toSend, type Pasted } from "../../../mobile/src/auction/setup/players-words";
 import { auctionData, lot, player, sale, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -130,25 +130,36 @@ describe("what went in", () => {
 describe("a pasted name", () => {
   const known = (id: string, name: string, over: Partial<FoundPlayer> = {}): FoundPlayer => ({ id, name, ...over });
   const here = [known("p1", "Asha Rao"), known("p2", "Amit Jaiswal")];
-  const names = (like: FoundPlayer[]) => like.map((p) => p.name);
+  /** Each name with whom a search of OpenScorer finds for it. */
+  const pasted = (found: Record<string, FoundPlayer[]>, inThere = here) => pastedOf(Object.keys(found), inThere, (name) => found[name]!);
+  const as = (found: Record<string, FoundPlayer[]>) => pasted(found).map((line) => (typeof line.as === "string" ? line.as : line.as.id));
+  const likes = (name: string, found: FoundPlayer[] = []) => pasted({ [name]: found })[0]!.like.map((p) => p.name);
 
   it("may be somebody in the auction or of the club by the first name alone, a stranger only by the whole of it", () => {
-    expect(names(likeOf("Amit", here, []))).toEqual(["Amit Jaiswal"]);
-    expect(names(likeOf("Ravi", here, [known("u1", "Ravi Kumar"), known("u2", "Ravi Menon", { clubMember: true })]))).toEqual(["Ravi Menon"]);
-    expect(names(likeOf("Sandip Patil", here, [known("u1", "Sandeep Patil"), known("u2", "Sandip Patel")]))).toEqual(["Sandeep Patil"]);
+    expect(likes("Amit")).toEqual(["Amit Jaiswal"]);
+    expect(likes("Ravi", [known("u1", "Ravi Kumar"), known("u2", "Ravi Menon", { clubMember: true })])).toEqual(["Ravi Menon"]);
+    expect(likes("Sandip Patil", [known("u1", "Sandeep Patil"), known("u2", "Sandip Patel")])).toEqual(["Sandeep Patil"]);
     // Found again on OpenScorer, they are still one.
-    expect(likeOf("Asha Rao", here, [known("p1", "Asha Rao", { matches: 12 })])).toHaveLength(1);
+    expect(likes("Amit", [known("p2", "Amit Jaiswal", { clubMember: true })])).toEqual(["Amit Jaiswal"]);
   });
 
-  const as = (list: Record<string, FoundPlayer[]>) => pastedOf(Object.keys(list), (name) => list[name]!).map((line) => (typeof line.as === "string" ? line.as : line.as.id));
-
   it("is new where nobody is like it, and asked about where somebody is", () => {
-    expect(as({ "Dev Patel": [], "Ravi Kumar": [known("u1", "Ravi Kumar")] })).toEqual(["new", "ask"]);
-    // Sounds like the one above.
-    expect(pastedOf(["Sandeep Patil", "Sandip Patil"], () => [])).toEqual([
-      { name: "Sandeep Patil", like: [], twice: null, as: "new" },
-      { name: "Sandip Patil", like: [], twice: "Sandeep Patil", as: "ask" },
+    expect(as({ "Dev Patel": [], "Ravi Kumar": [known("u1", "Ravi Kumar")], Amit: [] })).toEqual(["new", "ask", "ask"]);
+    expect(pasted({ "Sandeep Patil": [], "Sandip Patil": [] })).toEqual([
+      { name: "Sandeep Patil", like: [], why: null, as: "new" },
+      { name: "Sandip Patil", like: [], why: "Sandeep Patil is in your list too.", as: "ask" },
     ]);
+  });
+
+  it("is whoever is in the auction by that very name: a list grows, and is pasted again", () => {
+    const [line, other] = pasted({ "asha rao": [known("u7", "Asha Rao")], "Dev Patel": [] });
+    expect(line!.as).toMatchObject({ id: "p1" });
+    expect([isIn(line!, inOf(here)), isIn(other!, inOf(here))]).toEqual([true, false]);
+    // Another organiser has put them in meanwhile.
+    expect(isIn(other!, inOf([...here, known("p9", "Dev Patel")]))).toBe(true);
+    // Somebody else of the same name, as the organiser has said.
+    expect(isIn({ name: "Asha Rao", like: here, why: null, as: "new" }, inOf(here))).toBe(false);
+    expect(isIn({ name: "Ola Reed", like: [], why: null, as: "new", went: true }, inOf(here))).toBe(true);
   });
 
   it("is the club's member of that very name without a question, unless there are two", () => {
@@ -162,13 +173,27 @@ describe("a pasted name", () => {
   it("is sent the way the server takes it: known ones, new ones together, and by itself who is somebody else", () => {
     const ravi = known("u1", "Ravi Kumar");
     expect(toSend([
-      { name: "Ravi K", like: [ravi], twice: null, as: ravi },
-      { name: "Dev Patel", like: [], twice: null, as: "new" },
-      { name: "Ravi Kumar", like: [ravi], twice: null, as: "new" },
-      { name: "Sandip Patil", like: [], twice: "Sandeep Patil", as: "new" },
-      { name: "Ola Reed", like: [], twice: null, as: "out" },
-      { name: "Amit", like: [ravi], twice: null, as: "ask" },
+      { name: "Ravi K", like: [ravi], why: null, as: ravi },
+      { name: "Dev Patel", like: [], why: null, as: "new" },
+      { name: "Ravi Kumar", like: [ravi], why: null, as: "new" },
+      { name: "Sandip Patil", like: [], why: "Sandeep Patil is in your list too.", as: "new" },
+      { name: "Ola Reed", like: [], why: null, as: "out" },
+      { name: "Amit", like: [ravi], why: null, as: "ask" },
     ])).toEqual({ known: [{ name: "Ravi K", player: ravi }], fresh: ["Dev Patel"], apart: ["Ravi Kumar", "Sandip Patil"] });
+  });
+
+  it("says of the list what becomes of it", () => {
+    const ravi = known("u1", "Ravi Kumar");
+    const line = (as: Pasted["as"], like: FoundPlayer[] = []): Pasted => ({ name: "Ravi K", like, why: null, as });
+    expect(listSaid([line("new"), line("new"), line(ravi), line("ask")])).toBe("2 new · 1 on OpenScorer · 1 to decide");
+    expect(listSaid([line("out")])).toBe("1 left out");
+    expect(lineSaid(line("new"))).toBe("New on OpenScorer");
+    expect(lineSaid(line({ ...ravi, matches: 12 }))).toBe('"Ravi K" in your list · 12 matches');
+    expect(lineSaid({ ...line({ ...ravi, matches: 12 }), name: "ravi kumar" })).toBe("12 matches");
+    expect(lineSaid(line("ask", [ravi]))).toBe("Is this Ravi Kumar?");
+    expect(lineSaid(line("ask", [ravi, ravi]))).toBe("May be one of 2 players");
+    expect(lineSaid({ ...line("ask"), why: "Ravi Kumar is in your list too." })).toBe("Ravi Kumar is in your list too.");
+    expect(lineSaid(line("out"))).toBe("Left out");
   });
 
   it("goes in parts the server takes", async () => {
@@ -176,6 +201,16 @@ describe("a pasted name", () => {
     expect(AT_ONCE.known).toBe(MAX_ADD);
     expect(AT_ONCE.fresh).toBeLessThanOrEqual(MAX_NEW_AT_ONCE);
     // A sentence is no name. Cut as the server cuts it, it is still found in the auction afterwards.
-    expect(pastedOf(["x".repeat(80)], () => [])[0]!.name).toHaveLength(MAX_PLAYER_NAME);
+    expect(pastedOf(["x".repeat(80)], [], () => [])[0]!.name).toHaveLength(MAX_PLAYER_NAME);
+  });
+
+  it("is not compared with everybody: two hundred names and a full auction are looked at in a moment", () => {
+    const full = Array.from({ length: 400 }, (_, i) => known(`p${i}`, `Player${String.fromCharCode(97 + (i % 26))}${i} Rao`));
+    const compared = vi.spyOn(String.prototype, "normalize");
+    pastedOf(Array.from({ length: 200 }, (_, i) => `Somebody${i} Iyer`), full, () => []);
+    const times = compared.mock.calls.length;
+    compared.mockRestore();
+    // Each name by itself once or a few times, not each with each (80,000).
+    expect(times).toBeLessThan(4_000);
   });
 });

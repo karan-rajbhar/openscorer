@@ -1,7 +1,8 @@
 import { holdRefusal, isAmount, teamTotals } from "~/lib/auction/rules";
 import { categoryOf, describePlayer, setupSteps, startingPrice, statsLine } from "~/lib/auction/summary";
 import type { AuctionRules, PoolPlayer } from "~/lib/auction/types";
-import { sameNamePlayer, similarNamePlayer, type FoundPlayer } from "~/lib/player-search";
+import { normalizeText } from "~/lib/firebase/derive.mjs";
+import { foundPlayerHint, nameSoundKey, sameNamePlayer, similarNamePlayer, type FoundPlayer } from "~/lib/player-search";
 import { textHas } from "~/lib/utils";
 import type { PlayerLine } from "../board-words";
 import type { LiveAuction } from "../use-live-auction";
@@ -133,42 +134,80 @@ export interface Pasted {
   name: string;
   /** Whom it may mean: in the auction, in the club, or elsewhere on OpenScorer. */
   like: FoundPlayer[];
-  /** One further up in the list that sounds the same. */
-  twice: string | null;
+  /** Why else it is asked about, or was left out. */
+  why: string | null;
   /** What becomes of it: somebody new, somebody who is on OpenScorer, nobody, or somebody has to say. */
   as: "new" | "out" | "ask" | FoundPlayer;
+  /** This list has put them in. */
+  went?: boolean;
+}
+
+/** By their first name as it sounds: whoever a name may mean has the same one, so nobody else is looked at. */
+export function byFirstName(players: readonly FoundPlayer[] = []) {
+  const all = new Map<string, FoundPlayer[]>();
+  const first = (name: string) => nameSoundKey(name).split(" ")[0]!;
+  const add = (p: FoundPlayer) => { const key = first(p.name); all.set(key, [...(all.get(key) ?? []), p]); };
+  players.forEach(add);
+  return { add, of: (name: string): FoundPlayer[] => all.get(first(name)) ?? [] };
 }
 
 /**
- * Whom a name may mean. In a chat a first name is enough, so it is for those
- * in the auction and in the club too. A stranger is one only by the whole name.
+ * A list of names, each with what is likely to become of it: nobody is taken
+ * for somebody else unasked. In a chat a first name is enough, so it is for
+ * those in the auction (`here`) and in the club too. A stranger, `found` on
+ * OpenScorer, is one only by the whole name.
  */
-export function likeOf(name: string, here: readonly FoundPlayer[], found: readonly FoundPlayer[]): FoundPlayer[] {
-  const near = (p: FoundPlayer) => similarNamePlayer(name, [], [p]) !== null;
-  return [...here.filter(near), ...found.filter((p) => !here.some((h) => h.id === p.id) && (p.clubMember ? near(p) : similarNamePlayer(name, [p]) !== null))];
-}
-
-/** A list of names, each with what is likely to become of it: nobody is taken for somebody else unasked. */
-export function pastedOf(names: readonly string[], likes: (name: string) => FoundPlayer[]): Pasted[] {
-  const before: FoundPlayer[] = [];
+export function pastedOf(names: readonly string[], here: readonly FoundPlayer[], found: (name: string) => readonly FoundPlayer[]): Pasted[] {
+  const inThere = byFirstName(here);
+  const ids = new Set(here.map((p) => p.id));
+  const before = byFirstName();
   return names.map((typed) => {
     const name = typed.slice(0, MAX_NAME).trim();
-    const like = likes(typed);
-    const twice = similarNamePlayer(name, before)?.name ?? null;
-    before.push({ id: name, name });
+    const near = (p: FoundPlayer) => similarNamePlayer(name, [], [p]) !== null;
+    const known = inThere.of(name);
+    const like = [...known.filter(near), ...found(typed).filter((p) => !ids.has(p.id) && (p.clubMember ? near(p) : similarNamePlayer(name, [p]) !== null))];
+    const twice = similarNamePlayer(name, before.of(name));
+    before.add({ id: name, name });
     // The club's one member of that very name is who a list of the club means.
     const [member, second] = like.filter((p) => p.clubMember && sameNamePlayer(name, [p]));
-    return { name, like, twice, as: twice ? "ask" : member && !second ? member : like.length > 0 ? "ask" : "new" };
+    const as = sameNamePlayer(name, known) ?? (twice ? "ask" : member && !second ? member : like.length > 0 ? "ask" : "new");
+    return { name, like, why: twice && `${twice.name} is in your list too.`, as };
   });
 }
 
-/** By how the server takes them. It holds back a name that sounds like somebody when it comes in a list: whoever is somebody else all the same goes `apart`. */
+/** Somebody new who is like nobody: the server puts these in together. Of the others it wants to hear by itself that they are somebody else. */
+const isAlone = ({ like, why }: Pasted): boolean => like.length === 0 && why === null;
+
+/** Who is in the auction, to look names up in. */
+export const inOf = (players: readonly { id: string; name: string }[]) => ({ ids: new Set(players.map((p) => p.id)), names: new Set(players.map((p) => normalizeText(p.name))) });
+
+/** Whether a name of the list needs nothing any more: they are in, from before or by now. */
+export const isIn = (line: Pasted, there: ReturnType<typeof inOf>): boolean =>
+  line.went === true || (typeof line.as === "object" ? there.ids.has(line.as.id) : line.as === "new" && isAlone(line) && there.names.has(normalizeText(line.name)));
+
+/** By how the server takes them: up to so many known ones and new ones at once, and one by one whoever is somebody else in spite of the name. */
 export function toSend(lines: readonly Pasted[]): { known: { name: string; player: FoundPlayer }[]; fresh: string[]; apart: string[] } {
   const fresh = lines.filter((line) => line.as === "new");
-  const alone = (line: Pasted) => line.like.length > 0 || line.twice !== null;
   return {
-    known: lines.flatMap(({ name, as }) => (typeof as === "string" ? [] : [{ name, player: as }])),
-    fresh: fresh.filter((line) => !alone(line)).map((line) => line.name),
-    apart: fresh.filter(alone).map((line) => line.name),
+    known: lines.flatMap(({ name, as }) => (typeof as === "object" ? [{ name, player: as }] : [])),
+    fresh: fresh.filter(isAlone).map((line) => line.name),
+    apart: fresh.filter((line) => !isAlone(line)).map((line) => line.name),
   };
+}
+
+/** "12 new · 3 on OpenScorer · 5 to decide". */
+export function listSaid(lines: readonly Pasted[]): string {
+  const count = (is: (as: Pasted["as"]) => boolean, what: string) => {
+    const n = lines.filter((line) => is(line.as)).length;
+    return n > 0 ? `${n} ${what}` : null;
+  };
+  return [count((as) => as === "new", "new"), count((as) => typeof as === "object", "on OpenScorer"), count((as) => as === "ask", "to decide"), count((as) => as === "out", "left out")].filter(Boolean).join(" · ");
+}
+
+/** Under a name of the list: what becomes of it. */
+export function lineSaid({ name, like, why, as }: Pasted): string {
+  if (typeof as === "object") return [sameNamePlayer(name, [as]) ? null : `"${name}" in your list`, foundPlayerHint(as)].filter(Boolean).join(" · ");
+  if (as === "new") return "New on OpenScorer";
+  if (as === "out") return why ?? "Left out";
+  return like.length > 1 ? `May be one of ${like.length} players` : like[0] ? `Is this ${like[0].name}?` : (why ?? "Who is this?");
 }
