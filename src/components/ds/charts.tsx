@@ -315,6 +315,7 @@ export function WormChart({
     ((pointerX(e) - m.l) / pw) * maxOvers;
   const story = useOverStory({
     frame: ref,
+    wide: width * k,
     sides: series,
     overAt,
     x: (o) => x(o) * k,
@@ -538,6 +539,7 @@ export function OverBarsChart({
 
   const story = useOverStory({
     frame: ref,
+    wide: width * k,
     sides: series,
     // The middle of an over's bars is the over itself.
     overAt: (e) => (pointerX(e) - m.l) / slotW + 0.5,

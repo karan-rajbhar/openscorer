@@ -5,6 +5,8 @@ export const dynamic = "force-dynamic";
 /** Every merge puts an app there: `.github/workflows/android-apk.yml`. */
 const RELEASES = "https://github.com/karan-rajbhar/openscorer/releases";
 const KEPT_SECONDS = 600;
+/** No answer may mean that we asked too much. */
+const UNKNOWN_SECONDS = 60;
 
 interface App {
   version: string;
@@ -35,16 +37,17 @@ async function askGitHub(): Promise<App | null> {
 }
 
 let known: App | null = null;
-let knownAt = 0;
+let askAgainAt = 0;
 let asking: Promise<void> | null = null;
 
 async function newestAndroid(): Promise<App | null> {
-  if (known && Date.now() - knownAt < KEPT_SECONDS * 1000) return known;
+  if (Date.now() < askAgainAt) return known;
   asking ??= askGitHub()
     .then((app) => {
       // No answer: the last one it named is still there to be had.
       known = app ?? known;
-      knownAt = Date.now();
+      askAgainAt =
+        Date.now() + (known ? KEPT_SECONDS : UNKNOWN_SECONDS) * 1000;
     })
     .finally(() => {
       asking = null;

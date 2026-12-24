@@ -51,6 +51,8 @@ function Charts({ match, alone }: { match: Match; alone: boolean }) {
   // The first two innings race each other; a Test's others have their own figures below.
   // By hand: the compiler would make it anew at every over touched, and the charts with it.
   const race = useMemo(() => sides.slice(0, 2), [sides]);
+  // Both may have been given up before a ball, and the third bowled.
+  const raced = race.some((s) => s.overs.length > 0);
   const [touched, setTouched] = useState<Touched | null>(null);
   if (!sides.some((s) => s.overs.length > 0)) {
     if (log.isLoading) return <><Bone height={300} /><Bone height={300} /></>;
@@ -62,7 +64,7 @@ function Charts({ match, alone }: { match: Match; alone: boolean }) {
   const open = touched && race.some((s) => s.stories.has(touched.over)) ? touched : null;
   return (
     <>
-      {CHARTS.map(([kind, title]) => (
+      {raced && CHARTS.map(([kind, title]) => (
         // What is open at a chart lies over the card after it, too.
         <Card key={kind} style={{ padding: 16, gap: 12, zIndex: open?.on === kind ? 1 : 0 }}>
           <T v="strong">{title}</T>

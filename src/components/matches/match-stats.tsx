@@ -100,9 +100,10 @@ export function MatchStats({ match }: MatchStatsProps) {
 
   return (
     <div className="@container w-full space-y-6 md:[--pinned-jumps:3rem]">
-      {/* Jump bar: from tablets up it pins under the match's tabs. A phone
-          has no room for a third pinned row, so there it stays here. */}
-      <div className="no-scrollbar flex items-center gap-1 rounded-full bg-card/90 p-1 shadow-soft ring-1 ring-border/40 backdrop-blur-sm max-md:overflow-x-auto md:sticky md:top-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.25rem)] md:z-10 md:flex-wrap">
+      {/* Jump bar: from tablets up it pins under the match's tabs, in one row
+          as `--pinned-jumps` says. A phone has no room for a third pinned
+          row, so there it stays here. */}
+      <div className="no-scrollbar flex items-center gap-1 rounded-full bg-card/90 p-1 shadow-soft ring-1 ring-border/40 backdrop-blur-sm overflow-x-auto md:sticky md:top-[calc(var(--pinned-top,0px)+var(--pinned-tabs,0px)+0.25rem)] md:z-10">
         <span className="hidden px-2.5 text-xs text-muted-foreground @3xl:inline-block">
           Jump to
         </span>

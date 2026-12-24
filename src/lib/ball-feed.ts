@@ -59,14 +59,14 @@ export interface FeedOver {
   spoken: string;
 }
 
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const count = (n: number | string, one: string) => `${n} ${one}${Number(n) === 1 ? "" : "s"}`;
 const outLoud = (score: string) => score.replace("/", " for ");
 const short = (p: BallEvent["batsman"]) => initialAndSurname(p?.full_name) || "Batter";
 const RANK = { wicket: 0, milestone: 1, quiet: 2 };
 
 /** What an over brought, read out: `events` only where nothing else tells them. */
 const overOutLoud = (o: Pick<FeedOver, "sum" | "score" | "bowlers">, events: OverEvent[] = []) =>
-  [o.sum, o.score && outLoud(o.score), ...events.map((e) => e.text), o.bowlers.replace(/(\d)\/(\d)/g, "$1 for $2").replace(/ \((.*?)\)/g, " in $1 overs")].filter(Boolean).join(". ");
+  [o.sum, o.score && outLoud(o.score), ...events.map((e) => e.text), o.bowlers.replace(/(\d)\/(\d)/g, "$1 for $2").replace(/ \((\d[\d.]*)\)/g, (_, n: string) => ` in ${count(n, "over")}`)].filter(Boolean).join(". ");
 
 /** The reason a scorer gave, without the words the server puts around it: those are in `said`. */
 function noteOf(b: BallEvent, between: boolean): string | null {

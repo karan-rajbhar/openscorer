@@ -12,9 +12,13 @@ export const oversTold = (sides: Sides): number[] =>
     (a, b) => a - b,
   );
 
-/** The one of them nearest to `at`, which is an over and a part of it. */
-export const overNear = (told: readonly number[], at: number): number =>
-  told.reduce((near, o) => (Math.abs(o - at) < Math.abs(near - at) ? o : near));
+/** The one of them nearest to `at`, which is an over and a part of it; null where nobody batted. */
+export const overNear = (told: readonly number[], at: number): number | null =>
+  told.reduce<number | null>(
+    (near, o) =>
+      near === null || Math.abs(o - at) < Math.abs(near - at) ? o : near,
+    null,
+  );
 
 /** One on from `over`, or one back; before the first is none. */
 export function stepOver(
