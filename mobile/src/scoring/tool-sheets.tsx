@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
+import { oversSaid } from "@/matches/match-words";
 import { REPLACE, replacePath } from "@/matches/replace";
 import { List, Row, SwitchRow } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
@@ -175,7 +176,7 @@ function TargetForm({ s }: { s: LoadedScreen }) {
       return res;
     };
     return (
-      <Sheet open onClose={() => setRain(null)} title="The target after rain" footer={button("set-rain-target", now ? `Set ${now.target} in ${now.overs} overs` : "Fill in the first innings", now !== null, set)}>
+      <Sheet open onClose={() => setRain(null)} title="The target after rain" footer={button("set-rain-target", now ? `Set ${now.target} in ${oversSaid(String(now.overs))}` : "Fill in the first innings", now !== null, set)}>
         <RainView match={s.match} rain={rain} onChange={setRain} />
       </Sheet>
     );

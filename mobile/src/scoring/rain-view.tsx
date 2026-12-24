@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
+import { oversSaid } from "@/matches/match-words";
 import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
@@ -38,7 +39,7 @@ export function RainView({ match, rain, onChange }: { match: Match; rain: Rain; 
         </>
       ) : (
         <List>
-          <Row testID="rain-first" title="First innings" note={`${rain.runs} in ${rain.overs} overs`} onPress={() => setTyped(true)} />
+          <Row testID="rain-first" title="First innings" note={`${rain.runs} in ${oversSaid(String(rain.overs))}`} onPress={() => setTyped(true)} />
           <Row testID="rain-stop" title="Play stopped" note={stopWords(rain)} onPress={() => setTyped(true)} />
         </List>
       )}
@@ -46,7 +47,7 @@ export function RainView({ match, rain, onChange }: { match: Match; rain: Rain; 
         <>
           <T v="label" c="muted">{begun(rain.bowled) ? `Overs for the whole chase, with the ${rain.bowled} bowled already` : "Overs for the chase"}</T>
           <List><Stepper testID="rain-overs" title="Overs" one="over" value={now.overs} min={now.min} max={now.max} onChange={(chase) => set({ chase })} /></List>
-          <T v="title" figures center accessibilityLiveRegion="polite">{`${now.target} in ${now.overs} overs`}</T>
+          <T v="title" figures center accessibilityLiveRegion="polite">{`${now.target} in ${oversSaid(String(now.overs))}`}</T>
           {now.reached ? <T c="warning" center>They have these runs already: this target ends the match.</T>
             : now.par === null ? null : <T c="muted" figures center>{`If play does not go on, more than ${now.par} wins and ${now.par} is a tie.`}</T>}
         </>
