@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { batterSaid, bowlerSaid, fallenOf, inningsSaid, openInnings, paceOf, restOf, standsOf } from "../../../mobile/src/matches/innings-card";
-import { allInnings } from "~/lib/match-report";
+import { batterSaid, bowlerSaid, fallenOf, inningsSaid, paceOf, restOf, standsOf } from "../../../mobile/src/matches/innings-card";
+import { allInnings, openInnings } from "~/lib/match-report";
 import type { BattingPerformance, Innings, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 

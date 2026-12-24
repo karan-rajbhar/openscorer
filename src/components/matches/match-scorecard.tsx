@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Card } from "~/components/ds/card";
 import { Columns } from "~/components/ds/columns";
 import { Disclosure } from "~/components/ds/disclosure";
@@ -11,7 +12,11 @@ import {
 } from "~/components/ds/scorecard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import type { Match } from "~/lib/match-types";
-import { allInnings, type ReportInnings } from "~/lib/match-report";
+import {
+  allInnings,
+  openInnings,
+  type ReportInnings,
+} from "~/lib/match-report";
 import { inningsInPlay } from "~/lib/cricket";
 import { playerHrefOf } from "~/lib/player-href";
 import { standDataOf } from "~/lib/stands";
@@ -23,7 +28,7 @@ interface MatchScorecardProps {
    * where a stray tap must not leave the scoring.
    */
   links?: boolean;
-  /** The innings to open at; else the one that matters now. */
+  /** The innings to open at; else it goes along with play. */
   opens?: string;
 }
 
@@ -48,6 +53,11 @@ export function MatchScorecard({
   links = true,
   opens,
 }: MatchScorecardProps) {
+  // Chosen by hand, it stays; else the innings that matters now.
+  const [picked, setPicked] = useState(opens);
+  const [watched] = useState(
+    match.status !== "completed" && match.status !== "abandoned",
+  );
   const innings = allInnings(match);
   const hrefOf = (id: string | null) => (links ? playerHrefOf(id) : undefined);
 
@@ -59,16 +69,12 @@ export function MatchScorecard({
     );
   }
 
-  // While it is on, the innings that matters now; once over, from the start.
-  const over = match.status === "completed" || match.status === "abandoned";
   const current =
-    innings.find((i) => i.id === opens) ??
-    innings.find((i) => i.inProgress) ??
-    (over ? innings[0]! : innings.at(-1)!);
+    innings.find((i) => i.id === picked) ?? openInnings(match, watched)!;
   const sideName = (inn: ReportInnings) => inn.team.name;
 
   return (
-    <Tabs defaultValue={current.id} className="w-full">
+    <Tabs value={current.id} onValueChange={setPicked} className="w-full">
       {/* The selected side is filled in the primary colour; the other stays
           a plain, readable button (a muted one looks disabled). */}
       <TabsList
