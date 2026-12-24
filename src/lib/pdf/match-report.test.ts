@@ -164,6 +164,16 @@ describe("in a match report", () => {
     expect(all).toContain("1-0 H One 0.1 ov");
   });
 
+  it("two innings a side have their scores one way everywhere, and both innings in charts where there is room", async () => {
+    const test = await said(MATCHES["a Test"]!());
+    expect(test.first).toEqual(expect.arrayContaining(["213 & 306", "299 & 162"]));
+    expect(test.texts).toEqual(expect.arrayContaining(["213 35.0 ov", "HK 1st innings 213", "MOW 1st innings 299"]));
+    expect(test.texts.filter((t) => /\d\/10\b/.test(t))).toEqual([]);
+    const later = (all: string[]) => all.filter((t) => /^(HK|MOW) 2nd innings \d/.test(t)).sort();
+    expect([test.pages, later(test.texts)]).toEqual([3, []]);
+    expect(later((await said(MATCHES["twenty batters"]!())).texts)).toEqual(["HK 2nd innings 442", "MOW 2nd innings 507/11"]);
+  });
+
   it("a match being played says where it stood and when", async () => {
     const { first } = await said(playedMatch({ dice: 5, stop: { innings: 1, balls: 47 }, match: { ...about, status: "live" } }));
     expect(first).toContain("In progress at 19:30 on 20 Jul 2026");

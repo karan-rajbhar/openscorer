@@ -63,6 +63,12 @@ describe("blocks on pages", () => {
     expect(signed(720)).toBe(3);
   });
 
+  it("leave out what is only there to fill room when it would cost a page", () => {
+    const filled = (h: number) => put([of("a", h)], [of("b", h)], { items: [of("spare", 150)], fills: "any page", spare: true }).map((p) => `${p.page} ${p.name}`);
+    expect(filled(600)).toEqual(["1 a", "1 spare", "2 b"]);
+    expect(filled(700)).toEqual(["1 a", "2 b"]);
+  });
+
   it("let a section begin with its first table when nothing else fills the page", () => {
     const all = put([of("a", 400)], [of("title", 30), table("bat", 10, 20), table("bowl", 10, 20)]);
     expect(page(all, 1)).toContain("bat10");

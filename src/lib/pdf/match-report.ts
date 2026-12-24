@@ -10,7 +10,7 @@ import { firstPage, isOver } from "./first-page";
 import { drawPdf, type Item, type Pdf, type Section, type Strip } from "./flow";
 import { INK, type Ink } from "./ink";
 import { named, overByOver } from "./over-by-over";
-import { SERIES } from "./over-charts";
+import { howRunsCame, SERIES } from "./over-charts";
 import type { Block, Paper, Words } from "./paper";
 import { grid, HEAD, quiet, stack, strong, tied, type Side } from "./parts";
 import { scorecard } from "./scorecard";
@@ -98,6 +98,7 @@ function restOf(paper: Paper, match: Match, report: MatchReportModel, zone: stri
   const known = [...(report.phases ? [phases(paper, report.phases)] : []), information(paper, [...report.info.filter((r) => !SAID.has(r.label)), ...made])];
   return [
     { items: report.impact.length > 0 ? [{ columns: [known, [impact(paper, report.impact)]], shares: [1, 1] }] : known, fills: "any page" },
+    ...(report.laterCharts ? [{ items: [howRunsCame(paper, report.laterCharts)], fills: "any page" as const, spare: true }] : []),
     ...(report.overs ? [{ items: [overByOver(paper, report.overs, shortNames(report))] }] : []),
     // On the page with the result, or at the end.
     ...(report.tournament && over ? [{ items: [signoff(paper, report.signoff)], fills: "first page" as const }] : []),

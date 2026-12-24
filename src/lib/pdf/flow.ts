@@ -17,6 +17,8 @@ export interface Section {
   continued?: Block;
   /** May stand earlier, where it fills what the next one would leave empty. */
   fills?: "any page" | "first page";
+  /** Good to have where there is room: left out when the report would be a page longer for it. */
+  spare?: boolean;
 }
 
 interface Spot { page: number; y: number }
@@ -120,8 +122,17 @@ function laySection({ items, continued }: Section, at: Spot): Laid {
   return { ...laid, placed: [...laid.placed, ...(heading ? pages.map((page) => ({ page, x: PAGE.edge, y: topOf(page), box: heading })) : [])] };
 }
 
-/** Where everything goes. If this page does not hold the next section, one that may fill it and fits comes first. */
+const pagesOf = (placed: readonly Placed[]) => Math.max(1, ...placed.map((p) => p.page));
+
+/** Where everything goes. */
 export function place(sections: readonly Section[]): Placed[] {
+  const all = placeAll(sections);
+  const needed = placeAll(sections.filter((section) => !section.spare));
+  return pagesOf(all) > pagesOf(needed) ? needed : all;
+}
+
+/** If this page does not hold the next section, one that may fill it and fits comes first. */
+function placeAll(sections: readonly Section[]): Placed[] {
   const waiting = [...sections];
   const placed: Placed[] = [];
   let at: Spot = { page: 1, y: topOf(1) };
@@ -154,7 +165,7 @@ export async function drawPdf(title: string, compose: (paper: Paper) => { about:
   const paper = new Paper(title);
   const { about, sections } = compose(paper);
   const placed = place(sections);
-  const pages = Math.max(1, ...placed.map((p) => p.page));
+  const pages = pagesOf(placed);
   while (paper.page < pages) {
     paper.nextPage();
     if (paper.page > 1) runningHead(paper, about, pages);

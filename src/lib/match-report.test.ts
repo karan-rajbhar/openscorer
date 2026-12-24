@@ -902,10 +902,33 @@ describe("a Test's report", () => {
     expect(r.phases).toBeNull();
   });
 
-  it("puts both innings in each side's summary", () => {
-    const r = buildMatchReport(test, URL_);
-    expect(r.summary[0]!.scoreLine).toMatch(/^300\/7d & 150\/10/);
-    expect(r.summary[1]!.scoreLine).toMatch(/^250 & 150\/10/);
+  const ball = [{ innings_id: "x", over_number: 1, ball_number: 1, ball_sequence: 1, runs_scored: 1, extras: 0, is_wicket: false }] as never;
+  const played = (innings: Innings[]) => ({ ...test, innings: innings.map((i) => ({ ...i, ball_by_ball: ball })) });
+
+  // As the site writes an innings that is over (`inningsScoreText`).
+  it("writes a side that was all out one way: in the summary, over its innings and beside the charts", () => {
+    const r = buildMatchReport(played(test.innings!), URL_);
+    expect(r.summary.map((s) => s.scoreLine)).toEqual(["300/7d & 150", "250 & 150"]);
+    expect(r.innings.map((i) => i.score)).toEqual(["300/7d", "250", "150", "150"]);
+    expect(r.charts!.sides.map((s) => s.score)).toEqual(["300/7d", "250"]);
+    // Seven a side: six wickets are all of them.
+    const seven = (innings: Innings) => buildMatchReport({ ...test, wickets_per_innings: 6, innings: [innings] }, URL_).summary.map((s) => s.scoreLine);
+    expect(seven(inn(1, "t1", 95, { total_wickets: 6 }))).toEqual(["95", "Yet to bat"]);
+    expect(seven(inn(1, "t1", 95, { total_wickets: 4, is_completed: false }))).toEqual(["95/4", "Yet to bat"]);
+    // With one innings a side, as on the match page.
+    const one = { ...test, innings_per_side: 1, match_format: "T20", overs_per_innings: 20 } as const;
+    expect(buildMatchReport({ ...one, innings: [inn(1, "t1", 95, { total_balls: 90 })] }, URL_).innings[0]!.score).toBe("95/10");
+  });
+
+  it("has the second innings of both in charts of their own, each side in its colour", () => {
+    const sides = (innings: Innings[]) => buildMatchReport(played(innings), URL_).laterCharts?.sides.map((s) => [s.side, s.label]);
+    expect(sides(test.innings!)).toEqual([[0, "RTG 2nd innings"], [1, "CKS 2nd innings"]]);
+    // The side that follows on bats first.
+    expect(sides([inn(1, "t1", 400), inn(2, "t2", 150), inn(3, "t2", 300, { follow_on: true }), inn(4, "t1", 51)])).toEqual([[0, "RTG 2nd innings"], [1, "CKS 2nd innings"]]);
+    expect(sides([inn(1, "t1", 400), inn(2, "t2", 150), inn(3, "t2", 200, { follow_on: true })])).toEqual([[1, "CKS 2nd innings"]]);
+    expect(sides(test.innings!.slice(0, 2))).toBeUndefined();
+    // Super overs are not anybody's second innings.
+    expect(buildMatchReport({ ...played(test.innings!), innings_per_side: 1 }, URL_).laterCharts).toBeNull();
   });
 
   it("marks a follow-on on the innings that follows on", () => {

@@ -6,6 +6,7 @@ import {
   inningsScoreText,
   isForfeited,
   isTwoInningsMatch,
+  sideScoreText,
   standingLine,
 } from "~/lib/multi-innings";
 import type { Match } from "./match-types";
@@ -800,9 +801,16 @@ export interface ReportPhaseRow {
 
 export interface ReportChartSide {
   key: string;
+  /** Which side it is, in batting order: its colour. */
+  side: 0 | 1;
   label: string;
   score: string;
   overs: { over: number; runs: number; wickets: number; total: number; totalWickets: number }[];
+}
+
+export interface ReportCharts {
+  maxOvers: number;
+  sides: ReportChartSide[];
 }
 
 export interface MatchReportModel {
@@ -833,7 +841,9 @@ export interface MatchReportModel {
   innings: ReportInnings[];
   phases: { teams: [string, string]; rows: ReportPhaseRow[] } | null;
   impact: ImpactLeader[];
-  charts: { maxOvers: number; sides: ReportChartSide[] } | null;
+  charts: ReportCharts | null;
+  /** The second innings of both, in a match of two innings a side. */
+  laterCharts: ReportCharts | null;
   /** Over N of each innings side by side (null: that innings had none). */
   overs: { teams: [string, string]; rows: [OverData | null, OverData | null][] } | null;
   signoff: { role: string; name: string | null }[];
@@ -1021,6 +1031,10 @@ export function allInnings(match: Match): ReportInnings[] {
     );
 }
 
+/** One way all through a report: with two innings a side "213" all out, "450/7d", "180/4"; with one as on the match page, "120/10". */
+const reportScore = (match: Match, inn: InningsRow) =>
+  inningsScoreText(inn, isTwoInningsMatch(match) ? (match.wickets_per_innings ?? 10) : Infinity);
+
 function phasesOf(match: Match): MatchReportModel["phases"] {
   // Powerplay and death overs need an overs limit: none in a Test.
   if (isTwoInningsMatch(match) && !match.overs_per_innings) return null;
@@ -1051,17 +1065,19 @@ function phasesOf(match: Match): MatchReportModel["phases"] {
   };
 }
 
-function chartsOf(match: Match): MatchReportModel["charts"] {
-  // A Test compares each side's first innings, and says so.
-  const which = isTwoInningsMatch(match) ? " 1st innings" : "";
-  const sides = mainInningsInOrder(match)
-    .filter((inn): inn is InningsRow => Boolean(inn))
-    .map((inn) => {
+/** An innings of each side, `from` on: with two innings a side the first of both or, from the third, the second, and says which. */
+function chartsOf(match: Match, from: 1 | 3 = 1): ReportCharts | null {
+  const [{ team: first }] = sidesInBattingOrder(match);
+  const which = isTwoInningsMatch(match) ? ` ${from === 1 ? "1st" : "2nd"} innings` : "";
+  const sides = (match.innings ?? [])
+    .filter((inn) => inn.innings_number === from || inn.innings_number === from + 1)
+    .map((inn): ReportChartSide => {
       const team = inn.team_id === match.team2_id ? match.team2 : match.team1;
       return {
         key: inn.id,
+        side: team.id === first.id ? 0 : 1,
         label: `${tagOf(team)}${which}`,
-        score: `${inn.total_runs ?? 0}/${inn.total_wickets ?? 0}`,
+        score: reportScore(match, inn),
         overs: getInningsOverComparison(inn, match).map((o) => ({
           over: o.overNumber,
           runs: o.runs,
@@ -1071,7 +1087,8 @@ function chartsOf(match: Match): MatchReportModel["charts"] {
         })),
       };
     })
-    .filter((s) => s.overs.length > 0);
+    .filter((s) => s.overs.length > 0)
+    .sort((a, b) => a.side - b.side);
   if (sides.length === 0) return null;
   return {
     maxOvers: Math.max(
@@ -1199,7 +1216,12 @@ export function buildMatchReport(
 ): MatchReportModel {
   // Batting order: the side that batted first, then the chase.
   const [{ team: first }, { team: second }] = sidesInBattingOrder(match);
-  const summary = buildExportSummary(match, matchUrl);
+  const two = isTwoInningsMatch(match);
+  const rows = match.innings ?? [];
+  const { team1, team2 } = buildExportSummary(match, matchUrl);
+  // Its innings have their overs where they are shown: beside "213 & 306" they would be anybody's.
+  const inBoth = (stats: ExportTeamStats, team: { id: string }) =>
+    two ? { ...stats, scoreLine: sideScoreText(match, rows, team.id) || stats.scoreLine } : stats;
   return {
     title: match.title,
     fileName: `${first.name} vs ${second.name} – match report.pdf`
@@ -1215,11 +1237,12 @@ export function buildMatchReport(
     teams: [teamRef(first), teamRef(second)],
     info: infoOf(match),
     playerOfTheMatch: playerAwardOf(match),
-    summary: [summary.team1, summary.team2],
-    innings: allInnings(match),
+    summary: [inBoth(team1, first), inBoth(team2, second)],
+    innings: allInnings(match).map((i) => ({ ...i, score: reportScore(match, rows.find((r) => r.id === i.id)!) })),
     phases: phasesOf(match),
     impact: calculateMatchImpactLeaders(match),
     charts: chartsOf(match),
+    laterCharts: two ? chartsOf(match, 3) : null,
     overs: oversOf(match),
     signoff: signoffOf(match),
   };

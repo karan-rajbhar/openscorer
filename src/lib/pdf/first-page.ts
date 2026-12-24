@@ -7,7 +7,7 @@ import type { PlayerAward } from "~/lib/player-award";
 import { matchTitle } from "~/lib/share-match";
 import type { Item, Section, Strip } from "./flow";
 import { INK } from "./ink";
-import { overBars, runRace } from "./over-charts";
+import { howRunsCame } from "./over-charts";
 import type { Block, Paper, Words } from "./paper";
 import { brandMark, crest, grid, HEAD, inset, qrCode, quiet, row, stack, strong, type Side } from "./parts";
 
@@ -37,7 +37,7 @@ export function firstPage(paper: Paper, told: Told): Section[] {
       items: [
         result(paper, told),
         ...summary.flatMap((stats) => bestOf(paper, stats)),
-        ...(charts ? [{ columns: [[runRace(paper, charts)], [overBars(paper, charts)]], shares: [1, 1] }] : []),
+        ...(charts ? [howRunsCame(paper, charts)] : []),
       ],
     },
   ];
@@ -112,11 +112,11 @@ function result(paper: Paper, told: Told): Block {
 }
 
 function sideRow(paper: Paper, match: Match, side: Side, scoreLine: string): Block {
-  // "178/5 (20.0)": the score large, its overs beside it.
+  // "178/5 (20.0)": the score large, its overs beside it. "213 & 306" has none, and "Yet to bat" is no score.
   const [score = "", overs] = scoreLine.replace(")", "").split(" (");
   const winner = [match.team1, match.team2].find((t) => t.id === match.winning_team_id);
   const colour = winner && winner.name !== side.name ? INK.mutedText : INK.foreground;
-  const words: Words = overs ? [{ text: score, size: score.length > 9 ? 13 : 18, weight: "bold", colour }, quiet(` ${overs}\u00a0ov`, 8.5)] : quiet(score, 8.5);
+  const words: Words = /\d/.test(score) ? [{ text: score, size: score.length > 14 ? 13 : 18, weight: "bold", colour }, quiet(overs ? ` ${overs}\u00a0ov` : "", 8.5)] : quiet(score, 8.5);
   return row([[crest(paper, side, 26), 26], [paper.text({ text: side.name, size: 13, weight: "semibold", colour })], [paper.text(words, { align: "right" }), 190]], 11);
 }
 
