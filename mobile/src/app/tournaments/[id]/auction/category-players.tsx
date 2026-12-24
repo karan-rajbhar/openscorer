@@ -4,5 +4,5 @@ import { SetupPage } from "@/auction/setup/page";
 
 export default function CategoryPlayersPage() {
   const { category = "" } = useLocalSearchParams<{ category?: string }>();
-  return <SetupPage title="Choose players">{(now) => <CategoryPlayers now={now} category={category} />}</SetupPage>;
+  return <SetupPage>{(now) => <CategoryPlayers now={now} category={category} />}</SetupPage>;
 }
