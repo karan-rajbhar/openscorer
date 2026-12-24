@@ -85,9 +85,10 @@ const ENDED = new Set(["completed", "abandoned", "cancelled"]);
 /**
  * The match page's "More" menu: the tools few people need (streaming the
  * match, which leads on to the control room; inviting scorers until it ends;
- * a side that did not turn up; the DLS calculator while live; a finished
- * match's ball-by-ball data; Report, for everybody) and, for its organisers
- * (who may delete it), Reschedule before the start and Delete match.
+ * the DLS calculator while live; a finished match's ball-by-ball data;
+ * Report, for everybody) and, for its organisers (who may delete it),
+ * Reschedule before the start and Delete match. Its scorers say here, before
+ * the start, that a side did not turn up.
  *
  * Once the match ends, Stream stays for its scorers and streamers only: a
  * stream outlasts the last ball (the result, sponsors), and this is the one
