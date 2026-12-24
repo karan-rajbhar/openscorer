@@ -275,7 +275,7 @@ const REPLAY_STEPS: {
  * device's own included.
  */
 export function replayOnDevice(
-  start: LocalScoringContext,
+  start: ReplayedContext,
   actions: readonly QueuedAction[],
   match: DeviceInningsMatch | null,
 ): ReplayedContext {

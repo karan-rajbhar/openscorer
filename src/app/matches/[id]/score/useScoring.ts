@@ -132,7 +132,7 @@ import {
   isSquadAddition,
   queuedAdditions,
 } from "./saving/queueing";
-import { changesBalls, isCorrection, withCorrections } from "./saving/corrections";
+import { changesBalls, isCorrection, replacedCorrection, withCorrections } from "./saving/corrections";
 import { eventNotice, type UndoNotice } from "./saving/undo-notice";
 import {
   type ReplayedContext,
@@ -1992,6 +1992,7 @@ export function useScoring(
           total_runs: state.total_runs,
           total_wickets: state.total_wickets,
           total_balls: state.total_balls,
+          is_completed: state.innings_completed,
           batting_performances: updatedBatting,
           bowling_performances: updatedBowling,
         };
@@ -2111,12 +2112,14 @@ export function useScoring(
       | "swapBatters"
       | "correctOverBowler",
     payload: QueuedAction["payload"],
+    /** One in the queue whose place it takes. */
+    replaced?: QueuedAction,
   ): { error: string | null } | null => {
-    if (!INSTANT_SCORING || awaitingServer) return null;
+    if (!INSTANT_SCORING) return null;
     const confirmed = snapshotRef.current;
     const base = baseRef.current;
     if (!confirmed || !base) return null;
-    const pending = notConfirmed();
+    const pending = notConfirmed().filter((a) => a.queueId !== replaced?.queueId);
     if (pending.some((a) => !a.instant)) return null;
     const queueId = newActionId();
     const action = {
@@ -2127,6 +2130,9 @@ export function useScoring(
       enqueuedAt: Date.now(),
       instant: true,
     } as QueuedAction;
+    const corrects = isCorrection(action);
+    // An innings that is over can still be corrected.
+    if (awaitingServer && !(corrects && awaiting === "innings_end")) return null;
     const names = squadNames();
     const before = foldPending(
       { snapshot: confirmed, base },
@@ -2148,7 +2154,6 @@ export function useScoring(
       return { error };
     }
     if (folded.applied !== pending.length + 1) return null;
-    const corrects = isCorrection(action);
     enqueueAction(matchId, type, payload, queueId, {
       instant: true,
       // A correction names its balls: right whatever was scored since.
@@ -2158,6 +2163,7 @@ export function useScoring(
     // shown, it would never be sent. The caller sends it straight away
     // instead, and the screen shows it once the server has it.
     if (!isQueued(matchId, queueId)) return null;
+    if (replaced) removeAction(matchId, replaced.queueId);
     // For an instant undo of this ball (or logged event): the state just
     // before it.
     if (
@@ -2245,7 +2251,9 @@ export function useScoring(
         : null);
 
     if (currentCtx) {
-      if (isInningsOver(currentCtx)) {
+      const played = match?.innings?.find((i) => i.innings_number === currentCtx.currentInnings);
+      // A correction can leave a ball to come in an innings that is closed.
+      if (played?.is_completed || isInningsOver(currentCtx)) {
         // Offline nothing finishes the match: the server decides the
         // result once the queue reaches it.
         toast.error(
@@ -2567,6 +2575,7 @@ export function useScoring(
     const waiting = withoutUndone(actions);
     const {
       applied,
+      endsInnings,
       state: { snapshot },
     } = foldPending(
       { snapshot: confirmed, base: baseRef.current },
@@ -2575,20 +2584,17 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
-    return replayOnDevice(
-      buildContextFromMatch(
-        snapshot.match,
-        snapshot.strikerId,
-        snapshot.nonStrikerId,
-        snapshot.bowlerId,
-        deliveriesThisOver(
-          snapshot.thisOverDeliveries,
-          snapshot.match.current_over,
-        ),
+    const start = buildContextFromMatch(
+      snapshot.match,
+      snapshot.strikerId,
+      snapshot.nonStrikerId,
+      snapshot.bowlerId,
+      deliveriesThisOver(
+        snapshot.thisOverDeliveries,
+        snapshot.match.current_over,
       ),
-      waiting.slice(applied),
-      match,
     );
+    return replayOnDevice({ ...start, inningsCompleted: endsInnings }, waiting.slice(applied), match);
   };
 
   /** The screen after `undone` was taken back on this device: the score `ctx`. */
@@ -2822,11 +2828,13 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: err };
     }
-    if (scoreInstantly("updateBall", params)) {
+    const replaced = () => replacedCorrection(getPendingActions(matchId), params.ballId);
+    if (scoreInstantly("updateBall", params, replaced())) {
       setIsProcessing(false);
       return { data: null, error: null, queued: isOfflineNow() };
     }
     const queueIt = (sent?: { queueId: string }) => {
+      const before = replaced();
       const kept = queueAction(matchId, "updateBall", params, sent?.queueId, {
         sent: Boolean(sent),
       });
@@ -2835,6 +2843,7 @@ export function useScoring(
         setIsProcessing(false);
         return { data: null, error: NOT_KEPT_ON_PHONE };
       }
+      if (before) removeAction(matchId, before.queueId);
       refreshQueueState();
       setIsProcessing(false);
       return { data: null, error: null, queued: true };

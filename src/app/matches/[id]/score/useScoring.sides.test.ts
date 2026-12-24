@@ -747,6 +747,99 @@ describe("a correction", () => {
     expect(stored()).toEqual([3, 4, { a1: 4, a2: 0 }]);
   });
 
+  /** One over an innings: these runs by Alpha, Bravo's opening pair in, and these by them. */
+  async function chase(first: number[], then: number[]) {
+    seed({ overs_per_innings: 1 });
+    const r = await bowled(...first);
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    for (const runsScored of then) await balls(r, 1, { runsScored });
+    await saved();
+    await settled();
+    return r;
+  }
+  /** The innings in play on the screen: which, its balls and its runs. */
+  const inPlay = ({ current: { match } }: Screen) => {
+    const inn = match!.innings![match!.current_innings - 1]!;
+    return [inn.innings_number, inn.total_balls, inn.total_runs];
+  };
+  const runsStored = () =>
+    (side.ds.all("innings") as unknown as InningsRow[]).map((i) => i.total_runs);
+
+  it("that takes a win back, without a signal: scoring goes on", async () => {
+    const r = await chase([2, 0, 0, 0, 0, 0], [1]);
+    signal(false);
+    await balls(r, 1, { runsScored: 2 });
+    await correct(r, idOf(r, 1), { runsScored: 0 });
+    expect(inPlay(r)).toEqual([2, 2, 2]);
+    await balls(r, 1, { runsScored: 0 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), runsStored()]).toEqual([[6, 3], [2, 2]]);
+    expect(r.current.match!.status).toBe("live");
+  });
+
+  it.each([
+    ["wins the match", () => chase([1, 0, 0, 0, 0, 0], [0]), { runsScored: 2 }, 1],
+    [
+      "ends the innings",
+      async () => {
+        seed({ overs_per_innings: 5, wickets_per_innings: 1 });
+        return bowled(0);
+      },
+      { isWicket: true, dismissalType: "bowled", dismissedPlayerId: "a1" },
+      0,
+    ],
+  ])("by mistake %s, without a signal: put right, and scoring goes on", async (_what, start, wrong, at) => {
+    const r = await start();
+    signal(false);
+    await correct(r, idOf(r, 1), wrong);
+    await correct(r, idOf(r, 1), { runsScored: 0 });
+    await balls(r, 1, { runsScored: 1 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored()[at], runsStored()[at]]).toEqual([2, 1]);
+  });
+
+  it("once the innings' last ball waits: the chase is for the right total", async () => {
+    seed({ overs_per_innings: 1 });
+    const r = await bowled(0, 0, 0, 0, 0);
+    signal(false);
+    await balls(r, 1, { runsScored: 1 });
+    await correct(r, idOf(r, 1), { runsScored: 4 });
+    expect(inPlay(r)).toEqual([1, 6, 5]);
+    await doing(() => r.current.handleEndInnings());
+    expect(r.current.match!.innings![1]!.target_runs).toBe(6);
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, 2, { runsScored: 2 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), runsStored()]).toEqual([[6, 2], [5, 4]]);
+  });
+
+  it("that leaves a ball to come in an innings that is over: it stays over, until Undo", async () => {
+    seed({ overs_per_innings: 1 });
+    const r = await bowled(0, 0, 0, 0, 0);
+    signal(false);
+    await balls(r, 1, { runsScored: 1 });
+    await correct(r, idOf(r, 1), WIDE);
+    // The next innings opened here, and taken back: as before.
+    await doing(() => r.current.handleEndInnings());
+    await doing(() => r.current.handleUndo());
+    expect(inPlay(r)).toEqual([1, 5, 2]);
+    expect(r.current.match!.innings![0]!.is_completed).toBe(true);
+    const { handleScore } = r.current;
+    const said = await doing(() => handleScore("b2", "a1", "a2", { runsScored: 4 } as never));
+    expect(said.error).toBe("Innings is complete");
+    await doing(() => r.current.handleUndo());
+    expect(inPlay(r)).toEqual([1, 4, 1]);
+    await balls(r, 2, { runsScored: 3 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), runsStored()]).toEqual([[6, 0], [7, 0]]);
+  });
+
   /** The first ball, a six, was a four: put right overs later without a signal, and more scored. */
   async function putRightOversLater(...more: object[]) {
     const r = await bowled(6, 0, 0, 0, 0, 0);

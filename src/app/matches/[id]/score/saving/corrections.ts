@@ -32,6 +32,22 @@ export const changesBalls = (a: QueuedAction): boolean =>
   isCorrection(a) && a.type !== "undoLastBall";
 
 /**
+ * The correction of `ballId` that is last in the queue and not sent: another of
+ * it takes its place. The first may have ended the innings, and the server
+ * closes that for good. Not one that named a player: the other does not say so
+ * again.
+ */
+export function replacedCorrection(
+  queue: readonly QueuedAction[],
+  ballId: string,
+): QueuedAction | undefined {
+  const last = queue.at(-1);
+  if (last?.type !== "updateBall" || last.sentAt || last.payload.ballId !== ballId) return undefined;
+  const { batsmanId, bowlerId, laterBatterId } = last.payload;
+  return batsmanId || bowlerId || laterBatterId ? undefined : last;
+}
+
+/**
  * `balls` with `actions` made on them, as the server makes them; one they
  * hold already changes nothing.
  */
