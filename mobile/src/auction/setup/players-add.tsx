@@ -15,6 +15,7 @@ import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { addAuctionPlayers, addNewAuctionPlayer, getAuctionPoolCandidates } from "~/app/tournaments/auction-actions";
+import { withoutContact } from "~/lib/auction/names";
 import type { PoolSource } from "~/lib/auction/store";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { lookUpPlayers } from "~/lib/player-lookup";
@@ -71,8 +72,11 @@ interface FindOf { done: typeof NOTHING; waiting: number; onWay: (way: Way) => v
 function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting, onWay }: FindOf): Shown {
   const colors = useColors();
   const [typed, setTyped] = useState("");
-  const name = typed.trim().replace(/\s+/g, " ");
-  const handle = typedHandle(name);
+  const text = typed.trim().replace(/\s+/g, " ");
+  const handle = typedHandle(text);
+  /** Whom to add as new. A name is soon pasted with their phone number, and it stands on a public page. */
+  const bare = handle === null ? withoutContact(text) : "";
+  const name = bare || text;
   const isWord = (handle ?? name).length > 1;
   const clubId = club?.id;
   const find = useCallback((q: string) => lookUpPlayers(q, { clubId }), [clubId]);
@@ -136,7 +140,7 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
       ) : null}
       {isWord ? <SearchNote search={{ ...search, more: search.more || others.length > SUGGESTIONS_SHOWN }} typed={name} found={rows.length} /> : null}
       {/* Only once the search has answered: who has a page already is added with it, and not made a second time. */}
-      {!isWord || handle !== null || search.status === "searching" ? null : twin ? (
+      {!isWord || !bare || search.status === "searching" ? null : twin ? (
         <Card style={{ padding: 16, gap: 10 }}>
           <T v="strong">{`Is this ${twin.name}?`}</T>
           <T v="small" c="muted">{`${twin.name} is ${isIn ? "in the auction" : "on OpenScorer"} already${isIn ? "" : ` (${foundPlayerHint(twin)})`}. The same person twice splits their runs and wickets.`}</T>

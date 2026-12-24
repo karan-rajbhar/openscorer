@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesFrom, twiceIn } from "./names";
+import { namesFrom, twiceIn, withoutContact } from "./names";
 
 describe("the names in a pasted list", () => {
   it("are one on each line, or between commas", () => {
@@ -202,6 +202,32 @@ describe("what is private, in a pasted list", () => {
         "Asha Rao asha.r_7@example.co.in\nDev Patel <dev@example.com> - paid\nbala@example.com\nOla Reed https://example.com/players/ola?id=7\nwww.example.com\n@Chetan Shah",
       ),
     ).toEqual(["Asha Rao", "Dev Patel", "Ola Reed", "Chetan Shah"]);
+  });
+});
+
+describe("what is private, in one name typed or pasted by itself", () => {
+  it("is left out, and all else stays as it was typed", () => {
+    expect(
+      [
+        "Ola Reed +91 98765 43210",
+        "98765-43210 Ola Reed",
+        "Ola Reed, ola@example.com",
+        "Ola Reed (C)",
+        "Penn, Ivo",
+        "Una 2",
+        "Ela \u2b50",
+        "98765 43210",
+      ].map(withoutContact),
+    ).toEqual([
+      "Ola Reed",
+      "Ola Reed",
+      "Ola Reed",
+      "Ola Reed (C)",
+      "Penn, Ivo",
+      "Una 2",
+      "Ela \u2b50",
+      "",
+    ]);
   });
 });
 

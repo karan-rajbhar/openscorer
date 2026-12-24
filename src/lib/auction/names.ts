@@ -50,6 +50,12 @@ const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
 /** Between two names. Some send a numbered list in one line. */
 const BETWEEN = /[\n,;]+|\s+(?=\d{1,3}[.)]\s*\p{L})/u;
 
+/** One name typed or pasted by itself, without what must not be on a public page. All else stays as it is. */
+export function withoutContact(name: string): string {
+  const bare = name.replace(ADDRESS, " ").replace(PHONE, " ");
+  return cleanName(bare === name ? name : bare.replace(AFTER, ""));
+}
+
 /** Each name by its lower case, as it stands first, with how often. */
 function countNames(text: string): Map<string, { name: string; times: number }> {
   const all = new Map<string, { name: string; times: number }>();

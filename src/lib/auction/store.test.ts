@@ -1268,6 +1268,20 @@ describe("a new player added by name", () => {
     );
   });
 
+  it("has no phone number or address on their public page", async () => {
+    await createAuction(ds, ORG, T);
+    await createPoolPlayer(ds, ORG, T, "Ola Reed +91 98765 43210", "req-12345678");
+    await createPoolPlayer(ds, ORG, T, "Ivo Penn ivo@example.com", "req-12345679");
+    await expect(
+      createPoolPlayer(ds, ORG, T, "98765 43210", "req-12345670"),
+    ).rejects.toThrow(/name/);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.name)).toEqual(["Ola Reed", "Ivo Penn"]);
+    for (const { id, name } of pool.players) {
+      expect((await ds.getById("users", id))!.full_name).toBe(name);
+    }
+  });
+
   it("is the organisers' to add, with a real name", async () => {
     await createAuction(ds, ORG, T);
     await expect(

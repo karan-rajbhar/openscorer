@@ -443,6 +443,21 @@ describe("somebody by name", () => {
     expect((await p.names()).filter((n) => n === "Ola Reed")).toHaveLength(1);
   });
 
+  it("pasted with a phone number comes in without it, and is known without it", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.type("search", "Ola Reed +91 98765 43210");
+    await p.tap("new-player");
+    expect(await p.names()).toContain("Ola Reed");
+    await p.type("search", "dev patel 98765-43210");
+    await p.tap("new-player");
+    expect(p.says("sheet")).toContain("Is this Dev Patel?");
+    // By nothing but a number nobody is called.
+    await p.type("search", "98765 43210");
+    expect(p.says("sheet")).toContain('Nobody on OpenScorer is called "98765 43210"');
+    expect(p.has("new-player")).toBe(false);
+  });
+
   it("is a second one of that name once the first is there, though the answer to that was lost", async () => {
     const p = await phone();
     await p.tap("add-players");

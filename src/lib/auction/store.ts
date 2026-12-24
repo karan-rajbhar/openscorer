@@ -61,6 +61,7 @@ import {
   type StepResult,
 } from "./engine";
 import { auctionMessage } from "./errors";
+import { withoutContact } from "./names";
 import { addOwner, ownerKey } from "./owner-invites";
 import { auctionOf, liveOf, lotOf, poolOf, resultsOf } from "./parse";
 import { auctionRow, poolRow } from "./rows";
@@ -888,7 +889,7 @@ export async function createPoolPlayer(
   requestId: string,
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
-  const name = clip(rawName, MAX_PLAYER_NAME);
+  const name = withoutContact(clip(rawName, MAX_PLAYER_NAME));
   if (name.length < 2) throw new AuctionError("Enter the player's name");
   if (!/^[\w-]{8,64}$/.test(requestId)) {
     throw new AuctionError("Could not add the player. Try again");
