@@ -58,7 +58,7 @@ function save(hook: { rerender: (p: { busy: boolean }) => void }, action: string
 function setup(busy = false, shown: ScoreBasis | null = null) {
   const matchId = newMatchId();
   const sync = vi.fn<() => Promise<unknown>>(async () => undefined);
-  const first: { busy: boolean; shown?: ScoreBasis | null } = { busy, shown };
+  const first: { busy: boolean; shown?: ScoreBasis | null; behind?: boolean } = { busy, shown };
   const hook = renderHook(
     (props: typeof first) => useLiveResync({ matchId, sync, ...props }),
     { initialProps: first },
@@ -170,6 +170,39 @@ describe("useLiveResync", () => {
     sync.mockResolvedValue(false);
     await emit(3, "scorer");
     hook.unmount();
+    await after(600_000);
+    expect(sync).toHaveBeenCalledTimes(4);
+  });
+
+  it("asks no more when it was closed while it still waited for an answer", async () => {
+    const { sync, emit, hook } = setup();
+    await emit(1, "scorer");
+    let answer: (read: boolean) => void = () => {};
+    sync.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await emit(2, "scorer");
+    hook.unmount();
+    await act(async () => answer(false));
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads again what this phone had kept, until there is an answer, and as soon as there is a line", async () => {
+    const { sync, hook } = setup();
+    const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    sync.mockResolvedValue(false);
+    // Balls of its own wait: not before they are saved.
+    hook.rerender({ busy: true, behind: true });
+    await after(60_000);
+    expect(sync).not.toHaveBeenCalled();
+    hook.rerender({ busy: false, behind: true });
+    await after(30_000);
+    expect(sync).toHaveBeenCalledTimes(3);
+    // The next try is 40 s away.
+    sync.mockResolvedValue(true);
+    act(() => watches.at(-1)!.status("connected"));
+    await after(0);
+    expect(sync).toHaveBeenCalledTimes(4);
+    hook.rerender({ busy: false, behind: false });
     await after(600_000);
     expect(sync).toHaveBeenCalledTimes(4);
   });

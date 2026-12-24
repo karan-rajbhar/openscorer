@@ -409,6 +409,8 @@ export function useScoring(
    * state (`getScoringState`'s `access`); null until it has.
    */
   const [access, setAccess] = useState<ScoringAccess | null>(null);
+  /** The screen shows this device's copy: the server has not answered yet. */
+  const [fromDevice, setFromDevice] = useState(false);
   /**
    * When the server last answered who may score; null: not yet, or it is
    * to be asked again with the next read (it refused what was sent).
@@ -820,6 +822,7 @@ export function useScoring(
         : null;
       snapshotRef.current = data;
       baseRef.current = base;
+      setFromDevice(false);
       // Every caller's `data` is from after these were saved.
       setSaved([]);
       cacheConfirmedState<ShownState>(matchId, { snapshot: data, base });
@@ -1098,6 +1101,7 @@ export function useScoring(
         baseRef.current = confirmed.base;
         void renderShown();
       }
+      setFromDevice(true);
       toast.info("Offline: showing the score saved on this device");
       return true;
     };
@@ -3734,6 +3738,8 @@ export function useScoring(
     refusedHead,
     /** A ball or action is waiting for the server's answer to show. */
     awaitingServer: waitsForServer,
+    /** This device's copy, from before the page was opened, is on the screen. */
+    fromDevice,
     flushOfflineQueue,
     sendQueued,
     handleSkipHeadAction,

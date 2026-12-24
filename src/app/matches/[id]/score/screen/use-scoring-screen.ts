@@ -194,6 +194,7 @@ export function useScoringScreen() {
     deadLetters,
     refusedHead,
     awaitingServer,
+    fromDevice,
     flushOfflineQueue,
     sendQueued,
     handleSkipHeadAction,
@@ -280,6 +281,7 @@ export function useScoringScreen() {
     matchId,
     busy: isProcessing || pendingCount > 0,
     shown: loading ? null : scoreBasisOf(currentInnings),
+    behind: fromDevice,
     sync: remoteSync,
     syncLive: remoteSyncLive,
   });

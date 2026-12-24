@@ -37,6 +37,7 @@ export function useLiveResync({
   matchId,
   busy,
   shown = null,
+  behind = false,
   sync,
   syncLive,
 }: {
@@ -45,6 +46,8 @@ export function useLiveResync({
   busy: boolean;
   /** The score on the screen, once its own first read is over. */
   shown?: ScoreBasis | null;
+  /** It is this device's copy, from before the page was opened. */
+  behind?: boolean;
   /** Resolves to false when the state could not be read. */
   sync: () => Promise<unknown>;
   /** Apply `changes` from the documents they name; false: re-read instead. */
@@ -65,7 +68,14 @@ export function useLiveResync({
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Reads without an answer, one after the other. */
   const failed = useRef(0);
-  useEffect(() => () => clearTimeout(again.current), []);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      clearTimeout(again.current);
+    };
+  }, []);
 
   useEffect(() => {
     // The first one seen is where the screen began, not a change.
@@ -129,7 +139,8 @@ export function useLiveResync({
       running.current = false;
     }
     failed.current = read ? 0 : failed.current + 1;
-    if (read) return;
+    // (Closed while it was read: nobody looks at it any more.)
+    if (read || closed.current) return;
     const wait = Math.min(AGAIN_MS * 2 ** (failed.current - 1), AT_LEAST_EVERY_MS);
     again.current = setTimeout(() => void follow(), wait);
   }, [catchUp]);
@@ -149,6 +160,13 @@ export function useLiveResync({
     if (busy) ownActions.current += 1;
     else if (dirty.current) void run();
   }, [busy, run]);
+
+  // This device's copy may be old where no score tells: the overs cut, the
+  // match called off. Read at once, and again when a line comes. (After the
+  // effect above: not while this screen's own balls wait.)
+  useEffect(() => {
+    if (behind) void run();
+  }, [behind, live.status, run]);
 
   useOnLiveChange(live, () => {
     const from = looked.current;

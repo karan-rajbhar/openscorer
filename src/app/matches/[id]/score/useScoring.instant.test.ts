@@ -1516,6 +1516,8 @@ describe("useScoring: instant scoring", () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const { result } = await open();
     expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 4, total_balls: 1 });
+    // To be read again whatever its score: other things may have changed.
+    expect(result.current.fromDevice).toBe(true);
     await act(async () => {
       await result.current.handleScore("b1", "p1", "p2", { runsScored: 2 });
     });
@@ -1529,6 +1531,7 @@ describe("useScoring: instant scoring", () => {
     });
     await savedAll(result, { runs: 6, balls: 2 });
     expect(getDeadLetterCount(M)).toBe(0);
+    expect(result.current.fromDevice).toBe(false);
   }, 20_000);
 
   it("does not count a ball twice when the reply to it is lost just after an undo was saved", async () => {
