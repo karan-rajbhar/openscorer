@@ -55,6 +55,7 @@ import {
   AuctionStatusLine,
   CommandNote,
   LineNote,
+  lineDown,
   LotCard,
   PlayerRow,
   TeamList,
@@ -408,6 +409,7 @@ function BidBar({
   live,
   mine,
   seconds,
+  down,
   send,
   busy,
   notice,
@@ -419,6 +421,8 @@ function BidBar({
   live: LiveDoc;
   mine: string[];
   seconds: number | null;
+  /** The line is: the note that says so may be far up the page. */
+  down: boolean;
   send: Send;
   busy: boolean;
   notice: CommandNotice | null;
@@ -436,8 +440,6 @@ function BidBar({
   const paused = live.status !== "live";
   const closed = seconds === 0;
   const amount = nextBidOf(rules, lot);
-  const bid = (team_id: string, value: number) =>
-    send({ type: "bid", team_id, amount: value });
   const price = (value: number) => (
     <span className="whitespace-nowrap font-score font-semibold tabular-nums text-foreground">
       {formatAmount(value, rules)}
@@ -500,6 +502,11 @@ function BidBar({
               </p>
             )}
           </div>
+          {down && (
+            <p className="shrink-0 text-sm font-medium text-muted-foreground">
+              Reconnecting
+            </p>
+          )}
           {seconds !== null && !paused && (
             // The clock is read out on the card above; here it is a
             // glance, beside the price.
@@ -556,7 +563,8 @@ function BidBar({
                   disabled={refusal !== null || closed || paused || busy}
                   loading={busy}
                   onClick={() => {
-                    if (aim.mayGo() === "go") void bid(team.id, amount);
+                    if (aim.mayGo() !== "go") return;
+                    void send({ type: "bid", team_id: team.id, amount });
                   }}
                 >
                   {holds
@@ -606,7 +614,10 @@ function BidBar({
           rules={rules}
           teams={teams.filter((team) => team.id === custom)}
           totals={live.teams}
-          onBid={bid}
+          // Answered in a toast: the bar is behind the window.
+          onBid={(team_id, value) =>
+            send({ type: "bid", team_id, amount: value }, { inline: false })
+          }
         />
       )}
     </div>
@@ -723,7 +734,10 @@ export function AuctionBoard({
       busy,
     },
   );
-  const seconds = useCountdown(lot?.deadline, snap.offset);
+  // With an old price the clock is old too: a bid since may have started it
+  // again. Until the server is heard, nobody is told that the time is up.
+  const down = lineDown(snap.status);
+  const seconds = useCountdown(down ? null : lot?.deadline, snap.offset);
   // An owner's phone closes the lot only when the auctioneer's has not:
   // a few seconds later, each at a slightly different moment.
   const [closeDelay] = useState(
@@ -802,6 +816,7 @@ export function AuctionBoard({
         live={live}
         mine={mine}
         seconds={seconds}
+        down={down}
         send={send}
         busy={busy !== null}
         notice={notice}

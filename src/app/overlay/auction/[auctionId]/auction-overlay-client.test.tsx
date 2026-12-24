@@ -79,6 +79,12 @@ function renderScreen(
 }
 
 const auction = (state: DemoState) => demoAuction(state, NOW);
+/** What the screen asks the web server for; nothing answers. */
+const watchFetch = () => {
+  const spy = vi.fn((_url: string) => new Promise<Response>(() => undefined));
+  vi.stubGlobal("fetch", spy);
+  return () => spy.mock.calls.map(([url]) => url);
+};
 const viewOnAir = (container: HTMLElement) =>
   container
     .querySelector("[data-auction-view]")!
@@ -118,8 +124,7 @@ afterEach(() => {
 describe("AuctionOverlayClient", () => {
   it("follows the auction's four documents, never paused, and polls nothing", () => {
     const intervalSpy = vi.spyOn(globalThis, "setInterval");
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
+    const fetched = watchFetch();
     renderScreen();
     expect(watches.map((w) => [w.table, w.id]).sort()).toEqual([
       ["auction_live", ID],
@@ -134,21 +139,21 @@ describe("AuctionOverlayClient", () => {
     pass(60_000);
     // No timer reads anything; with no clock on screen none runs at all.
     expect(intervalSpy).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // The server's time, once: players here are bid for against a clock.
+    expect(fetched()).toEqual(["/api/health"]);
     expect(watches).toHaveLength(4);
   });
 
   it("only ticks the lot's own clock while one is running", () => {
     const intervalSpy = vi.spyOn(globalThis, "setInterval");
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
+    const fetched = watchFetch();
     renderScreen({ sponsors: DEMO_SPONSORS });
     deliver(auction("bidding"));
     expect(screen.getByRole("timer")).toHaveTextContent("0:24");
     // The countdown's display tick and the sponsors' rotation: no reads.
     const every = intervalSpy.mock.calls.map(([, ms]) => Number(ms));
     expect(every.sort((a, b) => a - b)).toEqual([250, 20_000]);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetched()).toEqual(["/api/health"]);
   });
 
   it("stops listening when it is taken down", () => {

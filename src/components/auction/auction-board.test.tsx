@@ -349,6 +349,27 @@ describe("for a team's owner", () => {
     expect(dialog.getByRole("button", { name: "Bid 600 pts" })).toBeTruthy();
   });
 
+  it("says over the window why another amount did not go in", async () => {
+    viewer.user = { id: "owner-a" };
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Other amount" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bid 400 pts" }));
+    const { toast } = await import("sonner");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "The auction moved on before this arrived",
+      ),
+    );
+    // Not in the bar behind it, and it stays for another try.
+    expect(screen.queryByText(/^The auction moved on/)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("says in the bar what a sale now would leave while holding the bid", () => {
     viewer.user = { id: "owner-a" };
     show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "ta" }) });
@@ -462,6 +483,42 @@ describe("for a team's owner", () => {
     expect(
       screen.getByRole("button", { name: "You hold the bid" }),
     ).toHaveProperty("disabled", true);
+  });
+
+  it("is told in the bar too that the line is down, not that the time is up", () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      viewer.user = { id: "owner-a" };
+      show(
+        {
+          ...owners,
+          rules: { ...owners.rules, auto_close: true },
+          lot: lot({
+            amount: 300,
+            bids: 2,
+            team_id: "tb",
+            deadline: new Date(now + 5_000).toISOString(),
+          }),
+        },
+        now,
+      );
+      const bar = screen.getByRole("region", { name: "Your bid" });
+      expect(bar).toHaveTextContent("5s");
+      act(() => line("connecting"));
+      expect(bar).toHaveTextContent("Reconnecting");
+      expect(bar).not.toHaveTextContent("5s");
+      // Others may have bid on meanwhile: the server knows.
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(bar).not.toHaveTextContent("The clock ran out");
+      expect(screen.getByRole("button", { name: "Bid 400 pts" })).toBeEnabled();
+      expect(sendAuctionCommand).not.toHaveBeenCalled();
+      act(() => line("connected"));
+      expect(bar).toHaveTextContent("0s");
+      expect(bar).toHaveTextContent("The clock ran out for this player.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cannot bid once the clock has run out", () => {
@@ -683,6 +740,16 @@ describe("an owner's tap while the price moves", () => {
     expect(sendAuctionCommand).not.toHaveBeenCalled();
     later(400);
     fireEvent.click(key("Bid 600 pts"));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no other key for a finger: without one, only the wait counts", () => {
+    show(options);
+    // Going through the bar with Tab presses nothing.
+    fireEvent.keyDown(key("Other amount"), { key: "Tab" });
+    rivalBids();
+    later(400);
+    fireEvent.click(key("Bid 500 pts"));
     expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
   });
 

@@ -134,6 +134,7 @@ export function useAuction(
     offset: serverNow === undefined ? 0 : serverNow - Date.now(),
     givenUp: null,
   }));
+  const rendered = useRef(initial);
   /** Bumped to attach the listeners afresh. */
   const [round, setRound] = useState(0);
   const refresh = useCallback(() => setRound((n) => n + 1), []);
@@ -184,7 +185,8 @@ export function useAuction(
           pauseWhenHiddenMs: keepAwake ? null : HIDDEN_PAUSE_MS,
           staleCheck: key === "live" ? { afterMs: STALE_CHECK_MS } : undefined,
           stored: (copy) => {
-            if (!copy) return null;
+            // Never had here, but the page came with it: that stays.
+            if (!copy) return rendered.current[key] ? undefined : null;
             kept.set(key, () => show(copy, false));
             return undefined;
           },
@@ -214,6 +216,28 @@ export function useAuction(
     );
     return () => clearTimeout(timer);
   }, [waiting]);
+
+  // `serverNow` is as old as the page: seconds where that came slowly, a minute
+  // where the router had kept it. The clock would show so much too much until
+  // the next bid, so the server is asked for its time, once.
+  const timed =
+    serverNow !== undefined &&
+    state.latest.auction?.rules.timer_seconds != null;
+  useEffect(() => {
+    if (!timed) return;
+    let gone = false;
+    void fetch("/api/health", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ timestamp: string }>)
+      .then(({ timestamp }) => {
+        const ahead = Date.parse(timestamp) - Date.now();
+        if (gone || !Number.isFinite(ahead)) return;
+        setState((s) => ({ ...s, offset: Math.max(s.offset, ahead) }));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [timed]);
 
   useEffect(() => {
     if (!keepAwake) return;

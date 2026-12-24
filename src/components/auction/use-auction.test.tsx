@@ -1,6 +1,6 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Watch {
   table: string;
@@ -226,6 +226,13 @@ describe("useAuction", () => {
     it("says that there is nothing when the device has nothing either", () => {
       renderHook(() => useAuction("t1", EMPTY));
       expect(watchOf("auction_live").options.stored!(null)).toBeNull();
+    });
+
+    it("but not where the server rendered it: this device only never had it", () => {
+      renderHook(() => useAuction("t1", { ...EMPTY, live: live(5) }));
+      // Undefined: what is on show stays, until the server says otherwise.
+      expect(watchOf("auction_live").options.stored!(null)).toBeUndefined();
+      expect(watchOf("auction_results").options.stored!(null)).toBeNull();
     });
   });
 
@@ -732,6 +739,67 @@ describe("the server's clock", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the server's clock, of a page made a while ago", () => {
+  const now = Date.parse("2026-12-24T18:00:00.000Z");
+  const withClock = (timer_seconds: number | null) => ({
+    ...EMPTY,
+    auction: { rules: { timer_seconds } } as never,
+  });
+  const health = vi.fn();
+  const settled = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    health.mockReset();
+    vi.stubGlobal("fetch", health);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is asked for once, or the clock would start with too many seconds", async () => {
+    health.mockResolvedValue(
+      Response.json({ timestamp: new Date(now - 300).toISOString() }),
+    );
+    // Slow to get here, or given again by the router: made 50 seconds ago.
+    const { result, rerender } = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 50_000 }),
+    );
+    expect(result.current.offset).toBe(-50_000);
+    await settled();
+    expect(health.mock.calls.map(([url]) => url)).toEqual(["/api/health"]);
+    expect(result.current.offset).toBe(-300);
+    rerender();
+    expect(health).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not set back by an answer that took long, nor by none", async () => {
+    health.mockResolvedValueOnce(
+      Response.json({ timestamp: new Date(now - 6_000).toISOString() }),
+    );
+    const first = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 100 }),
+    );
+    await settled();
+    expect(first.result.current.offset).toBe(-100);
+    health.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const second = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 100 }),
+    );
+    await settled();
+    expect(second.result.current.offset).toBe(-100);
+  });
+
+  it("is not asked for where no clock runs, nor in the app, which asks itself", async () => {
+    renderHook(() => useAuction("t1", withClock(null), { serverNow: now }));
+    renderHook(() => useAuction("t1", withClock(30)));
+    await settled();
+    expect(health).not.toHaveBeenCalled();
   });
 });
 
