@@ -21,6 +21,16 @@ describe("what \"⋯\" on a match's page offers", () => {
     expect(keys(makeMatch({ status: "completed", innings }), { ...nobody, scorer: true })).toEqual([["report", "fix"]]);
   });
 
+  it("lets a scorer put another player in the place of a wrong one, as soon as somebody has played", () => {
+    const played = [makeInnings({ batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] })];
+    const scorer = { ...nobody, scorer: true };
+    expect(keys(makeMatch({ innings: played }), scorer)).toEqual([["replace"]]);
+    expect(keys(makeMatch({ status: "completed", innings: played }), scorer)).toEqual([["report", "fix", "replace"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings: played }), scorer)).toEqual([["report", "replace"]]);
+    expect(keys(makeMatch({ innings: played }))).toEqual([]);
+    expect(keys(makeMatch({ innings: [makeInnings()] }), scorer)).toEqual([]);
+  });
+
   it("lets its organisers move it, but only before it begins", () => {
     expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["when", "club", "delete"]]);
     expect(keys(makeMatch({ status: "live", innings }), all)).toEqual([["club", "delete"]]);

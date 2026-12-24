@@ -101,7 +101,13 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 - Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
 - Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
-- Still only on the site: other umpires, another player in a team, the ball-by-ball file.
+- Still only on the site: other umpires, the ball-by-ball file.
+
+**Replace a player** (`/matches/[id]/players`, the site's address; `matches/replace-sheet.tsx`, its lists and words: `matches/replace.ts`) is for somebody recorded by mistake, during the match and after it. Three ways lead there: "⋯", Match tools, and "Somebody else played" in the squads (`?player=`: with that one open).
+
+- What was scored here goes first (`sendBallsFirst`): a ball that waits still names the wrong player. If it cannot be sent, nobody is replaced.
+- The scoring page that lies below hears of it like of any change made elsewhere: `replaced-player.test.tsx` beside `use-scoring-screen.ts`. A ball scored in the second before that is refused and goes to "Not saved".
+- An answer lost on a weak signal: the match, read again, says whether it was done.
 
 **Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.
 

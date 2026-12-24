@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   isWorthWaking,
+  sendFirst,
   sendWaiting,
   type Phone,
 } from "../../../mobile/src/sending/send-waiting";
@@ -438,5 +439,48 @@ describe("waking the app for it", () => {
     ball("M1", "a1");
     person = undefined;
     expect(await isWorthWaking(phone)).toBe(true);
+  });
+});
+
+// A player recorded by mistake is replaced: a ball sent after it would still name them.
+describe("what is sent before a change that must come after it", () => {
+  const first = () => sendFirst("M1", () => sendWaiting(phone));
+
+  it("asks for nothing when nothing waits", async () => {
+    expect(await first()).toBe("sent");
+    expect(phone.person).not.toHaveBeenCalled();
+  });
+
+  it("sends what waits when the match is not open", async () => {
+    ball("M1", "a1");
+    ball("M1", "a2");
+    expect(await first()).toBe("sent");
+    expect(log.map((e) => e.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("leaves it to the scoring page that lies below", async () => {
+    ball("M1", "a1");
+    const flush = vi.fn(async () => localStorage.clear());
+    const close = ownQueue("M1", flush);
+    expect(await first()).toBe("sent");
+    close();
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(requests).toEqual([]);
+  });
+
+  it("says when it still waits", async () => {
+    ball("M1", "a1");
+    onRequest = lost;
+    expect(await first()).toBe("waiting");
+    expect(waiting("M1")).toEqual(["a1"]);
+  });
+
+  it("says when the site did not take it", async () => {
+    ball("M1", "a1");
+    refusals.set("a1", { code: "22000", error: "striker_mismatch" });
+    expect(await first()).toBe("refused");
+    expect(notSaved("M1")).toEqual(["a1"]);
+    // Seen to, or left there: that is an old story the next time.
+    expect(await first()).toBe("sent");
   });
 });

@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserCog, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
+import { REPLACE, replacePath } from "@/matches/replace";
 import { List, Row, SwitchRow } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
@@ -45,6 +46,7 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
     share: <Row key="share" icon={Share2} title="Share the match" onPress={then(onShare)} />,
     squads: <Row key="squads" testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} />,
+    replace: <Row key="replace" testID="tool-replace" icon={UserCog} title={REPLACE.title} note={REPLACE.note} onPress={then(() => go(replacePath(s.matchId)))} />,
     settings: <Row key="settings" testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} />,
     scorers: <Row key="scorers" testID="tool-scorers" icon={UserPen} title="Scorers" note="Who may score this match" onPress={then(onScorers)} />,
     draw: <Row key="draw" testID="tool-draw" icon={Handshake} title="Draw the match" note="Time is up" onPress={then(() => s.setConfirmDraw(true))} />,

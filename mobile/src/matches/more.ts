@@ -5,6 +5,7 @@ import type { ClubSide } from "~/lib/firebase/types";
 import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
 import { bpoOf, isLive } from "./match-words";
+import { hasPlayed, REPLACE } from "./replace";
 
 /** What "⋯" on a match's page leads on to: each is a step inside the same sheet. */
 export const STEPS = ["wrong", "when", "club", "delete"] as const;
@@ -20,19 +21,20 @@ export function stepName(step: Step, match: Match): string {
   }
 }
 
-export interface MoreItem { key: Step | "report" | "fix"; title: string; note?: string }
+export interface MoreItem { key: Step | "report" | "fix" | "replace"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
 
 /** What the one looking may: score it, delete it, say which club it is for. */
 interface Rights { scorer: boolean; organiser: boolean; club: boolean }
 
-/** What "⋯" offers: first what is for reading, then what changes the match. */
+/** What "⋯" offers: first what is for reading and what puts a mistake right, then what changes the match. */
 export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreItem[][] {
   const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
   const read: MoreItem[] = [];
   if (isOver(match) && match.innings?.length) read.push({ key: "report", title: "Full match report", note: "To print or save as a PDF" });
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
+  if (scorer && hasPlayed(match)) read.push({ key: "replace", ...REPLACE });
   const change: MoreItem[] = [];
   if (organiser && match.status === "scheduled") change.push(step("when"));
   if (club) change.push(step("club"));

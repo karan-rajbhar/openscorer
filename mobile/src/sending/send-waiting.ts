@@ -21,6 +21,7 @@ import {
   getPendingCount,
   matchesWithPendingActions,
   postReplayBatch,
+  refusedHeadAction,
   setSavedUnread,
   type ReplayTransport,
 } from "~/lib/offline-queue";
@@ -171,4 +172,15 @@ async function sendAll(phone: Phone): Promise<Round> {
   if (anyRefused && phone.hidden()) await phone.tellRefused().catch(() => undefined);
   for (const [matchId, refused] of changed) await renewCopy(matchId, refused, phone);
   return round;
+}
+
+/**
+ * Before a change that must come after everything scored here: has what waits
+ * for a match sent now, by its scoring page if that is open, else by `sendAll`.
+ */
+export async function sendFirst(matchId: string, sendAll: () => Promise<unknown>): Promise<"sent" | "waiting" | "refused"> {
+  const before = getDeadLetterCount(matchId);
+  if (getPendingCount(matchId) > 0) await (ownerOf(matchId)?.() ?? sendAll());
+  if (getDeadLetterCount(matchId) > before || refusedHeadAction(matchId)) return "refused";
+  return getPendingCount(matchId) > 0 ? "waiting" : "sent";
 }
