@@ -18,7 +18,7 @@ Who reads the reports is written into the database once, by hand: Firebase conso
 
 ## 1. The file
 
-On GitHub: Actions, "Android app", Run workflow, branch `main`, tick "For Google Play". After about a quarter of an hour `Scorer-for-Google-Play` is at the bottom of the run's page; unzip it: `Scorer.aab`. It is signed. Its number goes up with every run, so a file for a new upload always comes from a new run.
+On GitHub: Actions, "Android app", Run workflow, branch `main`, tick "For Google Play". After about a quarter of an hour `Scorer-for-Google-Play` is at the bottom of the run's page; unzip it: `Scorer.aab`. It is signed. Its number goes up with every run, so a file for a new upload always comes from a new run. Make it after the newest app on the Releases page: a phone that has that one takes nothing older from the store.
 
 ## 2. The app in the Play Console
 
@@ -48,7 +48,7 @@ This can be changed until something is released to an open test or to everybody,
 | Advertising ID | No |
 | Data safety | The next table |
 
-**Data safety.** Collects data: yes. Encrypted on the way: yes. Can be deleted on request: yes, `https://openscorer.in/account/delete`. Shared with others: no for each (Google and Cloudflare work for us; what somebody makes public they show themselves).
+**Data safety.** Collects data: yes. Encrypted on the way: yes. If it asks how accounts are made: OAuth (Google). Can be deleted on request: yes, `https://openscorer.in/account/delete`. Shared with others: no for each (Google and Cloudflare work for us; what somebody makes public they show themselves).
 
 | Google's name for it | Collected | Must it be given | Why |
 |---|---|---|---|
@@ -59,6 +59,8 @@ This can be changed until something is released to an open test or to everybody,
 | Other info (town, how you bat and bowl) | yes | optional | App functionality |
 | Photos | yes | optional | App functionality |
 | Other user-generated content (scores, comments, names, reports) | yes | optional | App functionality |
+| Other actions (what you follow, whom you blocked, how much you made today) | yes | optional | App functionality; Fraud prevention, security, and compliance |
+| In-app search history (what you type into the search; "processed ephemerally", as it is kept nowhere) | yes | optional | App functionality |
 | Crash logs, Diagnostics | yes | required | Analytics |
 | Everything else: location, contacts, messages, calendar, health, payments, files, browsing, device or advertising ids | no | | |
 
@@ -113,5 +115,6 @@ Who has the app from our Releases page keeps everything when they become testers
 ## 7. When it is public
 
 - The page for Google sign-in (Google Auth Platform, Branding, in the Cloud console) wants the addresses of the policy and the terms too.
+- The app from the Releases page still offers the next file there: `src/app/api/app/version/route.ts` names the store's page then, and everybody ends up in the store.
 - "Tell somebody about Scorer" (`mobile/src/app/(tabs)/more.tsx`) sends the site's address: the store's goes in then.
 - Anything new that is collected or sent to somebody (push notifications, App Check, statistics) belongs into the privacy policy (`src/lib/legal`) and the data form **before** it is switched on.
