@@ -32,7 +32,7 @@ describe("what Match tools offers", () => {
 
   it("puts another player in the place of a wrong one, during the match and after it", () => {
     const played = makeMatch({ innings: [{ ...first, batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] }] });
-    expect(tools(played)["The match"]).toEqual(["scorecard", "share", "squads", "replace", "settings", "scorers", "abandon"]);
+    expect(tools(played)["The match"]).toEqual(["scorecard", "share", "stream", "squads", "replace", "settings", "scorers", "abandon"]);
     expect(tools({ ...played, status: "completed" })["The match"]).toEqual(["replace", "settings", "scorers"]);
     expect(tools(played, { isScorer: false })["The match"]).toEqual(["scorecard", "share"]);
   });

@@ -45,7 +45,7 @@ const copyAuctionSquads = () => asks("squads", () => copy);
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "field", "figures", "keyboard-room", "list", "press", "screen", "sheet", "text", "theme"].map((name) => `@/ui/${name}`),
-  "@/bridge/haptics", "@/data/list-query", "@/scoring/board-motion", "@tanstack/react-query", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
+  "@/bridge/haptics", "@/data/list-query", "@/data/use-other-account", "@/files/file-list", "@/invite/invited", "@/scoring/board-motion", "@tanstack/react-query", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
 /** Who looks at the auction's page: they do not organise it, and run these teams. */
 let runs: { id: string }[] = [];
@@ -53,7 +53,7 @@ for (const file of ["@/data/tournament", `${APP}/src/data/tournament`]) vi.doMoc
 // The app has its own copies: its pages are drawn by the one React here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
-for (const file of ["data/one-request", "data/use-sending", "tournaments/send"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
+for (const file of ["data/one-request", "data/use-sending", "files/app-files", "tournaments/send"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 vi.doMock("@/ui/dock", () => ({ Dock: ({ problem, children }: { problem?: string; children: ReactNode }) => <footer>{problem}{children}</footer> }));
 vi.doMock("@/ui/go", () => ({ go: (to: string) => went.push(to) }));
 vi.doMock("@/bridge/toast", () => ({ toast: { success: (said: string) => toasts.push(said), error: (said: string) => toasts.push(said) } }));

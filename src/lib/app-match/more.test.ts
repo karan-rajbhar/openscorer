@@ -42,13 +42,13 @@ describe("what \"⋯\" on a match's page offers", () => {
   });
 
   it("lets a scorer put another player in the place of a wrong one, as soon as somebody has played", () => {
-    const played = [makeInnings({ batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] })];
+    const played = [makeInnings({ total_balls: 1, batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] })];
     const scorer = { ...nobody, scorer: true };
-    expect(keys(makeMatch({ innings: played }), scorer)).toEqual([["replace"], ["scorers"]]);
-    expect(keys(makeMatch({ status: "completed", innings: played }), scorer)).toEqual([["report", "fix", "replace"]]);
-    expect(keys(makeMatch({ status: "abandoned", innings: played }), scorer)).toEqual([["report", "replace"]]);
-    expect(keys(makeMatch({ innings: played }))).toEqual([]);
-    expect(keys(makeMatch({ innings: [makeInnings()] }), scorer)).toEqual([["scorers"]]);
+    expect(keys(makeMatch({ innings: played }), scorer)).toEqual([["replace", "stream"], ["scorers"]]);
+    expect(keys(makeMatch({ status: "completed", innings: played }), scorer)).toEqual([["report", "fix", "replace", "stream"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings: played }), scorer)).toEqual([["report", "replace", "stream"]]);
+    expect(keys(makeMatch({ innings: played }))).toEqual([["stream"]]);
+    expect(keys(makeMatch({ innings: [makeInnings()] }), scorer)).toEqual([["stream"], ["scorers"]]);
   });
 
   it("lets its organisers move it, but only before it begins", () => {
