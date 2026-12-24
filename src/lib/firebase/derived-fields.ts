@@ -13,9 +13,9 @@
  * - the photo on the player's auction cards when their avatar changes, and
  *   on a team in its auctions when its logo does.
  *
- * Reads pass straight through. Updates that touch a search source field
- * read the document first (renames are rare) so the keys are computed from
- * the whole document.
+ * Reads pass straight through. Updates that touch a search source field, but
+ * not all of them, read the document first (renames are rare) so the keys are
+ * computed from the whole document.
  */
 
 import {
@@ -112,7 +112,7 @@ export class DerivedFieldsDataSource implements DataSource {
     const needsSearch = !!spec && touches(patch, spec.sources);
     const watchIdentity = table === "users" && touches(patch, IDENTITY_FIELDS);
     const before =
-      needsSearch || watchIdentity || table === "team_players"
+      (needsSearch && !spec.sources.every((f) => f in patch)) || watchIdentity || table === "team_players"
         ? await this.inner.getById(table, id)
         : null;
     let data = patch;
