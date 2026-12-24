@@ -516,6 +516,16 @@ describe("a tap while bids come in from the owners' phones", () => {
     expect(sent()).toMatchObject({ action: { type: "sell" }, rev: 8 });
   });
 
+  it("held back, says so under Sold on a laptop, or Sold would move for it", () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    const note = screen.getByRole("alert");
+    expect(note).toHaveClass("lg:order-last");
+    // Which counts in such a box alone.
+    expect(note.parentElement).toHaveClass("flex", "flex-col");
+  });
+
   it("held back, does not hide why the next thing sent failed", async () => {
     show(options);
     phoneBids();

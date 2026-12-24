@@ -670,7 +670,7 @@ function Block({
             bid back; with none, pass the player or take them off. */}
         <div
           className={cn(
-            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
+            "flex flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
             // The bar still takes the tap: let through, it would land on a
             // team's button behind the bar and be a bid.
             settling && "[&_button]:pointer-events-none",
@@ -678,7 +678,13 @@ function Block({
             "lg:mx-0 lg:px-0",
           )}
         >
-          <CommandNote notice={notice} again={again} />
+          {/* Undo and Sold stay where they are for it: the docked bar grows
+              upwards, on a laptop it comes in under them. */}
+          <CommandNote
+            notice={notice}
+            again={again}
+            className="lg:order-last"
+          />
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
             <Button
               variant="outline"

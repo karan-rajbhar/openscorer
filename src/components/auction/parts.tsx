@@ -415,9 +415,11 @@ export function LineNote({ status }: { status: AuctionSnapshot["status"] }) {
 export function CommandNote({
   notice,
   again = null,
+  className,
 }: {
   notice: CommandNotice | null;
   again?: string | null;
+  className?: string;
 }) {
   const text = again ?? notice?.text;
   if (!text) return null;
@@ -430,6 +432,7 @@ export function CommandNote({
         refused
           ? "bg-destructive/10 text-destructive"
           : "bg-warning/10 text-warning",
+        className,
       )}
     >
       {text}
