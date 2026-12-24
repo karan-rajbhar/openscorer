@@ -1487,6 +1487,41 @@ describe("a pool that is full", () => {
     ).rejects.toThrow(/up to 400/);
     expect(ds.all("users")).toHaveLength(users);
   });
+
+  it("takes no name that was sent in, and makes no profile for it", async () => {
+    await fill();
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Rahul Sharma" });
+    const users = ds.all("users").length;
+    const approve = () =>
+      approveRegistration(ds, ORG, T, sent.id, { create: true });
+    await expect(approve()).rejects.toThrow(/up to 400/);
+    expect(ds.all("users")).toHaveLength(users);
+
+    // Theirs is the last place, and the try before ended half way.
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    await ds.update(AUCTION_POOL, T, { players: pool.players.slice(1) });
+    await approve();
+    await ds.update(AUCTION_REGISTRATIONS, sent.id, { status: "pending" });
+    await approve();
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved", player_id: sent.id },
+    ]);
+  });
+});
+
+describe("an auction that is over", () => {
+  it("makes no profile for a name that was sent in", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Rahul Sharma" });
+    await ds.update(AUCTIONS, T, { status: "finished" });
+    const users = ds.all("users").length;
+    await expect(
+      approveRegistration(ds, ORG, T, sent.id, { create: true }),
+    ).rejects.toThrow(/finished/);
+    expect(ds.all("users")).toHaveLength(users);
+  });
 });
 
 describe("squads copied by two people at once", () => {

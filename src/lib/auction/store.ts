@@ -2176,6 +2176,17 @@ export async function approveRegistration(
       throw new AuctionError("Player not found");
     }
   } else {
+    // Asked before the profile is made, as for a name an organiser types: a
+    // full pool, or an auction that is over, leaves nobody behind.
+    const auction = await loadAuction(ds, id);
+    if (!auction) throw new AuctionError(NO_AUCTION);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
+    const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+    // In it since a try that ended half way, they need no more room.
+    const isIn = pool?.players.some((p) => p.id === registration.id);
+    if (!isIn) assertRoomFor(pool, 1);
     // Under the registration's own id: approving twice (a double tap, a
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
