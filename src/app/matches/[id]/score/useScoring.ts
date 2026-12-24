@@ -608,10 +608,12 @@ export function useScoring(
   }, [saveUndoHistory]);
   /** Clear the undo note and the redo list (a new scoring action). */
   const clearUndone = useCallback(() => {
-    if (redoRef.current.length) scheduleUndoSave();
+    const offered = redoRef.current.length > 0;
     redoRef.current = [];
     setUndoNotice(null);
-  }, [scheduleUndoSave]);
+    // At once: the page under this one, or opened next, offers what is kept.
+    if (offered) saveUndoHistory();
+  }, [saveUndoHistory]);
   useEffect(() => {
     const flush = () => {
       if (isPageHidden()) saveUndoHistory();
@@ -1142,13 +1144,19 @@ export function useScoring(
       setCurrentBowlerId(cached.bowlerId);
       setLastOverBowlerId(cached.lastOverBowlerId);
       setLastBalls(cached.lastBalls ?? []);
-      localCtxRef.current = buildContextFromMatch(
+      const before = localCtxRef.current;
+      const now = buildContextFromMatch(
         cached.match,
         cached.strikerId,
         cached.nonStrikerId,
         cached.bowlerId,
         cached.deliveriesInOver ?? 0,
       );
+      localCtxRef.current = now;
+      // Scored on the page that was over this one: put back now, the ball
+      // would count after that.
+      const score = ["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const;
+      if (before && score.some((figure) => before[figure] !== now[figure])) clearUndone();
       setPendingCount(getPendingCount(matchId));
       loadedSquadTeamsRef.current = resolveSquadTeamIds(cached.match);
       // The confirmed state and its documents: predicting from them shows
@@ -1231,7 +1239,7 @@ export function useScoring(
     return () => {
       cancelled = true;
     };
-  }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut]);
+  }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut, clearUndone]);
 
   useEffect(() => {
     if (!match) return;

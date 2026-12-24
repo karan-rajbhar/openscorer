@@ -1062,6 +1062,41 @@ it("back on the first of two open pages of a match, what was scored on the secon
   expect(ballsStored()).toEqual([4]);
 });
 
+/** The match's scoring page once more, over the one that is open. */
+async function openOver() {
+  const { result, unmount } = renderHook(() => useScoring(M));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  return { over: result, close: unmount };
+}
+
+it.each([
+  [null, "with", true],
+  [null, "without", false],
+  [8, "with", true],
+  [8, "without", false],
+])("a ball taken back on the first of two open pages and scored on the second is not put back too (balls an over at most: %s, %s a signal)", async (limit, _what, on) => {
+  seed({ overs_per_innings: 5, max_balls_per_over: limit });
+  const first = await open();
+  await bat(first, "a1", "a2");
+  await bowl(first, "b1");
+  await balls(first, 2, { runsScored: 4 });
+  await doing(() => first.current.handleUndo());
+  await saved();
+  // By then the phone has kept it, and the second page offers it as well.
+  await doing(() => new Promise((done) => setTimeout(done, 500)));
+  const { over, close } = await openOver();
+  expect(over.current.undoNotice?.canRedo).toBe(true);
+  if (!on) signal(false);
+  await balls(over, 1, { runsScored: 4 });
+  await settled();
+  close();
+  await settled();
+  expect(first.current.undoNotice).toBeNull();
+  await doing(() => first.current.handleRedo());
+  await signalBack(first);
+  expect(ballsStored()).toEqual([2]);
+});
+
 describe("both scorers enter the same two balls, one of them without a signal", () => {
   /** To the fielding side: the phone does not work it out. */
   const PENALTY = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
