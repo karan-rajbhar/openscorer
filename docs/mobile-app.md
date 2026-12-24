@@ -115,7 +115,7 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 - **The code to scan**: the server gives its squares (`getLinkCode`), because the package that works them out is not in the app.
 - The app must never take links to `/overlay/`: a phone that films would open the app instead of the score.
 
-**Sponsors** (`sponsors/[scope]/[id]`, of a club or a tournament) and **the links of a club's grounds** (`clubs/streams`) are behind the "⋯" of each. A logo is never cut and keeps what is see-through (`data/photos.ts`); it goes by `POST /api/app/photo/sponsor`. A new logo or link carries a request id (`data/one-request.ts`), so that asking again after a lost answer makes no second one.
+**Sponsors** (`sponsors/[scope]/[id]`, of a club or a tournament) and **the links of a club's grounds** (`clubs/streams`) are behind the "⋯" of each. A logo is never cut and keeps what is see-through (`shrinkLogo` in `photo/picture.ts`); it goes by `POST /api/app/photo/sponsor`. A new logo or link carries a request id (`data/one-request.ts`), so that asking again after a lost answer makes no second one.
 
 Still only on the site: the control room with all its graphics, two colours of one's own, keys for a Stream Deck, replays.
 
