@@ -5,6 +5,7 @@ import { Keyboard, Platform, View } from "react-native";
 import { cardDate } from "~/lib/dates";
 import { IconButton } from "./button";
 import { Press } from "./press";
+import { useReadOut } from "./read-out";
 import { T } from "./text";
 import { radius, TOUCH, useColors, useIsDark } from "./theme";
 
@@ -59,6 +60,7 @@ function Picked({ label, text, empty, icon: Icon, mode, at, first, onPick, onCle
   const colors = useColors();
   const dark = useIsDark();
   const [open, setOpen] = useState(false);
+  useReadOut(error);
   const show = () => {
     Keyboard.dismiss();
     // An iPhone has one chosen from the start, and a tap on that one says nothing: it counts at once.

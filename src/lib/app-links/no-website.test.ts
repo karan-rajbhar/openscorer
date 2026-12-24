@@ -19,6 +19,7 @@ const MAY: Record<string, string> = {
   "clubs/club.ts: Website": "The club's own",
   "clubs/club-form.tsx: Website": "The club's own",
   "data/newest-app.ts: Linking.openURL(url)": "The file of a newer app, or the store",
+  "legal/write-to-us.ts: Linking.openURL(`mailto:${SUPPORT_EMAIL}`)": "A mail to us, in the phone's own app for it",
   'links/calendar.ts: Linking.openURL(`${SITE_URL}/api/calendar/${of}/${id}.ics`.replace(/^https?:/, "webcal:"))': "The iPhone's own calendar opens",
 };
 

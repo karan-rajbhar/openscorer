@@ -8,6 +8,7 @@ import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
 import { GoogleMark } from "~/components/google-mark";
 import { InviteShare } from "~/components/invite-share";
+import { ByContinuing } from "~/components/legal/with-links";
 import { useAuth } from "~/lib/auth";
 import type { NamedPlayer, OpenedLink } from "~/lib/claims/types";
 import { linkText, runsToo } from "~/lib/claims/words";
@@ -156,6 +157,7 @@ function SignInHere() {
         {!busy && <GoogleMark className="size-5!" />}
         {signingIn ? "Signing you in" : "Continue with Google"}
       </Button>
+      <ByContinuing />
     </>
   );
 }

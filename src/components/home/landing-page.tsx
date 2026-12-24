@@ -10,6 +10,7 @@ import { Carousel } from "~/components/ds/carousel";
 import { BrandMark, BrandWordmark } from "~/components/brand";
 import { cardSurface } from "~/components/ds/card";
 import { useMatchesQuery } from "~/lib/hooks/useMatchQueries";
+import { LegalLinks } from "~/components/legal/legal-links";
 import { PageContainer, SearchLink, SectionHeader } from "~/components/layout/page";
 
 const FEATURES = [
@@ -156,6 +157,14 @@ export function LandingPage() {
           ))}
         </div>
       </section>
+
+      {/* Phones have no footer. */}
+      <nav
+        aria-label="About OpenScorer"
+        className="flex justify-center gap-2 text-xs text-muted-foreground md:hidden"
+      >
+        <LegalLinks className="inline-flex min-h-11 items-center px-3 hover:text-foreground" />
+      </nav>
     </PageContainer>
   );
 }

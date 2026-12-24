@@ -168,6 +168,12 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has what an app asks about the terms, by names that stay", () => {
+    for (const name of ["getAcceptedTerms", "acceptTerms"]) {
+      expect(APP_ACTIONS).toHaveProperty(["terms", name]);
+    }
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);

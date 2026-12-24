@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AppSidebar } from "~/components/layout/app-sidebar";
 import { MobileTabBar } from "~/components/layout/mobile-tab-bar";
+import { LegalLinks } from "~/components/legal/legal-links";
 import { UpdateStrip } from "~/components/pwa/update-strip";
 import { isTaskPath } from "~/lib/navigation";
 import { useTaskScreenStore } from "~/lib/stores/useTaskScreenStore";
@@ -106,8 +107,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           }`}
         >
           <div className="px-4 py-5 sm:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
-              <p className="text-center sm:text-left">
+            {/* Beside each other only where all the links fit on one line. */}
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-xs text-muted-foreground xl:flex-row">
+              <p className="text-center">
                 © 2026 OpenScorer. Cricket scoring for clubs and leagues.
               </p>
               <nav
@@ -132,6 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   Clubs
                 </Link>
+                <LegalLinks className="transition-colors hover:text-foreground" />
               </nav>
             </div>
           </div>

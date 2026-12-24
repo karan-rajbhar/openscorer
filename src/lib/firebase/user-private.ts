@@ -1,7 +1,8 @@
 /**
  * Server-only contact details: `users_private/{uid}` holds the email and
- * phone that used to sit on the public `users` profile. Rules deny all
- * client access, so only server code (Admin SDK data source) touches it.
+ * phone that used to sit on the public `users` profile, and which version of
+ * the terms the person accepted. Rules deny all client access, so only server
+ * code (Admin SDK data source) touches it.
  *
  * Emails are stored lower-cased; look-ups are exact matches (1 indexed
  * query), never substring searches.
@@ -89,6 +90,29 @@ export async function upsertUserPrivate(
   }
   if (Object.keys(patch).length === 0) return;
   await ds.update(USERS_PRIVATE, uid, { ...patch, updated_at: now });
+}
+
+/**
+ * Keeps that somebody accepted this version of the terms, and when: the first
+ * time counts, and an older version never replaces a newer one. False when
+ * there is no such account: one that was deleted must not come back by it.
+ */
+export async function keepAcceptedTerms(
+  ds: DataSource,
+  uid: string,
+  version: number,
+): Promise<boolean> {
+  const current = await getUserPrivate(ds, uid);
+  if (!current) return false;
+  if ((current.terms_version ?? 0) < version) {
+    const now = new Date().toISOString();
+    await ds.update(USERS_PRIVATE, uid, {
+      terms_version: version,
+      terms_accepted_at: now,
+      updated_at: now,
+    });
+  }
+  return true;
 }
 
 /** Moves `users_private/{oldId}` to `{newId}` (profile re-map). */

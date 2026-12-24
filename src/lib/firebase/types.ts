@@ -81,6 +81,9 @@ export interface UsersPrivateRow {
   /** Lower-cased. Placeholder players get `...@players.local`. */
   email: string | null;
   phone: string | null;
+  /** The version of the terms they accepted last, and when (`~/app/terms/actions`). */
+  terms_version?: number;
+  terms_accepted_at?: string;
   created_at: string | null;
   updated_at: string | null;
 }

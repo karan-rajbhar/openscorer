@@ -22,6 +22,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
+- **Which version of the terms somebody accepted**, until the next person does: `localStorage`. It counts there at once, and the server hears of it when it can be reached.
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
 - **What is on screen now**: Zustand and React Query, as on the site.
 
@@ -68,6 +69,12 @@ Whose name and photo the app shows is their profile's, as everybody else sees it
 
 A photo uploaded here comes small from the site's image service, which takes nothing else (`ui/picture-source.ts`). Somebody without one has Google's in their profile: that is asked for from Google itself, in the size needed.
 
+## The terms and the privacy policy
+
+The words are the site's (`src/lib/legal`), drawn with the app's pieces (`mobile/src/legal`), so they can be read without a signal. An app has the text it was built with: a change reaches a phone with the next version.
+
+Signing in accepts them, as the line under the button says. Who was signed in before there were any is asked once by a sheet that hangs in `_layout.tsx` (`TermsSheet`): on Home, or before the first page where something can be made (`asksOn`, tests: `src/lib/legal`). It is never over a match or an auction, and comes only once the server has said that it knows of no yes. Closed on Home it stays away until the app is started anew; closed before a form it leads to Home.
+
 ## The score on the lock screen
 
 `mobile/src/live`. While somebody scores, their phone shows the score as a quiet notification (Android) or a Live Activity (iPhone). It is for the scorer only: a phone stops an app in the background, so for somebody *watching* the figure would freeze and be wrong. That needs messages pushed from the server (Firebase Cloud Messaging and Apple's push keys).
@@ -82,7 +89,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A match's page may lie open in the background since before the last ball: it is read anew first (`LinkToReport`). A page only the site has (its terms) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A match's page may lie open in the background since before the last ball: it is read anew first (`LinkToReport`). A page only the site has opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 **An invitation** is the link to the match, club, team or auction itself with the email it is for: `?invite=<email>` (`src/lib/invited.ts`). The page has a card on top then (`mobile/src/invite`): signed out it says what the invitation is for and which account to sign in with, to somebody else whom it is for. In the auction it stands where owners are asked to sign in. It is only words. What they may do comes from the invitation on the server, which takes it up while the sign-in page is still open, so that page has everything read anew (`sign-in.tsx`). Scoring leads whoever may not score to the match: that is where a scorer's card is, and from there they go on to scoring by themselves. On an iPhone Google begins with the invited account. Android asks which one: its hint has to name an account that is on the phone, and nobody has tried what it does with another.
 

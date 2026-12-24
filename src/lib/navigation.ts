@@ -22,8 +22,8 @@ export function navSectionOf(pathname: string): NavSection | null {
   if (under(pathname, "/tournaments")) return "tournaments";
   if (under(pathname, "/clubs")) return "clubs";
   // Teams and Players list everyone, not a club's: More holds them.
-  // Search and sign-in have no tab of their own: More is where they are
-  // reached from on phones (N24).
+  // Search, sign-in, the terms and what belongs to an account have no tab of
+  // their own: More is where they are reached from on phones (N24).
   if (
     under(pathname, "/more") ||
     under(pathname, "/invitations") ||
@@ -31,7 +31,12 @@ export function navSectionOf(pathname: string): NavSection | null {
     under(pathname, "/players") ||
     under(pathname, "/search") ||
     under(pathname, "/join") ||
-    under(pathname, "/auth")
+    under(pathname, "/auth") ||
+    under(pathname, "/privacy") ||
+    under(pathname, "/terms") ||
+    under(pathname, "/account") ||
+    under(pathname, "/blocked") ||
+    under(pathname, "/reports")
   ) {
     return "more";
   }
