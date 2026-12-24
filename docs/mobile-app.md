@@ -254,6 +254,15 @@ Weighed and left: `@gorhom/bottom-sheet`, sheets as routes, `@expo/ui`.
 
 Pages move as the phone's own do. A swipe between tabs starts 24 dp from the side on Android, where a finger means "back".
 
+**Lists beside each other are turned with a finger** (`ui/swipe.tsx`), and one rule says where:
+
+- A row of `Tabs` or a `Segmented` over the page or the sheet itself: a finger along what lies under it opens the next one, from its top (`ui/to-top.ts`), with a search as it was.
+- Inside a tab it stays a tap: there the finger already opens the page's next tab. An answer in a form does too, as a finger that slips must not change it.
+- `src/lib/app-ui/swiped.test.ts` names each one that takes a tap only, and why. A new row of choices fails it until a finger turns the page or it is named there.
+- Such a page needs `EDGE_BACK` in `app/_layout.tsx`: an iPhone goes back from anywhere, so a finger to the right would leave the page. The same test asks for it.
+- What slides sideways itself (a row of chips, a wide table, a chart) keeps its own movement. So the tabs of a list stand above it, not in it.
+- In a sheet, 10 px down first and the finger scrolls or closes it, as ever. While somebody types in the squads they do not turn: what is typed would go with the side.
+
 ### What is seen while a finger goes back (Android 16)
 
 Our own module, `mobile/modules/back-preview`, with `plugins/with-back-preview.js`:

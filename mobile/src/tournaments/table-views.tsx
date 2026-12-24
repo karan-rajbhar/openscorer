@@ -5,6 +5,7 @@ import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { List } from "@/ui/list";
+import { IN_SHEET, Swipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, TOUCH, useColors } from "@/ui/theme";
@@ -33,16 +34,20 @@ export function ChancesView({ d }: { d: TournamentPage }) {
   const tables = tablesOf(d).filter(({ left }) => left);
   const places = placesToAsk(tables[0]?.rows ?? []);
   const [spots, setSpots] = useState(places.includes(2) ? 2 : 1);
+  const choices = places.map((n) => ({ value: String(n), label: n === 1 ? "First" : `Top ${n}` }));
+  const choose = (v: string) => setSpots(Number(v));
   return (
     <>
-      {places.length > 1 ? <Segmented label="How many qualify" items={places.map((n) => ({ value: String(n), label: n === 1 ? "First" : `Top ${n}` }))} value={String(spots)} onChange={(v) => setSpots(Number(v))} /> : null}
-      {tables.map((table) => (
-        <View key={table.name ?? ""} style={{ gap: 8 }}>
-          {table.name ? <T v="strong">{table.name}</T> : null}
-          <List>{chancesOf(table, spots).map((of) => <ChanceRow key={of.row.team_id} of={of} />)}</List>
-        </View>
-      ))}
-      <T v="small" c="muted">Teams level on points are split by net run rate.</T>
+      {places.length > 1 ? <Segmented label="How many qualify" items={choices} value={String(spots)} onChange={choose} /> : null}
+      <Swipe items={choices} value={String(spots)} onChange={choose} style={IN_SHEET}>
+        {tables.map((table) => (
+          <View key={table.name ?? ""} style={{ gap: 8 }}>
+            {table.name ? <T v="strong">{table.name}</T> : null}
+            <List>{chancesOf(table, spots).map((of) => <ChanceRow key={of.row.team_id} of={of} />)}</List>
+          </View>
+        ))}
+        <T v="small" c="muted">Teams level on points are split by net run rate.</T>
+      </Swipe>
     </>
   );
 }

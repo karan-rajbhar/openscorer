@@ -180,7 +180,7 @@ const WhileOpen = memo(
  * The keyboard covers the navigation bar: no room for that is needed above it.
  * One that was up for the page goes as the sheet comes, and does not count.
  */
-function useKeyboardUp(): boolean {
+export function useKeyboardUp(): boolean {
   const [up, setUp] = useState(false);
   useEffect(() => {
     const heard = [Keyboard.addListener("keyboardDidShow", () => setUp(true)), Keyboard.addListener("keyboardDidHide", () => setUp(false))];
