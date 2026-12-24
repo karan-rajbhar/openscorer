@@ -1821,6 +1821,23 @@ describe("both scorers enter the same two balls, one of them without a signal", 
     expect(notSaved()).toEqual(["setBatsmen", "setBowler", "recordBall", "recordBall"]);
   });
 
+  it.each([null, 8])("the one refused is off the screen before the score is read (balls an over at most: %s)", async (max_balls_per_over) => {
+    const r = await oneBall({ max_balls_per_over });
+    await balls(r, 1, { runsScored: 4 });
+    const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+    await byTheOther("recordBall", { ...at, event: { runsScored: 4 } });
+    let read = () => {};
+    net.state = () => new Promise((go) => (read = go));
+    signal(true);
+    await waitFor(() => expect(notSaved()).toEqual(["recordBall"]));
+    await settled();
+    const shown = () => r.current.match!.innings![0]!.total_runs;
+    expect(shown()).toBe(6);
+    await doing(async () => read());
+    await settled();
+    expect(shown()).toBe(10);
+  });
+
   it("one of them alone, all of it is taken", async () => {
     const r = await oneBall();
     await doing(() => r.current.handleAwardPenalty(PENALTY));

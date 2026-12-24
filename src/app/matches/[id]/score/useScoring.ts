@@ -1489,8 +1489,10 @@ export function useScoring(
           );
           // Refused: perhaps this scorer no longer may. Asked with the read.
           accessAnsweredAtRef.current = null;
-          // What was refused goes from the screen, read or not.
-          if (!(await readBack())) await renderShown();
+          // What was refused goes from the screen, before the score is read: on
+          // a weak line that takes seconds, and Undo would take the entry before.
+          await renderShown();
+          await readBack();
         } else if (res.synced > 0) {
           if (applied.some((a) => !a.instant && !isSquadAddition(a))) {
             toast.success(
@@ -1543,7 +1545,8 @@ export function useScoring(
           // On its own (offline mode): what was queued after it went on.
           if (refused) toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
           accessAnsweredAtRef.current = null;
-          if (!(await readBack())) await renderShown();
+          await renderShown();
+          await readBack();
         }
         if (dropped.length > 0 && !res.rejected) {
           // Given up without the pass being rejected as a whole (work
