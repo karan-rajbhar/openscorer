@@ -473,12 +473,21 @@ export function useScoring(
     () => withCorrections(rawDeliveries, corrections.filter((a) => changesBalls(a) && !a.instant)),
     [rawDeliveries, corrections],
   );
-  /** Who may not bowl this over: two when one could not finish the last, which is on show. */
+  /** Who bowled the last over, kept once the next one has begun and it is off the strip. */
+  const [lastOver, setLastOver] = useState<{ at: string; by: (string | null | undefined)[] }>();
+  const lastOverNumber = (match?.current_over ?? 0) - 1;
+  const lastOverAt = `${match?.current_innings}.${lastOverNumber}`;
+  useEffect(() => {
+    const balls = shownDeliveries.filter((d) => d.over_number === lastOverNumber);
+    if (balls.length > 0) setLastOver({ at: lastOverAt, by: balls.map((d) => d.bowler_id) });
+  }, [shownDeliveries, lastOverNumber, lastOverAt]);
+  /** Who may not bowl this over: two when one could not finish the last. */
   const lastOverBowlerIds = useMemo(() => {
-    const over = (match?.current_over ?? 0) - 1;
-    const bowled = shownDeliveries.filter((d) => d.over_number === over).map((d) => d.bowler_id);
+    const by = lastOver?.at === lastOverAt ? lastOver.by : [];
+    // Without the one who ended it, it has gone to another since.
+    const bowled = by.includes(lastOverBowlerId) ? by : [];
     return [...new Set([lastOverBowlerId, ...bowled])].filter((id) => id != null);
-  }, [match?.current_over, shownDeliveries, lastOverBowlerId]);
+  }, [lastOver, lastOverAt, lastOverBowlerId]);
   /** Kept on the device too, for a page opened again without signal. */
   const setSaved = useCallback(
     (actions: QueuedAction[]) => {
