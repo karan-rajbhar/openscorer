@@ -41,9 +41,12 @@ export async function deleteOwnAccount(
     return { success: true, error: null };
   } catch (err) {
     console.error("Deleting an account failed:", err);
+    const begun = await isAccountDeleted(uid).catch(() => false);
     return {
       success: false,
-      error: "We could not finish that. Tap again, or leave it to us: it goes on by itself.",
+      error: begun
+        ? "We could not finish that. Tap again, or leave it to us: it goes on by itself."
+        : "Could not delete your account. Try again.",
     };
   }
 }

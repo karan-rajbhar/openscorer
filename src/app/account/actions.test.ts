@@ -96,6 +96,13 @@ describe("deleting one's own account", () => {
     for (const work of kept.later) await work();
     expect(admin.deleteUser).toHaveBeenCalledTimes(2);
   });
+
+  it("promises nothing when it did not even begin", async () => {
+    vi.spyOn(ds, "getById").mockRejectedValueOnce(new Error("secret detail"));
+    expect(await deleteOwnAccount("delete")).toEqual({ success: false, error: "Could not delete your account. Try again." });
+    for (const work of kept.later) await work();
+    expect([name(), admin.deleteUser.mock.calls]).toEqual(["Edvin Norling", []]);
+  });
 });
 
 it("tells only who is signed in what they run alone", async () => {

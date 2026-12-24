@@ -56,7 +56,8 @@ export default function DeleteAccount() {
       return setProblem(answer.error);
     }
     await signOut().catch(() => undefined);
-    toast.success(DELETE_ACCOUNT.done);
+    // Home comes up with it: long enough to be read all the same.
+    toast.success(DELETE_ACCOUNT.done, { duration: 6_000 });
     router.dismissTo("/");
   };
   return (
