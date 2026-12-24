@@ -66,7 +66,10 @@ describe("NextRoundDialog", () => {
     });
     render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
-    expect(await screen.findByText("Strikers vs Titans")).toBeInTheDocument();
+    const pairing = await screen.findByText("Strikers vs Titans");
+    // Two long names take another line on a phone and are never cut.
+    expect(pairing).toHaveClass("wrap-anywhere");
+    expect(pairing).not.toHaveClass("truncate");
     // The start date at 10:00 local time is offered; the organiser moves it.
     expect(screen.getByLabelText("First match day")).toHaveValue("2099-12-10");
     expect(screen.getByLabelText("Start time")).toHaveValue("10:00");
