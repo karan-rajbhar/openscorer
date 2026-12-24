@@ -15,6 +15,7 @@ import { Button } from "~/components/ui/button";
 import { DialogClose } from "~/components/ui/dialog";
 import { PageTrail } from "~/components/ds/page-trail";
 import { backLabelOf, parentOf, tournamentTrail } from "~/lib/navigation";
+import { ReportButton } from "~/components/reports/report-dialog";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { PinnedTitle } from "~/components/ds/pinned-title";
 import { PinnedTabs } from "~/components/ds/tabs";
@@ -463,6 +464,7 @@ export default async function TournamentLayout({
               />
               {sponsors}
               {manage}
+              <ReportButton kind="tournament" id={tournament.id} />
             </ActionsSheet>
           </>
         }
@@ -533,14 +535,13 @@ export default async function TournamentLayout({
               name={tournament.name}
               only={over ? "calendar" : undefined}
             />
-            {isTournamentAdmin && (
-              <ActionsSheet title={tournament.name} label="Tournament tools">
-                {hasTeams && maySchedule && registerTeamWith("outline")}
-                {auctionAction()}
-                {sponsors}
-                {manage}
-              </ActionsSheet>
-            )}
+            <ActionsSheet title={tournament.name} label="Tournament tools">
+              {hasTeams && maySchedule && registerTeamWith("outline")}
+              {auctionAction()}
+              {sponsors}
+              {manage}
+              <ReportButton kind="tournament" id={tournament.id} />
+            </ActionsSheet>
           </>
         }
       />

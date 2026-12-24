@@ -32,8 +32,15 @@ export const REPORT_TEXT_MAX = 300;
 
 export const reportTitle = (kind: ReportKind) => `Report this ${kind}`;
 
+/** Above the reasons: one tap is all it takes. */
+export const TAP_A_REASON = "Tap a reason to send it. Nobody is told who did.";
 export const THANK_YOU = "Thank you. We look at every report.";
 export const ADD_A_LINE = "Anything else we should know?";
+export const LINE_ADDED = "What you wrote is with it.";
+
+/** After a report on a player, or on something somebody made. */
+export const blockToo = (kind: ReportKind, name: string) =>
+  kind === "player" ? `Block ${name || "this player"} too` : "Block whoever made this too";
 
 /** What somebody who reads the reports can do about one. */
 export const REPORT_ACTS = ["picture", "name", "account", "fine"] as const;

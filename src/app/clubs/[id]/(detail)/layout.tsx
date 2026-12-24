@@ -24,6 +24,7 @@ import { ProfileHeader } from "~/components/ds/player-header";
 import { EntityActions } from "~/components/follow/entity-actions";
 import { ClubContactRows, ClubContacts } from "~/components/clubs/club-contacts";
 import { Button } from "~/components/ui/button";
+import { ReportButton } from "~/components/reports/report-dialog";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { PinnedTitle } from "~/components/ds/pinned-title";
 import { PinnedTabs } from "~/components/ds/tabs";
@@ -247,6 +248,7 @@ export default async function ClubLayout({
               <EntityActions kind="club" id={club.id} name={club.name} />
               {adminTools}
               <ClubContactRows club={club} socialLinks={socialLinks} />
+              <ReportButton kind="club" id={club.id} />
             </ActionsSheet>
           </>
         }
@@ -302,11 +304,10 @@ export default async function ClubLayout({
             {isAdmin && newTournament}
             <EntityActions kind="club" id={club.id} name={club.name} />
             {membership}
-            {adminTools && (
-              <ActionsSheet title={club.name} label="Club tools">
-                {adminTools}
-              </ActionsSheet>
-            )}
+            <ActionsSheet title={club.name} label="Club tools">
+              {adminTools}
+              <ReportButton kind="club" id={club.id} />
+            </ActionsSheet>
           </>
         }
       />
