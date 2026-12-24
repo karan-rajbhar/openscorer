@@ -38,7 +38,7 @@ export { teamRef, ref, liveLine, scoreLineSides, performerLines };
 
 /**
  * "19:30", "Saturday 10 August" (the year when not this one) and "Sat 10
- * Aug", in the viewer's time zone: the report renders this on the server.
+ * Aug", in the viewer's time zone.
  */
 function scheduledTime(iso?: string | null) {
   if (!iso) return null;
@@ -77,14 +77,13 @@ export function MatchHero({
   performers = true,
   page = false,
   wide = page,
-  quiet = false,
   className,
   children,
 }: {
   match: Match;
   /** The two sides in batting order (sidesInBattingOrder). */
   sides: [Side, Side];
-  /** False: on its own card (the report), not the top of a page. */
+  /** False: on its own card (a live match among others), not the top of a page. */
   plain?: boolean;
   /** Each side's top scorer and best bowler under its name. */
   performers?: boolean;
@@ -97,12 +96,6 @@ export function MatchHero({
   page?: boolean;
   /** One low row where there is the width for it (`ScoreHero`). */
   wide?: boolean;
-  /**
-   * Under a header that already names the competition and the format (the
-   * report's first page): no row for them, and a finished match's result
-   * needs no "Result" chip.
-   */
-  quiet?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -173,7 +166,7 @@ export function MatchHero({
 
   const withPerformers = (s: Side, i: number): HeroSideProps => {
     // On the match page each side's name opens its team (the only way there
-    // from a match); elsewhere (the report) it stays text.
+    // from a match); on a card, which is a link itself, it stays text.
     const props = { ...side(s, i), href: page ? `/teams/${s.team.id}` : undefined };
     const lines = performers ? performerLines(match, s.team.id) : [];
     return lines.length
@@ -226,16 +219,15 @@ export function MatchHero({
     ) : null;
 
   // No chip where the rest says enough: a fixture or a result on the match
-  // page, a result under the report's header.
+  // page.
   const noChip =
-    (page && (match.status === "scheduled" || Boolean(finished && note))) ||
-    (quiet && finished);
+    page && (match.status === "scheduled" || Boolean(finished && note));
   return (
     <ScoreHero
       plain={plain}
-      competition={quiet ? undefined : competition}
+      competition={competition}
       competitionIcon={!match.tournament && match.club ? Shield : Trophy}
-      stage={quiet ? undefined : stage}
+      stage={stage}
       status={noChip ? undefined : displayStatusOf(match)}
       compact={page}
       wide={wide}

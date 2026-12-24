@@ -113,10 +113,9 @@ const config = {
     "*.loca.lt",
     ...(process.env.DEV_TUNNEL_HOST ? [process.env.DEV_TUNNEL_HOST] : []),
   ],
-  // Used by the reports' PDF only (`report-pdf.ts`): a canvas may not read
-  // a team's logo from another site, so it comes through this one. Said
-  // outright, as App Hosting switches the service off otherwise; and open
-  // to our own files alone, or anyone could have pictures resized here.
+  // For the app, which asks for small pictures (`mobile/src/ui/picture-source.ts`).
+  // Said outright, as App Hosting switches the service off otherwise; and
+  // open to our own files alone, or anyone could have pictures resized here.
   images: {
     unoptimized: false,
     localPatterns: [],

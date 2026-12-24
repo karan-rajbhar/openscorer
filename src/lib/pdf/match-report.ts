@@ -28,7 +28,7 @@ export interface MatchReportOptions {
 
 /** A match as a report on paper: the whole story on the first page, then the scorecards and how it went. */
 export async function matchReportPdf(match: Match, { url, zone, logos = [], now }: MatchReportOptions): Promise<Pdf & { name: string }> {
-  const report = buildMatchReport(match, url, now);
+  const report = buildMatchReport(match, now);
   const sides = report.teams.map((t, i): Side => ({ ...t, logo: logos[i] })) as [Side, Side];
   const title = matchTitle({ team1: sides[0].name, team2: sides[1].name });
   const begun = report.innings.some(hasPlay);

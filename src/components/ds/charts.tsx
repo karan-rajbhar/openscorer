@@ -23,8 +23,8 @@ const SERIES: Record<SeriesKey, { stroke: string; fill: string; bg: string }> =
   };
 
 /**
- * The drawing box: a fixed width scales like an image (for print, where the
- * page is laid out at A4 width whatever the screen), else the container's.
+ * The drawing box: a fixed width scales like an image (the stream's chart
+ * card, the same on every canvas), else the container's.
  * `k` is screen pixels per chart unit, for the hover layer.
  */
 function useChartBox(fixed?: number) {
@@ -295,7 +295,7 @@ export function WormChart({
   height?: number;
   /** Accessible summary of the chart. */
   label: string;
-  /** Draw at this width and scale to fit (print). */
+  /** Draw at this width and scale to fit (the stream's chart card). */
   width?: number;
 }) {
   const { ref, width, k, svg, pointerX } = useChartBox(fixedWidth);
@@ -519,7 +519,7 @@ export function OverBarsChart({
   maxOvers: number;
   height?: number;
   label: string;
-  /** Draw at this width and scale to fit (print). */
+  /** Draw at this width and scale to fit (the stream's chart card). */
   width?: number;
 }) {
   const { ref, width, k, svg, pointerX } = useChartBox(fixedWidth);

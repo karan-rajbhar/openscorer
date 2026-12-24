@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { getRedirectUrl, unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
@@ -71,6 +73,12 @@ describe("next.config redirects", () => {
     expect(await sentTo("/matches/m1/report")).toBe("https://openscorer.in/matches/m1/report.pdf");
     expect(await sentTo("/clubs/c1/stats-report?tab=batting&tz=Europe%2FLondon")).toBe("https://openscorer.in/clubs/c1/stats-report.pdf?tab=batting&tz=Europe%2FLondon");
     expect(await sentTo("/tournaments/t1/auction/report")).toBe("https://openscorer.in/tournaments/t1/auction/report.pdf");
+  });
+
+  it("sends them to what is there", () => {
+    for (const { destination } of appRedirects()) {
+      expect(existsSync(join(process.cwd(), "src/app", destination.replace(":id", "[id]"), "route.ts")), destination).toBe(true);
+    }
   });
 
   it("leaves every other page alone, the files themselves too", async () => {

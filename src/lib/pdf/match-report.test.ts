@@ -50,7 +50,7 @@ describe.each(Object.entries(MATCHES))("the report of %s", (_, play) => {
 
   it("has every player in full, and each innings' score", async () => {
     const said = texts((await made).pieces).map(close);
-    const innings = buildMatchReport(match, URL).innings.filter((i) => i.batters.length > 0);
+    const innings = buildMatchReport(match).innings.filter((i) => i.batters.length > 0);
     const wanted = innings.flatMap((i) => [i.score, ...[...i.batters, ...i.bowlers].map((p) => p.name), ...i.didNotBat]);
     expect(wanted.filter((w) => !said.some((s) => s.includes(close(w.replace("🏏", "")))))).toEqual([]);
   });

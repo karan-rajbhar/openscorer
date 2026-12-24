@@ -312,7 +312,6 @@ describe("match-report export helpers", () => {
     });
   });
 
-  const URL_ = "https://cricket.app/matches/match-124";
   const ball = (n: number, extra: Record<string, unknown>) => ({
     id: `b${n}`,
     match_id: "m1",
@@ -340,9 +339,8 @@ describe("match-report export helpers", () => {
 
   describe("buildMatchReport", () => {
     it("holds each innings' scorecard, fall of wickets and the match facts", () => {
-      const r = buildMatchReport(sampleMatch, URL_);
+      const r = buildMatchReport(sampleMatch);
       expect(r.title).toBe("T20 Championship Final");
-      expect(r.matchUrl).toBe(URL_);
       expect(r.innings.map((i) => i.heading)).toEqual([
         "1st innings",
         "2nd innings",
@@ -370,9 +368,7 @@ describe("match-report export helpers", () => {
       expect(r.info).toContainEqual({
         label: "Venue",
         value: "Melbourne Cricket Ground",
-        wide: undefined,
       });
-      expect(r.fileName).toBe("Royal Tigers vs Coastal Kings – match report.pdf");
     });
 
     it("builds the over-by-over comparison, charts and analysis from the ball log", () => {
@@ -381,7 +377,6 @@ describe("match-report export helpers", () => {
           ...sampleMatch,
           innings: [{ ...innings1, ball_by_ball: deliveriesOf() }, innings2],
         },
-        URL_,
       );
       const over = r.overs?.rows[0]?.[0];
       expect(over?.bowlerName).toBe("Mitchell Starc");
@@ -424,7 +419,7 @@ describe("match-report export helpers", () => {
         ],
       };
       const page = rankPlayersByImpact(match).slice(0, 5);
-      const r = buildMatchReport(match, URL_);
+      const r = buildMatchReport(match);
 
       expect(r.impact.map((l) => [l.id, l.points])).toEqual(
         page.map((p) => [p.playerId, p.totalPoints]),
@@ -469,7 +464,6 @@ describe("match-report export helpers", () => {
             innings2,
           ],
         },
-        URL_,
       );
       const over = r.overs?.rows[0]?.[0];
       expect(over?.balls).toEqual([
@@ -514,7 +508,6 @@ describe("match-report export helpers", () => {
             innings2,
           ],
         },
-        URL_,
       );
       expect(r.innings[0]!.batters[0]!.dismissal).toBe("run out (Mitchell Starc)");
     });
@@ -534,13 +527,12 @@ describe("match-report export helpers", () => {
           ...sampleMatch,
           innings: [{ ...innings1, ball_by_ball: deliveries as never }, innings2],
         },
-        URL_,
       );
       expect(r.phases?.rows[0]?.sides[0]).toMatchObject({ score: "1/1" });
     });
 
     it("leaves out partnerships without a ball log, and signs off with blank name lines", () => {
-      const r = buildMatchReport(sampleMatch, URL_);
+      const r = buildMatchReport(sampleMatch);
       // Who batted together is not known without the ball log: no made-up
       // "Partner" rows.
       expect(r.innings.every((i) => i.partnerships.length === 0)).toBe(true);
@@ -609,7 +601,7 @@ describe("match-report export helpers", () => {
           },
         ],
       };
-      const stands = buildMatchReport(match, "https://x.test/m").innings[0]!
+      const stands = buildMatchReport(match).innings[0]!
         .partnerships;
       // Alpha-Bravo (2 balls), then Bravo-Charlie unbroken, still for the
       // 1st wicket (retired hurt is not one).
@@ -662,7 +654,6 @@ describe("match-report export helpers", () => {
             },
           ],
         },
-        "https://x.test/m",
       );
       expect(r.teams.map((t) => t.name)).toEqual(["Coastal Kings", "Royal Tigers"]);
       expect(r.innings[1]!.target).toBe(161);
@@ -676,7 +667,6 @@ describe("match-report export helpers", () => {
     it("states only facts the match holds, in plain words", () => {
       const r = buildMatchReport(
         { ...sampleMatch, toss_winner_team_id: "t2", toss_decision: "bowl" },
-        "https://x.test/m",
       );
       const text = JSON.stringify(r.info);
       for (const filler of [
@@ -692,7 +682,6 @@ describe("match-report export helpers", () => {
       expect(text).toContain("Coastal Kings won the toss and chose to bowl");
       const withScorer = buildMatchReport(
         { ...sampleMatch, umpire1_name: "A Umpire", scorer_name: "C Scorer" },
-        "https://x.test/m",
       );
       expect(withScorer.signoff[2]).toEqual({
         role: "Lead match umpire",
@@ -702,7 +691,7 @@ describe("match-report export helpers", () => {
     });
 
     it("has a side's captain from its squad, to sign", () => {
-      const captains = buildMatchReport(playedMatch(), URL_).signoff.slice(0, 2);
+      const captains = buildMatchReport(playedMatch()).signoff.slice(0, 2);
       expect(captains.map((s) => s.name)).toEqual(["Home Three", "Away Three"]);
     });
 
@@ -736,7 +725,6 @@ describe("match-report export helpers", () => {
             { ...innings2, id: "inn4", innings_number: 4 },
           ],
         },
-        "https://x.test/m",
       );
       const hurt = r.innings[0]!.batters.find((b) => b.name === "Hurt Batter");
       expect(hurt).toMatchObject({ dismissal: "retired hurt", notOut: false });
@@ -745,7 +733,7 @@ describe("match-report export helpers", () => {
   });
 
   describe("phase analysis", () => {
-    const phasesOf = (match: Match) => buildMatchReport(match, "").phases!.rows;
+    const phasesOf = (match: Match) => buildMatchReport(match).phases!.rows;
 
     it("compares what both sides have batted to its end", () => {
       const rows = phasesOf(playedMatch({ dice: 5 }));
@@ -825,7 +813,6 @@ describe("match-report export helpers", () => {
             },
           ],
         },
-        URL_,
       );
       const worm = r.charts!.sides[0]!.overs;
       expect(worm.map((o) => o.runs)).toEqual([6, 6]);
@@ -840,7 +827,6 @@ describe("match-report export helpers", () => {
 
 
 describe("a Test's report", () => {
-  const URL_ = "https://cricket.app/matches/test-1";
   const inn = (
     n: number,
     team: "t1" | "t2",
@@ -873,7 +859,7 @@ describe("a Test's report", () => {
   });
 
   it("names each side's innings, marks the declaration, and gives only the chase a target", () => {
-    const r = buildMatchReport(test, URL_);
+    const r = buildMatchReport(test);
     expect(r.innings.map((i) => i.heading)).toEqual([
       "1st innings",
       "1st innings",
@@ -890,7 +876,7 @@ describe("a Test's report", () => {
   });
 
   it("says the days and no overs limit, and leaves out the over-by-over comparison", () => {
-    const r = buildMatchReport(test, URL_);
+    const r = buildMatchReport(test);
     const info = Object.fromEntries(r.info.map((row) => [row.label, row.value]));
     expect(info).toMatchObject({
       Format: "Test",
@@ -907,28 +893,28 @@ describe("a Test's report", () => {
 
   // As the site writes an innings that is over (`inningsScoreText`).
   it("writes a side that was all out one way: in the summary, over its innings and beside the charts", () => {
-    const r = buildMatchReport(played(test.innings!), URL_);
+    const r = buildMatchReport(played(test.innings!));
     expect(r.summary.map((s) => s.scoreLine)).toEqual(["300/7d & 150", "250 & 150"]);
     expect(r.innings.map((i) => i.score)).toEqual(["300/7d", "250", "150", "150"]);
     expect(r.charts!.sides.map((s) => s.score)).toEqual(["300/7d", "250"]);
     // Seven a side: six wickets are all of them.
-    const seven = (innings: Innings) => buildMatchReport({ ...test, wickets_per_innings: 6, innings: [innings] }, URL_).summary.map((s) => s.scoreLine);
+    const seven = (innings: Innings) => buildMatchReport({ ...test, wickets_per_innings: 6, innings: [innings] }).summary.map((s) => s.scoreLine);
     expect(seven(inn(1, "t1", 95, { total_wickets: 6 }))).toEqual(["95", "Yet to bat"]);
     expect(seven(inn(1, "t1", 95, { total_wickets: 4, is_completed: false }))).toEqual(["95/4", "Yet to bat"]);
     // With one innings a side, as on the match page.
     const one = { ...test, innings_per_side: 1, match_format: "T20", overs_per_innings: 20 } as const;
-    expect(buildMatchReport({ ...one, innings: [inn(1, "t1", 95, { total_balls: 90 })] }, URL_).innings[0]!.score).toBe("95/10");
+    expect(buildMatchReport({ ...one, innings: [inn(1, "t1", 95, { total_balls: 90 })] }).innings[0]!.score).toBe("95/10");
   });
 
   it("has the second innings of both in charts of their own, each side in its colour", () => {
-    const sides = (innings: Innings[]) => buildMatchReport(played(innings), URL_).laterCharts?.sides.map((s) => [s.side, s.label]);
+    const sides = (innings: Innings[]) => buildMatchReport(played(innings)).laterCharts?.sides.map((s) => [s.side, s.label]);
     expect(sides(test.innings!)).toEqual([[0, "RTG 2nd innings"], [1, "CKS 2nd innings"]]);
     // The side that follows on bats first.
     expect(sides([inn(1, "t1", 400), inn(2, "t2", 150), inn(3, "t2", 300, { follow_on: true }), inn(4, "t1", 51)])).toEqual([[0, "RTG 2nd innings"], [1, "CKS 2nd innings"]]);
     expect(sides([inn(1, "t1", 400), inn(2, "t2", 150), inn(3, "t2", 200, { follow_on: true })])).toEqual([[1, "CKS 2nd innings"]]);
     expect(sides(test.innings!.slice(0, 2))).toBeUndefined();
     // Super overs are not anybody's second innings.
-    expect(buildMatchReport({ ...played(test.innings!), innings_per_side: 1 }, URL_).laterCharts).toBeNull();
+    expect(buildMatchReport({ ...played(test.innings!), innings_per_side: 1 }).laterCharts).toBeNull();
   });
 
   it("marks a follow-on on the innings that follows on", () => {
@@ -941,7 +927,6 @@ describe("a Test's report", () => {
           inn(3, "t2", 200, { follow_on: true }),
         ],
       },
-      URL_,
     );
     expect(r.innings[2]!.heading).toBe("2nd innings (f/o)");
   });

@@ -368,7 +368,7 @@ function DismissalDetail() {
   return (
     <Specimen
       title="Dismissal detail"
-      usage="On the match page a batter's name opens their profile (so do bowlers' names, and the top batters and bowlers on the summary), and the dismissal is a button: it opens the ball, who bowled to whom, how the batter went and the score at the fall, under their row. Several can be open; not-out batters stay plain. The printed report keeps the static card."
+      usage="On the match page a batter's name opens their profile (so do bowlers' names, and the top batters and bowlers on the summary), and the dismissal is a button: it opens the ball, who bowled to whom, how the batter went and the score at the fall, under their row. Several can be open; not-out batters stay plain."
     >
       <div className="max-w-xl" data-specimen="dismissal-detail">
         <BattingCard {...BATTING_DETAIL} expandable />
@@ -381,7 +381,7 @@ function Award() {
   return (
     <Specimen
       title="Player of the match"
-      usage="On the match page, one row at the top of Summary (PlayerAwardRow): picture with the award mark, name, figures at the end. In the report, which has the room, the full card under the result: name and side, and what they did as figure tiles."
+      usage="On the match page, one row at the top of Summary (PlayerAwardRow): picture with the award mark, name, figures at the end. On a card of its own, which has the room, the full card under the result: name and side, and what they did as figure tiles."
     >
       <div className="space-y-3" data-specimen="award">
         <PlayerAwardRow award={RESULT_AWARD} href="#cricket" />

@@ -712,9 +712,8 @@ function impactHighlight({ stats: s, breakdown }: PlayerImpactScore): string {
 
 
 // ---------------------------------------------------------------------------
-// Full match report: the data the report page (/matches/[id]/report) shows,
-// built from the match and its ball log. The page draws it with the design
-// system's components (~/components/report).
+// Full match report: what the PDF (/matches/[id]/report.pdf) says, built from
+// the match and its ball log. `~/lib/pdf/match-report` draws it.
 // ---------------------------------------------------------------------------
 
 export interface ReportTeam {
@@ -815,23 +814,16 @@ export interface ReportCharts {
 
 export interface MatchReportModel {
   title: string;
-  /** "Strikers vs Thunder – match report.pdf". */
-  fileName: string;
-  matchUrl: string;
-  matchIdShort: string;
-  /** When the report was made (ISO; the page shows the viewer's day). */
+  /** When the report was made (ISO, as every time in it: whoever draws it knows the reader's zone). */
   generatedAt: string;
-  /**
-   * When the match was due to start (ISO), or null. Not formatted here: the
-   * server cannot know the viewer's time zone (`LocalDate` shows it).
-   */
+  /** When the match was due to start, or null. */
   scheduledAt: string | null;
   tournament: string | null;
   club: string | null;
   /** The two sides in batting order (the side that batted first first). */
   teams: [ReportTeam, ReportTeam];
-  /** `time`: `value` is an ISO timestamp, shown in the viewer's zone. */
-  info: { label: string; value: string; wide?: boolean; time?: boolean }[];
+  /** `time`: `value` is an ISO timestamp. */
+  info: { label: string; value: string; time?: boolean }[];
   playerOfTheMatch: PlayerAward | null;
   /**
    * The first page, as on the share-summary image: each side's score with
@@ -1167,27 +1159,26 @@ function infoOf(match: Match): MatchReportModel["info"] {
     match.golden_ball ? "Golden ball tiebreak" : null,
   ].filter(Boolean);
   // Only what the match holds: a missing fact gets no row, not a filler.
-  const rows: [string, string | null | undefined, boolean?, boolean?][] = [
+  const rows: [string, string | null | undefined, boolean?][] = [
     ["Organiser", match.tournament?.name ?? match.club?.name ?? null],
     ["Match", match.title],
     ["Format", namedFormat(match)],
     ...oversRowsOf(match),
     ["Venue", match.venue ?? null],
-    ["Date and time", match.scheduled_at, undefined, true],
+    ["Date and time", match.scheduled_at, true],
     ["Toss", toss],
     ["Umpires", umpires || null],
     ["Scorer", match.scorer_name ?? null],
     ["Ball", match.ball_type ?? null],
-    ["Pitch and weather", conditions || null, true],
-    ["Special rules", rules.join(", ") || null, true],
+    ["Pitch and weather", conditions || null],
+    ["Special rules", rules.join(", ") || null],
     ["Match ID", `#${match.id.slice(0, 8)}`],
   ];
   return rows
-    .filter((r): r is [string, string, boolean?, boolean?] => Boolean(r[1]))
-    .map(([label, value, wide, time]) => ({
+    .filter((r): r is [string, string, boolean?] => Boolean(r[1]))
+    .map(([label, value, time]) => ({
       label,
       value,
-      wide,
       ...(time ? { time } : {}),
     }));
 }
@@ -1208,28 +1199,18 @@ function signoffOf(match: Match): MatchReportModel["signoff"] {
   ];
 }
 
-/** Everything the report page shows, in the order it shows it. */
-export function buildMatchReport(
-  match: Match,
-  matchUrl: string,
-  now: Date = new Date(),
-): MatchReportModel {
+/** Everything the report says. */
+export function buildMatchReport(match: Match, now: Date = new Date()): MatchReportModel {
   // Batting order: the side that batted first, then the chase.
   const [{ team: first }, { team: second }] = sidesInBattingOrder(match);
   const two = isTwoInningsMatch(match);
   const rows = match.innings ?? [];
-  const { team1, team2 } = buildExportSummary(match, matchUrl);
+  const { team1, team2 } = buildExportSummary(match, "");
   // Its innings have their overs where they are shown: beside "213 & 306" they would be anybody's.
   const inBoth = (stats: ExportTeamStats, team: { id: string }) =>
     two ? { ...stats, scoreLine: sideScoreText(match, rows, team.id) || stats.scoreLine } : stats;
   return {
     title: match.title,
-    fileName: `${first.name} vs ${second.name} – match report.pdf`
-      .replace(/[\\/:*?"<>|]+/g, "")
-      .replace(/\s+/g, " ")
-      .trim(),
-    matchUrl,
-    matchIdShort: match.id.slice(0, 8).toUpperCase(),
     generatedAt: now.toISOString(),
     scheduledAt: match.scheduled_at ?? null,
     tournament: match.tournament?.name ?? null,

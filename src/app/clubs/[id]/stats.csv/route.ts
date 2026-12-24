@@ -24,7 +24,6 @@ export const GET = reportRoute(async (id, request) => {
   const body = table ? tabCsv(table) : clubStatsCsv(stats.rows);
   const name = clubStatsFileName(
     stats.club.name,
-    "csv",
     new Date(),
     table ? table.label.toLowerCase() : "statistics",
   );
