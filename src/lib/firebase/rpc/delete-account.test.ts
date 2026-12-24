@@ -12,13 +12,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 vi.mock("server-only", () => ({}));
 
 import { FORMER_PLAYER } from "~/lib/former-player";
+import { addReport } from "~/lib/reports/store";
 import type { Firestore } from "firebase-admin/firestore";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { MemoryDataSource, type DataSource, type Doc } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
 import { DERIVED_TABLES, TABLE_NAMES } from "../schema";
+import { runScoringTransaction } from "../scoring/tx";
 import { everything, GUEST, UID, WHO, wholeAccount } from "./__fixtures__/whole-account";
 import { ACCOUNT_DELETIONS, deleteAccount, finishDeletion, finishDeletions, runAlone, type DeletionContext } from "./delete-account";
+import { giveTo } from "./merge-player";
 
 /**
  * Every collection there is. Somebody who goes is in it (`wholeAccount`), or
@@ -224,6 +227,20 @@ describe("an account deleted", () => {
     expect(others.length).toBeGreaterThan(60);
     for (const [at, doc] of others) expect([at, after.get(at)]).toEqual([at, doc]);
     expect(after.get("users_private/named")).toMatchObject({ email: null, phone: null });
+  });
+
+  it("leaves a player who only waited to become them as they are, with what was reported of them", async () => {
+    const its = await world();
+    await runScoringTransaction({ ds: its.ds, db: its.db }, (t) => giveTo(t, { from: "named", to: UID, how: "asked", by: ["a2"] }));
+    await addReport(its.ds, { kind: "player", id: "named", name: "A rude name", maker: "named", by: "b1", why: "rude" });
+    its.fire.photos.add("named/named.jpg");
+    const before = its.all();
+    expect(before.get("player_merges/named")).toMatchObject({ to: UID, matches: [], squads: null });
+    await goes(its);
+    expect(its.all().get("reports/player_named")).toEqual(before.get("reports/player_named"));
+    expect(its.fire.photos.has("named/named.jpg")).toBe(true);
+    expect(its.all().get("users/named")).toEqual(before.get("users/named"));
+    expect(its.all().has("player_merges/named")).toBe(false);
   });
 
   it("leaves what they shared to the others", async () => {

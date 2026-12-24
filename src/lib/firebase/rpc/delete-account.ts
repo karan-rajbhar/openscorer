@@ -78,6 +78,9 @@ const listing = (ds: DataSource, table: string, field: string, value: string) =>
 /** Somebody who signs in: not a player added by name, nor who has gone. */
 const hasAccount = (who: Doc) => isHere(who) && who.is_placeholder !== true;
 
+/** Theirs, and of players who have become them: not of one who only waits to, and stays who they are. */
+const idsOf = (uid: string, merges: Doc[]) => [uid, ...merges.filter((m) => underWay(m as unknown as PlayerMerge)).map((m) => m.id)];
+
 /** So many at a time. One that fails holds up none of the others, and is said once they are done. */
 async function allOf(steps: (() => Promise<unknown>)[], atOnce = 10): Promise<void> {
   const failed: unknown[] = [];
@@ -138,7 +141,7 @@ export async function deleteAccount(ctx: DeletionContext, uid: string): Promise<
     return record.name ?? null;
   });
   const [own, merges] = await Promise.all([getUserPrivate(ds, uid), where(ds, PLAYER_MERGES, "to", uid)]);
-  const ids = [uid, ...merges.map((m) => m.id)];
+  const ids = idsOf(uid, merges);
   await allOf([
     ...ids.map((id) => () => ctx.deletePhotos(id)),
     ...THEIRS.map(([table, field]) => () => deleteWhere(ds, table, field, uid)),
@@ -453,7 +456,7 @@ async function forgetName(ctx: DeletionContext, uid: string, name: string | null
     ...idsIn(squads, "team_id").flatMap((team) => [where(ds, "matches", "team1_id", team), where(ds, "matches", "team2_id", team)]),
     ...idsIn(records, "tournament_id").map((id) => where(ds, "matches", "tournament_id", id)),
   ]);
-  const ids = [uid, ...merges.map((m) => m.id)];
+  const ids = idsOf(uid, merges);
   await allOf([
     ...new Set([...idsIn(records, "match_id"), ...idsIn(matches.flat(), "id")]),
   ].map((id) => () => forgetInMatch(ctx, id, { ids, name })));
