@@ -217,6 +217,28 @@ export function useAuction(
     return () => clearTimeout(timer);
   }, [waiting]);
 
+  // `serverNow` is as old as the page: seconds where that came slowly, a minute
+  // where the router had kept it. The clock would show so much too much until
+  // the next bid, so the server is asked for its time, once.
+  const timed =
+    serverNow !== undefined &&
+    state.latest.auction?.rules.timer_seconds != null;
+  useEffect(() => {
+    if (!timed) return;
+    let gone = false;
+    void fetch("/api/health", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ timestamp: string }>)
+      .then(({ timestamp }) => {
+        const ahead = Date.parse(timestamp) - Date.now();
+        if (gone || !Number.isFinite(ahead)) return;
+        setState((s) => ({ ...s, offset: Math.max(s.offset, ahead) }));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [timed]);
+
   useEffect(() => {
     if (!keepAwake) return;
     let last = 0;
