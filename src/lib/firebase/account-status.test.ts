@@ -120,6 +120,34 @@ describe("a session from before everything was signed out", () => {
   });
 });
 
+describe("a change made through a route, as the phone app's are", () => {
+  /** Pages and routes are built with a copy of this module each. */
+  const inRoutes = () => {
+    vi.resetModules();
+    return import("./account-status");
+  };
+  const auth_time = Date.parse("2026-12-22T10:00:00Z") / 1000;
+  const page = () => getUserFromSessionCookie("cookie");
+  beforeEach(() => verifySessionCookie.mockImplementation(async () => ({ uid, auth_time })));
+
+  it("counts for the pages at once: a new name and photo", async () => {
+    const photo = (of: string) => `https://lh3.googleusercontent.com/a/${of}=s96-c`;
+    getUser.mockResolvedValue({ disabled: false, displayName: "Asha R", photoURL: photo("old") });
+    expect(await page()).toMatchObject({ user_metadata: { full_name: "Asha R", avatar_url: photo("old") } });
+    const now = { displayName: "Asha Rao", photoURL: photo("new") };
+    getUser.mockResolvedValue({ disabled: false, ...now });
+    await (await inRoutes()).tellAccount(uid, now);
+    expect(await page()).toMatchObject({ user_metadata: { full_name: "Asha Rao", avatar_url: photo("new") } });
+  });
+
+  it("counts for the pages at once: signing out everywhere", async () => {
+    expect(await page()).toMatchObject({ id: uid });
+    getUser.mockResolvedValue({ disabled: false, tokensValidAfterTime: new Date((auth_time + 1) * 1000).toUTCString() });
+    await (await inRoutes()).signOutEverywhere(uid);
+    expect(await page()).toBeNull();
+  });
+});
+
 describe("isAccountBlocked", () => {
   it("asks once a minute, however many balls are scored", async () => {
     await Promise.all([isAccountBlocked(uid), isAccountBlocked(uid)]);
