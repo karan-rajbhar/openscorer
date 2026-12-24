@@ -369,6 +369,21 @@ describe("the players for a category", () => {
     expect(heard.went).toEqual(["back"]);
   });
 
+  it("put in it again after the answer got lost are in it, which is said", async () => {
+    Object.assign(net, { lost: true, news: 5_000 });
+    const p = await choose();
+    p.tap("tick-Player p1");
+    p.tap("tick-Player p2");
+    p.tap("put-ticked");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
+    net.lost = false;
+    p.tap("put-ticked");
+    await p.pass(600);
+    expect(heard.toasts.slice(1)).toEqual(["2 players are in Captains"]);
+    expect(heard.went).toEqual(["back"]);
+  });
+
   it("nobody of whom could be moved keep their page", async () => {
     const p = await choose({ done: [{ type: "start" }] });
     p.tap("tick-Player p1");

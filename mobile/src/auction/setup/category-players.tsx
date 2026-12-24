@@ -80,10 +80,12 @@ function Choose({ now, changes: { auction: { rules }, pool, busy, movePlayers },
   };
   const tickAll = (ids: string[], on: boolean) => setTicks((t) => new Set(on ? [...t, ...ids] : [...t].filter((x) => !ids.includes(x))));
   const put = () => void movePlayers(ticked.map((p) => p.id), category.id, {
-    done: ({ updated, skipped }) => {
+    done: ({ skipped }) => {
       if (skipped.length > 0) toast.error(leftSaid(skipped));
-      if (updated === 0) return;
-      toast.success(`${playersText(updated)} ${updated === 1 ? "is" : "are"} in ${category.name}`);
+      // Not only who was moved just now: where an answer got lost, they are in it since the tap before.
+      const into = ticked.length - skipped.length;
+      if (into === 0) return;
+      toast.success(`${playersText(into)} ${into === 1 ? "is" : "are"} in ${category.name}`);
       setSaved(true);
     },
   });
