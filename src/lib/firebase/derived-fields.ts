@@ -131,9 +131,11 @@ export class DerivedFieldsDataSource implements DataSource {
     const needsSearch = !!spec && touches(patch, spec.sources);
     const copied = COPIED[table] ?? [];
     const before =
-      (needsSearch && !spec.sources.every((f) => f in patch)) || touches(patch, copied) || table === "team_players"
+      (needsSearch && !spec.sources.every((f) => f in patch)) || touches(patch, copied) || table === "users" || table === "team_players"
         ? await this.inner.getById(table, id)
         : null;
+    // Whoever deleted their account is not made anybody again.
+    if (table === "users" && before?.is_former === true) return;
     // A form sends all it has: only what is another now is followed.
     const changed = copied.filter((f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null));
     let data = patch;

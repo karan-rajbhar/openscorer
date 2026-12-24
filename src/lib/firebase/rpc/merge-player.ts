@@ -22,6 +22,7 @@
  */
 
 import { CANNOT_BE_ADDED, hasBlocked } from "~/lib/blocks/store";
+import { isHere } from "~/lib/former-player";
 import { DbQueryError } from "../query-builder";
 import { USER_REFERENCES } from "../schema";
 import { CAREER_COLLECTION } from "../stats.mjs";
@@ -118,7 +119,7 @@ async function checkMerge(
     known: teamId,
   });
   const keeper = await ds.getById("users", to);
-  if (!keeper) throw new DbQueryError("player_not_found", "22000");
+  if (!isHere(keeper)) throw new DbQueryError("player_not_found", "22000");
   // It puts them in the squad. One that has begun goes on to its end.
   if (
     (await hasBlocked(ds, to, uid)) &&

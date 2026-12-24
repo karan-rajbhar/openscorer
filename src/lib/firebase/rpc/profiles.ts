@@ -26,6 +26,7 @@ import {
   renameInBlocks,
 } from "~/lib/blocks/store";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import { isHere } from "~/lib/former-player";
 import {
   SQUAD_REQUEST_ID,
   squadEntryIdOf,
@@ -232,7 +233,7 @@ export async function updateOwnUsername(
       t.getById(USERNAMES_COLLECTION, norm),
       t.query("users", [{ field: "username", op: "==", value: norm }]),
     ]);
-    if (!me) throw new DbQueryError("player_not_found", "22000");
+    if (!isHere(me)) throw new DbQueryError("player_not_found", "22000");
     if (holders.some((u) => u.id !== uid)) return false;
     if (typeof me.username === "string" && me.username !== norm) {
       t.delete(USERNAMES_COLLECTION, me.username);
@@ -461,6 +462,8 @@ export async function ensureOwnProfile(
     known === undefined ? ds.getById("users", uid) : known,
     getUserPrivate(ds, uid),
   ])) as [UsersRow | null, Awaited<ReturnType<typeof getUserPrivate>>];
+  // A sign-in from before they deleted their account does not bring it back.
+  if (existing && !isHere(existing)) throw new DbQueryError("account_deleted", "42501");
   if (existing) {
     const username =
       existing.username ??
@@ -913,7 +916,7 @@ export async function addTeamPlayers(
   // Why each may not be added (null: they may), asked side by side.
   const reasons = await Promise.all(
     ids.map(async (id): Promise<string | null> => {
-      if (!byId.has(id)) return "player_not_found";
+      if (!isHere(byId.get(id))) return "player_not_found";
       if (inSquad.has(id)) return null;
       if (withAccount(id)) {
         return (await blockedBy).has(id) &&
@@ -991,7 +994,7 @@ export async function addTeamPlayer(
     "users",
     userId,
   )) as unknown as UsersRow | null;
-  if (!user) {
+  if (!isHere(user)) {
     const now = (await playersNow(ds, [userId]))[userId];
     if (now) return addTeamPlayer(ds, callerId, teamId, now, matchId, queued);
     throw new DbQueryError("player_not_found", "22000");

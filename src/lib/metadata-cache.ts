@@ -74,7 +74,7 @@ export function forgetMetadata(id: string): void {
   instance.__openscorerMetadata?.invalidate(id);
 }
 
-/** Empties the cache (tests). */
+/** Empties the cache of this server: once somebody deleted their account, and in tests. */
 export function clearMetadataCache(): void {
   instance.__openscorerMetadata?.invalidate();
 }

@@ -7,6 +7,9 @@ const saved = vi.hoisted(() => new Map<string, string>());
 vi.mock("./admin", () => ({
   getAdminStorage: () => ({
     bucket: () => ({
+      deleteFiles: async ({ prefix }: { prefix: string }) => {
+        for (const path of saved.keys()) if (path.startsWith(prefix)) saved.delete(path);
+      },
       file: (path: string) => ({
         exists: async () => [saved.has(path)],
         save: async (
@@ -51,4 +54,12 @@ describe("an uploaded file's link", () => {
       .upload("t1/broken.png", new Uint8Array([1]), { upsert: true });
     expect(res).toEqual({ data: null, error: { message: "no room" } });
   });
+});
+
+it("deletes all of somebody's files, and nobody else's", async () => {
+  const theirs = ["user-avatars/u1/a.jpg", "user-avatars/u1/b.jpg"];
+  const others = ["user-avatars/u11/a.jpg", "team-logos/u1/a.png"];
+  for (const path of [...theirs, ...others]) saved.set(path, "t");
+  await storage.from("user-avatars").removeAll("u1");
+  expect([...saved.keys()]).toEqual(others);
 });

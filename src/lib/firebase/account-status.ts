@@ -151,3 +151,13 @@ export async function signOutEverywhere(uid: string): Promise<void> {
   await getAdminAuth().revokeRefreshTokens(uid);
   seen.delete(uid);
 }
+
+/** Deletes the sign-in itself, for good. Gone already is as good. */
+export async function deleteSignIn(uid: string): Promise<void> {
+  try {
+    await getAdminAuth().deleteUser(uid);
+  } catch (err) {
+    if ((err as { code?: string }).code !== "auth/user-not-found") throw err;
+  }
+  seen.delete(uid);
+}

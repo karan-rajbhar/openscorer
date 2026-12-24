@@ -3,6 +3,7 @@
 import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import type { StreamerInviteStatus } from "~/lib/firebase/rpc/streamers";
+import { isHere } from "~/lib/former-player";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { friendlyError } from "./errors";
 import type { MatchScorerUser } from "./mutations";
@@ -101,10 +102,10 @@ export async function addMatchStreamer(
 
     const { data: target } = await db
       .from("users")
-      .select("id, full_name")
+      .select("id, full_name, is_former")
       .eq("id", userId)
       .maybeSingle();
-    if (!target) return { success: false, error: "Player not found" };
+    if (!isHere(target)) return { success: false, error: "Player not found" };
 
     const { data: match } = await db
       .from("matches")

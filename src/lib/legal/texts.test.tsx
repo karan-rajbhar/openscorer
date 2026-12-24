@@ -44,9 +44,6 @@ const wordsOf = ({ sections }: LegalText) => sections.flatMap(({ title, body }) 
 const linksIn = (texts: string[]) => texts.flatMap(piecesOf).flatMap((p) => (typeof p === "string" ? [] : [p.to]));
 const ALL = [...wordsOf(PRIVACY), ...wordsOf(TERMS), BY_CONTINUING, PRIVACY.lead, TERMS.lead];
 
-/** Built beside this one. Each goes from here once it is there. */
-const COMING = ["/account/delete"];
-
 const AppTerms = PAGES[3]![2];
 
 beforeEach(() => { cleanup(); did.length = 0; phone.mail = true; });
@@ -61,11 +58,10 @@ describe("the terms and the privacy policy", () => {
 
   it("name nothing that is not there, on the site or in the app", () => {
     for (const link of linksIn(ALL)) {
-      if (link === `mailto:${SUPPORT_EMAIL}` || COMING.includes(link)) continue;
+      if (link === `mailto:${SUPPORT_EMAIL}`) continue;
       expect(SITE_PAGES, link).toContain(link);
       expect(APP_PAGES, link).toContain(link);
     }
-    for (const page of COMING) expect(SITE_PAGES.has(page) && APP_PAGES.has(page), `${page} is there: take it out of COMING`).toBe(false);
   });
 
   // Signing in counts as a yes (`accept`), so nobody may do it without having been told.

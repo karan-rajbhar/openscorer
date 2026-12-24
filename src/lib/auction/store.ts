@@ -35,6 +35,7 @@ import {
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
+import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
@@ -803,10 +804,11 @@ export async function addPoolPlayers(
   if (auction.status === "finished") {
     throw new AuctionError("The auction has finished");
   }
-  const [users, stats] = await Promise.all([
+  const [found, stats] = await Promise.all([
     ds.getByIds("users", ids) as unknown as Promise<UsersRow[]>,
     ds.getByIds("player_career_stats", ids),
   ]);
+  const users = found.filter(isHere);
   const statsOf = new Map(stats.map((row) => [row.id, row]));
   const teamIds = auction.teams.map((team) => team.id);
   const skipped: PoolAddResult["skipped"] = [];
@@ -1076,7 +1078,7 @@ export async function mergePoolPlayer(
     );
   }
   const keeper = (await ds.getById("users", to)) as unknown as UsersRow | null;
-  if (!keeper) throw new AuctionError("That player is no longer on OpenScorer");
+  if (!isHere(keeper)) throw new AuctionError("That player is no longer on OpenScorer");
   const keeperIn = pool!.players.some((p) => p.id === to);
   if (!keeperIn && keeper.is_placeholder === true) {
     const teamIds = auction.teams.map((team) => team.id);
@@ -1855,7 +1857,7 @@ export async function syncSquads(
   const dds = derivedFieldsDataSource(ds);
   const holder = new Map(results.sales.map((s) => [s.player_id, s.team_id]));
   const profiles = await ds.getByIds("users", [...holder.keys()]);
-  const known = new Set(profiles.map((user) => user.id));
+  const known = new Set(profiles.filter(isHere).map((user) => user.id));
   const traded = new Set(
     results.trades.flatMap((trade) => [
       ...trade.a.player_ids,

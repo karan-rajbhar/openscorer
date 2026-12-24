@@ -2,6 +2,7 @@ import "server-only";
 import { getAdminFirestore } from "./firebase/admin";
 import { AdminDataSource } from "./firebase/datasource-admin";
 import type { DataSource, Doc } from "./firebase/datasource";
+import { isHere } from "./former-player";
 import { parsePlayerRef, playerLookup } from "./player-ref";
 
 /*
@@ -33,7 +34,7 @@ export async function loadSharePlayer(
         : ((await source.query("users", [{ field: "username", op: "==", value }], {
             limit: 1,
           }))[0] ?? null);
-    if (!user) return null;
+    if (!isHere(user)) return null;
     const stats = await source.getById("player_career_stats", String(user.id));
     return { user, stats };
   } catch (err) {

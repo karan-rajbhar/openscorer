@@ -429,5 +429,5 @@ An app from the Releases page is told of the next one by nobody, and an old one 
 - The Android signing key's SHA-1 in the Firebase console (Project settings, the Android app): Google refuses sign-in on Android without it. Google Play signs with a key of its own, whose SHA-1 goes there too.
 - Or give Google Play our own signing key when the app is first uploaded. With another key the store's app does not install over the one from the Releases page: whoever has that must remove it first, and with it the balls not sent yet.
 - Sign in with Apple: the App Store asks for it next to Google sign-in.
-- Deleting one's account from inside the app: both stores ask for it. The site has no such page yet.
+- Deleting one's account: `/account/delete`, in the app and on the site. Google Play asks for the site's address (`https://openscorer.in/account/delete`), which works without the app and without signing in.
 - Push messages, for followers and for a live score on the lock screen of people watching.

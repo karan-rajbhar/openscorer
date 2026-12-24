@@ -93,6 +93,11 @@ describe("a player's page in the app", () => {
     expect(await load("nobody")).toBeNull();
   });
 
+  it("is not there for somebody who deleted their account", async () => {
+    await (ds.current as MemoryDataSource).insert("users", [{ id: "p", full_name: "Former player", is_former: true }]);
+    expect(await load("p")).toBeNull();
+  });
+
   it("shows their figures when their teams' matches cannot be read", async () => {
     const made = ds.current as MemoryDataSource;
     const query = made.query.bind(made);

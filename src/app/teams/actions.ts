@@ -16,6 +16,7 @@ import {
   refreshLiveMatchesFor,
 } from "~/lib/firebase/live-sync";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
+import { isHere } from "~/lib/former-player";
 import {
   PLACEHOLDER_IN_OTHER_TEAMS,
   PLACEHOLDER_OF_OTHER_TEAM,
@@ -986,10 +987,10 @@ async function whoToAdd(
   if (!SQUAD_ROLES.includes(role)) return { error: UNKNOWN_ROLE };
   const { data: player } = await db
     .from("users")
-    .select("id, is_placeholder")
+    .select("id, is_placeholder, is_former")
     .eq("id", userId)
     .maybeSingle();
-  if (!player) {
+  if (!isHere(player)) {
     // Offered by a phone that remembers them from before: who they are now.
     const { data } = await db.rpc<Record<string, string>>("players_now", { p_user_ids: [userId] });
     const now = data?.[userId];
