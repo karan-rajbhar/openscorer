@@ -25,6 +25,7 @@ import {
   refreshAuctionName,
   refreshAuctionTeam,
 } from "~/lib/auction/copies";
+import { forgetMetadata } from "~/lib/metadata-cache";
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
@@ -148,6 +149,9 @@ export class DerivedFieldsDataSource implements DataSource {
       };
     }
     await this.inner.update(table, id, data);
+    // What can be searched for has a page, with a title and a link preview.
+    if (spec) forgetMetadata(id);
+    if (typeof before?.username === "string") forgetMetadata(before.username);
 
     if (table === "team_players") {
       const teams = new Set(
