@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The built server, in a box as small as the live one: does it make every file, how fast, and how much memory does it take?
 import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
