@@ -4,6 +4,7 @@ import { useWindowDimensions, View } from "react-native";
 import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowRow } from "@/follow/follow-button";
+import { useAsked } from "@/links/use-asked";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
@@ -39,6 +40,12 @@ export function MatchSheet() {
       {view === "menu" ? <Menu match={match} /> : view === "more" ? <More match={match} /> : <Picture key={`${match.id}${view}`} listed={match} award={view === "award" ? awardOf(match) : null} />}
     </Sheet>
   );
+}
+
+/** On a match's page, for who came by a link to its report. Before the first ball there is none. */
+export function LinkToReport({ match }: { match: Match }) {
+  useAsked("report", () => { if (matchReport(match)) openShare(match); });
+  return null;
 }
 
 const ICON = { open: ArrowUpRight, scorecard: Table2, score: Radio, share: Share2 };
