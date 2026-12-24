@@ -13,6 +13,7 @@ import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { addAuctionPlayers, mergeAuctionPlayer, placeAuctionPlayer, removeAuctionPlayer, unplaceAuctionPlayer, updateAuctionPlayer } from "~/app/tournaments/auction-actions";
+import { useAim } from "~/components/auction/use-aim";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { amountHint, typedAmount, unitSuffix } from "~/lib/auction/format";
 import { isAmount } from "~/lib/auction/rules";
@@ -39,6 +40,8 @@ interface StepOf extends ReturnType<typeof useSendPlayers> {
   club: Club | null | undefined;
   player: PoolPlayer;
   may: May;
+  /** For what cannot be taken back: only a tap that was meant for it. */
+  sure: (go: () => void) => () => void;
   onStep: (step: Step) => void;
   onClose: () => void;
 }
@@ -64,6 +67,9 @@ export function PlayerEdit({ now, club, id, onClose }: EditOf) {
     setWas(id);
     if (id !== null) setStep(PLAYER);
   }
+  // A question comes up under the finger that asked for it: a second tap of a hasty one is no answer.
+  const aim = useAim(`${id} ${step.at}`);
+  const sure = (go: () => void) => () => { if (aim.mayGo() === "go") go(); };
 
   // Somebody else has taken them out. What this sheet did itself it says itself.
   const gone = id !== null && !there && busy !== "out" && busy !== "merge";
@@ -81,7 +87,7 @@ export function PlayerEdit({ now, club, id, onClose }: EditOf) {
   // The auction may start, or bring them up, while this is asked: then it is no longer a question.
   const can = { player: true, price: may.price, place: may.place || busy === "place", find: may.merge, merge: may.merge || busy === "merge", out: may.out || busy === "out" };
   const close = () => onClose(player.id);
-  const { title, note, tall, body } = shownOf(can[step.at] ? step : PLAYER, { ...sends, now, club, player, may, onStep: setStep, onClose: close });
+  const { title, note, tall, body } = shownOf(can[step.at] ? step : PLAYER, { ...sends, now, club, player, may, sure, onStep: setStep, onClose: close });
   return <Sheet open={id !== null && there !== null} onClose={close} title={title} note={note} tall={tall}>{body}</Sheet>;
 }
 
@@ -254,7 +260,7 @@ function Find({ now, club, player, onStep }: StepOf) {
   );
 }
 
-function Merge({ now, player, keeper, send, busy, onStep, onClose }: StepOf & { keeper: FoundPlayer }) {
+function Merge({ now, player, keeper, send, busy, sure, onStep, onClose }: StepOf & { keeper: FoundPlayer }) {
   // As it was when it was asked: once it is done, the one who stays is always there.
   const [both] = useState(() => now.pool?.players.some((p) => p.id === keeper.id) === true);
   const merge = () => void send("merge", () => mergeAuctionPlayer(now.id, player.id, keeper.id), ({ data }) => {
@@ -265,14 +271,14 @@ function Merge({ now, player, keeper, send, busy, onStep, onClose }: StepOf & { 
     <>
       <List><Row title={keeper.name} note={foundPlayerHint(keeper)} lead={<Avatar name={keeper.name} url={keeper.photo} size={36} />} /></List>
       <T>{mergeSaid(player.name, keeper.name, both)}</T>
-      <Button testID="do-merge" wide look="danger" label={busy === "merge" ? "Putting them together" : "Yes, put them together"} busy={busy === "merge"} disabled={busy !== null} onPress={merge} />
+      <Button testID="do-merge" wide look="danger" label={busy === "merge" ? "Putting them together" : "Yes, put them together"} busy={busy === "merge"} disabled={busy !== null} onPress={sure(merge)} />
       <Button wide look="ghost" label="Choose someone else" disabled={busy !== null} onPress={() => onStep({ at: "find" })} />
     </>
   );
 }
 
 /** Asked once, as it cannot be taken back whole. */
-function Out({ now, player, send, busy, onStep, onClose }: StepOf) {
+function Out({ now, player, send, busy, sure, onStep, onClose }: StepOf) {
   const takeOut = () => void send("out", () => removeAuctionPlayer(now.id, player.id), () => {
     onClose();
     toast.success(`${player.name} is out of the auction`);
@@ -280,7 +286,7 @@ function Out({ now, player, send, busy, onStep, onClose }: StepOf) {
   return (
     <>
       <T c="muted">Their category and price go with them. The page made for them stays on OpenScorer: to have them back, find them there by name.</T>
-      <Button testID="do-out" wide look="danger" label={busy === "out" ? "Taking them out" : "Take them out"} busy={busy === "out"} disabled={busy !== null} onPress={takeOut} />
+      <Button testID="do-out" wide look="danger" label={busy === "out" ? "Taking them out" : "Take them out"} busy={busy === "out"} disabled={busy !== null} onPress={sure(takeOut)} />
       <Button wide look="ghost" label="Keep them" disabled={busy !== null} onPress={() => onStep(PLAYER)} />
     </>
   );

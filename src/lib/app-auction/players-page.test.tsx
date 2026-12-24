@@ -555,6 +555,24 @@ describe("one the auction made", () => {
   });
 });
 
+describe("one the auction made, under a hasty finger", () => {
+  it("is not put together with anybody, nor taken out, by the second tap of the same finger", async () => {
+    const p = await phone();
+    await p.other(() => store.createPoolPlayer(hall.ds, ORG, ID, "Dev Patell", "request-1"));
+    await p.tap("player-Dev Patell");
+    await p.tap("edit-merge");
+    await p.tap("Dev Patel", 200);
+    await p.tap("do-merge");
+    await p.tap("close");
+    await p.tap("player-Dev Patell");
+    await p.tap("edit-out", 200);
+    await p.tap("do-out");
+    expect(hall.sent).toEqual([]);
+    await p.tap("do-out");
+    expect(await p.names()).not.toContain("Dev Patell");
+  });
+});
+
 describe("a captain", () => {
   it("is placed in a team before the start, and comes out of it again with one tap and one back", async () => {
     const p = await phone();
