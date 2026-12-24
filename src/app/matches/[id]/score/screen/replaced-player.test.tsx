@@ -47,6 +47,7 @@ import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
 import { LIVE_REFETCH_DELAY_MS } from "~/lib/hooks/useLiveState";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
+import { ownerOf } from "~/lib/queue-owner";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { useScoringScreen } from "./use-scoring-screen";
 
@@ -172,6 +173,17 @@ describe("the scoring screen while a player is replaced", () => {
     expect(card(r).batting).toEqual([["Player A5", 6], ["Player A2", 0]]);
     expect(getDeadLetterActions(M)).toEqual([]);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // The live news comes a moment later, and the next ball may be quicker.
+  it("has read it when the page that replaced them closes, in the phone app", async () => {
+    const r = await begun();
+    expect(await doing(() => replacePlayerInMatch(M, "a1", "a5"))).toMatchObject({ success: true });
+    await doing(async () => ownerOf(M)!({ read: true }));
+    expect(crease(r)).toEqual(["a5", "a2", "b1"]);
+    await ball(r, 2);
+    expect(card(r).batting).toEqual([["Player A5", 6], ["Player A2", 0]]);
+    expect(getDeadLetterActions(M)).toEqual([]);
   });
 
   it("shows the right bowler, who bowls the over to its end", async () => {
