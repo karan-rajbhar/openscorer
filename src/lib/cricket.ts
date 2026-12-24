@@ -1306,6 +1306,9 @@ export function formatMatchResult(match: MatchResultContext): string {
     }
   }
 
+  // It names them already: a name may itself hold ": " or "won by 5".
+  if (winnerName && [`${winnerName} won by `, `Match awarded to ${winnerName}: `].some((start) => desc.startsWith(start))) return desc;
+
   // Desc includes the name the winner had then, or is a tie/abandoned
   if (!/^won by\s+/i.test(desc)) {
     const now = winnerName;

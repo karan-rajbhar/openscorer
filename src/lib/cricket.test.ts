@@ -1639,6 +1639,25 @@ describe("cricket math & formatting utilities", () => {
       expect(said("Royal Tigers won by 18 runs", "t3")).toBe("Royal Tigers won by 18 runs");
     });
 
+    it("says a name once that reads like the words around it", () => {
+      const said = (name: string, result_description: string) =>
+        formatMatchResult({
+          result_description,
+          winning_team_id: "t1",
+          team1: { id: "t1", name },
+          team2: { id: "t2", name: "Coastal Kings" },
+        });
+      for (const [name, text] of [
+        ["Group A: Lions", "Match awarded to Group A: Lions: Walkover"],
+        ["We won by 5 XI", "We won by 5 XI won by 3 runs"],
+        ["We won by 5 XI", "Match awarded to We won by 5 XI: Walkover"],
+        ["Won by 3 XI", "Won by 3 XI won by 2 wickets"],
+        ["Group A: Lions", "Group A: Lions won by an innings and 1 run"],
+      ] as const) {
+        expect(said(name, text)).toBe(text);
+      }
+    });
+
     it("preserves non-win result descriptions like ties and super overs", () => {
       expect(formatMatchResult({ result_description: "Match tied" })).toBe("Match tied");
       expect(formatMatchResult({ result_description: "Super Over in progress" })).toBe(
