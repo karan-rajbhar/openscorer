@@ -3,11 +3,15 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { EditUsernameDialog } from "./edit-username-dialog";
 import * as actions from "~/app/players/actions";
 
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    refresh: vi.fn(),
+    replace,
   }),
 }));
+
+const refreshUser = vi.fn(async () => undefined);
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ refreshUser }) }));
 
 vi.mock("~/app/players/actions", () => ({
   checkUsernameAvailability: vi.fn(),
@@ -49,5 +53,30 @@ describe("EditUsernameDialog", () => {
     await waitFor(() => {
       expect(actions.checkUsernameAvailability).toHaveBeenCalledWith("karan_cricketer");
     });
+  });
+
+  it("goes on under the new username, the page and the header's link too: nothing is left at the old one", async () => {
+    vi.mocked(actions.checkUsernameAvailability).mockResolvedValueOnce({
+      available: true,
+      cleanUsername: "asha_rao",
+    });
+    vi.mocked(actions.updateUsername).mockResolvedValueOnce({
+      success: true,
+      username: "asha_rao",
+    });
+
+    render(<EditUsernameDialog currentUsername="asha" />);
+    fireEvent.click(screen.getByRole("button", { name: "Change username" }));
+    fireEvent.change(screen.getByLabelText("Username"), {
+      target: { value: "asha_rao" },
+    });
+    const save = screen.getByRole("button", { name: "Save username" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/players/@asha_rao"),
+    );
+    expect(refreshUser).toHaveBeenCalledTimes(1);
   });
 });
