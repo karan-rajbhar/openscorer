@@ -7,6 +7,7 @@
  */
 
 import type { Innings, Match, TeamPlayer } from "~/lib/match-types";
+import { playingXi, tossWinnerName } from "~/lib/overlay/desk";
 import { cn } from "~/lib/utils";
 import {
   BallTrack,
@@ -22,26 +23,8 @@ import {
 } from "./overlay-kit";
 import { InningsCard, inningsTeamName, scoreOf } from "./scorecard-cards";
 import type { LiveMatchState } from "./types";
-import { inSquadOrder } from "~/lib/player-order";
 
-/** The playing XI of a team: players flagged for this match, in order. */
-export function playingXi(players: TeamPlayer[] | undefined): TeamPlayer[] {
-  // A set batting order, then A to Z (the stored order was shuffled).
-  return inSquadOrder(
-    (players ?? []).filter((p) => p.is_playing_xi === true),
-  );
-}
-
-/** The side that won the toss, from the match's team ids. */
-export function tossWinnerName(
-  state: LiveMatchState,
-  match: Match | null | undefined,
-): string | null {
-  if (!state.toss_winner_team_id || !match) return null;
-  if (state.toss_winner_team_id === match.team1_id) return state.team1_name;
-  if (state.toss_winner_team_id === match.team2_id) return state.team2_name;
-  return null;
-}
+export { playingXi, tossWinnerName };
 
 function TeamBlock({
   name,

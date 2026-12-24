@@ -7,12 +7,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Match } from "~/lib/match-types";
+import { strapAvailable, strapText } from "~/lib/overlay/strap-text";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import { OV, OverlayFrame, type OverlayThemeProps } from "./overlay-kit";
 import { OverlayElement } from "./packages/element";
 import type { BreakKind, OverlayElementId } from "./packages/types";
-import { strapAvailable, strapText } from "./strap-views";
 import type {
   ActiveLowerThirdStrap,
   LayoutMode,

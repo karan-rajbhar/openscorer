@@ -12,6 +12,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { BallChip } from "~/components/ds/ball";
 import { overBallChip } from "~/components/matches/match-live-panel";
 import type { Match } from "~/lib/match-types";
+import { overTokens } from "~/lib/overlay/desk";
+import {
+  economyText,
+  oversText,
+  strikeRateText,
+} from "~/lib/overlay/strap-text";
 import { cn } from "~/lib/utils";
 import {
   overlayPalette,
@@ -21,6 +27,8 @@ import {
 import { useStageStyle } from "./packages/palette-context";
 import { useImageFallback } from "./packages/shared/use-image-fallback";
 import type { LiveMatchState } from "./types";
+
+export { economyText, oversText, overTokens, strikeRateText };
 
 /** Class sets reading the theme variables (kept in a .tsx for Tailwind). */
 export const OV = {
@@ -43,34 +51,6 @@ export const OV = {
 /** Legal deliveries per over (live_state does not carry it; the match does). */
 export const ballsPerOverOf = (match: Match | null | undefined) =>
   match?.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
-
-/** "12.3" from a ball count. */
-export function oversText(
-  balls: number | null | undefined,
-  ballsPerOver = 6,
-): string {
-  const b = Math.max(0, balls ?? 0);
-  return `${Math.floor(b / ballsPerOver)}.${b % ballsPerOver}`;
-}
-
-/** Strike rate to one decimal, or null before a ball is faced. */
-export function strikeRateText(
-  runs: number | null | undefined,
-  balls: number | null | undefined,
-): string | null {
-  return balls && balls > 0 ? (((runs ?? 0) * 100) / balls).toFixed(1) : null;
-}
-
-/** Economy (runs an over of `ballsPerOver`) to two decimals, or null before a ball is bowled. */
-export function economyText(
-  runs: number | null | undefined,
-  balls: number | null | undefined,
-  ballsPerOver = 6,
-): string | null {
-  return balls && balls > 0
-    ? (((runs ?? 0) * ballsPerOver) / balls).toFixed(2)
-    : null;
-}
 
 /** A team's short code: its own, else the first three letters. */
 export function teamCode(
@@ -241,11 +221,6 @@ export function BallTrack({
       ))}
     </ol>
   );
-}
-
-/** "this over" tokens from `live_state.this_over_balls`. */
-export function overTokens(state: Pick<LiveMatchState, "this_over_balls">) {
-  return (state.this_over_balls ?? "").split(" ").filter(Boolean);
 }
 
 /** A labelled figure: "SR 142.5". */
