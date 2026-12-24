@@ -350,6 +350,8 @@ export async function removeLeftoverPlayer(
   const { matchId, teamId, userId } = args;
   if (!uid) throw new DbQueryError("Authentication required", "42501");
   await assertMayAddPlayers(ds, uid, teamId, matchId);
+  // Asked again after an answer that was lost, or another scorer was first.
+  if (!(await ds.getById("users", userId))) return { profile_removed: true };
   await placeholderOf(ds, userId);
   if ((await recordedMatches(ds, userId)).length > 0) {
     throw new DbQueryError("player_has_records", "22000");

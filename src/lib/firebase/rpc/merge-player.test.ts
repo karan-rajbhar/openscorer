@@ -390,6 +390,20 @@ describe("after a replacement", () => {
     expect(await ds.getById("users", id)).toBeNull();
   });
 
+  // The first answer was lost, or another scorer did it a moment before.
+  it("has nothing left to do when asked twice", async () => {
+    const { ds, args, id } = await spare();
+    const remove = (uid: string) =>
+      removeLeftoverPlayer(ds, uid, {
+        matchId: "M",
+        teamId: args.teamId,
+        userId: id,
+      });
+    await remove(ADMIN);
+    await expect(remove(ADMIN)).resolves.toEqual({ profile_removed: true });
+    await expect(remove("stranger")).rejects.toThrow("not_authorized");
+  });
+
   it("keeps the profile while another team has them", async () => {
     const { ds, args, id } = await spare();
     await ds.insert("team_players", [
