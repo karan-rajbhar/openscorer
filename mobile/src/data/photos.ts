@@ -1,4 +1,3 @@
-import type { Cut } from "@/photo/picture";
 import type { SponsorSlot } from "~/lib/firebase/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
@@ -17,8 +16,8 @@ const whose = (of: PhotoOf): string => {
   return of.kind === "sponsor" ? `${id}&scope=${of.scope}&name=${encodeURIComponent(of.name)}${of.slots.map((slot) => `&slots=${slot}`).join("")}&request_id=${of.request}` : id;
 };
 
-/** Sends a photo (`src/app/api/app/photo`); what is wrong with it, or null. */
-export async function sendPhoto(of: PhotoOf, cut: Cut): Promise<string | null> {
+/** Sends a photo (`src/app/api/app/photo`); what is wrong with it, or null. `cut`: a `Cut`, said without phone code, as the site tests this. */
+export async function sendPhoto(of: PhotoOf, cut: { type: string; bytes: Uint8Array<ArrayBuffer> }): Promise<string | null> {
   const it = of.kind === "sponsor" ? "logo" : "photo";
   const giveUp = new AbortController();
   const timer = setTimeout(() => giveUp.abort(), TIMEOUT_MS);

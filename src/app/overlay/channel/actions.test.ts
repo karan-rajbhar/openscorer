@@ -106,11 +106,8 @@ describe("a new link, on a weak signal", () => {
   const names = async () => (await getClubStreamChannels("C1")).data!.map((l) => l.name);
 
   it("is one for one request, however often it is sent", async () => {
-    const answers = await Promise.all([
-      createStreamChannel("C1", "Nets", REQUEST),
-      createStreamChannel("C1", "Nets", REQUEST),
-    ]);
-    answers.push(await createStreamChannel("C1", "Nets", REQUEST));
+    const ask = () => createStreamChannel("C1", "Nets", REQUEST);
+    const answers = [...(await Promise.all([ask(), ask()])), await ask()];
     expect(answers.map((a) => a.error)).toEqual([null, null, null]);
     expect(new Set(answers.map((a) => a.data!.id)).size).toBe(1);
     expect(answers[2]!.data).toEqual({ id: answers[0]!.data!.id, name: "Nets", club_id: "C1", owner_id: null, match_id: null });
