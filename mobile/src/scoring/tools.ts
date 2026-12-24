@@ -9,7 +9,7 @@ import { chaseOf } from "./settings";
 export type Tool =
   | "fix" | "penalty"
   | "retire" | "end" | "target" | "break"
-  | "superOver" | "scorecard" | "share" | "squads" | "replace" | "settings" | "scorers" | "draw" | "abandon"
+  | "superOver" | "scorecard" | "share" | "stream" | "squads" | "replace" | "settings" | "scorers" | "draw" | "abandon"
   | "sunlight" | "voice" | "lockScreen";
 
 /**
@@ -29,6 +29,7 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
       ["superOver", isScorer && offersSuperOver(match)],
       ["scorecard", live],
       ["share", !over],
+      ["stream", isScorer && !over],
       ["squads", isScorer && !over],
       ["replace", isScorer && hasPlayed(match)],
       ["settings", isScorer],

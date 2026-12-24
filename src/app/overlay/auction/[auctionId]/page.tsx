@@ -10,7 +10,8 @@ import { TransparentPage } from "~/components/overlay/transparent-page";
 import type { SponsorItem } from "~/components/overlay/types";
 import { serverDataSource } from "~/lib/firebase/server-ds";
 import { requestOrigin } from "~/lib/match-share-server";
-import { overlaySponsorItems, type Sponsor } from "~/lib/overlay/sponsors";
+import type { Sponsor } from "~/lib/firebase/types";
+import { overlaySponsorItems } from "~/lib/overlay/sponsor-items";
 import { AuctionOverlayClient } from "./auction-overlay-client";
 import {
   DEMO_AUCTION_ID,

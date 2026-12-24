@@ -16,6 +16,11 @@ import {
   OBS_REPLAY_SETUP_STEPS,
   RECOMMENDED_REPLAY_BUFFER_SECONDS,
 } from "./obs-bridge";
+import {
+  STREAM_TOOLS,
+  TROUBLESHOOTING,
+  type StreamToolId,
+} from "~/lib/overlay/stream-help";
 import { cn } from "~/lib/utils";
 import { ChannelPicker } from "~/components/streaming/channel-picker";
 import { ballsPerOverOf } from "./overlay-kit";
@@ -25,57 +30,11 @@ import type { LiveMatchState } from "./types";
 import { useOverlayProducer } from "./use-overlay-producer";
 import { useOverlayLayers } from "./use-overlay-state";
 
-type ToolId = "obs" | "prism" | "vmix";
-
-/** Plain steps per streaming tool; "the link" is the one in step 3. */
-export const STREAM_TOOLS: Array<{
-  id: ToolId;
-  label: string;
-  device: string;
-  steps: string[];
-}> = [
-  {
-    id: "obs",
-    label: "OBS Studio",
-    device: "On a laptop",
-    steps: [
-      "Open OBS and pick the scene with your camera.",
-      "Under Sources, click + and choose Browser.",
-      "Name it OpenScorer, then paste the link into URL.",
-      "Set Width to 1920 and Height to 1080, then click OK.",
-      "In the Sources list, drag OpenScorer above your camera.",
-    ],
-  },
-  {
-    id: "prism",
-    label: "PRISM Live Studio",
-    device: "On a phone",
-    steps: [
-      "Scan the QR code below with the phone, or send it the link.",
-      "In PRISM, set up your broadcast and open Widgets.",
-      "Add a web widget and paste the link.",
-      "Stretch the widget to fill the whole screen: it is clear apart from the graphics.",
-      "Go live in landscape.",
-    ],
-  },
-  {
-    id: "vmix",
-    label: "vMix",
-    device: "On a Windows PC",
-    steps: [
-      "Click Add Input and choose Web Browser.",
-      "Paste the link into URL.",
-      "Set the size to 1920 by 1080, then click OK.",
-      "Turn the new input on as Overlay 1 (the 1 under its preview).",
-    ],
-  },
-];
-
 /** The fields OBS asks for, in its own words. */
 const OBS_FIELDS: Array<[string, string]> = [
   [
     "Width / Height",
-    "1920 and 1080. OBS starts at 800 by 600, which cuts the graphics off.",
+    "1920 and 1080. OBS starts at 800 by 600, which is too small to read.",
   ],
   ["Custom CSS", "Leave it as it is: it keeps the page see-through."],
   [
@@ -88,23 +47,10 @@ const OBS_FIELDS: Array<[string, string]> = [
   ],
 ];
 
-export const TROUBLESHOOTING: Array<[string, string]> = [
-  [
-    "Graphics cut off or too big",
-    "Open the source's properties and set Width 1920, Height 1080.",
-  ],
-  [
-    "The score stopped changing",
-    "Right-click the source and choose Refresh. Check the scorer's phone is online.",
-  ],
-  [
-    "A white or black box over the camera",
-    "Set Custom CSS back to OBS's default (body background transparent).",
-  ],
-  [
-    "No sound from event cards",
-    "Turn on Sound in the control room and Control audio via OBS in the source.",
-  ],
+/** Only here: the sounds are turned on in the control room. */
+const NO_SOUND: [string, string] = [
+  "No sound from event cards",
+  "Turn on Sound in the control room and Control audio via OBS in the source.",
 ];
 
 function Step({
@@ -161,7 +107,7 @@ export function StreamSetup({
   match,
   serverNow,
 }: StreamSetupProps) {
-  const [tool, setTool] = useState<ToolId>("obs");
+  const [tool, setTool] = useState<StreamToolId>("obs");
   const [copied, setCopied] = useState(false);
   const producer = useOverlayProducer(matchId);
   const { doc, send, last } = producer;
@@ -177,6 +123,8 @@ export function StreamSetup({
   const automatic = isAutomatic(doc);
   const linkId = useId();
   const chosen = STREAM_TOOLS.find((t) => t.id === tool)!;
+  const problems =
+    tool === "obs" ? [...TROUBLESHOOTING.obs, NO_SOUND] : TROUBLESHOOTING[tool];
 
   const copy = async () => {
     try {
@@ -484,7 +432,7 @@ export function StreamSetup({
         <Card className="p-4 sm:p-5">
           <h2 className="text-base font-semibold">If something looks wrong</h2>
           <dl className="mt-3 space-y-3 text-sm">
-            {TROUBLESHOOTING.map(([problem, fix]) => (
+            {problems.map(([problem, fix]) => (
               <div key={problem}>
                 <dt className="font-medium">{problem}</dt>
                 <dd className="text-muted-foreground">{fix}</dd>

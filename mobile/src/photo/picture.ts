@@ -2,7 +2,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { ComponentRef, RefObject } from "react";
 import type { View } from "react-native";
 import { captureRef } from "react-native-view-shot";
-import { BANNER_MAX_PX, fitWithin, PHOTO_PX } from "~/lib/image-resize";
+import { BANNER_MAX_PX, fitWithin, LOGO_MAX_PX, PHOTO_PX } from "~/lib/image-resize";
 import type { Crop, Size } from "~/lib/photo-crop";
 import { cropBox, mustDraw, staysClear, type Opened } from "./crop-box";
 
@@ -36,13 +36,16 @@ async function readyToSend(work: ReturnType<typeof ImageManipulator.manipulate>,
   return { uri: saved.uri, bytes: Uint8Array.from(atob(saved.base64), (c) => c.charCodeAt(0)), type: clear ? "image/webp" : "image/jpeg" };
 }
 
-/** All of a wide picture, only smaller: the pages show the middle of it. */
-export async function wholePicture(picture: Opened): Promise<Cut> {
+/** All of a picture, only smaller. Of a club's wide one the pages show the middle. */
+export async function wholePicture(picture: Opened, max = BANNER_MAX_PX): Promise<Cut> {
   const work = ImageManipulator.manipulate(picture.uri);
-  const smaller = fitWithin(picture.width, picture.height, BANNER_MAX_PX);
+  const smaller = fitWithin(picture.width, picture.height, max);
   if (smaller) work.resize(smaller);
   return readyToSend(work, staysClear(picture));
 }
+
+/** All of a sponsor's logo: as wide or high as it is, and see-through where it was. */
+export const shrinkLogo = async (chosen: Parameters<typeof openPicture>[0]): Promise<Cut> => wholePicture(await openPicture(chosen, true), LOGO_MAX_PX);
 
 /** `paper` holds the picture as it was placed, for what is not cut but drawn (`mustDraw`). */
 export async function cutPicture(picture: Opened, crop: Crop, paper: RefObject<ComponentRef<typeof View> | null>): Promise<Cut> {

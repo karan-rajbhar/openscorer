@@ -23,6 +23,7 @@ export default async function ChannelOverlayPage({
     sponsor?: string;
     safe?: string;
     delay?: string;
+    fit?: string;
   }>;
 }) {
   const { channelId } = await params;
@@ -39,6 +40,7 @@ export default async function ChannelOverlayPage({
         sponsor={query.sponsor}
         safeZone={query.safe === "true"}
         delaySeconds={Number(query.delay ?? 0) || 0}
+        fit={query.fit === "1"}
       />
     </>
   );

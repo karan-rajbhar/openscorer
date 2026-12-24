@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FitStage } from "~/components/overlay/auction/fit-stage";
 import { createObsBridge } from "~/components/overlay/obs-bridge";
 import {
   useDelayed,
@@ -42,6 +43,8 @@ interface OverlayClientProps {
   delaySeconds?: number;
   /** Safe-zone guides (`?safe=true`); G toggles them. */
   showSafeZone?: boolean;
+  /** As large as its window, not 1920x1080 (`?fit=1`): a phone's streaming app gives it less. */
+  fit?: boolean;
   /** The link names no match. */
   notFound?: boolean;
 }
@@ -64,6 +67,7 @@ export function OverlayClient({
   serverNow,
   delaySeconds = 0,
   showSafeZone: initialSafeZone = false,
+  fit = false,
   notFound = false,
 }: OverlayClientProps) {
   const isRealMatch = UUID_REGEX.test(matchId);
@@ -136,7 +140,7 @@ export function OverlayClient({
     return () => window.removeEventListener("keydown", onKey);
   }, [dismissSting, dismissStrap]);
 
-  return (
+  const stage = (
     <OverlayStage
       state={ready ? state : null}
       match={currentMatch}
@@ -147,4 +151,5 @@ export function OverlayClient({
       onDismissStrap={dismissStrap}
     />
   );
+  return fit ? <FitStage>{stage}</FitStage> : stage;
 }

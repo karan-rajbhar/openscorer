@@ -9,6 +9,10 @@ import * as matchClub from "~/app/matches/club";
 import * as mutations from "~/app/matches/mutations";
 import * as queries from "~/app/matches/queries";
 import * as reschedule from "~/app/matches/reschedule";
+import * as streamers from "~/app/matches/streamers";
+import * as streamLinks from "~/app/overlay/channel/actions";
+import { getLinkCode } from "~/app/overlay/link-code";
+import * as sponsors from "~/app/overlay/sponsor-actions";
 import * as players from "~/app/players/actions";
 import * as claims from "~/app/players/claims";
 import * as search from "~/app/search/actions";
@@ -33,7 +37,16 @@ export const APP_ACTIONS = {
   dashboard,
   follows,
   invitations,
-  matches: { ...queries, ...mutations, ...reschedule, ...matchClub },
+  matches: {
+    ...queries,
+    ...mutations,
+    ...reschedule,
+    ...matchClub,
+    ...streamers,
+  },
+  // What goes on the picture of a stream is sent by commands
+  // (`/api/overlay/command`).
+  overlay: { ...streamLinks, ...sponsors, getLinkCode },
   players: { ...players, ...claims },
   search,
   teams: { ...teams, getTeamViewer },

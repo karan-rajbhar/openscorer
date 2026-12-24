@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMatchSponsors } from "~/app/overlay/sponsor-actions";
-import { overlaySponsorItems } from "~/lib/overlay/sponsors";
+import { overlaySponsorItems } from "~/lib/overlay/sponsor-items";
 import { sendOverlayCommand } from "./send-command";
 import {
   applyOverlayPatch,

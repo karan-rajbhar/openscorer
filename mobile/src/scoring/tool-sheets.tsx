@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, CloudRain, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserCog, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, CloudRain, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserCog, UserMinus, UserPen, UsersRound, Video, Volume2, Zap } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -50,6 +50,7 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     superOver: <Row key="superOver" testID="tool-super-over" icon={Swords} title="Super over" note="The match ended as a tie" onPress={then(() => s.setConfirmSuperOver(true))} />,
     scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
     share: <Row key="share" icon={Share2} title="Share the match" onPress={then(onShare)} />,
+    stream: <Row key="stream" testID="tool-stream" icon={Video} title="Stream this match" note="The score on top of your video" onPress={then(() => go(`/matches/${s.matchId}/stream`))} />,
     squads: <Row key="squads" testID="tool-squads" icon={UsersRound} title="Squads" note="Somebody more, captain and keeper" onPress={then(() => s.setShowAddPlayerDialog(true))} />,
     replace: <Row key="replace" testID="tool-replace" icon={UserCog} title={REPLACE.title} note={REPLACE.note} onPress={then(() => go(replacePath(s.matchId)))} />,
     settings: <Row key="settings" testID="tool-settings" icon={SlidersHorizontal} title="Match settings" note="Overs, wickets, wides and no-balls" onPress={then(() => s.setShowMatchSettingsDialog(true))} />,

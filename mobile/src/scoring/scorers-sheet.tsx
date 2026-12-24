@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Share2, UserMinus, UserPlus } from "lucide-react-native";
+import { Mail, Share2, UserMinus, UserPlus, Video } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Share, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { STREAMERS, Streamers } from "@/streams/streamers";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { SearchField } from "@/ui/field";
@@ -46,6 +47,7 @@ function Scorers({ s, onClose }: { s: Scored; onClose: () => void }) {
   /** Being added or taken off: one at a time. */
   const [busy, setBusy] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const [streamers, setStreamers] = useState(false);
   const is = typedIs(typed);
   useEffect(() => {
     const t = setTimeout(() => setName(is === "a name" ? typed.trim() : ""), 250);
@@ -91,6 +93,8 @@ function Scorers({ s, onClose }: { s: Scored; onClose: () => void }) {
     return res.error ? null : `${full} no longer scores this match`;
   });
 
+  // Another step of the same sheet: who runs the graphics of its stream, and nothing more.
+  if (streamers) return <Sheet open tall onClose={onClose} {...STREAMERS}><Streamers matchId={matchId} /></Sheet>;
   return (
     <Sheet
       open
@@ -126,6 +130,7 @@ function Scorers({ s, onClose }: { s: Scored; onClose: () => void }) {
                 end={p.removable && !isOffline ? <IconButton icon={UserMinus} label={`Remove ${p.full_name}`} disabled={Boolean(busy)} onPress={() => setAsked(p.id)} /> : undefined}
               />
             ))}
+            {isOffline ? null : <Row testID="streamers" icon={Video} title={STREAMERS.title} note="For somebody who does not score" onPress={() => setStreamers(true)} />}
           </List>
         ) : isOffline ? null : who.isError ? (
           <CouldNotLoad what="the scorers" error={who.error} onRetry={() => void who.refetch()} />

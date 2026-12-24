@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Video, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -28,7 +28,7 @@ import { rescheduleMatch } from "~/app/matches/reschedule";
 import { useAuth } from "~/lib/auth";
 import { clubSideOptions } from "~/lib/club-side-text";
 import type { ClubSide } from "~/lib/firebase/types";
-import { useCanDeleteMatchQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
+import { useCanDeleteMatchQuery, useCanProduceOverlayQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -37,7 +37,7 @@ import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
 import { clubAnswered } from "./club-asked";
 import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
+import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
 import { replacePath } from "./replace";
 
@@ -63,7 +63,7 @@ export function MatchScorers({ match }: { match: Match }) {
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
+const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -73,7 +73,10 @@ const leaveFor = (path: string) => {
 /** What "⋯" offers. Who may do what is asked here, so only once it is open. */
 export function More({ match }: { match: Match }) {
   const { user } = useAuth();
-  const scorer = useMatchAdminQuery(match.id, user?.id).data === true;
+  const { data: admin } = useMatchAdminQuery(match.id, user?.id);
+  const scorer = admin === true;
+  // Until the end everybody has the way to the stream.
+  const streamer = useCanProduceOverlayQuery(match.id, user?.id, hasEnded(match) && admin === false).data === true;
   const may = useCanDeleteMatchQuery(match.id, user?.id, scorer);
   const clubs = useMatchClubChoices(match, user?.id, scorer, true);
   // Who made it may for certain; for the others it is looked up.
@@ -81,6 +84,7 @@ export function More({ match }: { match: Match }) {
   const asking = scorer && !organiser && may.isLoading;
   const groups = moreOf(match, {
     scorer,
+    streamer,
     organiser: organiser || asking,
     // There while their clubs load: a row that comes later moves the others from under the finger.
     club: clubs.offer || ((organiser || asking) && clubs.loading && !match.tournament_id),
@@ -89,6 +93,7 @@ export function More({ match }: { match: Match }) {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
     else if (key === "replace") leaveFor(replacePath(match.id));
     else if (key === "scorers") openScorers(match);
+    else if (key === "stream") leaveFor(`/matches/${match.id}/stream`);
     else showStep(key);
   };
   return (

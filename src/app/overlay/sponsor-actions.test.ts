@@ -7,6 +7,7 @@ import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { pngOf } from "~/test/pictures";
+import { serializableFirestore } from "~/test/serializable-firestore";
 
 const state: { ds: MemoryDataSource; uid: string | null } = {
   ds: new MemoryDataSource(),
@@ -46,7 +47,13 @@ vi.mock("~/lib/firebase/server-ds", () => ({
   serverDataSource: () => state.ds,
 }));
 
-import { getMatchSponsors, uploadSponsorLogo } from "./sponsor-actions";
+import {
+  deleteSponsorLogo,
+  getMatchSponsors,
+  getSponsorLogos,
+  saveSponsorLogos,
+  uploadSponsorLogo,
+} from "./sponsor-actions";
 
 const PNG = pngOf(512, 256);
 
@@ -59,18 +66,18 @@ function form(fields: Record<string, string | string[]>, file?: Blob) {
   return f;
 }
 
-describe("sponsor logo actions", () => {
-  beforeEach(() => {
-    uploads.length = 0;
-    state.uid = "owner";
-    state.ds = new MemoryDataSource({
-      clubs: [{ id: "C1", owner_id: "owner" }],
-      matches: [{ id: "m1", club_id: "C1", tournament_id: null }],
-    });
+const fields = { scope: "club", scopeId: "C1", name: "Acme", slots: ["corner"] };
+
+beforeEach(() => {
+  uploads.length = 0;
+  state.uid = "owner";
+  state.ds = new MemoryDataSource({
+    clubs: [{ id: "C1", owner_id: "owner" }],
+    matches: [{ id: "m1", club_id: "C1", tournament_id: null }],
   });
+});
 
-  const fields = { scope: "club", scopeId: "C1", name: "Acme", slots: ["corner"] };
-
+describe("sponsor logo actions", () => {
   it("uploads to the public sponsor folder with long cache headers", async () => {
     const res = await uploadSponsorLogo(
       form(fields, new Blob([PNG], { type: "image/png" })),
@@ -113,5 +120,74 @@ describe("sponsor logo actions", () => {
       "Choose a logo file",
     );
     expect(uploads).toEqual([]);
+  });
+});
+
+describe("sponsor logo actions on a weak signal, and with others at it too", () => {
+  const REQUEST = "1766000000000_ab12cd3";
+  const logo = () => new Blob([PNG], { type: "image/png" });
+  const add = (more: Record<string, string | string[]> = {}) =>
+    uploadSponsorLogo(form({ ...fields, ...more }, logo()));
+  const names = async () =>
+    (await getSponsorLogos("club", "C1")).data!.map((s) => s.name);
+
+  beforeEach(() => {
+    const { ds } = state;
+    // Its transactions run one at a time, as Firestore's do; a write takes
+    // a moment, so that who comes second reads before the first has written.
+    Object.assign(ds, { firestore: serializableFirestore(ds) });
+    const update = ds.update.bind(ds);
+    ds.update = async (...args) => {
+      await new Promise((done) => setTimeout(done, 3));
+      return update(...args);
+    };
+  });
+
+  it("adds one sponsor for one request, however often it is sent", async () => {
+    const answers = await Promise.all([
+      add({ request_id: REQUEST }),
+      add({ request_id: REQUEST }),
+    ]);
+    expect(answers.map((a) => a.error)).toEqual([null, null]);
+    expect((await add({ request_id: REQUEST })).data).toHaveLength(1);
+    expect(await names()).toEqual(["Acme"]);
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("adds another each time the site asks, which sends no request id", async () => {
+    await add();
+    await add();
+    expect(await names()).toEqual(["Acme", "Acme"]);
+  });
+
+  it("loses nobody when two add within the same seconds", async () => {
+    await Promise.all([add({ name: "Acme" }), add({ name: "Bay Print" })]);
+    expect((await names()).sort()).toEqual(["Acme", "Bay Print"]);
+  });
+
+  it("loses nobody who is added while another is moved or removed", async () => {
+    const first = (await add()).data![0]!;
+    const [, moved] = await Promise.all([
+      add({ name: "Bay Print" }),
+      saveSponsorLogos("club", "C1", [
+        { id: first.id, name: "Acme Paints", slots: [] },
+      ]),
+    ]);
+    // It came second: the list was another by then, and it says so.
+    expect(moved.error).toBe(
+      "Somebody else changed them just now. This is how they are.",
+    );
+    await Promise.all([
+      deleteSponsorLogo("club", "C1", first.id),
+      add({ name: "Crest Dairy" }),
+    ]);
+    expect((await names()).sort()).toEqual(["Bay Print", "Crest Dairy"]);
+  });
+
+  it("refuses an id that is none", async () => {
+    expect((await add({ request_id: "../x" })).error).toBe(
+      "Something went wrong. Try again",
+    );
+    expect(await names()).toEqual([]);
   });
 });

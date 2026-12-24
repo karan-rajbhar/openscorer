@@ -137,6 +137,35 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has all it takes for sponsors and for the links of a ground's streams", () => {
+    // By name, as installed apps call them: these stay for good. (A logo's
+    // bytes go by `/api/app/photo/sponsor`.)
+    for (const name of [
+      "getSponsorLogos",
+      "saveSponsorLogos",
+      "deleteSponsorLogo",
+      "getMatchSponsors",
+      "getClubStreamChannels",
+      "createStreamChannel",
+      "renameStreamChannel",
+      "deleteStreamChannel",
+      "getStreamChannelsForMatch",
+      "putMatchOnChannel",
+      "getLinkCode",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["overlay", name]);
+    }
+    // Who runs a stream's graphics, and does not score.
+    for (const name of [
+      "getMatchStreamers",
+      "addMatchStreamer",
+      "removeMatchStreamer",
+      "inviteMatchStreamer",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["matches", name]);
+    }
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);

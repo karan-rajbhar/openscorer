@@ -110,6 +110,26 @@ describe("OverlayClient", () => {
     expect(screen.getByText(scoreOf(231))).toBeInTheDocument();
   });
 
+  it("is as large as its window where the link asks for that (?fit=1), as in a phone's streaming app", () => {
+    vi.stubGlobal("innerWidth", 960);
+    vi.stubGlobal("innerHeight", 540);
+    try {
+      const canvasOf = () =>
+        screen.getByText(SCORE).closest<HTMLElement>("[data-auction-canvas]");
+      const asEver = renderOverlay();
+      act(() => watchOf("overlay_state").next(null));
+      expect(canvasOf()).toBeNull();
+      asEver.unmount();
+
+      watches.length = 0;
+      renderOverlay({ fit: true });
+      act(() => watchOf("overlay_state").next(null));
+      expect(canvasOf()?.style.transform).toContain("scale(0.5)");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("draws from the link alone if the producer state is slow", () => {
     renderOverlay();
     act(() => vi.advanceTimersByTime(3000));
