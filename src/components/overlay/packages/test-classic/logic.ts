@@ -224,10 +224,7 @@ export function nameIn(innings: Innings, userId: string | null | undefined): str
 }
 
 /** The surname, for tight spaces: "Leo Fernandes" -> "Fernandes". */
-export function surname(name: string | null | undefined): string {
-  const parts = (name ?? "").trim().split(/\s+/);
-  return parts[parts.length - 1] ?? "";
-}
+export { surnameOf as surname } from "~/lib/surname";
 
 /**
  * How a batter was out, in the scorecard's words: "c Shah b Khan",
