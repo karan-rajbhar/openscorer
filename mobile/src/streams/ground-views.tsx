@@ -3,6 +3,7 @@ import { MonitorOff, Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
+import { requestIds } from "@/data/one-request";
 import { keepLink, type GroundLinks } from "@/data/streams";
 import { useAct } from "@/data/use-act";
 import { Button } from "@/ui/button";
@@ -13,7 +14,7 @@ import { createStreamChannel, deleteStreamChannel, putMatchOnChannel, renameStre
 import type { StreamChannel } from "~/lib/overlay/channel-link";
 import { GiveLink } from "./give-link";
 import { groundLink, whatIsOn } from "./links";
-import { cameThrough, cleanName } from "./sponsors";
+import { cleanName } from "./sponsors";
 
 /** What the sheet of the ground links' page shows. */
 export type GroundView = { at: "new" } | { at: "one" | "rename" | "drop"; link: StreamChannel };
@@ -40,19 +41,23 @@ const NameField = ({ value, onChange }: { value: string; onChange: (name: string
   <Field testID="ground-name" label="Name" placeholder="Main ground" value={value} onChangeText={onChange} maxLength={60} autoCapitalize="words" autoCorrect={false} returnKeyType="done" />
 );
 
+/** Not in the sheet: closed after a lost answer and opened again, it asks for the same link. */
+const requests = requestIds();
+
 export function NewGround({ clubId, links, onView }: ViewProps) {
   const { act, busy } = useAct();
-  const [name, setName] = useState("");
-  const [before] = useState(() => links.map((l) => l.id));
+  const [name, setName] = useState(links.length ? "" : "Main ground");
   const called = cleanName(name);
-  const add = () => {
-    let made = links.find((l) => cameThrough(before, [l], called));
-    return act(async () => {
-      if (made) return null;
-      const answer = await createStreamChannel(clubId, called);
-      made = answer.data ?? undefined;
+  const add = async () => {
+    const what = `${clubId} ${called}`;
+    let made = null as StreamChannel | null;
+    const here = await act(async () => {
+      const answer = await createStreamChannel(clubId, called, requests.of(what));
+      made = answer.data;
+      if (made) requests.done(what);
       return answer;
-    }, `${called} is added`).then((added) => added && made && onView({ at: "one", link: made }));
+    }, `${called} is added`);
+    if (here && made) onView({ at: "one", link: made });
   };
   return (
     <>
@@ -68,7 +73,7 @@ export function OneGround({ link, names, onView }: ViewProps & { link: StreamCha
   const clear = () => change(() => putMatchOnChannel(link.id, null), `Nothing is on ${link.name} now`, "clear");
   return (
     <>
-      <GiveLink link={groundLink(SITE_URL, link.id)} first="send" />
+      <GiveLink link={groundLink(SITE_URL, link.id)} />
       <List>
         {link.match_id ? (
           <Row testID="clear-ground" icon={MonitorOff} title="Take the match off" note={whatIsOn(link, names)} disabled={busy} end={what === "clear" ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void clear()} />
