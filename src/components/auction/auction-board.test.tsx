@@ -349,6 +349,27 @@ describe("for a team's owner", () => {
     expect(dialog.getByRole("button", { name: "Bid 600 pts" })).toBeTruthy();
   });
 
+  it("says over the window why another amount did not go in", async () => {
+    viewer.user = { id: "owner-a" };
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "tb" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Other amount" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bid 400 pts" }));
+    const { toast } = await import("sonner");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "The auction moved on before this arrived",
+      ),
+    );
+    // Not in the bar behind it, and it stays for another try.
+    expect(screen.queryByText(/^The auction moved on/)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("says in the bar what a sale now would leave while holding the bid", () => {
     viewer.user = { id: "owner-a" };
     show({ ...owners, lot: lot({ amount: 300, bids: 2, team_id: "ta" }) });

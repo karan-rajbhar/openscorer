@@ -579,8 +579,6 @@ function Block({
   const paused = live.status === "paused";
   const leader = auction.teams.find((t) => t.id === lot.team_id) ?? null;
   const idle = busy === null;
-  const bid = (team_id: string, amount: number) =>
-    send({ type: "bid", team_id, amount });
   // What Undo takes back, said on the button: "Undo LIO 300 pts".
   const last = lot.bids > 0 ? lot.recent[lot.recent.length - 1] : undefined;
   const lastTeam = auction.teams.find((t) => t.id === last?.team_id);
@@ -743,7 +741,8 @@ function Block({
           rules={rules}
           teams={auction.teams}
           totals={live.teams}
-          onBid={bid}
+          // Answered in a toast: the bar is behind the window.
+          onBid={(team_id, amount) => sendAny({ type: "bid", team_id, amount })}
         />
       )}
     </div>

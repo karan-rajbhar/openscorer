@@ -45,6 +45,7 @@ import {
   team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { AuctionConsole, consoleKeyOf } from "./auction-console";
 
@@ -547,6 +548,24 @@ describe("a tap while bids come in from the owners' phones", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "No answer from the server",
     );
+  });
+
+  it("on another amount is answered over its window, where it is looked at", async () => {
+    show({ ...options, teams: [team("ta", "Lions")], lot: lot() });
+    fireEvent.click(key(/^Other amount/));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    fireEvent.click(key(/^Bid 200 pts/));
+    await later(0);
+    expect(toast.error).toHaveBeenCalledWith(
+      "The auction moved on before this arrived",
+    );
+    // Not behind it, and it stays for another try.
+    expect(screen.queryByText(/^The auction moved on/)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("goes at once after the auctioneer's own", async () => {

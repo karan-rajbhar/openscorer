@@ -440,8 +440,6 @@ function BidBar({
   const paused = live.status !== "live";
   const closed = seconds === 0;
   const amount = nextBidOf(rules, lot);
-  const bid = (team_id: string, value: number) =>
-    send({ type: "bid", team_id, amount: value });
   const price = (value: number) => (
     <span className="whitespace-nowrap font-score font-semibold tabular-nums text-foreground">
       {formatAmount(value, rules)}
@@ -565,7 +563,8 @@ function BidBar({
                   disabled={refusal !== null || closed || paused || busy}
                   loading={busy}
                   onClick={() => {
-                    if (aim.mayGo() === "go") void bid(team.id, amount);
+                    if (aim.mayGo() !== "go") return;
+                    void send({ type: "bid", team_id: team.id, amount });
                   }}
                 >
                   {holds
@@ -615,7 +614,10 @@ function BidBar({
           rules={rules}
           teams={teams.filter((team) => team.id === custom)}
           totals={live.teams}
-          onBid={bid}
+          // Answered in a toast: the bar is behind the window.
+          onBid={(team_id, value) =>
+            send({ type: "bid", team_id, amount: value }, { inline: false })
+          }
         />
       )}
     </div>
