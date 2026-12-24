@@ -7,6 +7,7 @@ import { isLive } from "@/matches/match-words";
 import { GiveLink } from "@/streams/give-link";
 import { ByTool, Code, HowTo, Trouble } from "@/streams/how-to";
 import { MatchGrounds } from "@/streams/match-grounds";
+import { leftOn } from "@/streams/on-air";
 import { OnStream, OnStreamBone, OwnWords, WORDS } from "@/streams/on-stream";
 import { Looks, StreamSettings } from "@/streams/settings";
 import { STREAMERS, Streamers } from "@/streams/streamers";
@@ -58,7 +59,8 @@ function Stream({ match }: { match: Match }) {
   const close = () => setOpen(false);
   return (
     <>
-      {isLive(match) && (state === "loading" ? <OnStreamBone /> : may ? <OnStream desk={desk} onWords={() => show("words")} /> : null)}
+      <T v="label" c="muted">{`${match.team1.name} v ${match.team2.name}`}</T>
+      {state === "loading" ? isLive(match) && <OnStreamBone /> : may && (isLive(match) || leftOn(desk.now)) ? <OnStream desk={desk} onWords={() => show("words")} /> : null}
       <SectionTitle title="The score for your video" />
       <T c="muted">{`Paste this link into your streaming app. The score lies on top of the video and changes after every ball.${match.status === "scheduled" ? " Until the start it shows the teams and the time." : ""}`}</T>
       <GiveLink link={link} />

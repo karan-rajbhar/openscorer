@@ -41,6 +41,9 @@ export const switchThem = (doc: Doc, on: boolean): OverlayCommand =>
 /** What lies over the picture until somebody takes it off. What goes by itself after some seconds is not counted. */
 export const noticeOn = (doc: Doc) => (doc?.strap?.durationMs === -1 ? doc.strap : null);
 
+/** Something that stays on the picture until somebody takes it off, whatever becomes of the match. */
+export const leftOn = (doc: Doc): boolean => noticeOn(doc) !== null || Boolean(doc?.scene.hold);
+
 /** Of the control room's notices those a scorer needs at the ground. */
 export const AT_THE_GROUND = NOTICES.filter((n) => n.type === "drinks" || n.type === "rain_delay");
 

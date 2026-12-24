@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asSent, AT_THE_GROUND, byThemselves, looksFor, lookOf, noticeOn, showNotice, sponsorsRow, switchThem, TEST_SAYS, TEST_SECONDS, testLine } from "../../../mobile/src/streams/on-air";
+import { asSent, AT_THE_GROUND, byThemselves, leftOn, looksFor, lookOf, noticeOn, showNotice, sponsorsRow, switchThem, TEST_SAYS, TEST_SECONDS, testLine } from "../../../mobile/src/streams/on-air";
 import type { Sponsor } from "~/lib/firebase/types";
 import { applyOverlayPatch, overlayPatchOf, strapOnAir, type OverlayStateDoc } from "~/lib/overlay-state";
 
@@ -43,6 +43,15 @@ describe("what the stream says during the match", () => {
   it("is one thing at a time, or your own words", () => {
     const on = after(after(null, showNotice("rain_delay")), showNotice("custom", " Play resumes at 3:30 "));
     expect(noticeOn(on)).toMatchObject({ type: "custom", title: "Play resumes at 3:30" });
+  });
+
+  it("can still be taken off when the match ends under it", () => {
+    expect(leftOn(null)).toBe(false);
+    expect(leftOn(after(null, testLine()))).toBe(false);
+    expect(leftOn(after(null, showNotice("rain_delay")))).toBe(true);
+    const held = after(null, { type: "SET_HOLD", hold: "card" });
+    expect(leftOn(held)).toBe(true);
+    expect(leftOn(after(held, { type: "SET_HOLD", hold: null }))).toBe(false);
   });
 
   it("is not what goes by itself after some seconds", () => {

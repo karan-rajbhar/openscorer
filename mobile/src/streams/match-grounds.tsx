@@ -21,12 +21,15 @@ export function MatchGrounds({ matchId }: { matchId: string }) {
   return data || isError ? <CouldNotLoad what="the links" error={error} onRetry={() => void refetch()} /> : <Bone height={76} />;
 }
 
-function Grounds({ matchId, links, matches }: GroundLinks & { matchId: string }) {
+function Grounds({ matchId, links: read, matches }: GroundLinks & { matchId: string }) {
   const colors = useColors();
   const { change, busy, what } = useChange();
   /** The one that would leave another match. */
   const [asked, setAsked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // There at once, before the list was read again: a second tap on "Add" would make a second one.
+  const [made, setMade] = useState<StreamChannel | null>(null);
+  const links = made && !read.some((l) => l.id === made.id) ? [...read, made] : read;
   const put = (link: StreamChannel, on: boolean) => {
     setAsked(null);
     void change(() => putMatchOnChannel(link.id, on ? matchId : null), on ? `${link.name} shows this match now` : `Nothing is on ${link.name} now`, link.id);
@@ -73,7 +76,7 @@ function Grounds({ matchId, links, matches }: GroundLinks & { matchId: string })
       {adding || !links.length ? (
         <>
           <T c="muted">{links.length ? "Name it after the ground, or the camera." : "There is none yet. This one is yours: name it after the ground, or the camera."}</T>
-          <NewGround clubId={null} first={!links.length} onMade={(made) => { setAdding(false); put(made, true); }} />
+          <NewGround clubId={null} first={!links.length} onMade={(link) => { setAdding(false); setMade(link); put(link, true); }} />
         </>
       ) : (
         <Button wide look="ghost" label="Add a link of your own" onPress={() => setAdding(true)} />
