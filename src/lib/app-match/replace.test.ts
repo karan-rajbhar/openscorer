@@ -115,6 +115,8 @@ it("sees that it was done after all", () => {
   expect(isReplaced(before, "ravi", "asif")).toBe(false);
   const after = JSON.parse(JSON.stringify(before.innings).replace(/"ravi"/g, '"asif"')) as Match["innings"];
   expect(isReplaced(match({ innings: after }), "ravi", "asif")).toBe(true);
+  // The other scorer has brought in the right one as a new batter: both play.
+  expect(isReplaced(before, "ravi", "omar")).toBe(false);
   // Undone meanwhile: neither of them plays.
   expect(isReplaced(match({ innings: [] }), "ravi", "asif")).toBe(false);
 });
