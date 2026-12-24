@@ -11,6 +11,7 @@ import {
   sponsorsFromLines,
   sceneOf,
   snapshotsOf,
+  strapEndsAt,
   strapOnAir,
   type OverlayStateDoc,
 } from "./overlay-state";
@@ -256,8 +257,10 @@ describe("lower thirds and automatic rules", () => {
   it("keeps a lower third on air for its duration only", () => {
     expect(strapOnAir(base, NOW + 7000)?.id).toBe("s");
     expect(strapOnAir(base, NOW + 9000)).toBeNull();
+    expect(strapEndsAt(base)).toBe(NOW + 8000);
     const held = { ...base, strap: { ...base.strap!, durationMs: -1 } };
     expect(strapOnAir(held, NOW + 3_600_000)?.id).toBe("s");
+    expect(strapEndsAt(held)).toBeNull();
   });
 
   it("is automatic until the producer takes over", () => {

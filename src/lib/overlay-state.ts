@@ -797,14 +797,18 @@ export function automaticRules(current: AutoRules = DEFAULT_AUTO_RULES): AutoRul
 /** How long an event card may be replayed after it was sent. */
 export const CUE_REPLAY_MS = 10_000;
 
+/** When the stored lower third goes by itself, in server time; null: it stays until taken off (or there is none). */
+export function strapEndsAt(doc: OverlayStateDoc | null): number | null {
+  const strap = doc?.strap;
+  const duration = strap?.durationMs ?? 8000;
+  return strap && duration > 0 ? strap.at + duration : null;
+}
+
 /** The stored lower third, if it is still on air at server time `now`. */
 export function strapOnAir(
   doc: OverlayStateDoc | null,
   now: number,
 ): StoredStrap | null {
-  const strap = doc?.strap;
-  if (!strap) return null;
-  const duration = strap.durationMs ?? 8000;
-  if (duration <= 0) return strap; // until taken off
-  return now - strap.at < duration ? strap : null;
+  const ends = strapEndsAt(doc);
+  return ends === null || now < ends ? (doc?.strap ?? null) : null;
 }

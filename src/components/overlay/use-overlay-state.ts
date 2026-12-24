@@ -4,8 +4,8 @@
  * The overlay's producer state on the client:
  *
  * - {@link useOverlayStateDoc}: one listener on `overlay_state/{matchId}`
- *   (1 read on load, 1 per producer command), never paused (OBS may report
- *   a source on air as hidden).
+ *   (1 read on load, 1 per producer command), never paused but in the phone
+ *   app (OBS may report a source on air as hidden).
  * - {@link useOverlayLayers}: what that state and the live score put on
  *   air besides the score: the scene, the lower third, the event card and
  *   any automatic card or view (`autoGraphics` on each new live row, under
@@ -52,10 +52,15 @@ export interface OverlayStateSnapshot {
 
 const IDLE: OverlayStateSnapshot = { doc: null, loaded: false, status: "idle" };
 
-/** Follow `overlay_state/{matchId}`; `enabled: false` attaches nothing. */
+/**
+ * Follow `overlay_state/{matchId}`; `enabled: false` attaches nothing.
+ * `pauseWhenHiddenMs`: listens anew after so long out of sight. A phone in a
+ * pocket loses its connection, and nobody tells it.
+ */
 export function useOverlayStateDoc(
   matchId: string,
   enabled: boolean,
+  pauseWhenHiddenMs: number | null = null,
 ): OverlayStateSnapshot {
   const [snap, setSnap] = useState<OverlayStateSnapshot>(IDLE);
   useEffect(() => {
@@ -74,12 +79,12 @@ export function useOverlayStateDoc(
         status: (status) => setSnap((s) => ({ ...s, status })),
       },
       {
-        pauseWhenHiddenMs: null,
+        pauseWhenHiddenMs,
         // What this device has stored was on air the last time.
         stored: () => undefined,
       },
     );
-  }, [matchId, enabled]);
+  }, [matchId, enabled, pauseWhenHiddenMs]);
   return enabled ? snap : IDLE;
 }
 

@@ -15,12 +15,13 @@ type Doc = OverlayStateDoc | null;
  * As it is once the latest tap is through: a tap shows at once, not when its
  * answer is there. `seen`: the version that was there as it was tapped. Once
  * the tap is stored a later one has it, and what somebody else did after it.
+ * `at`: the time of the tap, by the server's clock, where that matters.
  */
-export function asSent(doc: Doc, last: Pick<CommandRecord, "status" | "command"> | null, seen = 0): Doc {
+export function asSent(doc: Doc, last: Pick<CommandRecord, "status" | "command"> | null, seen = 0, at = 0): Doc {
   const under = last?.status === "sending" || (last?.status === "sent" && (doc?.version ?? 0) <= seen);
   if (!last || !under) return doc;
-  const patch = overlayPatchOf(last.command, 0);
-  return patch ? applyOverlayPatch(doc, patch, null, 0) : doc;
+  const patch = overlayPatchOf(last.command, at);
+  return patch ? applyOverlayPatch(doc, patch, null, at) : doc;
 }
 
 export const lookOf = (doc: Doc): string => resolveOverlayTheme(doc?.scene.theme);
