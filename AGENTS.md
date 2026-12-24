@@ -163,6 +163,7 @@ Read `docs/mobile-app.md` before changing anything there, and `mobile/AGENTS.md`
 - The Android and iOS app is one Expo project. It runs **the site's own code** (`~/...` is `src/...` there too) under native screens: a scoring rule is written once, in `src/`, and never again in `mobile/`.
 - So code the app uses (`src/lib/**`, `src/app/matches/[id]/score/**` hooks and rules) keeps DOM, `next/*` and Tailwind out, or behind a file the app replaces (`mobile/metro.config.js` has the list).
 - The app calls server actions by name through `/api/app/{area}/{name}` (`src/app/api/app/actions.ts`). An installed app is older than the server: never rename or remove an action there, or change what it takes, while such an app is in use. Every action there is open to anybody and checks its caller and its arguments itself.
+- The app fetches files by their address, with its token (`mobile/src/files`): `/matches/{id}/report.pdf`, `/clubs/{id}/stats-report.pdf`, `/clubs/{id}/stats.csv`, `/tournaments/{id}/auction/report.pdf`. An installed app keeps asking there: keep the addresses, `?tab=` and `?tz=`, the content type, and the name in `Content-Disposition` (`filename*`).
 - After changing shared code: `npm run typecheck` here **and** in `mobile/`.
 
 ## Streaming (streamers, channels, Stream Deck, sponsors)
