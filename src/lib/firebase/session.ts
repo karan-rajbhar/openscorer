@@ -8,7 +8,7 @@
 
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { isSessionOver } from "./account-status";
+import { accountFace, isSessionOver } from "./account-status";
 import { cleanName } from "~/lib/person-name";
 import { getAdminAuth, getAdminFirestore } from "./admin";
 import type { AppUser } from "./auth-types";
@@ -126,7 +126,12 @@ export async function getUserFromSessionCookie(
 ): Promise<AppUser | null> {
   const decoded = await verifySessionCookie(value);
   if (!decoded || (await isSessionOver(decoded))) return null;
-  return decodedTokenToUser(decoded);
+  return decodedTokenToUser(await asNow(decoded));
+}
+
+/** A token with the account's name and photo of now, not of its own day. */
+async function asNow(token: DecodedIdToken): Promise<DecodedIdToken> {
+  return { ...token, ...(await accountFace(token.uid)) };
 }
 
 /**
@@ -145,7 +150,7 @@ export async function getUserFromIdToken(
     return null;
   }
   if (await isSessionOver(decoded)) return null;
-  const user = decodedTokenToUser(decoded);
+  const user = decodedTokenToUser(await asNow(decoded));
   const verified = decoded.email_verified === true;
   // Nearly everyone passes without a read: only another way in needs one.
   if (canSignIn(user, verified, false)) return user;

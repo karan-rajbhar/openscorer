@@ -8,6 +8,7 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import {
   isAccountBlocked,
   isSessionOver,
+  keepFace,
   signOutEverywhere,
 } from "./account-status";
 import { getAdminAuth, getAdminFirestore } from "./admin";
@@ -29,8 +30,10 @@ export type SignInRefusal =
  * The account behind a verified ID token, with its `users` profile made or
  * brought up to date; or why it is refused. Anyone may sign in with a Google
  * account whose email is verified; the Firebase Auth account of any other is
- * deleted again. `fresh`: the account was made just now, with nothing in it,
- * so the person may be a player somebody added by name ("This is me").
+ * deleted again. The name and photo are the profile's, as everybody else sees
+ * them: the token's are Google's, or an hour old. `fresh`: the account was
+ * made just now, with nothing in it, so the person may be a player somebody
+ * added by name ("This is me").
  */
 export async function admitAccount(
   decoded: DecodedIdToken,
@@ -54,7 +57,16 @@ export async function admitAccount(
   let fresh = false;
   try {
     const own = await ensureOwnProfile(ds, user, profile as unknown as UsersRow | null);
-    fresh = own?.action === "created";
+    fresh = own.action === "created";
+    user.user_metadata = {
+      full_name: own.full_name,
+      name: own.full_name,
+      ...(own.avatar_url ? { avatar_url: own.avatar_url } : {}),
+      ...(own.username ? { username: own.username } : {}),
+    };
+    await keepFace(user.id, own).catch((err: unknown) =>
+      console.error("Telling the account its name and photo failed:", err),
+    );
     await acceptInvitations(ds, user.email, user.id);
   } catch (err) {
     console.error("ensureOwnProfile failed during session creation:", err);
