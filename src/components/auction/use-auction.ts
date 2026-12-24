@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -26,7 +27,10 @@ import { sendAuctionCommand } from "./send-command";
 export interface AuctionSnapshot extends AuctionData {
   /** Every document has answered once (some may not exist yet). */
   loaded: boolean;
-  /** The live document's connection: what a "reconnecting" note follows. */
+  /**
+   * The live document's connection, for a "reconnecting" note: "idle" until
+   * it first answers, "connecting" once it has not for some seconds.
+   */
   status: DocWatchStatus | "idle";
   /**
    * The server's clock minus this device's, in milliseconds: what the
@@ -130,6 +134,7 @@ export function useAuction(
     offset: serverNow === undefined ? 0 : serverNow - Date.now(),
     givenUp: null,
   }));
+  const rendered = useRef(initial);
   /** Bumped to attach the listeners afresh. */
   const [round, setRound] = useState(0);
   const refresh = useCallback(() => setRound((n) => n + 1), []);
@@ -137,31 +142,58 @@ export function useAuction(
   useEffect(() => {
     const db = getFirebaseDb();
     const answered = new Set<Key>();
-    const stops = TABLES.map(([key, table, parse]) =>
-      watchDoc<Raw>(
+    /**
+     * As this device last had them, not shown: a price of the last visit
+     * would look like today's. Where nothing is shown they stand in once the
+     * server is found not to answer, and the line is called down with it.
+     */
+    const kept = new Map<Key, () => void>();
+    // Each listener says "connecting" as it starts. That is no lost line,
+    // above all not when a refused tap has everything read again.
+    let starting = true;
+    const stops = TABLES.map(([key, table, parse]) => {
+      const show = (data: Raw | null, over = true) => {
+        kept.delete(key);
+        answered.add(key);
+        // Stored documents carry no id of their own.
+        const value = data ? parse({ ...data, id }) : null;
+        setState((s) =>
+          heard(
+            s,
+            key,
+            over ? value : (s.latest[key] ?? value),
+            answered.size === TABLES.length,
+          ),
+        );
+      };
+      return watchDoc<Raw>(
         db,
         table,
         id,
         {
-          // Stored documents carry no id of their own.
-          next: (data) => {
-            answered.add(key);
-            const value = data ? parse({ ...data, id }) : null;
-            setState((s) =>
-              heard(s, key, value, answered.size === TABLES.length),
-            );
-          },
+          next: (data) => show(data),
           status:
             key === "live"
-              ? (status) => setState((s) => ({ ...s, status }))
+              ? (status) => {
+                  if (starting) return;
+                  if (status === "connecting") [...kept.values()].forEach((stand) => stand());
+                  setState((s) => ({ ...s, status }));
+                }
               : undefined,
         },
         {
           pauseWhenHiddenMs: keepAwake ? null : HIDDEN_PAUSE_MS,
           staleCheck: key === "live" ? { afterMs: STALE_CHECK_MS } : undefined,
+          stored: (copy) => {
+            // Never had here, but the page came with it: that stays.
+            if (!copy) return rendered.current[key] ? undefined : null;
+            kept.set(key, () => show(copy, false));
+            return undefined;
+          },
         },
-      ),
-    );
+      );
+    });
+    starting = false;
     return () => stops.forEach((stop) => stop());
   }, [id, keepAwake, round]);
 
@@ -184,6 +216,28 @@ export function useAuction(
     );
     return () => clearTimeout(timer);
   }, [waiting]);
+
+  // `serverNow` is as old as the page: seconds where that came slowly, a minute
+  // where the router had kept it. The clock would show so much too much until
+  // the next bid, so the server is asked for its time, once.
+  const timed =
+    serverNow !== undefined &&
+    state.latest.auction?.rules.timer_seconds != null;
+  useEffect(() => {
+    if (!timed) return;
+    let gone = false;
+    void fetch("/api/health", { cache: "no-store" })
+      .then((res) => res.json() as Promise<{ timestamp: string }>)
+      .then(({ timestamp }) => {
+        const ahead = Date.parse(timestamp) - Date.now();
+        if (gone || !Number.isFinite(ahead)) return;
+        setState((s) => ({ ...s, offset: Math.max(s.offset, ahead) }));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [timed]);
 
   useEffect(() => {
     if (!keepAwake) return;
@@ -223,6 +277,12 @@ export interface SendOptions {
   quiet?: boolean;
   /** Say it beside the buttons (`notice`), not in a toast: see `useAuctionCommands`. */
   inline?: boolean;
+  /**
+   * Told why, by its name (as `CommandNotice.code`), just before `send`
+   * gives false, `quiet` or not. "busy": nothing was sent, as another one
+   * is on its way (`AuctionCommands.busy`).
+   */
+  refused?: (code: string) => void;
 }
 
 export type Send = (
@@ -233,8 +293,16 @@ export type Send = (
 export interface AuctionCommands {
   /** Sends an action; false when it was refused or did not get through. */
   send: Send;
-  /** The action on its way, if any: one at a time. */
+  /**
+   * The action on its way, if any: one at a time. No longer once the auction
+   * has moved on, answered or not: it is part of that, or will be refused.
+   */
   busy: AuctionAction["type"] | null;
+  /**
+   * What this screen's own last tap did, for as long as nobody has changed
+   * the auction since: a price that moved by it is no surprise (`useAim`).
+   */
+  own: AuctionAction["type"] | null;
   /**
    * With `inline`: what to say beside the buttons (`CommandNotice`): a tap
    * slow to get through, or why the last one was refused. Null otherwise.
@@ -245,6 +313,8 @@ export interface AuctionCommands {
 export interface CommandNotice {
   tone: "slow" | "error";
   text: string;
+  /** Why it was refused, by its name (`errors.ts`, the route, `send-command.ts`). */
+  code?: string;
 }
 
 /** How long a tap is on its way before the screen says the signal is weak. */
@@ -255,13 +325,25 @@ const SLOW_TEXT =
 /** A tap dropped while the screen's own change (the clock's close) is out. */
 const WAIT_TEXT = "One moment: the last change is still on its way. Tap again.";
 
+/** A command without an answer yet, and what the screen showed as it went. */
+interface Out {
+  type: AuctionAction["type"];
+  rev: number;
+  lot: number | null;
+  /** The screen sent it by itself. */
+  quiet: boolean;
+}
+
 /**
  * Sends commands against the state on screen (`live.rev`), one at a time.
  * A tap while one is on its way is dropped, with a word saying so, and the
  * next is held until the change has come back through the listener: sent
- * sooner it would carry the old state and be refused as out of date. A
- * refusal is shown as a toast in the engine's own words; one that says the
- * screen is behind (`stale`) also makes it read everything again.
+ * sooner it would carry the old state and be refused as out of date. Once
+ * the state has moved nothing is held, answered or not: a command counts only
+ * against the state it was sent against, so one still out is part of the new
+ * one or will be refused. A refusal is shown as a toast in the engine's own
+ * words; one that says the screen is behind (`stale`) also makes it read
+ * everything again.
  *
  * With `inline`, for screens whose buttons are docked at the bottom (the
  * auctioneer's, an owner's Bid): the refusal, and a tap slow to get
@@ -274,65 +356,84 @@ export function useAuctionCommands(
   refresh?: () => void,
   { inline = false }: { inline?: boolean } = {},
 ): AuctionCommands {
-  const [busy, setBusy] = useState<AuctionAction["type"] | null>(null);
+  const [out, setOut] = useState<Out | null>(null);
+  const [made, setMade] = useState<{
+    rev: number;
+    type: AuctionAction["type"];
+  } | null>(null);
   // Said for the player it was about: the next one up starts clean.
   const [said, setSaid] = useState<
     (CommandNotice & { lot: number | null }) | null
   >(null);
   const lotNow = live?.lot?.seq ?? null;
   const lotRef = useRef(lotNow);
-  // Whether what is on its way was sent by the screen itself, quietly.
-  const quietOut = useRef(false);
   const rev = useRef(live?.rev ?? 0);
-  const inFlight = useRef(false);
-  useEffect(() => {
+  const inFlight = useRef<Out | null>(null);
+  // Before any effect of the parts below, which may send on what they see.
+  useLayoutEffect(() => {
     rev.current = live?.rev ?? 0;
-  }, [live?.rev]);
-  useEffect(() => {
     lotRef.current = lotNow;
-  }, [lotNow]);
+  }, [live?.rev, lotNow]);
   const setNotice = useCallback((next: CommandNotice | null) => {
     setSaid(next && { ...next, lot: lotRef.current });
   }, []);
 
   const send = useCallback<Send>(
-    async (action, { quiet = false, inline: here = inline } = {}) => {
-      if (inFlight.current) {
+    async (action, { quiet = false, inline: here = inline, refused } = {}) => {
+      const sentAt = rev.current;
+      if (inFlight.current?.rev === sentAt) {
+        refused?.("busy");
         if (quiet) return false;
         if (here) {
           setNotice({
             tone: "slow",
-            text: quietOut.current ? WAIT_TEXT : SLOW_TEXT,
+            text: inFlight.current.quiet ? WAIT_TEXT : SLOW_TEXT,
           });
         } else toast.message("Still sending the last change");
         return false;
       }
-      inFlight.current = true;
-      quietOut.current = quiet;
-      setBusy(action.type);
+      const mine: Out = {
+        type: action.type,
+        rev: sentAt,
+        lot: lotRef.current,
+        quiet,
+      };
+      inFlight.current = mine;
+      setOut(mine);
+      // Beside the buttons only while the same player is up, and nothing
+      // sent since has the word.
+      const say = (next: CommandNotice | null) => {
+        if (inFlight.current === mine && lotRef.current === mine.lot) {
+          setNotice(next);
+        }
+      };
       if (!quiet) setNotice(null);
       const slow =
         here && !quiet
-          ? setTimeout(
-              () => setNotice({ tone: "slow", text: SLOW_TEXT }),
-              SLOW_SEND_MS,
-            )
+          ? setTimeout(() => say({ tone: "slow", text: SLOW_TEXT }), SLOW_SEND_MS)
           : undefined;
-      const sentAt = rev.current;
       try {
         const result = await sendAuctionCommand(id, action, sentAt);
         clearTimeout(slow);
         if (!result.ok) {
-          if (result.code === "stale") refresh?.();
+          // The screen is behind, unless it has moved since.
+          if (result.code === "stale" && rev.current === sentAt) refresh?.();
           if (!quiet) {
-            if (here) setNotice({ tone: "error", text: result.message });
-            else toast.error(result.message);
+            const { code, message: text } = result;
+            if (here) say({ tone: "error", text, code });
+            else toast.error(text);
           }
+          refused?.(result.code);
           return false;
         }
-        if (!quiet) setNotice(null);
+        if (!quiet) say(null);
         // The big screen's view does not move the state.
         if (action.type !== "screen") {
+          // It was applied to the state it was sent against, so the next
+          // one is its own.
+          if (inFlight.current === mine) {
+            setMade({ rev: sentAt + 1, type: action.type });
+          }
           const until = Date.now() + ECHO_WAIT_MS;
           while (rev.current === sentAt && Date.now() < until) {
             await new Promise((resolve) => setTimeout(resolve, 40));
@@ -343,16 +444,22 @@ export function useAuctionCommands(
         return true;
       } finally {
         clearTimeout(slow);
-        inFlight.current = false;
-        setBusy(null);
+        if (inFlight.current === mine) {
+          inFlight.current = null;
+          setOut(null);
+        }
       }
     },
     [id, inline, refresh, setNotice],
   );
 
+  const busy = out && out.rev === (live?.rev ?? 0) ? out.type : null;
   const notice =
-    said && said.lot === lotNow ? { tone: said.tone, text: said.text } : null;
-  return { send, busy, notice };
+    said && said.lot === lotNow && (busy || said.tone === "error")
+      ? { tone: said.tone, text: said.text, code: said.code }
+      : null;
+  const own = made && made.rev === live?.rev ? made.type : null;
+  return { send, busy, own, notice };
 }
 
 /**

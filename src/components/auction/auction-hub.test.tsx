@@ -32,6 +32,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("~/app/tournaments/auction-actions", () => ({
   copyAuctionSquads: vi.fn(),
+  getAuctionRegistrations: vi.fn(),
+  removeAuction: vi.fn(),
   resetAuctionBidding: vi.fn(),
   setUpAuction: vi.fn(),
   saveAuctionRules: vi.fn(),
@@ -54,6 +56,12 @@ import {
   T,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { toast } from "sonner";
+import {
+  getAuctionRegistrations,
+  removeAuction,
+} from "~/app/tournaments/auction-actions";
+import type { AuctionRegistration } from "~/lib/auction/types";
 import { AuctionHub } from "./auction-hub";
 
 function show(options: FixtureOptions, isOrganiser = true) {
@@ -209,5 +217,65 @@ describe("the organiser's Auction tab, in parts", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getByRole("heading", { name: "Rules" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Teams" })).toBeTruthy();
+  });
+});
+
+describe("an auction set up by mistake", () => {
+  const button = () => screen.queryByRole("button", { name: "Remove the auction" });
+  const sent = (...status: AuctionRegistration["status"][]) =>
+    vi.mocked(getAuctionRegistrations).mockResolvedValue({
+      data: status.map((s, i) => ({ id: `n${i}`, status: s }) as AuctionRegistration),
+      error: null,
+    });
+
+  it("can be removed before its start, once it was said what goes with it", async () => {
+    sent("pending", "approved", "pending");
+    let finish: (v: { data: true; error: null }) => void = () => undefined;
+    vi.mocked(removeAuction).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    show({ status: "setup" });
+    fireEvent.click(button()!);
+    const question = await screen.findByRole("dialog", {
+      name: "Remove the auction?",
+    });
+    expect(question).toHaveTextContent(
+      "Its rules, the list of 4 players and 2 names sent in go with it. The teams and the players' own pages stay.",
+    );
+    expect(removeAuction).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole("button", { name: "Remove" }));
+    // On a weak signal it takes a while.
+    expect(await screen.findByRole("button", { name: "Removing" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(removeAuction).toHaveBeenCalledWith(T);
+    await act(async () => finish({ data: true, error: null }));
+    expect(toast.success).toHaveBeenCalledWith("The auction is removed");
+  });
+
+  it("names only what there is", async () => {
+    sent("rejected");
+    const data = auctionData({ status: "setup" });
+    render(
+      <AuctionHub
+        tournamentId={T}
+        tournamentName="Winter Cup"
+        clubId={null}
+        isOrganiser
+        over={false}
+        initial={{ ...data, pool: { ...data.pool!, players: [] } }}
+      />,
+    );
+    fireEvent.click(button()!);
+    expect(await screen.findByText(/^Its rules go with it\./)).toBeTruthy();
+  });
+
+  it("stays once it has begun, and is no matter for anybody else", () => {
+    const begun = show({});
+    expect(button()).toBeNull();
+    begun.unmount();
+    show({ status: "setup" }, false);
+    expect(button()).toBeNull();
   });
 });

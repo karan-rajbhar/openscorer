@@ -53,10 +53,19 @@ Object.defineProperty(globalThis, "location", {
 
 const plainFetch = globalThis.fetch;
 
-/** The person's token (renewed when it is about to run out), or none. */
-async function authorization(): Promise<Record<string, string>> {
+/**
+ * The person's token (renewed when it is about to run out), or none. On a
+ * weak signal Firebase tries for a minute to renew it: no longer than the
+ * request it is for may take (`signal`).
+ */
+async function authorization(signal?: AbortSignal | null): Promise<Record<string, string>> {
   const user = getFirebaseAuth().currentUser;
-  return user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {};
+  if (!user) return {};
+  const late = new Promise<never>((_, reject) => {
+    // In the words of the phone's own fetch: pages tell by them that it was the line.
+    signal?.addEventListener("abort", () => reject(new Error("fetch failed: The operation was aborted.")));
+  });
+  return { Authorization: `Bearer ${await Promise.race([user.getIdToken(), late])}` };
 }
 
 /**
@@ -73,7 +82,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     credentials: "omit",
     headers: {
       ...Object.fromEntries(new Headers(init?.headers).entries()),
-      ...(await authorization()),
+      ...(await authorization(init?.signal)),
     },
   });
 }) as typeof fetch;

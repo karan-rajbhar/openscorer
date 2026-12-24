@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { Button } from "~/components/ds/button";
 import { Disclosure } from "~/components/ds/disclosure";
 import { formatAmount } from "~/lib/auction/format";
+import { teamCodeAmong } from "~/lib/auction/team-code";
 import { startingPrice, type AuctionSummary } from "~/lib/auction/summary";
 import type {
   AuctionRules,
@@ -12,7 +13,7 @@ import type {
 } from "~/lib/auction/types";
 import { cn } from "~/lib/utils";
 import { asideFigure } from "./classes";
-import { PlayerRow, teamCodeAmong } from "./parts";
+import { PlayerRow } from "./parts";
 
 /** Marks a player for the owner's own list, or takes the mark off. */
 export function ShortlistStar({

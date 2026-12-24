@@ -81,12 +81,16 @@ describe("recording a trade", () => {
 
     await user.click(screen.getByRole("button", { name: "Yes, record it" }));
     await waitFor(() =>
-      expect(recordAuctionTrade).toHaveBeenCalledWith(T, {
-        a: { team_id: "ta", player_ids: ["p4"] },
-        b: { team_id: "tb", player_ids: ["p2"] },
-        a_pays_b: 0,
-        note: null,
-      }),
+      expect(recordAuctionTrade).toHaveBeenCalledWith(
+        T,
+        {
+          a: { team_id: "ta", player_ids: ["p4"] },
+          b: { team_id: "tb", player_ids: ["p2"] },
+          a_pays_b: 0,
+          note: null,
+        },
+        expect.any(String),
+      ),
     );
     await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
   });
@@ -110,6 +114,34 @@ describe("recording a trade", () => {
       b: { team_id: "tb", player_ids: [] },
       a_pays_b: -150,
     });
+  });
+
+  it("sends a second try as the same trade, another trade as another", async () => {
+    const user = userEvent.setup();
+    show();
+    await choose("Team", "Lions", 0);
+    await choose("Team", "Tigers", 1);
+    await choose("Payment between them", "Lions pays Tigers");
+    await user.type(screen.getByLabelText(/^Amount/), "15");
+    await user.click(record());
+    // The answer is lost on a weak signal: it may have been recorded.
+    recordAuctionTrade.mockRejectedValueOnce(new Error("offline"));
+    const yes = () => screen.getByRole("button", { name: "Yes, record it" });
+    await user.click(yes());
+    await screen.findByRole("alert");
+    recordAuctionTrade.mockResolvedValueOnce({ data: null, error: "No" });
+    await user.click(yes());
+    await screen.findByText("No");
+    await user.type(screen.getByLabelText(/^Amount/), "0");
+    await user.click(record());
+    await user.click(yes());
+    await waitFor(() => expect(recordAuctionTrade).toHaveBeenCalledTimes(3));
+    const [first, again, other] = recordAuctionTrade.mock.calls.map(
+      (call) => call[2] as string,
+    );
+    expect(first).toMatch(/^[\w-]{8,64}$/);
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
   });
 
   it("reads it back again when anything is changed", async () => {

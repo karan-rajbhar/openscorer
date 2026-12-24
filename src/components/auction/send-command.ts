@@ -5,6 +5,7 @@ import {
   type CommandStatus,
 } from "~/lib/auction/protocol";
 import type { AuctionAction } from "~/lib/auction/types";
+import { noteRoundTrip } from "~/lib/connection-keeper";
 
 export type SendResult =
   | { ok: true; status: CommandStatus }
@@ -44,6 +45,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function tryOnce(body: string): Promise<SendResult | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
+  const startedAt = Date.now();
   try {
     const res = await fetch(AUCTION_COMMAND_PATH, {
       method: "POST",
@@ -53,6 +55,9 @@ async function tryOnce(body: string): Promise<SendResult | null> {
       body,
       signal: controller.signal,
     });
+    // The connection was in use, and how long the answer took: for whoever
+    // keeps it from idling.
+    noteRoundTrip(startedAt, Date.now());
     if (res.status >= 500) return null;
     let reply: CommandReply | null = null;
     try {

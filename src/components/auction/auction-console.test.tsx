@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 vi.mock("~/app/tournaments/auction-actions", () => ({
@@ -14,14 +14,17 @@ vi.mock("~/app/tournaments/auction-actions", () => ({
 }));
 /** Each document the console follows, by table: a test pushes a change. */
 const watching = new Map<string, (data: unknown) => void>();
+/** Tells the console how its line to the server is. */
+let line: (status: string) => void = () => undefined;
 vi.mock("~/lib/firebase/realtime", () => ({
   watchDoc: (
     _db: unknown,
     table: string,
     _id: string,
-    handlers: { next: (data: unknown) => void },
+    handlers: { next: (data: unknown) => void; status?: typeof line },
   ) => {
     watching.set(table, handlers.next);
+    if (handlers.status) line = handlers.status;
     return () => undefined;
   },
 }));
@@ -39,8 +42,10 @@ import {
   player,
   sale,
   T,
+  team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { AuctionConsole, consoleKeyOf } from "./auction-console";
 
@@ -448,13 +453,205 @@ describe("a player on the block", () => {
   });
 });
 
+describe("a tap while bids come in from the owners' phones", () => {
+  const options: FixtureOptions = {
+    rules: { owner_bidding: true },
+    teams: [team("ta", "Lions"), team("tb", "Tigers"), team("tc", "Bears")],
+    lot: lot({ amount: 300, bids: 2, team_id: "ta" }),
+  };
+  /** Bears bid from their phone: 400, so the next is 500. */
+  const phoneBids = () => {
+    const { live } = auctionData({
+      ...options,
+      lot: lot({ amount: 400, bids: 3, team_id: "tc" }),
+    });
+    act(() => watching.get("auction_live")!({ ...live!, rev: 8 }));
+  };
+  const key = (name: RegExp) => screen.getByRole("button", { name });
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is no team's bid when the price moved under the finger", async () => {
+    show(options);
+    fireEvent.pointerDown(key(/^Tigers/));
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Now Bears at 400 pts. Tap again",
+    );
+    await later(400);
+    fireEvent.pointerDown(key(/^Tigers/));
+    fireEvent.click(key(/^Tigers/));
+    expect(sent()).toMatchObject({
+      action: { type: "bid", team_id: "tb", amount: 500 },
+      rev: 8,
+    });
+    expect(screen.queryByText(/Tap again/)).toBeNull();
+  });
+
+  it("waits as long for a team's number", async () => {
+    show(options);
+    phoneBids();
+    fireEvent.keyDown(window, { key: "2" });
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    expect(screen.getByText(/Tap again/)).toBeTruthy();
+    await later(400);
+    fireEvent.keyDown(window, { key: "2" });
+    expect(sent().action).toEqual({ type: "bid", team_id: "tb", amount: 500 });
+  });
+
+  it("sells to nobody else than the button said, nor takes back another bid", async () => {
+    show(options);
+    fireEvent.pointerDown(key(/^Sold to Lions for 300 pts/));
+    phoneBids();
+    fireEvent.click(key(/^Sold to Bears for 400 pts/));
+    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "u" });
+    expect(sendAuctionCommand).not.toHaveBeenCalled();
+    await later(400);
+    fireEvent.pointerDown(key(/^Sold to Bears for 400 pts/));
+    fireEvent.click(key(/^Sold to Bears for 400 pts/));
+    expect(sent()).toMatchObject({ action: { type: "sell" }, rev: 8 });
+  });
+
+  it("held back, says so under Sold on a laptop, or Sold would move for it", () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    const note = screen.getByRole("alert");
+    expect(note).toHaveClass("lg:order-last");
+    // Which counts in such a box alone.
+    expect(note.parentElement).toHaveClass("flex", "flex-col");
+  });
+
+  it("held back, does not hide why the next thing sent failed", async () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    expect(screen.getByText(/Tap again/)).toBeTruthy();
+    const { live } = auctionData({
+      ...options,
+      status: "paused",
+      lot: lot({ amount: 400, bids: 3, team_id: "tc" }),
+    });
+    act(() => watching.get("auction_live")!({ ...live!, rev: 9 }));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "no_connection",
+      message: "No answer from the server",
+    });
+    fireEvent.click(key(/^Resume/));
+    await later(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No answer from the server",
+    );
+  });
+
+  it("on another amount is answered over its window, where it is looked at", async () => {
+    show({ ...options, teams: [team("ta", "Lions")], lot: lot() });
+    fireEvent.click(key(/^Other amount/));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    fireEvent.click(key(/^Bid 200 pts/));
+    await later(0);
+    expect(toast.error).toHaveBeenCalledWith(
+      "The auction moved on before this arrived",
+    );
+    // Not behind it, and it stays for another try.
+    expect(screen.queryByText(/^The auction moved on/)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("goes at once after the auctioneer's own", async () => {
+    show(options);
+    fireEvent.pointerDown(key(/^Bears/));
+    fireEvent.click(key(/^Bears/));
+    phoneBids(); // their own tap, come back
+    await later(50);
+    fireEvent.pointerDown(key(/^Tigers/));
+    fireEvent.click(key(/^Tigers/));
+    expect(sent(1)).toMatchObject({
+      action: { type: "bid", team_id: "tb", amount: 500 },
+      rev: 8,
+    });
+  });
+});
+
+describe("a sale taken back", () => {
+  const key = (name: RegExp) => screen.getByRole("button", { name });
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** Sold to Tigers by mistake; `undo`, and Asha is back up at their bid. */
+  const takenBack = async (undo: () => void) => {
+    show({
+      sales: [sale("p1", "Asha Rao", "tb", 300)],
+      last: {
+        seq: 1,
+        player_id: "p1",
+        name: "Asha Rao",
+        outcome: "sold",
+        team_id: "tb",
+        price: 300,
+        at: "2026-12-16T10:00:00.000Z",
+      },
+      undo: 1,
+    });
+    undo();
+    expect(sent().action).toEqual({ type: "undo" });
+    const { live, results } = auctionData({
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    act(() => {
+      watching.get("auction_results")!(results);
+      watching.get("auction_live")!({ ...live!, rev: 8 });
+    });
+    await later(100);
+  };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("takes no second click for a bid of the team whose key is there now", async () => {
+    await takenBack(() => fireEvent.click(key(/^Undo the sale/)));
+    fireEvent.pointerDown(key(/^Lions/));
+    fireEvent.click(key(/^Lions/));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Now Tigers at 300 pts. Tap again",
+    );
+    await later(300);
+    fireEvent.pointerDown(key(/^Lions/));
+    fireEvent.click(key(/^Lions/));
+    expect(sent(1).action).toEqual({ type: "bid", team_id: "ta", amount: 400 });
+  });
+
+  it("keeps its bid when U was pressed twice: the keys rest as the buttons do", async () => {
+    await takenBack(() => fireEvent.keyDown(window, { key: "u" }));
+    fireEvent.keyDown(window, { key: "u" });
+    fireEvent.keyDown(window, { key: "s" });
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+    await later(600);
+    fireEvent.keyDown(window, { key: "u" });
+    expect(sent(1).action).toEqual({ type: "undo" });
+  });
+});
+
 describe("the end", () => {
   it("asks before finishing", async () => {
     show();
     fireEvent.click(tools().getByRole("button", { name: "Finish the auction" }));
     // The menu makes way for the question.
     expect(screen.queryByRole("dialog", { name: "Auction tools" })).toBeNull();
-    expect(await screen.findByText(/4 players have not come up/)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /4 players have not come up\. .* fewer than \d+ players\. You can reopen/,
+      ),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "finish" });
@@ -470,6 +667,42 @@ describe("the end", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen the auction" }));
     await waitFor(() => expect(sendAuctionCommand).toHaveBeenCalled());
     expect(sent().action).toEqual({ type: "reopen" });
+  });
+});
+
+describe("the line to the server", () => {
+  it("is said to be down in the place of 'Auction live', and no key moves for it", () => {
+    const { container } = show({
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    /** The page but for what is said there. */
+    const rest = (said: string) =>
+      container.innerHTML.replace(screen.getByText(said).outerHTML, "");
+    const before = rest("Auction live");
+    act(() => line("connecting"));
+    expect(screen.getByText("Reconnecting")).toHaveAttribute("role", "status");
+    expect(screen.queryByText("Auction live")).toBeNull();
+    expect(rest("Reconnecting")).toBe(before);
+    act(() => line("connected"));
+    expect(rest("Auction live")).toBe(before);
+  });
+
+  it("is kept in use while the auction runs: the tap after a long talk does not wait", async () => {
+    const fetched = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetched);
+    vi.useFakeTimers();
+    try {
+      const view = show();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/health"]);
+      view.unmount();
+      show({ status: "paused" });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(fetched).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

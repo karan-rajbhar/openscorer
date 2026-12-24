@@ -598,6 +598,55 @@ describe("undo", () => {
     ]);
   });
 
+  it("does not sell past rules made tighter since the bid", () => {
+    // Team A held on to its bid while B went higher and got the player. The
+    // rules change, B's sale is taken back and then its bid: A's stands again.
+    const again = (first: number, rules: Partial<AuctionRules>) => {
+      const s = started({
+        rules: {
+          min_squad: 1,
+          auto_close: true,
+          owner_bidding: true,
+          timer_seconds: 5,
+          categories: [
+            { id: "m", name: "Marquee", base_price: 200, max_per_team: 2 },
+          ],
+        },
+        players: ["p1", "p2"].map((p) => player(p, { category_id: "m" })),
+      });
+      s.send({ type: "next", player_id: "p1" });
+      s.send({ type: "bid", team_id: "a", amount: first });
+      s.send({ type: "sell" });
+      s.send({ type: "next", player_id: "p2" });
+      s.send({ type: "bid", team_id: "a", amount: 5_000 });
+      s.send({ type: "bid", team_id: "b", amount: 6_000 });
+      s.send({ type: "sell" });
+      s.state.auction.rules = { ...s.state.auction.rules, ...rules };
+      s.send({ type: "undo" });
+      s.send({ type: "undo" });
+      expect(s.live().lot).toMatchObject({ team_id: "a", amount: 5_000 });
+      return s;
+    };
+    const poorer = again(4_000, { purse: 7_000 });
+    expect(poorer.refusal({ type: "sell" })).toBe("purse_exceeded");
+    // Nor by the clock: the player stays up until the bid is taken back.
+    poorer.wait(6);
+    expect(poorer.refusal({ type: "close" })).toBe("purse_exceeded");
+    expect(poorer.teamOf("a")).toMatchObject({ spent: 4_000, count: 1 });
+    expect(poorer.refusal({ type: "undo" })).toBeNull();
+    expect(poorer.refusal({ type: "unsold" })).toBeNull();
+
+    expect(again(200, { max_squad: 1 }).refusal({ type: "sell" })).toBe(
+      "squad_full",
+    );
+    const one = [{ id: "m", name: "Marquee", base_price: 200, max_per_team: 1 }];
+    expect(again(200, { categories: one }).refusal({ type: "sell" })).toBe(
+      "category_full",
+    );
+    // What still fits is sold.
+    expect(again(200, { purse: 7_000 }).refusal({ type: "sell" })).toBeNull();
+  });
+
   it("has nothing to take back twice", () => {
     const s = started();
     expect(s.refusal({ type: "undo" })).toBe("nothing_to_undo");

@@ -15,6 +15,7 @@ import {
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { signOutEverywhere } from "@/data/account";
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
+import { clearShortlists } from "~/lib/auction/shortlist";
 import { toAuthError, type AppUser, type AuthError } from "~/lib/firebase/auth-types";
 import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
@@ -95,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearScorerData(matchesWithPendingActions());
     clearMyPlayers();
     clearRecentPlayers();
+    clearShortlists();
     if (GOOGLE.webClientId) await GoogleSignin.signOut().catch(() => undefined);
     await firebaseSignOut(getFirebaseAuth());
   }, []);

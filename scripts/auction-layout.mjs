@@ -178,6 +178,9 @@ async function bringUp(page, player) {
     );
   }
   await page.waitForText("Tap the team that bids", 60_000);
+  // As long as a person looks: what has just changed takes no tap yet
+  // (`src/lib/auction/aim.ts`).
+  await sleep(800);
 }
 
 /**

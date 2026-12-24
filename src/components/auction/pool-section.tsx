@@ -61,7 +61,7 @@ import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, typedHandle } from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
-import { teamCode } from "./parts";
+import { teamCode } from "~/lib/auction/team-code";
 import { MergeDialog } from "./merge-dialog";
 import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
@@ -328,18 +328,23 @@ function EditPlayerDialog({
   tournamentId,
   auction,
   player,
+  fixed,
   more,
   onOpenChange,
 }: {
   tournamentId: string;
   auction: AuctionDoc;
   player: PoolPlayer;
+  /** Why their category cannot be changed (any more). */
+  fixed?: string;
   /** What else can be done with the player now, under the fields. */
   more?: React.ReactNode;
   onOpenChange: (open: boolean) => void;
 }) {
   const { rules } = auction;
-  const [category, setCategory] = useState(player.category_id ?? NO_CATEGORY);
+  const current = player.category_id ?? NO_CATEGORY;
+  const [chosen, setChosen] = useState(current);
+  const category = fixed ? current : chosen;
   const [base, setBase] = useState(
     player.base_price === null ? "" : String(player.base_price),
   );
@@ -375,9 +380,13 @@ function EditPlayerDialog({
         </DialogHeader>
         <div className="space-y-4 py-2">
           {rules.categories.length > 0 && (
-            <Field label="Category">
+            <Field label="Category" hint={fixed && `${fixed}, so it stays`}>
               {(control) => (
-                <Select value={category} onValueChange={setCategory}>
+                <Select
+                  value={category}
+                  onValueChange={setChosen}
+                  disabled={!!fixed}
+                >
                   <SelectTrigger {...control}>
                     <SelectValue />
                   </SelectTrigger>
@@ -729,6 +738,13 @@ export function PoolSection({
           tournamentId={tournamentId}
           auction={auction}
           player={editing}
+          fixed={
+            placed.has(editing.id)
+              ? "Already in a team"
+              : summary.on_block?.id === editing.id
+                ? "On the block"
+                : undefined
+          }
           more={moreFor(editing)}
           onOpenChange={(next) => !next && setEditing(null)}
         />
