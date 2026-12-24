@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "~/components/ds/button";
 import { MatchScorecard } from "~/components/matches/match-scorecard";
 import { TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { chaseLine, oversFromBalls } from "~/lib/cricket";
+import { chaseLine, formatMatchResult, oversFromBalls } from "~/lib/cricket";
 import { isTwoInningsMatch, standingLine } from "~/lib/multi-innings";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
@@ -83,7 +83,7 @@ export function ScoringScoreLine({
   if (over && match.result_description) {
     return (
       <p className="sticky top-0 z-20 rounded-xl bg-card px-3.5 py-2.5 text-sm font-semibold shadow-soft">
-        {match.result_description}
+        {formatMatchResult(match)}
       </p>
     );
   }

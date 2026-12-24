@@ -142,6 +142,20 @@ describe("applyLiveState", () => {
     ).toBeUndefined();
   });
 
+  it("keeps whom the organisers put through with the result they saw only", () => {
+    const through = { team_ids: ["t1"], cup: false };
+    const tied = { ...baseMatch(), status: "completed", result_description: "Match tied", through };
+    const over = (result_description: string | null) =>
+      applyLiveState(
+        tied,
+        liveDoc(7, { status: "completed", result_description }) as unknown as LiveMatchState,
+      );
+    expect(over("Match tied").through).toEqual(through);
+    expect(over(null).through).toEqual(through);
+    // A super over after all: the match itself is read again a moment later.
+    expect(over("Mill Owls won (Super Over)").through).toBeNull();
+  });
+
   it("ignores a live row for another match", () => {
     const match = baseMatch();
     const other = { ...liveDoc(3), match_id: "other" };

@@ -309,6 +309,30 @@ describe("PlayerActivityTabs", () => {
     expect(screen.getByText(/Bowling 2\/24/)).toBeInTheDocument();
   });
 
+  it("says who went through where nobody won, beside each innings and spell", () => {
+    const tied = {
+      ...mockBatting[0]!.match!,
+      result_description: "Match tied",
+      winning_team_id: null,
+      through: { team_ids: ["team-2"], cup: false },
+    };
+    const said = "Match tied. Riverside Warriors go through";
+    const props = {
+      teams: mockTeams,
+      batting: [{ ...mockBatting[0]!, match: tied }],
+      bowling: [{ ...mockBowling[0]!, match: tied }],
+      matches: [],
+    };
+    // The phone's row and the table; the table cuts it, and has it whole as its title.
+    const { unmount } = render(<Activity {...props} initialTab="batting" />);
+    expect(screen.getByRole("link", { name: /vs Riverside Warriors/ })).toHaveTextContent(said);
+    expect(screen.getByTitle(said)).toHaveTextContent(said);
+    unmount();
+    render(<Activity {...props} initialTab="bowling" />);
+    expect(screen.getByRole("link", { name: /vs Riverside Warriors/ })).toHaveTextContent(said);
+    expect(screen.getByTitle(said)).toHaveTextContent(said);
+  });
+
   it("renders status badge without DOM nesting error when result_description is null", () => {
     const firstBat = mockBatting[0]!;
     const battingWithNullResult: PlayerBattingPerformance[] = [
