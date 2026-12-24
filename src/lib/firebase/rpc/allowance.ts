@@ -41,6 +41,10 @@ export const DAILY_LIMITS = {
   profile: 30,
   /** "This is me", each asked of whoever runs the player's team. */
   claim: 10,
+  /** What somebody finds does not belong here. */
+  report: 30,
+  /** The same from everybody who is not signed in, together. */
+  report_signed_out: 200,
 } as const;
 
 export type AllowanceKind = keyof typeof DAILY_LIMITS;
@@ -59,6 +63,8 @@ const NAMES: Record<AllowanceKind, string> = {
   upload: "uploads",
   profile: "profile changes",
   claim: `"That's me"`,
+  report: "reports",
+  report_signed_out: "reports without an account",
 };
 
 export const BLOCKED_MESSAGE = "This account has been blocked";

@@ -101,3 +101,9 @@ export async function signOutEverywhere(uid: string): Promise<void> {
   await getAdminAuth().revokeRefreshTokens(uid);
   seen.delete(uid);
 }
+
+/** Blocks an account, as "Disable account" in the console does: out everywhere, and not let in again. */
+export async function blockAccount(uid: string): Promise<void> {
+  await getAdminAuth().updateUser(uid, { disabled: true });
+  await signOutEverywhere(uid);
+}
