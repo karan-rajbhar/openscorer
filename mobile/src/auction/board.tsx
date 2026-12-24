@@ -1,11 +1,15 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Gavel } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
+import { useViewerQuery } from "@/data/tournament";
+import { useOtherAccount } from "@/data/use-other-account";
+import { Invited } from "@/invite/invited";
 import { Swell } from "@/scoring/board-motion";
+import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
@@ -16,21 +20,23 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { usePull } from "@/ui/screen";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
+import { copyAuctionSquads } from "~/app/tournaments/auction-actions";
 import { useShortlist } from "~/components/auction/use-shortlist";
 import { ruleLines } from "~/lib/auction/summary";
 import type { LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
-import { getTotalPendingCount } from "~/lib/offline-queue";
+import { invitedEmail } from "~/lib/invited";
 import { useReadOut, useScale } from "./bar-parts";
 import { BidBar, BidFoot } from "./bid-bar";
 import { spoken, standsOf } from "./bid-words";
-import { comingSaid, endedSaid, foldsAtFirst, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Fold, type Item, type Open, type Part } from "./board-words";
+import { comingSaid, endedSaid, fillOf, foldsAtFirst, itemsOf, linesOf, partsOf, placeOf, recentOf, stateOf, stillOpen, yoursSaid, type Fold, type Item, type Open, type Part } from "./board-words";
 import { Clock, useTimeUp } from "./clock";
 import { ToTournament } from "./entry";
 import { PlayerSheet } from "./player-sheet";
 import { PlayerUp } from "./player-up";
 import { FoldHead, PlayerRow } from "./pool";
 import { ResultFiles } from "./result-files";
+import { copiedSaid } from "./sheet-words";
 import { Squads } from "./squads";
 import { useBids } from "./use-bids";
 import { useOrganiser, type LiveAuction } from "./use-live-auction";
@@ -45,6 +51,7 @@ export function Board({ now }: { now: LiveAuction }) {
   const { status, live, mine, refresh } = now;
   const lot = live?.lot ?? null;
   const organiser = useOrganiser(now.id);
+  const { data: viewer } = useViewerQuery(now.id);
   const shortlist = useShortlist(now.id);
   const wishes = mine.length > 0 && status !== "finished";
   const wanted = wishes ? shortlist.players : NOBODY;
@@ -53,7 +60,7 @@ export function Board({ now }: { now: LiveAuction }) {
   const [folds, setFolds] = useState(() => foldsAtFirst(status));
   const [query, setQuery] = useState("");
   const lines = linesOf(now, wanted);
-  const items = itemsOf(partsOf(now, organiser, lines.list.length), lines, status, folds, query);
+  const items = itemsOf(partsOf(now, organiser, lines.list.length, fillOf(now, viewer) !== null), lines, status, folds, query);
 
   const [asked, setAsked] = useState<Open | null>(null);
   const open = stillOpen(asked, lot);
@@ -149,6 +156,7 @@ function Shown({ part, now, list, onPlayer }: ShownOf) {
     case "run": return <ToRun now={now} />;
     case "sign_in": return <AskOwner />;
     case "up": return <Up now={now} list={list} onPlayer={onPlayer} />;
+    case "fill": return <Fill now={now} />;
     case "squads": return (
       <>
         <ResultFiles now={now} />
@@ -193,32 +201,44 @@ function Yours({ now: { auction, mine } }: { now: LiveAuction }) {
   );
 }
 
-/** In the place of this page, as from there to here: with both open, both would listen. */
+/** In the place of this page, as from there to here: with both open, both would listen. Before the start that is all there is to do here. */
 function ToRun({ now: { id, status } }: { now: LiveAuction }) {
   const label = status === "setup" ? "Get the auction ready" : status === "finished" ? "The auctioneer's page" : "Run the auction";
-  return <Button testID="run" wide look="outline" icon={Gavel} label={label} onPress={() => router.replace(`/tournaments/${id}/auction/run`)} />;
+  return <Button testID="run" wide look={status === "setup" ? "primary" : "outline"} icon={Gavel} label={label} onPress={() => router.replace(`/tournaments/${id}/auction/run`)} />;
 }
 
-/** An owner on the wrong account learns which one this is. */
+/** An owner on the wrong account learns which one this is, and from their invitation which one it has to be. */
 function AskOwner() {
-  const { user, signOut } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const other = async () => {
-    // Settings says what becomes of balls that are not sent yet, before anybody leaves.
-    if (getTotalPendingCount() > 0) return go("/settings");
-    setBusy(true);
-    try {
-      await signOut();
-      go("/sign-in");
-    } catch {
-      toast.error("Signing out did not work. Check your connection and try again.");
-    }
-    setBusy(false);
-  };
+  const { user } = useAuth();
+  const { change, busy } = useOtherAccount();
+  const invited = invitedEmail(useLocalSearchParams<{ invite?: string }>().invite);
+  if (invited && invited !== user?.email) return <Invited to="auction" needed />;
   return (
     <Card style={{ padding: 16, gap: 12 }}>
       <T>{user ? `Team owner? The organiser has not named ${user.email ?? "this account"}.` : "Team owners: sign in to bid for your team."}</T>
-      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void other() : go("/sign-in"))} />
+      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void change() : go("/sign-in"))} />
+    </Card>
+  );
+}
+
+/** After the end, for who runs a team and not the auction. */
+function Fill({ now }: { now: LiveAuction }) {
+  const { busy, send } = useSend(`${now.id} fill`);
+  const { data: viewer } = useViewerQuery(now.id);
+  const fill = fillOf(now, viewer);
+  /** Whom it left out, once it is done. */
+  const [left, setLeft] = useState<string[] | null>(null);
+  const copied = ({ data }: Awaited<ReturnType<typeof copyAuctionSquads>>, there: boolean) => {
+    const said = copiedSaid(data!);
+    if (said.done) toast.success(said.done);
+    setLeft(said.left);
+    if (!there && said.left.length > 0) toast.error(said.left.join(" "));
+  };
+  return (
+    <Card style={{ padding: 16, gap: 12 }}>
+      <T>{left ? "They are in. Do it again after a trade." : fill?.text}</T>
+      {left?.map((l) => <T key={l} c="danger" accessibilityLiveRegion="polite">{l}</T>)}
+      {fill?.key ? <Button testID="fill" wide look="outline" label={busy === null ? fill.key : "Putting them in"} busy={busy !== null} onPress={() => void send("squads", () => copyAuctionSquads(now.id), copied)} /> : null}
     </Card>
   );
 }

@@ -1,8 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Mail, Share2, UserMinus, UserPlus } from "lucide-react-native";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Mail, Share2, UserMinus, UserPlus, Video } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Share, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { STREAMERS, Streamers } from "@/streams/streamers";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { SearchField } from "@/ui/field";
@@ -16,11 +17,16 @@ import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { addMatchScorer, getMatchScorers, removeMatchScorer, searchScorers } from "~/app/matches/mutations";
 import { inviteMessage, scoringLinkMessage } from "~/lib/invite-message";
+import type { Match } from "~/lib/match-types";
 import { Ask } from "./ask";
+import { InvitedScorers } from "./invited-scorers";
 import { scorerRows, typedIs } from "./people";
 
+/** What it takes of the scoring page: the match's own page opens it too. */
+type Scored = Pick<LoadedScreen, "matchId" | "user" | "isOffline"> & { match: Pick<Match, "title" | "scheduled_at" | "venue"> };
+
 /** Who may score this match, somebody more, and the link that opens it for them. */
-export function ScorersSheet({ s, open, onClose }: { s: LoadedScreen; open: boolean; onClose: () => void }) {
+export function ScorersSheet({ s, open, onClose }: { s: Scored; open: boolean; onClose: () => void }) {
   return open ? <Scorers s={s} onClose={onClose} /> : null;
 }
 
@@ -31,8 +37,9 @@ async function answered<T>(work: Promise<{ data: T | null; error: string | null 
   return data;
 }
 
-function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
+function Scorers({ s, onClose }: { s: Scored; onClose: () => void }) {
   const colors = useColors();
+  const queries = useQueryClient();
   const { matchId, isOffline } = s;
   const match = { id: matchId, title: s.match.title, scheduled_at: s.match.scheduled_at, venue: s.match.venue };
   const [typed, setTyped] = useState("");
@@ -40,6 +47,7 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
   /** Being added or taken off: one at a time. */
   const [busy, setBusy] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const [streamers, setStreamers] = useState(false);
   const is = typedIs(typed);
   useEffect(() => {
     const t = setTimeout(() => setName(is === "a name" ? typed.trim() : ""), 250);
@@ -58,7 +66,8 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
     toast.success(done);
     setTyped("");
     setAsked(null);
-    void who.refetch();
+    // Those who are invited with them.
+    void queries.invalidateQueries({ queryKey: ["app", "matchScorers", matchId] });
   };
   const add = (id: string, full: string) => change(id, async () => {
     Keyboard.dismiss();
@@ -84,6 +93,8 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
     return res.error ? null : `${full} no longer scores this match`;
   });
 
+  // Another step of the same sheet: who runs the graphics of its stream, and nothing more.
+  if (streamers) return <Sheet open tall onClose={onClose} {...STREAMERS}><Streamers matchId={matchId} /></Sheet>;
   return (
     <Sheet
       open
@@ -119,6 +130,7 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
                 end={p.removable && !isOffline ? <IconButton icon={UserMinus} label={`Remove ${p.full_name}`} disabled={Boolean(busy)} onPress={() => setAsked(p.id)} /> : undefined}
               />
             ))}
+            {isOffline ? null : <Row testID="streamers" icon={Video} title={STREAMERS.title} note="For somebody who does not score" onPress={() => setStreamers(true)} />}
           </List>
         ) : isOffline ? null : who.isError ? (
           <CouldNotLoad what="the scorers" error={who.error} onRetry={() => void who.refetch()} />
@@ -155,6 +167,7 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
       ) : (
         <T v="small" c="muted" center>Type the whole email.</T>
       )}
+      {(isOffline || is === "nothing") && (who.data || !who.isError) ? <InvitedScorers match={match} from={s.user?.user_metadata.full_name} offline={isOffline} /> : null}
     </Sheet>
   );
 }

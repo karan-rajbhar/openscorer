@@ -7,6 +7,7 @@ import { GOOGLE, SAMPLE_DATA } from "@/bridge/env";
 import { inTime } from "@/claims/claims";
 import { FirstTime } from "@/claims/first-time";
 import { calledLikeMe } from "@/data/claims";
+import { readListsAgain } from "@/data/list-query";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Screen } from "@/ui/screen";
@@ -15,6 +16,7 @@ import { Press } from "@/ui/press";
 import { radius, TOUCH, useColors } from "@/ui/theme";
 import { useAuth } from "@/bridge/auth";
 import type { AuthError } from "~/lib/firebase/auth-types";
+import { invitedEmail } from "~/lib/invited";
 
 /** Made-up people of the sample data (`firebase/seed/data.json`). */
 const SAMPLES = [
@@ -58,8 +60,9 @@ const GoogleMark = () => (
 export default function SignIn() {
   const colors = useColors();
   const queries = useQueryClient();
-  /** On the way back to a player they said to be, or to who waits for their yes. */
-  const { known } = useLocalSearchParams<{ known?: string }>();
+  /** `known`: on the way back to a player they said to be, or to who waits for their yes. `invite`: to what they are invited to, by this email. */
+  const { known, invite } = useLocalSearchParams<{ known?: string; invite?: string }>();
+  const email = invitedEmail(invite);
   const { user, signInWithGoogle, signInAsSample } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +72,12 @@ export default function SignIn() {
     setBusy(who);
     setError(null);
     const res = await work();
-    const found = res.fresh && !known ? await inTime(queries.fetchQuery(calledLikeMe(res.fresh)), WAIT_MS) : null;
+    if (!res.error) {
+      // The pages behind asked as soon as there was a user. By now the server has let them in, and made them what they were invited to be.
+      void queries.resetQueries({ queryKey: ["isMatchAdmin"] });
+      void readListsAgain(queries, "matchDetail");
+    }
+    const found = res.fresh && !known && !email ? await inTime(queries.fetchQuery(calledLikeMe(res.fresh)), WAIT_MS) : null;
     setBusy(null);
     if (res.error) setError(res.error.message);
     else if (found?.length) setAsks(true);
@@ -82,11 +90,16 @@ export default function SignIn() {
       <View style={{ alignItems: "center", gap: 14 }}>
         <Mark />
         <T v="title" center>Score every ball</T>
-        <T c="muted" center>Sign in to score matches, make teams and keep your own figures. Following a match needs no account.</T>
+        {email ? (
+          <View style={{ gap: 4 }}>
+            <T c="muted" center>Your invitation is for this account. Choose it when Google asks:</T>
+            <T v="strong" center>{email}</T>
+          </View>
+        ) : <T c="muted" center>Sign in to score matches, make teams and keep your own figures. Following a match needs no account.</T>}
       </View>
       {GOOGLE.webClientId ? (
         <Press
-          onPress={() => void run("google", signInWithGoogle)}
+          onPress={() => void run("google", () => signInWithGoogle(email ?? undefined))}
           disabled={busy !== null}
           accessibilityLabel="Continue with Google"
           style={{ minHeight: TOUCH + 4, borderRadius: radius.full, borderWidth: 1, borderColor: colors.input, backgroundColor: colors.card, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}

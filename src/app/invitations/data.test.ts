@@ -68,6 +68,26 @@ describe("listSentInvitations", () => {
     expect(rows.find((r) => r.id === "i3")?.status).toBe("revoked");
   });
 
+  it("knows whose stream and whose team an invite is to", async () => {
+    const { ds, db } = setup();
+    await ds.insert("teams", [{ id: "lions", name: "Lions" }]);
+    await ds.insert("tournaments", [{ id: "t1", name: "Summer League" }]);
+    await ds.insert("invitations", [
+      invite(20, { streamer_match_ids: ["m1", "m2"] }),
+      invite(21, { auction_owner_keys: ["t1|lions", "t1|tigers"] }),
+      // Its team is gone.
+      invite(22, { auction_owner_keys: ["t1|tigers"] }),
+    ]);
+    const [gone, owner, streamer, plain] = await listSentInvitations(db, "me", 4);
+    expect(streamer).toMatchObject({ stream_match: "m1", auction_team: null });
+    expect(owner).toMatchObject({
+      stream_match: null,
+      auction_team: { team: "Lions", tournament: { id: "t1", name: "Summer League" } },
+    });
+    expect(gone).toMatchObject({ stream_match: null, auction_team: null });
+    expect(plain).toMatchObject({ stream_match: null, auction_team: null });
+  });
+
   it("reads only the page it shows (indexed, limited)", async () => {
     const { ds, db } = setup();
     const before = ds.billedReads;

@@ -74,7 +74,7 @@ describe("PlayerList claims", () => {
       /invite message/i,
     )) as HTMLTextAreaElement;
     expect(message.value).toContain("Asha K added you to Lions on OpenScorer");
-    expect(message.value).toContain("/auth/login?invite=ravi@gmail.com");
+    expect(message.value).toContain("/teams/t1?tab=squad&invite=ravi@gmail.com");
     expect(message.value).toContain("using ravi@gmail.com: your matches here become yours.");
     expect(refresh).toHaveBeenCalled();
   });

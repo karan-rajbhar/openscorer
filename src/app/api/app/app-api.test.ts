@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const as = vi.hoisted(() => ({
   token: null as string | null,
@@ -42,6 +42,8 @@ vi.mock("~/app/teams/actions", () => ({
 
 import { createServerClient } from "~/lib/firebase/server";
 import { toWire } from "~/lib/app-api/wire";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
+import { callAction } from "../../../../mobile/src/bridge/call-action";
 import { APP_ACTIONS } from "./actions";
 import { POST } from "./[area]/[name]/route";
 
@@ -102,11 +104,68 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
-  it("has one of the auction's own actions, not all of them", () => {
-    // Its name stays for good, so each is a decision of its own.
-    expect(APP_ACTIONS.tournaments).toHaveProperty("removeAuction");
-    expect(APP_ACTIONS.tournaments).not.toHaveProperty("setUpAuction");
-    expect(APP_ACTIONS.tournaments).not.toHaveProperty("resetAuctionBidding");
+  it("has all it takes to set an auction up and to finish it off", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of [
+      "setUpAuction",
+      "removeAuction",
+      "resetAuctionBidding",
+      "saveAuctionRules",
+      "getAuctionTeamChoices",
+      "setAuctionTeams",
+      "inviteAuctionOwner",
+      "removeAuctionOwner",
+      "getPendingAuctionOwners",
+      "cancelAuctionOwnerInvite",
+      "addAuctionPlayers",
+      "addNewAuctionPlayer",
+      "addNewAuctionPlayers",
+      "removeAuctionPlayer",
+      "updateAuctionPlayer",
+      "setAuctionPlayersCategory",
+      "refreshAuctionFigures",
+      "mergeAuctionPlayer",
+      "getAuctionPoolCandidates",
+      "placeAuctionPlayer",
+      "unplaceAuctionPlayer",
+      "recordAuctionTrade",
+      "copyAuctionSquads",
+      "setAuctionRegistrationOpen",
+      "getAuctionRegistrations",
+      "approveAuctionRegistration",
+      "rejectAuctionRegistration",
+    ]) {
+      expect(APP_ACTIONS.tournaments).toHaveProperty(name);
+    }
+  });
+
+  it("has all it takes for sponsors and for the links of a ground's streams", () => {
+    // By name, as installed apps call them: these stay for good. (A logo's
+    // bytes go by `/api/app/photo/sponsor`.)
+    for (const name of [
+      "getSponsorLogos",
+      "saveSponsorLogos",
+      "deleteSponsorLogo",
+      "getMatchSponsors",
+      "getClubStreamChannels",
+      "createStreamChannel",
+      "renameStreamChannel",
+      "deleteStreamChannel",
+      "getStreamChannelsForMatch",
+      "putMatchOnChannel",
+      "getLinkCode",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["overlay", name]);
+    }
+    // Who runs a stream's graphics, and does not score.
+    for (const name of [
+      "getMatchStreamers",
+      "addMatchStreamer",
+      "removeMatchStreamer",
+      "inviteMatchStreamer",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["matches", name]);
+    }
   });
 
   it("does not tell what went wrong inside", async () => {
@@ -134,6 +193,29 @@ describe("POST /api/app/{area}/{name}", () => {
   it("does not take a token it cannot read for nobody", async () => {
     const odd = { authorization: "Basic abc" };
     expect((await call("teams", "getTeams", { args: [] }, odd)).status).toBe(401);
+  });
+});
+
+describe("an app that asks for what was not done", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** What it says of it, once the server has answered like this. */
+  const said = (answer: () => Promise<Response>) => {
+    vi.stubGlobal("fetch", answer);
+    return callAction("teams", "newToday")().then(() => "done", whyNotDone);
+  };
+
+  // On the day of a release the app is there some minutes before the site.
+  it("says that the server does not know it yet, when the app is the newer of the two", async () => {
+    const notYet = "The server does not know this yet. Try again in a few minutes.";
+    expect(await said(() => call("teams", "newToday", { args: [] }))).toBe(notYet);
+    // A site from before it had this route.
+    expect(await said(async () => new Response("<html>", { status: 404 }))).toBe(notYet);
+  });
+
+  it("speaks of the connection for all else", async () => {
+    expect(await said(() => Promise.reject(new TypeError("Network request failed")))).toBe(NETWORK_ERROR_MESSAGE);
+    expect(await said(() => call("teams", "createTeamQuick", { args: [] }))).toBe(NETWORK_ERROR_MESSAGE);
+    expect(whyNotDone("a team called: unknown_action")).toBe(NETWORK_ERROR_MESSAGE);
   });
 });
 

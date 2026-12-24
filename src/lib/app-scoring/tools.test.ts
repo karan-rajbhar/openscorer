@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Match } from "~/lib/match-types";
+import type { BattingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 import { endTitle, toolGroups } from "../../../mobile/src/scoring/tools";
 
@@ -13,7 +13,7 @@ describe("what Match tools offers", () => {
     expect(tools(makeMatch({ innings: [{ ...first, is_completed: false }] }))).toEqual({
       "This ball": ["fix", "penalty"],
       "This innings": ["retire", "end"],
-      "The match": ["scorecard", "share", "squads", "settings", "scorers", "abandon"],
+      "The match": ["scorecard", "share", "stream", "squads", "settings", "scorers", "abandon"],
       "This phone": ["sunlight", "voice", "lockScreen"],
     });
   });
@@ -25,9 +25,16 @@ describe("what Match tools offers", () => {
 
   it("has nothing to correct before the first ball", () => {
     expect(tools(makeMatch({ status: "scheduled" }))).toEqual({
-      "The match": ["share", "squads", "settings", "scorers", "abandon"],
+      "The match": ["share", "stream", "squads", "settings", "scorers", "abandon"],
       "This phone": ["sunlight", "voice", "lockScreen"],
     });
+  });
+
+  it("puts another player in the place of a wrong one, during the match and after it", () => {
+    const played = makeMatch({ innings: [{ ...first, batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] }] });
+    expect(tools(played)["The match"]).toEqual(["scorecard", "share", "stream", "squads", "replace", "settings", "scorers", "abandon"]);
+    expect(tools({ ...played, status: "completed" })["The match"]).toEqual(["replace", "settings", "scorers"]);
+    expect(tools(played, { isScorer: false })["The match"]).toEqual(["scorecard", "share"]);
   });
 
   it("offers nothing that is over with the match, and keeps a super over in reach after a tie", () => {

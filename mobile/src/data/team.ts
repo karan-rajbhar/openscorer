@@ -49,7 +49,7 @@ export function useMyTeams() {
   });
 }
 
-export interface Team extends TeamRow { description: string | null; club_id: string | null }
+export interface Team extends TeamRow { description: string | null; club_id: string | null; primary_color: string | null; secondary_color: string | null }
 export interface SquadPlayer {
   id: string;
   user_id: string;
@@ -64,7 +64,7 @@ export interface TeamPage { team: Team; squad: SquadPlayer[] }
 export async function loadTeam(id: string): Promise<TeamPage | null> {
   const found = await read<Team & { squad: SquadPlayer[] }>(
     createClient().from("teams").select(`
-      id, name, short_name, logo_url, description, club_id, club:clubs(id, name),
+      id, name, short_name, logo_url, description, club_id, primary_color, secondary_color, club:clubs(id, name),
       squad:team_players(id, user_id, role_in_team, jersey_number, batting_order, user:users(id, full_name, avatar_url, username))
     `).eq("id", id).maybeSingle(),
   );

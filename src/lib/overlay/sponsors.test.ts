@@ -5,12 +5,12 @@ import { pngOf } from "~/test/pictures";
 import {
   addSponsor,
   canManageSponsors,
-  overlaySponsorItems,
   removeSponsor,
   resolveMatchSponsors,
   updateSponsors,
   type SponsorLogoStore,
 } from "./sponsors";
+import { overlaySponsorItems, slotsWith } from "./sponsor-items";
 
 const PNG = pngOf(512, 256);
 
@@ -84,7 +84,7 @@ describe("sponsor logos", () => {
     // A stale or partial list is refused rather than dropping sponsors.
     await expect(
       updateSponsors(ds, "tournament", "T1", [{ id: "a", name: "A", slots: [] }]),
-    ).rejects.toThrow(/changed meanwhile/);
+    ).rejects.toThrow(/Somebody else changed them/);
   });
 
   it("removes a sponsor and its file", async () => {
@@ -190,5 +190,11 @@ describe("resolveMatchSponsors", () => {
       { id: "b", name: "B", logoUrl: "https://cdn.example/b.png" },
     ]);
     expect(overlaySponsorItems(list, "break").map((s) => s.id)).toEqual(["b"]);
+  });
+
+  it("goes on the stream and off it, and keeps the places nothing shows", () => {
+    expect(slotsWith(["corner", "break", "over_end"], false)).toEqual(["break", "over_end"]);
+    expect(slotsWith(["over_end"], true)).toEqual(["corner", "over_end"]);
+    expect(slotsWith(["corner"], true)).toEqual(["corner"]);
   });
 });

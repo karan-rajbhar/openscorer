@@ -53,24 +53,31 @@ import {
   auctionData,
   lot,
   player,
+  sale,
   T,
   type FixtureOptions,
 } from "./__fixtures__/auction";
 import { toast } from "sonner";
 import {
+  copyAuctionSquads,
   getAuctionRegistrations,
   removeAuction,
 } from "~/app/tournaments/auction-actions";
 import type { AuctionRegistration } from "~/lib/auction/types";
 import { AuctionHub } from "./auction-hub";
 
-function show(options: FixtureOptions, isOrganiser = true) {
+function show(
+  options: FixtureOptions,
+  isOrganiser = true,
+  runs: string[] = [],
+) {
   return render(
     <AuctionHub
       tournamentId={T}
       tournamentName="Winter Cup"
       clubId={null}
       isOrganiser={isOrganiser}
+      runs={runs}
       over={false}
       initial={auctionData(options)}
     />,
@@ -122,6 +129,7 @@ describe("the organiser's Auction tab, in parts", () => {
         tournamentName="Winter Cup"
         clubId={null}
         isOrganiser
+        runs={[]}
         over={false}
         initial={{ ...data, pool: { ...data.pool!, players: [first!] } }}
       />,
@@ -144,6 +152,7 @@ describe("the organiser's Auction tab, in parts", () => {
         tournamentName="Winter Cup"
         clubId={null}
         isOrganiser
+        runs={[]}
         over={false}
         initial={{ ...data, pool: { ...data.pool!, players: [] } }}
       />,
@@ -220,6 +229,51 @@ describe("the organiser's Auction tab, in parts", () => {
   });
 });
 
+describe("whoever runs a team but not the auction", () => {
+  const sales = [
+    sale("p1", "Asha Rao", "ta", 400),
+    sale("p2", "Bala Iyer", "tb", 200),
+  ];
+
+  it("copies its squad into the team, named", async () => {
+    vi.mocked(copyAuctionSquads).mockResolvedValue({
+      data: {
+        added: 1,
+        removed: 0,
+        missing: [],
+        team_ids: ["ta"],
+        covered: 1,
+        skipped: [],
+      },
+      error: null,
+    });
+    show({ status: "finished", sales }, false, ["ta", "elsewhere"]);
+    expect(screen.getByText(/^You run Lions\. Copy its auction squad/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy my team's squad" }),
+    );
+    expect(copyAuctionSquads).toHaveBeenCalledWith(T);
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
+  });
+
+  it("is not offered that for a team with nobody, nor while somebody is up", () => {
+    const copies = () => screen.queryByRole("button", { name: /^Copy my team/ });
+    const nobody = show({ status: "live", sales: [sales[0]!] }, false, ["tb"]);
+    expect(copies()).toBeNull();
+    nobody.unmount();
+    const bidding = show(
+      { status: "live", sales: [sales[0]!], lot: lot({ player_id: "p3" }) },
+      false,
+      ["ta"],
+    );
+    expect(copies()).toBeNull();
+    bidding.unmount();
+    // Whoever runs none of them would be refused.
+    show({ status: "finished", sales }, false);
+    expect(copies()).toBeNull();
+  });
+});
+
 describe("an auction set up by mistake", () => {
   const button = () => screen.queryByRole("button", { name: "Remove the auction" });
   const sent = (...status: AuctionRegistration["status"][]) =>
@@ -263,6 +317,7 @@ describe("an auction set up by mistake", () => {
         tournamentName="Winter Cup"
         clubId={null}
         isOrganiser
+        runs={[]}
         over={false}
         initial={{ ...data, pool: { ...data.pool!, players: [] } }}
       />,

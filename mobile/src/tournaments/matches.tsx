@@ -46,7 +46,7 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
   const teams = [...new Map(matches.flatMap((m) => [m.team1, m.team2]).map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const move = organiser && part === "upcoming" && !isTournamentOver(t.status);
   const rowsOf = (listed: CupMatch[]) => (
-    <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Move ${m.team1.name} v ${m.team2.name} to another time`} onPress={() => onView({ move: m.id })} /> : undefined} />
+    <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Day, time, ground or umpires of ${m.team1.name} v ${m.team2.name}`} onPress={() => onView({ move: m.id })} /> : undefined} />
   );
   return (
     <>

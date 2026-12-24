@@ -2,6 +2,7 @@ import { clubStatsFact } from "~/lib/club-side-text";
 import { matchFormatLabel, tossSentence } from "~/lib/cricket";
 import { fullDateTime } from "~/lib/dates";
 import { competitionNameOf, type Match } from "~/lib/match-types";
+import { oversSaid } from "./match-words";
 
 /** The tournament a match is played in, else its club, and its page. */
 export function competitionOf(match: Match): { name: string; path: string } | null {
@@ -31,7 +32,7 @@ export function detailsOf(match: Match, creator?: { id: string; full_name: strin
     ["When", match.scheduled_at && fullDateTime(match.scheduled_at)],
     ["Ground", match.venue],
     ["Format", matchFormatLabel(match)],
-    ["Target", dls && `${dls.target_runs} in ${dls.overs} overs, ${dls.by_hand ? "revised" : "by DLS"}`],
+    ["Target", dls && `${dls.target_runs} in ${oversSaid(String(dls.overs))}, ${dls.by_hand ? "revised" : "by DLS"}`],
     ["Toss", toss && tossSentence(toss.name, match.toss_decision)],
     ["Umpires", [match.umpire1_name, match.umpire2_name].filter(Boolean).join(", ")],
     ["Ball", match.ball_type && capital(match.ball_type)],

@@ -17,7 +17,7 @@ import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { matchMyPlayers, myPlayerHint, noteMyPlayers } from "~/lib/my-players";
 import { newActionId } from "~/lib/offline-queue";
 import { lookUpPlayers } from "~/lib/player-lookup";
-import { foundPlayerHint, SUGGESTIONS_SHOWN, typedHandle, whyNotAddable, type FoundPlayer } from "~/lib/player-search";
+import { foundPlayerHint, SUGGESTIONS_SHOWN, typedHandle, typedPlayer, whyNotAddable, type FoundPlayer } from "~/lib/player-search";
 import { FoundRow, SearchNote } from "./found-players";
 
 const NOBODY: ReadonlyMap<string, FoundPlayer> = new Map();
@@ -44,7 +44,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
   /** The same name asked for again, when no answer came, is the same new player. */
   const request = useRef({ name: "", id: "" });
 
-  const name = typed.trim().replace(/\s+/g, " ");
+  const name = typedPlayer(typed);
   const handle = typedHandle(name);
   const isWord = (handle ?? name).length > 1;
   const find = useCallback((q: string) => lookUpPlayers(q, team.club_id ? { clubId: team.club_id } : undefined), [team.club_id]);
@@ -126,7 +126,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
           <T v="strong">{`Is this ${twin.name}?`}</T>
           <T v="small" c="muted">{there.has(twin.id) ? `${twin.name} is in the squad already. The same person twice splits their runs and wickets.` : `${twin.name} is on OpenScorer already (${foundPlayerHint(twin)}). The same person twice splits their runs and wickets.`}</T>
           <Button testID="same-player" wide label={`Yes, it is ${twin.name}`} disabled={busy} onPress={() => (there.has(twin.id) || ticked.has(twin.id) ? setTyped("") : tick(twin))} />
-          <Button testID="other-player" wide look="outline" label={twins.exact ? `No, a second "${name}"` : `No, "${name}" is somebody else`} busy={busy} onPress={() => void addNew()} />
+          <Button testID="other-player" wide look="outline" label="No, somebody else" busy={busy} onPress={() => void addNew()} />
         </Card>
       ) : (
         <List>

@@ -19,7 +19,8 @@ import { Checkbox, Field, Input } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { NewTeamForm } from "~/components/teams/new-team-form";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
-import { inviteLink, InviteShare } from "~/components/invite-share";
+import { InviteShare } from "~/components/invite-share";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -29,11 +30,15 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { formatAmount, playersText } from "~/lib/auction/format";
+import { MAX_OWNERS, OWNERS_FULL } from "~/lib/auction/rules";
+import { askedFor, goneSaid } from "~/lib/auction/setup-words";
 import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionSummary } from "~/lib/auction/summary";
-import type { AuctionDoc, AuctionTeam } from "~/lib/auction/types";
+import type { AuctionDoc, AuctionOwner, AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { ownerInviteMessage } from "~/lib/invite-message";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { typedEmail } from "~/lib/typed-email";
 import { attempt } from "./attempt";
 
 /**
@@ -42,44 +47,47 @@ import { attempt } from "./attempt";
  * someone not on OpenScorer yet gets a sign-in message to pass on.
  */
 
-/** The message an invited owner is sent: what it is for, and the link. */
-export function ownerInviteMessage(
-  inviter: string | undefined,
-  email: string,
-  team: string,
-  tournament: { id: string; name: string },
-): string {
-  const who = inviter?.trim() || "Someone";
-  return (
-    `${who} invited you to bid for ${team} in the ${tournament.name} auction on OpenScorer\n` +
-    `Open ${inviteLink(email, `/tournaments/${tournament.id}/auction`)} and sign in with Google using ${email}.`
-  );
-}
-
 function ChooseTeamsDialog({
   tournamentId,
-  chosen,
+  teams,
   open,
   onOpenChange,
 }: {
   tournamentId: string;
-  chosen: string[];
+  /** Those in the auction now: another organiser changes them too. */
+  teams: AuctionTeam[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [choices, setChoices] = useState<Array<{
-    id: string;
-    name: string;
-    short_name: string | null;
-  }> | null>(null);
+  const inAuction = teams.map((team) => team.id).join();
+  /** The tournament's teams, and the auction's as they were asked for. */
+  const [read, setRead] = useState<{
+    choices: Array<{ id: string; name: string; short_name: string | null }>;
+    inAuction: string;
+  } | null>(null);
+  const choices = read?.choices ?? null;
+  const upToDate = read?.inAuction === inAuction;
   /** The try whose answer was a failure; a new try clears it. */
   const [failedTry, setFailedTry] = useState<number | null>(null);
   const [attemptNo, setAttemptNo] = useState(0);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(chosen));
+  /** What was ticked and unticked here; all else is as the auction has it. */
+  const [tapped, setTapped] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const failed = failedTry === attemptNo;
   const makeTeam = useTournamentTeam();
+  // Of the tournament's teams only: with one that has left it the server
+  // takes none of them.
+  const ticked = (choices ?? [])
+    .map((team) => team.id)
+    .filter((id) => tapped[id] ?? teams.some((team) => team.id === id));
+  const gone =
+    upToDate &&
+    goneSaid(
+      teams
+        .filter((team) => !choices?.some((choice) => choice.id === team.id))
+        .map((team) => team.name),
+    );
 
   /** Makes a team, in the tournament and ticked here: what failed, or null. */
   const create = async (name: string, shortName: string) => {
@@ -89,8 +97,8 @@ function ChooseTeamsDialog({
     if (same) return `${same.name} is already in this tournament.`;
     const { team, error } = await makeTeam(tournamentId, name, shortName);
     if (!team) return error;
-    setChoices((list) => [...(list ?? []), team]);
-    setPicked((ids) => new Set(ids).add(team.id));
+    setRead((was) => was && { ...was, choices: [...was.choices, team] });
+    setTapped((was) => ({ ...was, [team.id]: true }));
     setCreating(false);
     return null;
   };
@@ -100,8 +108,8 @@ function ChooseTeamsDialog({
     getAuctionTeamChoices(tournamentId)
       .then((result) => {
         if (!live) return;
-        if (result.error !== null) setFailedTry(attemptNo);
-        else setChoices(result.data);
+        setFailedTry(result.error === null ? null : attemptNo);
+        if (result.error === null) setRead({ choices: result.data, inAuction });
       })
       .catch(() => {
         if (live) setFailedTry(attemptNo);
@@ -109,13 +117,15 @@ function ChooseTeamsDialog({
     return () => {
       live = false;
     };
-  }, [tournamentId, attemptNo]);
+    // Again when another organiser changes the auction's teams: one of them
+    // may be new in the tournament too, and has not left it.
+  }, [tournamentId, attemptNo, inAuction]);
   const load = () => setAttemptNo((n) => n + 1);
 
   const save = async () => {
     setBusy(true);
     try {
-      const result = await setAuctionTeams(tournamentId, [...picked]);
+      const result = await setAuctionTeams(tournamentId, ticked);
       if (result.error !== null) toast.error(result.error);
       else {
         toast.success("Teams saved");
@@ -175,13 +185,10 @@ function ChooseTeamsDialog({
                 // A row to tap, not a 16 px box.
                 className="min-h-11 items-center"
                 label={team.name}
-                checked={picked.has(team.id)}
-                onChange={(e) => {
-                  const next = new Set(picked);
-                  if (e.target.checked) next.add(team.id);
-                  else next.delete(team.id);
-                  setPicked(next);
-                }}
+                checked={ticked.includes(team.id)}
+                onChange={(e) =>
+                  setTapped({ ...tapped, [team.id]: e.target.checked })
+                }
               />
             ))
           )}
@@ -196,6 +203,7 @@ function ChooseTeamsDialog({
               <Plus aria-hidden="true" />
               New team
             </Button>
+            {gone && <p className="text-sm text-destructive">{gone}</p>}
             <DialogFooter>
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
@@ -203,7 +211,7 @@ function ChooseTeamsDialog({
               <Button
                 onClick={() => void save()}
                 loading={busy}
-                disabled={choices === null}
+                disabled={!upToDate}
               >
                 Save teams
               </Button>
@@ -218,11 +226,14 @@ function ChooseTeamsDialog({
 function AddOwnerDialog({
   tournament,
   team,
+  full,
   onOpenChange,
   onInvited,
 }: {
   tournament: { id: string; name: string };
   team: AuctionTeam;
+  /** Only who was asked already can be asked again, for their message. */
+  full: boolean;
   onOpenChange: (open: boolean) => void;
   onInvited: () => void;
 }) {
@@ -234,8 +245,8 @@ function AddOwnerDialog({
   const [message, setMessage] = useState<string | null>(null);
 
   const invite = async () => {
-    const address = email.trim();
-    if (!address) return;
+    const address = typedEmail(email);
+    if (!address) return setError("This is not a whole email address");
     setBusy(true);
     setError(null);
     try {
@@ -254,7 +265,7 @@ function AddOwnerDialog({
         setMessage(
           ownerInviteMessage(
             user?.user_metadata?.full_name ?? user?.user_metadata?.name,
-            address.toLowerCase(),
+            address,
             team.name,
             tournament,
           ),
@@ -289,13 +300,18 @@ function AddOwnerDialog({
           </>
         ) : (
           <form
+            noValidate
             className="space-y-4 py-2"
             onSubmit={(e) => {
               e.preventDefault();
               void invite();
             }}
           >
-            <Field label="Email" error={error ?? undefined}>
+            <Field
+              label="Email"
+              error={error ?? undefined}
+              hint={full ? OWNERS_FULL : undefined}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -304,7 +320,10 @@ function AddOwnerDialog({
                   autoCorrect="off"
                   autoCapitalize="none"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setError(null);
+                  }}
                 />
               )}
             </Field>
@@ -348,7 +367,11 @@ export function TeamsSection({
   const rulesOpen = auction.status !== "finished" && !summary.on_block;
 
   // Owners invited by email who have not signed in yet. A nicety: a
-  // failed read shows none, and the owners already in still show.
+  // failed read shows none, and the owners already in still show. Read
+  // again as an owner comes in: it may be one of them.
+  const owners = auction.teams
+    .flatMap((team) => team.owners.map((owner) => owner.id))
+    .join();
   const [pendingRound, setPendingRound] = useState(0);
   useEffect(() => {
     if (!ownersOn) return;
@@ -361,7 +384,7 @@ export function TeamsSection({
     return () => {
       live = false;
     };
-  }, [ownersOn, tournament.id, pendingRound]);
+  }, [ownersOn, tournament.id, pendingRound, owners]);
   const loadPending = useCallback(() => setPendingRound((n) => n + 1), []);
 
   return (
@@ -426,7 +449,7 @@ export function TeamsSection({
                 <Owners
                   tournamentId={tournament.id}
                   team={team}
-                  pending={pending.filter((p) => p.team_id === team.id)}
+                  waiting={askedFor(pending, team.id)}
                   onChanged={loadPending}
                 />
               )}
@@ -462,7 +485,7 @@ export function TeamsSection({
       {choosing && (
         <ChooseTeamsDialog
           tournamentId={tournament.id}
-          chosen={auction.teams.map((team) => team.id)}
+          teams={auction.teams}
           open
           onOpenChange={setChoosing}
         />
@@ -471,6 +494,12 @@ export function TeamsSection({
         <AddOwnerDialog
           tournament={tournament}
           team={adding}
+          full={
+            (auction.teams.find((t) => t.id === adding.id)?.owners.length ??
+              0) +
+              askedFor(pending, adding.id).length >=
+            MAX_OWNERS
+          }
           onOpenChange={(open) => !open && setAdding(null)}
           onInvited={loadPending}
         />
@@ -482,76 +511,94 @@ export function TeamsSection({
 function Owners({
   tournamentId,
   team,
-  pending,
+  waiting,
   onChanged,
 }: {
   tournamentId: string;
   team: AuctionTeam;
-  pending: PendingOwner[];
+  waiting: ReturnType<typeof askedFor>;
   onChanged: () => void;
 }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+
+  const remove = async ({ id, name }: AuctionOwner) => {
+    const sure = await ask({
+      title: `Remove ${name ?? "this owner"}?`,
+      description: `They can no longer bid for ${team.name}. The players it has stay.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!sure) return;
+    setBusy(id);
+    await attempt(() => removeAuctionOwner(tournamentId, team.id, id));
+    setBusy(null);
+  };
+  const takeBack = async ({ email, ids }: (typeof waiting)[number]) => {
+    setBusy(email);
+    const done = await attempt(async () => {
+      const answers = await Promise.all(
+        ids.map((id) => cancelAuctionOwnerInvite(tournamentId, id, team.id)),
+      );
+      return answers.find((a) => a.error !== null) ?? answers[0]!;
+    });
+    setBusy(null);
+    if (done) onChanged();
+  };
+
   // Under the team's name, in line with it. An owner is a row of their
   // own: an email is far too long for a chip, and removing one is a full
   // button, not a cross inside a label.
   const row = "min-h-11 py-1 pl-15 pr-2";
   // "Add owner" beside the name says there is none yet.
-  if (team.owners.length + pending.length === 0) return null;
+  if (team.owners.length + waiting.length === 0) return null;
   return (
-    <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
-      {team.owners.map((owner) => (
-        <li key={owner.id}>
-          <ListRow
-            className={row}
-            leading={<Avatar name={owner.name ?? "Owner"} size="xs" />}
-            title={owner.name ?? "Owner"}
-            subtitle="Owner"
-            trailing={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
-                onClick={() =>
-                  void attempt(() =>
-                    removeAuctionOwner(tournamentId, team.id, owner.id),
-                  )
-                }
-              >
-                <X aria-hidden="true" />
-              </Button>
-            }
-          />
-        </li>
-      ))}
-      {pending.map((invite) => (
-        <li key={invite.invite_id}>
-          <ListRow
-            className={row}
-            leading={<Avatar name={invite.email} size="xs" />}
-            title={invite.email}
-            subtitle="Not signed in yet"
-            trailing={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Cancel the invite of ${invite.email}`}
-                onClick={() =>
-                  void attempt(() =>
-                    cancelAuctionOwnerInvite(
-                      tournamentId,
-                      invite.invite_id,
-                      team.id,
-                    ),
-                  ).then((done) => {
-                    if (done !== null) onChanged();
-                  })
-                }
-              >
-                <X aria-hidden="true" />
-              </Button>
-            }
-          />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul aria-label={`Owners of ${team.name}`} className="pb-1.5">
+        {team.owners.map((owner) => (
+          <li key={owner.id}>
+            <ListRow
+              className={row}
+              leading={<Avatar name={owner.name ?? "Owner"} size="xs" />}
+              title={owner.name ?? "Owner"}
+              subtitle="Owner"
+              trailing={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  loading={busy === owner.id}
+                  aria-label={`Remove ${owner.name ?? "this owner"} from ${team.name}`}
+                  onClick={() => void remove(owner)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              }
+            />
+          </li>
+        ))}
+        {waiting.map((invite) => (
+          <li key={invite.email}>
+            <ListRow
+              className={row}
+              leading={<Avatar name={invite.email} size="xs" />}
+              title={invite.email}
+              subtitle="Not signed in yet"
+              trailing={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  loading={busy === invite.email}
+                  aria-label={`Cancel the invite of ${invite.email}`}
+                  onClick={() => void takeBack(invite)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      {confirmDialog}
+    </>
   );
 }

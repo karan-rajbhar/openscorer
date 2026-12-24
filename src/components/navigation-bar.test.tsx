@@ -68,7 +68,7 @@ describe("NavigationBar Component", () => {
       "href",
       `/auth/login?redirect=${encodeURIComponent("/matches/m1?tab=scorecard")}`,
     );
-    // Invite-only: there is no sign-up link.
+    // One way in for everybody: there is no link to sign up.
     expect(screen.queryByRole("link", { name: /get started|join/i })).not.toBeInTheDocument();
   });
 

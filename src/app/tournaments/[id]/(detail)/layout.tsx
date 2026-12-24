@@ -74,6 +74,7 @@ import {
   isBracketFormat,
   isTournamentOver,
   meetingsOf,
+  tournamentStage,
 } from "~/app/tournaments/rules";
 import { TournamentEndedNotice } from "~/components/tournaments/tournament-ended-notice";
 import { dateRange, shortDate } from "~/lib/dates";
@@ -348,6 +349,7 @@ export default async function TournamentLayout({
   });
 
   const ended = endedByDate(tournament);
+  const stage = tournamentStage(tournament);
   const registerTeamWith = (variant: "primary" | "outline") => (
     <RegisterTeamDialog
       tournamentId={tournament.id}
@@ -476,23 +478,19 @@ export default async function TournamentLayout({
         }
         labels={
           <>
-            {/* Past its end date and never closed: "Ended", with the date,
-                not the "Ongoing" it was left at (T12). */}
-            {ended ? (
-              <Chip tone="neutral">Ended {shortDate(tournament.end_date)}</Chip>
-            ) : (
-              <Chip
-                tone={
-                  tournament.status === "ongoing"
-                    ? "primary"
-                    : tournament.status === "completed"
-                      ? "neutral"
-                      : "outline"
-                }
-              >
-                {formatStatus(tournament.status)}
-              </Chip>
-            )}
+            {/* By its days, not the status it was left at (T12). */}
+            <Chip
+              tone={
+                stage === "ongoing"
+                  ? "primary"
+                  : stage === "completed" || stage === "ended"
+                    ? "neutral"
+                    : "outline"
+              }
+            >
+              {formatStatus(stage)}
+              {stage === "ended" && ` ${shortDate(tournament.end_date)}`}
+            </Chip>
             <Chip tone="outline">
               {formatTournamentFormat(tournament.tournament_format)} format
             </Chip>

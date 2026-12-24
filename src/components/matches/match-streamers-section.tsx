@@ -8,7 +8,7 @@ import { Button as DsButton } from "~/components/ds/button";
 import { Chip } from "~/components/ds/chip";
 import { SearchField } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
-import { InviteShare, inviteLink } from "~/components/invite-share";
+import { InviteShare } from "~/components/invite-share";
 import { searchScorers, type MatchScorerUser } from "~/app/matches/mutations";
 import {
   addMatchStreamer,
@@ -17,21 +17,9 @@ import {
   removeMatchStreamer,
 } from "~/app/matches/streamers";
 import { useAuth } from "~/lib/auth";
+import { streamerInviteMessage } from "~/lib/invite-message";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Sign-in message for someone invited to run a match's graphics. */
-export function streamerInviteMessage(
-  inviter: string | undefined,
-  email: string,
-  matchId: string,
-): string {
-  const who = inviter?.trim() || "Someone";
-  return (
-    `${who} invited you to run the broadcast graphics for a match on OpenScorer.\n` +
-    `Open ${inviteLink(email, `/overlay/${matchId}/control`)} and sign in with Google using ${email}.`
-  );
-}
 
 /**
  * Streamers section of the match scorers dialog: people who may run the

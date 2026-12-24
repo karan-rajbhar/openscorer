@@ -5,7 +5,7 @@ import type { LiveAuction } from "../auction/use-live-auction";
 
 /** The files the app gives out, and what is said of each. No phone code: tested in `src/lib/app-files`. */
 
-export type Kind = "pdf" | "csv";
+export type Kind = "pdf" | "csv" | "json";
 export type How = "share" | "save";
 /** Where a file can be kept on this phone (`./downloads`); null: only sent to another app. */
 export type SavesTo = "downloads" | "share sheet" | null;

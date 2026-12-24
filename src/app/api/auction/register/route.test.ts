@@ -27,7 +27,7 @@ import { POST } from "./route";
 const HOST = "openscorer.example.com";
 const T = "tournament-1";
 /** The route's limits: a minute's registrations per address and in all. */
-const PER_ADDRESS = 5;
+const PER_ADDRESS = 20;
 const PER_INSTANCE = 30;
 
 let ds: MemoryDataSource;
@@ -255,7 +255,7 @@ describe("POST /api/auction/register", () => {
     );
   });
 
-  it("limits one address to a few a minute, before any read", async () => {
+  it("takes a hall of players behind one Wi-Fi, and no script, before any read", async () => {
     for (let i = 0; i < PER_ADDRESS; i += 1) {
       const res = await post({ auctionId: T, name: `Player ${i}` });
       expect(res.status).toBe(200);

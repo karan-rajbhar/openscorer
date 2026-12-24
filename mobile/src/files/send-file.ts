@@ -12,6 +12,7 @@ import { downloads } from "./downloads";
 const TYPE: Record<Kind, { mimeType: string; UTI: string }> = {
   pdf: { mimeType: "application/pdf", UTI: "com.adobe.pdf" },
   csv: { mimeType: "text/csv", UTI: "public.comma-separated-values-text" },
+  json: { mimeType: "application/json", UTI: "public.json" },
 };
 
 /** The site's server may have to wake up first. */

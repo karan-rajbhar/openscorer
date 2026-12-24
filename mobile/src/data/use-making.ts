@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, useIsFocused, useNavigation, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { toast } from "@/bridge/toast";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { readListsAgain } from "./list-query";
 import { oneRequest } from "./one-request";
 import { useSending } from "./use-sending";
@@ -55,13 +55,13 @@ export function useMaking(kind: "team" | "club" | "tournament") {
   const [request] = useState(oneRequest);
   const make = ({ name, words, ask, finish, tab }: NewThing) => once("make", async () => {
     const said = JSON.stringify(words);
-    const answer = (await ask(request.id).catch(() => {
+    const answer = (await ask(request.id).catch((e) => {
       request.lost(said);
-      return { error: NETWORK_ERROR_MESSAGE };
+      return { error: whyNotDone(e) };
     })) as { error?: string; redirect?: string } | undefined;
     const id = answer?.redirect?.split("?")[0]?.split("/").pop();
     if (id) {
-      const problem = await finish(id, request.corrected(said)).catch(() => NETWORK_ERROR_MESSAGE);
+      const problem = await finish(id, request.corrected(said)).catch(whyNotDone);
       if (problem) toast.error(`The ${kind} is there, but not all of it was saved. ${problem}`);
       goOn(`${name} is there`, `/${kind}s/${id}${tab ? `?tab=${tab}` : ""}` as Href);
     } else toast.error(answer?.error ?? `The ${kind} could not be made. Try again.`);

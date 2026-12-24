@@ -67,6 +67,7 @@ import type { ExtraType, NoBallRuns } from "../../../types";
 import { toast } from "sonner";
 import { economyRate } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
+import { invitedEmail, invitedTo } from "~/lib/invited";
 import { matchParts, playedForTeams, sideRuleOf, withPlayed } from "~/lib/match-players";
 import type { SideRules } from "../components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
@@ -219,6 +220,7 @@ export function useScoringScreen() {
     handleSetFollowOn,
     handleDrawMatch,
     loadPlayers,
+    readSquads,
     syncFromDb,
     syncFromLive,
     access,
@@ -262,11 +264,14 @@ export function useScoringScreen() {
   const remoteSync = useCallback(async () => {
     remoteSyncRef.current = true;
     try {
-      return await syncFromDb();
+      const read = await syncFromDb();
+      // A change that names no part of the score may be a squad's.
+      if (read) readSquads();
+      return read;
     } finally {
       remoteSyncRef.current = false;
     }
-  }, [syncFromDb]);
+  }, [syncFromDb, readSquads]);
   const remoteSyncLive = useCallback(
     async (changes: LiveChanges) => {
       remoteSyncRef.current = true;
@@ -315,9 +320,13 @@ export function useScoringScreen() {
     isAdmin: isAdminData,
     offline: isOffline,
   });
+  // In the phone app the link's own `?invite=` is among the params: the match
+  // page then says whom it is for.
+  const invited = invitedEmail(params.invite);
   useEffect(() => {
-    if (spectator) router.replace(`/matches/${matchId}`);
-  }, [spectator, router, matchId]);
+    const page = `/matches/${matchId}`;
+    if (spectator) router.replace(invited ? invitedTo(page, invited) : page);
+  }, [spectator, router, matchId, invited]);
   useEffect(() => {
     isScorerRef.current = isScorer;
     if (isScorer) void sendQueued();

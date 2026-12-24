@@ -4,6 +4,7 @@
  * `GET /api/players/search` (`~/lib/player-lookup`, `usePlayerSearch`).
  */
 
+import { withoutContact } from "~/lib/auction/names";
 import {
   matchesEveryWord,
   MIN_SOUND_WORD,
@@ -217,6 +218,16 @@ export function mayBeSpeltAs(query: string, name: string): boolean {
 export function typedHandle(query: string): string | null {
   const text = query.trim();
   return text.startsWith("@") ? text.slice(1).toLowerCase() : null;
+}
+
+/**
+ * What is typed to find somebody or to add them: so it is looked for, shown
+ * and sent. A name is soon pasted with a phone number, which finds nobody
+ * and must not get on a public page. A username stays as it is.
+ */
+export function typedPlayer(query: string): string {
+  const text = query.trim().replace(/\s+/g, " ");
+  return (typedHandle(text) === null && withoutContact(text)) || text;
 }
 
 /**

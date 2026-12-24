@@ -107,6 +107,8 @@ export default function RootLayout() {
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
+              <Stack.Screen name="matches/[id]/players" options={{ title: "Replace a player" }} />
+              <Stack.Screen name="matches/[id]/stream" options={{ title: "Stream this match" }} />
               <Stack.Screen name="teams/index" options={{ title: "Teams" }} />
               <Stack.Screen name="teams/create" options={{ title: "New team" }} />
               <Stack.Screen name="teams/edit" options={{ title: "Edit team" }} />
@@ -116,13 +118,25 @@ export default function RootLayout() {
               <Stack.Screen name="players/edit" options={{ title: "Edit profile" }} />
               <Stack.Screen name="clubs/create" options={{ title: "New club" }} />
               <Stack.Screen name="clubs/edit" options={{ title: "Edit club" }} />
+              <Stack.Screen name="clubs/streams" options={{ title: "Live streams" }} />
               <Stack.Screen name="clubs/[id]" options={{ title: "Club", ...EDGE_BACK }} />
               <Stack.Screen name="tournaments/[id]/index" options={{ title: "Tournament", ...EDGE_BACK }} />
               <Stack.Screen name="tournaments/[id]/auction/index" options={{ title: "Player auction" }} />
               <Stack.Screen name="tournaments/[id]/auction/run" options={{ title: "Player auction", gestureEnabled: false }} />
+              <Stack.Screen name="tournaments/[id]/auction/register" options={{ title: "Register" }} />
+              <Stack.Screen name="tournaments/[id]/auction/setup" options={{ title: "Rules, teams and players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/rules" options={{ title: "Rules" }} />
+              <Stack.Screen name="tournaments/[id]/auction/teams" options={{ title: "Teams and owners" }} />
+              <Stack.Screen name="tournaments/[id]/auction/players" options={{ title: "Players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/categories" options={{ title: "Categories" }} />
+              <Stack.Screen name="tournaments/[id]/auction/category" options={{ title: "Category" }} />
+              <Stack.Screen name="tournaments/[id]/auction/category-players" options={{ title: "Choose players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/registration" options={{ title: "Names sent in" }} />
+              <Stack.Screen name="tournaments/[id]/auction/trade" options={{ title: "Trade players" }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
               <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />
+              <Stack.Screen name="sponsors/[scope]/[id]" options={{ title: "Sponsors" }} />
               <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
               <Stack.Screen name="join/index" options={{ title: "This is me" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />

@@ -17,6 +17,8 @@ import { DEFAULT_SCENE } from "~/lib/overlay-state";
 import { OverlayStage } from "../overlay-stage";
 import { overlayPalette } from "../overlay-themes";
 import type { OverlayLayers } from "../use-overlay-state";
+import { OverlayElement } from "./element";
+import { PACKAGE_MANIFEST } from "./manifest";
 import { AnimatedNumber, MOTION, MotionPreferenceContext } from "./motion";
 import {
   OVERLAY_PACKAGES,
@@ -101,6 +103,42 @@ describe("resolveOverlayPackage", () => {
     expect(resolveOverlayPackage("nope").id).toBe("standard");
     expect(resolveOverlayPackage(TEST_ID).id).toBe(TEST_ID);
     expect(resolveOverlayPackage("hundred-ball").id).toBe("hundred-ball");
+  });
+});
+
+describe("the extras on a scorecard", () => {
+  const innings = {
+    ...DEMO_MATCH_DETAILS.innings![0]!,
+    extras_byes: 1,
+    extras_leg_byes: 2,
+    extras_wides: 4,
+    extras_no_balls: 8,
+    extras_penalties: 16,
+    extras_bonuses: 32,
+    extras_total: 63,
+  };
+  const card = (theme: string, inn: typeof innings) => {
+    const { container, unmount } = render(
+      <OverlayPackageScope theme={theme} customColors={null} state={DEMO_MATCH_STATE}>
+        <OverlayElement
+          id="scorecard"
+          present
+          props={{ state: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS, snapshots: null, theme, customColors: null, layout: "bottom", innings: inn, teamName: "Lions", full: true }}
+        />
+      </OverlayPackageScope>,
+    );
+    const text = container.textContent!;
+    unmount();
+    return text;
+  };
+
+  // Without them the parts did not come to the total.
+  it.each(PACKAGE_MANIFEST.map((p) => p.id))("name penalty and bonus runs in %s, where there are any", (id) => {
+    const text = card(id, innings);
+    expect(text).toContain("63");
+    expect(text).toMatch(/pen(alties)? 16/i);
+    expect(text).toMatch(/bonus 32/i);
+    expect(card(id, { ...innings, extras_penalties: 0, extras_bonuses: 0 })).not.toMatch(/pen(alties)? 0|bonus/i);
   });
 });
 

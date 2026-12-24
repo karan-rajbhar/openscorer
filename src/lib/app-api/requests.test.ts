@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_URL } from "../../../mobile/src/bridge/env";
 import { isOurFault } from "../../../mobile/src/ui/load-state";
@@ -6,6 +7,7 @@ import {
   COMMAND_TIMEOUT_MS,
   sendAuctionCommand,
 } from "~/components/auction/send-command";
+import { isSameOrigin } from "~/lib/api-request";
 
 // In a variable, or the phone's types would come along and change the site's.
 const GLOBALS = "../../../mobile/src/bridge/globals";
@@ -91,6 +93,7 @@ describe("a request of the phone app to the site", () => {
           credentials: "omit",
           headers: {
             "content-type": "application/json",
+            Origin: SITE_URL,
             Authorization: "Bearer of today",
           },
           signal,
@@ -141,14 +144,34 @@ describe("a request of the phone app to the site", () => {
     expect(end).toEqual({ error: cut, at: 8_000 });
     expect(out).toHaveLength(1);
   });
+});
 
-  it("gives a token to nobody but the site", async () => {
+describe("who a request of the phone app says it is", () => {
+  it("says where it comes from when it sends something, as a page of the site does", async () => {
+    const init = { method: "POST", body: "{}" };
+    await fetch("/api/auction/register", init);
+    expect(out).toEqual([
+      {
+        url: `${SITE_URL}/api/auction/register`,
+        init: { ...init, credentials: "omit", headers: { Origin: SITE_URL } },
+      },
+    ]);
+    // What a route asks that takes a word from somebody signed out.
+    const [{ url, init: sent }] = out as [(typeof out)[0]];
+    const arrives = new Request(url, {
+      ...sent,
+      headers: { ...sent.headers, Host: new URL(SITE_URL).host },
+    });
+    expect(isSameOrigin(arrives as NextRequest)).toBe(true);
+  });
+
+  it("gives a token, and the site's own address, to nobody but the site", async () => {
     signedIn(async () => "of today");
-    await fetch("https://example.com/api/players/mine", { method: "GET" });
+    await fetch("https://example.com/api/players/mine", { method: "POST" });
     expect(out).toEqual([
       {
         url: "https://example.com/api/players/mine",
-        init: { method: "GET" },
+        init: { method: "POST" },
       },
     ]);
   });

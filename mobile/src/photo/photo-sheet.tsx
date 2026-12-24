@@ -11,13 +11,16 @@ import { useColors } from "@/ui/theme";
 import { middleCrop, wholeCrop, type Crop } from "~/lib/photo-crop";
 import { staysClear, type Opened } from "./crop-box";
 import { Cropper } from "./cropper";
-import { cutPicture, openPicture, type Cut } from "./picture";
+import { cutPicture, openPicture, wholePicture, type Cut } from "./picture";
+import { WidePicture } from "./wide-picture";
 
 interface PhotoSheetProps {
   open: boolean;
   onClose: () => void;
   /** A team's or a club's crest: a logo keeps its ends and what is see-through. */
   logo?: boolean;
+  /** The picture over a club's name: nothing is cut off it, the page shows its middle. */
+  wide?: boolean;
   hasPhoto: boolean;
   /** Saves it; what went wrong, or null. The sheet stays until it is saved. */
   onSave: (cut: Cut) => Promise<string | null>;
@@ -26,8 +29,10 @@ interface PhotoSheetProps {
 
 const NOT_OPENED = "That picture could not be opened. Try another one.";
 
-const PHOTO = { it: "photo", title: "Your photo", place: "Place your photo", saved: "Photo saved", removed: "Photo removed" };
-const CREST = { it: "crest", title: "Crest", place: "Place the crest", saved: "Crest saved", removed: "Crest removed" };
+const IN_CIRCLE = "What is in the circle is what everyone sees.";
+const PHOTO = { it: "photo", title: "Your photo", place: "Place your photo", note: IN_CIRCLE, saved: "Photo saved", removed: "Photo removed" };
+const CREST = { it: "crest", title: "Crest", place: "Place the crest", note: IN_CIRCLE, saved: "Crest saved", removed: "Crest removed" };
+const WIDE = { it: "picture", title: "Wide picture", place: "Wide picture", note: "This much of it stands over the club's name.", saved: "Picture saved", removed: "Picture removed" };
 
 const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1, exif: false };
 
@@ -40,10 +45,10 @@ async function askForCamera(): Promise<boolean> {
 }
 
 /** Take or choose a photo, put it in its circle, save it: one sheet from start to end. */
-export function PhotoSheet({ open, onClose, logo = false, hasPhoto, onSave, onRemove }: PhotoSheetProps) {
+export function PhotoSheet({ open, onClose, logo = false, wide = false, hasPhoto, onSave, onRemove }: PhotoSheetProps) {
   const colors = useColors();
   const paper = useRef<ComponentRef<typeof View>>(null);
-  const words = logo ? CREST : PHOTO;
+  const words = wide ? WIDE : logo ? CREST : PHOTO;
   const { width } = useWindowDimensions();
   const [placed, setPlaced] = useState<{ picture: Opened; crop: Crop } | null>(null);
   const [busy, setBusy] = useState<null | "opening" | "saving" | "removing">(null);
@@ -60,7 +65,7 @@ export function PhotoSheet({ open, onClose, logo = false, hasPhoto, onSave, onRe
     return !problem;
   };
   const place = async (chosen: ImagePicker.ImagePickerAsset) => {
-    const picture = await openPicture(chosen, logo);
+    const picture = await openPicture(chosen, logo || wide);
     // A photograph fills the frame; a see-through logo is drawn, and starts with all of it in sight.
     setPlaced({ picture, crop: staysClear(picture) ? wholeCrop(picture) : middleCrop(picture) });
     return null;
@@ -90,7 +95,7 @@ export function PhotoSheet({ open, onClose, logo = false, hasPhoto, onSave, onRe
   };
   const save = async () => {
     if (!placed) return;
-    if (await during("saving", `Could not save the ${words.it}. Try again.`, async () => onSave(await cutPicture(placed.picture, placed.crop, paper)))) done(words.saved);
+    if (await during("saving", `Could not save the ${words.it}. Try again.`, async () => onSave(await (wide ? wholePicture(placed.picture) : cutPicture(placed.picture, placed.crop, paper))))) done(words.saved);
   };
   const remove = async () => {
     if (await during("removing", `Could not remove the ${words.it}. Try again.`, onRemove)) done(words.removed);
@@ -101,7 +106,7 @@ export function PhotoSheet({ open, onClose, logo = false, hasPhoto, onSave, onRe
       onClose={close}
       byTop={Boolean(placed)}
       title={placed ? words.place : words.title}
-      note={placed ? "What is in the circle is what everyone sees." : null}
+      note={placed ? words.note : null}
       footer={placed ? (
         <>
           <Button testID="save-photo" wide label={`Save the ${words.it}`} busy={busy === "saving"} onPress={() => void save()} />
@@ -109,7 +114,7 @@ export function PhotoSheet({ open, onClose, logo = false, hasPhoto, onSave, onRe
         </>
       ) : undefined}
     >
-      {placed ? (
+      {placed && wide ? <WidePicture url={placed.picture.uri} /> : placed ? (
         <View pointerEvents={busy === "saving" ? "none" : "auto"}>
           <Cropper picture={placed.picture} crop={placed.crop} side={Math.min(width - 32, 340)} paper={paper} onChange={(crop) => setPlaced((p) => p && { ...p, crop })} />
         </View>

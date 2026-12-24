@@ -60,6 +60,8 @@ describe("the top of a tournament's page", () => {
     expect(statusOf(cup({ tournament: { status: "ongoing" } }), NOW)).toBeNull();
     expect(statusOf(cup({ matches: [match("a", "b", { status: "live" })] }), NOW)?.label).toBe("Live");
     expect(statusOf(cup({ tournament: { end_date: "2026-07-19" } }), NOW)?.label).toBe("Ended 19 Jul 2026");
+    // As the list has it, and the site.
+    expect(statusOf(cup({ tournament: { status: "ongoing", start_date: "2025-12-01", end_date: null } }), NOW)?.label).toBe("Ended");
     expect(statusOf(cup({ tournament: { status: "completed", end_date: "2026-07-19" } }), NOW)?.label).toBe("Ended 19 Jul 2026");
     // Closed before its last day.
     expect(statusOf(cup({ tournament: { status: "completed" } }), NOW)?.label).toBe("Finished");

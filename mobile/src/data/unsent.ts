@@ -11,3 +11,6 @@ export function useUnsent(match: string): number {
   }, [count, match]);
   return count;
 }
+
+/** What a file of a match says while balls of it wait here: the site would make it without them. */
+export const useFileWaits = (match: string) => (useUnsent(match) > 0 ? "Once every ball is sent" : undefined);

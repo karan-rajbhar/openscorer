@@ -1,5 +1,5 @@
 import type { TournamentRow } from "../data/tournament";
-import { isTournamentOver } from "~/app/tournaments/rules";
+import { tournamentStage } from "~/app/tournaments/rules";
 import { todayLocalDateInput } from "~/lib/local-datetime";
 import { textHas } from "~/lib/utils";
 
@@ -7,16 +7,9 @@ import { textHas } from "~/lib/utils";
 
 export type When = "Now" | "Coming" | "Past";
 
-/** Longer than a season. Nobody gave it a last day, nobody closed it: it is over. */
-const FORGOTTEN_DAYS = 180;
-
 export function whenOf(t: Pick<TournamentRow, "status" | "start_date" | "end_date">, now = new Date()): When {
-  const today = todayLocalDateInput(now);
-  const longAgo = todayLocalDateInput(new Date(now.getFullYear(), now.getMonth(), now.getDate() - FORGOTTEN_DAYS));
-  if (isTournamentOver(t.status) || (t.end_date ? t.end_date.slice(0, 10) < today : t.start_date && t.start_date.slice(0, 10) < longAgo)) return "Past";
-  // Under way before its day, or without one: the organiser said so.
-  if (t.status === "ongoing") return "Now";
-  return t.start_date && t.start_date.slice(0, 10) <= today ? "Now" : "Coming";
+  const stage = tournamentStage(t, todayLocalDateInput(now));
+  return stage === "upcoming" ? "Coming" : stage === "ongoing" ? "Now" : "Past";
 }
 
 const day = (t: TournamentRow) => t.start_date ?? "9999";

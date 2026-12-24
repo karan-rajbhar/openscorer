@@ -2,6 +2,7 @@ import { Award, Check, PencilLine, Share2, Table2, Trophy, Undo2 } from "lucide-
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { ClubSuggestion } from "@/matches/club-suggestion";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
@@ -105,6 +106,7 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
         ) : null}
         {played && isScorer ? <Row testID="after-fix" icon={PencilLine} title="Correct a ball" onPress={() => s.setShowFixMistake(true)} /> : null}
       </List>
+      <ClubSuggestion match={scorecardMatchOf(match, matchSidesOf(s).sides)} scorer={isScorer} />
     </>
   );
 }

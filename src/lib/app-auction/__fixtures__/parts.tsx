@@ -9,6 +9,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 /** What was felt in the hand, in order. */
 export const feels: string[] = [];
 const play = (feel: string) => void feels.push(feel);
+/** Where a tap led back to. */
+export const went: string[] = [];
 /** Whether the way back is held. */
 export const back = { held: false };
 
@@ -25,12 +27,16 @@ interface Of {
   disabled?: boolean;
   open?: boolean;
   feel?: string | null;
+  look?: string;
   pointerEvents?: string;
   collapsable?: boolean;
-  accessibilityState?: { disabled?: boolean };
+  accessibilityState?: { disabled?: boolean; expanded?: boolean };
   onLayout?: (e: { nativeEvent: { layout: { height: number } } }) => void;
   onPressIn?: () => void;
   onPress?: () => void;
+  onClose?: () => void;
+  action?: string;
+  onAction?: () => void;
 }
 
 function Box({ children, testID, pointerEvents, collapsable, onLayout }: Of) {
@@ -38,21 +44,22 @@ function Box({ children, testID, pointerEvents, collapsable, onLayout }: Of) {
   return <div data-testid={testID} data-rest={pointerEvents === "none" || undefined} data-there={collapsable === false || undefined}>{children}</div>;
 }
 
-function Press({ children, testID, disabled, accessibilityState, feel = "tap", onPressIn, onPress }: Of) {
+function Press({ children, testID, disabled, accessibilityState, feel = "tap", look, onPressIn, onPress }: Of) {
   const press = () => {
     const before = feels.length;
     onPress?.();
     // As `felt` has it: its own, unless what it did has one.
     if (feel && feels.length === before) play(feel);
   };
-  return <button type="button" data-testid={testID} data-off={accessibilityState?.disabled || undefined} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
+  return <button type="button" data-testid={testID} data-look={look} data-off={accessibilityState?.disabled || undefined} aria-expanded={accessibilityState?.expanded} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
 }
 
-const Button = ({ label, testID = label, busy, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" onPress={onPress}>{label}</Press>;
+const Button = ({ label, testID = label, busy, disabled, look = "primary", onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" look={look} onPress={onPress}>{label}</Press>;
 
 const Row = ({ title, note, end, testID = title, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled} onPress={onPress}>{title} {note} {end}</Press>;
 
-const Sheet = ({ open, title, note, children, footer }: Of) => (open ? <section data-testid="sheet">{title} {note} {children} {footer}</section> : null);
+/** "pull-down" stands for every way out of it: back, a tap beside it, the cross. */
+const Sheet = ({ open, title, note, children, footer, onClose }: Of) => (open ? <section data-testid="sheet"><button type="button" data-testid="pull-down" onClick={onClose} />{title} {note} {children} {footer}</section> : null);
 
 const Field = ({ testID, label, value, onChangeText, error, hint }: Of & { value: string; onChangeText: (text: string) => void; error?: string; hint?: string }) => (
   <label>{label}<input data-testid={testID} value={value} readOnly onInput={(e) => onChangeText(e.currentTarget.value)} />{error ?? hint}</label>
@@ -82,15 +89,17 @@ const Screen = ({ options }: { options: { title: string; headerRight?: () => Rea
 
 const PARTS: Record<string, unknown> = {
   View: Box, ScrollView: Box, T: Box, Card: Box, List: Box, Screen: Box, Swell: Box, FlatList,
+  Dock: ({ children }: Of) => <Box testID="dock">{children}</Box>,
   Press, Button, IconButton: Button, Row, Sheet, Field, Choices,
   SearchField: ({ value, onChange }: { value: string; onChange: (text: string) => void }) => <Field testID="search" value={value} onChangeText={onChange} />,
-  SectionTitle: ({ title }: Of) => title,
+  SectionTitle: ({ title, action, onAction }: Of) => <>{title}{action ? <Button label={action} onPress={onAction} /> : null}</>,
   Stack: { Screen },
   Platform: { OS: "android" }, Keyboard: { dismiss: () => undefined },
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }), useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }), useKeyboardRoom: () => ({ room: 0 }),
   useColors: () => ({}), radius: {}, play, playNext: play,
+  router: { dismissTo: (to: string) => void went.push(to) },
   usePreventRemove: (held: boolean) => { back.held = held; },
-  useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({}), useQuery: () => ({}),
+  useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({ busy: null }), useQuery: () => ({}), useTournamentPage: () => ({}),
   // Whoever looks runs the auction, and their clock is the server's.
   useAuth: () => ({ user: { id: "org" }, loading: false }), useViewerQuery: () => ({ data: { organiser: true } }),
   serverAhead: () => 0, watchServerClock: () => () => undefined,

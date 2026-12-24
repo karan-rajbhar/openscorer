@@ -11,7 +11,9 @@ vi.mock("server-only", () => ({}));
  * current user yet, so a check that relies on it answers for nobody.
  */
 const firebaseCurrentUser: string | null = null;
+const line = { down: false };
 const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => {
+  if (line.down) return { data: null, error: { message: "offline" } };
   const uid =
     typeof args.p_user_id === "string" ? args.p_user_id : firebaseCurrentUser;
   return { data: uid === "creator", error: null };
@@ -31,6 +33,7 @@ vi.mock("~/app/matches/club-data", async (importOriginal) => ({
 
 import {
   useCanDeleteMatchQuery,
+  useCanProduceOverlayQuery,
   useMatchAdminQuery,
   useMatchClubChoices,
 } from "./useMatchQueries";
@@ -54,6 +57,21 @@ describe("permission checks right after load", () => {
   it("still say no for someone else", async () => {
     const { result } = renderHook(() => useMatchAdminQuery("m1", "viewer"), { wrapper });
     await waitFor(() => expect(result.current.data).toBe(false));
+  });
+});
+
+describe("who may run the graphics of a match's stream", () => {
+  it("is not told no because the line was down for a moment", async () => {
+    line.down = true;
+    const { result } = renderHook(
+      () => useCanProduceOverlayQuery("m1", "creator"),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+    line.down = false;
+    await result.current.refetch();
+    await waitFor(() => expect(result.current.data).toBe(true));
   });
 });
 

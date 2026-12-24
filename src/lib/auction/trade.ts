@@ -5,10 +5,12 @@
  * auction: purse, largest squad, category limits.
  */
 
+import { amountOf } from "./format";
 import { MAX_AMOUNT, teamTotals } from "./rules";
 import {
+  AuctionError,
   AuctionRefusal,
-  type AuctionRules,
+  type AuctionDoc,
   type ResultsDoc,
   type Trade,
   type TradeSide,
@@ -36,31 +38,39 @@ function cleanSide(side: TradeSide | undefined): TradeSide {
   return { team_id: String(side?.team_id ?? ""), player_ids: unique };
 }
 
-/** Why a team cannot hold what the trade leaves it with; null when it can. */
-function overLimit(
-  rules: AuctionRules,
-  results: Pick<ResultsDoc, "sales" | "adjustments">,
-  teamId: string,
-): string | null {
-  const [team] = teamTotals(results, [teamId]);
-  if (!team) return "unknown_team";
-  if (team.count > rules.max_squad) return "squad_full";
-  if (team.spent > rules.purse) return "purse_exceeded";
-  for (const category of rules.categories) {
-    const limit = category.max_per_team;
-    if (limit != null && (team.cats[category.id] ?? 0) > limit) {
-      return "category_full";
+/**
+ * What the two teams cannot hold as their trade leaves them, each by its
+ * name: by how much, and what the most is.
+ */
+export function tooMuch(
+  { rules, teams }: Pick<AuctionDoc, "rules" | "teams">,
+  after: ResultsDoc,
+): string[] {
+  const { a, b } = after.trades.at(-1)!;
+  const ids = [a.team_id, b.team_id];
+  return teamTotals(after, ids).flatMap(({ id, count, spent, cats }) => {
+    const { name } = teams.find((t) => t.id === id)!;
+    if (count > rules.max_squad) {
+      return `${name} would have ${count} players. The most is ${rules.max_squad}`;
     }
-  }
-  return null;
+    if (spent > rules.purse) {
+      return `${name} would be ${amountOf(spent - rules.purse, rules)} short`;
+    }
+    const full = rules.categories.find(
+      (c) => (cats[c.id] ?? 0) > (c.max_per_team ?? Infinity),
+    );
+    return full
+      ? `${name} would have ${cats[full.id]} in ${full.name}. The most is ${full.max_per_team}`
+      : [];
+  });
 }
 
 /**
- * The results after the trade; throws {@link AuctionRefusal} when it
- * cannot be made.
+ * The results with the trade in them, whatever it leaves the teams with
+ * ({@link tooMuch}): a screen shows that before anybody confirms.
+ * Throws {@link AuctionRefusal} when it is no trade at all.
  */
-export function applyTrade(
-  rules: AuctionRules,
+export function tradeIn(
   teamIds: readonly string[],
   results: ResultsDoc,
   input: TradeInput,
@@ -101,7 +111,7 @@ export function applyTrade(
     adjustments[a.team_id] = (adjustments[a.team_id] ?? 0) + pays;
     adjustments[b.team_id] = (adjustments[b.team_id] ?? 0) - pays;
   }
-  const next: ResultsDoc = {
+  return {
     ...results,
     sales: results.sales.map((sale) => {
       if (toB.has(sale.player_id)) return { ...sale, team_id: b.team_id };
@@ -111,8 +121,22 @@ export function applyTrade(
     adjustments,
     trades: [...results.trades, trade],
   };
-  const refusal =
-    overLimit(rules, next, a.team_id) ?? overLimit(rules, next, b.team_id);
-  if (refusal) refuse(refusal);
+}
+
+/**
+ * The results after the trade. Throws {@link AuctionRefusal} when it is none,
+ * and {@link AuctionError} when a team cannot hold what it leaves it with:
+ * that one says which team.
+ */
+export function applyTrade(
+  auction: Pick<AuctionDoc, "rules" | "teams">,
+  results: ResultsDoc,
+  input: TradeInput,
+  meta: { id: string; by: string | null; at: string },
+): ResultsDoc {
+  const ids = auction.teams.map((team) => team.id);
+  const next = tradeIn(ids, results, input, meta);
+  const no = tooMuch(auction, next);
+  if (no.length > 0) throw new AuctionError(no.join(". "));
   return next;
 }

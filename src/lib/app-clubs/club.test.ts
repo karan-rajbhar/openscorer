@@ -115,11 +115,11 @@ describe("a club's people", () => {
     expect(memberActs(null, person("1", "member", "Asha"), "9")).toEqual([]);
   });
 
-  it("are asked with a link that knows their email and comes back to the club", () => {
+  it("are asked with a link to the club that knows their email", () => {
     const text = inviteText(null, { id: "c1", name: "Riverside CC" }, "new+1@example.com", SITE);
     expect(text).toContain("Someone invited you to join Riverside CC on OpenScorer");
     const link = new URL(/https:\S+/.exec(text)![0]);
-    expect([link.pathname, link.searchParams.get("invite"), link.searchParams.get("next")]).toEqual(["/auth/login", "new+1@example.com", "/clubs/c1"]);
+    expect([link.pathname, link.searchParams.get("invite")]).toEqual(["/clubs/c1", "new+1@example.com"]);
   });
 });
 

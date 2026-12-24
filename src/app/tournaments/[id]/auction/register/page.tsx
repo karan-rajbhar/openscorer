@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Lock } from "lucide-react";
+import { Gavel, Lock } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "~/components/ds/button";
@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 
 /**
  * Where a player puts their name forward for a tournament's auction. Open
- * to everyone, signed in or not: sign-in is by invite, and most players
- * have no account. Nothing sent from here becomes a player until an
+ * to everyone, signed in or not: most players have no account, and need
+ * none for it. Nothing sent from here becomes a player until an
  * organiser approves it (`POST /api/auction/register`).
  */
 export default async function AuctionRegisterPage({
@@ -41,7 +41,7 @@ export default async function AuctionRegisterPage({
     loadAuctionDoc(id),
   ]);
   if (!tournament || !auction) notFound();
-  const open = auction.registration_open && auction.status !== "finished";
+  const over = auction.status === "finished";
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -53,7 +53,21 @@ export default async function AuctionRegisterPage({
       <p className="text-balance text-center text-sm font-medium text-foreground">
         {tournament.name}
       </p>
-      {open ? (
+      {over ? (
+        <EmptyState
+          icon={Gavel}
+          title="The auction is over"
+          action={
+            <Link
+              href={`/tournaments/${id}/auction`}
+              prefetch={false}
+              className={buttonVariants({ variant: "soft" })}
+            >
+              See the squads
+            </Link>
+          }
+        />
+      ) : auction.registration_open ? (
         <RegisterForm
           auctionId={id}
           tournamentName={tournament.name}

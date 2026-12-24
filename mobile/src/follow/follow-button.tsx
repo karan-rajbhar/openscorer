@@ -9,7 +9,7 @@ import { useAuth } from "~/lib/auth";
 import type { FollowKind } from "~/lib/follows/store";
 import { useFollow, useMyFollows } from "~/lib/follows/use-follows";
 import type { Match } from "~/lib/match-types";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { canFollowMatch, followSaid, signInToFollow, starLabel } from "./follow-words";
 
 interface Followed {
@@ -35,7 +35,7 @@ function useStar({ kind, id, name }: Followed) {
       toast.info(message, { description, action: { label: "Sign in", onClick: () => { closeMatchSheet(); go("/sign-in"); } } });
       return;
     }
-    const { following: now, error } = await toggle().catch(() => ({ following, error: NETWORK_ERROR_MESSAGE }));
+    const { following: now, error } = await toggle().catch((e) => ({ following, error: whyNotDone(e) }));
     const { message, description } = followSaid(kind, name, now);
     if (error) toast.error(error);
     else toast.success(message, { description });

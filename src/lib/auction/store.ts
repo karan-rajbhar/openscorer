@@ -32,6 +32,7 @@ import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
+  type DocReader,
   type ScoringTx,
 } from "~/lib/firebase/scoring/tx";
 import type {
@@ -41,17 +42,14 @@ import type {
   TournamentsRow,
   UsersRow,
 } from "~/lib/firebase/types";
-import {
-  normaliseEmail,
-  USERS_PRIVATE,
-  userIdsByEmail,
-} from "~/lib/firebase/user-private";
+import { USERS_PRIVATE, userIdsByEmail } from "~/lib/firebase/user-private";
 import { similarNamePlayer } from "~/lib/player-search";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
   PLAYING_ROLES,
 } from "~/lib/player-profile";
+import { typedEmail } from "~/lib/typed-email";
 import {
   emptyResults,
   lotId,
@@ -61,6 +59,7 @@ import {
   type StepResult,
 } from "./engine";
 import { auctionMessage } from "./errors";
+import { withoutContact } from "./names";
 import { addOwner, ownerKey } from "./owner-invites";
 import { auctionOf, liveOf, lotOf, poolOf, resultsOf } from "./parse";
 import { auctionRow, poolRow } from "./rows";
@@ -69,6 +68,8 @@ import {
   defaultRules,
   holdRefusal,
   MAX_AMOUNT,
+  MAX_OWNERS,
+  OWNERS_FULL,
   teamTotals,
 } from "./rules";
 import { applyTrade, type TradeInput } from "./trade";
@@ -81,6 +82,8 @@ import {
   AUCTIONS,
   AuctionError,
   AuctionRefusal,
+  MAX_LISTED_DECIDED,
+  MAX_LISTED_WAITING,
   MAX_REGISTRATION_NAME,
   MAX_REGISTRATION_NOTE,
   type Actor,
@@ -104,9 +107,6 @@ export const MAX_POOL = 400;
 export const MAX_ADD = 100;
 /** Registrations that may wait for a decision at once. */
 export const MAX_REGISTRATIONS = 500;
-/** How many the organiser's list reads: those waiting, the latest decided. */
-export const MAX_LISTED_WAITING = 200;
-export const MAX_LISTED_DECIDED = 50;
 
 const NOT_ORGANISER = "Only the tournament's organisers can change the auction";
 const NO_AUCTION = "This tournament has no auction yet";
@@ -434,6 +434,17 @@ export type OwnerInviteStatus =
   | "invited"
   | "already_invited";
 
+/** The invitations to own one of the auction's teams, not taken up yet. */
+async function ownerInvites(
+  ds: DataSource,
+  id: string,
+): Promise<InvitationsRow[]> {
+  const invites = (await ds.query("invitations", [
+    { field: "auction_ids", op: "array-contains", value: id },
+  ])) as unknown as InvitationsRow[];
+  return invites.filter((invite) => invite.status === "pending");
+}
+
 /**
  * Names the person with this email an owner of the team. Someone already
  * on OpenScorer becomes one at once; anyone else gets a pending app invite
@@ -447,15 +458,33 @@ export async function inviteOwner(
   rawEmail: string,
 ): Promise<{ status: OwnerInviteStatus; name?: string | null }> {
   const by = await assertOrganiser(ds, id, uid);
-  const email = normaliseEmail(rawEmail);
-  if (!email) throw new AuctionError("Enter a valid email address");
+  const email = typedEmail(rawEmail);
+  if (!email) throw new AuctionError("This is not a whole email address");
   const auction = await loadAuction(ds, id);
   if (!auction) throw new AuctionError(NO_AUCTION);
-  if (!auction.teams.some((team) => team.id === teamId)) {
-    throw new AuctionError(auctionMessage("unknown_team"));
-  }
+  const team = auction.teams.find((x) => x.id === teamId);
+  if (!team) throw new AuctionError(auctionMessage("unknown_team"));
 
-  const [memberId] = await userIdsByEmail(ds, email);
+  const key = ownerKey(id, teamId);
+  const [[memberId], invites] = await Promise.all([
+    userIdsByEmail(ds, email),
+    ownerInvites(ds, id),
+  ]);
+  // By any of the organisers: two of them asking one person ask once.
+  const asked = new Set(
+    invites
+      .filter((invite) => invite.auction_owner_keys?.includes(key))
+      .map((invite) => invite.email),
+  );
+  // Those who were asked have a place too: one too many would sign in and
+  // own nothing, without a word.
+  if (
+    !asked.has(email) &&
+    !team.owners.some((owner) => owner.id === memberId) &&
+    team.owners.length + asked.size >= MAX_OWNERS
+  ) {
+    throw new AuctionError(OWNERS_FULL);
+  }
   if (memberId) {
     const result = await addOwner(ds, id, teamId, memberId);
     if (result !== "missing") {
@@ -470,7 +499,8 @@ export async function inviteOwner(
     }
   }
 
-  const key = ownerKey(id, teamId);
+  if (asked.has(email)) return { status: "already_invited" };
+
   const now = iso();
   const pending = (
     (await ds.query("invitations", [
@@ -481,10 +511,8 @@ export async function inviteOwner(
     // auction's organisers a say over that person's invite.
     .find((invite) => invite.status === "pending" && invite.invited_by === by);
   if (pending) {
-    const keys = pending.auction_owner_keys ?? [];
-    if (keys.includes(key)) return { status: "already_invited" };
     await ds.update("invitations", pending.id, {
-      auction_owner_keys: [...keys, key],
+      auction_owner_keys: [...(pending.auction_owner_keys ?? []), key],
       auction_ids: [...new Set([...(pending.auction_ids ?? []), id])],
       updated_at: now,
     });
@@ -547,21 +575,16 @@ export async function pendingOwners(
   id: string,
 ): Promise<PendingOwner[]> {
   await assertOrganiser(ds, id, uid);
-  const invites = (await ds.query("invitations", [
-    { field: "auction_ids", op: "array-contains", value: id },
-  ])) as unknown as InvitationsRow[];
   const prefix = `${id}|`;
-  return invites
-    .filter((invite) => invite.status === "pending")
-    .flatMap((invite) =>
-      (invite.auction_owner_keys ?? [])
-        .filter((key) => key.startsWith(prefix))
-        .map((key) => ({
-          invite_id: invite.id,
-          team_id: key.slice(prefix.length),
-          email: invite.email,
-        })),
-    );
+  return (await ownerInvites(ds, id)).flatMap((invite) =>
+    (invite.auction_owner_keys ?? [])
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => ({
+        invite_id: invite.id,
+        team_id: key.slice(prefix.length),
+        email: invite.email,
+      })),
+  );
 }
 
 /** Takes a pending owner off a team; their app invite itself stays. */
@@ -598,12 +621,6 @@ export async function cancelOwnerInvite(
 const OTHER_TEAMS_PLAYER =
   "Plays for a team you do not run: ask that team to put them forward";
 
-/**
- * Whether the organiser may put this player without an account forward:
- * they are in one of the auction's squads, or the organiser has a say over
- * a team that has them (the rule for adding one to a squad), or no team
- * has them at all.
- */
 /**
  * Which of these players without an account the organiser may put
  * forward: one in an auction team's squad, one whose team the organiser
@@ -755,14 +772,15 @@ export interface PoolAddResult {
 /**
  * Puts existing players into the pool, with their career figures as they
  * stand. `trusted`: a player the organiser has just created (an approved
- * registration), whom no team has yet.
+ * registration), whom no team has yet. `sentIn`: the registration this one
+ * player is approved for.
  */
 export async function addPoolPlayers(
   ds: DataSource,
   uid: string | null,
   id: string,
   playerIds: string[],
-  { trusted = false }: { trusted?: boolean } = {},
+  { trusted = false, sentIn }: { trusted?: boolean; sentIn?: string } = {},
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const ids = [...new Set(playerIds.filter((p) => typeof p === "string" && p))];
@@ -806,13 +824,33 @@ export async function addPoolPlayers(
       });
     }
   }
+  // Merged or removed since the screen found them: never "added".
+  const there = new Set(users.map((user) => user.id));
+  for (const gone of ids.filter((playerId) => !there.has(playerId))) {
+    skipped.push({
+      id: gone,
+      name: "A player",
+      reason: "Their page is no longer on OpenScorer",
+    });
+  }
 
   const now = iso();
-  const added = await tx(ds, async (t) => {
+  return tx(ds, async (t) => {
     const pool = await poolIn(t, id);
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
-    if (fresh.length === 0) return 0;
+    const result = {
+      added: fresh.length,
+      // Who is in it already is not refused, whoever put them there.
+      skipped: skipped.filter((p) => !have.has(p.id)),
+    };
+    if (sentIn && (fresh.length > 0 || have.has(ids[0]!))) {
+      await decideRegistration(t, id, sentIn, by, {
+        status: "approved",
+        player_id: ids[0],
+      });
+    }
+    if (fresh.length === 0) return result;
     assertRoomFor(pool, fresh.length);
     const current = await photosIn(
       t,
@@ -823,9 +861,8 @@ export async function addPoolPlayers(
       avatar_url: current.get(p.id) ?? null,
     }));
     putPool(t, { ...pool, players: [...pool.players, ...players] }, now);
-    return fresh.length;
+    return result;
   });
-  return { added, skipped };
 }
 
 /**
@@ -879,7 +916,7 @@ export async function createPoolPlayer(
   requestId: string,
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
-  const name = clip(rawName, MAX_PLAYER_NAME);
+  const name = withoutContact(clip(rawName, MAX_PLAYER_NAME));
   if (name.length < 2) throw new AuctionError("Enter the player's name");
   if (!/^[\w-]{8,64}$/.test(requestId)) {
     throw new AuctionError("Could not add the player. Try again");
@@ -1213,7 +1250,7 @@ export async function createPoolPlayers(
 ): Promise<NewPlayersResult> {
   const by = await assertOrganiser(ds, id, uid);
   const names = (Array.isArray(rawNames) ? rawNames : [])
-    .map((name) => clip(name, MAX_PLAYER_NAME))
+    .map((name) => withoutContact(clip(name, MAX_PLAYER_NAME)))
     .filter((name) => name.length >= 2);
   if (names.length === 0) throw new AuctionError("Enter at least one name");
   if (names.length > MAX_NEW_AT_ONCE) {
@@ -1298,11 +1335,15 @@ export async function removePoolPlayer(
     if (!player) return;
     const results = await resultsIn(t, id);
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
-    const placed =
-      results.sales.some((sale) => sale.player_id === playerId) ||
+    if (results.sales.some((sale) => sale.player_id === playerId)) {
+      throw new AuctionError(
+        `${player.name} is in a team already. Take them out of it first`,
+      );
+    }
+    if (
       results.unsold.some((u) => u.player_id === playerId) ||
-      live?.lot?.player_id === playerId;
-    if (placed) {
+      live?.lot?.player_id === playerId
+    ) {
       throw new AuctionError(
         `${player.name} has come up in the auction. Put them back in the pool first`,
       );
@@ -1338,6 +1379,9 @@ export async function updatePoolPlayer(
   const now = iso();
   await tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     const pool = await poolIn(t, id);
     const player = pool.players.find((p) => p.id === playerId);
     if (!player) throw new AuctionError(auctionMessage("unknown_player"));
@@ -1414,6 +1458,9 @@ export async function setPlayersCategory(
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     if (
       categoryId !== null &&
       !auction.rules.categories.some((c) => c.id === categoryId)
@@ -1691,13 +1738,11 @@ export async function recordTrade(
     if (live.lot) throw new AuctionError(auctionMessage("lot_open"));
     let traded: ResultsDoc;
     try {
-      traded = applyTrade(
-        auction.rules,
-        auction.teams.map((team) => team.id),
-        results,
-        input,
-        { id: requestId, by, at: now },
-      );
+      traded = applyTrade(auction, results, input, {
+        id: requestId,
+        by,
+        at: now,
+      });
     } catch (err) {
       if (err instanceof AuctionRefusal) {
         throw new AuctionError(auctionMessage(err.code));
@@ -1958,9 +2003,15 @@ export async function resetAuction(
     await stageTournamentStatus(t, id, "setup");
     // A new run: its lots take ids of their own, so the old log can be
     // cleared afterwards without meeting a lot of the run that follows.
+    // The squads in the teams stay, but they are not this run's.
     return putAuction(
       t,
-      { ...current, status: "setup", run: current.run + 1 },
+      {
+        ...current,
+        status: "setup",
+        run: current.run + 1,
+        squads_synced_at: null,
+      },
       now,
     );
   });
@@ -2048,7 +2099,7 @@ export async function submitRegistration(
   if (!auction || !auction.registration_open || auction.status === "finished") {
     throw new AuctionError("Registration is closed", "closed");
   }
-  const name = clip(raw.name, MAX_REGISTRATION_NAME);
+  const name = withoutContact(clip(raw.name, MAX_REGISTRATION_NAME));
   if (name.length < 2) throw new AuctionError("Enter your name");
   const details = {
     role: oneOf(PLAYING_ROLES, raw.role),
@@ -2129,11 +2180,15 @@ export async function listRegistrations(
   ])) as unknown as [AuctionRegistration[], AuctionRegistration[]];
   const latestFirst = (a: AuctionRegistration, b: AuctionRegistration) =>
     b.created_at.localeCompare(a.created_at);
-  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)];
+  // Some were sent in with a phone number, before it was left out. The
+  // organiser looks each up by this name, and with a number finds nobody.
+  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)].map(
+    (r) => ({ ...r, name: withoutContact(r.name) || r.name }),
+  );
 }
 
 async function pendingRegistration(
-  ds: DataSource,
+  ds: Pick<DocReader, "getById">,
   id: string,
   registrationId: string,
 ): Promise<AuctionRegistration> {
@@ -2151,6 +2206,25 @@ async function pendingRegistration(
 }
 
 /**
+ * Writes what was decided about a name in the transaction that does it: the
+ * second of two organisers at one name hears that it was, and does nothing.
+ */
+async function decideRegistration(
+  t: ScoringTx,
+  id: string,
+  registrationId: string,
+  by: string,
+  decided: { status: "approved" | "rejected"; player_id?: string },
+): Promise<void> {
+  await pendingRegistration(t, id, registrationId);
+  t.patch(AUCTION_REGISTRATIONS, registrationId, {
+    ...decided,
+    decided_by: by,
+    updated_at: iso(),
+  });
+}
+
+/**
  * Approves a registration into the pool: as the existing player the
  * organiser matched it to (`player_id`), or as a new player made from it.
  */
@@ -2163,19 +2237,30 @@ export async function approveRegistration(
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
-  let playerId: string;
   let result: PoolAddResult;
   if ("player_id" in choice) {
-    playerId = choice.player_id;
-    result = await addPoolPlayers(ds, by, id, [playerId]);
+    result = await addPoolPlayers(ds, by, id, [choice.player_id], {
+      sentIn: registrationId,
+    });
     if (result.skipped.length > 0) {
       throw new AuctionError(result.skipped[0]!.reason);
     }
     const pool = poolOf(await ds.getById(AUCTION_POOL, id));
-    if (!pool?.players.some((p) => p.id === playerId)) {
+    if (!pool?.players.some((p) => p.id === choice.player_id)) {
       throw new AuctionError("Player not found");
     }
   } else {
+    // Asked before the profile is made, as for a name an organiser types: a
+    // full pool, or an auction that is over, leaves nobody behind.
+    const auction = await loadAuction(ds, id);
+    if (!auction) throw new AuctionError(NO_AUCTION);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
+    const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+    // In it since a try that ended half way, they need no more room.
+    const isIn = pool?.players.some((p) => p.id === registration.id);
+    if (!isIn) assertRoomFor(pool, 1);
     // Under the registration's own id: approving twice (a double tap, a
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
@@ -2188,15 +2273,11 @@ export async function approveRegistration(
       },
       registration.id,
     );
-    playerId = created.userId;
-    result = await addPoolPlayers(ds, by, id, [playerId], { trusted: true });
+    result = await addPoolPlayers(ds, by, id, [created.userId], {
+      trusted: true,
+      sentIn: registrationId,
+    });
   }
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "approved",
-    player_id: playerId,
-    decided_by: by,
-    updated_at: iso(),
-  });
   return result;
 }
 
@@ -2207,10 +2288,7 @@ export async function rejectRegistration(
   registrationId: string,
 ): Promise<void> {
   const by = await assertOrganiser(ds, id, uid);
-  await pendingRegistration(ds, id, registrationId);
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "rejected",
-    decided_by: by,
-    updated_at: iso(),
-  });
+  await tx(ds, (t) =>
+    decideRegistration(t, id, registrationId, by, { status: "rejected" }),
+  );
 }

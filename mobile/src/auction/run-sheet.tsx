@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { Eye, Flag, Gavel, MonitorPlay, Pause, Play, RotateCcw, ScrollText, Share2, Trash2, Undo2, UserPlus, type LucideIcon } from "lucide-react-native";
+import { ArrowLeftRight, Eye, Flag, Gavel, ListRestart, MonitorPlay, Pause, Play, RotateCcw, ScrollText, Share2, Trash2, Undo2, UserPlus, UsersRound, type LucideIcon } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Share } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -9,24 +9,27 @@ import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field, SearchField } from "@/ui/field";
+import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
-import { removeAuction } from "~/app/tournaments/auction-actions";
+import { copyAuctionSquads, removeAuction, resetAuctionBidding } from "~/app/tournaments/auction-actions";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { amountHint, typedAmount, unitSuffix } from "~/lib/auction/format";
 import { describePlayer, shortSquads } from "~/lib/auction/summary";
 import type { AuctionAction, AuctionScreen, PoolPlayer, Sale } from "~/lib/auction/types";
 import { textHas } from "~/lib/utils";
-import { toTournament, useAuctionSite } from "./entry";
+import { toTournament } from "./entry";
 import { bidFor } from "./entry-words";
 import { auctionUrl, bigScreenUrl } from "./links";
-import { finishSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "./sheet-words";
+import { copiedSaid, finishSaid, overSaid, placeRefusal, putBackSaid, removeSaid, undoEnds, waitsFor } from "./sheet-words";
+import { tradeWaits } from "./trade-words";
 import type { LiveAuction } from "./use-live-auction";
+import { useWhen } from "./use-when";
 import { amountOf, priceOf, purseSaid, reachSaid } from "./words";
 
 /** What the ⋯ of the auctioneer's page opens: one sheet whose content changes, as an iPhone opens no second one while the first closes. */
-export type RunView = "menu" | "place" | "putBack" | "screen" | "finish" | "remove";
+export type RunView = "menu" | "place" | "putBack" | "screen" | "finish" | "remove" | "squads" | "over";
 
 interface PageOf {
   now: LiveAuction;
@@ -41,6 +44,8 @@ const PAGES: Record<RunView, { title?: string; note?: string; tall?: boolean; Pa
   screen: { title: "Big screen", note: "For a projector or a stream", Page: BigScreen },
   finish: { title: "Finish the auction?", Page: Finish },
   remove: { title: "Remove the auction?", Page: Remove },
+  squads: { title: "Put the squads into the teams?", Page: CopySquads },
+  over: { title: "Start the bidding over?", Page: StartOver },
 };
 
 export function RunSheet({ open, view, ...of }: PageOf & { open: boolean; view: RunView }) {
@@ -49,11 +54,11 @@ export function RunSheet({ open, view, ...of }: PageOf & { open: boolean; view: 
 }
 
 function Menu({ now, onView, onClose }: PageOf) {
-  const { status } = now;
-  const site = useAuctionSite(now.id);
+  const { status, sum } = now;
   const { ask, said } = useAsk(now, onClose);
   const bid = status === "finished" ? null : bidFor(now.auction, now.mine);
   const waits = waitsFor(now);
+  const trade = tradeWaits(now);
   const off = now.busy !== null || now.line === "none";
   // An iPhone's share sheet stands on this one, and would go with it.
   const sendLink = () => Share.share({ message: `${now.auction.name}, the player auction\n${auctionUrl(now.id)}` });
@@ -72,7 +77,7 @@ function Menu({ now, onView, onClose }: PageOf) {
       )}
       <List>
         <Row testID="auction-screen" icon={MonitorPlay} title="Big screen" note="Its link, and what it shows" onPress={() => onView("screen")} />
-        {status === "finished" ? null : <Row testID="auction-rules" icon={ScrollText} title="Rules, teams and players" note="On the website" onPress={() => void site("rules", onClose)} />}
+        {status === "finished" ? null : <Row testID="auction-rules" icon={ScrollText} title="Rules, teams and players" onPress={() => { onClose(); go(`/tournaments/${now.id}/auction/setup`); }} />}
         <Row testID="auction-board" icon={bid ? Gavel : Eye} title={bid ?? "What everybody sees"} onPress={() => { onClose(); router.replace(`/tournaments/${now.id}/auction`); }} />
         <Row testID="auction-link" icon={Share2} title="Send the link" note="To the page that everybody sees" onPress={() => void sendLink().then(onClose, onClose)} />
       </List>
@@ -82,10 +87,17 @@ function Menu({ now, onView, onClose }: PageOf) {
           <List>
             <Row testID="auction-place" icon={UserPlus} title="Place a player in a team" note="Without a bid" disabled={waits !== null} onPress={() => onView("place")} />
             <Row testID="auction-put-back" icon={Undo2} title="Put a player back" note="Out of a team, to come up again" disabled={waits !== null} onPress={() => onView("putBack")} />
+            <Row testID="auction-squads" icon={UsersRound} title="Put the squads into the teams" note={waits === null ? trade : null} disabled={waits !== null || sum.sold === 0} onPress={() => onView("squads")} />
             <Row testID="auction-finish" icon={Flag} title="Finish the auction" disabled={waits !== null} onPress={() => onView("finish")} />
           </List>
         </>
       ) : null}
+      {status === "setup" ? null : (
+        <>
+          <List><Row testID="auction-trade" icon={ArrowLeftRight} title="Trade players" note={trade ?? "Between two teams"} noteLines={0} disabled={trade !== null} onPress={() => { onClose(); go(`/tournaments/${now.id}/auction/trade`); }} /></List>
+          <List><Row testID="auction-over" icon={ListRestart} danger title="Start the bidding over" note="Back to before the start" onPress={() => onView("over")} /></List>
+        </>
+      )}
       {status === "setup" ? <List><Row testID="auction-remove" icon={Trash2} danger title="Remove the auction" onPress={() => onView("remove")} /></List> : null}
     </>
   );
@@ -199,7 +211,7 @@ function Place({ now, onClose }: PageOf) {
 }
 
 function PutBack({ now, onClose }: PageOf) {
-  const { auction: { rules, teams }, pool, results, live } = now;
+  const { auction: { rules, teams, squads_synced_at }, pool, results, live } = now;
   const { ask, said } = useAsk(now, onClose);
   const [sale, setSale] = useState<Sale | null>(null);
   const teamOf = ({ team_id }: Sale) => teams.find((t) => t.id === team_id)?.name ?? "their team";
@@ -216,7 +228,7 @@ function PutBack({ now, onClose }: PageOf) {
   return (
     <>
       <T v="heading">{sale.name}</T>
-      <T c="muted">{putBackSaid(sale, teamOf(sale), rules)}</T>
+      <T c="muted">{putBackSaid(sale, teamOf(sale), rules, squads_synced_at !== null)}</T>
       {ends ? <T c="muted">{ends}</T> : null}
       <Key now={now} sends="release" said={said} label="Put them back" doing="Putting them back" onPress={() => ask({ type: "release", player_id: sale.player_id })} />
       <Button wide look="ghost" label="Somebody else" onPress={() => setSale(null)} />
@@ -270,8 +282,50 @@ function Remove({ now: { id, pool }, onClose }: PageOf) {
   return (
     <>
       <T c="muted">{removeSaid(pool?.players.length ?? 0)}</T>
-      <Button testID="remove-auction" wide look="danger" label={busy === null ? "Remove it" : "Removing"} busy={busy !== null} onPress={() => void send("remove", () => removeAuction(id), gone)} />
+      <Button testID="remove-auction" wide look="danger" label={busy === "remove" ? "Removing" : "Remove it"} busy={busy === "remove"} disabled={busy !== null} onPress={() => void send("remove", () => removeAuction(id), gone)} />
       <Button wide look="ghost" label="Keep it" onPress={onClose} />
+    </>
+  );
+}
+
+/** For a practice round or a false start. Done, the auctioneer's page is the one before the start, and this sheet is gone with the other. */
+function StartOver({ now, onClose }: PageOf) {
+  const { send, busy } = useSend();
+  const over = (_: unknown, there: boolean) => {
+    toast.success("The auction is as it was before the start");
+    if (there) onClose();
+  };
+  // Its answer got lost, or another organiser did it: there is nothing left to ask.
+  useWhen(now.status === "setup", onClose);
+  return (
+    <>
+      {overSaid(now).map((line) => <T key={line} c="muted">{line}</T>)}
+      <Button testID="start-over" wide look="danger" label={busy === "over" ? "Starting over" : "Start over"} busy={busy === "over"} disabled={busy !== null} onPress={() => void send("over", () => resetAuctionBidding(now.id), over)} />
+      <Button wide look="ghost" label="Keep it" onPress={onClose} />
+    </>
+  );
+}
+
+/** What did not go in stays to be read; all of it in, the sheet is done. */
+function CopySquads({ now, onClose }: PageOf) {
+  const { send, busy } = useSend();
+  const [left, setLeft] = useState<string[]>([]);
+  // The server asks the same of it as of a trade.
+  const waits = tradeWaits(now);
+  const copied = ({ data }: Awaited<ReturnType<typeof copyAuctionSquads>>, there: boolean) => {
+    const said = copiedSaid(data!);
+    if (said.done) toast.success(said.done);
+    setLeft(said.left);
+    if (there && said.left.length === 0) onClose();
+    if (!there && said.left.length > 0) toast.error(said.left.join(" "));
+  };
+  return (
+    <>
+      <T c="muted">Everybody the auction gave a team joins its squad. Nobody else in a squad is touched, and you can do it again after a change.</T>
+      {left.map((l) => <T key={l} c="danger" accessibilityLiveRegion="polite">{l}</T>)}
+      {waits && busy !== "squads" ? <T v="small" c="muted" accessibilityLiveRegion="polite">{waits}</T> : null}
+      <Button testID="copy-squads" wide label={busy === "squads" ? "Putting them in" : "Put them in"} busy={busy === "squads"} disabled={waits !== null || busy !== null} onPress={() => void send("squads", () => copyAuctionSquads(now.id), copied)} />
+      <Button wide look="ghost" label={left.length ? "Close" : "Not now"} onPress={onClose} />
     </>
   );
 }

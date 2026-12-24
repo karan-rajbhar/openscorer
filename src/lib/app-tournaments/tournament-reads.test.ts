@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("~/lib/match-cache", () => ({ invalidateMatchCache: vi.fn() }));
 
 import { createMatch } from "~/app/matches/mutations";
+import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures, overridePointsTableEntry } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough } from "~/app/tournaments/bracket-actions";
 import { formatMatchResult } from "~/lib/cricket";
@@ -28,6 +29,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => option
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
 
 import * as cups from "../../../mobile/src/data/tournament";
+import { moveOf, whenOf, type When } from "../../../mobile/src/matches/more";
 import { teamsIn, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
 import { fixturesToMake, nextRoundOf } from "../../../mobile/src/tournaments/rounds";
 import { tablesOf } from "../../../mobile/src/tournaments/table";
@@ -94,6 +96,23 @@ describe("what a tournament's page reads", () => {
     await ds().update("matches", await byHand("guests", "t1"), won("guests", "t1"));
     await recalculateTournamentStandings(ds(), CUP);
     expect((await open()).table[0]).toMatchObject({ team_id: "guests", points: 2, team: { name: "Guests", short_name: "GUE" } });
+  });
+});
+
+// The server takes off what is not sent, so the page has to know all of it.
+describe("a match changed from its tournament's page", () => {
+  it("keeps its ground and its umpires when only the time is another, and takes the ones it is given", async () => {
+    const id = await byHand("t1", "t2");
+    await ds().update("matches", id, { venue: "North Park", umpire1_name: "Lee Brook" });
+    const now = async () => (await open()).matches.find((m) => m.id === id)!;
+    const change = async (to: Partial<When>) => {
+      const match = await now();
+      expect(await rescheduleMatch(id, moveOf(match, { ...whenOf(match), ...to })!)).toEqual({ error: null });
+      return whenOf(await now());
+    };
+    expect(await change({ time: "09:00" })).toMatchObject({ time: "09:00", venue: "North Park", umpire1: "Lee Brook", umpire2: "" });
+    expect(await change({ umpire2: "Sam Reed" })).toMatchObject({ time: "09:00", venue: "North Park", umpire1: "Lee Brook", umpire2: "Sam Reed" });
+    expect(await change({ umpire1: "" })).toMatchObject({ umpire1: "", umpire2: "Sam Reed" });
   });
 });
 

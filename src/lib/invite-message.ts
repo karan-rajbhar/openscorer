@@ -4,16 +4,15 @@
  */
 
 import { cardDate, timeOfDay } from "~/lib/dates";
+import { invitedTo } from "~/lib/invited";
 
 /**
- * Sign-in link for an invite. Keeps `@` readable while still escaping `+`;
- * `next` sends them somewhere specific after signing in.
+ * The link of an invite: the page it is to, which opens in the phone app, or
+ * for an invite to nothing in particular the sign-in page. `proxy.ts` has to
+ * know the page: there whoever is signed out is asked for this email first.
  */
-export function inviteLink(email: string, next?: string): string {
-  const param = encodeURIComponent(email).replace("%40", "@");
-  const after = next ? `&next=${encodeURIComponent(next)}` : "";
-  return `${window.location.origin}/auth/login?invite=${param}${after}`;
-}
+export const inviteLink = (email: string, page = "/auth/login"): string =>
+  window.location.origin + invitedTo(page, email);
 
 /** The match a scorer is invited to, as the message names it. */
 export interface InviteMatch {
@@ -51,11 +50,11 @@ export function inviteMessage(
       : "to help score a match on OpenScorer"
     : "to OpenScorer";
   const when = match ? inviteMatchWhen(match) : "";
-  const next = match ? `/matches/${match.id}/score` : undefined;
+  const page = match ? `/matches/${match.id}/score` : undefined;
   return (
     `${who} invited you ${what}\n` +
     (when ? `${when}\n` : "") +
-    `Open ${inviteLink(email, next)} and sign in with Google using ${email}.`
+    `Open ${inviteLink(email, page)} and sign in with Google using ${email}.`
   );
 }
 
@@ -69,6 +68,36 @@ export function clubInviteMessage(
   return (
     `${who} invited you to join ${club.name} on OpenScorer\n` +
     `Open ${inviteLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
+  );
+}
+
+/** The message an invited owner is sent: what it is for, and the link to the auction. */
+export function ownerInviteMessage(
+  inviter: string | undefined,
+  email: string,
+  team: string,
+  tournament: { id: string; name: string },
+): string {
+  const who = inviter?.trim() || "Someone";
+  return (
+    `${who} invited you to bid for ${team} in the ${tournament.name} auction on OpenScorer\n` +
+    `Open ${inviteLink(email, `/tournaments/${tournament.id}/auction`)} and sign in with Google using ${email}.`
+  );
+}
+
+/**
+ * For somebody who runs the graphics of a match's stream and does not score:
+ * they land on its stream page.
+ */
+export function streamerInviteMessage(
+  inviter: string | undefined,
+  email: string,
+  matchId: string,
+): string {
+  const who = inviter?.trim() || "Someone";
+  return (
+    `${who} invited you to run the graphics for a match's live stream on OpenScorer\n` +
+    `Open ${inviteLink(email, `/matches/${matchId}/stream`)} and sign in with Google using ${email}.`
   );
 }
 

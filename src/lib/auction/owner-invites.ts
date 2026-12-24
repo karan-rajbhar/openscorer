@@ -12,9 +12,8 @@ import { runScoringTransaction } from "~/lib/firebase/scoring/tx";
 import type { InvitationsRow, UsersRow } from "~/lib/firebase/types";
 import { auctionOf } from "./parse";
 import { auctionRow } from "./rows";
+import { MAX_OWNERS } from "./rules";
 import { AUCTIONS, AuctionError, type AuctionOwner } from "./types";
-
-export const MAX_OWNERS = 5;
 
 /** `invitations.auction_owner_keys`: one `auction|team` per pending team. */
 export function ownerKey(auctionId: string, teamId: string): string {

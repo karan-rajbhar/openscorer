@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { LocalDate } from "~/components/ds/local-date";
+import { tournamentStage } from "~/app/tournaments/rules";
 import { globalSearch } from "./actions";
 import { LiveSearch } from "~/components/layout/live-search";
 import { StatusBadge } from "~/components/ui/status-badge";
@@ -226,7 +227,7 @@ export default async function SearchPage({
                 key={x.id}
                 href={`/tournaments/${x.id}`}
                 title={x.name}
-                trailing={<StatusBadge status={x.status} />}
+                trailing={<StatusBadge status={tournamentStage(x)} />}
               />
             )}
           />

@@ -1,9 +1,12 @@
-import { Check, UserMinus } from "lucide-react-native";
+import { Check, UserCog, UserMinus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { useTeamViewer } from "@/data/team";
+import { replacePath } from "@/matches/replace";
+import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
+import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
@@ -107,7 +110,10 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
         })}
       </List>
       {!row.removable ? (
-        <T v="small" c="muted" center>Has played in this match, so they stay in the squad.</T>
+        <>
+          <T v="small" c="muted" center>Has played in this match, so they stay in the squad.</T>
+          <Button testID="somebody-else" wide look="soft" icon={UserCog} label="Somebody else played" onPress={() => { s.setShowAddPlayerDialog(false); go(replacePath(s.matchId, row.id)); }} />
+        </>
       ) : asked ? (
         <Card style={{ padding: 16 }}>
           <Ask id="player" title={`Remove ${row.name}?`} note={`They leave ${team.name}, for its other matches too. Their runs and wickets stay.`} yes="Remove" busy={saving} onKeep={() => setAsked(false)} onYes={() => save("leaves", () => removePlayerFromTeam(team.id, row.id), `${row.name} is out of ${team.name}`)} />

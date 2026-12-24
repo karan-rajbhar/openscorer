@@ -1,6 +1,7 @@
 import { describePlayer, startingPrice, statsLine } from "~/lib/auction/summary";
 import { teamCodeAmong } from "~/lib/auction/team-code";
 import type { AuctionDoc, AuctionStatus, LiveLot, PoolPlayer } from "~/lib/auction/types";
+import { listed } from "~/lib/claims/words";
 import { textHas } from "~/lib/utils";
 import { drawOf } from "./run-words";
 import type { Line, LiveAuction } from "./use-live-auction";
@@ -12,8 +13,8 @@ type Of = Pick<LiveAuction, "auction" | "live" | "sum" | "status" | "mine">;
 
 /** The lists of players, which open and close. `list`: whom an owner wants. */
 export type Fold = "list" | "to_come" | "unsold";
-/** `up`: who is up, or what became of the last one. */
-export type Part = Fold | "state" | "soon" | "yours" | "run" | "sign_in" | "up" | "squads" | "buys" | "rules" | "tournament";
+/** `up`: who is up, or what became of the last one. `fill`: a squad goes into its team. */
+export type Part = Fold | "state" | "soon" | "yours" | "run" | "sign_in" | "up" | "fill" | "squads" | "buys" | "rules" | "tournament";
 
 /** Signed out, or an account nobody named: where owners bid on their phones they are told. `organiser`: undefined until the server has said. */
 export const asksOwner = ({ auction: { rules }, status, mine }: Of, organiser: boolean | undefined): boolean =>
@@ -24,8 +25,9 @@ export const asksOwner = ({ auction: { rules }, status, mine }: Of, organiser: b
  * of them: what is short comes first.
  * `wished`: how many are on an owner's list. Those they want to see before all
  * the teams; while there are none, how to put them there belongs by the stars.
+ * `fills`: there is a way to say how a squad goes into its team (`fillOf`).
  */
-export function partsOf(of: Of, organiser: boolean | undefined, wished: number): Part[] {
+export function partsOf(of: Of, organiser: boolean | undefined, wished: number, fills = false): Part[] {
   const { status, sum, mine } = of;
   const owns = mine.length > 0;
   const over = status === "finished";
@@ -37,7 +39,7 @@ export function partsOf(of: Of, organiser: boolean | undefined, wished: number):
   const parts: readonly (Part | false | undefined)[] =
     // Every team has the same before the start, until somebody has been given a player.
     status === "setup" ? ["state", "soon", owns && "yours", runs, asks, "rules", sum.sold > 0 && "squads", "tournament", list, ...players]
-    : over ? ["state", runs, "squads", buys, ...players, "tournament"]
+    : over ? ["state", runs, fills && "fill", "squads", buys, ...players, "tournament"]
     : ["state", runs, "up", asks, wished > 0 && list, "squads", wished === 0 && list, ...players, buys, "rules", "tournament"];
   return parts.filter((part): part is Part => Boolean(part));
 }
@@ -54,6 +56,25 @@ export function stateOf(status: AuctionStatus, line: Line): { label: string; ton
 /** "You bid for Thunder". */
 export const yoursSaid = ({ teams }: Pick<AuctionDoc, "teams">, mine: readonly string[]): string =>
   `You bid for ${teams.filter((team) => mine.includes(team.id)).map((team) => team.name).join(" and ")}`;
+
+/**
+ * After the end, for who does not organise: the squad of a team they run goes
+ * into it by `key`. Who only bid for one reads who does it (null), as the
+ * server lets nobody else change a team's squad.
+ */
+export function fillOf({ status, sum, mine }: Of, viewer: { organiser: boolean; teams: readonly { id: string }[] } | null | undefined): { text: string; key: string | null } | null {
+  if (status !== "finished" || !viewer || viewer.organiser) return null;
+  const bought = (ids: readonly string[]) => sum.teams.filter(({ team, players }) => players.length > 0 && ids.includes(team.id));
+  const namesOf = (teams: typeof sum.teams) => listed(teams.map(({ team }) => team.name));
+  const runs = bought(viewer.teams.map((team) => team.id));
+  const bid = bought(mine);
+  if (runs.length === 0) return bid.length === 0 ? null : { text: `Your squad goes into ${namesOf(bid)} once the organiser puts it in, or whoever runs the team.`, key: null };
+  const count = runs.reduce((n, { players }) => n + players.length, 0);
+  const gave = `The auction gave ${namesOf(runs)} ${count === 1 ? "1 player" : `${count} players`}.`;
+  return runs.length === 1
+    ? { text: `${gave} Put them into the team, ready for its matches. Nobody already in the squad is touched.`, key: "Put my squad into the team" }
+    : { text: `${gave} Put them into the teams, ready for their matches. Nobody already in a squad is touched.`, key: "Put my squads into the teams" };
+}
 
 /** The last bids, newest last: "THU 1,000 · LIO 1,500". Null before the first. */
 export function recentOf({ recent }: Pick<LiveLot, "recent">, { teams, rules }: Pick<AuctionDoc, "teams" | "rules">): { text: string; spoken: string } | null {

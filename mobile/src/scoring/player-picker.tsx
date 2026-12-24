@@ -13,7 +13,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { useTakingLong } from "~/lib/hooks/useTakingLong";
 import { noteMyPlayers, ownPlayersToAdd } from "~/lib/my-players";
-import { foundPlayerHint, mayBeSpeltAs, playerMatches, SEARCH_MIN, SEARCH_WAIT_MS, SUGGESTIONS_SHOWN, typedHandle, whyNotAddable, type FoundPlayer } from "~/lib/player-search";
+import { foundPlayerHint, mayBeSpeltAs, playerMatches, SEARCH_MIN, SEARCH_WAIT_MS, SUGGESTIONS_SHOWN, typedHandle, typedPlayer, whyNotAddable, type FoundPlayer } from "~/lib/player-search";
 import { recentPlayers, rememberPlayer } from "~/lib/recent-players";
 import { newPlayerWords } from "./words";
 
@@ -54,7 +54,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
   /** Who is being added: their id, or "new". */
   const [adding, setAdding] = useState<string | null>(null);
   const [recent] = useState(recentPlayers);
-  const typed = query.trim().replace(/\s+/g, " ");
+  const typed = typedPlayer(query);
   const handle = typedHandle(typed);
 
   const inSquad = useMemo(() => new Set(rows.map((r) => r.id)), [rows]);

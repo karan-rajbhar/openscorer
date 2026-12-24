@@ -13,8 +13,8 @@ import { RateLimiter } from "~/lib/overlay/rate-limit";
 /**
  * POST /api/auction/register: a player puts their name forward for a
  * tournament's auction, from the public form
- * (`/tournaments/{id}/auction/register`). Sign-in is by invite, so this is
- * the one write a signed-out visitor can make, and it is kept narrow: a
+ * (`/tournaments/{id}/auction/register`). Most players have no account, so
+ * nobody signs in for it, and what may be sent is kept narrow: a
  * same-origin JSON body of at most 2 KiB with a checked shape, a honeypot
  * and a rate limit, all before the first read. What it stores is a request
  * that waits for an organiser (`submitRegistration`): no account, no
@@ -26,8 +26,11 @@ const MAX_BODY_BYTES = 2 * 1024;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 const WINDOW_MS = 60_000;
-/** Registrations a minute from one address (a ground's shared Wi-Fi too). */
-const PER_ADDRESS = 5;
+/**
+ * Registrations a minute from one address. A hall behind one Wi-Fi is one,
+ * and everybody in it taps the link as it comes into the group.
+ */
+const PER_ADDRESS = 20;
 /**
  * Registrations a minute from everyone, per server instance. The address
  * is the first hop of `X-Forwarded-For`, which the sender can write, so

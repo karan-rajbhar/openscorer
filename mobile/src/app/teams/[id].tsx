@@ -2,12 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, UsersRound } from "lucide-react-native";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { noteRuns } from "@/claims/kept";
 import { MatchList } from "@/clubs/match-list";
 import { useToAnswer } from "@/data/claims";
 import { readAgain, useMatchPages } from "@/data/match-pages";
 import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
 import { FollowButton } from "@/follow/follow-button";
+import { Invited } from "@/invite/invited";
 import { Squad } from "@/teams/squad";
 import { openTab, teamTabs, type TeamTab } from "@/teams/team";
 import { TeamHead } from "@/teams/team-head";
@@ -37,7 +39,9 @@ function Page({ d, byGroupLink, byReminder, asked, onTab }: { d: TeamPage; byGro
   const { team, squad } = d;
   const queries = useQueryClient();
   const uid = useAuth().user?.id;
-  const viewer = useTeamViewer(team.id) ?? VISITOR;
+  const known = useTeamViewer(team.id);
+  const viewer = known ?? VISITOR;
+  const inIt = viewer.manages || squad.some((p) => p.user_id === uid);
   useEffect(() => { if (uid && viewer.manages) noteRuns(uid); }, [uid, viewer.manages]);
   const asks = useToAnswer(viewer.manages, team.id).data ?? [];
   const { matches, all } = useMatchPages("team", team.id);
@@ -52,7 +56,7 @@ function Page({ d, byGroupLink, byReminder, asked, onTab }: { d: TeamPage; byGro
     <>
       <Stack.Screen options={{ headerRight: () => <><FollowButton kind="team" id={team.id} name={team.name} /><IconButton icon={Ellipsis} label="More for this team" onPress={() => onView({ at: "menu" })} /></> }} />
       <TabbedPage
-        head={<TeamHead team={team} />}
+        head={<View style={{ gap: 12 }}><Invited to="team" needed={known !== undefined && !inIt} /><TeamHead team={team} /></View>}
         tabs={tabs}
         value={tab}
         onChange={onTab}

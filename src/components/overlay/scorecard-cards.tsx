@@ -200,12 +200,23 @@ export function FallOfWicketsLine({ innings }: { innings: Innings }) {
   );
 }
 
+/** "b 1, lb 2, w 5, nb 0": what the extras are made of, with penalty and bonus runs where there are any. */
+export function extrasParts(innings: Innings): string {
+  const parts = [
+    `b ${innings.extras_byes ?? 0}`,
+    `lb ${innings.extras_leg_byes ?? 0}`,
+    `w ${innings.extras_wides ?? 0}`,
+    `nb ${innings.extras_no_balls ?? 0}`,
+  ];
+  if (innings.extras_penalties) parts.push(`pen ${innings.extras_penalties}`);
+  if (innings.extras_bonuses) parts.push(`bonus ${innings.extras_bonuses}`);
+  return parts.join(", ");
+}
+
 function ExtrasLine({ innings }: { innings: Innings }) {
   return (
     <p className={cn("text-base tabular-nums", OV.cardMuted)}>
-      Extras {innings.extras_total ?? 0} (b {innings.extras_byes ?? 0}, lb{" "}
-      {innings.extras_leg_byes ?? 0}, w {innings.extras_wides ?? 0}, nb{" "}
-      {innings.extras_no_balls ?? 0})
+      Extras {innings.extras_total ?? 0} ({extrasParts(innings)})
     </p>
   );
 }

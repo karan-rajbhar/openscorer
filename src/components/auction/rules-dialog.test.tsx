@@ -96,6 +96,18 @@ describe("the list of rules", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Bid steps/ }));
     expect(onPick).toHaveBeenCalledWith("steps");
   });
+
+  it("speaks of one player where a squad is one", () => {
+    render(
+      <RuleList
+        rules={{ ...rules, min_squad: 1, max_squad: 1 }}
+        onPick={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Squad size/ })).toHaveTextContent(
+      "1 player a team",
+    );
+  });
 });
 
 describe("one rule's form", () => {
@@ -225,14 +237,21 @@ describe("one rule's form", () => {
     // Only where it matters.
     expect(screen.queryByRole("list")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Category by category/ }));
-    const up = (name: string) =>
-      screen.getByRole("button", { name: `Move ${name} up` });
-    fireEvent.click(up("Keepers"));
-    expect(document.activeElement).toBe(up("Keepers"));
+    const move = (name: string, to: "up" | "down") =>
+      screen.getByRole("button", { name: `Move ${name} ${to}` });
+    fireEvent.click(move("Keepers", "up"));
+    expect(document.activeElement).toBe(move("Keepers", "up"));
     expect(screen.getByText("Keepers is number 2 of 3")).toBeTruthy();
-    fireEvent.click(up("Keepers"));
-    // First now, with no arrow of its own: the next one has the focus.
-    expect(document.activeElement).toBe(up("Batters"));
+    fireEvent.click(move("Keepers", "up"));
+    // First now: it can only go down, and that arrow has the focus.
+    expect(move("Keepers", "up")).toBeDisabled();
+    expect(document.activeElement).toBe(move("Keepers", "down"));
+    // Down as well as up: one tap for the last place but one.
+    fireEvent.click(move("Batters", "down"));
+    expect(screen.getByText("Batters is number 3 of 3")).toBeTruthy();
+    expect(move("Batters", "down")).toBeDisabled();
+    expect(document.activeElement).toBe(move("Batters", "up"));
+    fireEvent.click(move("Batters", "up"));
     save();
     const sent = await saved();
     // The order alone, not the categories as this form knew them.
@@ -270,6 +289,47 @@ describe("one rule's form", () => {
       timer_seconds: 20,
       auto_close: true,
     });
+  });
+
+  it("has the owners' clock again after their bids were turned off by mistake", async () => {
+    const owners = () =>
+      screen.getByRole("checkbox", {
+        name: /Team owners may bid from their own phones/,
+      });
+    const open = (now: AuctionRules) =>
+      render(
+        <RulesDialog
+          tournamentId="turned off"
+          rules={now}
+          part="bids"
+          open
+          onOpenChange={vi.fn()}
+        />,
+      );
+    stored = {
+      ...rules,
+      owner_bidding: true,
+      timer_seconds: 20,
+      auto_close: true,
+    };
+    const page = open(stored);
+    fireEvent.click(owners());
+    save();
+    const off = await saved();
+    // The server does not keep it.
+    expect(off).toMatchObject({ owner_bidding: false, timer_seconds: null });
+    page.unmount();
+
+    open(off);
+    fireEvent.click(owners());
+    expect(
+      screen.getByLabelText<HTMLInputElement>(/^Clock for each bid/).value,
+    ).toBe("20");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Sell by itself when the clock runs out/,
+      }),
+    ).toBeChecked();
   });
 
   it("shows the server's refusal and stays open", async () => {

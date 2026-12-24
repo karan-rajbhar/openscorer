@@ -1,6 +1,7 @@
 "use server";
 
 import { allowanceRefusal } from "~/lib/allowance";
+import { withoutContact } from "~/lib/auction/names";
 import { BLOCKED_MESSAGE, limitMessage } from "~/lib/firebase/rpc/allowance";
 import type { Doc } from "~/lib/firebase/datasource";
 import type { ServerClient } from "~/lib/firebase/server-client";
@@ -853,7 +854,14 @@ export async function addSquadPlayerQueued(
     return mismatch;
   }
   const result = payload.isNew
-    ? await createPlayerQuick(payload.teamId, payload.name, matchId, actionId)
+    ? await createPlayerQuick(
+        payload.teamId,
+        // An older app takes a phone number alone for a name. Nobody can be
+        // asked any more, and the balls queued behind need the player.
+        withoutContact(payload.name) || "New player",
+        matchId,
+        actionId,
+      )
     : await addExistingPlayerQuick(payload.teamId, payload.userId, matchId);
   if (result.error || !result.data) {
     const error = result.error ?? "Could not add player";

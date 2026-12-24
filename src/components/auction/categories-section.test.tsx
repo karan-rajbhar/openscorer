@@ -21,6 +21,7 @@ import { summarise } from "~/lib/auction/summary";
 import {
   auctionData,
   lot,
+  player,
   sale,
   T,
   type FixtureOptions,
@@ -34,21 +35,30 @@ const MARQUEE = {
   max_per_team: 1,
 };
 
-function show(options: FixtureOptions = {}) {
+/** `ids`: who is in Marquee. */
+function section(options: FixtureOptions = {}, ids = ["p1"]) {
   const data = auctionData({ status: "setup", ...options });
-  if (options.more === undefined) {
-    // Asha is in Marquee.
-    data.pool!.players[0] = { ...data.pool!.players[0]!, category_id: "m" };
-  }
-  render(
+  data.pool!.players = data.pool!.players.map((p) =>
+    ids.includes(p.id) ? { ...p, category_id: "m" } : p,
+  );
+  return (
     <CategoriesSection
       tournamentId={T}
       auction={data.auction!}
       pool={data.pool}
       summary={summarise(data.auction!, data.pool, data.results, data.live)}
-    />,
+    />
   );
 }
+const show = (options: FixtureOptions = {}, ids?: string[]) =>
+  render(section(options, ids));
+/** The picker of Marquee's players, as it opens. */
+const pick = () =>
+  fireEvent.click(
+    screen.getByRole("button", { name: "Add players to Marquee" }),
+  );
+const row = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
 const ok = <V,>(data: V) => ({ data, error: null });
 
@@ -105,31 +115,169 @@ describe("categories on the Auction tab", () => {
     );
   });
 
-  it("puts a player in with one tap, found by name", async () => {
+  it("puts players in together, ticked and found by name", async () => {
+    actions.setAuctionPlayersCategory.mockResolvedValue(
+      ok({ updated: 2, skipped: [] }),
+    );
     show({ rules: { categories: [MARQUEE] } });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add players to Marquee" }),
-    );
+    pick();
+    expect(
+      screen.getByRole("button", { name: "Tick who goes in Marquee" }),
+    ).toBeDisabled();
+    fireEvent.click(row("Bala Iyer"));
+    expect(row("Bala Iyer").getAttribute("aria-pressed")).toBe("true");
+    // Looking for the next one hides the first, who stays ticked.
     fireEvent.change(screen.getByLabelText("Find a player to put in Marquee"), {
-      target: { value: "bala" },
+      target: { value: "chetan" },
     });
-    const found = screen.getByRole("list", {
-      name: "Players to put in Marquee",
-    });
-    expect(within(found).queryByText("Chetan Shah")).toBeNull();
+    expect(screen.queryByText("Bala Iyer")).toBeNull();
+    fireEvent.click(row("Chetan Shah"));
     fireEvent.click(
-      within(found).getByRole("button", { name: "Put Bala Iyer in Marquee" }),
+      screen.getByRole("button", { name: "Put 2 players in Marquee" }),
     );
     await waitFor(() =>
-      expect(actions.setAuctionPlayersCategory).toHaveBeenCalledWith(
-        T,
-        ["p2"],
-        "m",
+      expect(toast.success).toHaveBeenCalledWith("2 players put in Marquee"),
+    );
+    // The whole list at once.
+    expect(actions.setAuctionPlayersCategory.mock.calls).toEqual([
+      [T, ["p2", "p3"], "m"],
+    ]);
+    expect(
+      screen.queryByLabelText("Find a player to put in Marquee"),
+    ).toBeNull();
+  });
+
+  it("ticks a whole group, and none of it again", () => {
+    show({
+      rules: { categories: [MARQUEE, { ...MARQUEE, id: "j", name: "Juniors" }] },
+      more: [player("p5", "Esha Nair", { category_id: "j" })],
+    });
+    fireEvent.click(screen.getByText("Marquee"));
+    pick();
+    const group = screen.getByRole("group", { name: "In no category" });
+    expect(
+      within(screen.getByRole("group", { name: "In another category" })).getByText(
+        "In Juniors now",
       ),
+    ).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Tick all" }));
+    expect(
+      screen.getByRole("button", { name: "Put 3 players in Marquee" }),
+    ).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Tick none" }));
+    expect(
+      screen.getByRole("button", { name: "Tick who goes in Marquee" }),
+    ).toBeDisabled();
+  });
+
+  it("says why somebody cannot be put in it", () => {
+    show({
+      status: "live",
+      rules: { categories: [MARQUEE] },
+      sales: [sale("p2", "Bala Iyer", "ta", 1_000)],
+      lot: lot({ player_id: "p3", name: "Chetan Shah" }),
+    });
+    pick();
+    const stay = screen.getByRole("group", {
+      name: "These stay where they are",
+    });
+    for (const why of ["In it already", "In Lions", "On the block"]) {
+      expect(within(stay).getByText(why)).toBeTruthy();
+    }
+    expect(within(stay).queryByRole("button")).toBeNull();
+    expect(row("Dev Patel")).toBeTruthy();
+  });
+
+  it("says that nobody else can be put in it, or that nobody is there at all", () => {
+    const page = show({ rules: { categories: [MARQUEE] } }, [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+    ]);
+    pick();
+    expect(
+      screen.getByRole("button", { name: "Nobody else can be put in it" }),
+    ).toBeDisabled();
+    page.unmount();
+
+    const data = auctionData({
+      status: "setup",
+      rules: { categories: [MARQUEE] },
+    });
+    render(
+      <CategoriesSection
+        tournamentId={T}
+        auction={data.auction!}
+        pool={{ ...data.pool!, players: [] }}
+        summary={summarise(data.auction!, null, data.results, data.live)}
+      />,
+    );
+    pick();
+    expect(
+      screen.getByText("Nobody is in the pool yet. Add players there first."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Everyone who can be/)).toBeNull();
+  });
+
+  it("says who was bought while they were being ticked", async () => {
+    actions.setAuctionPlayersCategory.mockResolvedValue(
+      ok({
+        updated: 1,
+        skipped: [{ id: "p3", name: "Chetan Shah", reason: "Already in a team" }],
+      }),
+    );
+    show({ rules: { categories: [MARQUEE] } });
+    pick();
+    fireEvent.click(row("Bala Iyer"));
+    fireEvent.click(row("Chetan Shah"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Put 2 players in Marquee" }),
     );
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith("Bala Iyer is in Marquee"),
+      expect(toast.success).toHaveBeenCalledWith("1 player put in Marquee"),
     );
+    expect(toast.error).toHaveBeenCalledWith(
+      "Not moved: Chetan Shah (already in a team)",
+    );
+  });
+
+  it("saves only what was changed, over what another organiser saved meanwhile", async () => {
+    const page = show({ rules: { categories: [MARQUEE] } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Category name"), {
+      target: { value: "Icons" },
+    });
+    page.rerender(
+      section({ rules: { categories: [{ ...MARQUEE, base_price: 1_500 }] } }),
+    );
+    // Nobody has touched the price here: it is shown as it is now.
+    expect(screen.getByLabelText<HTMLInputElement>(/^Base price/).value).toBe(
+      "1500",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(actions.saveAuctionRules).toHaveBeenCalled());
+    expect(actions.saveAuctionRules.mock.calls[0]![1]).toEqual({
+      category: { id: "m", name: "Icons" },
+    });
+  });
+
+  it("lifts a limit that was emptied, and sends nothing where nothing was changed", async () => {
+    show({ rules: { categories: [MARQUEE] } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.queryByLabelText("Category name")).toBeNull();
+    expect(actions.saveAuctionRules).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText(/^Most per team/), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(actions.saveAuctionRules).toHaveBeenCalled());
+    expect(actions.saveAuctionRules.mock.calls[0]![1]).toEqual({
+      category: { id: "m", max_per_team: null },
+    });
   });
 
   it("keeps a bought player where they were bought", () => {

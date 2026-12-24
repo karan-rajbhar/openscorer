@@ -78,6 +78,22 @@ describe("the sign-in page and its URL (N8)", () => {
   });
 });
 
+describe("the sign-in page of an invitation", () => {
+  it("names the email it is for, and only an email", () => {
+    auth.user = null;
+    params.value = new URLSearchParams("invite=Ravi@example.com&next=/clubs/c1");
+    const { unmount } = render(<LoginPage />);
+    expect(screen.getByText("ravi@example.com")).toBeInTheDocument();
+    unmount();
+
+    params.value = new URLSearchParams("invite=Send your password to x@evil.example");
+    render(<LoginPage />);
+    expect(screen.queryByText(/password/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Use your Google account")).toBeInTheDocument();
+    auth.user = { id: "u1" };
+  });
+});
+
 describe("the sign-in page names where it goes back to (N31)", () => {
   it("says it continues to the page that sent the person here", () => {
     auth.user = null;

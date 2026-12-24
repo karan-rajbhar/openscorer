@@ -58,6 +58,8 @@ export function Screen({ children, refresh, title, actions, contentContainerStyl
         contentContainerStyle={[
           { padding: 16, gap: 14, paddingTop: title ? inset.top + 12 : 16, paddingBottom: Math.max(inset.bottom, keyboard.room) + 32, width: "100%", maxWidth: 720, alignSelf: "center" },
           contentContainerStyle,
+          // Whatever the page asks for: a field above a `Dock` could not be scrolled out from under the keyboard.
+          keyboard.room > 0 && { paddingBottom: keyboard.room + 32 },
         ]}
       >
         {title ? <ScreenTitle title={title} actions={actions} /> : null}

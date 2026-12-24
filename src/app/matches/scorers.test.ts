@@ -13,6 +13,11 @@ import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { ACCOUNT_USAGE, DAILY_LIMITS } from "~/lib/firebase/rpc/allowance";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import {
+  getInvitedScorers,
+  inviteToApp,
+  takeScorerInviteBack,
+} from "~/app/invitations/actions";
 import { addMatchScorer, removeMatchScorer, searchScorers } from "./mutations";
 import { addMatchStreamer, removeMatchStreamer } from "./streamers";
 
@@ -84,15 +89,49 @@ describe("finding a scorer by email", () => {
   });
 });
 
+describe("a scorer invited who is not here yet", () => {
+  beforeEach(async () => {
+    await ds.insert("invitations", [
+      {
+        id: "i1",
+        email: "new@mail.example",
+        invited_by: "maker",
+        status: "pending",
+        scorer_match_ids: ["m1"],
+        created_at: "2026-03-01T10:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("is told to the match's scorers, who may take the invite back", async () => {
+    signIn("bala");
+    expect((await getInvitedScorers("m1")).data).toMatchObject([
+      { id: "i1", email: "new@mail.example" },
+    ]);
+    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: null });
+    expect(await getInvitedScorers("m1")).toEqual({ data: [], error: null });
+  });
+
+  it("is nobody else's business", async () => {
+    signIn("outsider");
+    const refusal = "You do not have permission to score this match.";
+    expect(await getInvitedScorers("m1")).toEqual({ data: null, error: refusal });
+    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: refusal });
+    // Not a match of theirs, whatever they send.
+    expect((await takeScorerInviteBack("i1", "m2")).error).toBe(refusal);
+    expect((await ds.getById("invitations", "i1"))?.status).toBe("pending");
+  });
+});
+
 describe("two changes to a match's scorers at once", () => {
   /** `other` happens right after the action has read the match for a change. */
-  function meanwhile(after: number, other: () => void) {
+  function meanwhile(after: number, other: () => void, table = "matches") {
     let reads = 0;
     for (const method of ["getById", "query", "getByIds"] as const) {
       const real = ds[method].bind(ds) as (...args: unknown[]) => Promise<unknown>;
       vi.spyOn(ds, method).mockImplementation((async (...args: unknown[]) => {
         const rows = await real(...args);
-        if (args[0] === "matches" && ++reads === after) other();
+        if (args[0] === table && ++reads === after) other();
         return rows;
       }) as never);
     }
@@ -136,6 +175,34 @@ describe("two changes to a match's scorers at once", () => {
     );
     expect(invite.error).toBeTruthy();
     expect(await scorers()).toEqual(["maker"]);
+  });
+
+  it.each([
+    ["one that holds more", ["m3"], "pending"],
+    ["one that ends with it", [], "revoked"],
+  ])("does not bring back a match taken out of an invite while another is added: %s", async (_which, left, status) => {
+    await ds.insert("matches", [{ id: "m2", created_by: "maker" }]);
+    await ds.insert("invitations", [
+      {
+        id: "i1",
+        email: "new@mail.example",
+        status: "pending",
+        scorer_match_ids: ["m1", ...left],
+      },
+    ]);
+    // As `takeScorerInviteBack` leaves it.
+    meanwhile(
+      1,
+      () => {
+        void ds.update("invitations", "i1", { scorer_match_ids: left, status });
+      },
+      "invitations",
+    );
+    const answer = await inviteToApp("new@mail.example", "m2");
+    expect(answer).toMatchObject({ shareEmail: "new@mail.example" });
+    vi.restoreAllMocks();
+    expect((await getInvitedScorers("m1")).data).toEqual([]);
+    expect((await getInvitedScorers("m2")).data).toHaveLength(1);
   });
 
   it("holds for the match's streamers too", async () => {

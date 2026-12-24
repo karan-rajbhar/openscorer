@@ -82,6 +82,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     credentials: "omit",
     headers: {
       ...Object.fromEntries(new Headers(init?.headers).entries()),
+      // A browser says it with everything it sends. Without a token it is all
+      // a route has to tell the site's own pages from somebody else's.
+      ...(init?.method && init.method !== "GET" ? { Origin: SITE_URL } : {}),
       ...(await authorization(init?.signal)),
     },
   });

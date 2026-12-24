@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateClubBanner, updateClubLogo } from "~/app/clubs/actions";
+import { uploadSponsorLogo } from "~/app/overlay/sponsor-actions";
 import { updateProfilePhoto } from "~/app/players/actions";
 import { updateTeamLogo } from "~/app/teams/actions";
 import { readCappedBytes } from "~/lib/api-request";
@@ -9,14 +10,17 @@ import { bearerToken } from "~/lib/bearer-token";
  * POST /api/app/photo/{kind}?id=...: a phone app sends a picture, as its
  * bytes: JSON (`../../[area]/[name]`) has no room for one. The website's own
  * upload does the rest: who may, what the bytes are, how large, how many a
- * day. `{ url, error }` out, one of them null.
+ * day. `{ url, error }` out, one of them null. A sponsor's logo is new, not
+ * in place of another, so its name and places come along, and the id of the
+ * request, which may be sent twice
+ * (`sponsor?id=&scope=club|tournament&name=&slots=&request_id=`).
  *
  * As with the actions: do not rename a kind while an app that sends it is in
  * use.
  */
 
 type Saved = { url: string | null; error: string | null };
-type Upload = (file: Blob, id: string) => Promise<Saved>;
+type Upload = (file: Blob, id: string, asked: URLSearchParams) => Promise<Saved>;
 
 const saved = async (
   upload: Promise<{ data: string | null; error: string | null }>,
@@ -25,11 +29,25 @@ const saved = async (
   return { url: data, error };
 };
 
+/** As the site's own form sends it; what is missing or wrong, it says itself. */
+const sponsor: Upload = async (file, id, asked) => {
+  const form = new FormData();
+  form.set("scope", asked.get("scope") ?? "");
+  form.set("scopeId", id);
+  form.set("name", asked.get("name") ?? "");
+  for (const slot of asked.getAll("slots")) form.append("slots", slot);
+  form.set("request_id", asked.get("request_id") ?? "");
+  form.set("file", file);
+  const { data, error } = await uploadSponsorLogo(form);
+  return { url: data?.at(-1)?.logo_url ?? null, error };
+};
+
 const KINDS = new Map<string, Upload>([
   ["player", (file) => updateProfilePhoto(file as File)],
   ["team", (file, id) => saved(updateTeamLogo(id, file as File))],
   ["club", (file, id) => saved(updateClubLogo(id, file as File))],
   ["banner", (file, id) => saved(updateClubBanner(id, file as File))],
+  ["sponsor", sponsor],
 ]);
 
 /** Somebody's own photo: whose it is, is who sends it. */
@@ -69,7 +87,7 @@ export async function POST(
   if (!bytes) return refuse(413, "too_large");
   if (bytes.length === 0) return refuse(400, "empty");
   try {
-    const { url, error } = await upload(new Blob([bytes]), id);
+    const { url, error } = await upload(new Blob([bytes]), id, request.nextUrl.searchParams);
     return NextResponse.json({ url, error }, { headers: NO_STORE });
   } catch (err) {
     console.error(`app photo ${kind} failed:`, err);

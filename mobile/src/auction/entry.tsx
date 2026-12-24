@@ -1,9 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Gavel, Trophy } from "lucide-react-native";
 import { SLOW } from "@/data/list-query";
-import { tournamentKey, type TournamentPage } from "@/data/tournament";
-import { openSitePage } from "@/links/site-page";
+import type { TournamentPage } from "@/data/tournament";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { useColors } from "@/ui/theme";
@@ -14,7 +13,6 @@ import { useAuth } from "~/lib/auth";
 import { getFirebaseDb } from "~/lib/firebase/client";
 import { readDoc } from "~/lib/firebase/realtime";
 import { entryPlace, entryRows } from "./entry-words";
-import { partUrl, type SitePart } from "./links";
 import type { LiveAuction } from "./use-live-auction";
 
 /** What the rows below read. Pulling the page down reads it again. */
@@ -50,20 +48,5 @@ export const ToTournament = ({ now }: { now: LiveAuction }) => (
 
 /** Back to its page where it lies below, else in this one's place. */
 export const toTournament = (id: string) => router.dismissTo(`/tournaments/${id}`);
-
-/**
- * Opens a part of the auction on the website, signed in as here, and reads the
- * tournament again as soon as they are back: that is what it gives. `left`:
- * the browser is up, or on an iPhone closed again, so a sheet under it may close.
- */
-export function useAuctionSite(id: string) {
-  const { user } = useAuth();
-  const queries = useQueryClient();
-  return async (part?: SitePart, left?: () => void): Promise<TournamentPage | null | undefined> => {
-    const { back } = await openSitePage(partUrl(id, part, user?.email));
-    left?.();
-    await back;
-    await queries.invalidateQueries({ queryKey: tournamentKey(id) });
-    return queries.getQueryData<TournamentPage | null>(tournamentKey(id));
-  };
-}
+/** The same to the auctioneer's page, which says what comes next. */
+export const toRun = (id: string) => router.dismissTo(`/tournaments/${id}/auction/run`);

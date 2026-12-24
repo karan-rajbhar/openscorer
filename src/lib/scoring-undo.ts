@@ -137,6 +137,13 @@ export function scorecardFingerprint(
   ]);
 }
 
+/** Everybody the innings on the screen names. */
+function namedIn({ match }: StateLike["snapshot"], inningsId: string): Set<unknown> {
+  const inn = match.innings?.find((i) => i.id === inningsId);
+  const rows = [...(inn?.batting_performances ?? []), ...(inn?.bowling_performances ?? [])] as Row[];
+  return new Set(rows.flatMap((r) => [r.user_id, r.fielder_id]).filter(Boolean));
+}
+
 /** What the match is played by: any of it may be set between two balls. */
 const rulesOf = ({ match }: StateLike["snapshot"], inningsId: string): string =>
   JSON.stringify([
@@ -280,12 +287,15 @@ export function takeUndo<S extends StateLike>(
   if (!now.sameInnings && top.inningsId === current.base!.innings.id) {
     return { entry: null, stack: kept };
   }
+  const named = namedIn(current.snapshot, top.inningsId);
   if (
     scorecardFingerprint(current.snapshot, top.inningsId) !== top.afterFp ||
-    rulesOf(current.snapshot, top.inningsId) !== top.rules
+    rulesOf(current.snapshot, top.inningsId) !== top.rules ||
+    [...namedIn(top.before.snapshot, top.inningsId)].some((id) => !named.has(id))
   ) {
     // Something changed the scorecard since (an edit), or what the match is
-    // played by: that entry's state is stale, and so are those below it.
+    // played by, or somebody recorded by mistake was replaced: that entry's
+    // state is stale, and so are those below it.
     return { entry: null, stack: [] };
   }
   return { entry: top, stack: kept.slice(0, -1) };

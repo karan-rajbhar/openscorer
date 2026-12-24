@@ -1,6 +1,7 @@
 import { offersSuperOver } from "~/app/matches/[id]/score/after-match";
 import type { Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
+import { hasPlayed } from "../matches/replace";
 import { chaseOf } from "./settings";
 
 /** What "Match tools" offers, apart from how it is shown. No phone code: tested with the site. */
@@ -8,7 +9,7 @@ import { chaseOf } from "./settings";
 export type Tool =
   | "fix" | "penalty"
   | "retire" | "end" | "target" | "break"
-  | "superOver" | "scorecard" | "share" | "squads" | "settings" | "scorers" | "draw" | "abandon"
+  | "superOver" | "scorecard" | "share" | "stream" | "squads" | "replace" | "settings" | "scorers" | "draw" | "abandon"
   | "sunlight" | "voice" | "lockScreen";
 
 /**
@@ -28,7 +29,9 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
       ["superOver", isScorer && offersSuperOver(match)],
       ["scorecard", live],
       ["share", !over],
+      ["stream", isScorer && !over],
       ["squads", isScorer && !over],
+      ["replace", isScorer && hasPlayed(match)],
       ["settings", isScorer],
       ["scorers", isScorer],
       ["draw", twoInnings],
