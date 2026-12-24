@@ -405,8 +405,8 @@ describe("useScoring: opened while it is not known whether a ball was saved", ()
     expect(reads).toHaveLength(1);
     await act(async () => answer());
     await wait(10);
-    for (let i = 0; i < 4; i += 1) {
-      reads[i]?.();
+    for (let i = 0; i < 8; i += 1) {
+      reads.splice(0).forEach((go) => go());
       await wait(10);
     }
     expect(shown(result)).toEqual([1, 0]);

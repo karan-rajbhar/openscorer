@@ -25,6 +25,8 @@ import {
   nextInningsOnDevice,
   type DeviceInningsMatch,
 } from "../innings-notice";
+import { isCorrection } from "./corrections";
+import { isSquadAddition } from "./queueing";
 
 /** A retirement on the local context (offline): the batter leaves the crease. */
 export function retireLocally(
@@ -142,6 +144,10 @@ export function matchWithInningsEnded(prev: Match, runs: number): Match {
     ],
   };
 }
+
+/** Shown by the offline engine alone: neither predicted nor a correction of balls. */
+export const inOfflineMode = (a: QueuedAction): boolean =>
+  !a.instant && !isCorrection(a) && !isSquadAddition(a);
 
 /** Queued actions that add an entry to the ball log (what an undo removes). */
 export const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([

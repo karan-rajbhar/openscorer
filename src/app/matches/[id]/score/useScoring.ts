@@ -133,6 +133,7 @@ import {
 import { isCorrection, withCorrections } from "./saving/corrections";
 import { eventNotice, type UndoNotice } from "./saving/undo-notice";
 import {
+  inOfflineMode,
   retireLocally,
   penaltyLocally,
   endInningsLocally,
@@ -805,23 +806,18 @@ export function useScoring(
   };
 
   /**
-   * Show the confirmed state with the instant actions still queued applied
-   * on top (`foldPending`). Queued offline-mode actions are not predicted:
-   * the confirmed state shows, as before.
+   * Show the confirmed state with what is still queued applied on top
+   * (`foldPending`), up to a correction that cannot be predicted. Null when
+   * something scored in offline mode waits: it is on the screen as the phone
+   * worked it out, and stays until the server has it all. Without it the
+   * score would go back, to an innings that is over perhaps, and what is
+   * tapped there would be refused.
    */
   const renderShown = useCallback(async (): Promise<Snapshot | null> => {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
     const pending = notConfirmed();
-    if (
-      !INSTANT_SCORING ||
-      pending.length === 0 ||
-      pending.some((a) => !a.instant)
-    ) {
-      setAwaiting(null);
-      await renderSnapshot(confirmed);
-      return confirmed;
-    }
+    if (localCtxRef.current && pending.some(inOfflineMode)) return null;
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
@@ -829,7 +825,10 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
-    setAwaiting(awaitingOf(folded));
+    // The keys stay on while a correction waits.
+    const stop = folded.endsInnings ? undefined : pending[folded.applied];
+    const keysOn = stop && !stop.instant && !inOfflineMode(stop);
+    setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
     return folded.state.snapshot;
   }, [notConfirmed, renderSnapshot, squadNames]);
@@ -1067,13 +1066,14 @@ export function useScoring(
      * The last state seen on this device (server state plus every action
      * queued since), so the screen opens and scores without the network.
      */
-    const restoreFromCache = async (): Promise<boolean> => {
+    const restoreFromCache = async (asking = false): Promise<boolean> => {
       // Unreadable copies read as none (they never throw; this is a guard).
       const [cached, confirmed] = await Promise.all([
         getCachedMatchData(matchId),
         getConfirmedState<ShownState>(matchId),
       ]).catch(() => [null, null] as const);
-      if (!cached || cancelled) return false;
+      // Asked meanwhile, the server may have answered by now.
+      if (!cached || cancelled || (asking && localCtxRef.current)) return false;
       deviceConfirmedRef.current = confirmed?.snapshot ?? null;
       // With the players whose addition is still queued: the copy was kept
       // when a state last showed, which can be before they were added.
@@ -1123,7 +1123,7 @@ export function useScoring(
         void renderShown();
       }
       setFromDevice(true);
-      toast.info("Offline: showing the score saved on this device");
+      if (!asking) toast.info("Offline: showing the score saved on this device");
       return true;
     };
     const init = async () => {
@@ -1168,7 +1168,11 @@ export function useScoring(
         }
         if (!fromDevice) {
           try {
-            await readFromServer(history);
+            // What was scored in offline mode only the phone's copy shows.
+            const device = notConfirmed().some(inOfflineMode)
+              ? Promise.all([history, restoreFromCache(true)])
+              : history;
+            await readFromServer(device);
           } catch {
             // Server unreachable — fall back to the device copy.
             await atMost(history, DEVICE_WAIT_MS);

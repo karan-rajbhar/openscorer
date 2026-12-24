@@ -3,7 +3,7 @@
  * screen hook, its queue sent through the real replay dispatch to the real
  * engine, and the real reads. Only the network is made up.
  */
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -283,12 +283,13 @@ describe("one of the batting side who helps out in the field can still bat", () 
   });
 });
 
-describe("the two squads are the right way round", () => {
-  /** The innings on the screen, its first batter and its first bowler. */
-  const lists = ({ current: { match, battingTeamPlayers, bowlingTeamPlayers } }: Screen) =>
-    [match?.current_innings, battingTeamPlayers[0]?.user_id, bowlingTeamPlayers[0]?.user_id];
+/** The innings on the screen, its first batter and its first bowler. */
+const lists = ({ current: { match, battingTeamPlayers, bowlingTeamPlayers } }: Screen) =>
+  [match?.current_innings, battingTeamPlayers[0]?.user_id, bowlingTeamPlayers[0]?.user_id];
 
-  it("when only some of an innings that ended on the phone was sent", async () => {
+describe("an innings opened on the phone, while only some of the one before is sent", () => {
+  /** Two overs by Alpha, End innings and a two by Bravo, all but the first ball without a signal. */
+  async function intoTheNextInnings() {
     seed({ overs_per_innings: 2 });
     const r = await open();
     await bat(r, "a1", "a2");
@@ -303,15 +304,52 @@ describe("the two squads are the right way round", () => {
     await bat(r, "b1", "b2");
     await bowl(r, "a11");
     await balls(r, 1, { runsScored: 2 });
-    expect(lists(r)).toEqual([2, "b1", "a1"]);
-    // Ten go with a request; the next request gets no answer.
+    return r;
+  }
+  const shown = (r: Screen) => {
+    const { match, strikerId, nonStrikerId, currentBowlerId } = r.current;
+    const inn = match?.innings?.find((i) => i.innings_number === match.current_innings);
+    return [...lists(r), inn?.total_runs, inn?.total_balls, strikerId, nonStrikerId, currentBowlerId];
+  };
+  const IN_PLAY = [2, "b1", "a1", 2, 1, "b1", "b2", "a11"];
+  /** Ten go with a request; the next request gets no answer. */
+  async function tenSent() {
     net.answers = 1;
     signal(true);
     await waitFor(() => expect(getPendingActions(M).length).toBeLessThan(10));
     await settled();
-    expect(lists(r)).toEqual([1, "a1", "b1"]);
+    expect(ballsStored()).toEqual([10]);
+  }
+  async function scoredOn(r: Screen) {
+    await balls(r, 2, { runsScored: 1 });
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([12, 3]);
+  }
+
+  it("stays on the screen, and what is scored there is saved", async () => {
+    const r = await intoTheNextInnings();
+    expect(shown(r)).toEqual(IN_PLAY);
+    await tenSent();
+    expect(shown(r)).toEqual(IN_PLAY);
+    await scoredOn(r);
   });
 
+  it("is there when the page is opened again", async () => {
+    await intoTheNextInnings();
+    cleanup();
+    net.answers = 0;
+    signal(true);
+    const r = await open();
+    expect(shown(r)).toEqual(IN_PLAY);
+    await tenSent();
+    expect(shown(r)).toEqual(IN_PLAY);
+    await scoredOn(r);
+  });
+});
+
+describe("the two squads are the right way round", () => {
   it("when the other scorer has the same side follow on meanwhile", async () => {
     seed({ overs_per_innings: 1, innings_per_side: 2, days: 1 });
     const r = await open();
