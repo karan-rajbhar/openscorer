@@ -633,6 +633,19 @@ describe("useScoring: instant scoring", () => {
       expect(reportClientError).not.toHaveBeenCalled();
     });
 
+    it("shows and sends a pasted name without the phone number in it, and asks for one when there is nothing else", async () => {
+      const { result } = await open();
+      const add = (name: string) =>
+        act(async () => void (await result.current.handleAddPlayerInline("bowling", name, bowlingMatch())));
+      await add("98765 43210");
+      expect(toast.error).toHaveBeenCalledWith("Enter the player's name");
+      expect(result.current.bowlingTeamPlayers).toHaveLength(2);
+      await add("Asha Rao 98765 43210");
+      expect(result.current.bowlingTeamPlayers.at(-1)?.user?.full_name).toBe("Asha Rao");
+      await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+      expect(server.squad.map((p) => p.name)).toEqual(["Asha Rao"]);
+    });
+
     it("stays in the squad on screen when the squads are read again before the addition was sent", async () => {
       const { result } = await open();
       server.hold = true;

@@ -398,12 +398,22 @@ describe("the pool", () => {
   it("keeps a player the auction has placed", async () => {
     await ready();
     await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    // A captain placed before the start has not come up.
     await expect(removePoolPlayer(ds, ORG, T, "p1")).rejects.toThrow(
-      /Player p1/,
+      "Player p1 is in a team already. Take them out of it first",
     );
     await removePoolPlayer(ds, ORG, T, "p2");
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.map((p) => p.id)).not.toContain("p2");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p3" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
+    await send({ type: "unsold" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
   });
 });
 
@@ -577,6 +587,68 @@ describe("owners", () => {
       inviteOwner(ds, "stranger", T, "ta", "x@example.org"),
     ).rejects.toThrow(/organisers/);
   });
+
+  it("are five a team at most, with those who were asked", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "asha@example.org");
+    for (const n of [1, 2, 3, 4]) {
+      await inviteOwner(ds, ORG, T, "ta", `new${n}@example.org`);
+    }
+    // A sixth would sign in and own nothing, without a word.
+    const full = /5 owners at most, with those who were asked/;
+    await expect(
+      inviteOwner(ds, ORG, T, "ta", "new5@example.org"),
+    ).rejects.toThrow(full);
+    // One with an account would take the place of somebody who was asked.
+    await ds.insert("users_private", [
+      { id: "member", email: "member@example.org" },
+    ]);
+    await expect(
+      inviteOwner(ds, ORG, T, "ta", "member@example.org"),
+    ).rejects.toThrow(full);
+    // Whoever has a place already keeps it, and another team has its own.
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "new4@example.org")).status,
+    ).toBe("already_invited");
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "asha@example.org")).status,
+    ).toBe("already_owner");
+    expect(
+      (await inviteOwner(ds, ORG, T, "tb", "new5@example.org")).status,
+    ).toBe("invited");
+
+    // They come in no order: one of this team, and not of the other.
+    const asked = await pendingOwners(ds, ORG, T);
+    const { invite_id } = asked.find((o) => o.team_id === "ta")!;
+    await cancelOwnerInvite(ds, ORG, T, invite_id, "ta");
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "member@example.org")).status,
+    ).toBe("added_owner");
+  });
+
+  it("are asked once, whichever organiser does it", async () => {
+    await ds.insert("clubs", [{ id: "club", owner_id: "stranger" }]);
+    await ds.update("tournaments", T, { club_id: "club" });
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    expect(
+      (await inviteOwner(ds, "stranger", T, "ta", "new@example.org")).status,
+    ).toBe("already_invited");
+    expect(await pendingOwners(ds, ORG, T)).toHaveLength(1);
+    expect(ds.all("invitations")).toHaveLength(1);
+  });
+
+  it("are asked by the address alone, and only by a whole one", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "tb", "New Owner <New@example.org>,");
+    expect(await pendingOwners(ds, ORG, T)).toEqual([
+      expect.objectContaining({ email: "new@example.org" }),
+    ]);
+    // An invitation to it would never find its person.
+    await expect(
+      inviteOwner(ds, ORG, T, "tb", "asha@example"),
+    ).rejects.toThrow("This is not a whole email address");
+  });
 });
 
 /** A finished auction: p1 and p2 with the Lions, p4 with the Tigers. */
@@ -656,6 +728,18 @@ describe("trades", () => {
       }),
     ).rejects.toThrow(/not in that team/);
   });
+
+  it("say which team could not hold it, and by how much", async () => {
+    await finished();
+    await expect(
+      recordTrade(ds, ORG, T, {
+        a: { team_id: "ta", player_ids: ["p1"] },
+        b: { team_id: "tb", player_ids: ["p4"] },
+        a_pays_b: 10_000,
+      }),
+    ).rejects.toThrow(/^Lions would be 800\spts short$/);
+    expect((await results()).trades).toEqual([]);
+  });
 });
 
 describe("squads into teams", () => {
@@ -723,6 +807,18 @@ describe("starting over and deleting", () => {
     // And it can start again.
     await send({ type: "start" });
     expect((await live()).lots).toBe(0);
+  });
+
+  it("does not go on saying that the squads are in the teams", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await send({ type: "start" });
+    await syncSquads(ds, ORG, T);
+    const copied = async () =>
+      auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at;
+    expect(await copied()).not.toBeNull();
+    await resetAuction(ds, ORG, T);
+    expect(await copied()).toBeNull();
   });
 
   it("puts a player placed early back in that team, though traded since", async () => {
@@ -874,6 +970,21 @@ describe("registrations", () => {
     expect(ds.all(AUCTION_REGISTRATIONS)).toHaveLength(2);
     // Nobody becomes a player by registering.
     expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players).toEqual([]);
+  });
+
+  it("are taken without a phone number, as the form promises", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Asha Rao 98765 43210" });
+    expect(sent).toMatchObject({ name: "Asha Rao", name_key: "asha rao" });
+    await expect(submitRegistration(ds, T, { name: "98765 43210" })).rejects.toThrow("Enter your name");
+    // One that has waited since before that.
+    await ds.update(AUCTION_REGISTRATIONS, sent.id, { name: "Asha Rao 98765 43210" });
+    // The organiser looks them up by the name in the list.
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([{ name: "Asha Rao" }]);
+    await approveRegistration(ds, ORG, T, sent.id, { create: true });
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => p.name)).toEqual(["Asha Rao"]);
+    expect(JSON.stringify(ds.all("users"))).not.toContain("98765");
   });
 
   it("enter the pool when an organiser approves them", async () => {
@@ -1065,6 +1176,20 @@ describe("two organisers changing the rules at once", () => {
     await expect(
       saveRules(ds, ORG, T, { category: CATEGORIES[1] }),
     ).rejects.toThrow(/removed/);
+  });
+
+  it("keeps both changes to one category, as a save may carry only its own", async () => {
+    await ready({ categories: CATEGORIES });
+    await saveRules(ds, ORG, T, { category: { id: "a", base_price: 900 } });
+    await saveRules(ds, ORG, T, { category: { id: "a", name: "Openers" } });
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: 2 } });
+    expect((await rulesNow()).categories).toEqual([
+      { id: "a", name: "Openers", base_price: 900, max_per_team: 2 },
+      CATEGORIES[1],
+    ]);
+    // Emptied, the limit goes.
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: null } });
+    expect((await rulesNow()).categories[0]!.max_per_team).toBeNull();
   });
 
   it("forgets the category chosen on the day when the order changes", async () => {
@@ -1469,6 +1594,22 @@ describe("several new players added from a list", () => {
     ]);
   });
 
+  it("goes by the names alone where phone numbers come with them", async () => {
+    await createAuction(ds, ORG, T);
+    const add = (names: string[]) =>
+      createPoolPlayers(ds, ORG, T, names, similarTo);
+    await add(["Sandeep Patil"]);
+    const users = ds.all("users").length;
+    const result = await add([
+      "Imran Qureshi 98765 43210",
+      "Sandeep Patil 98765 43210",
+      "98765 43210",
+    ]);
+    expect(result.added).toEqual(["Imran Qureshi"]);
+    expect(result.held.map((h) => h.name)).toEqual(["Sandeep Patil"]);
+    expect(ds.all("users")).toHaveLength(users + 1);
+  });
+
   it("makes nobody twice when the same list is sent again", async () => {
     await createAuction(ds, ORG, T);
     const names = ["Imran Qureshi", "Sandeep Patil"];
@@ -1597,6 +1738,30 @@ describe("an auction that is over", () => {
       approveRegistration(ds, ORG, T, sent.id, { create: true }),
     ).rejects.toThrow(/finished/);
     expect(ds.all("users")).toHaveLength(users);
+  });
+
+  it("changes nobody's category or price any more", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: null },
+      ],
+    });
+    await send({ type: "start" });
+    await send({ type: "finish" });
+    const before = poolOf(await ds.getById(AUCTION_POOL, T));
+    await expect(
+      setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m"),
+    ).rejects.toThrow("The auction has finished");
+    await expect(
+      updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 }),
+    ).rejects.toThrow("The auction has finished");
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))).toEqual(before);
+    // Opened again, it can be put right.
+    await send({ type: "reopen" });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m");
+    await updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 });
+    const [first] = poolOf(await ds.getById(AUCTION_POOL, T))!.players;
+    expect(first).toMatchObject({ category_id: "m", base_price: 500 });
   });
 });
 

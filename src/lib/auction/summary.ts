@@ -6,8 +6,14 @@
  */
 
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
-import { formatAmount } from "./format";
-import { basePriceOf, standingOf, teamTotals, type Standing } from "./rules";
+import { formatAmount, playersText } from "./format";
+import {
+  basePriceOf,
+  floorPrice,
+  standingOf,
+  teamTotals,
+  type Standing,
+} from "./rules";
 import type {
   AuctionCategory,
   AuctionDoc,
@@ -440,13 +446,15 @@ export function setupSteps(
 } {
   const { rules, teams } = auction;
   const players = pool?.players.length ?? 0;
-  const needed = teams.length * rules.min_squad;
+  // Of fewer teams than it takes nobody knows yet how many there will be.
+  const needed = teams.length < 2 ? 0 : teams.length * rules.min_squad;
+  const have = players === 0 ? "None yet" : playersText(players);
   const owned = teams.filter((team) => team.owners.length > 0).length;
   const items: SetupStep[] = [
     {
       key: "rules",
       label: "Rules",
-      detail: `${formatAmount(rules.purse, rules)} a team, squads of ${rules.min_squad} to ${rules.max_squad}`,
+      detail: `${formatAmount(rules.purse, rules)} a team, squads of ${squadSize(rules)}`,
       done: true,
     },
     {
@@ -462,11 +470,9 @@ export function setupSteps(
       key: "players",
       label: "Players",
       detail:
-        players === 0
-          ? `None yet: ${needed} fill every team's smallest squad`
-          : players >= needed
-            ? `${players} ${players === 1 ? "player" : "players"}: enough for every team's smallest squad`
-            : `${players} ${players === 1 ? "player" : "players"}: ${needed} fill every team's smallest squad`,
+        needed === 0
+          ? have
+          : `${have}: ${players >= needed ? "enough for" : `${needed} fill`} every team's smallest squad`,
       done: players > 0,
       short: players > 0 && players < needed,
     },
@@ -580,12 +586,35 @@ export function shortSquads(
   return `${who} have ${what}.`;
 }
 
+/** "11 to 15", or "12" where every squad is of that size. */
+export function squadSize({
+  min_squad: min,
+  max_squad: max,
+}: AuctionRules): string {
+  return min === max ? String(max) : `${min} to ${max}`;
+}
+
+/**
+ * What the purse and the squad sizes mean for a team, for whoever sets them:
+ * the most it can bid for its first player, keeping the lowest base price
+ * for each other player it must still buy.
+ */
+export function affordText(rules: AuctionRules): string {
+  const { purse, min_squad: min, max_squad: max } = rules;
+  const amount = (n: number) => formatAmount(n, rules);
+  const others = min - 1;
+  const has = `Each team has ${amount(purse)} for ${min === max ? playersText(max) : `${min} to ${max} players`}.`;
+  if (others === 0) return `${has} It can spend all of it on one player.`;
+  const { max_bid } = standingOf(rules, { spent: 0, count: 0 });
+  return `${has} The most it can bid for its first player is ${amount(max_bid)}: it keeps ${amount(floorPrice(rules))} for ${others === 1 ? "the other one" : `each of the ${others} others`} it still needs.`;
+}
+
 /** The rules in a few lines, as the organiser set them. */
 export function ruleLines(rules: AuctionRules): string[] {
   const opening = standingOf(rules, { spent: 0, count: 0 });
   const others = Math.max(0, rules.min_squad - 1);
   const lines = [
-    `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${rules.min_squad} to ${rules.max_squad}`,
+    `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${squadSize(rules)}`,
     `Bidding starts at ${formatAmount(rules.base_price, rules)}. ${stepsText(rules)}`,
   ];
   if (others > 0) {

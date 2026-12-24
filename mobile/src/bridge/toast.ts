@@ -4,6 +4,7 @@
  */
 import { AccessibilityInfo } from "react-native";
 import { create } from "zustand";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { play, playIfQuiet } from "./haptics";
 
 export type ToastKind = "plain" | "success" | "error" | "info" | "warning" | "loading";
@@ -49,10 +50,11 @@ function show(kind: ToastKind, message: unknown, options: ToastOptions = {}) {
       : undefined,
     until: Number.isFinite(duration) ? Date.now() + duration : null,
   };
-  // The same words again (a tap repeated) are one toast, not two.
-  useToasts.setState(({ toasts }) => ({
-    toasts: [...toasts.filter((t) => t.id !== id && t.message !== text), toast].slice(-2),
-  }));
+  // The same words again (a tap repeated) are one toast, not two. And once
+  // something got through, the server can be reached: an answer that was lost
+  // is often of what is said to be done now.
+  const over = (t: Toast) => t.id === id || t.message === text || (kind === "success" && t.message === NETWORK_ERROR_MESSAGE);
+  useToasts.setState(({ toasts }) => ({ toasts: [...toasts.filter((t) => !over(t)), toast].slice(-2) }));
   AccessibilityInfo.announceForAccessibility([text, toast.description].filter(Boolean).join(". "));
   if (kind === "error") play("refused");
   if (kind === "success") playIfQuiet("sent");

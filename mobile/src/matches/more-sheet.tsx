@@ -32,12 +32,12 @@ import type { ClubSide } from "~/lib/firebase/types";
 import { useCanDeleteMatchQuery, useCanProduceOverlayQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
 import { clubAnswered } from "./club-asked";
-import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
+import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
 import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
 import { replacePath } from "./replace";
@@ -60,7 +60,7 @@ export function MatchButtons({ match }: { match: Match }) {
 export function MatchScorers({ match }: { match: Match }) {
   const { user } = useAuth();
   const isOffline = !useOnline();
-  const open = useMatchSheet((s) => s.scorers === match.id);
+  const open = useScorersOpen(match.id);
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
@@ -146,7 +146,7 @@ function useSend() {
   const send = async (work: () => Promise<{ error: string | null }>, done: string, then: () => void = () => void queries.invalidateQueries()) => {
     if (useMatchSheet.getState().busy) return;
     useMatchSheet.setState({ busy: true });
-    const { error } = await work().catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error } = await work().catch((e) => ({ error: whyNotDone(e) }));
     useMatchSheet.setState({ busy: false });
     if (error) {
       toast.error(error);

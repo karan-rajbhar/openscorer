@@ -166,6 +166,34 @@ describe("createTeamPlayer", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps a phone number out of the name, which stands on public pages", async () => {
+    const ds = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "owner", club_id: null }],
+    });
+    const pasted = " Asha  Rao +91 98765 43210";
+    const add = () => createTeamPlayer(ds, "owner", "t1", pasted, 7, null, "1766000000000_ab12cd3");
+    const made = await add();
+    expect(made).toMatchObject({ full_name: "Asha Rao", username: "asha_rao", jersey_number: 7 });
+    expect(ds.all("users")).toEqual([expect.objectContaining({ full_name: "Asha Rao", username: "asha_rao" })]);
+    expect(JSON.stringify([ds.all("users"), ds.all("users_private"), ds.all("team_players")])).not.toMatch(/98765|43210/);
+    // Asked again, as an older app does without cleaning it: the same player.
+    expect(await add()).toEqual(made);
+    expect(ds.all("users")).toHaveLength(1);
+  });
+
+  it("refuses a name that is nothing but a number, before anything is written", async () => {
+    const teams = [{ id: "t1", created_by: "owner", club_id: null }];
+    const ds = new MemoryDataSource({ teams });
+    for (const nameless of ["98765 43210", "asha@example.com", " "]) {
+      await expect(
+        createTeamPlayer(ds, "owner", "t1", nameless, null, null, "1766000000000_ab12cd3"),
+      ).rejects.toThrow("Enter the player's name");
+    }
+    for (const table of ["users", "users_private", "usernames", "team_players"] as const) {
+      expect(ds.all(table)).toEqual([]);
+    }
+  });
+
   it("refuses a request id that is not one, and still asks who may add", async () => {
     const ds = new MemoryDataSource({
       teams: [{ id: "t1", created_by: "owner", club_id: null }],

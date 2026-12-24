@@ -62,6 +62,10 @@ export function formatAmount(
   return `${sign}${style.currency}${inWords(n, !compact) ?? FULL.format(n)}`;
 }
 
+/** The same within a sentence: a line never ends in the middle of it. */
+export const amountOf = (value: number, style: AmountStyle): string =>
+  formatAmount(value, style).replace(/ /g, NBSP);
+
 /**
  * How to say `amounts` where they stand under each other: in words when the
  * words say every one of them whole, else all in digits. "₹81.5 L" under
@@ -103,7 +107,8 @@ const MULTIPLIERS: Record<string, number> = {
  */
 export function typedAmount(text: string): number | null {
   const clean = text.replace(/,/g, "").trim().toLowerCase();
-  const match = /^(\d{1,10})(?:\.(\d{1,8}))?\s*([a-z]*)$/.exec(
+  // As many digits as a field in the app takes: "too large" can be said then.
+  const match = /^(\d{1,14})(?:\.(\d{1,8}))?\s*([a-z]*)$/.exec(
     clean.replace(/\s+(?=\d)/g, ""),
   );
   if (!match) return null;

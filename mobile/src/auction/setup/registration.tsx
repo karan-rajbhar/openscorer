@@ -17,15 +17,16 @@ import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { setAuctionRegistrationOpen } from "~/app/tournaments/auction-actions";
 import { auctionRegistrationMessage, auctionRegistrationPath } from "~/components/auction/registration-message";
-import type { AuctionRegistration } from "~/lib/auction/types";
+import { MAX_LISTED_DECIDED, type AuctionRegistration } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { whyNotDone } from "~/lib/network-error";
 import { textHas } from "~/lib/utils";
 import { ToTournament } from "../entry";
 import { useHost } from "../register-data";
 import type { LiveAuction } from "../use-live-auction";
 import { useRegistrations } from "./registration-data";
 import { RegistrationSheet, useTurns } from "./registration-sheet";
-import { decidedNote, LISTED_DECIDED, sentNote, waitingSaid } from "./registration-words";
+import { decidedNote, sentNote, waitingSaid } from "./registration-words";
 
 /** From nine on one looks for a name and not through the list. */
 const FEW = 8;
@@ -109,9 +110,8 @@ function useSwitch({ id, auction }: LiveAuction) {
   const open = asked ?? auction.registration_open;
   const turn = async () => {
     setAsked(!open);
-    const answer = await setAuctionRegistrationOpen(id, !open).catch(() => null);
-    if (answer?.error !== null) setAsked(null);
-    if (!answer) throw new Error("offline");
+    const answer = await setAuctionRegistrationOpen(id, !open).catch((e) => ({ error: whyNotDone(e) }));
+    if (answer.error !== null) setAsked(null);
     return answer;
   };
   return { open, toggle: () => void send("open", turn, undefined, true) };
@@ -126,7 +126,7 @@ function Decided({ rows, now, read }: { rows: AuctionRegistration[]; now: LiveAu
       <SectionTitle title="Decided" action={open ? "Hide" : "Show"} onAction={() => setOpen(!open)} />
       {open ? (
         <>
-          <T v="small" c="muted">{rows.length < LISTED_DECIDED ? "Added by mistake? Take them out under Players." : "These are some of them. All who were added are under Players."}</T>
+          <T v="small" c="muted">{rows.length < MAX_LISTED_DECIDED ? "Added by mistake? Take them out under Players." : "These are some of them. All who were added are under Players."}</T>
           <List>{rows.map((r) => <Row key={r.id} title={r.name} note={decidedNote(r, now.pool?.players ?? [], read)} noteLines={0} />)}</List>
         </>
       ) : null}

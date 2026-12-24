@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { recordAuctionTrade } from "~/app/tournaments/auction-actions";
 import { Button } from "~/components/ds/button";
@@ -22,15 +22,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { dealKey, dealOf, type Deal } from "~/lib/auction/deal";
+import { auctionMessage } from "~/lib/auction/errors";
 import {
   amountHint,
   formatAmount,
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
-import type { AuctionSummary, TeamSummary } from "~/lib/auction/summary";
-import type { AuctionRules } from "~/lib/auction/types";
+import { isAmount } from "~/lib/auction/rules";
+import {
+  shortSquads,
+  type AuctionSummary,
+  type TeamSummary,
+} from "~/lib/auction/summary";
+import type {
+  AuctionDoc,
+  AuctionRules,
+  PoolDoc,
+  ResultsDoc,
+} from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { TeamList } from "./parts";
 import { newRequestId } from "./send-command";
 
 /**
@@ -122,15 +135,20 @@ function Side({
 
 export function TradeDialog({
   tournamentId,
+  auction,
+  pool,
+  results,
   summary,
-  rules,
   onOpenChange,
 }: {
   tournamentId: string;
+  auction: AuctionDoc;
+  pool: PoolDoc | null;
+  results: ResultsDoc | null;
   summary: AuctionSummary;
-  rules: AuctionRules;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { rules } = auction;
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [fromA, setFromA] = useState<Set<string>>(new Set());
@@ -141,57 +159,59 @@ export function TradeDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const nameOf = (id: string) =>
-    summary.teams.find((t) => t.team.id === id)?.team.name ?? "Team";
-  const paid = payer === "none" ? 0 : typedAmount(amount);
-  const ready =
-    a !== "" &&
-    b !== "" &&
-    paid !== null &&
-    (fromA.size + fromB.size > 0 || paid > 0);
+  const teamOf = (id: string) => summary.teams.find((t) => t.team.id === id);
+  const nameOf = (id: string) => teamOf(id)?.team.name ?? "Team";
+  const deal =
+    teamOf(a) && teamOf(b)
+      ? dealOf(
+          { auction, pool, results, sum: summary },
+          {
+            a,
+            b,
+            out: { [a]: [...fromA], [b]: [...fromB] },
+            payer: payer === "none" ? "" : payer === "a" ? a : b,
+            typed: amount,
+            note,
+          },
+        )
+      : null;
 
-  // What was read back is this very trade: change anything and it is
-  // read back again before it can be recorded.
-  const tradeKey = JSON.stringify([
-    a,
-    b,
-    [...fromA],
-    [...fromB],
-    payer,
-    amount,
-  ]);
-  const [readBack, setReadBack] = useState({ trade: "", id: "" });
-  const confirming = readBack.trade === tradeKey;
-  const namesOf = (team: string, ids: Set<string>) =>
-    summary.teams
-      .find((t) => t.team.id === team)
-      ?.players.filter((p) => ids.has(p.id))
-      .map((p) => p.name)
-      .join(", ") || "nobody";
-  /** The trade in words, to read back before it is recorded. */
-  const lines = [
-    `${nameOf(a)} gives ${namesOf(a, fromA)}`,
-    `${nameOf(b)} gives ${namesOf(b, fromB)}`,
-    ...(payer !== "none" && paid
-      ? [
-          `${nameOf(payer === "a" ? a : b)} pays ${nameOf(payer === "a" ? b : a)} ${formatAmount(paid, rules)}`,
-        ]
-      : []),
-  ];
+  // What was read back is this very trade: with anything changed, here or by
+  // another organiser, it is read back again before it can be recorded. On
+  // its way it stands there as it was sent: by then the players have moved.
+  const key = deal && dealKey(tournamentId, deal.input);
+  const [readBack, setReadBack] = useState<{
+    key: string;
+    id: string;
+    deal: Deal;
+  } | null>(null);
+  const same = readBack?.key === key ? deal : null;
+  const shown = busy && readBack ? readBack.deal : same;
+  const wrong = deal?.no.length ? deal.no : shown && error ? [error] : [];
+  const short =
+    auction.status === "finished" && shown?.after
+      ? shortSquads(shown.after.teams, rules)
+      : null;
+
+  // Its answer got lost, and the auction has the trade all the same.
+  const there =
+    !busy && !!results?.trades.some((trade) => trade.id === readBack?.id);
+  const recorded = useEffectEvent(() => {
+    toast.success("Trade recorded");
+    onOpenChange(false);
+  });
+  useEffect(() => {
+    if (there) recorded();
+  }, [there]);
 
   const save = async () => {
-    if (paid === null) return;
+    if (!deal || !readBack) return;
     setBusy(true);
     setError(null);
     try {
       const result = await recordAuctionTrade(
         tournamentId,
-        {
-          a: { team_id: a, player_ids: [...fromA] },
-          b: { team_id: b, player_ids: [...fromB] },
-          a_pays_b: payer === "a" ? paid : payer === "b" ? -paid : 0,
-          note: note.trim() || null,
-        },
+        deal.input,
         readBack.id,
       );
       if (result.error !== null) setError(result.error);
@@ -268,7 +288,11 @@ export function TradeDialog({
                 <Field
                   label={`Amount (${unitSuffix(rules)})`}
                   hint={amountHint(amount, rules)}
-                  error={paid === null ? "Enter a whole amount" : undefined}
+                  error={
+                    amount.trim() && !isAmount(typedAmount(amount))
+                      ? auctionMessage("bad_amount")
+                      : undefined
+                  }
                 >
                   {(control) => (
                     <Input
@@ -293,53 +317,64 @@ export function TradeDialog({
               />
             )}
           </Field>
-          {confirming && (
+          {shown && (
+            <>
+              <div
+                role="status"
+                className="space-y-1 rounded-lg bg-muted p-3 text-sm text-foreground wrap-anywhere"
+              >
+                <p className="font-medium">Record this trade?</p>
+                {shown.lines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p className="text-muted-foreground">
+                  {short} A trade cannot be undone, only traded back.
+                </p>
+              </div>
+              {shown.after && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-foreground">
+                    After it
+                  </p>
+                  <TeamList summary={shown.after} rules={rules} narrow />
+                </div>
+              )}
+            </>
+          )}
+          {wrong.length > 0 && (
             <div
-              role="status"
-              className="space-y-1 rounded-lg bg-muted p-3 text-sm text-foreground"
+              role="alert"
+              className="space-y-1 text-sm font-medium text-destructive wrap-anywhere"
             >
-              <p className="font-medium">Record this trade?</p>
-              {lines.map((line) => (
+              {wrong.map((line) => (
                 <p key={line}>{line}</p>
               ))}
-              <p className="text-muted-foreground">
-                A trade cannot be undone, only traded back.
-              </p>
             </div>
-          )}
-          {error && (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              {error}
-            </p>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          {confirming ? (
+          {shown ? (
             <Button
               onClick={() => void save()}
-              disabled={!ready}
+              disabled={shown.no.length > 0}
               loading={busy}
             >
               Yes, record it
             </Button>
           ) : (
             <Button
-              onClick={() =>
-                setReadBack({ trade: tradeKey, id: newRequestId() })
-              }
-              disabled={!ready}
+              onClick={() => {
+                if (!deal || !key) return;
+                setError(null);
+                setReadBack({ key, id: newRequestId(), deal });
+              }}
+              disabled={!deal || !!deal.missing || deal.no.length > 0}
             >
               {/* While it cannot be pressed it says what is still missing. */}
-              {a === "" || b === ""
-                ? "Choose both teams"
-                : paid === null
-                  ? "Enter the amount"
-                  : ready
-                    ? "Record the trade"
-                    : "Choose players or a payment"}
+              {deal ? (deal.missing ?? "Record the trade") : "Choose both teams"}
             </Button>
           )}
         </DialogFooter>

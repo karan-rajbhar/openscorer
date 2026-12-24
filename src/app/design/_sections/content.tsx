@@ -48,12 +48,14 @@ import {
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
 import { Card, CardHeader } from "~/components/ds/card";
+import { Chip } from "~/components/ds/chip";
 import { EmptyState } from "~/components/ds/empty-state";
 import {
   ListCard,
   ListRow,
   MetaItem,
   NavItem,
+  RowTick,
   SectionHeader,
 } from "~/components/ds/list";
 import { Disclosure } from "~/components/ds/disclosure";
@@ -256,6 +258,34 @@ function ListSpecimen() {
           leading={<Avatar name="Pranav Sethi" />}
           title="Pranav Sethi (wk)"
           subtitle="Wicketkeeper"
+        />
+      </ListCard>
+      <p className="mb-2 mt-4 text-sm text-muted-foreground">
+        Rows a tap takes in or leaves out. A chip at the end where something
+        has to be decided first.
+      </p>
+      <ListCard className="max-w-xl">
+        <ListRow
+          selected
+          pressed
+          leading={<RowTick on />}
+          title="Arjun Mehta"
+          subtitle="Club member · 12 matches"
+          onClick={() => undefined}
+        />
+        <ListRow
+          pressed={false}
+          leading={<RowTick on={false} />}
+          title="Pranav Sethi"
+          subtitle="Left out"
+          onClick={() => undefined}
+        />
+        <ListRow
+          leading={<RowTick on={false} />}
+          title="Aditya"
+          subtitle="Is this Aditya Joshi?"
+          trailing={<Chip tone="warning">Decide</Chip>}
+          onClick={() => undefined}
         />
       </ListCard>
     </Specimen>

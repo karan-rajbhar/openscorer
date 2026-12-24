@@ -150,6 +150,22 @@ describe("AddPlayerDialog", () => {
     expect(addPlayerToTeam).not.toHaveBeenCalled();
   });
 
+  it("finds and adds a pasted name without the phone number in it", async () => {
+    lookUpPlayers.mockResolvedValue({ players: [], more: false });
+    createPlayerQuick.mockResolvedValue({
+      data: { user_id: "p1", full_name: "Asha Rao" },
+      error: null,
+    });
+    const user = await openAndSearch("Asha Rao 98765 43210");
+    const addNew = screen.getByRole("button", {
+      name: /add “asha rao” as a new player/i,
+    });
+    await waitFor(() => expect(addNew).toBeEnabled());
+    await user.click(addNew);
+    expect(lookUpPlayers).toHaveBeenLastCalledWith("Asha Rao", undefined);
+    expect(createPlayerQuick).toHaveBeenCalledWith("t1", "Asha Rao");
+  });
+
   it("lists the team's club members first", async () => {
     lookUpPlayers.mockResolvedValue({ players: [], more: false });
     const user = userEvent.setup();

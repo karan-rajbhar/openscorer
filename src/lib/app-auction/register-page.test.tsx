@@ -151,6 +151,21 @@ describe("a player's own name, sent in from the app", () => {
     expect(sent).toEqual([]);
   });
 
+  it("takes a phone number for no name, and says which name was sent", async () => {
+    const p = await open();
+    p.type("register-name", "98765 43210");
+    p.tap("register");
+    await p.pass(200);
+    expect(p.all()).toContain("Enter your name");
+    expect(sent).toEqual([]);
+    p.type("register-name", "Asha Rao 98765 43210");
+    p.tap("register");
+    await p.pass(200);
+    expect(p.all()).toContain("Name sent: Asha Rao");
+    expect(p.all()).not.toContain("98765");
+    expect((await sentIn()).map((r) => r.name)).toEqual(["Asha Rao"]);
+  });
+
   it("stays as it was typed when the line drops, and goes with the next tap", async () => {
     const p = await open();
     p.type("register-name", "Aman Verma");

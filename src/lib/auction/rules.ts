@@ -16,7 +16,7 @@ import {
   type PoolPlayer,
   type ResultsDoc,
 } from "./types";
-import { formatAmount } from "./format";
+import { formatAmount, playersText } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
@@ -26,6 +26,9 @@ export const MAX_SLABS = 6;
 export const MAX_CATEGORY_NAME = 30;
 export const MIN_TIMER_SECONDS = 5;
 export const MAX_TIMER_SECONDS = 300;
+
+/** Why nobody more can be asked to bid for a team. */
+export const OWNERS_FULL = `A team has ${MAX_OWNERS} owners at most, with those who were asked`;
 
 const ORDERS: readonly AuctionOrder[] = ["manual", "random", "category"];
 
@@ -70,7 +73,14 @@ function need(
   field: string,
 ): number {
   const n = wholeIn(value, min, max);
-  if (n === null) throw wrong(message, field);
+  if (n === null) {
+    // "Above 0" is no answer to an amount that is too large.
+    const most = max === MAX_AMOUNT && Number(value) > max;
+    throw wrong(
+      most ? `The most is ${max.toLocaleString("en-IN")}` : message,
+      field,
+    );
+  }
   return n;
 }
 
@@ -150,7 +160,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
     if (!name) throw wrong("Give each category a name", at("name"));
     if (name.length > MAX_CATEGORY_NAME) {
       throw wrong(
-        `Keep category names under ${MAX_CATEGORY_NAME} characters`,
+        `Keep a category's name to ${MAX_CATEGORY_NAME} characters`,
         at("name"),
       );
     }
@@ -183,7 +193,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
               limit,
               1,
               MAX_SQUAD,
-              "A category's limit is a whole number of players",
+              `A category's limit is between 1 and ${MAX_SQUAD} players`,
               at("max_per_team"),
             ),
     };
@@ -265,7 +275,7 @@ export function cleanRules(raw: unknown): AuctionRules {
   const least = rules.min_squad * floor;
   if (rules.purse < least) {
     throw wrong(
-      `Teams cannot fill their squads: ${rules.min_squad} players at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
+      `Teams cannot fill their squads: ${playersText(rules.min_squad)} at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
       "purse",
     );
   }
@@ -279,7 +289,7 @@ export function cleanRules(raw: unknown): AuctionRules {
 export interface RulesChange extends Partial<Record<keyof AuctionRules, unknown>> {
   /** The categories' ids in the order they come up. */
   category_order?: readonly string[];
-  /** One category as it should be; without an id, a new one. */
+  /** What changes in the category with this id; without an id, a new one. */
   category?: Record<string, unknown>;
   /** The id of a category to remove. */
   without_category?: string;
@@ -309,7 +319,9 @@ export function changedRules(
     else if (!categories.some((c) => c.id === category.id)) {
       throw new AuctionError("This category has been removed");
     } else {
-      categories = categories.map((c) => (c.id === category.id ? category : c));
+      categories = categories.map((c) =>
+        c.id === category.id ? { ...c, ...category } : c,
+      );
     }
   }
   if (Array.isArray(category_order)) {

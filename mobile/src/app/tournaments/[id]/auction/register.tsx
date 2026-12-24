@@ -21,6 +21,7 @@ import { Screen } from "@/ui/screen";
 import { CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { NO_REGISTRATION, sendRegistration } from "~/components/auction/send-registration";
+import { withoutContact } from "~/lib/auction/names";
 import { MAX_REGISTRATION_NAME, MAX_REGISTRATION_NOTE } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { BATTING_HANDS, BOWLING_STYLES, PLAYING_ROLES } from "~/lib/player-profile";
@@ -75,7 +76,7 @@ function Register({ id }: { id: string }) {
   }
 
   const form = { ...NO_REGISTRATION, name: user?.user_metadata.full_name ?? "", ...typed };
-  const name = form.name.trim();
+  const name = withoutContact(form.name);
   const set = (key: keyof typeof form) => (value: string) => setTyped((was) => ({ ...was, [key]: value }));
   const send = async () => {
     setNameless(name.length < 2);

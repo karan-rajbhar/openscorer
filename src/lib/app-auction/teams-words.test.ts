@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedFor, fixedSaid, goneSaid, leftOutSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf } from "../../../mobile/src/auction/setup/teams-words";
+import { askedFor, askingSaid, fixedSaid, goneSaid, leftOutSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf } from "../../../mobile/src/auction/setup/teams-words";
 import { auctionData, lot, sale, team } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
 
@@ -87,6 +87,14 @@ describe("the page's own lines", () => {
       null,
       "Hawks is no longer in the tournament and leaves the auction.",
       "Hawks and Owls are no longer in the tournament and leave the auction.",
+    ]);
+  });
+
+  it("name the teams that only asked for a place", () => {
+    expect([[], ["Hawks"], ["Hawks", "Owls", "Kites"]].map(askingSaid)).toEqual([
+      null,
+      { title: "A team wants to play", note: "Hawks. Accept it in the tournament first" },
+      { title: "3 teams want to play", note: "Hawks and 2 more. Accept them in the tournament first" },
     ]);
   });
 

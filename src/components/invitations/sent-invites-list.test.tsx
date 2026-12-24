@@ -24,6 +24,8 @@ const pending: SentInvite = {
   updated_at: null,
   accepted_by: null,
   scorer_matches: [],
+  stream_match: null,
+  auction_team: null,
 };
 
 describe("SentInvitesList (N36)", () => {
@@ -39,6 +41,19 @@ describe("SentInvitesList (N36)", () => {
     expect(revokeInvite).not.toHaveBeenCalled();
     fireEvent.click(within(ask).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(revokeInvite).toHaveBeenCalledWith("inv1"));
+  });
+
+  it.each<[string, Partial<SentInvite>, string, string]>([
+    ["a match to score", { scorer_matches: [{ id: "m1", title: "Lions vs Tigers" }] }, "to help score Lions vs Tigers", "/matches/m1/score?"],
+    ["a match's stream", { stream_match: "m1" }, "to run the graphics", "/matches/m1/stream?"],
+    ["an auction", { auction_team: { team: "Lions", tournament: { id: "t1", name: "Summer League" } } }, "to bid for Lions in the Summer League auction", "/tournaments/t1/auction?"],
+    ["nothing in particular", {}, "to OpenScorer", "/auth/login?"],
+  ])("sends an invite to %s again with the page it is to", (_, to, what, page) => {
+    render(<SentInvitesList invites={[{ ...pending, ...to }]} inviterName="Asha Rao" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send message again" }));
+    const message = screen.getByLabelText<HTMLTextAreaElement>("Invite message").value;
+    expect(message).toContain(`Asha Rao invited you ${what}`);
+    expect(message).toContain(`${page}invite=sam@example.com`);
   });
 
   it("offers an invite from the empty list, under an h2", () => {

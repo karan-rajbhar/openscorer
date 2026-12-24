@@ -51,7 +51,9 @@ const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
 const BETWEEN = /[\n,;]+|\s+(?=\d{1,3}[.)]\s*\p{L})/u;
 
 /** One name typed or pasted by itself, without what must not be on a public page. All else stays as it is. */
-export function withoutContact(name: string): string {
+export function withoutContact(typed: string): string {
+  // Cut first: an endless text is no name, and takes long to look through.
+  const name = typed.slice(0, 200);
   const bare = name.replace(ADDRESS, " ").replace(PHONE, " ");
   return cleanName(bare === name ? name : bare.replace(AFTER, ""));
 }

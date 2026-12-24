@@ -177,6 +177,25 @@ describe("addSquadPlayerQueued (a player added on the scoring screen, sent with 
     });
   });
 
+  it("still makes the player when a phone sends nothing but a number for a name", async () => {
+    const { addSquadPlayerQueued } = await import("./actions");
+    const { squadPlayerIdOf } = await import("~/lib/squad-player-id");
+    const userId = squadPlayerIdOf("team-1", ACTION);
+    signedIn();
+    mockRpc
+      .mockResolvedValueOnce({ error: null }) // ensure_own_profile
+      .mockResolvedValueOnce({ data: { user_id: userId, full_name: "New player" }, error: null });
+
+    // An older app: it has bowled with them since, and those balls come next.
+    const res = await addSquadPlayerQueued(
+      "match-1",
+      { teamId: "team-1", userId, name: "98765 43210", isNew: true },
+      ACTION,
+    );
+    expect(res).toEqual({ error: null });
+    expect(mockRpc).toHaveBeenCalledWith("create_team_player", expect.objectContaining({ p_full_name: "New player" }));
+  });
+
   it("refuses, before anyone is made, a new player the phone shows under another id", async () => {
     const { addSquadPlayerQueued } = await import("./actions");
     signedIn();

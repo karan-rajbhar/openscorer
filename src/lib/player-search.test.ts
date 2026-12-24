@@ -5,6 +5,7 @@ import {
   sameNamePlayer,
   teammatesOf,
   typedHandle,
+  typedPlayer,
   whyNotAddable,
 } from "./player-search";
 
@@ -74,6 +75,12 @@ describe("existing player suggestions", () => {
     expect(sameNamePlayer("  rahul   SHARMA ", [rahul])).toBe(rahul);
     expect(sameNamePlayer("Rahul", [rahul])).toBeNull();
     expect(sameNamePlayer("", [rahul])).toBeNull();
+  });
+
+  it("takes a phone number for no part of a name, and leaves a username as it is", () => {
+    expect(
+      [" Asha   Rao ", "Asha Rao +91 98765 43210", "98765 43210", "@asha9876543210", ""].map(typedPlayer),
+    ).toEqual(["Asha Rao", "Asha Rao", "98765 43210", "@asha9876543210", ""]);
   });
 
   it("reads a typed username", () => {

@@ -20,7 +20,14 @@ export const useSendPlayers = (id: string) => useSend(`${id} players`);
 export interface Club { id: string; name: string }
 
 /** A step as the sheet shows it. */
-export interface Shown { title: string; note?: string; body: ReactNode; footer?: ReactNode }
+export interface Shown {
+  title: string;
+  note?: string;
+  body: ReactNode;
+  footer?: ReactNode;
+  /** To the step before this one. */
+  back?: () => void;
+}
 
 export interface Skipped { id: string; name: string; reason: string }
 

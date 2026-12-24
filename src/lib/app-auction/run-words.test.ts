@@ -5,7 +5,7 @@ import type { AuctionRules, AuctionTeam, LiveDoc, LiveLot, PoolPlayer, Sale } fr
 
 vi.mock("../../../mobile/node_modules/react", () => vi.importActual("react"));
 
-import { comersOf, drawOf, endKeys, lostSaid, messageOf, onTop, soldNow, soldSaid, startOf, teamKeys, undoSaid, type AtRun } from "../../../mobile/src/auction/run-words";
+import { comersOf, drawOf, endKeys, lostSaid, messageOf, onTop, soldNow, soldSaid, teamKeys, undoSaid, type AtRun } from "../../../mobile/src/auction/run-words";
 import { comesTo, type PadAction, type Stand, type Tap } from "../../../mobile/src/auction/taps";
 
 const team = (id: string, name: string, short_name: string | null = null): AuctionTeam => ({ id, name, short_name, logo_url: null, primary_color: null, owners: [] });
@@ -115,7 +115,7 @@ describe("what did not count", () => {
   it("gives the reason where it is another one", () => {
     expect(said("not_allowed", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. Only the tournament's organisers can do this.");
     expect(said("not_authenticated", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. Sign in again.");
-    expect(said("unsupported_version", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. This app is too old for the auction. Update it, or use the website.");
+    expect(said("unsupported_version", before, bid("bears", 12_500))).toBe("Not taken: Bears 12,500. This app is too old for the auction. Install the new version.");
   });
 
   it("says what was not sent at all, and what nobody knows", () => {
@@ -212,18 +212,5 @@ describe("whom to bring up next", () => {
     expect(comersOf({ ...grouped, reoffer_percent: 50 }, now, group, "meera")[0]).toMatchObject({ note: "From 500\u00a0pts · Unsold before · Bowlers" });
     expect(names({ ...grouped, reoffer_unsold: false }, "meera")).toEqual([]);
     expect(comersOf(grouped, now, null, "")).toEqual([]);
-  });
-});
-
-describe("before the start", () => {
-  const players = (n: number) => ({ players: Array(n).fill({}) as PoolPlayer[] });
-
-  it("can begin with two teams and a player, whatever else is missing", () => {
-    const start = startOf({ rules: { ...rules, owner_bidding: true }, teams }, players(1));
-    expect(start.ready).toBe(true);
-    expect(start.steps.map((s) => [s.key, s.done])).toEqual([["rules", true], ["teams", true], ["players", true], ["owners", false]]);
-    expect(startOf(of, players(0)).ready).toBe(false);
-    expect(startOf(of, null).ready).toBe(false);
-    expect(startOf({ rules, teams: teams.slice(0, 1) }, players(5)).ready).toBe(false);
   });
 });

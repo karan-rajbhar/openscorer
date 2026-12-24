@@ -1,17 +1,18 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Plus, Send, UserMinus, UsersRound } from "lucide-react-native";
+import { Mail, Plus, Send, UserMinus, UserPlus, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { Keyboard, Share, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { useKeptFresh } from "@/data/in-front";
 import { SLOW_MS } from "@/data/list-query";
 import { LIVE_MS } from "@/data/matches";
-import { useTournamentPage, useTournamentViewer } from "@/data/tournament";
+import { useTournamentViewer, type useTournamentPage } from "@/data/tournament";
 import { Ask } from "@/scoring/ask";
 import { AddTeamsView } from "@/tournaments/add-teams";
 import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
+import { Dock } from "@/ui/dock";
 import { Field, SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
@@ -26,17 +27,19 @@ import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { ownerInviteMessage } from "~/lib/invite-message";
+import { typedEmail } from "~/lib/typed-email";
 import { textHas } from "~/lib/utils";
 import { useUnderWay } from "../../data/under-way";
-import { typedIs } from "../../scoring/people";
-import { squadOf, teamsIn } from "../../tournaments/page";
-import { ToTournament } from "../entry";
-import { partPath } from "../links";
+import { useAsked } from "../../links/use-asked";
+import { squadOf, teamsIn, waitingIn } from "../../tournaments/page";
+import { ToTournament, toRun } from "../entry";
 import { Tick } from "../tick";
 import type { LiveAuction } from "../use-live-auction";
 import { useWhen } from "../use-when";
 import { purseSaid } from "../words";
-import { askedFor, fixedSaid, goneSaid, leftOutSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
+import { useChanges } from "./changes";
+import { askedFor, askingSaid, fixedSaid, goneSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
+import { useTournamentTeams } from "./tournament-teams";
 
 type Page = ReturnType<typeof useTournamentPage>;
 type Invites = ReturnType<typeof useInvites>;
@@ -62,27 +65,24 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   /** The teams saved last, and over which. */
   const [saved, setSaved] = useState<{ teams: SavedTeam[]; over: AuctionTeam[] } | null>(null);
   // Until the documents bring anything newer: with the teams of before it would look as if nothing was saved.
-  const now = saved?.over === heard.auction.teams ? withTeams(heard, saved.teams) : heard;
+  const { auction, pool, busy, saveRules } = useChanges(heard);
+  const now = saved?.over === auction.teams ? withTeams({ ...heard, auction, pool }, saved.teams) : { ...heard, auction, pool };
   const { id, auction: { rules, teams }, sum, status, live } = now;
-  const page = useTournamentPage(id);
+  const { page, there, looked, leftOut } = useTournamentTeams(now);
   const invites = useInvites(now);
   const { refresh } = useKeptFresh([[page, SLOW_MS], [invites, LIVE_MS]]);
   const [choosing, setChoosing] = useState<Choosing>({ open: false, adds: false, query: "", changes: {}, before: null });
   const [owns, setOwns] = useState({ open: false, id: "", name: "" });
 
   const setup = status === "setup";
-  const there = page.data ? teamsIn(page.data.entries) : null;
-  const strange = setup && there ? teams.map((team) => team.id).filter((team) => !there.some((e) => e.team_id === team)).join() : "";
-  // What was read of the tournament may be older than the auction: only what a new look does not find either has left it.
-  useWhen(strange, () => void page.refetch());
-  const looked = strange !== "" && page.isSuccess && page.isFetchedAfterMount && !page.isFetching;
-  const leftOut = setup && there ? leftOutSaid(there.filter((e) => !teams.some((team) => team.id === e.team_id)).map((e) => e.team?.name ?? "A team")) : null;
   const off = rules.owner_bidding ? null : ownersOffSaid({ status, live });
 
   const choose = () => {
-    setChoosing({ open: true, adds: false, query: "", changes: {}, before: null });
+    // While fewer than two take part nobody has chosen yet: then all of them are meant to.
+    setChoosing({ open: true, adds: false, query: "", changes: {}, before: teams.length < 2 ? [] : null });
     void page.refetch();
   };
+  useAsked("choose", choose);
   const ownersOf = (team: AuctionTeam) => {
     setOwns({ open: true, id: team.id, name: team.name });
     // No document says that another organiser has taken an invitation back, and its message would go out all the same.
@@ -90,7 +90,7 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   };
   return (
     <>
-      <Screen refresh={() => { now.refresh(); return refresh(); }}>
+      <Screen refresh={() => { now.refresh(); return refresh(); }} contentContainerStyle={setup && { paddingBottom: 16 }}>
         {teams.length === 0 ? <Empty icon={UsersRound} title="No teams yet" note={setup ? "Choose from the tournament's teams, or make a new one." : undefined} /> : (
           <List>
             {sum.teams.map(({ team, standing }) => {
@@ -108,18 +108,23 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
           </List>
         )}
         {rules.owner_bidding && status !== "finished" && teams.length > 0 ? <T v="small" c="muted">Tap a team to say who bids for it. An owner bids from the auction&apos;s page, signed in with Google.</T> : null}
-        {setup ? <Button testID="choose-teams" wide look={teams.length < 2 ? "primary" : "outline"} label="Choose the teams" onPress={choose} /> : null}
+        {setup && teams.length > 1 ? <Button testID="choose-teams" wide look="outline" label="Choose the teams" onPress={choose} /> : null}
         {leftOut ? <T v="small" c="muted">{leftOut}</T> : null}
         <T v="small" c="muted">{fixedSaid(status) ?? "Once the auction starts, no team can be taken in or out."}</T>
         {off ? (
           <>
             <SectionTitle title="Owners" />
             <T c="muted">{off.text}</T>
-            {off.open ? <Button testID="let-owners-bid" wide look="outline" label="Let owners bid" onPress={() => go(partPath(id, "rules"))} /> : null}
+            {off.open ? <Button testID="let-owners-bid" wide look="outline" label="Let owners bid" busy={busy === "rules"} disabled={busy !== null} onPress={() => void saveRules({ owner_bidding: true })} /> : null}
           </>
         ) : null}
         <ToTournament now={now} />
       </Screen>
+      {setup ? (
+        <Dock>
+          {teams.length > 1 ? <Button testID="teams-done" wide label="Done" onPress={() => toRun(id)} /> : <Button testID="choose-teams" wide label="Choose the teams" onPress={choose} />}
+        </Dock>
+      ) : null}
       <ChooseSheet
         now={now} page={page} choosing={choosing} onChange={(more) => setChoosing((was) => ({ ...was, ...more }))}
         onSaved={(sent, put) => {
@@ -156,6 +161,7 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
   const there = page.data ? teamsIn(page.data.entries).map((e) => ({ id: e.team_id, name: e.team?.name ?? "A team", team: e.team, squad: squadOf(e) })).sort((a, b) => a.name.localeCompare(b.name)) : [];
   const ids = there.map((t) => t.id);
   const ticked = tickedOf(ids, teams.map((t) => t.id), choosing);
+  const asking = page.data ? askingSaid(waitingIn(page.data.entries).map((e) => e.team?.name ?? "A team")) : null;
   const gone = teams.filter((t) => !ids.includes(t.id)).map((t) => t.name);
   const lost = [goneSaid(gone), lostSaid(sum.teams.filter((t) => !ticked.includes(t.team.id)))].filter(Boolean).join(" ");
   // The auction keeps its own copy of a team: the same ones saved again bring it the name they go by now.
@@ -170,6 +176,9 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
   // A team put into the tournament from here is in no list before its answer: saved now, the auction would go without it.
   const coming = useUnderWay((all) => Object.entries(all).some(([of, what]) => of.startsWith(`${id} `) && (what === "new" || what === "in")));
   const state = gone.length > 0 && page.isError && !reading ? "failed" : loadState(page);
+  // Of one alone there is no auction: before it is worth saving comes another.
+  const few = state === "ready" && there.length < 2;
+  const add = () => onChange({ adds: true, before: before ?? ids });
   const tick = (of: string[], on: boolean) => onChange({ changes: { ...changes, ...Object.fromEntries(of.map((team) => [team, on])) } });
   const found = there.filter((t) => textHas(t.name, query.trim()));
   return (
@@ -179,7 +188,8 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
       footer={adds ? <Button testID="added" wide label="Done" onPress={() => onChange({ adds: false, query: "" })} /> : (
         <>
           {lost && state === "ready" && !(gone.length > 0 && reading) ? <T testID="lost" v="small" c="danger" accessibilityLiveRegion="polite">{lost}</T> : null}
-          <Button testID="save-teams" wide label={busy !== null ? "Saving" : ticked.length === 1 ? "Save 1 team" : `Save ${ticked.length} teams`} busy={busy !== null || coming || (page.isFetching && state === "ready")} disabled={state !== "ready"} onPress={save} />
+          {few ? <Button testID="add-team" wide icon={Plus} label="Add a team" onPress={add} /> : null}
+          {few && same ? null : <Button testID="save-teams" wide look={few ? "outline" : "primary"} label={busy !== null ? "Saving" : ticked.length === 1 ? "Save 1 team" : `Save ${ticked.length} teams`} busy={busy !== null || coming || (page.isFetching && state === "ready")} disabled={state !== "ready"} onPress={save} />}
         </>
       )}
     >
@@ -198,7 +208,9 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
                 })}
               </List>
             ) : <T c="muted" center style={{ padding: 16 }}>{there.length > 0 ? "No team of this name" : "No team is in the tournament yet"}</T>}
-            <List><Row testID="add-team" icon={Plus} title="Add a team" note="A new one, or one you run. It joins the tournament too" noteLines={0} onPress={() => onChange({ adds: true, before: before ?? ids })} /></List>
+            {asking ? <List><Row testID="asking" icon={UserPlus} {...asking} noteLines={0} onPress={() => { close(); go(`/tournaments/${id}?tab=teams`); }} /></List> : null}
+            {few ? <T v="small" c="muted">An auction takes at least two. Add a new one, or one you run. It joins the tournament too.</T>
+              : <List><Row testID="add-team" icon={Plus} title="Add a team" note="A new one, or one you run. It joins the tournament too" noteLines={0} onPress={add} /></List>}
           </>
         )}
     </Sheet>
@@ -242,8 +254,8 @@ function Owners({ now: { id, auction, status }, team, invites }: { now: LiveAuct
   const full = owners.length + waiting.length >= MAX_OWNERS;
 
   const add = () => {
-    const email = typed.trim().toLowerCase();
-    if (typedIs(email) !== "an email") return setWrong(true);
+    const email = typedEmail(typed);
+    if (!email) return setWrong(true);
     Keyboard.dismiss();
     // Asked before, perhaps by another organiser: all they need is the message.
     if (waiting.some((i) => i.email === email)) {

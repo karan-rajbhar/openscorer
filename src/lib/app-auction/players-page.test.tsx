@@ -24,14 +24,21 @@ const ORG = "org";
 const said: { kind: string; text: string; action?: { label: string; onClick: () => void } }[] = [];
 const say = (kind: string) => (text: string, of?: { action?: { label: string; onClick: () => void } }) => void said.push({ kind, text: text.replace(/\u00a0/g, " "), action: of?.action });
 
-interface SheetOf { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void }
+interface SheetOf { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void; onBack?: () => void }
 /** One that is mounted already open fades in on Android, and slides up otherwise. */
-function Sheet({ open, title, note, children, footer, onClose }: SheetOf) {
+function Sheet({ open, title, note, children, footer, onClose, onBack }: SheetOf) {
   const [fades] = useState(open);
-  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /></section> : null;
+  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /><button type="button" data-testid="phone-back" onClick={onBack ?? onClose} /></section> : null;
 }
 
+/** Where a tap led to, and what the page's address asks for beside it. */
+const went: string[] = [];
+let address: Record<string, string | undefined> = {};
+
 const own: Record<string, unknown> = {
+  router: { dismissTo: (to: string) => void went.push(to), setParams: (to: typeof address) => { address = { ...address, ...to }; } },
+  useLocalSearchParams: () => address,
+  useIsFocused: () => true,
   toast: Object.assign(say("plain"), { success: say("success"), error: say("error") }),
   Dock: ({ children }: { children: ReactNode }) => children,
   Sheet,
@@ -191,10 +198,46 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
   said.length = 0;
+  went.length = 0;
+  address = {};
   // One that failed half way leaves nothing on its way for the next.
   useUnderWay.setState({ [`${ID} players`]: undefined });
 });
 afterEach(() => { vi.useRealTimers(); });
+
+describe("the first players, by the large key alone", () => {
+  it("are put in at once, and when they are in it leads back to what comes next", async () => {
+    address = { add: "1" };
+    const p = await phone({ inside: [] });
+    expect(p.says("sheet")).toContain("Add players");
+    expect(address.add).toBeUndefined();
+    // Nobody is in: there is nothing to be done with.
+    expect(p.has("adding-done")).toBe(false);
+    await p.tap("way-paste");
+    await p.type("names", "Ola Reed\nBala Iyer");
+    await p.tap("check-names", 1_000);
+    await p.tap("add-list", 1_000);
+    expect(p.says("adding-done")).toBe("Done");
+    // Whoever types the next name needs the room for who is found.
+    await p.type("search", "Dev");
+    expect(p.has("adding-done")).toBe(false);
+    await p.type("search", "");
+    await p.tap("adding-done");
+    expect(p.has("sheet")).toBe(false);
+    expect([p.says("add-players"), p.says("players-done")]).toEqual(["Add players", "Done"]);
+    await p.tap("players-done");
+    expect(went).toEqual(["/tournaments/t1/auction/run"]);
+  });
+
+  it("are all there is to do while nobody is in, and later comers while it runs", async () => {
+    const p = await phone({ inside: [] });
+    expect([p.has("sheet"), p.has("add-players"), p.has("players-done")]).toEqual([false, true, false]);
+    await p.other(() => store.addPoolPlayers(hall.ds, ORG, ID, ["asha", "amit"]));
+    expect(p.has("players-done")).toBe(true);
+    await p.other(() => command("start", 0));
+    expect([p.has("add-players"), p.has("players-done")]).toEqual([true, false]);
+  });
+});
 
 describe("a list of names from a chat", () => {
   const LIST = "Players :-\n1. Asha Rao\n2. Dev Patel\n3) Amit\n4. Ola Reed";
@@ -264,6 +307,23 @@ describe("a list of names, once it has been looked up", () => {
     await p.tap("add-players");
     await p.tap("way-paste");
     expect(p.says("sheet")).toContain("Who comes in? 1 new · 1 to decide");
+  });
+
+  it("is left step by step by the phone's own Back, and the sheet from its first step", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nOla Reed");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    await p.tap("phone-back");
+    expect(p.says("sheet")).toContain("Who comes in? 1 new · 1 to decide");
+    await p.tap("phone-back");
+    expect(p.has("names")).toBe(true);
+    await p.tap("phone-back");
+    expect(p.has("way-paste")).toBe(true);
+    await p.tap("phone-back");
+    expect(p.has("sheet")).toBe(false);
   });
 
   it("offers whom the server knew and the list did not: they came to OpenScorer meanwhile", async () => {

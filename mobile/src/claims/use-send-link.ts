@@ -4,7 +4,7 @@ import { toast } from "@/bridge/toast";
 import { useSending } from "@/data/use-sending";
 import { makePlayerLink } from "~/app/players/claims";
 import { useAuth } from "~/lib/auth";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { linkFor } from "./link";
 
 /**
@@ -17,7 +17,7 @@ export function useSendLink(playerId: string) {
   const { busy, there, once } = useSending(`link ${playerId}`);
   const [note, setNote] = useState<string | null>(null);
   const send = (teamId: string) => once("link", async () => {
-    const { data, error } = await linkFor(uid, playerId, () => makePlayerLink(teamId, playerId)).catch(() => ({ data: null, error: NETWORK_ERROR_MESSAGE }));
+    const { data, error } = await linkFor(uid, playerId, () => makePlayerLink(teamId, playerId)).catch((e) => ({ data: null, error: whyNotDone(e) }));
     if (error) toast.error(error);
     // Who has gone on meanwhile gets no share sheet out of nowhere: tapped again, it is there at once.
     if (!data || !there.current) return false;

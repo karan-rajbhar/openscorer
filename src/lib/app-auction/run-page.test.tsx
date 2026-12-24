@@ -5,7 +5,7 @@ import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
 import type { Actor, AuctionAction, AuctionCommand, AuctionOrder, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
 import { next, owner, server, start, type Team } from "./__fixtures__/hall";
-import { back, feels, parts } from "./__fixtures__/parts";
+import { back, feels, parts, went } from "./__fixtures__/parts";
 
 // The page needs a document. In a browser's environment its imports would be
 // looked up before the test can stand in for them, and `@/` is not known here.
@@ -19,13 +19,14 @@ const line = { down: false, watchers: new Set<() => void>() };
 const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["avatar", "button", "card", "chip", "choices", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
+  ...["avatar", "button", "card", "chip", "choices", "dock", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
   ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
-// The app has its own copy of React: its pages are drawn by the one here.
+// The app has its own copies of these: its pages are drawn by the ones here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
 vi.doMock("@/files/app-files", () => vi.importActual(`${APP}/src/files/app-files`));
 vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
 vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));
@@ -104,10 +105,28 @@ beforeEach(() => {
   vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
   line.down = false;
   feels.length = 0;
+  went.length = 0;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("from the set-up to the first bid the large keys alone lead", async () => {
+  const p = await phone({}, []);
+  expect(p.says("start")).toBe("Start the auction");
+  p.tap("start");
+  expect(p.says("sheet")).toContain("The teams are fixed from then on.");
+  p.tap("do-start");
+  await p.pass(1_500);
+  expect([p.says("sheet"), p.says("draw")]).toEqual([null, "Draw the next player"]);
+  p.tap("draw");
+  await p.pass(1_500);
+  expect(p.all()).toContain("Who bids 200 pts?");
+  p.tap("team-Lions");
+  await p.pass(1_000);
+  expect(p.out).toEqual(["start", "next", "bid lions 200"]);
+  expect(p.hall.live().lot).toMatchObject({ team_id: "lions", amount: 200 });
 });
 
 describe("another amount than the next step", () => {
@@ -357,14 +376,37 @@ it("a grey key says no to the hand, also beside its letters", async () => {
   expect(p.out).toEqual([]);
 });
 
-it("after the end the squads go into the teams from here, once somebody is in one", async () => {
-  const p = await phone({}, [start, next("p1"), { type: "unsold" }, { type: "finish" }]);
-  p.tap("squads");
-  expect(p.says("sheet")).toContain("Nobody is in a team yet");
-  await p.other({ type: "reopen" });
-  await p.other({ type: "assign", player_id: "p1", team_id: "lions", price: 0 });
-  await p.other({ type: "finish" });
-  await p.pass(800);
-  expect(p.says("sheet")).not.toContain("Nobody is in a team yet");
-  expect(p.all()).toContain("Then matches and scoring use them");
+describe("after the end the one large key", () => {
+  const large = (p: Awaited<ReturnType<typeof phone>>) => p.says("dock");
+
+  it("puts the squads into the teams, once more when they have changed, and then leads back to the tournament", async () => {
+    const p = await phone({}, [start, next("p1"), bid("lions", 200), { type: "sell" }, { type: "finish" }]);
+    expect(large(p)).toBe("Put the squads into the teamsThen matches and scoring use them");
+    p.tap("squads");
+    expect(p.says("sheet")).toContain("Put the squads into the teams?");
+    p.tap("pull-down");
+
+    await p.pass(1_000);
+    p.hall.copied();
+    await p.hear();
+    expect(large(p)).toBe("See the tournament");
+    p.tap("to-tournament");
+    expect(went).toEqual(["/tournaments/t1"]);
+    // Somebody changed a squad by hand meanwhile: there is still a way.
+    expect(p.says("squads")).toContain("They are in. Do it again after a change");
+    p.tap("squads");
+    expect(p.says("sheet")).toContain("Put the squads into the teams?");
+
+    await p.pass(1_000);
+    await p.other({ type: "reopen" });
+    await p.other({ type: "assign", player_id: "p2", team_id: "tigers", price: 0 });
+    await p.other({ type: "finish" });
+    await p.pass(1_000);
+    expect(large(p)).toBe("Put the squads into the teamsThe squads have changed since. Put them in again");
+  });
+
+  it("does not ask for squads that nobody is in: the server would refuse", async () => {
+    const p = await phone({}, [start, next("p1"), { type: "unsold" }, { type: "finish" }]);
+    expect([large(p), p.says("squads")]).toEqual(["See the tournament", null]);
+  });
 });

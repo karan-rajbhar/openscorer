@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
@@ -18,21 +18,30 @@ import {
 import {
   amountHint,
   formatAmount,
+  playersText,
   typedAmount,
   unitSuffix,
   type AmountStyle,
 } from "~/lib/auction/format";
 import {
-  bidLadder,
+  levelMistake,
+  levelsFrom,
+  nextLevel,
+  typedLadder,
+} from "~/lib/auction/levels";
+import {
   cleanRules,
-  floorPrice,
-  standingOf,
   MAX_SLABS,
   MAX_TIMER_SECONDS,
   MIN_TIMER_SECONDS,
   type RulesChange,
 } from "~/lib/auction/rules";
-import { biddersText, stepsText, unsoldText } from "~/lib/auction/summary";
+import {
+  affordText,
+  biddersText,
+  stepsText,
+  unsoldText,
+} from "~/lib/auction/summary";
 import {
   AuctionError,
   type AmountUnit,
@@ -210,7 +219,7 @@ const PARTS: Record<
     fields: ["min_squad", "max_squad"],
     says: ({ min_squad, max_squad }) =>
       min_squad === max_squad
-        ? `${min_squad} players a team`
+        ? `${playersText(min_squad)} a team`
         : `${min_squad} to ${max_squad} players a team`,
   },
   steps: {
@@ -315,50 +324,6 @@ const STEP_MODES: ReadonlyArray<{
   },
 ];
 
-/** A whole figure typed in a field, or null while it is not one. */
-function whole(text: string): number | null {
-  const n = figure(text);
-  return Number.isInteger(n) && n >= 0 ? n : null;
-}
-
-/**
- * Three levels from one step, the way IPL steps grow: the step, twice it
- * from five base prices, five times it from fifteen.
- */
-function levelsFrom(draft: Draft): Draft["increments"] {
-  const step = whole(draft.increments[0]?.step ?? "") || 100;
-  const base = whole(draft.base_price) || step * 2;
-  return [
-    { from: "0", step: String(step) },
-    { from: String(base * 5), step: String(step * 2) },
-    { from: String(base * 15), step: String(step * 5) },
-  ];
-}
-
-/**
- * A mistake in the order of the levels, which `cleanRules` would quietly
- * sort: each must start above the one before it. Keyed as its field.
- */
-export function levelMistake(
-  increments: Draft["increments"],
-): { field: string; message: string } | null {
-  for (let i = 1; i < increments.length; i++) {
-    const from = whole(increments[i]!.from);
-    // A level before with no start yet is its own mistake (cleanRules').
-    const before = i === 1 ? 0 : whole(increments[i - 1]!.from);
-    if (from !== null && before !== null && from <= before) {
-      return {
-        field: `increments.${i}.from`,
-        message:
-          i === 1
-            ? "Must be more than 0"
-            : `Must be more than ${before.toLocaleString("en-IN")}, where the level before starts`,
-      };
-    }
-  }
-  return null;
-}
-
 /** How the draft's amounts read: points, or money with its sign. */
 function styleOf(draft: Draft): AmountStyle {
   return draft.unit === "money"
@@ -368,7 +333,7 @@ function styleOf(draft: Draft): AmountStyle {
 
 /** A typed amount as the auction shows it ("₹1,00,000", "1,000"); "…" until it is one. */
 function amountText(draft: Draft, text: string): string {
-  const n = whole(text);
+  const n = typedAmount(text);
   if (n === null) return "…";
   return draft.unit === "money"
     ? formatAmount(n, {
@@ -380,23 +345,13 @@ function amountText(draft: Draft, text: string): string {
 
 /** "200 → 300 → 400 → … → 1,000 → 1,200 → …" in the rules' own amounts. */
 function ladderText(draft: Draft): string | null {
-  const raw = rulesOf(draft);
-  const base = whole(draft.base_price);
-  const increments = raw.increments as Array<{ from: number; step: number }>;
-  const valid =
-    base !== null &&
-    base > 0 &&
-    increments.every(
-      (slab) =>
-        Number.isInteger(slab.from) &&
-        Number.isInteger(slab.step) &&
-        slab.step > 0,
-    ) &&
-    levelMistake(draft.increments) === null;
-  if (!valid) return null;
-  return bidLadder({ increments }, base)
-    .map((n) => (n === null ? "…" : amountText(draft, String(n))))
-    .join(" → ");
+  const ladder = typedLadder(draft.increments, typedAmount(draft.base_price));
+  return (
+    ladder &&
+    ladder
+      .map((n) => (n === null ? "…" : amountText(draft, String(n))))
+      .join(" → ")
+  );
 }
 
 function Slabs({
@@ -466,7 +421,6 @@ function Slabs({
     return i === 0 ? `Bids up to ${to}` : `Bids from ${from} to ${to}`;
   };
   const ladder = ladderText(draft);
-  const last = levels.at(-1)!;
 
   return (
     <div className="space-y-4">
@@ -479,7 +433,12 @@ function Slabs({
         onChange={(next) =>
           change({
             increments:
-              next === "same" ? levels.slice(0, 1) : levelsFrom(draft),
+              next === "same"
+                ? levels.slice(0, 1)
+                : levelsFrom(
+                    typedAmount(levels[0]!.step),
+                    typedAmount(draft.base_price),
+                  ),
           })
         }
       />
@@ -528,23 +487,14 @@ function Slabs({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            const from = whole(last.from) ?? 0;
-            const step = whole(last.step) || 100;
+          onClick={() =>
             change({
               increments: [
                 ...levels,
-                {
-                  from: String(
-                    from === 0
-                      ? (whole(draft.base_price) || step) * 5
-                      : from * 2,
-                  ),
-                  step: String(step * 2),
-                },
+                nextLevel(levels, typedAmount(draft.base_price)),
               ],
-            });
-          }}
+            })
+          }
         >
           <Plus aria-hidden="true" />
           Add a price level
@@ -622,7 +572,7 @@ function OwnerBidding({
 
 /**
  * How the next player is chosen and, category by category, which category
- * comes after which: the arrow moves one up a place.
+ * comes after which: the arrows move one a place up or down.
  */
 function Order({
   draft,
@@ -637,23 +587,26 @@ function Order({
   const { sequence } = draft;
   // The category just moved: its button took the tap, so it keeps the
   // focus as its row moves, and where it went is said.
-  const [moved, setMoved] = useState<string | null>(null);
+  const [moved, setMoved] = useState<{ id: string; by: 1 | -1 } | null>(null);
   useEffect(() => {
     if (moved === null) return;
-    const row = list.current?.querySelector(`[data-category="${moved}"]`);
-    const next = row?.querySelector("button")
-      ? row
-      : (row?.nextElementSibling ?? null);
-    next?.querySelector("button")?.focus();
+    const buttons = [
+      ...(list.current?.querySelectorAll<HTMLButtonElement>(
+        `[data-category="${moved.id}"] button`,
+      ) ?? []),
+    ];
+    const pressed = buttons[moved.by === -1 ? 0 : 1];
+    // At an end it goes no further: the way back has the focus then.
+    (pressed?.disabled ? buttons.find((b) => !b.disabled) : pressed)?.focus();
   }, [moved, sequence]);
-  const moveUp = (at: number) => {
+  const move = (at: number, by: 1 | -1) => {
     const next = [...sequence];
     const [category] = next.splice(at, 1);
-    next.splice(at - 1, 0, category!);
-    setMoved(category!.id);
+    next.splice(at + by, 0, category!);
+    setMoved({ id: category!.id, by });
     change({ sequence: next }, "order");
   };
-  const place = sequence.findIndex((c) => c.id === moved);
+  const place = sequence.findIndex((c) => c.id === moved?.id);
   return (
     <div className="space-y-4">
       <ChoiceGroup
@@ -691,17 +644,28 @@ function Order({
                 <span className="min-w-0 flex-1 font-medium wrap-anywhere">
                   {category.name}
                 </span>
-                {i > 0 && (
+                <span className="flex shrink-0">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     aria-label={`Move ${category.name} up`}
-                    onClick={() => moveUp(i)}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
                   >
                     <ArrowUp aria-hidden="true" />
                   </Button>
-                )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Move ${category.name} down`}
+                    disabled={i === sequence.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                </span>
               </li>
             ))}
           </ol>
@@ -867,11 +831,7 @@ function Squads({
   );
 }
 
-/**
- * What the purse and squad sizes mean for a team, as they are typed: the
- * most it can bid for its first player, keeping the lowest base price for
- * each other player it must still buy.
- */
+/** What the purse and squad sizes mean for a team, as they are typed. */
 function Afford({ typed }: { typed: Record<string, unknown> }) {
   let rules: AuctionRules;
   try {
@@ -879,19 +839,12 @@ function Afford({ typed }: { typed: Record<string, unknown> }) {
   } catch {
     return null;
   }
-  const opening = standingOf(rules, { spent: 0, count: 0 });
-  const others = rules.min_squad - 1;
-  const amount = (n: number) => formatAmount(n, rules);
   return (
     <p
       className="rounded-lg bg-muted p-3 text-sm text-foreground"
       aria-live="polite"
     >
-      Each team has {amount(rules.purse)} for {rules.min_squad} to{" "}
-      {rules.max_squad} players.{" "}
-      {others > 0
-        ? `The most it can bid for its first player is ${amount(opening.max_bid)}: it keeps ${amount(floorPrice(rules))} for each of the ${others === 1 ? "1 other" : `${others} others`} it still needs.`
-        : `It can spend all of it on one player.`}
+      {affordText(rules)}
     </p>
   );
 }
@@ -950,6 +903,16 @@ export function RuleList({
   );
 }
 
+/**
+ * The owners' clock as it was when their bids were turned off, by the
+ * tournament's id: the stored rules lose it, and whoever turned them off by
+ * mistake gets it back with them, also after the dialog was closed.
+ */
+const clocks = new Map<
+  string,
+  Pick<AuctionRules, "timer_seconds" | "auto_close">
+>();
+
 /** The fields of one rule, with its own Save. */
 function PartForm({
   tournamentId,
@@ -962,7 +925,13 @@ function PartForm({
   part: RulePart;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(rules));
+  const [draft, setDraft] = useState<Draft>(() =>
+    draftOf(
+      rules.owner_bidding
+        ? rules
+        : { ...rules, ...clocks.get(tournamentId) },
+    ),
+  );
   const { errors, show, clear } = useFieldErrors<string>();
   const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
@@ -1010,6 +979,10 @@ function PartForm({
       );
       if (result.error !== null) show(form.current, { form: result.error });
       else {
+        if (part === "bids" && rules.owner_bidding && !draft.owner_bidding) {
+          const { timer_seconds, auto_close } = rules;
+          clocks.set(tournamentId, { timer_seconds, auto_close });
+        }
         toast.success("Rules saved");
         onDone();
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copiedSaid, finishSaid, overSaid, placeRefusal, putBackSaid, removeSaid, squadsSaid, undoEnds, waitsFor } from "../../../mobile/src/auction/sheet-words";
+import { copiedSaid, finishSaid, overSaid, placeRefusal, putBackSaid, removeSaid, squadsDue, squadsSaid, undoEnds, waitsFor } from "../../../mobile/src/auction/sheet-words";
 import type { LiveAuction } from "../../../mobile/src/auction/use-live-auction";
 import { auctionData, lot, sale } from "~/components/auction/__fixtures__/auction";
 import { shortRefusal } from "~/lib/auction/errors";
@@ -72,7 +72,7 @@ describe("what is asked once", () => {
     const sold = [sale("p2", "Bala Iyer", "ta", 300), { ...sale("p3", "Chetan Shah", "tb", 0), kind: "direct" as const }];
     expect(over({ sales: [early, ...sold], lot: lot({ player_id: "p4", name: "Dev Patel" }) }, { trades: 2 })).toEqual([
       "All bids are deleted. 2 players leave their teams, 2 trades are taken back and Dev Patel comes off the block. This cannot be undone.",
-      "The rules, the teams with their owners and the list of players stay. So does the 1 player placed before the start.",
+      "The rules, the teams with their owners and the list of players stay. So does the player placed before the start.",
     ]);
     expect(over({ sales: [early, { ...early, player_id: "p2" }, sold[1]!], status: "finished" }, { trades: 1, synced: true })).toEqual([
       "All bids are deleted. 1 player leaves their team and 1 trade is taken back. This cannot be undone.",
@@ -89,10 +89,11 @@ describe("what is asked once", () => {
 
 describe("under \"Put the squads into the teams\"", () => {
   const at = (minute: number) => `2026-12-16T10:0${minute}:00.000Z`;
-  const said = (synced: number | null, sales: number[], trades: number[] = []) => {
+  const by = (synced: number | null, sales: number[], trades: number[] = []) => {
     const { auction, results } = auctionData();
-    return squadsSaid({ auction: { ...auction!, squads_synced_at: synced === null ? null : at(synced) }, results: { ...results!, sales: sales.map((m) => ({ ...sale("p1", "Asha Rao", "ta", 0), at: at(m) })), trades: trades.map((m) => ({ at: at(m) }) as never) } });
+    return { auction: { ...auction!, squads_synced_at: synced === null ? null : at(synced) }, results: { ...results!, sales: sales.map((m) => ({ ...sale("p1", "Asha Rao", "ta", 0), at: at(m) })), trades: trades.map((m) => ({ at: at(m) }) as never) } };
   };
+  const said = (...of: Parameters<typeof by>) => squadsSaid(by(...of));
 
   it("says what it is for, and that it is done", () => {
     expect(said(null, [1])).toBe("Then matches and scoring use them");
@@ -102,6 +103,14 @@ describe("under \"Put the squads into the teams\"", () => {
   it("asks for it again after a trade, and after the bidding started over", () => {
     expect(said(5, [1, 4], [3, 6])).toBe("The squads have changed since. Put them in again");
     expect(said(5, [7])).toBe("The squads have changed since. Put them in again");
+  });
+
+  it("they are the next thing to do until the teams have them as the auction left them", () => {
+    const due = (...of: Parameters<typeof by>) => squadsDue({ ...by(...of), sum: { sold: of[1].length } });
+    expect([due(null, [1]), due(5, [1, 4], [3, 6]), due(5, [7])]).toEqual([true, true, true]);
+    expect(due(5, [1, 4], [3])).toBe(false);
+    // Nobody is in one: the server would refuse.
+    expect([due(null, []), due(5, [])]).toEqual([false, false]);
   });
 });
 

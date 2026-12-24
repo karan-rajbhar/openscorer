@@ -20,8 +20,9 @@ import { useColors } from "@/ui/theme";
 import { refreshAuctionFigures } from "~/app/tournaments/auction-actions";
 import type { PoolPlayer } from "~/lib/auction/types";
 import { createClient } from "~/lib/firebase/client";
+import { useAsked } from "../../links/use-asked";
 import { FEW, type PlayerLine } from "../board-words";
-import { entryKey, ToTournament } from "../entry";
+import { entryKey, ToTournament, toRun } from "../entry";
 import { PlayerRow } from "../pool";
 import type { LiveAuction } from "../use-live-auction";
 import { useSendPlayers, type Club } from "./add-parts";
@@ -45,6 +46,7 @@ export function Players({ now }: { now: LiveAuction }) {
   const [chosen, setChosen] = useState("");
   const [adds, setAdds] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  useAsked("add", () => setAdds(true));
   const list = useRef<FlatList<Item>>(null);
   const { room } = useKeyboardRoom(list);
 
@@ -109,7 +111,17 @@ export function Players({ now }: { now: LiveAuction }) {
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 16, paddingBottom: Math.max(over ? inset.bottom : 0, room) + 24, width: "100%", maxWidth: 720, alignSelf: "center" }}
       />
-      {over ? null : <Dock><Button testID="add-players" wide icon={UserPlus} label="Add players" onPress={() => setAdds(true)} /></Dock>}
+      {over ? null : (
+        <Dock>
+          {status === "setup" && lines.length > 0 ? (
+            // Beside each other, or one over the other where the words are large.
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Button testID="add-players" wide look="outline" label="Add players" onPress={() => setAdds(true)} style={{ flexGrow: 1 }} />
+              <Button testID="players-done" wide label="Done" onPress={() => toRun(now.id)} style={{ flexGrow: 1 }} />
+            </View>
+          ) : <Button testID="add-players" wide icon={UserPlus} label="Add players" onPress={() => setAdds(true)} />}
+        </Dock>
+      )}
       <AddSheet now={now} club={club} open={adds} onClose={() => setAdds(false)} />
       <PlayerEdit now={now} club={club} id={openId} onClose={(id) => setOpenId((is) => (is === id ? null : is))} />
     </View>

@@ -463,6 +463,16 @@ describe("PlayerPicker never suggests a duplicate by accident", () => {
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Virat Kohli"));
   });
 
+  it("looks for and adds a pasted name without the phone number in it", async () => {
+    const find = vi.fn(async () => none);
+    const onAdd = renderPicker(find);
+    type("Asha Rao 98765 43210");
+    await screen.findByText("Nobody on OpenScorer matches “Asha Rao”.");
+    expect(find).toHaveBeenCalledWith("asha rao");
+    fireEvent.click(screen.getByRole("button", { name: /Add .Asha Rao. as a new player/ }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Asha Rao"));
+  });
+
   it("says a failed search failed, offers another try, and Enter adds nobody", async () => {
     const find = vi
       .fn()

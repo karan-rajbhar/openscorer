@@ -24,7 +24,7 @@ import {
 } from "../../overlay-kit";
 import { playingXi, tossWinnerName } from "../../presentation-card-views";
 import { ballsPerOverOf, oversLimitOf } from "../../score-bug";
-import { inningsLabel, inningsTeamName, scoreOf, summaryInningsOf } from "../../scorecard-cards";
+import { extrasParts, inningsLabel, inningsTeamName, scoreOf, summaryInningsOf } from "../../scorecard-cards";
 import type {
   FixtureSnapshot,
   LeaderboardSnapshot,
@@ -217,8 +217,7 @@ function BowlingRows({ innings, side, bpo }: { innings: Innings; side: SideKey; 
 function Extras({ innings }: { innings: Innings }) {
   return (
     <span className={cn(s.semi, "text-[1.125rem] font-semibold tabular-nums text-(--sb-mist)")}>
-      Extras <b className="text-white">{innings.extras_total ?? 0}</b> (b {innings.extras_byes ?? 0}, lb{" "}
-      {innings.extras_leg_byes ?? 0}, w {innings.extras_wides ?? 0}, nb {innings.extras_no_balls ?? 0})
+      Extras <b className="text-white">{innings.extras_total ?? 0}</b> ({extrasParts(innings)})
     </span>
   );
 }

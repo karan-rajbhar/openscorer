@@ -253,6 +253,14 @@ describe("QuickPlayers: nobody added twice by accident", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Sampath");
   });
 
+  it("adds a pasted name without the phone number in it, and clears the box", async () => {
+    open({ regulars: [] });
+    type("Asha Rao 98765 43210");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await waitFor(() => expect(createPlayerQuick).toHaveBeenCalledWith("t1", "Asha Rao"));
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));
+  });
+
   it("keeps the next name typed while the one before is being added", async () => {
     let done: (r: unknown) => void = () => undefined;
     createPlayerQuick.mockImplementation(

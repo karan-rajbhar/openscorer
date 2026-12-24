@@ -36,9 +36,16 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { InviteShare } from "~/components/invite-share";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { Skeleton } from "~/components/ui/skeleton";
-import type { AuctionRegistration } from "~/lib/auction/types";
+import { cameOf } from "~/lib/auction/setup-words";
+import {
+  MAX_LISTED_DECIDED,
+  MAX_LISTED_WAITING,
+  type AuctionRegistration,
+} from "~/lib/auction/types";
+import { useAuth } from "~/lib/auth";
 import {
   usePlayerSearch,
   useSameNameCheck,
@@ -117,6 +124,7 @@ function useRegistrations(tournamentId: string, wanted: boolean) {
     }
     // Two reads in flight: the later one's answer is the one shown.
     if (call === latest.current) setListing(next);
+    return next.status === "ready" ? next.rows : undefined;
   }, [tournamentId]);
 
   // Not for every visit to the tab: only where there can be something to
@@ -194,7 +202,9 @@ function ShareLink({
 
 /** What the link is for, or why it cannot be opened. */
 function aboutRegistration(canChange: boolean, isOpen: boolean): string {
-  if (!canChange) return "The auction has finished, so registration is closed.";
+  if (!canChange) {
+    return "The auction has finished. Nobody can send in a name or be added now.";
+  }
   return isOpen
     ? "Players put their names forward through the link, without signing in. Nobody joins the player list until you add them here."
     : "Open registration to get a link for players who have no account. They put their names forward, and you decide who joins the player list.";
@@ -534,6 +544,7 @@ function Review({
   const sameName = useSameNameCheck(name, search.players, search.players);
   const [picking, setPicking] = useState(false);
   const [acting, setActing] = useState<Decision["kind"] | null>(null);
+  const [ask, confirmDialog] = useConfirm();
   const off = disabled || acting !== null;
 
   const run = async (decision: Decision) => {
@@ -541,6 +552,15 @@ function Review({
     const done = await onDecide(registration, decision);
     setActing(null);
     return done;
+  };
+  const reject = async () => {
+    const sure = await ask({
+      title: `Reject ${name}?`,
+      description: "They are not told. They can send in their name again.",
+      confirmLabel: "Reject",
+      destructive: true,
+    });
+    if (sure) void run({ kind: "reject" });
   };
 
   return (
@@ -575,8 +595,9 @@ function Review({
         onNew={() => {
           if (sameName.allow()) void run({ kind: "new" });
         }}
-        onReject={() => void run({ kind: "reject" })}
+        onReject={() => void reject()}
       />
+      {confirmDialog}
       {picking && (
         <ExistingPlayerDialog
           registration={registration}
@@ -593,14 +614,17 @@ function Review({
 /** A registration waiting for a decision: what was sent, then Review. */
 function WaitingRow({
   registration,
+  canDecide,
   disabled,
   onDecide,
 }: {
   registration: AuctionRegistration;
+  canDecide: boolean;
   disabled: boolean;
   onDecide: Decide;
 }) {
-  const [reviewing, setReviewing] = useState(false);
+  const [open, setOpen] = useState(false);
+  const reviewing = open && canDecide;
   const reviewId = useId();
   const detail = registrationDetailLine(registration);
   return (
@@ -620,17 +644,19 @@ function WaitingRow({
             Sent <LocalDate value={registration.created_at} format="cardTime" />
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          // Every row has this button: its name says whose it is.
-          aria-label={`${reviewing ? "Close" : "Review"} ${registration.name}`}
-          aria-expanded={reviewing}
-          aria-controls={reviewing ? reviewId : undefined}
-          onClick={() => setReviewing((now) => !now)}
-        >
-          {reviewing ? "Close" : "Review"}
-        </Button>
+        {canDecide && (
+          <Button
+            type="button"
+            variant="outline"
+            // Every row has this button: its name says whose it is.
+            aria-label={`${reviewing ? "Close" : "Review"} ${registration.name}`}
+            aria-expanded={reviewing}
+            aria-controls={reviewing ? reviewId : undefined}
+            onClick={() => setOpen((now) => !now)}
+          >
+            {reviewing ? "Close" : "Review"}
+          </Button>
+        )}
       </div>
       {reviewing && (
         <Review
@@ -644,13 +670,25 @@ function WaitingRow({
   );
 }
 
+/** A count, which is not all of them where as many came as are ever given. */
+const countSaid = (n: number, most: number) => (n < most ? `${n}` : `${most}+`);
+
 /** The registrations already decided, with what was decided. */
 function DecidedList({ rows }: { rows: AuctionRegistration[] }) {
   return (
     <Disclosure
       title="Already decided"
-      aside={<span className={asideFigure}>{rows.length}</span>}
+      aside={
+        <span className={asideFigure}>
+          {countSaid(rows.length, MAX_LISTED_DECIDED)}
+        </span>
+      }
     >
+      {rows.length >= MAX_LISTED_DECIDED && (
+        <p className="px-4 pb-3 text-xs text-muted-foreground sm:px-5">
+          These are some of them. All who were added are under Players.
+        </p>
+      )}
       <ul className="divide-y divide-border border-t border-border">
         {rows.map((row) => (
           <li
@@ -679,12 +717,14 @@ function DecidedList({ rows }: { rows: AuctionRegistration[] }) {
 /** The registrations that were read: waiting ones, then the decided. */
 function RegistrationList({
   rows,
+  canDecide,
   busyId,
   refreshing,
   onRefresh,
   onDecide,
 }: {
   rows: AuctionRegistration[];
+  canDecide: boolean;
   /** The registration being decided, if any. */
   busyId: string | null;
   refreshing: boolean;
@@ -703,7 +743,7 @@ function RegistrationList({
             </h4>
             {waiting.length > 0 && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-                {waiting.length}
+                {countSaid(waiting.length, MAX_LISTED_WAITING)}
               </span>
             )}
           </div>
@@ -717,6 +757,11 @@ function RegistrationList({
             Refresh
           </Button>
         </div>
+        {waiting.length >= MAX_LISTED_WAITING && (
+          <p className="px-4 pb-3 text-xs text-muted-foreground sm:px-5">
+            {MAX_LISTED_WAITING} are shown at once. Others come as you decide.
+          </p>
+        )}
         {waiting.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">
             {decided.length > 0
@@ -729,6 +774,7 @@ function RegistrationList({
               <WaitingRow
                 key={row.id}
                 registration={row}
+                canDecide={canDecide}
                 disabled={busyId !== null}
                 onDecide={onDecide}
               />
@@ -754,6 +800,7 @@ export function RegistrationsPanel({
   /** False once the auction has finished: the link stays closed. */
   canChange: boolean;
 }) {
+  const uid = useAuth().user?.id ?? "";
   const [asked, setAsked] = useState(false);
   const wanted = open || asked;
   const { listing, reload, retry, refresh, refreshing } = useRegistrations(
@@ -766,13 +813,22 @@ export function RegistrationsPanel({
     setBusyId(registration.id);
     try {
       const res = await sendDecision(tournamentId, registration, decision);
-      if (res.error !== null) {
+      if (res.error === null) {
+        toast.success(res.message);
+        await reload();
+        return true;
+      }
+      // Another organiser may have been first, or a tap of one's own whose
+      // answer was lost on the way: the list says which.
+      const rows = await reload();
+      const row = rows?.find((r) => r.id === registration.id);
+      if (!row || row.status === "pending") {
         toast.error(res.error);
         return false;
       }
-      toast.success(res.message);
-      await reload();
-      return true;
+      const came = cameOf(row, rows, uid);
+      (came.good ? toast.success : toast.info)(came.text);
+      return came.good;
     } catch {
       toast.error(NETWORK_ERROR_MESSAGE);
       return false;
@@ -827,6 +883,7 @@ export function RegistrationsPanel({
       {listing.status === "ready" && (
         <RegistrationList
           rows={listing.rows}
+          canDecide={canChange}
           busyId={busyId}
           refreshing={refreshing}
           onRefresh={() => void refresh()}

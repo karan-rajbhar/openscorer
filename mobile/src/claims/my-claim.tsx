@@ -16,7 +16,7 @@ import { withdrawClaim } from "~/app/players/claims";
 import { useAuth } from "~/lib/auth";
 import type { MyClaim } from "~/lib/claims/types";
 import { claimLine, reminderText } from "~/lib/claims/words";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { saying } from "./carry";
 import { claimTitle } from "./claims";
 import { drop, isOver, type Kept } from "./kept";
@@ -54,7 +54,7 @@ export function MyClaimCard({ claim, way = true }: { claim: Kept["mine"][number]
   const { busy, once } = useSending(saying(claim.player.id));
   const putAway = () => drop(uid, claim.id);
   const takeBack = () => void once("back", async () => {
-    const { error } = await withdrawClaim(claim.id).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error } = await withdrawClaim(claim.id).catch((e) => ({ error: whyNotDone(e) }));
     if (!error) return putAway();
     toast.error(error);
     // It may have been answered just now.

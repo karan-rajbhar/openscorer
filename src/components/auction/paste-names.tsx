@@ -1,197 +1,306 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { addNewAuctionPlayers } from "~/app/tournaments/auction-actions";
+import { UserPlus, X } from "lucide-react";
+import { Avatar } from "~/components/ds/avatar";
 import { Button } from "~/components/ds/button";
+import { Chip } from "~/components/ds/chip";
 import { Field, Textarea } from "~/components/ds/field";
-import { ListCard, ListRow } from "~/components/ds/list";
-import { MAX_PASTED_NAMES, namesFrom } from "~/lib/auction/names";
-import { attempt } from "./attempt";
+import { ListCard, ListRow, RowTick } from "~/components/ds/list";
+import {
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { playersText } from "~/lib/auction/format";
+import { MAX_PASTED_NAMES, twiceIn } from "~/lib/auction/names";
+import {
+  fullSaid,
+  inSaid,
+  lineSaid,
+  listSaid,
+  partSaid,
+  twiceSaid,
+  type Pasted,
+} from "~/lib/auction/pasted";
+import { foundPlayerHint } from "~/lib/player-search";
+import { cn } from "~/lib/utils";
+import { useAim } from "./use-aim";
+import type { PastedList } from "./use-pasted-list";
 
-/** Names sent in one request: each is looked up, so a request stays short. */
-const BATCH = 25;
+const namesText = (n: number) => `${n} ${n === 1 ? "name" : "names"}`;
 
-interface Held {
-  name: string;
-  reason: string;
-  /**
-   * In the pool before the list was sent (why it was held): listed until
-   * the organiser has seen it. Any other held name leaves the list by
-   * itself once someone of that name is added.
-   */
-  wasInPool: boolean;
+interface Step {
+  list: PastedList;
+  /** What is on its way in this dialog. */
+  busy: string | null;
+  inPool: ReadonlySet<string>;
+  /** Around what a tap does: not for the second tap of a hasty finger. */
+  goes: (go: () => void) => () => void;
+}
+
+/** The text, as it was copied. */
+function TextStep({
+  list,
+  busy,
+  goes,
+  onBack,
+}: Omit<Step, "inPool"> & { onBack: () => void }) {
+  const count = list.names.length;
+  const looks = busy === "look up";
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Paste a list of names</DialogTitle>
+        <DialogDescription>
+          As it goes round in a chat: numbers and dots fall away. Nobody goes in
+          before you have seen who it is.
+        </DialogDescription>
+      </DialogHeader>
+      <Field
+        label="One name on each line"
+        className="py-2"
+        error={
+          count > MAX_PASTED_NAMES
+            ? `Paste up to ${MAX_PASTED_NAMES} names at a time`
+            : undefined
+        }
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            rows={8}
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
+            readOnly={looks}
+            value={list.text}
+            onChange={(e) => list.setText(e.target.value)}
+          />
+        )}
+      </Field>
+      <DialogFooter>
+        <Button variant="outline" onClick={onBack}>
+          Back
+        </Button>
+        <Button
+          loading={looks}
+          disabled={busy !== null || count === 0 || count > MAX_PASTED_NAMES}
+          onClick={goes(() => void list.check())}
+        >
+          {looks
+            ? `Looking up ${list.lookedUp} of ${count}`
+            : count === 0
+              ? "Check the names"
+              : `Check ${namesText(count)}`}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** Who a name is that may be somebody known: every answer is a row. */
+function WhoStep({
+  list,
+  asked,
+  inPool,
+  goes,
+}: Omit<Step, "busy"> & { asked: Pasted }) {
+  const icon = "mx-1.5 h-5 w-5 shrink-0";
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">
+          Who is “{asked.name}”?
+        </DialogTitle>
+        <DialogDescription>
+          {asked.why ?? "The same person twice splits their runs and wickets."}
+        </DialogDescription>
+      </DialogHeader>
+      <ListCard role="group" aria-label={`Who is ${asked.name}`}>
+        {asked.like.slice(0, 20).map((p) => (
+          <ListRow
+            key={p.id}
+            onClick={goes(() => list.say(p))}
+            leading={<Avatar name={p.name} src={p.photo} size="sm" />}
+            title={p.name}
+            subtitle={[
+              inPool.has(p.id) ? "In the pool" : null,
+              foundPlayerHint(p),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        ))}
+        <ListRow
+          onClick={goes(() => list.say("new"))}
+          leading={
+            <UserPlus className={`${icon} text-link`} aria-hidden="true" />
+          }
+          title="Somebody else"
+          subtitle="Added as a new player"
+        />
+        <ListRow
+          onClick={goes(() => list.say("out"))}
+          leading={
+            <X className={`${icon} text-muted-foreground`} aria-hidden="true" />
+          }
+          title="Leave them out"
+        />
+      </ListCard>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => list.ask(null)}>
+          Back to the list
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** A name with what becomes of it. */
+function NameRow({
+  line,
+  list,
+  busy,
+  goes,
+}: Omit<Step, "inPool"> & { line: Pasted }) {
+  const { name, as } = line;
+  const asks = line.like.length > 0 || line.why !== null;
+  const comes = as !== "out" && as !== "ask";
+  return (
+    <ListRow
+      disabled={busy !== null}
+      selected={comes}
+      pressed={asks ? undefined : comes}
+      onClick={goes(() => (asks ? list.ask(name) : list.turn(name)))}
+      leading={<RowTick on={comes} />}
+      title={typeof as === "object" ? as.name : name}
+      // Why somebody was left out is a sentence: it wraps.
+      subtitle={
+        <span className="block whitespace-normal wrap-break-word">
+          {lineSaid(line)}
+        </span>
+      }
+      trailing={
+        as === "ask" ? (
+          <Chip tone="warning">Decide</Chip>
+        ) : asks ? (
+          <Chip>Change</Chip>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** The names, looked up: who comes in, who is left out, who is to decide. */
+function ListStep({ list, busy, inPool, goes }: Step) {
+  const { rest, coming, undecided } = list;
+  const works = busy === "add list";
+  const full = works ? null : fullSaid(inPool.size, coming);
+  const twice = twiceIn(list.text);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Who comes in?</DialogTitle>
+        <DialogDescription>
+          {listSaid(rest) || "Everybody on this list is in the pool."}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3 py-2">
+        {list.inPool.length > 0 && rest.length > 0 && (
+          <p className="text-xs text-muted-foreground">{inSaid(list.inPool)}</p>
+        )}
+        {twice.length > 0 && (
+          <p className="text-xs text-muted-foreground">{twiceSaid(twice)}</p>
+        )}
+        {rest.length > 0 && (
+          <ListCard
+            role="group"
+            aria-label="Names on the list"
+            className="max-h-[50dvh] overflow-y-auto overscroll-contain"
+          >
+            {rest.map((line) => (
+              <NameRow
+                key={line.name}
+                line={line}
+                list={list}
+                busy={busy}
+                goes={goes}
+              />
+            ))}
+          </ListCard>
+        )}
+        <p
+          role="status"
+          className={cn(
+            "text-sm empty:hidden",
+            full ? "text-destructive" : "text-foreground",
+          )}
+        >
+          {full ??
+            (list.landed > 0 &&
+              !works &&
+              partSaid(list.landed, list.goal, coming + undecided.length))}
+        </p>
+      </div>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          disabled={busy !== null}
+          onClick={goes(list.change)}
+        >
+          Change the list
+        </Button>
+        {works ? (
+          <Button loading>{`Adding ${list.landed} of ${list.goal}`}</Button>
+        ) : undecided.length > 0 ? (
+          <Button
+            disabled={busy !== null}
+            onClick={goes(() => list.ask(undecided[0]!.name))}
+          >
+            Decide {namesText(undecided.length)}
+          </Button>
+        ) : coming > 0 ? (
+          <Button
+            disabled={busy !== null || full !== null}
+            onClick={goes(() => void list.add())}
+          >
+            Add {playersText(coming)}
+          </Button>
+        ) : (
+          <Button disabled={busy !== null} onClick={goes(list.finish)}>
+            Done
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  );
 }
 
 /**
- * Adds people who are not on OpenScorer from a pasted list of names. Only
- * names nobody could be mistaken for are added; the rest are listed with
- * why, and a tap on one looks it up in the box above, where it is decided
- * like any single name.
+ * The steps of a pasted list in the dialog that adds players: the text, who
+ * comes in, and who is meant by a name that may be somebody's.
  */
 export function PasteNames({
-  tournamentId,
-  searching,
-  disabled,
-  poolNames,
-  onLookUp,
-  onBusy,
-}: {
-  tournamentId: string;
-  /** A name is being looked up above: only what was held stays in view. */
-  searching: boolean;
-  disabled: boolean;
-  /** Names in the pool, lower case: a held name added since is dropped. */
-  poolNames: ReadonlySet<string>;
-  onLookUp: (name: string) => void;
-  onBusy: (busy: boolean) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [held, setHeld] = useState<Held[]>([]);
-  const [progress, setProgress] = useState<string | null>(null);
-  const names = namesFrom(text);
-  const tooMany = names.length > MAX_PASTED_NAMES;
-  const waiting = held.filter(
-    (h) => h.wasInPool || !poolNames.has(h.name.toLowerCase()),
+  list,
+  busy,
+  inPool,
+  onBack,
+}: Omit<Step, "goes"> & { onBack: () => void }) {
+  const { asked } = list;
+  // A question's answers stand where those of the next one will: the second
+  // tap of a hasty finger must not answer that one.
+  const aim = useAim(
+    list.typing ? "the text" : asked ? `who is ${asked.name}` : "the list",
   );
-
-  const add = async () => {
-    onBusy(true);
-    // The pool as it stood before anything was sent.
-    const before = poolNames;
-    let added = 0;
-    const kept: Held[] = [];
-    let left = names;
-    while (left.length > 0) {
-      setProgress(
-        `Checking ${names.length - left.length + 1} of ${names.length}`,
-      );
-      const batch = left.slice(0, BATCH);
-      const result = await attempt(() =>
-        addNewAuctionPlayers(tournamentId, batch),
-      );
-      // Refused or unanswered: what was not sent stays in the box.
-      if (!result) break;
-      added += result.added.length;
-      kept.push(
-        ...result.held.map((h) => ({
-          ...h,
-          wasInPool: before.has(h.name.toLowerCase()),
-        })),
-      );
-      left = left.slice(BATCH);
-    }
-    if (added > 0) {
-      toast.success(
-        `${added} new ${added === 1 ? "player" : "players"} added to the pool`,
-      );
-    }
-    setHeld(kept);
-    setText(left.join("\n"));
-    if (left.length === 0) setOpen(false);
-    setProgress(null);
-    onBusy(false);
+  const goes = (go: () => void) => () => {
+    if (aim.mayGo() === "go") go();
   };
-
-  return (
-    <div className="space-y-2">
-      {waiting.length > 0 && (
-        <div className="space-y-1.5" role="group" aria-label="Names not added">
-          <p className="text-sm font-medium text-foreground">
-            {waiting.length === 1
-              ? "1 name not added. Tap it to look it up"
-              : `${waiting.length} names not added. Tap one to look it up`}
-          </p>
-          <ListCard role="list">
-            {waiting.map((h) => (
-              <div key={h.name} role="listitem" className="flex items-stretch">
-                <ListRow
-                  className="min-w-0 flex-1"
-                  disabled={disabled}
-                  onClick={() => onLookUp(h.name)}
-                  title={h.name}
-                  // Why it was held is the point of the row: it wraps.
-                  subtitle={
-                    <span className="block whitespace-normal wrap-break-word">
-                      {h.reason}
-                    </span>
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="my-auto mr-1 shrink-0"
-                  aria-label={`Leave ${h.name} out`}
-                  onClick={() =>
-                    setHeld((all) => all.filter((x) => x.name !== h.name))
-                  }
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </div>
-            ))}
-          </ListCard>
-        </div>
-      )}
-      {!searching && !open && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => setOpen(true)}
-        >
-          Paste a list of names
-        </Button>
-      )}
-      {!searching && open && (
-        <div className="space-y-2">
-          <Field
-            label="New players, one name on each line"
-            hint="For people who are not on OpenScorer. A name that is, or sounds like, someone already there is not added: you decide those one at a time."
-            error={
-              tooMany
-                ? `Paste up to ${MAX_PASTED_NAMES} names at a time`
-                : undefined
-            }
-          >
-            {(control) => (
-              <Textarea
-                {...control}
-                rows={5}
-                autoCorrect="off"
-                autoCapitalize="words"
-                spellCheck={false}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-            )}
-          </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled || names.length === 0 || tooMany}
-              loading={progress !== null}
-              onClick={() => void add()}
-            >
-              {names.length === 0
-                ? "Add new players"
-                : names.length === 1
-                  ? "Add 1 new player"
-                  : `Add ${names.length} new players`}
-            </Button>
-            {progress && (
-              <span className="text-xs text-muted-foreground" role="status">
-                {progress}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  if (list.typing) {
+    return <TextStep list={list} busy={busy} goes={goes} onBack={onBack} />;
+  }
+  if (asked) {
+    return <WhoStep list={list} asked={asked} inPool={inPool} goes={goes} />;
+  }
+  return <ListStep list={list} busy={busy} inPool={inPool} goes={goes} />;
 }

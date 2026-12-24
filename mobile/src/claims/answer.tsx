@@ -21,7 +21,7 @@ import { answerClaim } from "~/app/players/claims";
 import { useAuth } from "~/lib/auth";
 import type { ClaimToAnswer } from "~/lib/claims/types";
 import { becomesTheirs, isItThem, playerLine, saidNoLine } from "~/lib/claims/words";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
 import { answering, mayPass } from "./carry";
 import { answerSaid, askedLine, figuresLine, lastPlayedLine, leftToAnswer, matchesLine, noMeans } from "./claims";
 import { keepYes } from "./kept";
@@ -109,7 +109,7 @@ function YesOrNo({ claims, onLeft }: { claims: readonly ClaimToAnswer[]; onLeft:
   const answer = async (yes: boolean) => {
     if (tooSoon()) return;
     const said = await once(yes ? "yes" : "no", async () => {
-      const heard = await answerClaim(claim.id, yes).catch(() => ({ data: null, error: NETWORK_ERROR_MESSAGE }));
+      const heard = await answerClaim(claim.id, yes).catch((e) => ({ data: null, error: whyNotDone(e) }));
       // It may have got there all the same, or not be one to answer any more.
       return heard.data ? heard : { ...heard, open: await stillToAnswer(queries, uid) };
     });

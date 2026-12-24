@@ -17,9 +17,9 @@ import { addExistingPlayersQuick, createPlayerQuick } from "~/app/teams/actions"
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { noteMyPlayers } from "~/lib/my-players";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { whyNotDone } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
-import { playerMatches, teammatesOf, typedHandle } from "~/lib/player-search";
+import { playerMatches, teammatesOf, typedHandle, typedPlayer } from "~/lib/player-search";
 import { rememberPlayer } from "~/lib/recent-players";
 import { playersWords, type Side } from "./setup";
 import type { NewMatch } from "./use-new-match";
@@ -65,7 +65,7 @@ const useSquad = (team: SetupTeam) => useSending(`squad ${team.id}`);
 function AddTicked({ m, team, ticked, onTicked, onClose }: Ticking & { onClose: () => void }) {
   const { busy, there, once } = useSquad(team);
   const add = () => once("add", async () => {
-    const { data, error } = await addExistingPlayersQuick(team.id, ticked.map((p) => p.id)).catch(() => ({ data: null, error: NETWORK_ERROR_MESSAGE }));
+    const { data, error } = await addExistingPlayersQuick(team.id, ticked.map((p) => p.id)).catch((e) => ({ data: null, error: whyNotDone(e) }));
     if (!data) return void toast.error(error ?? "They were not added. Try again.");
     m.joined(team.id, data.added.map((p) => ({ id: p.user_id, name: p.full_name })));
     const [refused] = data.refused;
@@ -83,7 +83,7 @@ function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: Setup
   const colors = useColors();
   const [query, setQuery] = useState("");
   const { busy, there, once } = useSquad(team);
-  const typed = query.trim().replace(/\s+/g, " ");
+  const typed = typedPlayer(query);
   const clubId = m.club?.id ?? team.club_id;
   const regulars = useMyPlayers(m.uid);
   // Strangers from three letters on, as on the site.
@@ -100,7 +100,7 @@ function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: Setup
   const make = () => once("make", async () => {
     if (!same.allow()) return;
     const request = `${team.id} ${typed}`;
-    const { data, error } = await createPlayerQuick(team.id, typed, null, requests.of(request)).catch(() => ({ data: null, error: NETWORK_ERROR_MESSAGE }));
+    const { data, error } = await createPlayerQuick(team.id, typed, null, requests.of(request)).catch((e) => ({ data: null, error: whyNotDone(e) }));
     if (!data) return void toast.error(error ?? "The player was not added. Try again.");
     requests.done(request);
     const player = { id: data.user_id, name: data.full_name };

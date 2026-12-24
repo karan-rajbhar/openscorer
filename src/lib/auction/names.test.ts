@@ -244,6 +244,12 @@ describe("what is private, in one name typed or pasted by itself", () => {
   });
 });
 
+it("one name is looked through at once, however long the text is", () => {
+  const from = performance.now();
+  expect(withoutContact(`Ola${"-".repeat(100_000)}Reed`)).toMatch(/^Ola-/);
+  expect(performance.now() - from).toBeLessThan(1_000);
+});
+
 describe("the names in a table, or after what they are", () => {
   it("lose the columns that say what a player is", () => {
     expect(

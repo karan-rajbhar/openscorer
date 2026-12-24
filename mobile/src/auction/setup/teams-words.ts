@@ -1,4 +1,3 @@
-import type { PendingOwner } from "~/lib/auction/store";
 import { summarise, type TeamSummary } from "~/lib/auction/summary";
 import type { AuctionStatus, AuctionTeam, LiveDoc } from "~/lib/auction/types";
 import { inShort, listed } from "~/lib/claims/words";
@@ -13,12 +12,6 @@ export function ownersSaid({ owners }: Pick<AuctionTeam, "owners">, invited: rea
     ...(invited?.length ? [invited.length === 1 ? `${invited[0]} has not signed in yet` : `${invited.length} invited have not signed in yet`] : []),
   ];
   return lines.length > 0 ? lines.join("\n") : invited ? "No owner yet" : null;
-}
-
-/** Who was asked to bid for a team and has not signed in yet. Asked by two organisers, they stand there once: `ids` go together. */
-export function askedFor(invites: readonly PendingOwner[], teamId: string): { email: string; ids: string[] }[] {
-  const own = invites.filter((i) => i.team_id === teamId);
-  return [...new Set(own.map((i) => i.email))].map((email) => ({ email, ids: own.filter((i) => i.email === email).map((i) => i.invite_id) }));
 }
 
 /** What was tapped in the list of teams. All else is as the auction has it: another organiser changes it too. */
@@ -55,13 +48,18 @@ export function lostSaid(out: readonly TeamSummary[]): string | null {
   return `${inShort(lose.map((t) => t.team.name))} ${lose.length === 1 ? "loses" : "lose"} ${listed(what)}.`;
 }
 
-/** Teams of the auction that have left the tournament meanwhile: saved again, it is without them. */
-export const goneSaid = (names: readonly string[]): string | null =>
-  names.length === 0 ? null : `${inShort(names)} ${names.length === 1 ? "is no longer in the tournament and leaves" : "are no longer in the tournament and leave"} the auction.`;
+export { askedFor, goneSaid } from "~/lib/auction/setup-words";
 
 /** The tournament's teams that are not in the auction. */
 export const leftOutSaid = (names: readonly string[]): string | null =>
   names.length === 0 ? null : `${inShort(names)} ${names.length === 1 ? "is in the tournament and does" : "are in the tournament and do"} not take part.`;
+
+/** Teams whose captains asked for a place, by the link they were sent: they are in the tournament once the organiser says yes. */
+export const askingSaid = (names: readonly string[]): { title: string; note: string } | null =>
+  names.length === 0 ? null : {
+    title: names.length === 1 ? "A team wants to play" : `${names.length} teams want to play`,
+    note: `${inShort(names)}. Accept ${names.length === 1 ? "it" : "them"} in the tournament first`,
+  };
 
 /** Why no team can be taken in or out any more; null while one can. */
 export const fixedSaid = (status: AuctionStatus): string | null =>

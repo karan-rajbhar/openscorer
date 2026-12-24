@@ -75,7 +75,7 @@ export function Trade({ now: heard }: { now: LiveAuction }) {
   };
   // Its answer got lost, and it is there all the same.
   const there = busy === null && asked !== null && results?.trades.some((t) => t.id === asked.request) === true;
-  useWhen(there, () => made(asked!.key, chosen === asked!.chosen ? undefined : "The trade is recorded as you first sent it, without your change"));
+  useWhen(there, () => { if (asked) made(asked.key, chosen === asked.chosen ? undefined : "The trade is recorded as you first sent it, without your change"); });
   // Another organiser has moved one of them.
   const changed = busy === null && !there && asked?.open === true && key !== asked.key;
   useWhen(changed, () => {

@@ -138,7 +138,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     const tooMany = names.length > MAX_PASTED_NAMES;
     const looks = busy === "look up";
     return {
-      waiting, title: "Paste a list of names",
+      waiting, back: leave, title: "Paste a list of names",
       body: (
         <>
           <Field
@@ -160,7 +160,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       setTurn(turn.at + 1 < turn.names.length ? { ...turn, at: turn.at + 1 } : null);
     };
     return {
-      waiting, title: `Who is "${asked.name}"?`, note: turn.names.length > 1 ? `${turn.at + 1} of ${turn.names.length}` : undefined,
+      waiting, back: () => setTurn(null), title: `Who is "${asked.name}"?`, note: turn.names.length > 1 ? `${turn.at + 1} of ${turn.names.length}` : undefined,
       body: (
         <>
           {asked.why ? <T c="muted">{asked.why}</T> : null}
@@ -188,7 +188,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   const twice = twiceIn(text);
   const off = busy !== null;
   return {
-    waiting, title: "Who comes in?", note: listSaid(rest) || undefined,
+    waiting, back: off ? undefined : change, title: "Who comes in?", note: listSaid(rest) || undefined,
     body: (
       <>
         {inside.length && rest.length ? <T v="small" c="muted">{inSaid(inside)}</T> : null}

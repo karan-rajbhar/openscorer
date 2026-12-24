@@ -13,8 +13,8 @@ import { RateLimiter } from "~/lib/overlay/rate-limit";
 /**
  * POST /api/auction/register: a player puts their name forward for a
  * tournament's auction, from the public form
- * (`/tournaments/{id}/auction/register`). Sign-in is by invite, so this is
- * the one write a signed-out visitor can make, and it is kept narrow: a
+ * (`/tournaments/{id}/auction/register`). Most players have no account, so
+ * nobody signs in for it, and what may be sent is kept narrow: a
  * same-origin JSON body of at most 2 KiB with a checked shape, a honeypot
  * and a rate limit, all before the first read. What it stores is a request
  * that waits for an organiser (`submitRegistration`): no account, no

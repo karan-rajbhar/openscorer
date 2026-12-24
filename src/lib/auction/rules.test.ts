@@ -115,6 +115,9 @@ describe("cleanRules", () => {
     // 11 players at 200 each is 2,200.
     expect(() => cleanRules(rules({ purse: 2_000 }))).toThrow(/purse/i);
     expect(cleanRules(rules({ purse: 2_200 })).purse).toBe(2_200);
+    expect(() =>
+      cleanRules(rules({ purse: 1_000, base_price: 2_000, min_squad: 1 })),
+    ).toThrow(/squads: 1 player at 2,000/);
   });
 
   it("refuses a largest squad below the smallest", () => {
@@ -129,6 +132,30 @@ describe("cleanRules", () => {
     expect(() =>
       cleanRules(rules({ increments: [{ from: 0, step: 0 }] })),
     ).toThrow(AuctionError);
+  });
+
+  it("says how much an amount can be to whoever sets a larger one", () => {
+    const most = "The most is 1,00,00,00,000";
+    expect(() => cleanRules(rules({ purse: 1_200_000_000 }))).toThrow(most);
+    expect(() =>
+      cleanRules(rules({ increments: [{ from: 0, step: 1_000_000_001 }] })),
+    ).toThrow(most);
+    expect(() =>
+      cleanRules(
+        rules({
+          categories: [
+            {
+              id: "",
+              name: "Gold",
+              base_price: 10_000_000_000,
+              max_per_team: null,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(most);
+    expect(() => cleanRules(rules({ purse: 0 }))).toThrow(/above 0/);
+    expect(cleanRules(rules({ purse: 1_000_000_000 })).purse).toBe(1e9);
   });
 
   it("names categories once each and gives each an id", () => {
@@ -156,6 +183,24 @@ describe("cleanRules", () => {
         }),
       ),
     ).toThrow(/once/i);
+  });
+
+  it("takes a category's name of 30 characters, and says so of a longer one", () => {
+    const named = (length: number) =>
+      cleanRules(
+        rules({
+          categories: [
+            {
+              id: "a",
+              name: "x".repeat(length),
+              base_price: 500,
+              max_per_team: null,
+            },
+          ],
+        }),
+      );
+    expect(named(30).categories[0]!.name).toHaveLength(30);
+    expect(() => named(31)).toThrow("Keep a category's name to 30 characters");
   });
 
   it("keeps money's sign short and falls back to the rupee", () => {
@@ -641,6 +686,8 @@ describe("amounts typed into a field", () => {
     expect(typedAmount("1,200")).toBe(1_200);
     expect(typedAmount(" 1 00 000 ")).toBe(100_000);
     expect(typedAmount("0")).toBe(0);
+    // Too large for a rule, but an amount: what is wrong with it can be said.
+    expect(typedAmount("99999999999999")).toBe(99_999_999_999_999);
     expect(typedAmount("")).toBeNull();
     expect(typedAmount("12.5")).toBeNull();
     expect(typedAmount("-5")).toBeNull();
