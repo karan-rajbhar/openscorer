@@ -150,7 +150,9 @@ import {
   endInningsLocally,
   deliveriesThisOver,
   matchWithInningsEnded,
+  isSameScore,
   leavesOpen,
+  missingFrom,
   replayOnDevice,
   undoneOnDevice,
   withoutUndone,
@@ -615,8 +617,11 @@ export function useScoring(
   /** "Restore ball" read back from the device, checked once a state shows. */
   const savedRedoRef = useRef<unknown>(null);
   const restoreRedoRef = useRef<() => void>(() => {});
-  /** Shows a ball that was on its way when scoring was closed, or is saved and not read back (set further down). */
-  const showOnItsWayRef = useRef<() => void>(() => {});
+  /**
+   * Puts what waits and is not on the screen there (set further down). `copied`:
+   * the match of this device's copy, which has just been shown.
+   */
+  const showOnItsWayRef = useRef<(copied?: Match) => void>(() => {});
 
   /** Save the undo history on the device (debounced; on page hide too). */
   const saveUndoHistory = useCallback(() => {
@@ -1186,8 +1191,7 @@ export function useScoring(
       localCtxRef.current = now;
       // Scored on the page that was over this one: put back now, the ball
       // would count after that.
-      const score = ["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const;
-      if (before && score.some((figure) => before[figure] !== now[figure])) clearUndone();
+      if (before && !isSameScore(before, now)) clearUndone();
       setPendingCount(getPendingCount(matchId));
       loadedSquadTeamsRef.current = resolveSquadTeamIds(cached.match);
       // The confirmed state and its documents: predicting from them shows
@@ -1200,7 +1204,7 @@ export function useScoring(
         baseRef.current = confirmed.base;
         void renderShown();
       }
-      showOnItsWayRef.current();
+      showOnItsWayRef.current(cached.match);
       setFromDevice(true);
       if (!asking && !uncovered) toast.info("Offline: showing the score saved on this device");
       return true;
@@ -1263,7 +1267,9 @@ export function useScoring(
         }
         shown = true;
         restoreRedoRef.current();
-        showOnItsWayRef.current();
+        // Not again on what was read since: the other scorer's ball may be the
+        // same one.
+        if (!deviceConfirmedRef.current) showOnItsWayRef.current();
       } finally {
         // Whatever the device's storage does, the screen does not stay
         // loading.
@@ -2679,11 +2685,11 @@ export function useScoring(
     return replayOnDevice(start, rest, match);
   };
 
-  /** The score `ctx`, worked out on this device, on the screen. */
-  const showOnDevice = (ctx: ReplayedContext) => {
+  /** The score `ctx`, worked out on this device, on the screen. `ball`: its last one, when that is new there. */
+  const showOnDevice = (ctx: ReplayedContext, ball?: BallEvent) => {
     localCtxRef.current = ctx;
     const { batting, bowling } = playersRef.current;
-    const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling);
+    const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling, ball);
     // Nothing is decided on the device: no result, no innings break.
     applyState({ ...state, match_completed: false, innings_break: false }, false);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
@@ -2695,15 +2701,39 @@ export function useScoring(
     if (confirmed) showOnDevice(scoreOnDevice(notConfirmed(), confirmed));
   };
 
-  // Such a ball was on no screen yet: missing there, it would be entered once
-  // more. What was scored after it was scored on a screen that had it.
+  // A ball that was on its way when scoring was closed, that is saved and not
+  // read back, or that was tapped just before the app was killed: missing on
+  // the screen, it would be entered once more.
   useEffect(() => {
-    showOnItsWayRef.current = () => {
+    showOnItsWayRef.current = (copied) => {
       const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
+      const shown = localCtxRef.current;
       const waiting = notConfirmed();
-      if (!confirmed || !waiting.filter(inOfflineMode).at(-1)?.unseen) return;
-      const { start, rest } = countOnDevice(waiting, confirmed);
-      showOnDevice(replayOnDevice(start, rest, confirmed.match));
+      const last = waiting.filter(inOfflineMode).at(-1);
+      if (!confirmed || !shown || !last || !(copied || last.unseen)) return;
+      const at = copied ?? match ?? confirmed.match;
+      const { counts, start, rest } = countOnDevice(waiting, confirmed);
+      const all = replayOnDevice(start, rest, at);
+      if (all.currentInnings !== shown.currentInnings) return;
+      const missing = missingFrom(shown, start, rest, at);
+      if (missing?.length) {
+        let ctx: ReplayedContext = shown;
+        for (const action of missing) {
+          const ball = action.type === "recordBall" ? action.payload.event : undefined;
+          if (ball && !ctx.deliveriesInOver) setLastBalls([]);
+          ctx = replayOnDevice(ctx, [action], at);
+          showOnDevice(ctx, ball);
+        }
+        setLastOverBowlerId(all.lastOverBowlerId ?? null);
+        return;
+      }
+      // The copy has something else (a ball taken back just before the app was
+      // killed): what waits is what will be sent, when all of it counts here.
+      const counted = !rest.some((a) => isCorrection(a) && !counts.includes(a));
+      if (missing ? last.unseen && last.type !== "recordBall" : last.unseen || (copied && counted)) {
+        showOnDevice(all);
+        if (!all.overCompleted) setLastBalls((was) => was.slice(0, all.deliveriesInOver));
+      }
     };
   });
 

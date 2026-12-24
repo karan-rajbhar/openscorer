@@ -287,6 +287,31 @@ export function replayOnDevice(
   return ctx;
 }
 
+/** Whether two are the same score: innings, balls, runs and wickets. */
+export const isSameScore = (a: LocalScoringContext, b: LocalScoringContext): boolean =>
+  (["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const).every(
+    (figure) => a[figure] === b[figure],
+  );
+
+/**
+ * Which of `actions`, replayed from `start`, the score `shown` does not have:
+ * those after the last it is level with. Null when it is level with none.
+ */
+export function missingFrom(
+  shown: LocalScoringContext,
+  start: ReplayedContext,
+  actions: readonly QueuedAction[],
+  match: DeviceInningsMatch | null,
+): QueuedAction[] | null {
+  let ctx = start;
+  let level = isSameScore(ctx, shown) ? 0 : null;
+  for (const [i, action] of actions.entries()) {
+    ctx = replayOnDevice(ctx, [action], match);
+    if (isSameScore(ctx, shown)) level = i + 1;
+  }
+  return level === null ? null : actions.slice(level);
+}
+
 /**
  * Whether this device cannot tell who is in, and who bowls, once `correction`
  * is saved behind `rest`: it goes on into balls that wait, or moves the batters

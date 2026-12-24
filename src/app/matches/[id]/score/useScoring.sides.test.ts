@@ -1346,6 +1346,58 @@ it("every copy the phone keeps of the screen is one that was on it", async () =>
   });
 });
 
+describe("without a signal the app is killed just after a tap", () => {
+  /** The queue has what was tapped, and no copy of the screen after it was kept. */
+  async function killedAfter(tap: () => Promise<unknown>) {
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new Error("killed");
+    });
+    await tap();
+    cleanup();
+    await new Promise((done) => setTimeout(done, 50));
+    put.mockRestore();
+  }
+  const seen = ({ current }: Screen) => {
+    const { match, strikerId, nonStrikerId, currentBowlerId, lastBalls } = current;
+    const { total_balls, total_runs, total_wickets } = match!.innings![match!.current_innings - 1]!;
+    const at = [strikerId, nonStrikerId, currentBowlerId, lastBalls];
+    return [match!.current_innings, total_balls, total_runs, total_wickets, ...at];
+  };
+
+  it.each<[string, (r: Screen) => Promise<unknown>]>([
+    ["a ball", (r) => balls(r, 1, { runsScored: 1 })],
+    ["a wide", (r) => balls(r, 1, { runsScored: 0, extras: 1, extraType: "wide" })],
+    ["a wicket", (r) => balls(r, 1, { isWicket: true, dismissalType: "bowled", dismissedPlayerId: "b1" })],
+    ["the last ball of an over", (r) => balls(r, 1, { runsScored: 1 })],
+    [
+      "runs to the batting side",
+      (r) =>
+        doing(() =>
+          r.current.handleAwardPenalty({ teamId: "TB", type: "penalty", runs: 5, reason: "Time wasting" }),
+        ),
+    ],
+    ["Undo", (r) => doing(() => r.current.handleUndo())],
+  ])("%s: the score opens with it, and with the balls of the over", async (what, tap) => {
+    seed({ overs_per_innings: 5 });
+    const r = await inningsEndedOnThePhone();
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, what.startsWith("the last") ? 5 : 2, { runsScored: 0 });
+    await settled();
+    await killedAfter(() => tap(r));
+    const again = await open();
+    expect(seen(again)).toEqual(seen(r));
+    const { strikerId, currentBowlerId } = again.current;
+    if (!strikerId) await bat(again, "b3", "b2");
+    if (!currentBowlerId) await bowl(again, "a10");
+    await balls(again, 1, { runsScored: 1 });
+    const [, , runs] = seen(again);
+    await signalBack(again);
+    expect(notSaved()).toEqual([]);
+    expect(seen(again)[2]).toBe(runs);
+  });
+});
+
 it("a ball put back without a signal brings back who came in and who bowled", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();
@@ -1724,6 +1776,7 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     signal(false);
     const r = await open();
     expect(score(r)).toEqual([1, 4]);
+    expect(r.current.lastBalls).toEqual(["4"]);
     await balls(r, 1, { runsScored: 1 });
     expect(score(r)).toEqual([2, 5]);
     await signalBack(r);
@@ -1751,6 +1804,23 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     expect(notSaved()).toEqual([]);
     expect(runsStored()).toEqual([4, 1]);
     expect(score(r)).toEqual([2, 5]);
+  });
+
+  it("shows once when the other scorer has entered the same one, and scoring is opened again", async () => {
+    const { online } = await onItsWay();
+    cleanup();
+    vi.stubGlobal("fetch", online);
+    const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+    await byTheOther("recordBall", { ...at, event: { runsScored: 4 } });
+    // The score is read, and what is sent gets no answer yet.
+    net.answers = 0;
+    const r = await open();
+    await settled();
+    expect(score(r)).toEqual([1, 4]);
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(score(r)).toEqual([1, 4]);
+    expect(runsStored()).toEqual([4]);
   });
 
   // The app has its keys on the screen as soon as this phone's copy is there.
