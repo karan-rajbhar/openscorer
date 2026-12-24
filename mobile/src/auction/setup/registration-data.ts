@@ -80,7 +80,10 @@ export async function findPlayers(name: string, clubId: string | null): Promise<
 
 /** The same for a name sent in. It is kept, so that the next one's can be made while this one is decided about. "": nobody's. */
 export function useFound(name: string, clubId: string | null): PlayerSearchState {
-  const query = useQuery({ queryKey: ["auctionSearch", name, clubId], queryFn: () => findPlayers(name, clubId), enabled: name !== "", retry: false, staleTime: SLOW_MS });
+  const queries = useQueryClient();
+  const queryKey = ["auctionSearch", name, clubId];
+  const query = useQuery({ queryKey, queryFn: () => findPlayers(name, clubId), enabled: name !== "", retry: false, staleTime: SLOW_MS });
   const status = !name ? "idle" : ({ ready: "done", missing: "done", failed: "failed", loading: "searching" } as const)[loadState(query)];
-  return { players: [], more: false, ...query.data, status, retry: () => void query.refetch() };
+  // Asked for by a tap, it begins anew and is seen to search. By itself it tries again without a word.
+  return { players: [], more: false, ...query.data, status, retry: () => void queries.resetQueries({ queryKey }) };
 }

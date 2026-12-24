@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
@@ -13,6 +13,8 @@ import { feels, parts } from "./__fixtures__/parts";
 // As in `run-page.test.tsx`: the page is drawn by the React that is here.
 await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, fireEvent, render, within } = await import("@testing-library/react");
+// Loaded before there was a window, the queries would take this for a server and try nothing again by themselves.
+environmentManager.setIsServer(() => false);
 
 /** What the server has, and who is on OpenScorer for the search. */
 const state = { ds: new MemoryDataSource(), found: [] as FoundPlayer[], mine: [] as MyPlayer[] };
@@ -93,6 +95,7 @@ const reading = async (id: string) => {
 vi.doMock("~/app/tournaments/auction-actions", () => ({ ...Object.fromEntries(sending), getAuctionRegistrations: reading }));
 
 const { approveRegistration, createAuction, rejectRegistration, setRegistrationOpen, submitRegistration } = await import("~/lib/auction/store");
+const { retryEvery } = (await import("../../../mobile/src/ui/load-state" as string)) as { retryEvery: (state: unknown) => number | false };
 const { Registration } = (await import("../../../mobile/src/auction/setup/registration" as string)) as { Registration: ComponentType<{ now: unknown }> };
 
 const rows = () => state.ds.all("auction_registrations") as unknown as AuctionRegistration[];
@@ -111,7 +114,8 @@ async function sendIn(...names: (string | Parameters<typeof submitRegistration>[
 
 /** The page as an organiser has it. What the server has reaches it by the auction's documents, `tell`. */
 async function open() {
-  const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  // As the app has it (`_layout.tsx`), but for the two tries more.
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchInterval: (query) => retryEvery(query.state) } } });
   const now = async () => {
     const auction = auctionOf(await state.ds.getById("auctions", "t1"))!;
     return { there: "here", id: "t1", auction, status: auction.status, pool: poolOf(await state.ds.getById("auction_pool", "t1")) };
@@ -476,6 +480,39 @@ describe("the search for a name", () => {
     await act(async () => { answer(Response.json({ players: [], more: false })); });
     await p.pass(50);
     expect(p.off("new")).toBe(false);
+  });
+});
+
+describe("a search that failed", () => {
+  const COULD_NOT = 'Could not check whether "Ravi Kumar" is on OpenScorer already.';
+
+  it("is seen to be made again at a tap", async () => {
+    await sendIn("Ravi Kumar");
+    searches = false;
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    expect(p.sheet()).toContain(COULD_NOT);
+    searches = true;
+    p.tap("Try again");
+    await p.pass(50);
+    expect(p.sheet()).not.toContain(COULD_NOT);
+    expect(p.off("new")).toBe(true);
+    await p.pass(150);
+    expect(p.sheet()).toContain("Ravi Kumar Plays for Lions · 42 matches");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("says so all the while it is made again by itself, and holds nobody back", async () => {
+    await sendIn("Ravi Kumar");
+    searches = false;
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    for (let i = 0; i < 200; i += 1) {
+      await p.pass(50);
+      expect(p.sheet()).toContain(COULD_NOT);
+      expect(p.off("new")).toBe(false);
+    }
+    expect(asked.length).toBeGreaterThan(1);
   });
 });
 
