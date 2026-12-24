@@ -34,12 +34,35 @@ const plainLine = (words: string, status: number) => new Response(words, { statu
 /** Why there is no report, in one plain line. */
 export const noReport = (why: string): Response => plainLine(why, 404);
 
+/**
+ * How many are made at one time, the others wait for their turn. A report
+ * takes the server's one processor for a quarter of a second: sixty at once,
+ * when its link goes round in a group, held up every other request for ten.
+ */
+const AT_ONCE = 2;
+let making = 0;
+const waiting: (() => void)[] = [];
+
+async function inLine<T>(make: () => Promise<T>): Promise<T> {
+  if (making < AT_ONCE) making += 1;
+  else await new Promise<void>((go) => waiting.push(go));
+  try {
+    return await make();
+  } finally {
+    // The place goes straight to the next in line.
+    const next = waiting.shift();
+    if (next) next();
+    else making -= 1;
+  }
+}
+
 /** The way to a report: whatever fails while it is read or drawn, whoever asked gets one plain line that says so. */
 export const reportRoute =
   (make: (id: string, request: Request) => Promise<Response>) =>
   async (request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> => {
     try {
-      return await make((await params).id, request);
+      const { id } = await params;
+      return await inLine(() => make(id, request));
     } catch (err) {
       console.error("A report could not be made:", err);
       return plainLine("The report could not be made. Try again in a moment.", 503);
