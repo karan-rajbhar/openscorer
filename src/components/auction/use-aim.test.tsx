@@ -7,10 +7,11 @@ interface Says {
   what: string;
   rest?: number;
   own?: boolean;
+  busy?: string | null;
 }
 
 function show(first: Says = { what: "1:400" }) {
-  const hook = renderHook(({ what, rest, own }: Says) => useAim(what, { rest, own }), {
+  const hook = renderHook(({ what, ...rest }: Says) => useAim(what, rest), {
     initialProps: first,
   });
   return {
@@ -112,6 +113,18 @@ describe("useAim, where the finger does not say it all", () => {
     expect(key.missed()).toBe(false);
     // Nor when it is back where it was.
     key.says({ what: "1:500" });
+    expect(key.missed()).toBe(false);
+  });
+
+  it("forgets a missed tap once anything else is sent: that is what there is to say", () => {
+    const key = show();
+    key.says({ what: "1:500" });
+    expect(key.lift()).toBe("soon");
+    key.says({ what: "1:500", busy: null });
+    expect(key.missed()).toBe(true);
+    key.says({ what: "1:500", busy: "resume" });
+    expect(key.missed()).toBe(false);
+    key.says({ what: "1:500", busy: null });
     expect(key.missed()).toBe(false);
   });
 });

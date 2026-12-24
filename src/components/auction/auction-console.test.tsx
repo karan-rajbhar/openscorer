@@ -516,6 +516,29 @@ describe("a tap while bids come in from the owners' phones", () => {
     expect(sent()).toMatchObject({ action: { type: "sell" }, rev: 8 });
   });
 
+  it("held back, does not hide why the next thing sent failed", async () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    expect(screen.getByText(/Tap again/)).toBeTruthy();
+    const { live } = auctionData({
+      ...options,
+      status: "paused",
+      lot: lot({ amount: 400, bids: 3, team_id: "tc" }),
+    });
+    act(() => watching.get("auction_live")!({ ...live!, rev: 9 }));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "no_connection",
+      message: "No answer from the server",
+    });
+    fireEvent.click(key(/^Resume/));
+    await later(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No answer from the server",
+    );
+  });
+
   it("goes at once after the auctioneer's own", async () => {
     show(options);
     fireEvent.pointerDown(key(/^Bears/));

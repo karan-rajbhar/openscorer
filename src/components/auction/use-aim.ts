@@ -26,8 +26,10 @@ export interface Aimed {
  * Guards one key (or a set that changes together). `what`: all that a tap
  * would do, in one string (player, price): the key is another one once that
  * changes. `own`: the last change came from this screen's own tap, which
- * nobody has to get used to; it may be told after the change. Without an
- * `onPressIn` (a screen reader's tap) only the wait counts.
+ * nobody has to get used to; it may be told after the change. `busy`: what is
+ * on its way (`useAuctionCommands`). A missed tap is forgotten with it, as
+ * what became of that is what there is to say. Without an `onPressIn` (a
+ * screen reader's tap) only the wait counts.
  *
  * It belongs in a part that stays while players come and go: what a key says
  * when the hook starts counts as read, so one that starts with each player
@@ -35,12 +37,16 @@ export interface Aimed {
  */
 export function useAim(
   what: string,
-  { rest = AIM_MS, own = false }: { rest?: number; own?: boolean } = {},
+  {
+    rest = AIM_MS,
+    own = false,
+    busy = null,
+  }: { rest?: number; own?: boolean; busy?: string | null } = {},
 ): Aimed {
   const key = useRef<AimKey>({ what, rest, own, since: -Infinity });
   const touch = useRef<Touch | null>(null);
   const [missed, setMissed] = useState<string | null>(null);
-  if (missed !== null && missed !== what) setMissed(null);
+  if (missed !== null && (busy || missed !== what)) setMissed(null);
 
   // Before the next tap can come in, so not an effect that waits for a paint.
   useLayoutEffect(() => {

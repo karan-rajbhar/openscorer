@@ -1244,6 +1244,7 @@ export function AuctionConsole({
   const aim = useAim(lot ? `${lot.seq}:${lot.team_id}:${lot.amount}` : "", {
     rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS,
     own: own === "bid" || own === "undo",
+    busy,
   });
   const seconds = useCountdown(lot?.deadline, snap.offset);
   useWakeLock(live?.status === "live");
