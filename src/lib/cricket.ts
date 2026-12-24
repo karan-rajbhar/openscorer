@@ -1,4 +1,4 @@
-import type { DlsRevision } from "./firebase/types";
+import type { DlsRevision, PutThrough } from "./firebase/types";
 import { daysOf, isTwoInningsMatch, lastMainInningsOf } from "./multi-innings";
 import type {
   BattingPerformance,
@@ -1232,12 +1232,28 @@ export function calculateSuperstars(match: Match): SuperstarTeam {
   };
 }
 
+const NOBODY_WON: Record<string, string> = {
+  tie: "Tied",
+  draw: "Drawn",
+  no_result: "No result",
+};
+
+/** How a match ended that nobody won: "Tied", "Abandoned". Null where it was played to a win. */
+export function endWithoutWinner(match: {
+  status?: string | null;
+  result_type?: string | null;
+}): string | null {
+  if (match.status !== "completed") return formatStatus(match.status);
+  return NOBODY_WON[match.result_type ?? ""] ?? null;
+}
+
 export interface MatchResultContext {
   result_description?: string | null;
   status?: string | null;
   winning_team_id?: string | null;
   win_margin?: number | null;
   win_margin_type?: string | null;
+  through?: PutThrough | null;
   team1_id?: string;
   team2_id?: string;
   team1?: { id?: string; name: string; short_name?: string | null } | null;
@@ -1250,12 +1266,27 @@ export interface MatchResultContext {
   }> | null;
 }
 
+/** Who goes on from a match that nobody won, as its organisers say: "Bay Crows go through". */
+export function goingOn(match: MatchResultContext): string | null {
+  const { team_ids: on = [], cup = false } = match.through ?? {};
+  const over = match.status === "completed" || match.status === "abandoned";
+  if (!over || match.winning_team_id) return null;
+  if (on.length > 1) return "The cup is shared";
+  const side = [match.team1, match.team2].find((t) => t && t.id === on[0]);
+  return side ? `${side.name} ${cup ? "get the cup" : "go through"}` : null;
+}
+
 /**
  * Returns a human-friendly match result string ensuring the winning team name is explicitly present.
  * Solves the issue where legacy or engine results only stored "Won by 9 wickets" without the winning team.
+ * Where nobody won, it goes on with who goes through: "Match tied. Bay Crows go through".
  */
 export function formatMatchResult(match: MatchResultContext): string {
   const desc = match.result_description?.trim();
+  const on = goingOn(match);
+  if (on) {
+    return `${(desc || formatStatus(match.status)).replace(/\.$/, "")}. ${on}`;
+  }
 
   if (!desc) {
     if (match.status === "completed") return "Match completed";

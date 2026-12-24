@@ -6,7 +6,7 @@ import { useSending } from "@/data/use-sending";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /** Everything that shows a tournament, its teams and its matches. */
-export const readAgain = (queries: QueryClient) => readListsAgain(queries, "matches", "tournamentRegistrations");
+export const readAgain = (queries: QueryClient) => readListsAgain(queries, "matches", "matchDetail", "tournamentRegistrations");
 
 /**
  * Sends the server's actions for a tournament, one at a time: `busy` says

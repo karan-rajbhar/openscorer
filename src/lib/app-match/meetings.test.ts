@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("~/app/matches/queries", () => ({}));
 
-import { sidesInBattingOrder } from "~/lib/cricket";
+import { goingOn, sidesInBattingOrder } from "~/lib/cricket";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { fetchHeadToHead } from "~/lib/hooks/useMatchQueries";
@@ -22,10 +22,14 @@ const on = makeMatch({ id: "now", status: "scheduled" });
 const sides = { team1_id: "t1", team2_id: "t2" };
 let source: MemoryDataSource;
 
+async function meetings() {
+  const db = serverClientFor({ ds: source, db: null, getUser: async () => null });
+  return recordOf(on, await fetchHeadToHead(db as never, "t1", "t2"))!;
+}
+
 /** The rows of "Head to head": each side, in bold or quiet, and what stands at the end. */
 async function rows() {
-  const db = serverClientFor({ ds: source, db: null, getUser: async () => null });
-  const record = recordOf(on, await fetchHeadToHead(db as never, "t1", "t2"))!;
+  const record = await meetings();
   return [...record.next, ...record.past].map((m) => [
     ...(sidesInBattingOrder(m) as MatchSide[]).map((s) => `${s.team.name} ${scoreOf(m, s)}${isQuiet(m, s) ? "" : " (bold)"}`),
     endOf(m).map((w) => w.words).join(" "),
@@ -54,6 +58,13 @@ describe("earlier meetings of two sides", () => {
       ["Royal Tigers 163/4", "Coastal Kings 88/3 (bold)", "Live 10.5 ov"],
       ["Royal Tigers 245 & 290/8d (bold)", "Coastal Kings 312 & 148/10", "Won by 75 runs"],
     ]);
+  });
+
+  it("say who went through from a tie, which is no win", async () => {
+    await source.update("matches", "test", { winning_team_id: null, result_type: "tie", result_description: "Match tied", through: { team_ids: ["t2"], cup: false } });
+    const record = await meetings();
+    expect(record).toMatchObject({ wins: [0, 0], others: 1 });
+    expect(record.past.map(goingOn)).toEqual(["Coastal Kings go through"]);
   });
 
   it("cost a read for each match, whatever its innings", async () => {

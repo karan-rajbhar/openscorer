@@ -5,7 +5,12 @@
  * progress is re-read, see `loadShareMatch`).
  */
 
-import { matchFormatLabel, oversFromBalls } from "./cricket";
+import {
+  formatMatchResult,
+  goingOn,
+  matchFormatLabel,
+  oversFromBalls,
+} from "./cricket";
 import type { MatchesRow } from "./firebase/types";
 
 export type ShareMatch = Pick<
@@ -20,6 +25,8 @@ export type ShareMatch = Pick<
   | "innings_summary"
   | "balls_per_over"
   | "result_description"
+  | "winning_team_id"
+  | "through"
   | "venue"
   | "match_format"
   | "overs_per_innings"
@@ -46,7 +53,12 @@ export interface MatchShareSummary {
   sides: [ShareSide, ShareSide];
   /** Result, or format and venue. */
   footer: string;
-  /** Changes whenever the score does (cache key for the image URL). */
+  /**
+   * The footer in the picture, where a line does not wrap: who goes through
+   * from a match that nobody won has one of its own.
+   */
+  lines: string[];
+  /** Changes with the score, and with who goes through (cache key for the image URL). */
   version: string;
 }
 
@@ -142,7 +154,13 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   ];
 
   const vs = `${sides[0].name} vs ${sides[1].name}`;
-  const result = match.result_description?.trim() || "";
+  const ended = {
+    ...match,
+    team1: match.team1_snapshot,
+    team2: match.team2_snapshot,
+  };
+  const desc = match.result_description?.trim() || "";
+  const result = desc && formatMatchResult(ended);
   let title = vs;
   if (match.status === "completed" && result) {
     title = `${vs} — ${result}`;
@@ -164,14 +182,19 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
     result || chase || (live ? "Live on OpenScorer" : format),
   ].filter(Boolean);
 
+  const footer = result || chase || format;
+  const on = goingOn(ended);
+
   return {
     title,
     description: descriptionParts.join(". "),
     status,
     sides,
-    footer: result || chase || format,
+    footer,
+    lines: (on ? [desc, on] : [footer]).filter(Boolean),
     version: [
       match.status,
+      ...(match.through?.team_ids ?? []),
       ...innings.map(
         (i) =>
           `${i.total_runs ?? 0}-${i.total_wickets ?? 0}-${i.total_balls ?? 0}`,

@@ -170,6 +170,38 @@ describe("HeadToHead", () => {
     expect(screen.getByText("Royal Tigers won by 15 runs")).toBeInTheDocument();
   });
 
+  it("says who went through from a tie, which is no win", () => {
+    vi.mocked(matchQueries.useHeadToHeadQuery).mockReturnValue({
+      data: [
+        {
+          id: "semi",
+          title: "Semi-final 1",
+          status: "completed",
+          scheduled_at: "2026-05-10T14:00:00Z",
+          venue: null,
+          winning_team_id: null,
+          result_type: "tie",
+          result_description: "Match tied",
+          through: { team_ids: ["t2"], cup: false },
+          team1_id: "t1",
+          team2_id: "t2",
+          innings: [],
+        },
+      ],
+      isLoading: false,
+      error: null,
+    } as never);
+
+    render(<HeadToHead team1={team1} team2={team2} currentMatchId="m1" />);
+
+    expect(
+      screen.getByText("Match tied. Coastal Kings go through"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      "Royal Tigers 0 wins, Coastal Kings 0 wins, 1 tied or no result",
+    );
+  });
+
   it("names a side that has won the last meetings in a row", () => {
     const won = (id: string) => ({
       id,

@@ -62,3 +62,36 @@ describe("start_super_over", () => {
     expect(inningsCount()).toBe(2);
   });
 });
+
+describe("who the organisers put through from a tied knockout match", () => {
+  /** 6 each, and somebody was put through; then this. */
+  async function after(...steps: Parameters<GoldenReplay["step"]>[0][]) {
+    const { side, replay, match, start } = setup();
+    for (let i = 0; i < 12; i += 1)
+      await replay.step({ kind: "ball", ball: { runs: 1 } });
+    const through = { team_ids: [match().team1_id], cup: false };
+    await side.ds.update("matches", "M", { through });
+    for (const step of steps) await replay.step(step);
+    return { match, start, through };
+  }
+  const last = (runs: number) =>
+    ({ kind: "update", update: { innings: 2, index: 5, runs } }) as const;
+
+  it("is forgotten when it goes on: by a super over, or an undo", async () => {
+    const { match, start, through } = await after();
+    expect(match().through).toEqual(through);
+    await start("first");
+    expect(match()).toMatchObject({ status: "live", through: null });
+
+    const undone = await after({ kind: "undo" });
+    expect(undone.match()).toMatchObject({ status: "live", through: null });
+  });
+
+  it("is forgotten when a correction gives it a winner, not when it stays a tie", async () => {
+    const won = await after(last(2));
+    expect(won.match()).toMatchObject({ result_type: "win", through: null });
+
+    const { match, through } = await after(last(1));
+    expect(match()).toMatchObject({ result_type: "tie", through });
+  });
+});

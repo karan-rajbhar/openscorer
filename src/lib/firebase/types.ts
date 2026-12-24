@@ -264,6 +264,20 @@ export interface DlsRevision {
   by_hand?: boolean;
 }
 
+/**
+ * Who goes on from a knockout match that nobody won (rain, a tie, a side
+ * that did not come), as the organisers say (`matches.through`). No win:
+ * whatever counts wins reads `winning_team_id`.
+ */
+export interface PutThrough {
+  /** One of its two sides; both of a final's: they share the cup. */
+  team_ids: string[];
+  /** Said of the final: who gets the cup. */
+  cup: boolean;
+  /** Since when they say so. */
+  at?: string;
+}
+
 export interface TeamPlayersRow {
   id: string;
   team_id: string | null;
@@ -409,6 +423,8 @@ export interface MatchesRow {
   result_description: string | null;
   /** The chase target revised by DLS, if any (cleared by a manual target). */
   dls_revision?: DlsRevision | null;
+  /** Null once somebody wins it, or it goes on. */
+  through?: PutThrough | null;
   /**
    * Innings each side may bat: 2 in a Test or another two-innings match
    * (`~/lib/multi-innings`), whose third and fourth innings are real

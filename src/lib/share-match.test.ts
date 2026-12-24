@@ -123,6 +123,17 @@ describe("share messages", () => {
     );
   });
 
+  it("says who goes on when nobody won", () => {
+    const wet = sampleMatch({
+      status: "abandoned",
+      result_description: "Match abandoned: Rain",
+      through: { team_ids: ["t1"], cup: false },
+    });
+    expect(matchShareMessage(wet).split("\n").at(-1)).toBe(
+      "Match abandoned: Rain. Strikers go through",
+    );
+  });
+
   it("leaves the link out for a link share, which sends it on its own", () => {
     expect(matchShareMessage(sampleMatch()).split("\n").at(-1)).toBe(
       "Bowling: R Patel 1/18 (2.2)",

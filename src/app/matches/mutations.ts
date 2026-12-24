@@ -82,6 +82,29 @@ function matchShapeOf(
   return { twoInnings, overs, days };
 }
 
+/**
+ * Two teams of a tournament meet again: what its organisers said of a match of
+ * theirs that nobody won (`matches.through`) no longer stands.
+ */
+async function takeBackThrough(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  tournamentId: string,
+  teamIds: string[],
+): Promise<void> {
+  const { data } = await db
+    .from("matches")
+    .select("id, through")
+    .eq("tournament_id", tournamentId)
+    .in("team1_id", teamIds)
+    .in("team2_id", teamIds);
+  for (const { id, through } of data ?? []) {
+    if (!through) continue;
+    await db.from("matches").update({ through: null }).eq("id", id);
+    await refreshLiveState(db, id);
+    invalidateMatchCache(id);
+  }
+}
+
 /** `requestId`: see `~/lib/made-once`. */
 export async function createMatch(sent: MatchFormData, requestId?: string) {
   const db = await createServerClient();
@@ -125,7 +148,7 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
       ? db
           .from("tournaments")
           .select(
-            "id, created_by, club_id, season_id, last_man_stands, golden_ball",
+            "id, created_by, club_id, season_id, last_man_stands, golden_ball, knockout_made_at",
           )
           .eq("id", formData.tournamentId)
           .maybeSingle()
@@ -229,6 +252,14 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
   if (formData.tournamentId) {
     if (!tournament) {
       return { data: null, error: "Selected tournament does not exist" };
+    }
+
+    // A match made by hand tells who goes on in a knockout.
+    if (tournament.knockout_made_at && !isTournamentAdmin) {
+      return {
+        data: null,
+        error: "Only the tournament's organisers add matches to its knockout",
+      };
     }
 
     // Only confirmed teams play: a request still waiting does not count.
@@ -367,6 +398,9 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
     if (matchError) {
       console.error("Error creating match:", matchError);
       return { data: null, error: matchError.message };
+    }
+    if (tournament && isTournamentAdmin) {
+      await takeBackThrough(db, tournament.id, [team1.id, team2.id]);
     }
     revalidatePath("/matches");
     return { data: match, error: null };

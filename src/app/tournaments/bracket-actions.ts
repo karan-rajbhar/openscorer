@@ -2,12 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { allowanceRefusal } from "~/lib/allowance";
+import { endWithoutWinner, formatStatus } from "~/lib/cricket";
+import type {
+  MatchChangeReply,
+  MatchChangeRequest,
+} from "~/lib/firebase/rpc/match-changes";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { mayOrganise } from "~/lib/firebase/who-may";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
 import { inTurn } from "~/lib/made-once";
+import { invalidateMatchCache } from "~/lib/match-cache";
+import { NOTHING_TO_CHOOSE } from "~/lib/match-changes";
 import {
   bracketMatches,
   byEntry,
@@ -31,11 +38,27 @@ import { fixtureRulesOf, isTournamentOver } from "./rules";
  * organisers set in it); writes: the new matches, and with the first knockout
  * round its teams (`knockout_seeds`), which the rounds after it go by. A
  * match of the knockout that was deleted is made again before anything else.
+ * From one that nobody won goes on whom the organisers put through
+ * (`putThrough`).
  */
 
 export interface NextRoundOptions {
   groupCount?: number;
   qualifiersPerGroup?: number;
+}
+
+/** A match of the knockout that nobody won: the organisers say who goes on. */
+export interface UndecidedMatch {
+  id: string;
+  /** "Semi-final 2". */
+  label: string;
+  /** "Abandoned", "Tied". */
+  ended: string;
+  /** Then it is about the cup, which the two can share. */
+  final: boolean;
+  teams: TeamSnapshot[];
+  /** Whom they chose, so far. */
+  chosen: readonly string[];
 }
 
 export interface NextRoundPreview {
@@ -44,6 +67,8 @@ export interface NextRoundPreview {
   label: string | null;
   matches: { label: string; home: string; away: string }[];
   byes: string[];
+  /** Also those that are answered: that can be changed until the next round is made. */
+  undecided: UndecidedMatch[];
   /** Why nothing can be created yet, who won, or what was deleted. */
   message: string | null;
   /** Inputs this step needs (mixed tournaments). */
@@ -145,7 +170,7 @@ async function load({
     db
       .from("matches")
       .select(
-        "id, title, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, scheduled_at, created_at, actual_end_time, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
+        "id, title, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, through, scheduled_at, created_at, actual_end_time, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
       )
       .eq("tournament_id", tournamentId),
     db
@@ -203,6 +228,56 @@ function nameOf(loaded: Loaded, teamId: string): string {
   return loaded.teams.get(teamId)?.name ?? "Team";
 }
 
+/**
+ * What the round of this match is called, where it is for the organisers to
+ * say who goes on from it: nobody won it, and no match made since tells. Null
+ * for all others. What they said of it already is left aside: it can be
+ * changed.
+ */
+function askedIn(loaded: Loaded, match: BracketMatch): string | null {
+  // Of the groups' only those that were planned: one made by hand that its
+  // group lacked can be the knockout's.
+  const planned = match.stage === "group" && match.round !== null;
+  if (match.winnerId || planned) return null;
+  const matches = loaded.matches.map((m) =>
+    m === match ? { ...m, through: undefined } : m,
+  );
+  const next = plan({ ...loaded, matches }, {});
+  return next.kind === "undecided" && next.matchIds.includes(match.id)
+    ? next.label
+    : null;
+}
+
+function undecidedOf(loaded: Loaded): UndecidedMatch[] {
+  return loaded.matches
+    .flatMap((m) => {
+      const round = askedIn(loaded, m);
+      if (!round) return [];
+      const { id, title, status, resultType, through = [] } = m;
+      return {
+        id,
+        label: title?.startsWith(round) ? title.split(": ")[0]! : round,
+        ended:
+          endWithoutWinner({ status, result_type: resultType }) ??
+          formatStatus(status),
+        final: round === "Final",
+        teams: [m.team1Id, m.team2Id].map(
+          (t) =>
+            loaded.teams.get(t) ?? {
+              id: t,
+              name: nameOf(loaded, t),
+              short_name: null,
+              logo_url: null,
+            },
+        ),
+        chosen: through,
+      };
+    })
+    .sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
+    );
+}
+
 function previewOf(
   loaded: Loaded,
   options: NextRoundOptions,
@@ -216,6 +291,7 @@ function previewOf(
     label: null,
     matches: [],
     byes: [],
+    undecided: undecidedOf(loaded),
     message: null,
     needsGroupCount: format === "mixed" && !groupStage,
     // Not when one of its matches was made by hand, and the others are missing.
@@ -265,8 +341,16 @@ function previewOf(
         ...base,
         message: `${next.matchIds.length} ${next.matchIds.length === 1 ? "match has" : "matches have"} no winner yet. Decide ${next.matchIds.length === 1 ? "it" : "them"} (a super over or a replay) first.`,
       };
-    case "complete":
-      return { ...base, message: `${nameOf(loaded, next.championId)} won the tournament.` };
+    case "complete": {
+      const names = next.championIds.map((t) => nameOf(loaded, t));
+      return {
+        ...base,
+        message:
+          names.length > 1
+            ? `${names.join(" and ")} share the cup.`
+            : `${names[0]} won the tournament.`,
+      };
+    }
     case "invalid":
       return { ...base, message: next.reason };
   }
@@ -434,4 +518,88 @@ async function makeRound(
     },
     error: null,
   };
+}
+
+/**
+ * The organisers say who goes on from a match of the knockout that nobody won
+ * (rain, a tie, a side that did not come), or who gets the cup: one side, or
+ * both. It can be changed until the round after it is made.
+ */
+export async function putThrough(
+  tournamentId: string,
+  matchId: string,
+  teamIds: string[],
+): Promise<{ error: string | null }> {
+  try {
+    const { data: its, error } = await open(tournamentId);
+    if (!its) return { error };
+    // As that round is made (`createNextRound`): never with the other side.
+    return await inTurn(its.db, `matches-${tournamentId}`, () =>
+      choose(its, matchId, teamIds),
+    );
+  } catch (err) {
+    console.error("putThrough failed:", err);
+    return { error: "Could not save your choice. Try again" };
+  }
+}
+
+/** What `putThrough` does when it is its turn. */
+async function choose(
+  its: Opened,
+  matchId: string,
+  teamIds: string[],
+): Promise<{ error: string | null }> {
+  const { data: loaded, error } = await load(its);
+  if (!loaded) return { error };
+  const match = loaded.matches.find((m) => m.id === matchId);
+  if (!match) return { error: NOTHING_TO_CHOOSE };
+  const round = askedIn(loaded, match);
+  const refusal = round ? null : madeSince(loaded, match, teamIds);
+  if (refusal) return { error: refusal };
+  const { data, error: failed } = await its.db.rpc<MatchChangeReply>(
+    "change_match",
+    {
+      p_match_id: matchId,
+      p_change: {
+        kind: "put_through",
+        tournamentId: its.tournament.id,
+        teamIds,
+        cup: round === "Final",
+        // It was so before the next match was made, where that says it already.
+        at: round ? new Date().toISOString() : (match.endedAt ?? ""),
+      } satisfies MatchChangeRequest,
+    },
+  );
+  if (failed) throw new Error(failed.message);
+  if (data?.refused) return { error: data.refused };
+  invalidateMatchCache(matchId);
+  revalidatePath(`/matches/${matchId}`);
+  revalidatePath(`/tournaments/${its.tournament.id}`);
+  return { error: null };
+}
+
+/**
+ * Why there is nothing to say of this match any more: mostly the next one is
+ * made, with one of its two. Null where that is the one who was chosen now.
+ */
+function madeSince(
+  loaded: Loaded,
+  match: BracketMatch,
+  teamIds: string[],
+): string | null {
+  const next = loaded.matches.find(
+    (made) =>
+      made.stage !== "group" &&
+      askedIn(
+        { ...loaded, matches: loaded.matches.filter((m) => m !== made) },
+        match,
+      ),
+  );
+  const on = [match.team1Id, match.team2Id].filter(
+    (t) => t === next?.team1Id || t === next?.team2Id,
+  );
+  if (!next || on.length !== 1) return NOTHING_TO_CHOOSE;
+  if (teamIds.join() === on.join()) return null;
+  const what = next.title?.startsWith("Final: ") ? "The final" : "The next match";
+  return `${what} is made with ${nameOf(loaded, on[0]!)}. Delete it first.`;
 }

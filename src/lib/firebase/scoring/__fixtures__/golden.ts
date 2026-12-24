@@ -230,6 +230,8 @@ export async function legacySnapshot(
       if (table === "innings" && PER_BALL_INNINGS_FIELDS.has(k)) continue;
       if (table === "partnerships" && PARTNERSHIP_SPLIT_FIELDS.has(k)) continue;
       if (table === "matches" && k === "recent_client_actions") continue;
+      // Said by hand, added after the recording (super-over.test.ts).
+      if (table === "matches" && k === "through") continue;
       out[k] = v === undefined ? null : v;
     }
     let text = JSON.stringify(out, Object.keys(out).sort());

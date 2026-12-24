@@ -10,6 +10,7 @@ import { ListCard, ListRow } from "~/components/ds/list";
 import { PageContainer, PageHeader, SectionHeader } from "~/components/layout/page";
 import { Search } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
+import { formatMatchResult } from "~/lib/cricket";
 
 export const metadata = { title: "Search" };
 
@@ -138,7 +139,13 @@ export default async function SearchPage({
                 // one name on one day differ (N13).
                 subtitle={joinParts(
                   [
-                    x.status === "completed" ? x.result_description : null,
+                    x.status === "completed" && x.result_description
+                      ? formatMatchResult({
+                          ...x,
+                          team1: x.team1_snapshot,
+                          team2: x.team2_snapshot,
+                        })
+                      : null,
                     // In the viewer's time zone, not the server's.
                     x.scheduled_at ? (
                       <LocalDate value={x.scheduled_at} format="cardTime" />

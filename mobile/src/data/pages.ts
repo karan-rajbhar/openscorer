@@ -9,7 +9,7 @@ import type { Match } from "~/lib/match-types";
 
 export const MATCH_COLUMNS = `
   id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, balls_per_over, status, venue, scheduled_at,
-  result_type, win_margin, win_margin_type, result_description, winning_team_id, team1_id, team2_id,
+  result_type, win_margin, win_margin_type, result_description, winning_team_id, through, team1_id, team2_id,
   tournament_id, tournament:tournaments(id, name),
   ${MATCH_TEAM_COLUMNS},
   innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, is_completed, declared, follow_on, target_runs)

@@ -14,7 +14,7 @@ const day = (n: number) => new Date(Date.UTC(2026, 6, n, 10)).toISOString();
 
 /** A match made on day `n` and won two days later; without a winner it is still to be played. */
 const made = (n: number, a: string, b: string, winner: string | null, more: object = {}) => ({
-  id: `${a}-${b}-${n}`, team1_id: a, team2_id: b, status: winner ? "completed" : "scheduled", result_type: winner ? "win" : null, winning_team_id: winner,
+  id: `${a}-${b}-${n}`, team1_id: a, team2_id: b, team1: { id: a, name: a }, team2: { id: b, name: b }, status: winner ? "completed" : "scheduled", result_type: winner ? "win" : null, winning_team_id: winner,
   stage: null, round: null, group_name: null, title: `${a} vs ${b}`, created_at: day(n), scheduled_at: day(n), actual_end_time: winner ? day(n + 2) : null, ...more,
 });
 const inGroup = (group_name: string) => ({ stage: "group", round: 1, group_name });
@@ -26,12 +26,14 @@ const cup = (format: string, seeds: string[], matches: object[]) =>
     tournament: { id: "cup", status: "ongoing", tournament_format: format, knockout_seeds: seeds, knockout_made_at: day(2) },
     entries: seeds.map((id) => ({ team_id: id, status: "confirmed", team: { id, name: id } })), table: [], matches: withGroups(matches as never),
   }) as unknown as TournamentPage;
-const says = (d: TournamentPage) => ({ todo: todosOf(d).map((t) => `${t.title}: ${t.note}`), winner: winnerOf(d)?.teamId ?? null });
+const says = (d: TournamentPage) => ({ todo: todosOf(d).map((t) => `${t.title}: ${t.note}`), winner: winnerOf(d)?.teamIds.join(" and ") ?? null });
 
 const FINAL_TO_MAKE = { todo: ["Make the next round: Final: everything before it is played"], winner: null };
-const NO_WINNER = { todo: ["A match has no winner: Decide it before the next round"], winner: null };
+const ASKS = (a: string, b: string) => ({ todo: [`Who goes through?: ${a} or ${b}`], winner: null });
+const ASKS_OF_THE_CUP = (a: string, b: string) => ({ todo: [`Who gets the cup?: ${a} or ${b}`], winner: null });
+const ASKS_TWICE = { todo: ["2 matches have no winner: Say who goes through"], winner: null };
 const WAITS = { todo: [], winner: null };
-const wonBy = (winner: string) => ({ todo: ["Close the tournament: The final is played"], winner });
+const wonBy = (winner: string) => ({ todo: ["Close the tournament: The final is over"], winner });
 
 describe("a group's match that was rained off, and played after all once the semi-finals were there", () => {
   const seeds = ["a1", "b1", "a2", "b2"];
@@ -49,8 +51,8 @@ describe("a group's match that was rained off, and played after all once the sem
 
   it("does not decide a final that was rained off", () => {
     const wet = final({ ...RAIN, actual_end_time: day(7) });
-    expect(says(cup("mixed", seeds, [...until, wet]))).toEqual(NO_WINNER);
-    expect(says(cup("mixed", seeds, [...until, late, wet]))).toEqual(NO_WINNER);
+    expect(says(cup("mixed", seeds, [...until, wet]))).toEqual(ASKS_OF_THE_CUP("a1", "a2"));
+    expect(says(cup("mixed", seeds, [...until, late, wet]))).toEqual(ASKS_OF_THE_CUP("a1", "a2"));
   });
 
   it("does not stand in the way of a final made with New match", () => {
@@ -109,9 +111,9 @@ describe("a semi-final that was washed out", () => {
   const names = (rows: object[]) => says(cup("knockout", seeds, rows));
 
   it("is to be decided until one of its two plays the final", () => {
-    expect(names([one, two])).toEqual(NO_WINNER);
+    expect(names([one, two])).toEqual(ASKS("t2", "t3"));
     // Before it was played, that was no final yet.
-    expect(names([one, two, made(4, "t1", "t2", "t1")])).toEqual(NO_WINNER);
+    expect(names([one, two, made(4, "t1", "t2", "t1")])).toEqual(ASKS("t2", "t3"));
     expect(names([one, two, made(6, "t1", "t2", null)])).toEqual(WAITS);
     expect(names([one, two, made(6, "t1", "t2", "t2")])).toEqual(wonBy("t2"));
     // The lower seed can have won the toss, and the two who are out play as well.
@@ -120,18 +122,33 @@ describe("a semi-final that was washed out", () => {
 
   it("is decided the same way when there was rain on both", () => {
     const both = [wet(1, "t1", "t4"), two];
-    expect(names(both)).toEqual({ todo: ["A match has no winner: Decide it before the next round"], winner: null });
+    expect(names(both)).toEqual(ASKS_TWICE);
     expect(names([...both, made(6, "t1", "t2", "t2")])).toEqual(wonBy("t2"));
     // For the third place, before the final and after it.
-    expect(names([...both, made(6, "t3", "t4", "t3")])).toEqual(NO_WINNER);
+    expect(names([...both, made(6, "t3", "t4", "t3")])).toEqual(ASKS_TWICE);
     expect(names([...both, made(6, "t3", "t4", "t3"), made(7, "t1", "t2", "t1")])).toEqual(wonBy("t1"));
   });
 
   it("is played again first where that was made", () => {
     expect(names([one, two, made(6, "t2", "t3", null)])).toEqual(WAITS);
-    expect(names([one, two, made(6, "t2", "t3", null, { ...RAIN, actual_end_time: day(7) })])).toEqual(NO_WINNER);
+    expect(names([one, two, made(6, "t2", "t3", null, { ...RAIN, actual_end_time: day(7) })])).toEqual(ASKS("t2", "t3"));
     expect(names([one, two, made(6, "t2", "t3", null, { ...RAIN, actual_end_time: day(7) }), made(8, "t1", "t3", "t1")])).toEqual(wonBy("t1"));
     expect(names([one, two, made(6, "t2", "t3", "t3")])).toEqual(FINAL_TO_MAKE);
+  });
+
+  it("is left behind once the organisers say who goes through, and the final by one winner or two", () => {
+    const through = (...team_ids: string[]) => ({ through: { team_ids, cup: false } });
+    const said = [one, { ...two, ...through("t3") }];
+    expect(names(said)).toEqual(FINAL_TO_MAKE);
+    expect(names([{ ...wet(1, "t1", "t4"), ...through("t4") }, two])).toEqual(ASKS("t2", "t3"));
+    const final = (more: object) => [...said, made(6, "t1", "t3", null, { stage: "knockout", round: 2, title: "Final: t1 vs t3", ...RAIN, actual_end_time: day(8), ...more })];
+    expect(names(final({}))).toEqual(ASKS_OF_THE_CUP("t1", "t3"));
+    expect(names(final(through("t3")))).toEqual(wonBy("t3"));
+    expect(names(final(through("t1", "t3")))).toEqual(wonBy("t1 and t3"));
+    expect(winnerOf(cup("knockout", seeds, final(through("t1", "t3"))))?.words).toBe("Joint winners");
+    // They play it after all: until then nobody has won.
+    expect(names([...final(through("t1", "t3")), made(9, "t1", "t3", null)])).toEqual(WAITS);
+    expect(names([...final(through("t1", "t3")), made(9, "t1", "t3", "t1")])).toEqual(wonBy("t1"));
   });
 });
 
@@ -141,7 +158,10 @@ it("the first round is behind a cup once it is there, also when all of it was ma
   expect(roundTitle({ ...cup("knockout", seeds, []), tournament: { tournament_format: "knockout" } } as never)).toBe("Make the first round");
   expect(title([made(5, "t2", "t3", null)])).toBe("Next round");
   expect(title([made(5, "t2", "t3", "t2")])).toBe("Next round");
-  expect(title([made(5, "t2", "t3", "t2"), made(8, "t1", "t2", "t1")])).toBe("Next round");
+  // No round comes after the final.
+  expect(title([made(5, "t2", "t3", "t2"), made(8, "t1", "t2", "t1")])).toBe("The final");
+  expect(title([made(5, "t2", "t3", "t2"), made(8, "t1", "t2", null, RAIN)])).toBe("The final");
+  expect(title([made(5, "t2", "t3", null, RAIN)])).toBe("Next round");
 });
 
 it("a semi-final made ahead with New match is not made twice when a quarter-final is played again", () => {

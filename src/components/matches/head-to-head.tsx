@@ -16,7 +16,7 @@ import {
   useHeadToHeadQuery,
   type HistoricalMatchSummary as HistoricalMatch,
 } from "~/lib/hooks/useMatchQueries";
-import { sidesInBattingOrder } from "~/lib/cricket";
+import { formatMatchResult, sidesInBattingOrder } from "~/lib/cricket";
 import { ref } from "~/lib/match-lines";
 import type { Innings, MatchTeam } from "~/lib/match-types";
 import { matchCardLabel, matchStart } from "./match-card";
@@ -253,7 +253,7 @@ function MeetingCard({
   }
   const sides = meetingSides(m, team1, team2);
   const note =
-    status === "completed" ? m.result_description || "Match completed" : null;
+    status === "completed" ? formatMatchResult({ ...m, team1, team2 }) : null;
   const context = meetingContext(m);
   return (
     <MatchCard

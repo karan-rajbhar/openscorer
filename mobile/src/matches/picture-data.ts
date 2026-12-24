@@ -30,6 +30,8 @@ export interface PictureData {
   format: string | null;
   sides: PictureSide[];
   line: string | null;
+  /** Who goes through from a match nobody won: apart, as a long line is cut. */
+  on: string | null;
   award: string | null;
   innings: PictureInnings[];
   foot: string;
@@ -40,7 +42,7 @@ export const isWhole = (match: Match): boolean => (match.innings ?? []).every((i
 
 function lineOf(match: Match, sides: MatchSide[]): string | null {
   if (match.status === "scheduled") return matchNote(match, sides);
-  if (!isLive(match)) return formatMatchResult(match) || `Match ${formatStatus(match.status).toLowerCase()}`;
+  if (!isLive(match)) return formatMatchResult({ ...match, through: null }) || `Match ${formatStatus(match.status).toLowerCase()}`;
   const now = matchSituation(match);
   // The mark at the top says that already.
   return now === "Live" ? null : now;
@@ -73,7 +75,7 @@ const inningsOf = (from: ExportTeamStats, batting: MatchSide, bowling: MatchSide
 export function pictureOf(match: Match): PictureData {
   const sides = sidesInBattingOrder(match) as [MatchSide, MatchSide];
   const [first, second] = sides;
-  const { team1, team2, playerOfTheMatch } = buildExportSummary(match, "");
+  const { team1, team2, playerOfTheMatch, on } = buildExportSummary(match, "");
   const started = sides.some((s) => s.innings);
   const competition = competitionNameOf(match);
   const format = matchFormatLabel(match);
@@ -84,6 +86,7 @@ export function pictureOf(match: Match): PictureData {
     format: competition ? format : null,
     sides: sides.map((s) => sideOf(match, s, started)),
     line: lineOf(match, sides),
+    on,
     award: match.status === "completed" ? (playerOfTheMatch ?? null) : null,
     innings: [inningsOf(team1, first, second), inningsOf(team2, second, first)].filter((i) => i.batters.length + i.bowlers.length > 0),
     foot: [dated ? null : shortDate(match.scheduled_at ?? match.actual_start_time), match.venue?.trim()].filter(Boolean).join(" · "),

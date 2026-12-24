@@ -5,7 +5,7 @@ import { Button } from "~/components/ui/button";
 import { ClubSuggestionCard } from "~/components/matches/club-suggestion";
 import { Loader2, Award, Play, Eye, Share2, Pencil } from "lucide-react";
 import { LiveIndicator } from "~/components/matches/live-indicator";
-import { rankPlayersByImpact } from "~/lib/cricket";
+import { formatMatchResult, rankPlayersByImpact } from "~/lib/cricket";
 import { totalsLine } from "../after-match";
 import type { LoadedScreen } from "./use-scoring-screen";
 
@@ -61,7 +61,7 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
         <div className="space-y-3 rounded-xl border border-border bg-card p-4">
           <div className="min-w-0">
             <p className="text-balance text-sm font-semibold">
-              {match.result_description || "Match completed"}
+              {formatMatchResult(match)}
             </p>
             {totals && (
               <p className="font-score text-xs tabular-nums text-muted-foreground">

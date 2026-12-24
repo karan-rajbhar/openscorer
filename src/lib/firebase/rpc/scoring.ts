@@ -768,6 +768,7 @@ function reopenedMatchPatch(now: string): Partial<MatchesRow> {
     winning_team_id: null,
     win_margin: null,
     win_margin_type: null,
+    through: null,
     player_of_the_match_id: null,
     updated_at: now,
   };
@@ -937,7 +938,7 @@ async function settleResult(
   }
   const result = (k: (typeof RESULT_FIELDS)[number]) => matchPatch[k] ?? null;
   if (RESULT_FIELDS.some((k) => result(k) !== (match[k] ?? null))) {
-    const patch: Partial<MatchesRow> = { updated_at: now };
+    const patch: Partial<MatchesRow> = { through: null, updated_at: now };
     for (const k of RESULT_FIELDS) Object.assign(patch, { [k]: result(k) });
     t.patch("matches", match.id, patch);
   }
@@ -2622,6 +2623,7 @@ export async function startSuperOver(
       current_ball: 0,
       winning_team_id: null,
       result_type: null,
+      through: null,
       result_description: "Super Over in progress",
       actual_end_time: null,
       updated_at: now,

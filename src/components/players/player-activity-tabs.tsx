@@ -28,6 +28,7 @@ import { TeamLogo } from "~/components/teams/team-logo";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   formatHowOut,
+  formatMatchResult,
   formatPlayerRole,
   strikeRate,
   economyRate,
@@ -72,6 +73,7 @@ export interface PerformanceMatch {
   venue?: string | null;
   result_description?: string | null;
   winning_team_id?: string | null;
+  through?: Match["through"];
   team1: PerformanceTeam;
   team2: PerformanceTeam;
 }
@@ -206,16 +208,21 @@ function MatchOpponentCell({
   );
 }
 
+/** How the match ended; null until then, where its status is shown. */
+const resultOf = (match: PerformanceMatch | null | undefined) =>
+  match?.result_description ? formatMatchResult(match) : null;
+
 /** Last cells of a batting or bowling row: the result and the scorecard link. */
 function MatchResultCells({ match }: { match?: PerformanceMatch | null }) {
+  const result = resultOf(match);
   return (
     <>
       <TableCell>
         <div
           className="max-w-[200px] truncate text-xs text-muted-foreground"
-          title={match?.result_description ?? ""}
+          title={result ?? ""}
         >
-          {match?.result_description ?? (
+          {result ?? (
             <MatchStatusChip status={match?.status ?? "scheduled"} />
           )}
         </div>
@@ -436,7 +443,7 @@ export function PlayerActivityTabs({
                     bp.bowler?.full_name,
                     bp.fielder?.full_name,
                   ),
-                  bp.match?.result_description,
+                  resultOf(bp.match),
                 ]}
               />
             ))}
@@ -581,7 +588,7 @@ export function PlayerActivityTabs({
                     bp.runs_conceded,
                     bp.balls_bowled || ballsFromOvers(Number(bp.overs_bowled)),
                   )}`,
-                  bp.match?.result_description,
+                  resultOf(bp.match),
                 ]}
               />
             ))}

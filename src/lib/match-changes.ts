@@ -1,8 +1,8 @@
 /**
  * What an action on a match other than a delivery changes: its settings, a
- * revised target, ending it early. Pure: each works out the whole change,
- * or why not, from the match and its innings as they stand, and
- * `rpc/match-changes.ts` writes it in one transaction.
+ * revised target, ending it early, who goes on from it. Pure: each works out
+ * the whole change, or why not, from the match and its innings as they
+ * stand, and `rpc/match-changes.ts` writes it in one transaction.
  */
 
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
@@ -465,5 +465,47 @@ export function endEarlyChange(
         .filter((i) => !i.is_completed)
         .map((i) => [i.id, { is_completed: true }]),
     ),
+  };
+}
+
+export interface PutThroughParams {
+  tournamentId: string;
+  /** One of the match's two sides; both of a final's: they share the cup. */
+  teamIds: string[];
+  /** Whether it is the final. */
+  cup: boolean;
+  /** Since when they go on. */
+  at: string;
+}
+
+export const NOTHING_TO_CHOOSE =
+  "There is nothing to choose for this match now";
+
+/**
+ * Who goes on from a knockout match that nobody won. Which match that is, and
+ * that the round after it is still to be made, `putThrough`
+ * (`app/tournaments/bracket-actions`) has looked at; the match itself can have
+ * been opened again since, or won.
+ */
+export function putThroughChange(
+  match: MatchesRow,
+  { tournamentId, teamIds, cup, at }: PutThroughParams,
+): PlannedChange {
+  const over = match.status === "completed" || match.status === "abandoned";
+  if (match.tournament_id !== tournamentId || !over || match.winning_team_id) {
+    return { error: NOTHING_TO_CHOOSE };
+  }
+  const sides = [match.team1_id, match.team2_id].filter((t) =>
+    teamIds.includes(t),
+  );
+  const most = cup ? 2 : 1;
+  if (!sides.length || sides.length > most || sides.length < teamIds.length) {
+    return { error: "Choose one of the two sides" };
+  }
+  // Said once more: it stands since it was said first.
+  if (match.through?.team_ids.join() === sides.join()) return { done: true };
+  return {
+    match: { through: { team_ids: sides, cup, at } },
+    innings: new Map(),
   };
 }

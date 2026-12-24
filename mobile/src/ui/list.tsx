@@ -26,7 +26,7 @@ export function List({ children }: { children: ReactNode }) {
 interface RowProps {
   title: string;
   note?: string | null;
-  /** Two of each, unless the end of it is what has to be read. */
+  /** Two of each, unless the end of it is what has to be read (0: all of it). */
   titleLines?: number;
   noteLines?: number;
   lead?: ReactNode;

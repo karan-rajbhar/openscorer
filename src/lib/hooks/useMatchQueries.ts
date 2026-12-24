@@ -641,6 +641,7 @@ export interface HistoricalMatchSummary {
   winning_team_id: string | null;
   result_type: string | null;
   result_description: string | null;
+  through?: Match["through"];
   team1_id: string;
   team2_id: string;
   overs_per_innings?: number | null;
@@ -672,6 +673,7 @@ const HEAD_TO_HEAD_SELECT = `
   winning_team_id,
   result_type,
   result_description,
+  through,
   team1_id,
   team2_id,
   overs_per_innings,

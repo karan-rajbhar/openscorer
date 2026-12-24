@@ -34,6 +34,8 @@ import {
   formatBowlerOvers,
   formatDecimalOvers,
   formatFowOvers,
+  formatMatchResult,
+  goingOn,
   inningsBalls,
   isWicketFall,
   oversFromBalls,
@@ -97,6 +99,8 @@ export interface MatchExportSummary {
   live: boolean;
   /** The result; while live, where the match stands (see `matchSituation`). */
   result: string;
+  /** Who goes through from a match nobody won: apart, as a long result is cut. */
+  on: string | null;
   matchUrl: string;
   team1: ExportTeamStats;
   team2: ExportTeamStats;
@@ -171,7 +175,8 @@ export function buildExportSummary(
       ? `${shortDate(match.scheduled_at)}, ${timeOfDay(match.scheduled_at)}`
       : null,
     live: isLive(match),
-    result: matchSituation(match),
+    result: matchSituation({ ...match, through: null }),
+    on: goingOn(match),
     matchUrl,
     team1: inningsStats(first, second),
     team2: inningsStats(second, first),
@@ -204,7 +209,7 @@ const isLive = (match: Pick<Match, "status">) =>
 export function matchSituation(match: Match): string {
   if (!isLive(match)) {
     return (
-      match.result_description?.trim() ||
+      formatMatchResult(match) ||
       (match.status === "abandoned" ? "Match abandoned" : "Match completed")
     );
   }
