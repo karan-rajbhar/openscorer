@@ -1598,6 +1598,30 @@ describe("an auction that is over", () => {
     ).rejects.toThrow(/finished/);
     expect(ds.all("users")).toHaveLength(users);
   });
+
+  it("changes nobody's category or price any more", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: null },
+      ],
+    });
+    await send({ type: "start" });
+    await send({ type: "finish" });
+    const before = poolOf(await ds.getById(AUCTION_POOL, T));
+    await expect(
+      setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m"),
+    ).rejects.toThrow("The auction has finished");
+    await expect(
+      updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 }),
+    ).rejects.toThrow("The auction has finished");
+    expect(poolOf(await ds.getById(AUCTION_POOL, T))).toEqual(before);
+    // Opened again, it can be put right.
+    await send({ type: "reopen" });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m");
+    await updatePoolPlayer(ds, ORG, T, "p1", { base_price: 500 });
+    const [first] = poolOf(await ds.getById(AUCTION_POOL, T))!.players;
+    expect(first).toMatchObject({ category_id: "m", base_price: 500 });
+  });
 });
 
 describe("squads copied by two people at once", () => {

@@ -1360,6 +1360,9 @@ export async function updatePoolPlayer(
   const now = iso();
   await tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     const pool = await poolIn(t, id);
     const player = pool.players.find((p) => p.id === playerId);
     if (!player) throw new AuctionError(auctionMessage("unknown_player"));
@@ -1436,6 +1439,9 @@ export async function setPlayersCategory(
   const now = iso();
   return tx(ds, async (t) => {
     const auction = await auctionIn(t, id);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
     if (
       categoryId !== null &&
       !auction.rules.categories.some((c) => c.id === categoryId)
