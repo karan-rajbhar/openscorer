@@ -99,7 +99,7 @@ const PARTS: Record<string, unknown> = {
   useColors: () => ({}), radius: {}, play, playNext: play,
   router: { dismissTo: (to: string) => void went.push(to) },
   usePreventRemove: (held: boolean) => { back.held = held; },
-  useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({}), useQuery: () => ({}), useTournamentPage: () => ({}),
+  useLocalSearchParams: () => ({ id: "t1" }), useSend: () => ({ busy: null }), useQuery: () => ({}), useTournamentPage: () => ({}),
   // Whoever looks runs the auction, and their clock is the server's.
   useAuth: () => ({ user: { id: "org" }, loading: false }), useViewerQuery: () => ({ data: { organiser: true } }),
   serverAhead: () => 0, watchServerClock: () => () => undefined,

@@ -46,7 +46,8 @@ function NoAuction({ id, runs }: Pick<WhenThereOf, "id" | "runs">) {
   const navigation = useNavigation();
   // The auctioneer's page shows the new one by itself. Any other makes way for that one, which says what comes next.
   const hold = () => void send("auction", () => setUpAuction(id), () => { if (!runs && navigation.isFocused()) router.replace(`/tournaments/${id}/auction/run`); });
-  if (loading || (user && loadState(viewer) === "loading") || busy === "auction") return <AuctionBones />;
+  // Busy, one comes or goes: a key would do nothing.
+  if (loading || (user && loadState(viewer) === "loading") || busy !== null) return <AuctionBones />;
   const organiser = viewer.data?.organiser;
   return (
     <Empty

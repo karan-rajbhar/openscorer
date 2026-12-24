@@ -86,6 +86,7 @@ const OWN: Record<string, unknown> = {
   useLocalSearchParams: () => params,
   useIsFocused: () => true,
   useNavigation: () => ({ isFocused: () => true }),
+  useQueryClient: () => ({ setQueryData: () => undefined }),
   useTournamentPage: () => ({
     data: tournament.page.isError ? undefined : { entries: (tournament.of ?? TEAMS).map((id) => ({ id: `r-${id}`, team_id: id, status: "confirmed", team: { id, name: NAMES[id] } })) },
     isSuccess: !tournament.page.isError, isFetchedAfterMount: false, isFetching: false, refetch: async () => { tournament.reads += 1; }, ...tournament.page,
@@ -154,6 +155,7 @@ const later = <Done,>(work: () => Promise<Done>) =>
     setTimeout(() => (lost ? fail(new TypeError("Failed to fetch")) : ok(answer)), net.answer);
   }, 0));
 vi.doMock("~/app/tournaments/auction-actions", () => ({
+  removeAuction: (id: string) => { sent.push("remove"); return later(async () => { await store.discardAuction(ds, "org", id); return true as const; }); },
   setUpAuction: (id: string) => { sent.push("hold one"); return later(async () => { await store.createAuction(ds, "org", id); return true as const; }); },
   saveAuctionRules: (id: string, change: RulesChange) => { sent.push(change); return later(async () => { await store.saveRules(ds, "org", id, wire(change)); return true as const; }); },
   setAuctionPlayersCategory: (id: string, ids: string[], category: string | null) => { sent.push([ids, category]); return later(() => store.setPlayersCategory(ds, "org", id, wire(ids), category)); },

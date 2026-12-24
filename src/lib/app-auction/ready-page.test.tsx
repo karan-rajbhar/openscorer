@@ -84,6 +84,20 @@ describe("before there is an auction", () => {
     expect(heard.went).toEqual([`${RUN}/run`]);
   });
 
+  it("none is offered while one is being taken away: the key would do nothing", async () => {
+    // The news is here before the answer.
+    Object.assign(net, { news: 50, answer: 400 });
+    const p = await phone("run");
+    p.tap("More");
+    p.tap("auction-remove");
+    p.tap("remove-auction");
+    await p.pass(200);
+    expect(p.says("start") ?? p.says("next-players")).toBeNull();
+    expect(p.says(HOLD)).toBeNull();
+    await p.pass(1_000);
+    expect(heard.went).toEqual(["/tournaments/t1"]);
+  });
+
   it("without a line it says so, and can be asked for again", async () => {
     const p = await phone("run", { none: true });
     net.down = true;
