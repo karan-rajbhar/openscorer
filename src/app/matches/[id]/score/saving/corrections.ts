@@ -6,11 +6,7 @@
 
 import { editedBall } from "~/lib/firebase/scoring/ball-docs";
 import type { BallByBallRow } from "~/lib/firebase/types";
-import type {
-  QueuedAction,
-  SwapBattersPayload,
-  UpdateBallPayload,
-} from "~/lib/offline-queue";
+import type { QueuedAction, UpdateBallPayload } from "~/lib/offline-queue";
 import {
   laterBallsTo,
   overBowlerFixes,
@@ -48,8 +44,12 @@ function corrected<T extends LoggedBall>(balls: T[], a: QueuedAction): T[] {
   switch (a.type) {
     case "updateBall":
       return edited(balls, a.payload);
-    case "swapBatters":
-      return swapped(balls, a.payload);
+    case "swapBatters": {
+      const { inningsId, fromBallId, toBallId, strikerId } = a.payload;
+      const log = inningsLog(balls, inningsId);
+      const fix = swapBattersFixes(log, fromBallId, toBallId, strikerId);
+      return withFixes(balls, fix?.fixes ?? []);
+    }
     case "correctOverBowler": {
       const { inningsId, overNumber, bowlerId } = a.payload;
       const fix = overBowlerFixes(
@@ -84,19 +84,4 @@ function edited<T extends LoggedBall>(
   );
   const byId = new Map(later.map((b) => [b.id, b as T]));
   return next.map((b) => byId.get(b.id) ?? b);
-}
-
-function swapped<T extends LoggedBall>(
-  balls: T[],
-  swap: SwapBattersPayload,
-): T[] {
-  const { inningsId, fromBallId, toBallId, strikerId } = swap;
-  const fix = swapBattersFixes(
-    inningsLog(balls, inningsId),
-    fromBallId,
-    toBallId,
-  );
-  // The other one faces already: twice would be not at all.
-  if (!fix || (strikerId && fix.a !== strikerId)) return balls;
-  return withFixes(balls, fix.fixes);
 }

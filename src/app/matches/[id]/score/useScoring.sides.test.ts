@@ -633,6 +633,25 @@ describe("a correction", () => {
     expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
   });
 
+  it.each([
+    ["swapped them too: once", "swapBatters", null, { a1: 0, a2: 1 }],
+    ["said it was a5, not a1: still swapped", "replaceBatter", { fromId: "a1", toId: "a5" }, { a2: 1, a5: 0 }],
+  ])("of wrong ends, when the other scorer has %s", async (_what, type, payload, runs) => {
+    const r = await bowled(1, 0);
+    const swap = {
+      inningsId: r.current.match!.innings![0]!.id,
+      fromBallId: idOf(r, 1),
+      toBallId: null,
+      strikerId: "a1",
+    };
+    await byTheOther(type, payload ?? swap);
+    await doing(() => r.current.handleSwapBatters(swap));
+    await saved();
+    await settled();
+    expect(stored()).toEqual([2, 1, runs]);
+    expect(atTheCrease(r)).toEqual([Object.keys(runs).find((id) => id !== "a2"), "a2"]);
+  });
+
   it("refused, takes nothing with it that stands without it", async () => {
     const r = await bowled(0, 0);
     signal(false);

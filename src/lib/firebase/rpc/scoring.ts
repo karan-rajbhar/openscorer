@@ -2094,6 +2094,8 @@ export async function swapBatters(
     p_innings_id: string;
     p_from_ball_id: string;
     p_to_ball_id?: string | null;
+    /** Who faced the first ball, where the correction was made. */
+    p_striker_id?: string | null;
   },
 ): Promise<ScoringState> {
   return correctBalls(ctx, args.p_match_id, args.p_innings_id, ({ balls }) => {
@@ -2105,6 +2107,7 @@ export async function swapBatters(
       balls,
       args.p_from_ball_id,
       args.p_to_ball_id ?? null,
+      args.p_striker_id,
     );
     if (!range) throw new DbQueryError("invalid_input", "22000");
     const { fixes, a, b, first, last } = range;

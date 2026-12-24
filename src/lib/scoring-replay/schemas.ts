@@ -111,6 +111,8 @@ export const replayPayloadSchemasV1 = {
     inningsId: id,
     fromBallId: id,
     toBallId: id.nullable(),
+    // Optional (v1 still): who faced the first of them.
+    strikerId: id.nullish(),
   }),
   correctOverBowler: z.object({
     inningsId: id,

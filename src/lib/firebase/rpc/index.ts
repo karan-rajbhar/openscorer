@@ -173,6 +173,7 @@ export async function callRpc(
         p_innings_id: str(args, "p_innings_id"),
         p_from_ball_id: str(args, "p_from_ball_id"),
         p_to_ball_id: optStr(args, "p_to_ball_id"),
+        p_striker_id: optStr(args, "p_striker_id"),
       });
     case "correct_over_bowler":
       return correctOverBowler(scoring, {

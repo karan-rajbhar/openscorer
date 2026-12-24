@@ -1250,6 +1250,8 @@ export async function swapBatters(params: {
   inningsId: string;
   fromBallId: string;
   toBallId?: string | null;
+  /** Who faced the first of them: at the other end by now, it is made already. */
+  strikerId?: string | null;
   /** Idempotency key (offline queue id): a replay is not applied twice. */
   clientActionId?: string | null;
 }): Promise<Corrected> {
@@ -1257,6 +1259,7 @@ export async function swapBatters(params: {
     p_innings_id: params.inningsId,
     p_from_ball_id: params.fromBallId,
     p_to_ball_id: params.toBallId ?? null,
+    p_striker_id: params.strikerId ?? null,
     p_client_action_id: params.clientActionId ?? null,
   });
 }

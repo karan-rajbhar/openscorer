@@ -212,7 +212,7 @@ export interface SwapBattersPayload {
   inningsId: string;
   fromBallId: string;
   toBallId: string | null;
-  /** Who faces the first of them before it; for this device only. */
+  /** Who faces the first of them before it: at the other end by then, it is made already. */
   strikerId?: string | null;
 }
 
