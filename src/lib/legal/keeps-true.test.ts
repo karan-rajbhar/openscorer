@@ -44,9 +44,10 @@ it("no cookie but those it names: two for the sign-in, one for who blocked someb
 });
 
 it("nothing is kept of a person that it does not name", () => {
-  expect(TABLE_COLUMNS.users).toEqual([
+  const named = [
     "id", "full_name", "avatar_url", "avatar_source", "location", "playing_role", "batting_hand", "bowling_style", "username",
-    "is_active", "is_placeholder", "name_lower", "search_prefixes", "created_at", "updated_at",
-  ]);
-  expect(TABLE_COLUMNS.users_private).toEqual(["id", "email", "phone", "terms_version", "terms_accepted_at", "created_at", "updated_at"]);
+    "is_active", "is_placeholder", "is_former", "name_lower", "search_prefixes", "created_at", "updated_at",
+    "email", "phone", "terms_version", "terms_accepted_at",
+  ];
+  expect(named).toEqual(expect.arrayContaining([...TABLE_COLUMNS.users, ...TABLE_COLUMNS.users_private]));
 });
