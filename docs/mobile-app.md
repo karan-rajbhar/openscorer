@@ -20,7 +20,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
-- **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
+- **What was opened from the search**, six at most, that somebody put the first steps on Home away, and which new version was put off: `localStorage` too.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
@@ -325,9 +325,19 @@ It is a development build, not Expo Go: Google sign-in, the lock screen and SQLi
 
 Before a commit: `npx tsc --noEmit` and `npx expo lint` in `mobile/`.
 
+## A newer version
+
+An app from the Releases page is told of the next one by nobody, and an old one goes on doing what was put right long ago. So on Android it asks the site, once an hour at most and only while Home or Settings is in front: `GET /api/app/version` (`src/app/api/app/version/route.ts`) names the newest release and its file. The site knows it from where GitHub's `/releases/latest` leads, and keeps the answer for ten minutes.
+
+- **Home** has a card with "Get it" and "Later" (`home/new-version.tsx`). "Later" puts off that version for a week. It is nowhere else but in Settings: not in the middle of a match or an auction.
+- **The phone's browser** gets the file, which is then opened by hand. To install by itself an app needs a permission that Google Play does not give to one like ours.
+- **Only our own releases, or our page in the Play Store,** are opened, whatever the answer says (`home/newer-app.ts`, tested in `src/lib/app-home`). Once the app is in the store, let the route name that page.
+- **To take a bad version back,** delete its release: the one before is the newest again. Phones that have it keep it until there is a higher number.
+
 ## Before the stores
 
 - The Android signing key's SHA-1 in the Firebase console (Project settings, the Android app): Google refuses sign-in on Android without it. Google Play signs with a key of its own, whose SHA-1 goes there too.
+- Or give Google Play our own signing key when the app is first uploaded. With another key the store's app does not install over the one from the Releases page: whoever has that must remove it first, and with it the balls not sent yet.
 - Sign in with Apple: the App Store asks for it next to Google sign-in.
 - Deleting one's account from inside the app: both stores ask for it. The site has no such page yet.
 - Push messages, for followers and for a live score on the lock screen of people watching.
