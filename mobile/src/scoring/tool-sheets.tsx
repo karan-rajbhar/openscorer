@@ -1,4 +1,4 @@
-import { Ban, BellRing, CircleStop, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserCog, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
+import { Ban, BellRing, CircleStop, CloudRain, Coffee, Flag, Handshake, PencilLine, Share2, SlidersHorizontal, Sun, Swords, Table2, Target, UserCog, UserMinus, UserPen, UsersRound, Volume2, Zap } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -11,12 +11,17 @@ import { List, Row, SwitchRow } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
+import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useSave } from "~/app/matches/[id]/score/useSave";
+import { updateDlsTarget } from "~/app/matches/mutations";
 import { inningsOvers } from "~/lib/cricket";
 import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
+import { afterRain, rainOf, type Rain } from "./rain";
+import { RainView } from "./rain-view";
 import { endTitle, toolGroups, type Tool } from "./tools";
+import { NO_SIGNAL } from "./words";
 
 const teamsOf = (s: LoadedScreen) => [
   { value: s.match.team1_id ?? "1", label: s.match.team1?.name ?? "Team 1" },
@@ -130,18 +135,41 @@ export function TargetSheet({ s }: { s: LoadedScreen }) {
 function TargetForm({ s }: { s: LoadedScreen }) {
   const [target, setTarget] = useState(String(s.currentInnings?.target_runs ?? ""));
   const [overs, setOvers] = useState(String(inningsOvers(s.match, s.currentInnings?.innings_number ?? 2) || ""));
+  /** Worked out by DLS, in the same sheet; back goes to the two fields. */
+  const [rain, setRain] = useState<Rain | null>(null);
   const close = () => s.setShowReviseTargetDialog(false);
   const { saving, save } = useSave(`target:${s.matchId}`, close);
-  const send = () =>
-    save(async () => {
-      const { error } = await s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null });
-      if (error) toast.error(error);
-      return !error;
-    });
+  const button = (id: string, label: string, ready: boolean, send: () => Promise<{ error?: string | null }>) => (
+    <Button
+      testID={id} wide label={s.isOffline ? NO_SIGNAL : label} busy={saving} disabled={s.isOffline || !ready}
+      onPress={() => save(async () => {
+        const { error } = await send();
+        if (error) toast.error(error);
+        return !error;
+      })}
+    />
+  );
+  if (rain) {
+    const now = afterRain(s.match, rain);
+    const set = async () => {
+      const res = await callServer(() => updateDlsTarget(s.matchId, s.currentInnings?.id ?? "", now?.target ?? 0, now?.overs ?? 0));
+      if (!res.error) {
+        toast.success("Target updated");
+        void s.syncFromDb();
+      }
+      return res;
+    };
+    return (
+      <Sheet open onClose={() => setRain(null)} title="The target after rain" footer={button("set-rain-target", now ? `Set ${now.target} in ${now.overs} overs` : "Fill in the first innings", now !== null, set)}>
+        <RainView match={s.match} rain={rain} onChange={setRain} />
+      </Sheet>
+    );
+  }
   return (
-    <Sheet open onClose={close} title="Change the target" footer={<Button wide label="Save the target" busy={saving} disabled={!(Number(target) > 0)} onPress={send} />}>
+    <Sheet open onClose={close} title="Change the target" footer={button("save-target", "Save the target", Number(target) > 0, () => s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null }))}>
       <Field label="Runs to win" value={target} onChangeText={setTarget} keyboardType="number-pad" maxLength={4} />
       <Field label="Overs for the chase" value={overs} onChangeText={setOvers} keyboardType="number-pad" maxLength={3} />
+      <Button testID="after-rain" wide look="outline" icon={CloudRain} label="Work it out after rain (DLS)" onPress={() => setRain(rainOf(s.match, overs))} />
     </Sheet>
   );
 }

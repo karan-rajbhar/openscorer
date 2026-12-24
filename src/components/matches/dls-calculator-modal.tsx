@@ -13,40 +13,11 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { CloudRain, Check } from "lucide-react";
-import { calculateDlsTarget, calculateDlsParScore } from "~/lib/dls";
-import { ballsFromOvers, dlsRevisionFor, oversFromBalls } from "~/lib/cricket";
+import { targetAfterStop } from "~/lib/dls";
+import { dlsRevisionFor, oversFromBalls } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import { updateDlsTarget } from "~/app/matches/mutations";
 import { toast } from "sonner";
-
-/**
- * Where the chase stood when play stopped, from the form's fields: balls
- * bowled (none: before it started), wickets down (none before a ball), the
- * decimal overs left and the fewest overs the chase can be cut to (it must
- * leave at least part of an over to bowl).
- */
-function stoppageOf(
-  oversBowled: string,
-  wicketsDown: number,
-  oversPerSide: number,
-  ballsPerOver: number,
-) {
-  const fullBalls = oversPerSide * ballsPerOver;
-  const bowledBalls = Math.min(
-    Math.max(0, ballsFromOvers(Number(oversBowled) || 0, ballsPerOver)),
-    Math.max(0, fullBalls - 1),
-  );
-  return {
-    bowledBalls,
-    wickets:
-      bowledBalls > 0 ? Math.min(9, Math.max(0, Math.floor(wicketsDown))) : 0,
-    oversLeft: (fullBalls - bowledBalls) / ballsPerOver,
-    minOvers: Math.min(
-      oversPerSide,
-      Math.floor(bowledBalls / ballsPerOver) + 1,
-    ),
-  };
-}
 
 interface DlsCalculatorModalProps {
   match: Match;
@@ -92,25 +63,20 @@ export function DlsCalculatorModal({
     Math.max(1, defaultOvers - 5),
   );
 
-  const stop = stoppageOf(oversBowled, wicketsLost, t1Overs, bpo);
-  const t2Overs = Math.min(t1Overs, Math.max(stop.minOvers, t2Choice));
   const earlierRevision = dlsRevisionFor(match, 2);
-
-  const calculation = calculateDlsTarget({
+  const {
+    par: parScore,
+    minOvers,
+    overs: t2Overs,
+    ...calculation
+  } = targetAfterStop({
     team1Runs: t1Runs,
-    team1OversScheduled: t1Overs,
-    team2OversScheduled: t1Overs,
-    team2OversAvailable: t2Overs,
-    interruptionOversRemaining: stop.oversLeft,
-    interruptionWicketsLost: stop.wickets,
+    oversPerSide: t1Overs,
+    oversBowled,
+    wicketsDown: wicketsLost,
+    overs: t2Choice,
+    ballsPerOver: bpo,
   });
-  const parScore = calculateDlsParScore(
-    t1Runs,
-    t1Overs,
-    t1Overs,
-    stop.oversLeft,
-    stop.wickets,
-  );
 
   const handleApplyTarget = async () => {
     if (!inn2) {
@@ -274,7 +240,7 @@ export function DlsCalculatorModal({
             <input
               id="dls-t2-overs"
               type="range"
-              min={stop.minOvers}
+              min={minOvers}
               max={t1Overs}
               value={t2Overs}
               onChange={(e) => setT2Overs(Number(e.target.value))}
@@ -298,7 +264,7 @@ export function DlsCalculatorModal({
             </p>
           </div>
 
-          {stop.bowledBalls > 0 && (
+          {parScore !== null && (
             <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold">

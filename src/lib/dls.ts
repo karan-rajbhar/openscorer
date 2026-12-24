@@ -34,6 +34,8 @@
  * scorebook's 7.3.
  */
 
+import { ballsFromOvers } from "./cricket";
+
 // Resources remaining (%), indexed by whole overs left, then wickets lost.
 // prettier-ignore
 const STANDARD_EDITION_TABLE: readonly (readonly number[])[] = [
@@ -262,4 +264,87 @@ export function calculateDlsParScore(
     ),
   );
   return parScore(team1Runs, r1, r2Used, DEFAULT_G50);
+}
+
+/** A chase that was stopped once, as a scorer tells it. */
+export interface StoppedChase {
+  team1Runs: number;
+  /** As planned at the start, also if Team 1 was all out sooner. */
+  oversPerSide: number;
+  /** As a scorebook has them, "7.3"; 0 when the chase had not begun. */
+  oversBowled: string;
+  wicketsDown: number;
+  /** What the chase is cut to, the overs bowled before the stop among them. */
+  overs: number;
+  ballsPerOver: number;
+}
+
+/**
+ * The target of a chase stopped once, before its first ball or during it.
+ * The chase is never cut to what is bowled already: `minOvers` leaves at
+ * least part of an over. `par`: the score that ties if there is no more
+ * play; null when there was none yet.
+ */
+export function targetAfterStop({
+  team1Runs,
+  oversPerSide,
+  oversBowled,
+  wicketsDown,
+  overs: asked,
+  ballsPerOver,
+}: StoppedChase) {
+  const { bowledBalls, wickets, oversLeft, minOvers } = stoppageOf(
+    // A phone's keys may have a comma.
+    Number(oversBowled.replace(",", ".")) || 0,
+    wicketsDown,
+    oversPerSide,
+    ballsPerOver,
+  );
+  const overs = Math.min(oversPerSide, Math.max(minOvers, asked));
+  return {
+    ...calculateDlsTarget({
+      team1Runs,
+      team1OversScheduled: oversPerSide,
+      team2OversScheduled: oversPerSide,
+      team2OversAvailable: overs,
+      interruptionOversRemaining: oversLeft,
+      interruptionWicketsLost: wickets,
+    }),
+    overs,
+    minOvers,
+    par:
+      bowledBalls > 0
+        ? calculateDlsParScore(
+            team1Runs,
+            oversPerSide,
+            oversPerSide,
+            oversLeft,
+            wickets,
+          )
+        : null,
+  };
+}
+
+/** Where the chase stood: no wickets are down before its first ball. */
+function stoppageOf(
+  oversBowled: number,
+  wicketsDown: number,
+  oversPerSide: number,
+  ballsPerOver: number,
+) {
+  const fullBalls = oversPerSide * ballsPerOver;
+  const bowledBalls = Math.min(
+    Math.max(0, ballsFromOvers(oversBowled, ballsPerOver)),
+    Math.max(0, fullBalls - 1),
+  );
+  return {
+    bowledBalls,
+    wickets:
+      bowledBalls > 0 ? Math.min(9, Math.max(0, Math.floor(wicketsDown))) : 0,
+    oversLeft: (fullBalls - bowledBalls) / ballsPerOver,
+    minOvers: Math.min(
+      oversPerSide,
+      Math.floor(bowledBalls / ballsPerOver) + 1,
+    ),
+  };
 }
