@@ -1,4 +1,4 @@
-import { matchFormatLabel } from "~/lib/cricket";
+import { formatMatchResult, matchFormatLabel } from "~/lib/cricket";
 /**
  * iCalendar (RFC 5545) feeds of fixtures: a team's, a tournament's or a
  * club's matches as VEVENTs, for calendar apps that subscribe to
@@ -18,9 +18,10 @@ export interface CalendarMatch {
   actual_start_time?: string | null;
   actual_end_time?: string | null;
   result_description?: string | null;
+  winning_team_id?: string | null;
   updated_at?: string | null;
-  team1_snapshot?: { name?: string | null } | null;
-  team2_snapshot?: { name?: string | null } | null;
+  team1_snapshot?: { id?: string; name: string } | null;
+  team2_snapshot?: { id?: string; name: string } | null;
 }
 
 export interface CalendarFeed {
@@ -109,7 +110,7 @@ function descriptionOf(m: CalendarMatch, url: string): string {
   const format = matchFormatLabel(m);
   if (format !== "Match") lines.push(format);
   if (m.status === "completed" && m.result_description) {
-    lines.push(m.result_description);
+    lines.push(formatMatchResult({ ...m, team1: m.team1_snapshot, team2: m.team2_snapshot }));
   }
   lines.push(url);
   return lines.join("\n");

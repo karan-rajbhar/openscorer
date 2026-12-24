@@ -9,6 +9,7 @@ import { List, Row } from "@/ui/list";
 import { Press, SCROLL_DELAY } from "@/ui/press";
 import { Sheet } from "@/ui/sheet";
 import { Bone, CouldNotLoad } from "@/ui/states";
+import { IN_SHEET, Swipe } from "@/ui/swipe";
 import { Segmented, Tabs } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
@@ -114,18 +115,20 @@ function Fix({ s }: { s: LoadedScreen }) {
   return (
     <Sheet open tall onClose={close} title="Correct a ball" note="Tap the one that went wrong">
       {tabs.length > 3 ? <View style={{ marginHorizontal: -16 }}><Tabs items={tabs} value={inningsId ?? ""} onChange={go} /></View> : tabs.length > 1 ? <Segmented label="Innings" items={tabs} value={inningsId} onChange={go} /> : null}
-      {missing || onWay.length > 0 ? <T v="small" c="muted" accessibilityLiveRegion="polite">{missing ?? SAVING_LAST}</T> : null}
-      {overs.length > 0 ? (
-        <List>
-          {overs.slice(0, count).map((o) => (
-            <Over key={o.over} over={o.over} balls={o.balls} bowler={bowlersOf(o.balls, nameOf)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => askBowler(o.over)} />
-          ))}
-        </List>
-      ) : null}
-      {overs.length > count ? <Button wide look="soft" label="Earlier overs" onPress={() => setMany(count + FEW)} /> : null}
-      {saved || s.isOffline ? (
-        overs.length === 0 && !missing ? <T c="muted" center style={{ paddingVertical: 24 }}>No ball has been bowled in this innings yet.</T> : null
-      ) : waiting}
+      <Swipe items={tabs} value={inningsId ?? ""} onChange={go} style={IN_SHEET}>
+        {missing || onWay.length > 0 ? <T v="small" c="muted" accessibilityLiveRegion="polite">{missing ?? SAVING_LAST}</T> : null}
+        {overs.length > 0 ? (
+          <List>
+            {overs.slice(0, count).map((o) => (
+              <Over key={o.over} over={o.over} balls={o.balls} bowler={bowlersOf(o.balls, nameOf)} open={o.over === shown} onOpen={() => setOpen(o.over)} onBall={correct} onBowler={() => askBowler(o.over)} />
+            ))}
+          </List>
+        ) : null}
+        {overs.length > count ? <Button wide look="soft" label="Earlier overs" onPress={() => setMany(count + FEW)} /> : null}
+        {saved || s.isOffline ? (
+          overs.length === 0 && !missing ? <T c="muted" center style={{ paddingVertical: 24 }}>No ball has been bowled in this innings yet.</T> : null
+        ) : waiting}
+      </Swipe>
     </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { X } from "lucide-react-native";
-import { createContext, Fragment, memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture, useSimultaneousGestures } from "react-native-gesture-handler";
 import Animated, { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
@@ -12,6 +12,7 @@ import { T } from "./text";
 import { felt } from "@/bridge/haptics";
 import { BackFinger } from "@/links/back-preview";
 import { useColors } from "./theme";
+import { ToTop } from "./to-top";
 import { Toaster } from "./toaster";
 
 interface SheetProps {
@@ -69,16 +70,17 @@ const card = (tall: boolean, color: string) =>
   ({ flexGrow: tall ? 1 : 0, flexShrink: 1, width: "100%", maxWidth: 640, alignSelf: "center", backgroundColor: color, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" }) as const;
 
 const inside = (footer: ReactNode, room: number) =>
-  ({ paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : room + 20, gap: 14 }) as const;
+  ({ flexGrow: 1, paddingHorizontal: 16, paddingTop: 4, paddingBottom: footer ? 16 : room + 20, gap: 14 }) as const;
 
 /** Longer than an iPhone takes to slide a sheet away. */
 const GONE_MS = 450;
 
-/** Another step in the same sheet is read from its top. */
+/** Another step in the same sheet is read from its top. So is what a finger opens in it: this is its way there. */
 function useFromTop(list: RefObject<{ scrollTo: (to: { y: number; animated: boolean }) => void } | null>, open: boolean, title: string) {
   useEffect(() => {
     if (open) list.current?.scrollTo({ y: 0, animated: false });
   }, [list, open, title]);
+  return () => list.current?.scrollTo({ y: 0, animated: false });
 }
 
 /** An iPhone's sheet by its top: it comes down with the finger, and closes or goes back. */
@@ -111,7 +113,7 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
   const there = useWindow(open, 0);
   const pull = usePullDown(onClose);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  useFromTop(list, open, title);
+  const toTop = useFromTop(list, open, title);
   return (
     <Modal visible={open && there} onRequestClose={onClose} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent>
       {/* A window of its own: fingers are followed there too. */}
@@ -124,7 +126,7 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
               <Head title={title} note={note} onClose={onClose} />
             </GestureDetector>
             <ScrollView ref={list} style={{ flexShrink: 1, flexGrow: tall ? 1 : 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={inside(footer, inset.bottom)}>
-              {children}
+              <ToTop value={toTop}>{children}</ToTop>
             </ScrollView>
             {footer ? <Foot room={inset.bottom}>{footer}</Foot> : null}
           </Animated.View>
@@ -178,7 +180,7 @@ const WhileOpen = memo(
  * The keyboard covers the navigation bar: no room for that is needed above it.
  * One that was up for the page goes as the sheet comes, and does not count.
  */
-function useKeyboardUp(): boolean {
+export function useKeyboardUp(): boolean {
   const [up, setUp] = useState(false);
   useEffect(() => {
     const heard = [Keyboard.addListener("keyboardDidShow", () => setUp(true)), Keyboard.addListener("keyboardDidHide", () => setUp(false))];
@@ -205,7 +207,7 @@ function Drawer({ open, onClose, onBack, asked, still, title, note, children, fo
   const list = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(0);
   const fromTop = useSharedValue(false);
-  useFromTop(list, open, title);
+  const toTop = useFromTop(list, open, title);
 
   useEffect(() => {
     // `asked` and still open: this one has to be answered, and comes back.
@@ -312,7 +314,7 @@ function Drawer({ open, onClose, onBack, asked, still, title, note, children, fo
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={inside(footer, room)}
               >
-                <Fragment key={turn.n}>{children}</Fragment>
+                <ToTop key={turn.n} value={toTop}>{children}</ToTop>
               </Animated.ScrollView>
             </GestureDetector>
             {footer ? <Foot room={room}>{footer}</Foot> : null}

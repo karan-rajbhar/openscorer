@@ -16,6 +16,7 @@ import { careerOf, inAll, inYear, playerTabs, yearsOf, type PlayerTab } from "@/
 import { Matches } from "@/players/matches";
 import { Overview } from "@/players/overview";
 import { SeasonPicker } from "@/players/season-picker";
+import { playerItem } from "@/search/items";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
@@ -28,6 +29,7 @@ import { formatPlayerRole } from "~/lib/cricket";
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
 import { playerPath } from "~/lib/player-ref";
 
+const asItem = (d: PlayerPage) => playerItem(d.user);
 
 export default function Player() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
@@ -46,7 +48,7 @@ export default function Player() {
     <>
       {/* Its tabs are swiped: an iPhone goes back from its edge only. */}
       <Stack.Screen options={{ fullScreenGestureEnabled: false }} />
-      <Detail whole query={gone ? { ...became, data: null } : page} what="player" icon={UserRound}>{(d) => <Profile page={d} asked={tab} refresh={page.refetch} />}</Detail>
+      <Detail whole query={gone ? { ...became, data: null } : page} what="player" icon={UserRound} asItem={asItem}>{(d) => <Profile page={d} asked={tab} refresh={page.refetch} />}</Detail>
     </>
   );
 }

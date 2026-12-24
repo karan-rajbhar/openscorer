@@ -19,7 +19,7 @@ describe("MatchHero on the match page", () => {
   const finished = () =>
     makeMatch({
       status: "completed",
-      result_description: "Rohan won by 15 runs",
+      result_description: "Royal Tigers won by 15 runs",
       winning_team_id: "t1",
       match_format: "Custom",
       overs_per_innings: 8,
@@ -31,7 +31,7 @@ describe("MatchHero on the match page", () => {
   it("keeps to what only it can say", () => {
     const match = finished();
     render(<MatchHero match={match} sides={sidesInBattingOrder(match)} page />);
-    expect(screen.getByText("Rohan won by 15 runs")).toBeInTheDocument();
+    expect(screen.getByText("Royal Tigers won by 15 runs")).toBeInTheDocument();
     // Summary has the award, the bar the title, and the result needs no chip.
     expect(screen.queryByText("Player of the match")).toBeNull();
     expect(screen.queryByText("Rohan vs Omkar")).toBeNull();

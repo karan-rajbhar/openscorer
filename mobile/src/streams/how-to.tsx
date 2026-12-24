@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { IN_SHEET, Swipe } from "@/ui/swipe";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
@@ -44,13 +45,14 @@ export const HowTo = ({ tool }: { tool: StreamToolId }) => (
 
 const NAMES: Record<StreamToolId, string> = { prism: "PRISM", obs: "OBS", vmix: "vMix" };
 
-/** The tools side by side, and what is said of the one that is chosen. */
+/** The tools side by side in a sheet, and what is said of the one that is chosen. */
 export function ByTool({ tools, of: Of }: { tools: StreamToolId[]; of: typeof HowTo }) {
   const [tool, setTool] = useState(tools[0]!);
+  const names = tools.map((value) => ({ value, label: NAMES[value] }));
   return (
     <>
-      <Segmented label="Streaming app" items={tools.map((value) => ({ value, label: NAMES[value] }))} value={tool} onChange={setTool} />
-      <Of tool={tool} />
+      <Segmented label="Streaming app" items={names} value={tool} onChange={setTool} />
+      <Swipe items={names} value={tool} onChange={setTool} style={IN_SHEET}><Of tool={tool} /></Swipe>
     </>
   );
 }

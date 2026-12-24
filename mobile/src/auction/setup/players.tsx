@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, UserPlus, UsersRound } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
@@ -14,6 +14,7 @@ import { ON_DRAG, useKeyboardRoom } from "@/ui/keyboard-room";
 import { List, Row } from "@/ui/list";
 import { usePull } from "@/ui/screen";
 import { Empty } from "@/ui/states";
+import { Swipe } from "@/ui/swipe";
 import { Tabs } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
@@ -49,6 +50,8 @@ export function Players({ now }: { now: LiveAuction }) {
   useAsked("add", () => setAdds(true));
   const list = useRef<FlatList<Item>>(null);
   const { room } = useKeyboardRoom(list);
+  // From its top, however far down the one before was read.
+  useEffect(() => list.current?.scrollToOffset({ offset: 0, animated: false }), [chosen]);
 
   // Not `now`, which is another one with each bid.
   const of = { auction, pool, sum, status };
@@ -74,7 +77,6 @@ export function Players({ now }: { now: LiveAuction }) {
           : <T c={head.short ? "warning" : "muted"} figures>{head.said}</T>}
         {/* Not taken from who has typed something as one of nine is taken out. */}
         {lines.length > FEW || query ? <SearchField value={query} onChange={setQuery} placeholder="Find a player" /> : null}
-        {group ? <View style={{ marginHorizontal: -16 }}><Tabs items={groups} value={group.value} onChange={setChosen} /></View> : null}
       </View>
     );
   };
@@ -82,35 +84,39 @@ export function Players({ now }: { now: LiveAuction }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <FlatList
-        ref={list}
-        testID="auction-players"
-        data={items}
-        keyExtractor={(item) => item.key}
-        renderItem={row}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        windowSize={9}
-        initialNumToRender={12}
-        ListFooterComponent={
-          <View style={{ gap: 14, paddingTop: 6 }}>
-            {over || lines.length === 0 ? null : (
-              <List>
-                <Row
-                  testID="figures" icon={RefreshCw} title="Read their figures again" note="It happens by itself when the auction starts, and when a player comes up." noteLines={0}
-                  end={busy === "figures" ? <ActivityIndicator color={colors.brand} /> : <View />} disabled={busy !== null} onPress={readAgain}
-                />
-              </List>
-            )}
-            <ToTournament now={now} />
-          </View>
-        }
-        refreshControl={usePull(async () => refresh())}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={ON_DRAG}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 16, paddingBottom: Math.max(over ? inset.bottom : 0, room) + 24, width: "100%", maxWidth: 720, alignSelf: "center" }}
-      />
+      {/* Not in the list: a finger along them slides them, along the list it opens the next one. */}
+      {group ? <View style={{ paddingVertical: 6 }}><Tabs items={groups} value={group.value} onChange={setChosen} /></View> : null}
+      <Swipe items={groups} value={group?.value ?? ""} onChange={setChosen} style={{ flex: 1, minHeight: 0 }}>
+        <FlatList
+          ref={list}
+          testID="auction-players"
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={row}
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          windowSize={9}
+          initialNumToRender={12}
+          ListFooterComponent={
+            <View style={{ gap: 14, paddingTop: 6 }}>
+              {over || lines.length === 0 ? null : (
+                <List>
+                  <Row
+                    testID="figures" icon={RefreshCw} title="Read their figures again" note="It happens by itself when the auction starts, and when a player comes up." noteLines={0}
+                    end={busy === "figures" ? <ActivityIndicator color={colors.brand} /> : <View />} disabled={busy !== null} onPress={readAgain}
+                  />
+                </List>
+              )}
+              <ToTournament now={now} />
+            </View>
+          }
+          refreshControl={usePull(async () => refresh())}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={ON_DRAG}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, paddingTop: group ? 4 : 16, paddingBottom: Math.max(over ? inset.bottom : 0, room) + 24, width: "100%", maxWidth: 720, alignSelf: "center" }}
+        />
+      </Swipe>
       {over ? null : (
         <Dock>
           {status === "setup" && lines.length > 0 ? (

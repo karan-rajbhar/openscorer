@@ -5,7 +5,7 @@ import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "~/lib/utils";
 // The app's tab root: it also follows a sideways swipe on phones.
-import { Tabs, useEdgeFade } from "~/components/ui/tabs";
+import { Tabs, revealInRow, useEdgeFade } from "~/components/ui/tabs";
 
 /*
  * Pill tabs, as in Scoreline: the selected tab is a filled black pill, the
@@ -138,8 +138,18 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  // The chosen one stays in sight, as in a row of tabs: a finger along the
+  // list may have chosen it.
+  const row = React.useRef<HTMLDivElement>(null);
+  const placed = React.useRef(false);
+  React.useEffect(() => {
+    const chosen = row.current?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (row.current && chosen) revealInRow(row.current, chosen, placed.current);
+    placed.current = true;
+  }, [value]);
   return (
     <div
+      ref={row}
       role="group"
       aria-label={label}
       className={cn(

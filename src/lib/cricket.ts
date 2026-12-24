@@ -1279,6 +1279,7 @@ export function goingOn(match: MatchResultContext): string | null {
 /**
  * Returns a human-friendly match result string ensuring the winning team name is explicitly present.
  * Solves the issue where legacy or engine results only stored "Won by 9 wickets" without the winning team.
+ * The winner is called what they are called now: the text is from when the match ended.
  * Where nobody won, it goes on with who goes through: "Match tied. Bay Crows go through".
  */
 export function formatMatchResult(match: MatchResultContext): string {
@@ -1293,12 +1294,6 @@ export function formatMatchResult(match: MatchResultContext): string {
     return "";
   }
 
-  // If desc already includes team name, or is a tie/abandoned, return as is
-  if (!/^won by\s+/i.test(desc)) {
-    return desc;
-  }
-
-  // Desc is "Won by ..." without a team name!
   let winnerName: string | null = null;
   const t1Id = match.team1?.id ?? match.team1_id;
   const t2Id = match.team2?.id ?? match.team2_id;
@@ -1311,6 +1306,20 @@ export function formatMatchResult(match: MatchResultContext): string {
     }
   }
 
+  // It names them already: a name may itself hold ": " or "won by 5".
+  if (winnerName && [`${winnerName} won by `, `Match awarded to ${winnerName}: `].some((start) => desc.startsWith(start))) return desc;
+
+  // Desc includes the name the winner had then, or is a tie/abandoned
+  if (!/^won by\s+/i.test(desc)) {
+    const now = winnerName;
+    if (!now) return desc;
+    return desc.replace(
+      /^(Match awarded to ).+?(?=: )|^.+?(?= won by (?:an innings|\d))/,
+      (_, awarded = "") => `${awarded}${now}`,
+    );
+  }
+
+  // Desc is "Won by ..." without a team name!
   // If winner wasn't resolved by winning_team_id, deduce from innings
   if (!winnerName && match.innings && match.innings.length >= 2) {
     const inn1 = match.innings.find((i) => i.team_id === t1Id) ?? match.innings[0];

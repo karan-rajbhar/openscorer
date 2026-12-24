@@ -108,7 +108,7 @@ export default function RootLayout() {
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
-              <Stack.Screen name="matches/[id]/players" options={{ title: "Replace a player" }} />
+              <Stack.Screen name="matches/[id]/players" options={{ title: "Replace a player", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/stream" options={{ title: "Stream this match" }} />
               <Stack.Screen name="teams/index" options={{ title: "Teams" }} />
               <Stack.Screen name="teams/create" options={{ title: "New team" }} />
@@ -128,7 +128,7 @@ export default function RootLayout() {
               <Stack.Screen name="tournaments/[id]/auction/setup" options={{ title: "Rules, teams and players" }} />
               <Stack.Screen name="tournaments/[id]/auction/rules" options={{ title: "Rules" }} />
               <Stack.Screen name="tournaments/[id]/auction/teams" options={{ title: "Teams and owners" }} />
-              <Stack.Screen name="tournaments/[id]/auction/players" options={{ title: "Players" }} />
+              <Stack.Screen name="tournaments/[id]/auction/players" options={{ title: "Players", ...EDGE_BACK }} />
               <Stack.Screen name="tournaments/[id]/auction/categories" options={{ title: "Categories" }} />
               <Stack.Screen name="tournaments/[id]/auction/category" options={{ title: "Category" }} />
               <Stack.Screen name="tournaments/[id]/auction/category-players" options={{ title: "Choose players" }} />
@@ -136,7 +136,7 @@ export default function RootLayout() {
               <Stack.Screen name="tournaments/[id]/auction/trade" options={{ title: "Trade players" }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
-              <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />
+              <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats", ...EDGE_BACK }} />
               <Stack.Screen name="sponsors/[scope]/[id]" options={{ title: "Sponsors" }} />
               <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
               <Stack.Screen name="join/index" options={{ title: "This is me" }} />

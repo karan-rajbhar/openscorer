@@ -95,6 +95,13 @@ export const PRINCIPLE_GROUPS: readonly PrincipleGroup[] = [
         appliedIn: "PinnedTabs, TopStrip, PinnedTitle",
       },
       {
+        title: "Lists beside each other turn with a finger",
+        rule: "On a phone a swipe along the page opens the next tab or list too, from its top. A choice inside a tab, or in a form, takes a tap only: one movement, one meaning.",
+        why: "In the app Most runs had the other rankings in tabs beside it that only a tap changed, though the page it was opened from is swiped. It read as broken.",
+        evidence: "learned",
+        appliedIn: "Tabs, useSwipeTabs, MineAllList; Swipe in the app",
+      },
+      {
         title: "Offer only the tabs that have something in them",
         rule: "A tab appears once it has content. Before a match starts, that is Summary and Squads. Whoever can fill a tab, such as a club's admins, still sees it.",
         why: "Four of a fixture's six tabs only said that nothing had happened yet.",

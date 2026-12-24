@@ -38,7 +38,9 @@ export interface AccountFace {
 
 const FINE: AccountStatus = { blocked: false, validAfter: 0 };
 
-const seen = new Map<string, { at: number; status: Promise<AccountStatus> }>();
+/** One for pages and routes, which are built with a copy of this module each: the phone app saves through a route. */
+const instance = globalThis as { __openscorerAccounts?: Map<string, { at: number; status: Promise<AccountStatus> }> };
+const seen = (instance.__openscorerAccounts ??= new Map());
 
 /** Null: Firebase could not say. */
 async function lookUp(uid: string): Promise<AccountStatus | null> {
