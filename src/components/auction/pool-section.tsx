@@ -48,6 +48,7 @@ import {
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
+import { byFirstName } from "~/lib/auction/pasted";
 import type { PoolSource } from "~/lib/auction/store";
 import {
   categoryOf,
@@ -157,8 +158,11 @@ function AddPlayersDialog({
   );
   const search = usePlayerSearch(searchable ? trimmed : "", find);
   // A name that is already someone's takes a second, deliberate tap: a
-  // regular made twice would have their records split.
-  const sameName = useSameNameCheck(trimmed, search.players);
+  // regular made twice would have their records split. For those in the pool
+  // the first name is enough: "Amit" is likely the Amit who is there.
+  const here = useMemo(() => byFirstName(people), [people]);
+  const sameName = useSameNameCheck(trimmed, search.players, here.of(trimmed));
+  const twin = sameName.asking ? sameName.twin : null;
   // One id per name typed: the same addition sent twice is one player.
   const request = useRef({ name: "", id: "" });
 
@@ -320,8 +324,14 @@ function AddPlayersDialog({
               />
             </div>
           )}
-          {sameName.asking && sameName.twin && (
-            <SameNameNote twin={sameName.twin} similar={!sameName.exact} />
+          {twin && inPool.has(twin.id) && (
+            <p role="alert" className="px-1 text-xs text-warning">
+              {twin.name} is in the pool already. Add “{trimmed}” only if that
+              is somebody else.
+            </p>
+          )}
+          {twin && !inPool.has(twin.id) && (
+            <SameNameNote twin={twin} similar={!sameName.exact} />
           )}
           {searchable && typedHandle(trimmed) === null && (
             <Button

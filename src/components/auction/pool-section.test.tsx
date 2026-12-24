@@ -387,6 +387,18 @@ describe("someone not on OpenScorer yet", () => {
     await waitFor(() => expect(actions.addNewAuctionPlayer).toHaveBeenCalled());
   });
 
+  it("asks about somebody in the pool whose first name it is", async () => {
+    show();
+    await search("Asha");
+    fireEvent.click(await newPlayerButton("Add “Asha” as a new player"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Asha Rao is in the pool already. Add “Asha” only if that is somebody else.",
+    );
+    expect(actions.addNewAuctionPlayer).not.toHaveBeenCalled();
+    fireEvent.click(await newPlayerButton("Yes, add a second “Asha”"));
+    await waitFor(() => expect(actions.addNewAuctionPlayer).toHaveBeenCalled());
+  });
+
   it("sends a second try of the same name as the same request", async () => {
     actions.addNewAuctionPlayer
       .mockResolvedValueOnce({ data: null, error: "Something went wrong" })
