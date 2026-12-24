@@ -30,6 +30,8 @@ const said: string[] = [];
 const shared: string[] = [];
 /** What is read out to who cannot see the page. */
 const heard: string[] = [];
+/** What stands under the sheet's title. An iPhone's still shows it as it slides away. */
+let under: string | null | undefined;
 let refresh: () => Promise<unknown> = async () => undefined;
 
 const say = (kind: string) => (text: string, more?: { description?: string }) => void said.push([kind, text, more?.description].filter(Boolean).join(": "));
@@ -39,7 +41,7 @@ const own: Record<string, unknown> = {
   AccessibilityInfo: { announceForAccessibility: (text: string) => void heard.push(text) },
   useTextScale: () => 1,
   // With the phone's own back key.
-  Sheet: ({ open, title, note, children, footer, onClose }: Tapped) => (open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="back" onClick={onClose} /></section> : null),
+  Sheet: ({ open, title, note, children, footer, onClose }: Tapped) => ((under = note), open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="back" onClick={onClose} /></section> : null),
   // One without a tap is none: its button at the end is.
   Row: ({ title, note, end, testID = title, onPress }: Tapped) => (onPress ? <button type="button" data-testid={testID} onClick={onPress}>{title} {note}</button> : <div data-testid={testID}>{title} {note} {end}</div>),
   SwitchRow: ({ title, on, onToggle, testID }: Tapped & { on: boolean; onToggle: () => void }) => <button type="button" data-testid={testID} onClick={onToggle}>{title}: {on ? "on" : "off"}</button>,
@@ -285,6 +287,7 @@ describe("deciding, one after the other", () => {
     await p.pass(200);
     // The last one closes it.
     expect(p.sheet()).toBeNull();
+    expect(under).toBe("The last one waiting");
     expect(said).toEqual(["good: Chetan Shah is in the player list: Nobody else is waiting"]);
     expect(p.all()).toContain("Nobody is waiting");
     expect(feels.filter((f) => f === "sent")).toHaveLength(3);

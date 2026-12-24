@@ -57,7 +57,8 @@ export function useTurns(rows: AuctionRegistration[] | undefined, uid: string, o
   }, [end]);
   return {
     turn,
-    more: queue.length - 1,
+    // None is left once the sheet goes, and an iPhone's is seen going.
+    more: Math.max(0, queue.length - 1),
     next: queue[1]?.name ?? "",
     begin: (waiting: AuctionRegistration[], at: AuctionRegistration) => setTurn({ open: true, ids: waiting.map((r) => r.id), tapped: at.id, at, view: "who", said: null }),
     show: (view: Turn["view"]) => setTurn((now) => now && { ...now, view }),
