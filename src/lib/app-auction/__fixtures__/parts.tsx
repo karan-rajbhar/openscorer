@@ -27,7 +27,7 @@ interface Of {
   feel?: string | null;
   pointerEvents?: string;
   collapsable?: boolean;
-  accessibilityState?: { disabled?: boolean };
+  accessibilityState?: { disabled?: boolean; expanded?: boolean };
   onLayout?: (e: { nativeEvent: { layout: { height: number } } }) => void;
   onPressIn?: () => void;
   onPress?: () => void;
@@ -45,7 +45,7 @@ function Press({ children, testID, disabled, accessibilityState, feel = "tap", o
     // As `felt` has it: its own, unless what it did has one.
     if (feel && feels.length === before) play(feel);
   };
-  return <button type="button" data-testid={testID} data-off={accessibilityState?.disabled || undefined} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
+  return <button type="button" data-testid={testID} data-off={accessibilityState?.disabled || undefined} aria-expanded={accessibilityState?.expanded} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
 }
 
 const Button = ({ label, testID = label, busy, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" onPress={onPress}>{label}</Press>;

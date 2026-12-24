@@ -34,7 +34,7 @@ export function InvitedScorers({ match, from, offline }: { match: InviteMatch; f
       <List>
         {invited.data.map(({ id, email, created_at }) => (
           <View key={id}>
-            <Row testID="invited" icon={Mail} title={email} titleLines={0} note={created_at ? `Since ${cardDate(created_at)}` : null} end={open === id ? <View /> : <ChevronDown size={18} color={colors.mutedText} />} onPress={() => setOpen(open === id ? null : id)} />
+            <Row testID="invited" expanded={open === id} icon={Mail} title={email} titleLines={0} note={created_at ? `Since ${cardDate(created_at)}` : null} end={open === id ? <View /> : <ChevronDown size={18} color={colors.mutedText} />} onPress={() => setOpen(open === id ? null : id)} />
             {open === id ? (
               <View style={{ gap: 8, paddingHorizontal: 16, paddingBottom: 14 }}>
                 <Button testID="send-again" wide size="sm" look="soft" icon={Send} label="Send the message again" onPress={() => void Share.share({ message: inviteMessage(from, email, match) }).catch(() => undefined)} />
