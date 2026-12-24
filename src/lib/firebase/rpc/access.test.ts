@@ -350,6 +350,17 @@ describe("scorers who are invited and not here yet", () => {
     expect((await ds.getById("matches", "m2"))?.match_admins).toEqual(["bala", "late"]);
   });
 
+  it("touches no invite that is not to this match, and brings no ended one back", async () => {
+    const ds = setup();
+    await ds.insert("invitations", [
+      invite("p8", []),
+      invite("p9", ["m1", "m2"], { status: "revoked" }),
+    ]);
+    for (const id of ["p3", "p8", "p9", "gone"]) await takeScorerInviteBack(ds, "asha", id, "m1");
+    const now = await ds.getByIds("invitations", ["p3", "p8", "p9"]);
+    expect(now.map((i) => i.status)).toEqual(["pending", "pending", "revoked"]);
+  });
+
   it("refuses who does not score the match, and says when they are here", async () => {
     const ds = setup();
     // Asha scores m1, not m2, though she sent this one.

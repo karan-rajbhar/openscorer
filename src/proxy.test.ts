@@ -114,6 +114,8 @@ describe("an invitation to a page (`?invite=`)", () => {
 describe("signed out", () => {
   it("opens the sign-in page, and asks to sign in for one's own pages", () => {
     expect(sentTo("/auth/login?redirect=/matches/m1", false)).toBeNull();
+    // It has an `invite` of its own: asked for that email there, it would lead to itself for ever.
+    expect(sentTo("/auth/login?invite=ravi@example.com", false)).toBeNull();
     expect(sentTo("/dashboard", false)).toBe("/auth/login?redirect=%2Fdashboard");
     expect(sentTo("/invitations", false)).toBe("/auth/login?redirect=%2Finvitations");
     expect(sentTo("/dashboard", true)).toBeNull();
