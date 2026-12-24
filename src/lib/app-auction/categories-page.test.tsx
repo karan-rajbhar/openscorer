@@ -340,8 +340,9 @@ describe("one category", () => {
   });
 
   it("once the auction is over is there to be read", async () => {
-    const p = await one("a", { done: [{ type: "start" }, { type: "finish" }] });
+    const p = await one("a", { done: [{ type: "start" }] });
     await p.put(["p1"], "a");
+    await p.command({ type: "finish" });
     expect(p.says("in-Player p1")).not.toBeNull();
     expect([p.says("put-players"), p.says("Take Player p1 out of Captains"), p.takes("category-rules")]).toEqual([null, null, false]);
   });
