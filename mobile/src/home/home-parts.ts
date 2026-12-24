@@ -4,6 +4,7 @@ import { isMine, type Who } from "~/lib/listed-match";
 import type { Match } from "~/lib/match-types";
 import { isOverdue } from "../matches/list-parts";
 import { menuOf } from "../matches/match-menu";
+import { onTwoLines } from "../matches/match-words";
 import type { Scoring } from "../shortcuts/choose";
 
 /** What stands where on Home. No phone code: tested with the site. */
@@ -96,3 +97,6 @@ export function actOf(userId: string | undefined, scoring: Scoring | null, live:
   });
   return ways.length === 1 ? ways[0]! : null;
 }
+
+/** On the button, with room for so many `letters` a line: two names of which one is cut say no more than none. */
+export const actWords = (label: string, letters: number): string => (onTwoLines(label) <= letters ? label : `${label.split(" ")[0]} the match`);

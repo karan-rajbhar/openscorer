@@ -10,10 +10,11 @@ import { useKeptFresh, useOpened } from "@/data/in-front";
 import { SLOW_MS } from "@/data/list-query";
 import { LIVE_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTeamResults, useWho } from "@/data/matches";
 import { FirstSteps } from "@/home/first-steps";
-import { actOf, homeParts } from "@/home/home-parts";
+import { actOf, actWords, homeParts } from "@/home/home-parts";
 import { NewVersion } from "@/home/new-version";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows, MatchRowsBone } from "@/matches/match-rows";
+import { LETTER } from "@/matches/match-words";
 import { NotLoaded } from "@/matches/not-loaded";
 import { useScoringNow } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
@@ -22,7 +23,7 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { loadState } from "@/ui/load-state";
 import { usePull, useTabInsets } from "@/ui/screen";
 import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
-import { T } from "@/ui/text";
+import { T, useTextScale } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
 import { useShownMatches } from "~/lib/blocks/use-blocks";
@@ -69,6 +70,8 @@ export default function Home() {
     feed: feed.data ? { ...feed.data, upcoming: shown(feed.data.upcoming as unknown as Match[]) as unknown as typeof feed.data.upcoming } : null,
   }, now);
   const act = actOf(user?.id, scoring, parts.live, mine.matches, now);
+  // Beside its text are the page's edges, the round button, its own edges and its icon.
+  const letters = (useWindowDimensions().width - 158) / (LETTER * useTextScale());
   const make = () => go(user ? "/matches/create" : "/sign-in");
   const everybodys = [live, soon, latest].map(loadState);
   const nothing = everybodys.every((s) => s === "ready") && !live.data!.length && !soon.data!.length && !latest.data!.length;
@@ -85,7 +88,7 @@ export default function Home() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
         {act ? (
           <>
-            <Button testID="score-now" wide icon={Radio} label={act.label} onPress={() => go(act.path)} style={{ flex: 1 }} />
+            <Button testID="score-now" wide icon={Radio} label={actWords(act.label, letters)} onPress={() => go(act.path)} style={{ flex: 1 }} />
             <IconButton icon={Plus} label="Start a match" look="soft" size={50} onPress={make} />
           </>
         ) : <Button label="Start a match" icon={Plus} onPress={make} />}

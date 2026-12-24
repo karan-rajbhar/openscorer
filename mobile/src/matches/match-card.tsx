@@ -14,7 +14,7 @@ import { competitionNameOf, type Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
 import { cardNote, cardSaid } from "./card-words";
 import { openMatchMenu } from "./match-sheet-store";
-import { bpoOf, DOWN, isLive, isQuiet, onTwoLines } from "./match-words";
+import { bpoOf, DOWN, isLive, isQuiet, LETTER, onTwoLines } from "./match-words";
 import { useLineDown } from "./use-line-down";
 
 /** `down`: it is live, but what is shown of it may be old (`useLineDown`). */
@@ -27,8 +27,6 @@ export function StatusChip({ match, fixed, down = false }: { match: Match; fixed
 
 /** One beside the other; what does not fit goes below, at the right. */
 export const BESIDE: ViewStyle = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" };
-/** Wide enough for most: a letter of `strong` is 16 high, and about half as wide. */
-const LETTER = 9.6;
 
 /** A side with its score, below its name where they do not fit side by side: names are whole. */
 export function SideLine({ side, match, big = false }: { side: MatchSide; match: Match; big?: boolean }) {
