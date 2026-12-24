@@ -6,6 +6,7 @@ import {
   matchTitle,
   shareImage,
   shareMatch,
+  shareText,
   whatsappShareUrl,
 } from "./share-match";
 
@@ -207,6 +208,36 @@ describe("shareMatch with a message", () => {
       "_blank",
       "noopener,noreferrer",
     );
+  });
+});
+
+describe("shareText", () => {
+  afterEach(() => {
+    setNavigator("share", undefined);
+    setNavigator("clipboard", undefined);
+    vi.restoreAllMocks();
+  });
+
+  // The link is in the message, so it goes along once.
+  const text = "Open this:\nhttps://x/join";
+
+  it("sends the message as it is", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    setNavigator("share", share);
+    await expect(shareText(text)).resolves.toBe("shared");
+    expect(share).toHaveBeenCalledWith({ text });
+  });
+
+  it("copies it where nothing can be shared, else opens WhatsApp with it", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    setNavigator("clipboard", { writeText });
+    await expect(shareText(text)).resolves.toBe("copied");
+    expect(writeText).toHaveBeenCalledWith(text);
+
+    writeText.mockRejectedValue(new Error("denied"));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    await expect(shareText(text)).resolves.toBe("whatsapp");
+    expect(open).toHaveBeenCalledWith(whatsappShareUrl(text), "_blank", "noopener,noreferrer");
   });
 });
 

@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
           { error: admitted.refused },
           { status: 403, headers: NO_STORE },
         )
-      : NextResponse.json({ user: admitted.user }, { headers: NO_STORE });
+      : NextResponse.json(admitted, { headers: NO_STORE });
   } catch (err) {
     console.error("App sign-in failed:", err);
     return NextResponse.json(

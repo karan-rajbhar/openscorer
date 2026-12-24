@@ -39,6 +39,8 @@ export const DAILY_LIMITS = {
   upload: 40,
   /** Name, details and username changes. */
   profile: 30,
+  /** "This is me", each asked of whoever runs the player's team. */
+  claim: 10,
 } as const;
 
 export type AllowanceKind = keyof typeof DAILY_LIMITS;
@@ -56,6 +58,7 @@ const NAMES: Record<AllowanceKind, string> = {
   email_lookup: "searches by email",
   upload: "uploads",
   profile: "profile changes",
+  claim: `"That's me"`,
 };
 
 export const BLOCKED_MESSAGE = "This account has been blocked";

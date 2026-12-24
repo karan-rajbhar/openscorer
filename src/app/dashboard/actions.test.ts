@@ -119,7 +119,10 @@ describe("getMyUpcomingMatches", () => {
     });
     signIn(ds, "u1");
     const mine = (await getMyUpcomingMatches())!;
-    expect(mine.map((m) => m.id)).toEqual(["soon", "old-created", "later"]);
+    expect(mine.matches.map((m) => m.id)).toEqual(["soon", "old-created", "later"]);
+    expect(mine.inSquad).toBe(true);
+    signIn(ds, "someone");
+    expect((await getMyUpcomingMatches())!.inSquad).toBe(false);
   });
 
   it("stays bounded on the seed and is null when signed out", async () => {

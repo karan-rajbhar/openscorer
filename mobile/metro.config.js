@@ -47,6 +47,7 @@ const FILES = {
   "app/matches/queries.ts": here("bridge/actions/matches.js"),
   "app/matches/reschedule.ts": here("bridge/actions/matches.js"),
   "app/players/actions.ts": here("bridge/actions/players.js"),
+  "app/players/claims.ts": here("bridge/actions/players.js"),
   "app/search/actions.ts": here("bridge/actions/search.js"),
   "app/teams/actions.ts": here("bridge/actions/teams.js"),
   "app/tournaments/actions.ts": here("bridge/actions/tournaments.js"),

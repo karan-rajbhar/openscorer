@@ -1,3 +1,5 @@
+import { withoutToken } from "~/lib/claims/without-token";
+
 /**
  * Sends browser errors to /api/client-error so they reach the server log
  * (Cloud Logging in production). At most MAX_REPORTS per page load, and the
@@ -19,7 +21,9 @@ export function reportClientError(report: ClientErrorReport): void {
   if (sent.size >= MAX_REPORTS || sent.has(report.message)) return;
   sent.add(report.message);
 
-  const body = JSON.stringify({ ...report, url: window.location.href });
+  const body = withoutToken(
+    JSON.stringify({ ...report, url: window.location.href }),
+  );
   try {
     const blob = new Blob([body], { type: "application/json" });
     if (navigator.sendBeacon?.("/api/client-error", blob)) return;

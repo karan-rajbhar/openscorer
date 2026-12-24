@@ -1,21 +1,24 @@
 /**
  * Cleaning up a duplicate player from the app.
  *
- * `mergePlayer` turns a placeholder profile into another player: match by
+ * `moveSome` turns a placeholder profile into another player: match by
  * match it runs the scoring engine's own move (`movePlayer`, the same as
  * Replace a player, so scorecards, ball logs, records, statistics, live
  * documents and archives all follow), then repoints the profile's squads and
  * memberships and removes it. It reads only the documents of those matches,
  * unlike `scripts/lib/merge-players.mjs`, which reads every collection and
- * remains the tool for bulk clean-ups.
+ * remains the tool for bulk clean-ups. Two ways lead here, which differ in
+ * who may: a captain's merge by hand (`mergePlayer`) and "This is me"
+ * (`claims.ts`).
  *
- * It cannot be undone, so it refuses what it cannot be sure of: an account
- * or an invited player (only a placeholder is merged away), two players
- * who played together (they are different people), and anyone who does not
- * run every team whose squad has the placeholder (a squad anyone can add
- * it to gives no say over it). Each match is its own
+ * It cannot be undone, so by hand it refuses what it cannot be sure of: an
+ * account or an invited player (only a placeholder is merged away), two
+ * players who played together (they are different people), and anyone who
+ * does not run every team whose squad has the placeholder (a squad anyone
+ * can add it to gives no say over it). Each match is its own
  * transaction, so a batch that fails leaves every match whole, and running
- * it again carries on.
+ * it again carries on. Who went into whom, and what was moved, is kept
+ * (`player_merges`).
  */
 
 import { DbQueryError } from "../query-builder";
@@ -25,10 +28,21 @@ import { PLAYER_MATCHES_COLLECTION } from "../scorecard";
 import type { DataSource, Doc } from "../datasource";
 import type { UsersRow } from "../types";
 import { getUserPrivate, USERS_PRIVATE } from "../user-private";
+import { runScoringTransaction, type ScoringTx } from "../scoring/tx";
+import {
+  closeClaims,
+  holderOf,
+  mergeOf,
+  PLAYER_GONE,
+  PLAYER_MERGES,
+  profileKept,
+  type PlayerMerge,
+} from "./claim-docs";
 import {
   assertMayActForPlaceholder,
   assertMayAddPlayers,
   rewriteUserReferences,
+  squadTeamsOf,
 } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
 
@@ -37,11 +51,20 @@ export const MERGE_BATCH = 10;
 
 const PLACEHOLDER_EMAIL_SUFFIX = "@players.local";
 
-async function placeholderOf(ds: DataSource, userId: string): Promise<UsersRow> {
+/** A player without an account; one invited by email too. */
+export async function withoutAccount(ds: DataSource, userId: string): Promise<UsersRow> {
   const user = (await ds.getById("users", userId)) as unknown as UsersRow | null;
   if (!user) throw new DbQueryError("player_not_found", "22000");
-  const email = (await getUserPrivate(ds, userId))?.email ?? "";
-  if (user.is_placeholder !== true || (email && !email.endsWith(PLACEHOLDER_EMAIL_SUFFIX))) {
+  if (user.is_placeholder !== true) throw new DbQueryError("player_has_account", "22000");
+  return user;
+}
+
+const isInvited = (email: unknown) =>
+  typeof email === "string" && !!email && !email.endsWith(PLACEHOLDER_EMAIL_SUFFIX);
+
+async function placeholderOf(ds: DataSource, userId: string): Promise<UsersRow> {
+  const user = await withoutAccount(ds, userId);
+  if (isInvited((await getUserPrivate(ds, userId))?.email)) {
     throw new DbQueryError("player_has_account", "22000");
   }
   return user;
@@ -60,7 +83,7 @@ async function squadRow(ds: DataSource, teamId: string, userId: string) {
 }
 
 /** The matches a player has records in. */
-async function recordedMatches(ds: DataSource, userId: string): Promise<string[]> {
+export async function recordedMatches(ds: DataSource, userId: string): Promise<string[]> {
   const rows = await ds.query(PLAYER_MATCHES_COLLECTION, [
     { field: "user_id", op: "==", value: userId },
   ]);
@@ -68,18 +91,11 @@ async function recordedMatches(ds: DataSource, userId: string): Promise<string[]
 }
 
 /**
- * Live matches of the player's teams: an innings in play has no records
- * yet, so `recordedMatches` cannot see them.
+ * Live matches of these teams: an innings in play has no records yet, so
+ * `recordedMatches` cannot see them.
  */
-async function liveMatchesOfTeams(
-  ds: DataSource,
-  userId: string,
-): Promise<string[]> {
-  const rows = await ds.query("team_players", [
-    { field: "user_id", op: "==", value: userId },
-  ]);
-  const teams = Array.from(new Set(rows.map((r) => String(r.team_id))));
-  const ids = new Set<string>();
+export async function liveMatchesOf(ds: DataSource, teams: string[]): Promise<Doc[]> {
+  const live = new Map<string, Doc>();
   for (let i = 0; i < teams.length; i += 10) {
     const group = teams.slice(i, i + 10);
     for (const field of ["team1_id", "team2_id"]) {
@@ -87,10 +103,10 @@ async function liveMatchesOfTeams(
         { field, op: "in", value: group },
         { field: "status", op: "==", value: "live" },
       ]);
-      for (const m of matches) ids.add(m.id);
+      for (const m of matches) live.set(m.id, m);
     }
   }
-  return [...ids];
+  return [...live.values()];
 }
 
 interface MergeArgs {
@@ -111,9 +127,8 @@ async function checkMerge(
     throw new DbQueryError("invalid_input", "22000");
   }
   await assertMayAddPlayers(ds, uid, teamId, null);
-  const duplicate = await placeholderOf(ds, from);
-  const anchor = await squadRow(ds, teamId, from);
-  if (!anchor) throw new DbQueryError(NOT_IN_TEAM, "22000");
+  await placeholderOf(ds, from);
+  if (!(await squadRow(ds, teamId, from))) throw new DbQueryError(NOT_IN_TEAM, "22000");
   // Not a squad the caller put them in: every team that has them.
   await assertMayActForPlaceholder(ds, uid, from, {
     every: true,
@@ -127,8 +142,6 @@ async function checkMerge(
   ]);
   const theirs = new Set(toMatches);
   return {
-    duplicate,
-    anchor,
     fromMatches,
     together: fromMatches.filter((id) => theirs.has(id)).length,
   };
@@ -155,86 +168,132 @@ export async function mergePlayer(
   const { from, to } = args;
   const checked = await checkMerge(ctx.ds, ctx.uid, args).catch(
     async (err: unknown) => {
-      // Stopped after its last squad move: only the profile was left.
-      const stopped =
+      // Stopped in its last steps, when their place in the squad and perhaps
+      // the profile had gone: it was allowed when it began.
+      const gone =
         err instanceof DbQueryError &&
-        err.message === NOT_IN_TEAM &&
-        (await finishStoppedMerge(ctx.ds, ctx.uid, args));
-      if (stopped) return null;
+        [NOT_IN_TEAM, "player_not_found"].includes(err.message);
+      const begun = gone ? await mergeOf(ctx.ds, from) : null;
+      if (begun?.to === to && begun.squads) return null;
       throw err;
     },
   );
-  if (!checked) return { moved: 0, remaining: 0, done: true };
-  const { anchor, fromMatches, together } = checked;
-  if (together > 0) {
-    throw new DbQueryError("players_played_together", "22000");
+  if (checked) {
+    if (checked.together > 0) {
+      throw new DbQueryError("players_played_together", "22000");
+    }
+    await runScoringTransaction(ctx, (t) =>
+      giveTo(t, { from, to, how: "hand", by: [ctx.uid!] }),
+    );
   }
-  for (const matchId of await liveMatchesOfTeams(ctx.ds, from)) {
-    await movePlayer(ctx, matchId, from, to, { asScorer: false });
-  }
-  const batch = fromMatches.slice(0, MERGE_BATCH);
-  for (const matchId of batch) {
-    await movePlayer(ctx, matchId, from, to, { asScorer: false });
-  }
-  const remaining = fromMatches.length - batch.length;
-  if (remaining > 0) return { moved: batch.length, remaining, done: false };
-
-  // The squad row the merge is allowed by moves last but one, so a merge
-  // that stops before it passes the checks again and carries on, and one
-  // that stops after it has left only the profile (`finishStoppedMerge`).
-  await rewriteUserReferences(ctx.ds, from, to, {
-    merge: true,
-    except: anchor.id,
-  });
-  await removeProfile(ctx.ds, from, () => moveSquadRow(ctx.ds, anchor, to));
-  return { moved: batch.length, remaining: 0, done: true };
-}
-
-/** Gives a squad row to `to`, or drops it when they have one there. */
-async function moveSquadRow(ds: DataSource, row: Doc, to: string) {
-  if (await squadRow(ds, String(row.team_id), to)) {
-    await ds.delete("team_players", row.id);
-  } else {
-    await ds.update("team_players", row.id, { user_id: to });
-  }
+  return moveSome(ctx, from, to, { recorded: checked?.fromMatches });
 }
 
 /**
- * Finishes a merge into `to` that stopped after moving its last squad row:
- * removes the duplicate's profile when the keeper is in the squad and
- * nothing else names the duplicate (no squad, record or reference). False:
- * not such a merge.
+ * Settles in a transaction, before anything moves, that `from` goes to `to`:
+ * every step after it looks here again. Refused when somebody else has them
+ * (`holderOf`); a captain's own hand overrules a yes that still waits.
  */
-async function finishStoppedMerge(
-  ds: DataSource,
-  uid: string | null,
-  { teamId, from, to }: MergeArgs,
-): Promise<boolean> {
-  if (!uid) return false;
-  await assertMayAddPlayers(ds, uid, teamId, null);
-  await placeholderOf(ds, from);
-  const [keeper, squads, records] = await Promise.all([
-    squadRow(ds, teamId, to),
-    ds.query("team_players", [{ field: "user_id", op: "==", value: from }], {
-      limit: 1,
-    }),
-    recordedMatches(ds, from),
+export async function giveTo(
+  t: ScoringTx,
+  { from, to, how, by }: Pick<PlayerMerge, "to" | "how" | "by"> & { from: string },
+): Promise<void> {
+  const [holder, profile, contact] = await Promise.all([
+    holderOf(t, from),
+    t.getById("users", from),
+    t.getById(USERS_PRIVATE, from),
   ]);
-  if (!keeper || squads.length || records.length) return false;
-  if (await stillReferenced(ds, from)) return false;
-  await removeProfile(ds, from);
-  return true;
+  if (holder?.to === to) return;
+  if (holder && (holder.moved || how !== "hand")) {
+    throw new DbQueryError(PLAYER_GONE, "22000");
+  }
+  if (!profile) throw new DbQueryError("player_not_found", "22000");
+  if (profile.is_placeholder !== true) throw new DbQueryError("player_has_account", "22000");
+  const merge: PlayerMerge = {
+    to,
+    how,
+    by,
+    begun_at: new Date().toISOString(),
+    done_at: null,
+    matches: [],
+    squads: null,
+    ...profileKept(profile),
+  };
+  t.put(PLAYER_MERGES, from, merge);
+  // An invitation by email is void now: whoever signed in with it would take
+  // the player away in the middle.
+  if (isInvited(contact?.email)) t.patch(USERS_PRIVATE, from, { email: null });
 }
 
-/** `beforeProfile`: the last step before the profile itself goes. */
-async function removeProfile(
-  ds: DataSource,
-  userId: string,
-  beforeProfile?: () => Promise<void>,
-): Promise<void> {
+/** For a step's own transaction: it is still `to` who has them, and what moves is written down. */
+const writtenDown =
+  (from: string, to: string, what: (merge: PlayerMerge) => Partial<PlayerMerge>) =>
+  async (t: ScoringTx) => {
+    const merge = await t.doc<PlayerMerge>(PLAYER_MERGES, from);
+    if (merge?.to !== to) throw new DbQueryError(PLAYER_GONE, "22000");
+    const patch = what(merge);
+    t.patch(PLAYER_MERGES, from, patch);
+    return { ...merge, ...patch };
+  };
+
+/**
+ * Moves a batch of `from`'s matches to `to` once that is settled (`giveTo`),
+ * and with the last of them the squads and the profile. Stopped anywhere, it
+ * carries on when called again. `known`: the live matches of their teams and
+ * the matches they have records in, where read already.
+ */
+export async function moveSome(
+  ctx: ScoringContext,
+  from: string,
+  to: string,
+  known: { live?: Doc[]; recorded?: string[] } = {},
+): Promise<{ moved: number; remaining: number; done: boolean }> {
+  const { ds } = ctx;
+  const move = async (live: Doc[], recorded: string[]) => {
+    for (const matchId of new Set([...live.map((m) => m.id), ...recorded])) {
+      await movePlayer(ctx, matchId, from, to, {
+        asScorer: false,
+        along: writtenDown(from, to, ({ matches }) => ({
+          matches: [...new Set([...matches, matchId])],
+        })),
+      });
+    }
+  };
+  const live = known.live ?? (await liveMatchesOf(ds, await squadTeamsOf(ds, from)));
+  const all = known.recorded ?? (await recordedMatches(ds, from));
+  const batch = all.slice(0, MERGE_BATCH);
+  await move(live, batch);
+  const remaining = all.length - batch.length;
+  if (remaining > 0) return { moved: batch.length, remaining, done: false };
+
+  const rows = await ds.query("team_players", [
+    { field: "user_id", op: "==", value: from },
+  ]);
+  const { squads } = await runScoringTransaction(
+    ctx,
+    writtenDown(from, to, ({ squads }) => ({
+      // Those that moved before it stopped here are written down already.
+      squads: [...(squads ?? []), ...rows.filter((r) => !squads?.some((s) => s.id === r.id))],
+    })),
+  );
+  await rewriteUserReferences(ds, from, to, { merge: true });
+  // One may have begun with them since the first look; now none takes them by this id any more.
+  const teams = squads!.map((s) => String(s.team_id));
+  await move(await liveMatchesOf(ds, teams), await recordedMatches(ds, from));
+  await removeProfile(ds, from);
+  // Two without an account put together: nobody has them yet.
+  const keeper = await ds.getById("users", to);
+  await closeClaims(ds, from, keeper?.is_placeholder === true ? null : to, { done: true });
+  const now = new Date().toISOString();
+  await ds.update(PLAYER_MERGES, from, { done_at: now });
+  // For the pages that keep a player's figures for a while.
+  await ds.update("users", to, { updated_at: now });
+  return { moved: batch.length, remaining: 0, done: true };
+}
+
+async function removeProfile(ds: DataSource, userId: string): Promise<void> {
   await ds.delete(USERS_PRIVATE, userId);
   await ds.delete(CAREER_COLLECTION, userId);
-  await beforeProfile?.();
   await ds.delete("users", userId);
 }
 
@@ -315,5 +374,6 @@ export async function removeLeftoverPlayer(
     return { profile_removed: false };
   }
   await removeProfile(ds, userId);
+  await closeClaims(ds, userId, null, { done: true });
   return { profile_removed: true };
 }

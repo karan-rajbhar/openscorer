@@ -259,6 +259,50 @@ const REOPENING = new Set([
   "awardPenalty",
 ]);
 
+/** The ids in a payload that are no player's. */
+const NO_PLAYER = ["matchId", "teamId", "inningsId", "ballId", "fromBallId", "toBallId"];
+
+/**
+ * A player whose id changed before the phone heard of it (a merge by hand,
+ * "This is me", an invited player's first sign-in) is still named by the one
+ * they had. The rules refuse that one everywhere, and the phone gives up on
+ * what is refused and on every ball behind it. So after a refusal everybody
+ * gets the id they have in this match now; the same `actions` when nobody's
+ * has changed, null when the database did not say. It is a read for each
+ * player named, and none for what is not refused.
+ */
+async function withIdsOfNow(
+  db: ServerClient,
+  matchId: string,
+  actions: ReplayBatchAction[],
+): Promise<ReplayBatchAction[] | null> {
+  const ids = new Set<string>();
+  JSON.stringify(actions.map((a) => a.payload), (key, value: unknown) => {
+    const isPlayer = key.endsWith("Id") && !NO_PLAYER.includes(key);
+    if (isPlayer && typeof value === "string") ids.add(value);
+    return value;
+  });
+  const { data, error } = await db.rpc<Record<string, string>>("players_now", {
+    p_match_id: matchId,
+    p_user_ids: [...ids],
+  });
+  if (error && isTryAgain(error.message)) return null;
+  const now = new Map(Object.entries(data ?? {}));
+  if (!now.size) return actions;
+  return actions.map((action) => {
+    const payload = JSON.parse(
+      JSON.stringify(action.payload ?? {}),
+      (_, value: unknown) => (typeof value === "string" && now.get(value)) || value,
+    ) as { userId?: string; isNew?: boolean };
+    // A player who was new then is there by now: not to be made once more.
+    if (now.has((action.payload as typeof payload | null)?.userId ?? "")) payload.isNew = false;
+    return { ...action, payload };
+  });
+}
+
+const samePayload = (a: ReplayBatchAction, b: ReplayBatchAction) =>
+  JSON.stringify(a.payload ?? {}) === JSON.stringify(b.payload ?? {});
+
 /** What {@link replayActions} did. */
 export interface Replayed {
   results: ReplayActionResult[];
@@ -289,7 +333,10 @@ export async function replayActions(
   const results: ReplayActionResult[] = [];
   const deltas: Array<ScoringDelta | null> = [];
   let unanswered = false;
-  for (const raw of actions) {
+  // With the ids of now, once a refusal had them looked up.
+  let named = actions;
+  for (let i = 0; i < actions.length; i += 1) {
+    const raw = named[i]!;
     const parsed = parseReplayAction(matchId, raw);
     if (!parsed.ok) {
       results.push({
@@ -319,7 +366,19 @@ export async function replayActions(
       break;
     }
     if (outcome.error) {
-      results.push(failureOf(raw.id, outcome.error, outcome.refused));
+      const failed = failureOf(raw.id, outcome.error, outcome.refused);
+      if (failed.code === "action_refused") {
+        // Each time: another may have changed since the last look.
+        const now = await withIdsOfNow(db, matchId, actions);
+        if (now && !samePayload(now[i]!, raw)) {
+          // The same one again, by the ids they have now.
+          named = now;
+          i -= 1;
+          continue;
+        }
+        unanswered = !now;
+      }
+      if (!unanswered) results.push(failed);
       break;
     }
     seen.add(raw.id);

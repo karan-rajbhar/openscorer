@@ -1,4 +1,4 @@
-import { Share2, Trophy } from "lucide-react-native";
+import { Share2, Trophy, type LucideIcon } from "lucide-react-native";
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { Avatar, PictureFace } from "@/ui/avatar";
@@ -16,14 +16,14 @@ import { P, PICTURE_WIDTH } from "./score-picture";
 const PHOTO = 52;
 
 /** The player in a ring, with the medal on it: as much an emblem with two letters as with a photo. */
-function Medal({ size, children }: { size: number; children: ReactNode }) {
+export function Medal({ size, icon: Icon = Trophy, children }: { size: number; icon?: LucideIcon; children: ReactNode }) {
   const colors = useColors();
   const pin = Math.max(24, Math.round(size * 0.32));
   return (
     <View style={{ width: size + 12, height: size + 12, borderRadius: size, borderWidth: 3, borderColor: colors.brand, padding: 3, backgroundColor: colors.card }}>
       {children}
       <View style={{ position: "absolute", right: -5, bottom: -5, width: pin, height: pin, borderRadius: pin, borderWidth: 3, borderColor: colors.card, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" }}>
-        <Trophy size={pin * 0.5} color={colors.onBrand} strokeWidth={2.4} />
+        <Icon size={pin * 0.5} color={colors.onBrand} strokeWidth={2.4} />
       </View>
     </View>
   );

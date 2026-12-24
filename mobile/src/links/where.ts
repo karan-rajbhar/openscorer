@@ -23,6 +23,7 @@ const APP_PAGES = [
   "/tournaments/[id]",
   "/tournaments/[id]/auction",
   "/tournaments/[id]/auction/run",
+  "/join/[id]",
 ].map((page) => page.split("/").filter(Boolean));
 
 /** What the site has in an id's place ("/clubs/create"): never somebody's id. */

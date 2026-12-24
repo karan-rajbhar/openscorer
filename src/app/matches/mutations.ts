@@ -25,6 +25,7 @@ import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { claimsAfterMatch } from "~/lib/claims/follow-up";
 import { afterDeleteHref } from "~/lib/match-delete";
 import type { DeleteMatchResult } from "~/lib/firebase/rpc/delete-match";
 import type {
@@ -418,7 +419,10 @@ async function changeMatch(
       };
     }
     if (data?.refused) return { success: false, error: data.refused };
-    if (change.kind === "end_early") notifyFollowersAfter(matchId, "abandoned");
+    if (change.kind === "end_early") {
+      notifyFollowersAfter(matchId, "abandoned");
+      claimsAfterMatch(db, matchId);
+    }
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
@@ -468,7 +472,8 @@ async function matchAdminCheck(
 /**
  * What a finished match needs however it finished (a delivery, End
  * innings, an edit, penalty runs, a retirement): its tournament and club
- * pages revalidated and the automatic player of the match. Never fails the
+ * pages revalidated, the automatic player of the match, and the players
+ * somebody is to have once it is over ("This is me"). Never fails the
  * action that finished it.
  */
 async function afterMatchCompleted(
@@ -493,6 +498,7 @@ async function afterMatchCompleted(
   } catch (err) {
     console.error("After the match completed:", err);
   }
+  claimsAfterMatch(db, matchId);
 }
 
 /**
@@ -992,9 +998,16 @@ export async function setPlayerOfTheMatch(
   const player = checked(playerIdInput, playerId);
   if ("error" in player) return { success: false, error: player.error };
 
+  // The scorer's screen may have the id they had before ("This is me").
+  const { data: now, error: unread } = await db.rpc<Record<string, string>>("players_now", {
+    p_match_id: matchId,
+    p_user_ids: [playerId],
+  });
+  if (unread) return { success: false, error: friendlyError(unread.message) };
+
   const { error } = await db
     .from("matches")
-    .update({ player_of_the_match_id: playerId })
+    .update({ player_of_the_match_id: now?.[playerId] ?? playerId })
     .eq("id", matchId);
 
   if (error) {
@@ -1597,6 +1610,7 @@ export async function deleteMatch(
         removed: data.removed,
       }),
     );
+    claimsAfterMatch(db, matchId);
 
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);

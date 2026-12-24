@@ -67,10 +67,8 @@ export async function POST(request: NextRequest) {
     if ("refused" in admitted) {
       return NextResponse.json({ error: admitted.refused }, { status: 403 });
     }
-    const { user } = admitted;
-
     const cookie = await createSessionCookie(idToken);
-    const response = NextResponse.json({ ok: true, user });
+    const response = NextResponse.json({ ok: true, ...admitted });
     const options = sessionCookieOptions();
     response.cookies.set(SESSION_COOKIE_NAME, cookie, options);
     clearLegacySessionCookie(response);

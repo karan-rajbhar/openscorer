@@ -47,7 +47,9 @@ export interface PotmChoice extends PotmOption {
 
 /**
  * Who may be player of the match: the suggestion first, then by what they
- * did. Someone in both squads is one person.
+ * did. Someone in both squads is one person. Whoever the match names is one
+ * of them in any case: a player who became somebody else after the last ball
+ * ("This is me") has a new id in the match before the squads here do.
  */
 export function potmChoices(
   match: Match | null | undefined,
@@ -56,6 +58,11 @@ export function potmChoices(
   const people = new Map(players.map((p) => [p.id, p]));
   const ranked = match ? rankPlayersByImpact(match) : [];
   const impact = new Map(ranked.map((r) => [r.playerId, r]));
+  const named = impact.get(match?.player_of_the_match_id ?? "");
+  if (named && !people.has(named.playerId)) {
+    const { playerId: id, playerName: name, avatarUrl, teamName } = named;
+    people.set(id, { id, name, avatarUrl, teamName });
+  }
   const best = ranked.find((r) => people.has(r.playerId))?.playerId;
   return [...people.values()]
     .map((p) => ({

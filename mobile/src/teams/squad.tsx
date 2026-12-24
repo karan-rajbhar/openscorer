@@ -1,6 +1,9 @@
-import { Ellipsis, UserPlus, Users, UsersRound } from "lucide-react-native";
+import { Ellipsis, Send, UserPlus, Users, UsersRound } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Share, View } from "react-native";
+import { SITE_URL } from "@/bridge/env";
+import { SignInToAnswer, ToAnswer } from "@/claims/answer";
+import { WhichOne } from "@/claims/on-pages";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Card } from "@/ui/card";
@@ -8,6 +11,8 @@ import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
 import { Empty } from "@/ui/states";
 import { T } from "@/ui/text";
+import type { ClaimToAnswer } from "~/lib/claims/types";
+import { groupText } from "~/lib/claims/words";
 import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
 import { nameOf } from "./player-views";
 import { inRoleOrder, squadWords } from "./team";
@@ -15,11 +20,15 @@ import type { ViewProps } from "./team-sheet";
 
 type TabProps = Omit<ViewProps, "onClose">;
 
-export function Squad({ d: { team, squad }, viewer, onView }: TabProps) {
+/** `asks`: who says to be one of them. `byGroupLink`: opened to find oneself in it. `byReminder`: to say yes to somebody. */
+export function Squad({ d: { team, squad }, viewer, onView, asks, byGroupLink, byReminder }: TabProps & { asks: readonly ClaimToAnswer[]; byGroupLink: boolean; byReminder: boolean }) {
   const add = viewer.manages ? () => onView({ at: "add" }) : undefined;
   const { summary, noteOf } = squadWords(squad, viewer.claims);
   return (
     <>
+      {byGroupLink ? <WhichOne team={team} squad={squad} /> : null}
+      {byReminder ? <SignInToAnswer /> : null}
+      <ToAnswer claims={asks} onOpen={(claims) => onView({ at: "answer", claims })} />
       {!squad.length ? (
         <Empty icon={UsersRound} title="No players yet" note={add ? "Add them, then choose the captain and the wicket-keeper." : "The squad will be here."} action={add && "Add players"} onAction={add} />
       ) : (
@@ -28,7 +37,7 @@ export function Squad({ d: { team, squad }, viewer, onView }: TabProps) {
           {add ? <Button testID="add-players" {...(squad.length > 1 ? { size: "sm", look: "soft" } : { wide: true })} icon={UserPlus} label="Add players" onPress={add} /> : null}
           {viewer.manages ? <Twice {...{ d: { team, squad }, viewer, onView }} /> : null}
           <SectionTitle title={`${squad.length} ${squad.length === 1 ? "player" : "players"}`} />
-          {summary ? <T v="small" c="muted">{summary}</T> : null}
+          {summary ? <List><Row testID="send-group-link" icon={Send} title="Send the link to your group" note={summary} onPress={() => void Share.share({ message: groupText(team, SITE_URL) }).catch(() => undefined)} /></List> : null}
           <List>
             {inRoleOrder(squad).map((p) => (
               <View key={p.id} style={{ flexDirection: "row", alignItems: "center" }}>

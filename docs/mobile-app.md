@@ -21,6 +21,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
+- **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -72,7 +73,7 @@ The Live Activity brings its own dark ground. A lock screen can be black while t
 
 On Android a link such as `https://openscorer.in/matches/<id>` opens in the app. Three things make that work:
 
-- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
+- **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
 - **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
@@ -227,6 +228,23 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **The season rules every tab**, and a tab is there if any season has something for it, so tabs do not come and go. The seasons stand above the tabs and not in one: a row that slides sideways and `Swipe` would want the same finger.
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
+
+## "This is me"
+
+A scorer types a name in the middle of a match, and that makes a player without an account. The real person signs in weeks later: "That's me", whoever runs the team says yes, and the matches are theirs. The rules are the server's. What the website says too is in `src/lib/claims/words.ts`; the app's part is `mobile/src/claims`, and what it asks is in `data/claims.ts` (tests: `src/lib/app-claims`).
+
+- **Ways in**: a player's own link (`/join/<token>`), which is the yes at the same time unless the name does not fit or the team said no before. The link for the team's group (`/teams/<id>?tab=squad&me=1`): "Which one are you?" above the squad, until "None of these" takes `me` out of the address. The page of any player without an account. The first sign-in; Home for who is in no team; one's own page for who has no matches. For everybody at any time `/join`, by "Are matches missing?" on one's own page.
+- **A link to a player who is somebody by now** leads on to them: a page that finds nobody, by id or by @name, asks the server whom they became (`useWhoTheyBecame`).
+- **Nobody is held up at the first sign-in.** "Have you played before?" comes only if the names are there within two seconds, and one tap passes it by. Names that come later, or were left without an answer, are asked about on Home.
+- **Signed out, one tap is enough.** `useSignedInFirst` leads to the sign-in page (`?known=1`: nothing is asked there) and does what was tapped once the page is in front again. There is a user before that, but the server may not have let them in yet.
+- **What the phone remembers** (`claims/kept.ts`): what they said that is still open, who was found, who they are not, and that they run a team. So how it stands is asked only while something is open, and how it ended is said once.
+- **How it stands** is asked by the card that says it, on whatever page it is: each time they come back to the app, and every 20 seconds for three minutes after "That's me", as whoever has to say yes may stand beside them. No longer, as each look reads every team of that player. Once it is theirs the pages are read again.
+- **Moving the matches takes several calls.** `sayIt` makes them, and `<CarryOn />` in the root layout goes on with what was cut off, on whatever page one is. It does so too for somebody one said yes to: they may not open the app for days. A line that died is tried again after half a minute, what the server refused after five; and whether a match is over that one waits for is asked every five minutes at most.
+- **Waiting for my answer**: Home asks once in five minutes at most, and only for who is in a team or was seen to run one; a team's page asks for who runs it, each time they come back to it. A player's reminder leads there (`&yes=1`), and tells who is not signed in why they are there. What a yes does stands right above it and does not scroll away, as nothing asks a second time; a no is asked about once more, in the same sheet. With more than one the next takes its place in the same sheet, and a tap in its first half second counts for nothing: it was meant for the one before.
+- **An answer that nobody heard back about** may have got there. The questions are read again, and only when that one is gone is it said so ("Your yes got there."); a yes is then seen through like any other.
+- **A player's link is a secret.** It is in no log: in the key of its query it stands last, and the error log is told only the first part. Sent a second time within ten minutes it is the same one (`claims/link.ts`), as a new one ends the last; after a no it is a new one, as only that asks once more. When a team goes along with the player, that is read before the share sheet comes.
+
+To try it with the sample data: as Sample Scorer add a "nils" to a team, then sign in as Nils Holm. The first time that is a new account. Links are made for the site's own address, so give the app the end of one: `adb shell am start -a android.intent.action.VIEW -d "openscorer:///join/<token>" in.openscorer.app`.
 
 ## A tournament
 

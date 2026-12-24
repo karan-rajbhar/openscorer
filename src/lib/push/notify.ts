@@ -1,6 +1,6 @@
 import "server-only";
-import { after } from "next/server";
 import { adminDataSource } from "~/lib/admin-data-source";
+import { afterResponse } from "~/lib/after-response";
 import type { DataSource } from "~/lib/firebase/datasource";
 import { followKey, followerIds } from "~/lib/follows/store";
 import {
@@ -262,9 +262,9 @@ export function matchMessage(
   }
 }
 
-/** "m" plus the match id without dashes: <= 32 URL-safe characters. */
-function topicOf(matchId: string): string {
-  return `m${matchId.replace(/[^A-Za-z0-9_-]/g, "")}`.slice(0, 32);
+/** A letter plus the id without dashes: <= 32 URL-safe characters. */
+export function topicOf(kind: string, id: string): string {
+  return `${kind}${id.replace(/[^A-Za-z0-9_-]/g, "")}`.slice(0, 32);
 }
 
 export interface NotifyDeps {
@@ -331,8 +331,18 @@ export async function notifyMatchEvent(
   ];
   const users = await followerIds(ds, keys);
   if (users.length === 0) return { sent: 0, removed: 0, skipped: "no_followers" };
-  const devices = await subscriptionsOfUsers(ds, users);
+  return notifyUsers(ds, users, message, topicOf("m", matchId), deps);
+}
 
+/** To every device of these people; one that is gone is forgotten. */
+export async function notifyUsers(
+  ds: DataSource,
+  users: string[],
+  message: Pick<MatchMessage, "title" | "body" | "url" | "tag">,
+  topic: string,
+  deps: Pick<NotifyDeps, "keys" | "send">,
+): Promise<NotifyResult> {
+  const devices = await subscriptionsOfUsers(ds, users);
   const payload = JSON.stringify({
     title: message.title,
     body: message.body,
@@ -347,7 +357,7 @@ export async function notifyMatchEvent(
       try {
         return await send(d, payload, deps.keys, {
           ttl: TTL_SECONDS,
-          topic: topicOf(matchId),
+          topic,
           urgency: "normal",
         });
       } catch (err) {
@@ -383,17 +393,7 @@ export function notifyFollowersAfter(
   if (!event) return;
   const keys = vapidKeysFromEnv();
   if (!keys) return;
-  const run = async () => {
-    try {
-      await notifyMatchEvent(adminDataSource(), matchId, event, { keys, state });
-    } catch (err) {
-      console.error("notifyMatchEvent failed:", err);
-    }
-  };
-  try {
-    after(run);
-  } catch {
-    // Outside a request (scripts): run now, unawaited.
-    void run();
-  }
+  afterResponse("notifyMatchEvent", () =>
+    notifyMatchEvent(adminDataSource(), matchId, event, { keys, state }),
+  );
 }

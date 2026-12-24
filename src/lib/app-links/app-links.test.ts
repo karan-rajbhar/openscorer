@@ -101,6 +101,17 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(SITE)).toEqual({ page: "/", site: null });
   });
 
+  // Its secret is made of what an id is made of.
+  it("opens a player's own link in the app", () => {
+    expect(landingOf(`${SITE}/join/Xk3_-9aQ`)).toEqual({ page: "/join/Xk3_-9aQ", site: null });
+    expect(APP_PAGES).toContain("/join/[id]");
+    expect(taken("/join/[id]")).toBe(true);
+  });
+
+  it("keeps what the link to a team's group asks for", () => {
+    expect(landingOf(`${SITE}/teams/abc123?tab=squad&me=1`)?.page).toBe("/teams/abc123?tab=squad&me=1");
+  });
+
   it("leaves every other link as it is", () => {
     for (const link of [
       "openscorer:///",

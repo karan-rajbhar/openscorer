@@ -29,11 +29,12 @@ export type SignInRefusal =
  * The account behind a verified ID token, with its `users` profile made or
  * brought up to date; or why it is refused. Anyone may sign in with a Google
  * account whose email is verified; the Firebase Auth account of any other is
- * deleted again.
+ * deleted again. `fresh`: the account was made just now, with nothing in it,
+ * so the person may be a player somebody added by name ("This is me").
  */
 export async function admitAccount(
   decoded: DecodedIdToken,
-): Promise<{ user: AppUser } | { refused: SignInRefusal }> {
+): Promise<{ user: AppUser; fresh?: true } | { refused: SignInRefusal }> {
   const user = decodedTokenToUser(decoded);
   // An ID token outlives a block by up to an hour.
   if (await isAccountBlocked(user.id)) return { refused: "account_blocked" };
@@ -50,13 +51,15 @@ export async function admitAccount(
       .catch(() => undefined);
     return { refused: "email_not_verified" };
   }
+  let fresh = false;
   try {
-    await ensureOwnProfile(ds, user, profile as unknown as UsersRow | null);
+    const own = await ensureOwnProfile(ds, user, profile as unknown as UsersRow | null);
+    fresh = own?.action === "created";
     await acceptInvitations(ds, user.email, user.id);
   } catch (err) {
     console.error("ensureOwnProfile failed during session creation:", err);
   }
-  return { user };
+  return fresh ? { user, fresh } : { user };
 }
 
 /** Signs the account out on all its devices; false when that failed. */

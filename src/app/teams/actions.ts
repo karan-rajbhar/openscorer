@@ -19,6 +19,7 @@ import {
   PLACEHOLDER_IN_OTHER_TEAMS,
   PLACEHOLDER_OF_OTHER_TEAM,
 } from "~/lib/firebase/rpc/profiles";
+import { PLAYER_GONE } from "~/lib/firebase/rpc/claim-docs";
 import { friendlyError } from "~/app/matches/errors";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -411,8 +412,11 @@ const OTHER_TEAMS_PLAYER =
 
 /** A merge refusal in words: one of the player's teams is not the caller's. */
 function mergeError(message: string): string {
-  return message.includes(PLACEHOLDER_IN_OTHER_TEAMS)
-    ? "Only an admin of every team this player is in can merge them"
+  if (message.includes(PLACEHOLDER_IN_OTHER_TEAMS)) {
+    return "Only an admin of every team this player is in can merge them";
+  }
+  return message.includes(PLAYER_GONE)
+    ? "This player's matches are going to somebody else already"
     : friendlyError(message);
 }
 
@@ -945,23 +949,28 @@ async function setSquadRole(
   return error?.message ?? null;
 }
 
-/** Why `userId` may not join the squad with `role`, or null. */
-async function addRefusal(
+/** Who joins the squad with `role` when `userId` is picked, or why they may not. */
+async function whoToAdd(
   db: ServerClient,
   teamId: string,
   userId: string,
   role: string,
-): Promise<string | null> {
-  if (!SQUAD_ROLES.includes(role)) return UNKNOWN_ROLE;
+): Promise<{ id: string } | { error: string }> {
+  if (!SQUAD_ROLES.includes(role)) return { error: UNKNOWN_ROLE };
   const { data: player } = await db
     .from("users")
     .select("id, is_placeholder")
     .eq("id", userId)
     .maybeSingle();
-  if (!player) return "That player no longer exists";
-  if (player.is_placeholder !== true) return null;
+  if (!player) {
+    // Offered by a phone that remembers them from before: who they are now.
+    const { data } = await db.rpc<Record<string, string>>("players_now", { p_user_ids: [userId] });
+    const now = data?.[userId];
+    return now ? whoToAdd(db, teamId, now, role) : { error: "That player no longer exists" };
+  }
+  if (player.is_placeholder !== true) return { id: userId };
   const refused = await placeholderRefusal(db, teamId, userId, false);
-  return refused ? addPlayerError(refused) : null;
+  return refused ? { error: addPlayerError(refused) } : { id: userId };
 }
 
 export async function addPlayerToTeam(
@@ -987,13 +996,13 @@ export async function addPlayerToTeam(
     };
   }
 
-  const refused = await addRefusal(db, teamId, userId, role);
-  if (refused) return { error: refused };
+  const who = await whoToAdd(db, teamId, userId, role);
+  if ("error" in who) return { error: who.error };
 
   const lead = role in LEAD_COLUMNS;
   const { error } = await db.from("team_players").insert({
     team_id: teamId,
-    user_id: userId,
+    user_id: who.id,
     role_in_team: lead ? "player" : role,
     added_by: user.id,
   });
@@ -1008,7 +1017,7 @@ export async function addPlayerToTeam(
   }
   // A captain or vice-captain through the routine that keeps them in step.
   const roleError = lead
-    ? await setSquadRole(db, teamId, userId, role)
+    ? await setSquadRole(db, teamId, who.id, role)
     : null;
   if (roleError) return { error: roleError };
 

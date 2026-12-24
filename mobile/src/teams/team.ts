@@ -87,14 +87,16 @@ const roleOf = (role: string | null | undefined): string | null => (!role || rol
 
 /**
  * What stands under each name: the role, and for who runs the team who has no
- * account yet. The fewer are marked: where most have none it is said once,
- * and those who have one are marked instead.
+ * account yet. The fewer are marked: where most have none, those who have one
+ * are marked instead. How many have none is said once, with the way to all of
+ * them.
  */
 export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<string, PlayerClaim>>) {
   const without = squad.filter((p) => claims[p.user_id]?.state === "placeholder").length;
   const mostly = without * 2 > squad.length;
+  const missing = squad.filter((p) => claims[p.user_id]).length;
   return {
-    summary: mostly ? `${without} of ${squad.length} are not on OpenScorer yet. Invite them from the ⋯ beside their name.` : null,
+    summary: missing ? `${missing} of ${squad.length} ${missing === 1 ? "is" : "are"} not on OpenScorer yet` : null,
     noteOf: (p: InSquad): string | null => {
       const claim = claims[p.user_id];
       const there = claim?.state === "invited" ? `Invited as ${claim.maskedEmail}, not signed in yet` : claim ? (mostly ? null : "Not on OpenScorer") : mostly ? "On OpenScorer" : null;
