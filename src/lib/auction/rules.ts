@@ -16,7 +16,7 @@ import {
   type PoolPlayer,
   type ResultsDoc,
 } from "./types";
-import { formatAmount } from "./format";
+import { formatAmount, playersText } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
@@ -271,7 +271,7 @@ export function cleanRules(raw: unknown): AuctionRules {
   const least = rules.min_squad * floor;
   if (rules.purse < least) {
     throw wrong(
-      `Teams cannot fill their squads: ${rules.min_squad} players at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
+      `Teams cannot fill their squads: ${playersText(rules.min_squad)} at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
       "purse",
     );
   }

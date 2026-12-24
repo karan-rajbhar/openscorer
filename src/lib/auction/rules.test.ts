@@ -109,6 +109,9 @@ describe("cleanRules", () => {
     // 11 players at 200 each is 2,200.
     expect(() => cleanRules(rules({ purse: 2_000 }))).toThrow(/purse/i);
     expect(cleanRules(rules({ purse: 2_200 })).purse).toBe(2_200);
+    expect(() =>
+      cleanRules(rules({ purse: 1_000, base_price: 2_000, min_squad: 1 })),
+    ).toThrow(/squads: 1 player at 2,000/);
   });
 
   it("refuses a largest squad below the smallest", () => {
