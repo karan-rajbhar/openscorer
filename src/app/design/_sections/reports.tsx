@@ -16,6 +16,7 @@ const team: ShownReport = {
   name: "Riverside",
   nameNow: "Riverside",
   picture: null,
+  maker: "Asha More",
   times: 3,
   said: [
     { why: "rude", text: "Their name is a swear word in our language.", at: AT },
@@ -36,6 +37,7 @@ const SHOWN: [caption: string, report: ShownReport][] = [
       ...team,
       kind: "player",
       picture: "/icon.svg",
+      maker: null,
       name: "Venkatanarasimharajuvaripeta",
       nameNow: "Venkatanarasimharajuvaripeta Balasubramaniam",
     },

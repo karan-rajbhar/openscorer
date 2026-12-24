@@ -81,7 +81,7 @@ describe("the reports, on the website", () => {
     await open();
     expect(await generateMetadata()).toEqual({ title: "Reports" });
     const rude = card("Rude XI");
-    expect(rude).toHaveTextContent("Team, reported once");
+    expect(rude).toHaveTextContent("Team made by Rude Name, reported once");
     expect(rude).toHaveTextContent("Something rude or hateful");
     expect(within(rude).getByText("<b>They</b> swear in the name")).toBeInTheDocument();
     expect(within(rude).getByRole("link")).toHaveAttribute("href", "/teams/t1");

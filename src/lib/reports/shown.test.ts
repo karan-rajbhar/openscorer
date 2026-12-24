@@ -6,14 +6,14 @@ import { YOUR_OWN } from "./words";
 const at = "2026-12-24T10:00:00Z";
 const report = (over: Partial<ShownReport> = {}): ShownReport => ({
   id: "team_t1", kind: "team", path: "/teams/t1", name: "Harbour XI", nameNow: "Harbour XI", picture: null,
-  times: 1, said: [], at, open: true, done: [], can: ["name", "fine"], ...over,
+  times: 1, said: [], at, open: true, done: [], can: ["name", "fine"], maker: null, ...over,
 });
 const said = (...why: ShownReport["said"][number]["why"][]) => why.map((w) => ({ why: w, text: null, at }));
 
 describe("a report, as it reads", () => {
   it("says what it is and how often it was reported", () => {
     expect(factsOf(report())).toBe("Team, reported once");
-    expect(factsOf(report({ kind: "match", times: 3 }))).toBe("Match, reported 3 times");
+    expect(factsOf(report({ kind: "match", times: 3, maker: "Asha Menon" }))).toBe("Match made by Asha Menon, reported 3 times");
   });
 
   it("gives each reason once, the most frequent first", () => {
@@ -35,6 +35,13 @@ describe("a report, as it reads", () => {
     expect(noteOf(gone)).toBe("It is no longer here.");
     expect(actWords("fine", gone).label).toBe("Close the report");
     expect(actWords("fine", report()).label).toBe("Nothing wrong with it");
+  });
+
+  it("asks about the account by its name: whoever made it may not have put that there", () => {
+    expect(actWords("account", report({ maker: "Asha Menon" })).ask).toBe("Block the account of Asha Menon?");
+    expect(actWords("account", report({ kind: "player", nameNow: "Noel Dias" })).ask).toBe("Block the account of Noel Dias?");
+    expect(actWords("account", report()).ask).toBe("Block the account that made it?");
+    expect(actWords("name", report({ maker: "Asha Menon" })).ask).toBe("Take the name off?");
   });
 
   it("of one's own says why there is nothing to tap", () => {

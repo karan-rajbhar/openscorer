@@ -142,7 +142,11 @@ describe("reading the reports", () => {
       open: true,
       done: [],
       can: ["picture", "name", "account", "fine"],
+      // Whose account would be blocked: they may not be the one who put it up.
+      maker: "Rude Name",
     });
+    // A player is their own.
+    expect(data!.open[1]!.maker).toBeNull();
     expect(JSON.stringify(data)).not.toMatch(/asha|Asha/);
   });
 
@@ -153,7 +157,7 @@ describe("reading the reports", () => {
     expect((await shown("match_m1")).can).toEqual(["name", "account", "fine"]);
     // Nobody signs in as them.
     expect((await shown("player_guest")).can).toEqual(["name", "fine"]);
-    expect(await shown("team_gone")).toMatchObject({ nameNow: null, can: ["fine"] });
+    expect(await shown("team_gone")).toMatchObject({ nameNow: null, can: ["fine"], maker: null });
   });
 });
 

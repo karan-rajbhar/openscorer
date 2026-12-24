@@ -13,6 +13,7 @@ import { refreshLiveMatchesFor, refreshLiveState } from "~/lib/firebase/live-syn
 import { DbQueryError } from "~/lib/firebase/query-builder";
 import { generateUniqueUsername, updateOwnUsername } from "~/lib/firebase/rpc/profiles";
 import type { ServerClient } from "~/lib/firebase/server-client";
+import { isHere } from "~/lib/former-player";
 import { ownFilePath } from "~/lib/profile-photo";
 import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 import { MODERATORS, REPORTS, REPORT_TABLE, closeReport, reportId, type ReportDoc } from "./store";
@@ -32,6 +33,8 @@ export interface ShownReport {
   /** What it is called now; null: it is gone. */
   nameNow: string | null;
   picture: string | null;
+  /** Who made it, by name; null for a player, who is their own, and for whoever has no account. */
+  maker: string | null;
   times: number;
   /** The newest first. */
   said: { why: ReportReason; text: string | null; at: string }[];
@@ -124,17 +127,22 @@ function whyNot(report: ReportDoc, thing: Doc | null, { me, moderators }: Reader
 /** The reports with their things as they are now, and the names of who did what. */
 async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Promise<ShownReport[]> {
   const things = new Map<string, Doc>();
-  const people = [...new Set(reports.flatMap((r) => r.done.map((d) => d.by)))];
-  const [names] = await Promise.all([
-    people.length ? ds.getByIds("users", people) : [],
-    ...REPORT_KINDS.map(async (kind) => {
+  await Promise.all(
+    REPORT_KINDS.map(async (kind) => {
       const ids = reports.filter((r) => r.kind === kind).map((r) => r.target_id);
       if (!ids.length) return;
       for (const thing of await ds.getByIds(REPORT_TABLE[kind].table, ids)) things.set(reportId(kind, thing.id), thing);
     }),
-  ]);
+  );
+  const makers = new Map(
+    reports.filter((r) => r.kind !== "player" && things.has(r.id)).map((r) => [r.id, makerOf(r, things.get(r.id)!)]),
+  );
+  const people = new Set([...reports.flatMap((r) => r.done.map((d) => d.by)), ...makers.values()]);
+  people.delete(null);
+  const names = people.size ? await ds.getByIds("users", [...people] as string[]) : [];
   return reports.map((report) => {
     const thing = things.get(report.id) ?? null;
+    const maker = names.find((n) => n.id === makers.get(report.id));
     return {
       id: report.id,
       kind: report.kind,
@@ -142,6 +150,7 @@ async function shown(ds: DataSource, reports: ReportDoc[], reader: Reader): Prom
       name: report.name,
       nameNow: thing && (textOf(thing[REPORT_TABLE[report.kind].name]) ?? ""),
       picture: (thing && picturesOf(report.kind, thing)[0]) ?? null,
+      maker: maker && isHere(maker) && maker.is_placeholder !== true ? textOf(maker.full_name) : null,
       times: report.times,
       said: report.said.map(({ why, text, at }) => ({ why, text, at })).reverse(),
       at: report.open_at ?? report.closed_at ?? "",

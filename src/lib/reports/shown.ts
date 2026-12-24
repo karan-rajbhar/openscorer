@@ -15,9 +15,9 @@ const isGone = ({ nameNow }: ShownReport) => nameNow === null;
 
 export const titleOf = ({ kind, name, nameNow }: ShownReport): string => nameNow || name || KIND[kind];
 
-/** "Team, reported 3 times". */
-export const factsOf = ({ kind, times }: ShownReport): string =>
-  `${KIND[kind]}, reported ${times === 1 ? "once" : `${times} times`}`;
+/** "Team made by Asha Menon, reported 3 times". */
+export const factsOf = ({ kind, maker, times }: ShownReport): string =>
+  `${KIND[kind]}${maker ? ` made by ${maker}` : ""}, reported ${times === 1 ? "once" : `${times} times`}`;
 
 /** Under "Reports", where that leads there. */
 export const waitingLine = (waiting: number) => (waiting ? `${waiting} to look at` : "Nothing to look at");
@@ -41,5 +41,9 @@ export function noteOf(report: ShownReport): string | null {
 /** There is nothing left to be right or wrong. */
 const CLOSE_GONE = { ...ACT_WORDS.fine, label: "Close the report", ask: "Close the report?" };
 
-export const actWords = (what: ReportAct, report: ShownReport) =>
-  what === "fine" && isGone(report) ? CLOSE_GONE : ACT_WORDS[what];
+export function actWords(what: ReportAct, report: ShownReport) {
+  if (what === "fine" && isGone(report)) return CLOSE_GONE;
+  // Whoever made it may not be who put the name or the picture there: the one it hits is named.
+  const whose = what === "account" ? (report.kind === "player" ? titleOf(report) : report.maker) : null;
+  return whose ? { ...ACT_WORDS.account, ask: `Block the account of ${whose}?` } : ACT_WORDS[what];
+}

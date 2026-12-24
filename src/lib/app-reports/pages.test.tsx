@@ -36,7 +36,7 @@ describe("the reports, in the app", () => {
 
   it("show what it is, why, and what was typed, and lead there", async () => {
     const page = await open("reports");
-    for (const words of ["Rude XI", "Team, reported once", "Something rude or hateful", "They swear in the name", YOUR_OWN]) expect(page.text()).toContain(words);
+    for (const words of ["Rude XI", "Team made by Ravi Sen, reported once", "Something rude or hateful", "They swear in the name", YOUR_OWN]) expect(page.text()).toContain(words);
     expect(page.text()).not.toContain("Asha");
     await page.tap("Rude XI");
     expect(heard.went).toEqual(["/teams/t1"]);
