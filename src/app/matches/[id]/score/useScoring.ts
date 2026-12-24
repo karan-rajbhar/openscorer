@@ -1161,8 +1161,10 @@ export function useScoring(
       loadedSquadTeamsRef.current = resolveSquadTeamIds(cached.match);
       // The confirmed state and its documents: predicting from them shows
       // what is queued exactly as online, and keeps instant scoring and
-      // undo working offline (when everything queued was scored that way).
-      if (!asking && confirmed?.base && notConfirmed().every((a) => a.instant)) {
+      // undo working offline. Also behind what was scored in offline mode
+      // (the copy shows that): without them the next ball goes with no
+      // score to it, and what the other scorer entered too counts twice.
+      if (!asking && confirmed?.base) {
         snapshotRef.current = confirmed.snapshot;
         baseRef.current = confirmed.base;
         void renderShown();

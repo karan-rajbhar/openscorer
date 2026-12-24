@@ -1038,8 +1038,8 @@ describe.each([null, 8])("bowled the whole over, without a signal (balls an over
   });
 });
 
-it("back on the first of two open pages of a match, what was scored on the second is there", async () => {
-  seed({ overs_per_innings: 5 });
+it.each([null, 8])("back on the first of two open pages of a match, what was scored on the second is there (balls an over at most: %s)", async (limit) => {
+  seed({ overs_per_innings: 5, max_balls_per_over: limit });
   const first = await open();
   await bat(first, "a1", "a2");
   await bowl(first, "b1");
@@ -1113,18 +1113,35 @@ describe("both scorers enter the same two balls, one of them without a signal", 
     return r;
   }
 
-  it.each<[string, object, (r: Screen) => Promise<unknown>]>([
+  const NOT_PREDICTED: Array<[string, object, (r: Screen) => Promise<unknown>]> = [
     [
       "behind runs to the fielding side",
       {},
       (r) => doing(() => r.current.handleAwardPenalty(PENALTY)),
     ],
     ["in a match with a limit of balls an over", { max_balls_per_over: 8 }, async () => {}],
-  ])("they count once: %s", async (_where, match, first) => {
+  ];
+  it.each(NOT_PREDICTED)("they count once: %s", async (_where, match, first) => {
     const r = await oneBall(match);
     await first(r);
     for (const runsScored of [0, 4]) {
       await balls(r, 1, { runsScored });
+      const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+      await byTheOther("recordBall", { ...at, event: { runsScored } });
+    }
+    await signalBack(r);
+    expect(ballsStored()).toEqual([3]);
+    expect(notSaved().slice(-2)).toEqual(["recordBall", "recordBall"]);
+  });
+
+  it.each(NOT_PREDICTED)("they count once, the page opened again between them: %s", async (_where, match, first) => {
+    const before = await oneBall(match);
+    await first(before);
+    await balls(before, 1, { runsScored: 0 });
+    cleanup();
+    const r = await open();
+    await balls(r, 1, { runsScored: 4 });
+    for (const runsScored of [0, 4]) {
       const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
       await byTheOther("recordBall", { ...at, event: { runsScored } });
     }
