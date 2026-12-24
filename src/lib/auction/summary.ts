@@ -446,7 +446,9 @@ export function setupSteps(
 } {
   const { rules, teams } = auction;
   const players = pool?.players.length ?? 0;
-  const needed = teams.length * rules.min_squad;
+  // Of fewer teams than it takes nobody knows yet how many there will be.
+  const needed = teams.length < 2 ? 0 : teams.length * rules.min_squad;
+  const have = players === 0 ? "None yet" : playersText(players);
   const owned = teams.filter((team) => team.owners.length > 0).length;
   const items: SetupStep[] = [
     {
@@ -468,11 +470,9 @@ export function setupSteps(
       key: "players",
       label: "Players",
       detail:
-        players === 0
-          ? `None yet: ${needed} fill every team's smallest squad`
-          : players >= needed
-            ? `${players} ${players === 1 ? "player" : "players"}: enough for every team's smallest squad`
-            : `${players} ${players === 1 ? "player" : "players"}: ${needed} fill every team's smallest squad`,
+        needed === 0
+          ? have
+          : `${have}: ${players >= needed ? "enough for" : `${needed} fill`} every team's smallest squad`,
       done: players > 0,
       short: players > 0 && players < needed,
     },
