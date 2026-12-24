@@ -343,6 +343,9 @@ async function guardClientAction(
         ? ((await loadCurrentInnings(t, match)) as WithId<InningsRow> | null)
         : null;
   if (id && appliedActionIdsOf(match, innings).includes(id)) {
+    // Sent twice at one moment, this may be the second try of the one that
+    // lost: the documents of its first were never stored.
+    if (ctx.delta) ctx.delta.value = null;
     throw new ActionAlreadyApplied();
   }
   // After the replay check: an action already applied has moved the score
