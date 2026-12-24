@@ -1,5 +1,6 @@
 import { getCustomTabsSupportingBrowsersAsync, openBrowserAsync } from "expo-web-browser";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
+import { nextInFront } from "@/bridge/in-front";
 import { toast } from "@/bridge/toast";
 
 /** The one that can show a page over an app, or else any. */
@@ -9,15 +10,6 @@ async function browserOnAndroid(): Promise<string> {
   if (!name) throw new Error("No browser on this phone");
   return name;
 }
-
-const nextInFront = () =>
-  new Promise<void>((there) => {
-    const app = AppState.addEventListener("change", (state) => {
-      if (state !== "active") return;
-      app.remove();
-      there();
-    });
-  });
 
 /**
  * Opens a page of the site over the app; closing it is back in the app.

@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { X } from "lucide-react-native";
-import { Fragment, memo, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture, useSimultaneousGestures } from "react-native-gesture-handler";
 import Animated, { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
@@ -318,6 +318,10 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
 
 const OnThisPhone = Platform.OS === "android" ? AndroidSheet : PhoneSheet;
 
+const Up = createContext(true);
+/** Whether the sheet this is in is up. On its way down it is not, though all of it is still there: an iPhone opens nothing on one that goes. */
+export const useSheetUp = () => useContext(Up);
+
 /**
  * Comes up from the bottom, where the thumb is. Back, a tap beside it or a
  * pull down closes it. It belongs to its page: when a link from another app
@@ -325,5 +329,6 @@ const OnThisPhone = Platform.OS === "android" ? AndroidSheet : PhoneSheet;
  */
 export function Sheet({ open, overAll = false, ...sheet }: SheetProps) {
   const inFront = useIsFocused();
-  return <OnThisPhone {...sheet} open={open && (inFront || overAll)} />;
+  const up = open && (inFront || overAll);
+  return <Up value={up}><OnThisPhone {...sheet} open={up} /></Up>;
 }
