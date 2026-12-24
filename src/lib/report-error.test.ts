@@ -30,6 +30,20 @@ describe("reportClientError", () => {
     });
   });
 
+  it("leaves the secret of a player's own link out", async () => {
+    window.history.replaceState(null, "", "/join/Zx9abcDEF0123456789");
+    reportClientError({
+      kind: "error",
+      message: "No page at /join/Zx9abcDEF0123456789",
+      stack: "at /join/Zx9abcDEF0123456789:1:2",
+    });
+    const [, blob] = beacon.mock.calls[0] as unknown as [string, Blob];
+    const sent = await blob.text();
+    expect(sent).not.toContain("Zx9abc");
+    expect(sent).toContain("/join/…");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("sends each message once and at most 5 per page", () => {
     reportClientError({ kind: "error", message: "same" });
     reportClientError({ kind: "error", message: "same" });

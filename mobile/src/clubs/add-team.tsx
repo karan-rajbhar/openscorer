@@ -3,6 +3,7 @@ import type { Href } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { noteRuns } from "@/claims/kept";
 import { requestIds } from "@/data/one-request";
 import { useAct } from "@/data/use-act";
 import { tellMade } from "@/data/use-making";
@@ -16,6 +17,7 @@ import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius, useColors } from "@/ui/theme";
 import { getTeamsForClub, setTeamClub } from "~/app/clubs/club-teams";
+import { useAuth } from "~/lib/auth";
 import { distinctShortName, textHas } from "~/lib/utils";
 import { candidateNote } from "./club";
 import type { ViewProps } from "./club-sheet";
@@ -29,6 +31,7 @@ const requests = requestIds();
  */
 export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
   const colors = useColors();
+  const uid = useAuth().user?.id;
   const { act, busy, what } = useAct();
   const [typed, setTyped] = useState("");
   const query = useQuery({
@@ -49,6 +52,7 @@ export function AddTeam({ d: { club, teams }, onClose }: ViewProps) {
       // "Riverside A" and "Riverside B" are not both RIV on a scoreboard.
       const made = await makeTeam({ name, short: distinctShortName(name, teams.map((t) => t.short_name)), clubId: club.id }, requests.of(request));
       if (made.redirect) {
+        if (uid) noteRuns(uid);
         requests.done(request);
         page = made.redirect;
       }

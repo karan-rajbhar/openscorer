@@ -134,6 +134,13 @@ const config = {
     return [
       ...(process.env.NODE_ENV === "production" ? [] : DEV_NO_CACHE),
       { source: "/:path*", headers: SECURITY_HEADERS },
+      // A player's own link: whoever has the address can be that player, so
+      // only the site's name is told of it, which a key limited to that name
+      // needs (the last of two headers alike counts).
+      {
+        source: "/join/:path*",
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+      },
       // Not on Firebase Auth's proxied helper pages (`/__/`), nor on the
       // overlays (`/overlay/<id>`, `/overlay/channel/<id>`), which streaming
       // tools may frame. Control rooms and setup pages stay unframeable.

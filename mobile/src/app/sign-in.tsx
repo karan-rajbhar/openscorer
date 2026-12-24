@@ -1,8 +1,12 @@
-import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { G, Path, Rect } from "react-native-svg";
 import { GOOGLE, SAMPLE_DATA } from "@/bridge/env";
+import { inTime } from "@/claims/claims";
+import { FirstTime } from "@/claims/first-time";
+import { calledLikeMe } from "@/data/claims";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Screen } from "@/ui/screen";
@@ -16,7 +20,14 @@ import type { AuthError } from "~/lib/firebase/auth-types";
 const SAMPLES = [
   { email: "scorer@example.com", name: "Sample Scorer" },
   { email: "viewer@example.com", name: "Sample Viewer" },
+  // Not in it: the first time it is a new account. Asked "Have you played before?" once a team has a "nils".
+  { email: "nils@example.com", name: "Nils Holm" },
 ];
+
+/** A slow line holds nobody up: what is there later is asked on Home. */
+const WAIT_MS = 2_000;
+
+const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
 export function Mark({ size = 72 }: { size?: number }) {
   const colors = useColors();
@@ -46,20 +57,26 @@ const GoogleMark = () => (
 
 export default function SignIn() {
   const colors = useColors();
-  const { signInWithGoogle, signInAsSample } = useAuth();
+  const queries = useQueryClient();
+  /** On the way back to a player they said to be, or to who waits for their yes. */
+  const { known } = useLocalSearchParams<{ known?: string }>();
+  const { user, signInWithGoogle, signInAsSample } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asks, setAsks] = useState(false);
 
-  const run = async (who: string, work: () => Promise<{ error: AuthError | null }>) => {
+  const run = async (who: string, work: () => Promise<{ error: AuthError | null; fresh?: string }>) => {
     setBusy(who);
     setError(null);
     const res = await work();
+    const found = res.fresh && !known ? await inTime(queries.fetchQuery(calledLikeMe(res.fresh)), WAIT_MS) : null;
     setBusy(null);
     if (res.error) setError(res.error.message);
-    else if (router.canGoBack()) router.back();
-    else router.replace("/");
+    else if (found?.length) setAsks(true);
+    else leave();
   };
 
+  if (asks && user) return <FirstTime uid={user.id} onLeave={leave} />;
   return (
     <Screen contentContainerStyle={{ paddingTop: 40, gap: 22 }}>
       <View style={{ alignItems: "center", gap: 14 }}>

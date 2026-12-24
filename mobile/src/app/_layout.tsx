@@ -8,6 +8,7 @@ import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useReducedMotion } from "react-native-reanimated";
 import { followApp } from "@/bridge/app-focus";
+import { CarryOn } from "@/claims/carry-on";
 import { FeelPlayer } from "@/feel/player";
 import { BackPreview } from "@/links/back-preview";
 import { startSitePages } from "@/links/site-page";
@@ -116,6 +117,8 @@ export default function RootLayout() {
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
               <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />
+              <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
+              <Stack.Screen name="join/index" options={{ title: "This is me" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
@@ -123,6 +126,7 @@ export default function RootLayout() {
             <Toaster />
             <FeelPlayer />
             <Shortcuts />
+            <CarryOn />
             <BackPreview />
           </ThemeProvider>
         </AuthProvider>

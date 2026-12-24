@@ -17,14 +17,14 @@ export class Refused extends Error {
   }
 }
 
-/** The server lets the account in and makes its profile (or refuses it). */
-export async function admit(): Promise<void> {
+/** The server lets the account in and makes its profile (or refuses it). `fresh`: there was none before. */
+export async function admit(): Promise<{ fresh: boolean }> {
   const res = await fetch("/api/app/session", { method: "POST" }).catch(() => {
     // The phone's own words for this are for developers ("fetch failed:
     // javax.net.ssl.SSLHandshakeException: connection closed").
     throw new Refused("app/unreachable");
   });
-  if (res.ok) return;
-  const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+  const { error, fresh } = (await res.json().catch(() => ({}))) as { error?: string; fresh?: boolean };
+  if (res.ok) return { fresh: fresh === true };
   throw new Refused(REFUSALS[error ?? ""] ?? "app/try-again");
 }

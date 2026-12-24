@@ -7,7 +7,7 @@ import { loadState } from "./load-state";
 import { Screen, usePull } from "./screen";
 import { Bone, CouldNotLoad, Empty } from "./states";
 
-type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus" | "refetch">;
+type Query<D> = Pick<UseQueryResult<D | null>, "data" | "status" | "error" | "errorUpdateCount" | "fetchStatus"> & { refetch: () => Promise<unknown> };
 
 /** A page about one thing: loading, missing, failed, or there. `whole`: what is there is a page of its own (`TabbedPage`). */
 export function Detail<D>({ query, what, icon, whole = false, children }: { query: Query<D>; what: string; icon: LucideIcon; whole?: boolean; children: (data: D) => ReactNode }) {

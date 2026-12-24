@@ -15,10 +15,11 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT ${to}`);
   },
 }));
-const state: { client: unknown } = { client: null };
+const state: { client: unknown; ds: unknown } = { client: null, ds: null };
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
+vi.mock("~/lib/admin-data-source", () => ({ adminDataSource: () => state.ds }));
 
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
@@ -156,7 +157,13 @@ describe("player page: which player the URL names", () => {
         ...seed.users!,
         { id: UID, full_name: "Uid Player", username: "uid_player" },
       ],
+      player_merges: [
+        { id: "p-gone", username: "edvin_1", to: UID, squads: [] },
+        // Their matches are still moving: they are there themselves.
+        { id: batter.user_id, username: null, to: UID, squads: null },
+      ],
     });
+    state.ds = ds;
     state.client = serverClientFor({ ds, db: null, getUser: async () => null });
     return PlayerPage({
       params: Promise.resolve({ id }),
@@ -184,5 +191,13 @@ describe("player page: which player the URL names", () => {
 
   it("404s for nobody", async () => {
     await expect(open("nobody_here")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it.each(["p-gone", "@edvin_1", "%40edvin_1"])("leads from a player added by name to whom they have become (%s)", async (id) => {
+    await expect(open(id)).rejects.toThrow(`NEXT_REDIRECT /players/${UID}`);
+  });
+
+  it("shows a player whose matches are still moving", async () => {
+    await expect(open(batter.user_id)).resolves.toBeTruthy();
   });
 });

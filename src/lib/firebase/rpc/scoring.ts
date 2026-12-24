@@ -170,6 +170,7 @@ import {
 } from "../views";
 import { HIDDEN_COLUMNS } from "../schema";
 import { isMatchAdmin } from "./auth-helpers";
+import { movedTo, PLAYER_MERGES, type PlayerMerge } from "./claim-docs";
 import { recalculateTournamentStandings, settleStandings } from "./standings";
 import {
   composeScoringState,
@@ -2226,20 +2227,6 @@ async function requireOfSide(
   if (told.includes(false)) throw new DbQueryError(code, "22000");
 }
 
-/** One player put together with another (`player_merges/{the id they had}`). */
-interface PlayerMerge {
-  to: string;
-  /** The matches that have moved. */
-  matches?: string[];
-  /** Their squad rows, written down once every match has, before these move. */
-  squads?: { team_id?: unknown }[] | null;
-  done_at?: string | null;
-}
-
-/** Whom a player has become in this match; null while nothing of theirs has moved. */
-const movedTo = (merge: PlayerMerge | null, matchId: string): string | null =>
-  merge && (merge.squads || merge.matches?.includes(matchId)) ? merge.to : null;
-
 /**
  * Whether a player is of the side that bats in `innings` (`batter`), or of
  * the one that fields: in its squad, or on this match's scorecard for it
@@ -2281,8 +2268,8 @@ async function isOfSide(
     t.where<InningsRow>("innings", [["match_id", "==", match.id]]),
     t.doc<SquadLeaver>(SQUAD_LEAVERS, squadLeaverId(teamId, userId)),
     t.getById("users", userId),
-    t.doc<PlayerMerge>("player_merges", userId),
-    t.where<PlayerMerge>("player_merges", [["to", "==", userId]]),
+    t.doc<PlayerMerge>(PLAYER_MERGES, userId),
+    t.where<PlayerMerge>(PLAYER_MERGES, [["to", "==", userId]]),
   ]);
   if (all.some(onCard)) return true;
   if (!profile || movedTo(merged, match.id)) return false;
@@ -2339,7 +2326,7 @@ async function fielderOfBall(
   const isOne = (id: string) => isOfSide(scorer, t, match, innings, "fielder", id);
   if (await isOne(fielderId)) return fielderId;
   // (Read just now.) The catch of a player who is another by now is theirs.
-  const now = movedTo(t.known<PlayerMerge>("player_merges", fielderId), match.id);
+  const now = movedTo(t.known<PlayerMerge>(PLAYER_MERGES, fielderId), match.id);
   return now && (await isOne(now)) ? now : null;
 }
 
@@ -3117,14 +3104,18 @@ export async function replacePlayer(
  * `asScorer`: a scorer's correction, who must score the match, for a player
  * in it, with `to` in that team's squad. Without it (merging two profiles,
  * whose caller is checked there): a match `from` has no part in is left
- * alone and answers null, and `to` need not be in the squad.
+ * alone and answers null, and `to` need not be in the squad. `along`: what is
+ * saved with the move, or stops it (in the same transaction).
  */
 export async function movePlayer(
   ctx: ScoringContext,
   matchId: string,
   from: string,
   to: string,
-  { asScorer }: { asScorer: boolean },
+  {
+    asScorer,
+    along,
+  }: { asScorer: boolean; along?: (t: ScoringTx) => Promise<unknown> },
 ): Promise<string | null> {
   const now = new Date().toISOString();
   const [[match, teamId], changed] = await runTracked(ctx, async (t) => {
@@ -3158,6 +3149,7 @@ export async function movePlayer(
       if (roster.length === 0)
         throw new DbQueryError("player_not_in_team", "22000");
     }
+    await along?.(t);
 
     const after = innings.map((inn) => {
       const patch: Record<string, unknown> = {};

@@ -26,7 +26,8 @@ export function List({ children }: { children: ReactNode }) {
 interface RowProps {
   title: string;
   note?: string | null;
-  /** Two, unless the end of it is what has to be read. */
+  /** Two of each, unless the end of it is what has to be read. */
+  titleLines?: number;
   noteLines?: number;
   lead?: ReactNode;
   icon?: LucideIcon;
@@ -39,13 +40,13 @@ interface RowProps {
   testID?: string;
 }
 
-export function Row({ title, note, noteLines = 2, lead, icon: Icon, end, onPress, chosen, disabled, danger, testID }: RowProps) {
+export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Icon, end, onPress, chosen, disabled, danger, testID }: RowProps) {
   const colors = useColors();
   const inside = (
     <View style={{ minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: chosen ? colors.soft : undefined }}>
       {lead ?? (Icon ? <Icon size={21} color={danger ? colors.danger : colors.mutedText} /> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T v="strong" c={danger ? "danger" : "foreground"} numberOfLines={2}>{title}</T>
+        <T v="strong" c={danger ? "danger" : "foreground"} numberOfLines={titleLines}>{title}</T>
         {note ? <T v="small" c="muted" numberOfLines={noteLines}>{note}</T> : null}
       </View>
       {end ?? (onPress && chosen === undefined ? <ChevronRight size={18} color={colors.mutedText} /> : null)}

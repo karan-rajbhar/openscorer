@@ -88,11 +88,12 @@ describe("a squad", () => {
 
   it("marks the fewer: those without an account, or those with one", () => {
     const some = squadWords(squad, { 2: { state: "placeholder" }, 3: { state: "invited", maskedEmail: "m…@example.com" } });
-    expect(some.summary).toBeNull();
+    expect(some.summary).toBe("2 of 5 are not on OpenScorer yet");
     expect(squad.map(some.noteOf)).toEqual([null, "Not on OpenScorer", "Wicket-keeper · Invited as m…@example.com, not signed in yet", "Captain", "All-rounder"]);
     const most = squadWords(squad, { 1: { state: "placeholder" }, 2: { state: "placeholder" }, 5: { state: "placeholder" } });
-    expect(most.summary).toMatch(/^3 of 5 are not on OpenScorer yet/);
+    expect(most.summary).toBe("3 of 5 are not on OpenScorer yet");
     expect(squad.map(most.noteOf)).toEqual([null, null, "Wicket-keeper · On OpenScorer", "Captain · On OpenScorer", "All-rounder"]);
+    expect(squadWords(squad, { 2: { state: "placeholder" } }).summary).toBe("1 of 5 is not on OpenScorer yet");
   });
 
   it("goes out as a message", () => {

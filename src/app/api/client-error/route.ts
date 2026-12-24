@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readCapped } from "~/lib/api-request";
+import { withoutToken } from "~/lib/claims/without-token";
 import { RateLimiter } from "~/lib/overlay/rate-limit";
 
 /**
@@ -28,7 +29,8 @@ export async function POST(request: NextRequest) {
   }
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(raw) as Record<string, unknown>;
+    // The phone app's reports come here too.
+    body = JSON.parse(withoutToken(raw)) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }

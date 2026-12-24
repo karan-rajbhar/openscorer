@@ -421,6 +421,11 @@
       "indexes": []
     },
     { "collectionGroup": "auction_lots", "fieldPath": "bids", "indexes": [] },
-    { "collectionGroup": "auction_lots", "fieldPath": "removed", "indexes": [] }
+    { "collectionGroup": "auction_lots", "fieldPath": "removed", "indexes": [] },
+    { "collectionGroup": "player_claims", "fieldPath": "player", "indexes": [] },
+    { "collectionGroup": "player_claims", "fieldPath": "said", "indexes": [] },
+    { "collectionGroup": "player_merges", "fieldPath": "matches", "indexes": [] },
+    { "collectionGroup": "player_merges", "fieldPath": "squads", "indexes": [] },
+    { "collectionGroup": "player_merges", "fieldPath": "profile", "indexes": [] }
   ]
 }

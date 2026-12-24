@@ -579,6 +579,102 @@ describe("adding a player during a live match", () => {
   });
 });
 
+describe("\"This is me\"", () => {
+  const team = seed.teams!.find((t) => t.id === liveMatch.team1_id)!;
+  const runners = [team.created_by, team.captain_id, team.vice_captain_id];
+  const added = seed
+    .team_players!.filter((r) => r.team_id === team.id && !runners.includes(r.user_id))
+    .map((r) => String(r.user_id));
+  const me: Doc = { id: "me", full_name: "Jason Lee", is_placeholder: false };
+
+  /** The squad as after a first match: only those who run the team have an account. */
+  beforeEach(async () => {
+    await ds.insert("users", [me]);
+    for (const id of added) await ds.update("users", id, { is_placeholder: true });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+  });
+
+  const claims = () => import("~/app/players/claims");
+  const captain = () => signIn(seed.users!.find((u) => u.id === team.captain_id)!);
+
+  it("asks one small question where most have nothing waiting", async () => {
+    const { claimsToAnswer, myClaims } = await claims();
+    captain();
+    // Home, on every visit of somebody who runs a team.
+    expect(await cost(() => claimsToAnswer())).toBe(1);
+    // The team's page: the team, and whether its club is theirs.
+    expect(await cost(() => claimsToAnswer(team.id))).toBeLessThanOrEqual(3);
+    signIn(me);
+    expect(await cost(() => myClaims())).toBe(1);
+  });
+
+  it("reads a few more for each who waits for an answer", async () => {
+    const { claimPlayer, claimsToAnswer } = await claims();
+    const waiting = async (who: Doc, player: string) => {
+      signIn(who);
+      expect((await claimPlayer(player)).error).toBeNull();
+      captain();
+      return cost(() => claimsToAnswer());
+    };
+    const one = await waiting(me, added[0]!);
+    expect(one).toBeLessThanOrEqual(11);
+    const other: Doc = { id: "me2", full_name: "Jason Lee", is_placeholder: false };
+    await ds.insert("users", [other]);
+    // The question, who asks, what each of the two has played, whether somebody
+    // has a yes for that player, and whether that player runs the club.
+    expect((await waiting(other, added[1]!)) - one).toBeLessThanOrEqual(7);
+  });
+
+  it("reads a squad once for a whole team that opens its link", async () => {
+    const { playersWithoutAccount } = await claims();
+    expect(added.length).toBeGreaterThan(5);
+    // The team, its squad, and the figures of those without an account.
+    expect(await cost(() => playersWithoutAccount(team.id))).toBeLessThanOrEqual(12 + added.length);
+    expect(await cost(() => playersWithoutAccount(team.id))).toBe(0);
+  });
+
+  it("looks for a new account's own name without reading everybody called so", async () => {
+    const { findMyself } = await claims();
+    signIn(me);
+    let found: unknown[] | null = null;
+    const find = () => cost(async () => (found = (await findMyself()).data));
+    expect(await find()).toBeLessThanOrEqual(15);
+    expect(found).toHaveLength(1);
+
+    const { derivedFieldsDataSource } = await import("./derived-fields");
+    const many = Array.from({ length: 300 }, (_, i) => `jason-${i}`);
+    await derivedFieldsDataSource(ds).insert(
+      "users",
+      many.map((id) => ({ id, full_name: "Jason", is_placeholder: true })),
+    );
+    await ds.insert("player_career_stats", many.map((id) => ({ id, total_matches: 3 })));
+    await ds.insert("team_players", many.map((id) => ({ id, user_id: id, team_id: team.id })));
+    expect(await find()).toBeLessThanOrEqual(120);
+    expect(found).toHaveLength(8);
+  });
+
+  it("costs a match's end one question, and next to nothing while it waits for that", async () => {
+    const { answerClaim, claimPlayer, moveClaim } = await claims();
+    const { rpc } = state.client as ReturnType<typeof serverClientFor>;
+    expect(await cost(() => rpc("claims_after_match", { p_match_id: liveMatch.id }))).toBe(1);
+
+    // Their one squad is this one, and it is playing: it had a ball just now.
+    const { writeLiveState } = await import("./live-state");
+    const lastBall = { uid: "scorer", name: null, at: new Date().toISOString() };
+    await writeLiveState(ds, liveMatch.id, null, [], lastBall);
+    for (const row of ds.all("team_players")) {
+      if (row.user_id === added[0] && row.team_id !== team.id) await ds.delete("team_players", row.id);
+    }
+    signIn(me);
+    const { data: claim } = await claimPlayer(added[0]!);
+    captain();
+    expect(await answerClaim(claim!.id, true)).toEqual({ data: { state: "waits" }, error: null });
+    signIn(me);
+    // Its claim, the match, and when that last had a ball.
+    expect(await cost(() => moveClaim(claim!.id))).toBe(3);
+  });
+});
+
 describe("billed reads per page at scale", () => {
   it("stays bounded however many documents there are", async () => {
     const { scaleSeed } = await import("./__fixtures__/scale");

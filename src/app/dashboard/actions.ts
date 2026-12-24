@@ -72,12 +72,13 @@ const MY_UPCOMING = 6;
  * soonest first: the ones they score (`match_admins`, which lists the
  * creator), the ones they created before that, and those of the teams in
  * whose squads they are. Indexed queries of at most 6 matches each (see
- * firestore.indexes.json); null when signed out.
+ * firestore.indexes.json); null when signed out. `inSquad`: whether they are
+ * in any, read for it anyway.
  */
-export async function getMyUpcomingMatches(): Promise<Record<
-  string,
-  unknown
->[] | null> {
+export async function getMyUpcomingMatches(): Promise<{
+  matches: Record<string, unknown>[];
+  inSquad: boolean;
+} | null> {
   const db = await createServerClient();
   const {
     data: { user },
@@ -123,5 +124,8 @@ export async function getMyUpcomingMatches(): Promise<Record<
       String(a.scheduled_at ?? "").localeCompare(String(b.scheduled_at ?? "")),
     )
     .slice(0, MY_UPCOMING);
-  return attachMatchTeams(db, mine);
+  return {
+    matches: await attachMatchTeams(db, mine),
+    inSquad: teamIds.length > 0,
+  };
 }

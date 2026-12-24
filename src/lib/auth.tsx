@@ -24,6 +24,7 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
 import { clearShortlists } from "~/lib/auction/shortlist";
+import { noteNewAccount } from "~/lib/claims/on-device";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
 import { removeDevicePush } from "~/lib/push/client";
 import {
@@ -187,6 +188,11 @@ async function syncServerSession(user: FirebaseUser | null): Promise<void> {
   if (!res.ok) {
     throw new Error("Could not sign you in. Check your connection and try again.");
   }
+  // Their first time here: "Is one of these you?".
+  const body = (await res.json().catch(() => null)) as {
+    fresh?: boolean;
+  } | null;
+  if (body?.fresh === true) noteNewAccount(user.uid);
 }
 
 export function AuthProvider({

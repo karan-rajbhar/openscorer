@@ -3,6 +3,7 @@ import { LogIn } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
+import { noteRuns } from "@/claims/kept";
 import { useMyTeams } from "@/data/team";
 import { useMaking } from "@/data/use-making";
 import { correctTeam, makeTeam } from "@/teams/make-team";
@@ -48,6 +49,7 @@ function Form({ uid }: { uid: string }) {
       ask: (requestId) => makeTeam(team, requestId),
       finish: async (id, corrected) => {
         play("sent");
+        noteRuns(uid);
         return corrected ? correctTeam(id, team, uid) : null;
       },
       // Who plays comes next.

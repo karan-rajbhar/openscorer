@@ -4,9 +4,10 @@ import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { isLateFixture } from "~/lib/dates";
 import { matchFormatLabel } from "~/lib/cricket";
 import { cn } from "~/lib/utils";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getMyUpcomingMatches } from "./actions";
+import type { OnboardingProgress } from "./onboarding";
 import Link from "next/link";
 import { Plus, Search, Trophy } from "lucide-react";
 import { useAuth } from "~/lib/auth";
@@ -26,7 +27,11 @@ import {
 } from "~/lib/hooks/useMatchQueries";
 import { MatchCardSkeleton, Skeleton } from "~/components/ui/skeleton";
 import { EmptyState } from "~/components/ui/empty-state";
+import { FindMyself } from "~/components/claims/find-myself";
+import { MyClaims } from "~/components/claims/my-claims";
+import { WaitingAnswers } from "~/components/claims/waiting-answers";
 import { GetStarted } from "~/components/dashboard/get-started";
+import { runsTeam } from "~/lib/claims/on-device";
 import { FollowingMatches } from "~/components/follow/following-matches";
 import { PageContainer } from "~/components/layout/page";
 import { competitionNameOf, type Match } from "~/lib/match-types";
@@ -125,18 +130,19 @@ export default function Dashboard() {
     limit: 6,
   });
   const { data: adminClubsSet } = useUserAdminClubIdsQuery(user?.id);
+  // Read by the set-up checklist, for who is not through with it.
+  const [progress, setProgress] = useState<OnboardingProgress | null>(null);
   // Your own fixtures first: the global list may not reach them.
   const { data: myUpcomingData, isLoading: mineLoading } = useQuery({
     queryKey: ["myUpcomingMatches", user?.id ?? "anon"],
-    queryFn: async () =>
-      ((await getMyUpcomingMatches()) ?? []) as unknown as Match[],
+    queryFn: getMyUpcomingMatches,
     enabled: Boolean(user),
     staleTime: 30 * 1000,
   });
   const liveMatches = liveData ?? [];
   // The user's own fixtures whose time has passed without a start go in
   // their own section, after the ones still to come (N10).
-  const mine = myUpcomingData ?? [];
+  const mine = (myUpcomingData?.matches ?? []) as unknown as Match[];
   const myLate = mine.filter((m) => isLateFixture(m));
   const myUpcoming = mine.filter((m) => !isLateFixture(m));
   const myUpcomingIds = new Set(mine.map((m) => m.id));
@@ -246,7 +252,29 @@ export default function Dashboard() {
             </div>
 
             {/* Under the live matches, not above them (N11). */}
-            {user && <GetStarted userId={user.id} />}
+            {user && (
+              <>
+                <WaitingAnswers
+                  uid={user.id}
+                  // Only who may run a team, as its captain perhaps: it costs
+                  // a read each time Home opens.
+                  enabled={
+                    Boolean(progress?.teamId) ||
+                    Boolean(myUpcomingData?.inSquad) ||
+                    myClubAdminIds.size > 0 ||
+                    runsTeam(user.id)
+                  }
+                />
+                <MyClaims uid={user.id} />
+                <FindMyself
+                  uid={user.id}
+                  noMatches={Boolean(
+                    progress && !progress.teamId && !progress.matchId,
+                  )}
+                />
+                <GetStarted userId={user.id} onProgress={setProgress} />
+              </>
+            )}
           </div>
 
           <div
