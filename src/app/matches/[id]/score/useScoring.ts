@@ -760,16 +760,6 @@ export function useScoring(
     setRawDeliveries(currentOverDeliveries);
     setLastBalls(currentOverDeliveries.map(deliveryLabel));
 
-    // Cache for offline use and rebuild local scoring context
-    cacheMatchData(matchId, {
-      match: m,
-      battingTeamPlayers: playersRef.current.batting,
-      bowlingTeamPlayers: playersRef.current.bowling,
-      strikerId: s,
-      nonStrikerId: ns,
-      bowlerId: b,
-      lastOverBowlerId: lob ?? null,
-    });
     localCtxRef.current = buildContextFromMatch(
       m,
       s,
@@ -1286,6 +1276,7 @@ export function useScoring(
     };
   }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut, clearUndone]);
 
+  // The one place the copy is kept: what a handler has is from before its tap.
   useEffect(() => {
     if (!match) return;
     cacheMatchData(matchId, {
@@ -2400,17 +2391,6 @@ export function useScoring(
       setRawDeliveries((prev) => [...prev, newDeliveryToEdit]);
 
       applyState(computedState);
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
-          strikerId: result.strikerId,
-          nonStrikerId: result.nonStrikerId,
-          bowlerId: result.needsBowler ? null : result.bowlerId,
-          lastOverBowlerId: result.overCompleted ? bowlerId : lastOverBowlerId,
-        });
-      }
 
       setPendingCount(getPendingCount(matchId));
       setIsProcessing(false);
@@ -3328,18 +3308,6 @@ export function useScoring(
         };
       }
 
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers,
-          bowlingTeamPlayers,
-          strikerId: null,
-          nonStrikerId: null,
-          bowlerId: null,
-          lastOverBowlerId: null,
-        });
-      }
-
       optionsRef.current?.onNeedsBatsman?.({ inningsBreak: true });
       setIsProcessing(false);
       return { data: null, error: null };
@@ -3481,17 +3449,6 @@ export function useScoring(
         return { ...prev, innings };
       });
       setPendingCount(getPendingCount(matchId));
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers: squads.batting,
-          bowlingTeamPlayers: squads.bowling,
-          strikerId: sId,
-          nonStrikerId: nsId,
-          bowlerId: currentBowlerId,
-          lastOverBowlerId,
-        });
-      }
       setIsProcessing(false);
       return { error: null };
     }
@@ -3645,17 +3602,6 @@ export function useScoring(
       }
       showLocally();
       setPendingCount(getPendingCount(matchId));
-      if (match) {
-        cacheMatchData(matchId, {
-          match,
-          battingTeamPlayers: squads.batting,
-          bowlingTeamPlayers: squads.bowling,
-          strikerId,
-          nonStrikerId,
-          bowlerId,
-          lastOverBowlerId,
-        });
-      }
       setIsProcessing(false);
       return { error: null };
     }

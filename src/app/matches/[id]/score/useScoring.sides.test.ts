@@ -56,6 +56,7 @@ import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client
 import type { OversRow } from "~/lib/firebase/scorecard";
 import type { InningsRow } from "~/lib/firebase/types";
 import { onCardFor } from "~/lib/match-players";
+import type { CachedMatchData } from "~/lib/offline-match-cache";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
 import { reportClientError } from "~/lib/report-error";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
@@ -1284,9 +1285,8 @@ describe("Undo on a line without answers", () => {
   });
 });
 
-it("a super over sent without an answer opens here, and is not there to start again", async () => {
-  seed({ overs_per_innings: 1 });
-  const r = await open();
+/** Both sides make none in their one over. */
+async function tie(r: Screen) {
   for (const [first, second, bowler] of [["a1", "a2", "b1"], ["b1", "b2", "a11"]] as const) {
     await bat(r, first, second);
     await bowl(r, bowler);
@@ -1295,6 +1295,12 @@ it("a super over sent without an answer opens here, and is not there to start ag
     await settled();
   }
   expect(r.current.match).toMatchObject({ status: "completed", result_type: "tie" });
+}
+
+it("a super over sent without an answer opens here, and is not there to start again", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await tie(r);
   net.lost = true;
   await doing(() => r.current.handleStartSuperOver());
   expect(r.current.match).toMatchObject({ status: "live", current_innings: 3 });
@@ -1304,6 +1310,40 @@ it("a super over sent without an answer opens here, and is not there to start ag
   expect(notSaved()).toEqual([]);
   expect(r.current.match).toMatchObject({ status: "live", current_innings: 3 });
   expect(ballsStored()).toEqual([6, 6, 0]);
+});
+
+// Killed at any moment, the app opens again with the last one.
+it("every copy the phone keeps of the screen is one that was on it", async () => {
+  const kept = vi.spyOn(IDBObjectStore.prototype, "put");
+  seed({ overs_per_innings: 1 });
+  const shown = new Set<string>();
+  const { result: r } = renderHook(() => {
+    const screen = useScoring(M);
+    const { match, strikerId, nonStrikerId, currentBowlerId, lastBalls } = screen;
+    shown.add(JSON.stringify([match, strikerId, nonStrikerId, currentBowlerId, lastBalls]));
+    return screen;
+  });
+  await waitFor(() => expect(r.current.loading).toBe(false));
+  await tie(r);
+  signal(false);
+  await doing(() => r.current.handleStartSuperOver());
+  await bat(r, "b1", "b2");
+  await bowl(r, "a11");
+  await balls(r, 2, { runsScored: 1 });
+  await settled();
+  const copies = kept.mock.calls
+    .map(([row]) => row as { kind: string; json: string })
+    .filter(({ kind }) => kind === "match")
+    .map(({ json }) => JSON.parse(json) as CachedMatchData);
+  const neverShown = copies.filter(
+    (c) => !shown.has(JSON.stringify([c.match, c.strikerId, c.nonStrikerId, c.bowlerId, c.lastBalls])),
+  );
+  expect(neverShown).toHaveLength(0);
+  expect(copies.at(-1)).toMatchObject({
+    match: { current_innings: 3, current_ball: 2 },
+    lastBalls: ["1", "1"],
+    deliveriesInOver: 2,
+  });
 });
 
 it("a ball put back without a signal brings back who came in and who bowled", async () => {
