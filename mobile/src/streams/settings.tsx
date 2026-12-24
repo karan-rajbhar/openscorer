@@ -58,9 +58,10 @@ function Test({ desk: { now, last, sending, tell }, onTrouble }: { desk: Desk; o
   const [seen, setSeen] = useState<string | null>(null);
   const test = last?.label === TEST && last.id !== seen ? last : null;
   const seeIt = () => {
-    setSeen(test!.id);
+    if (!test) return;
+    setSeen(test.id);
     // Unless something else is there by now.
-    if (now?.strap?.id === test!.command.strap?.id) void tell({ type: "HIDE_STRAP" }, "Take the test off");
+    if (now?.strap?.id === test.command.strap?.id) void tell({ type: "HIDE_STRAP" }, "Take the test off");
     toast.success("Your stream shows the score");
   };
   return (
