@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Bell, HardDrive, KeyRound, PencilLine, ScrollText, UserRound, Users, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
@@ -39,7 +39,8 @@ export default function DeleteAccount() {
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const alone = useQuery({ queryKey: ["run-alone", user?.id], queryFn: getRunAlone, enabled: Boolean(user) });
+  // Signed out by it, the page stays as it is until it has gone.
+  const alone = useQuery({ queryKey: ["run-alone", user?.id], queryFn: getRunAlone, enabled: Boolean(user), placeholderData: keepPreviousData });
   // Back from handing one on, it is not in the list any more.
   useKeptFresh([[alone, 0]]);
   const rows = aloneRows(alone.data ?? []);
@@ -63,7 +64,6 @@ export default function DeleteAccount() {
       <T>{DELETE_ACCOUNT.lead}</T>
       <Points title="What goes" points={DELETE_ACCOUNT.goes} icons={GOES} />
       <Points title="What stays" points={DELETE_ACCOUNT.stays} icons={STAYS} />
-      {/* Signed out by it, the page stays as it is until it has gone. */}
       {user || busy ? (
         <>
           {rows.length > 0 ? (

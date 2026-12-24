@@ -182,7 +182,10 @@ export async function remapAuctionUser(
   }
 }
 
-/** Who bought them and for how much stays: only what says who they were goes. */
+/**
+ * Who bought them and for how much stays: only what says who they were goes.
+ * Whoever has not come up yet leaves the pool, as nobody could play them.
+ */
 async function forgetPlayer(
   ds: DataSource,
   id: string,
@@ -202,6 +205,12 @@ async function forgetPlayer(
       { field: "auction_id", op: "==", value: id },
       { field: "player_id", op: "==", value: uid },
     ]);
+    const came = [
+      live?.lot,
+      live?.last,
+      ...(results?.sales ?? []),
+      ...(results?.unsold ?? []),
+    ].some((it) => it?.player_id === uid);
     const nobody = {
       name: FORMER_PLAYER,
       username: null,
@@ -215,7 +224,9 @@ async function forgetPlayer(
       id,
       poolRow({
         ...pool,
-        players: pool.players.map((p) => (p.id === uid ? { ...p, ...nobody } : p)),
+        players: came
+          ? pool.players.map((p) => (p.id === uid ? { ...p, ...nobody } : p))
+          : pool.players.filter((p) => p.id !== uid),
         version: pool.version + 1,
         updated_at: now,
       }),

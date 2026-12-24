@@ -259,6 +259,21 @@ describe("an account deleted", () => {
   });
 });
 
+describe("an auction they have not come up in yet", () => {
+  it("goes on without them: nobody can buy who will not play", async () => {
+    const its = await world();
+    const { id: _, ...auction } = its.all().get("auctions/a")!;
+    const { id: __, ...pool } = its.all().get("auction_pool/a")!;
+    await its.raw.insert("auctions", [{ ...auction, id: "soon", status: "setup" }]);
+    await its.raw.insert("auction_pool", [{ ...pool, id: "soon" }]);
+    await goes(its);
+    const players = (pool.players as { id: string }[]).filter((p) => p.id !== UID);
+    expect(players.length).toBeGreaterThan(0);
+    expect(its.all().get("auction_pool/soon")).toMatchObject({ players, player_ids: players.map((p) => p.id), version: (pool.version as number) + 1 });
+    expect(traces(its.all())).toEqual([]);
+  });
+});
+
 describe("what somebody runs alone", () => {
   it("is named, so that they can hand it on before they go", async () => {
     const { raw, ds } = await wholeAccount();
