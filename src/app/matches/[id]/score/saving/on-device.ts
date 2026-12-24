@@ -221,6 +221,12 @@ const REPLAY_STEPS: {
     needsBowler: false,
   }),
   reassignOverBowler: (ctx, { payload: p }) => ({ ...ctx, bowlerId: p.bowlerId }),
+  // Of the over in play: they bowl on.
+  correctOverBowler: (ctx, { payload: p }, match) =>
+    p.overNumber === ctx.currentOver &&
+    match?.innings?.find((i) => i.id === p.inningsId)?.innings_number === ctx.currentInnings
+      ? { ...ctx, bowlerId: p.bowlerId }
+      : ctx,
   replaceBatter: (ctx, { payload: p }) => {
     const swap = (x: string | null) => (x === p.fromId ? p.toId : x);
     return {

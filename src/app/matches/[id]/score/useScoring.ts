@@ -2898,19 +2898,38 @@ export function useScoring(
     );
   };
 
-  const handleReassignOverBowler = (bowlerId: string) =>
-    runOrQueue(
-      "reassignOverBowler",
-      { bowlerId },
-      (id, options) => {
-        if (!queueAction(matchId, "reassignOverBowler", { bowlerId }, id, options)) {
-          return false;
-        }
-        if (localCtxRef.current) localCtxRef.current.bowlerId = bowlerId;
-        setCurrentBowlerId(bowlerId);
-        return true;
-      },
-    );
+  /** On the device, for what comes next: this one bowls on. */
+  const bowlsOnHere = (bowlerId: string) => {
+    if (localCtxRef.current) localCtxRef.current.bowlerId = bowlerId;
+    setCurrentBowlerId(bowlerId);
+  };
+
+  /** The innings in play, as the server knows it: not one opened on this device. */
+  const inningsInPlay = () => {
+    const id = match?.innings?.find((i) => i.innings_number === match.current_innings)?.id;
+    return id?.startsWith("local-") ? undefined : id;
+  };
+
+  /**
+   * "Bowled the whole over": what its latest bowler has in the over in play
+   * goes to another. With nobody else in it the over is named: that shows at
+   * once, and is still that over when the other scorer is in the next one.
+   */
+  const handleReassignOverBowler = (bowlerId: string) => {
+    const inningsId = inningsInPlay();
+    const overNumber = match?.current_over ?? 0;
+    const bowled = shownDeliveries.filter((d) => d.over_number === overNumber && d.bowler_id);
+    if (inningsId && bowled.length > 0 && bowled.every((d) => d.bowler_id === currentBowlerId)) {
+      return handleCorrectOverBowler({ inningsId, overNumber, bowlerId });
+    }
+    return runOrQueue("reassignOverBowler", { bowlerId }, (id, options) => {
+      if (!queueAction(matchId, "reassignOverBowler", { bowlerId }, id, options)) {
+        return false;
+      }
+      bowlsOnHere(bowlerId);
+      return true;
+    });
+  };
 
   /** The wrong player was recorded as batting: their innings goes to another. */
   const handleReplaceBatter = (payload: ReplaceBatterPayload) =>
@@ -2964,9 +2983,19 @@ export function useScoring(
       return { error: null, queued: isOfflineNow() };
     }
     return runOrQueue("correctOverBowler", payload, (id, options) => {
-      return Boolean(
-        queueAction(matchId, "correctOverBowler", payload, id, options),
-      );
+      if (!queueAction(matchId, "correctOverBowler", payload, id, options)) {
+        return false;
+      }
+      // The over in play, and nobody brought on since its last ball.
+      const last = shownDeliveries.filter((d) => d.bowler_id).at(-1);
+      if (
+        payload.inningsId === inningsInPlay() &&
+        payload.overNumber === last?.over_number &&
+        last.bowler_id === currentBowlerId
+      ) {
+        bowlsOnHere(payload.bowlerId);
+      }
+      return true;
     });
   };
 

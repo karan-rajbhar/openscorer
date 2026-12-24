@@ -42,6 +42,7 @@ import { replayActions } from "~/app/api/scoring/replay/dispatch";
 import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
+import type { OversRow } from "~/lib/firebase/scorecard";
 import type { InningsRow } from "~/lib/firebase/types";
 import { onCardFor } from "~/lib/match-players";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
@@ -140,6 +141,13 @@ function held() {
     return send(init);
   });
   return go;
+}
+let others = 0;
+/** What the other scorer enters is taken. */
+async function byTheOther(type: string, payload: object) {
+  const id = `by-the-other-scorer-${(others += 1)}`;
+  const said = await replayActions(server.client as ServerClient, M, [{ id, type, payload }] as never);
+  expect(said.results[0]).toMatchObject({ status: "applied" });
 }
 const notSaved = () => getDeadLetterActions(M).map((d) => d.action.type);
 const ballsStored = () =>
@@ -388,10 +396,7 @@ describe("the two squads are the right way round", () => {
       const answer = await send(init);
       if (lost) return answer;
       lost = true;
-      const said = await replayActions(server.client as ServerClient, M, [
-        { id: "by-the-other-scorer", type: "setFollowOn", payload: { enforce: true } },
-      ] as never);
-      expect(said.results[0]).toMatchObject({ status: "applied" });
+      await byTheOther("setFollowOn", { enforce: true });
       throw new TypeError("Failed to fetch");
     });
     signal(true);
@@ -499,14 +504,12 @@ describe("a correction", () => {
     signal(false);
     await correct(r, idOf(r, 1), { runsScored: 6 });
     await balls(r, 1, { runsScored: 4 });
-    const said = await replayActions(server.client as ServerClient, M, [
-      {
-        id: "by-the-other-scorer",
-        type: "recordBall",
-        payload: { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2", event: { runsScored: 4 } },
-      },
-    ] as never);
-    expect(said.results[0]).toMatchObject({ status: "applied" });
+    await byTheOther("recordBall", {
+      bowlerId: "b1",
+      batsmanId: "a1",
+      nonStrikerId: "a2",
+      event: { runsScored: 4 },
+    });
     await signalBack(r);
     expect(notSaved()).toEqual(["recordBall"]);
     expect(stored()).toEqual([2, 10, { a1: 10, a2: 0 }]);
@@ -712,4 +715,49 @@ it("nobody who bowled in the last over is taken for the next one, without a sign
   await signalBack(r);
   expect(notSaved()).toEqual([]);
   expect(ballsStored()).toEqual([7]);
+});
+
+describe.each([null, 8])("bowled the whole over, without a signal (balls an over at most: %s)", (max) => {
+  beforeEach(() => seed({ overs_per_innings: 5, max_balls_per_over: max }));
+  const dots = { runsScored: 0 };
+  /** Who bowled each over, as saved. */
+  const bowlers = () =>
+    (side.ds.all("overs") as unknown as OversRow[]).map((o) => [
+      ...new Set(o.balls.map((b) => b.bowler_id)),
+    ]);
+  async function wrongBowler() {
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 3, dots);
+    await saved();
+    await settled();
+    signal(false);
+    const said = await doing(() => r.current.handleReassignOverBowler("b5"));
+    expect(said).toEqual({ error: null, queued: true });
+    expect(r.current.currentBowlerId).toBe("b5");
+    return r;
+  }
+
+  it("bowls on, also when a ball is taken back", async () => {
+    const r = await wrongBowler();
+    await balls(r, 1, { runsScored: 4 });
+    await doing(() => r.current.handleUndo());
+    expect(r.current.currentBowlerId).toBe("b5");
+    await balls(r, 1, { runsScored: 2 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), bowlers()]).toEqual([[4], [["b5"]]]);
+  });
+
+  it("is still that over when the other scorer has gone on to the next", async () => {
+    const r = await wrongBowler();
+    const ball = { batsmanId: "a1", nonStrikerId: "a2", event: dots };
+    for (let i = 0; i < 3; i += 1) await byTheOther("recordBall", { ...ball, bowlerId: "b1" });
+    await byTheOther("setBowler", { bowlerId: "b2" });
+    await byTheOther("recordBall", { batsmanId: "a2", nonStrikerId: "a1", event: dots, bowlerId: "b2" });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect([ballsStored(), bowlers()]).toEqual([[7], [["b5"], ["b2"]]]);
+  });
 });

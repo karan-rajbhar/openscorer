@@ -24,7 +24,7 @@ Three Vinayak 11 v Omkar 11 matches scored on phones on 15 November needed repai
 | Swap ends | Keypad / `BatsmenDialog` | Changes who faces the next ball | The next ball only |
 | Wrong player: replace X | `BatsmenDialog` (`replace_batter`) | Moves everything X did in this innings to a squad player who has not batted | Whole innings only; nobody already in the match can be chosen |
 | Retire | `BatsmenDialog`, Match tools | Records a retirement | Not editable afterwards (undo only while it is the last entry) |
-| Wrong bowler / Can't finish the over | `BowlerDialog` (`reassignOverBowler`) | Fixes the bowler of the over in play | Once the over ends: ball by ball in Edit ball |
+| Wrong bowler / Can't finish the over | `BowlerDialog` (`correctOverBowler`; `reassignOverBowler` once two have bowled in it) | Fixes the bowler of the over in play | Once the over ends: ball by ball in Edit ball |
 | Replace | Match ⋯ menu → Players page (`replace_player`) | Moves a player's whole match to another player | Away from the scorecard where mistakes are noticed; anyone with a part in the match is never offered; whole match only; no notice to the other scorer |
 | Merge | Team page squad row (`mergePlayer`) | Turns a placeholder into the real player | Refuses two players who appear in the same match, even when they never played at the same time |
 
