@@ -184,6 +184,8 @@ async function phone({ rules = {}, inside = ["asha", "amit"], members = [] }: { 
   };
 }
 
+const command = (type: "start" | "finish", rev: number) => store.runCommand(hall.ds, { uid: ORG, organiser: true }, ID, { type, id: `command-${type}`, rev });
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse("2026-12-24T18:00:00Z"));
@@ -483,7 +485,6 @@ describe("the page of players", () => {
   it("puts nobody in once the auction is over, and says so to who was about to", async () => {
     const p = await phone();
     await p.tap("add-players");
-    const command = (type: "start" | "finish", rev: number) => store.runCommand(hall.ds, { uid: ORG, organiser: true }, ID, { type, id: `command-${type}`, rev });
     await p.other(async () => { await command("start", 0); await command("finish", 1); });
     expect(p.says("sheet")).toBeNull();
     expect(said.map((s) => s.text)).toEqual(["The auction is over. Nobody can be added any more"]);
@@ -530,6 +531,53 @@ describe("one player", () => {
     expect(p.says("edit-price")).toContain("200 pts, the usual one");
   });
 
+});
+
+describe("one player, taken out by mistake", () => {
+  const MARQUEE = { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 };
+
+  it("comes back by Undo also while something else is on its way", async () => {
+    const p = await phone({ rules: { categories: [MARQUEE] } });
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-out");
+    const undo = said.at(-1)!.action!;
+    await p.tap("player-Amit Jaiswal");
+    hall.trouble = (sent) => (sent.startsWith("update") ? "late" : undefined);
+    await p.tap("choice-m", 25);
+    act(() => undo.onClick());
+    await p.pass(1_000);
+    expect(await p.of("asha")).toBeDefined();
+    expect(await p.of("amit")).toMatchObject({ category_id: "m" });
+  });
+
+  it("can be put back once there is a line again: Undo that got lost is offered once more", async () => {
+    const p = await phone({ rules: { categories: [MARQUEE] } });
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "asha", { category_id: "m", base_price: 700 }));
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-out");
+    const undo = async () => { act(() => said.at(-1)!.action!.onClick()); await p.pass(600); };
+    hall.trouble = () => "lost";
+    await undo();
+    expect(said.at(-1)).toMatchObject({ kind: "error", text: "Could not reach the server. Try again.", action: { label: "Undo" } });
+    // They are in by now, and what they had is not.
+    hall.trouble = (sent) => (sent.startsWith("update") ? "lost" : undefined);
+    await undo();
+    expect(said.at(-1)!.text).toContain("Asha Rao is back, but without the category and price they had.");
+    hall.trouble = () => undefined;
+    await undo();
+    expect(await p.of("asha")).toMatchObject({ category_id: "m", base_price: 700 });
+    expect(said.at(-1)).toMatchObject({ kind: "success", text: "Asha Rao is back in the auction" });
+  });
+
+  it("is not offered Undo again when the server will not have it", async () => {
+    const p = await phone();
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-out");
+    await p.other(async () => { await command("start", 0); await command("finish", 1); });
+    act(() => said.at(-1)!.action!.onClick());
+    await p.pass(600);
+    expect(said.at(-1)).toEqual({ kind: "error", text: "The auction has finished", action: undefined });
+  });
 });
 
 describe("one player, while something else happens", () => {

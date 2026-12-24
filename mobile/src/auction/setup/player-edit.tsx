@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { FoundRow, SearchNote } from "@/teams/found-players";
+import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
@@ -129,27 +130,35 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
       return answer;
     }, undefined, true);
   };
+  /** Over the page for a while. By a name of its own, as it may be tapped while something else is on its way; and lost on a weak line it is offered again. */
+  const { send: sendBack } = useSend(`${id} back ${stored.id}`);
+  const undoOf = (work: () => Promise<{ error: string | null }>, done: string) => {
+    const action = { label: "Undo", onClick: () => void sendBack("back", async () => ({ no: (await work().catch(() => ({ error: NETWORK_ERROR_MESSAGE }))).error }), ({ no }) => {
+      if (no) toast.error(no, no.endsWith(NETWORK_ERROR_MESSAGE) ? { action } : {});
+      else toast.success(done);
+    }, true) };
+    return { duration: UNDO_MS, action };
+  };
   const outOfTeam = ({ id: teamId, name: teamName, price }: NonNullable<May["team"]>) => void send("unplace", () => unplaceAuctionPlayer(id, player.id), () => {
     onClose();
-    const undo = () => void send("place", () => placeAuctionPlayer(id, player.id, teamId, price), () => void toast.success(`${name} is back in ${teamName}`), true);
-    toast.success(`${name} is out of ${teamName}`, { duration: UNDO_MS, action: { label: "Undo", onClick: undo } });
+    toast.success(`${name} is out of ${teamName}`, undoOf(() => placeAuctionPlayer(id, player.id, teamId, price), `${name} is back in ${teamName}`));
   }, true);
   /** As they were: added again they have no category and no price of their own. */
-  const putBack = () => void send("back", async () => {
+  const putBack = async () => {
     const { data, error } = await addAuctionPlayers(id, [player.id]);
     if (!data) return { error };
     if (data.skipped[0]) return { error: data.skipped[0].reason };
     const { category_id, base_price } = player;
     if (category_id === null && base_price === null) return { error: null };
-    const { error: no } = await updateAuctionPlayer(id, player.id, { category_id, base_price });
+    const { error: no } = await updateAuctionPlayer(id, player.id, { category_id, base_price }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
     return { error: no && `${name} is back, but without the category and price they had. ${no}` };
-  }, () => void toast.success(`${name} is back in the auction`), true);
+  };
   const takeOut = () => {
     // The mark that they are new does not come back: that is asked about first.
     if (player.added_new) return onStep({ at: "out" });
     void send("out", () => removeAuctionPlayer(id, player.id), () => {
       onClose();
-      toast.success(`${name} is out of the auction`, { duration: UNDO_MS, action: { label: "Undo", onClick: putBack } });
+      toast.success(`${name} is out of the auction`, undoOf(putBack, `${name} is back in the auction`));
     }, true);
   };
 
