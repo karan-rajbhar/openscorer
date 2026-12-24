@@ -44,8 +44,9 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   const hall = server(rules, done);
   /** Every command that left the phone, in order. */
   const out: string[] = [];
-  const tell = () => { for (const [table, doc] of Object.entries(hall.docs())) ears.get(table)?.next(doc); };
-  const hear = () => act(async () => tell());
+  const tell = (only?: string) => { for (const [table, doc] of Object.entries(hall.docs())) if (!only || only === table) ears.get(table)?.next(doc); };
+  /** What the server has by now reaches the page, or one document of it. */
+  const hear = (only?: string) => act(async () => tell(only));
   // In small steps: the page is drawn as each of them ends.
   const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 25) await act(() => vi.advanceTimersByTimeAsync(Math.min(25, left))); };
   vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
@@ -67,8 +68,8 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   await hear();
   // A new page takes no tap for a moment.
   await pass(800);
-  /** Nothing is felt where the page takes no tap. */
-  const under = (id: string) => { const key = page.getByTestId(id); return key.closest("[data-rest]") ? page.container : key; };
+  /** The key of this name, or what stands there. Nothing is felt where the page takes no tap. */
+  const under = (id: string) => { const key = page.queryByTestId(id) ?? page.getByText(id); return key.closest("[data-rest]") ? page.container : key; };
   const down = (id: string) => { fireEvent.pointerDown(under(id)); };
   const lift = (id: string) => { fireEvent.click(under(id)); };
   return {
@@ -203,5 +204,39 @@ describe("Undo", () => {
     await p.pass(1_500);
     expect(p.out).toEqual(["sell", "undo"]);
     expect(p.hall.live().lot).toMatchObject({ team_id: "bears", amount: 400 });
+  });
+});
+
+describe("a sheet that was open when the page under it changed", () => {
+  it.each<[string, AuctionAction[]]>([
+    ["taken back after the clock had closed it", [{ type: "unsold" }, { type: "undo" }]],
+    ["gone on with after somebody's pause", [{ type: "pause" }, { type: "resume" }]],
+  ])("stays closed when the same page comes back: %s", async (_, then) => {
+    const p = await phone();
+    p.tap("Player p1");
+    expect(p.says("sheet")).toContain("Player p1");
+    for (const action of then) {
+      await p.other(action);
+      expect(p.says("sheet")).toBeNull();
+    }
+    // Asked for, it opens again.
+    await p.pass(1_000);
+    p.tap("Player p1");
+    expect(p.says("sheet")).toContain("Player p1");
+  });
+
+  it.each(["auction_live", "auctions"])("does not ask for the start again after \"Start over\", %s first", async (first) => {
+    const p = await phone({}, []);
+    p.tap("start");
+    p.tap("do-start");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["start"]);
+    expect(p.says("sheet")).toBeNull();
+    p.hall.over();
+    await p.hear(first);
+    expect(p.says("sheet")).toBeNull();
+    await p.hear();
+    expect(p.says("start")).not.toBeNull();
+    expect(p.says("sheet")).toBeNull();
   });
 });
