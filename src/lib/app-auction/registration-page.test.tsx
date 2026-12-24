@@ -172,7 +172,8 @@ beforeEach(async () => {
     const query = searchParams.get("q")!;
     asked.push(`${query} of ${searchParams.get("club")}`);
     if (!searches || line === "none") throw new TypeError("fetch failed");
-    return Response.json({ players: state.found.filter((p) => playerMatches(query, p) || nameSoundKey(p.name) === nameSoundKey(query)), more: false });
+    const found = state.found.filter((p) => playerMatches(query, p) || nameSoundKey(p.name) === nameSoundKey(query));
+    return Response.json({ players: found.slice(0, 15), more: found.length >= 15 });
   });
 });
 afterEach(() => {
@@ -362,6 +363,20 @@ describe("who somebody is", () => {
     await p.pass(200);
     expect((await pool()).map((x) => x.name)).toEqual(["Ravee Kumar"]);
     expect(state.ds.all("users")).toHaveLength(3);
+  });
+
+  it("may be any of many of one name: whoever the search found can be chosen, and that there are more is said", async () => {
+    state.found = Array.from({ length: 16 }, (_, i) => ({ id: `r${i}`, name: "Ravi Kumar", username: `ravi${i}`, matches: i }));
+    await sendIn("Ravi Kumar");
+    const p = await open();
+    const choices = () => p.sheet()!.match(/It is them/g)?.length;
+    await p.begin("Ravi Kumar");
+    expect(choices()).toBe(15);
+    expect(p.sheet()).toContain("There are more.");
+    p.tap("look");
+    p.type("Ravi");
+    await p.pass(600);
+    expect(choices()).toBe(15);
   });
 
   it("can be found by another name", async () => {

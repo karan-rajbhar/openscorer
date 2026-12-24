@@ -16,7 +16,7 @@ import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
 import type { MyPlayer } from "~/lib/my-players";
-import { SUGGESTIONS_SHOWN, typedHandle } from "~/lib/player-search";
+import { typedHandle } from "~/lib/player-search";
 import type { LiveAuction } from "../use-live-auction";
 import { findPlayers, useDecide, useFound } from "./registration-data";
 import { cameOf, likely, moreSaid, queueFrom, sentAt, twinOf, twinSaid, type Likely } from "./registration-words";
@@ -86,8 +86,8 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const tooSoon = () => Date.now() - since.current < TURN_MS;
 
   if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
-  const shown = likely(at.name, { ...around, found: found.players }).slice(0, SUGGESTIONS_SHOWN);
-  const twin = twinOf(at.name, shown);
+  const all = likely(at.name, { ...around, found: found.players });
+  const twin = twinOf(at.name, all);
   /** What is under way: for this one its button, or the id of the player they are said to be. */
   const doing = busy && (busy.startsWith(at.id) ? busy.slice(at.id.length + 1) : "for another");
   const show = (to: Turn["view"]) => { if (!tooSoon()) turns.show(to); };
@@ -99,7 +99,7 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
     <>
       {said ? <T v="small" c={said.good ? "success" : "muted"} center accessibilityLiveRegion="polite">{said.text}</T> : null}
       {/* Waits for the search: who is on OpenScorer already is not made a second time. */}
-      <Key of="new" doing={doing} disabled={found.status === "searching"} look={shown.length ? "outline" : "primary"} label={shown.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
+      <Key of="new" doing={doing} disabled={found.status === "searching"} look={all.length ? "outline" : "primary"} label={all.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
       <Key of="leave-out" doing={doing} look="ghost" label="Do not add" onPress={() => show("no")} />
     </>
   ) : (
@@ -120,9 +120,9 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
       ) : (
         <>
           <Sent of={at} />
-          {shown.length ? <T v="label" c="muted">Is it one of these?</T> : null}
-          <People of={shown} doing={doing} onThem={them} />
-          <SearchNote search={{ ...found, more: false }} typed={at.name} found={shown.length} />
+          {all.length ? <T v="label" c="muted">Is it one of these?</T> : null}
+          <People of={all.slice(0, LOOKED)} doing={doing} onThem={them} />
+          <SearchNote search={{ ...found, more: found.more || all.length > LOOKED }} typed={at.name} found={all.length} />
           <Button testID="look" size="sm" look="ghost" icon={Search} label="Find by another name" disabled={doing !== null} onPress={() => show("look")} />
         </>
       )}

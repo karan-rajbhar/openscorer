@@ -70,12 +70,12 @@ const teamsOf = async ({ id }: FoundPlayer): Promise<string[]> => {
 /** Nobody waits longer for them: a name and its matches say something too. */
 const TEAMS_MS = 1_500;
 
-/** Who on OpenScorer a name may be, likeliest first, with their teams: two of one name are told apart by those. */
+/** Who on OpenScorer a name may be, likeliest first, and the first few with their teams: two of one name are told apart by those. */
 export async function findPlayers(name: string, clubId: string | null): Promise<PlayerSearchResult> {
   const { players, more } = await lookUpPlayers(name, { clubId });
-  const first = nearestFirst(name, players).slice(0, SUGGESTIONS_SHOWN);
-  const teams = await inTime(Promise.all(first.map(teamsOf)), TEAMS_MS);
-  return { players: first.map((p, i) => ({ ...p, teams: teams?.[i] })), more: more || players.length > first.length };
+  const nearest = nearestFirst(name, players);
+  const teams = await inTime(Promise.all(nearest.slice(0, SUGGESTIONS_SHOWN).map(teamsOf)), TEAMS_MS);
+  return { players: nearest.map((p, i) => ({ ...p, teams: teams?.[i] })), more };
 }
 
 /** The same for a name sent in. It is kept, so that the next one's can be made while this one is decided about. "": nobody's. */
