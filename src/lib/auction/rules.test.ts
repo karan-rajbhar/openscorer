@@ -133,7 +133,16 @@ describe("cleanRules", () => {
     ).toThrow(most);
     expect(() =>
       cleanRules(
-        rules({ categories: [{ name: "Gold", base_price: 10_000_000_000 }] }),
+        rules({
+          categories: [
+            {
+              id: "",
+              name: "Gold",
+              base_price: 10_000_000_000,
+              max_per_team: null,
+            },
+          ],
+        }),
       ),
     ).toThrow(most);
     expect(() => cleanRules(rules({ purse: 0 }))).toThrow(/above 0/);
