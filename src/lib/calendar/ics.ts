@@ -116,21 +116,45 @@ function descriptionOf(m: CalendarMatch, url: string): string {
   return lines.join("\n");
 }
 
-/** One VEVENT, or null for a match without a valid start time. */
-export function matchEventLines(
-  m: CalendarMatch,
-  origin: string,
-  now: Date,
-): string[] | null {
-  const scheduled = validDate(m.scheduled_at);
-  const actualStart = validDate(m.actual_start_time);
-  const start = actualStart ?? scheduled;
+/** From when to when, the end worked out until it is known. Null without a valid start time. */
+function timesOf(m: CalendarMatch): { start: Date; end: Date } | null {
+  const start = validDate(m.actual_start_time) ?? validDate(m.scheduled_at);
   if (!start) return null;
   const actualEnd = validDate(m.actual_end_time);
   const end =
     actualEnd && actualEnd > start
       ? actualEnd
       : new Date(start.getTime() + estimatedMinutes(m.overs_per_innings) * MINUTE);
+  return { start, end };
+}
+
+/**
+ * Opens Google Calendar with the one match filled in, to be saved there; null
+ * for a match without a valid start time. On an Android phone it is what works:
+ * its calendar follows no address (`mobile/src/links/calendar.ts`).
+ */
+export function googleEventLink(m: CalendarMatch, origin: string): string | null {
+  const times = timesOf(m);
+  if (!times) return null;
+  const event = new URLSearchParams({
+    action: "TEMPLATE",
+    text: summaryOf(m),
+    dates: `${icsDateTime(times.start)}/${icsDateTime(times.end)}`,
+    details: descriptionOf(m, `${origin}/matches/${m.id}`),
+    location: m.venue?.trim() ?? "",
+  });
+  return `https://calendar.google.com/calendar/render?${event}`;
+}
+
+/** One VEVENT, or null for a match without a valid start time. */
+export function matchEventLines(
+  m: CalendarMatch,
+  origin: string,
+  now: Date,
+): string[] | null {
+  const times = timesOf(m);
+  if (!times) return null;
+  const { start, end } = times;
   const url = `${origin}/matches/${m.id}`;
   const host = origin.replace(/^[a-z]+:\/\//i, "").replace(/[:/].*$/, "");
   const modified = validDate(m.updated_at);

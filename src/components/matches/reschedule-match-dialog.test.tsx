@@ -37,6 +37,33 @@ async function openMenu() {
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
 }
 
+describe("Add to Google Calendar", () => {
+  beforeEach(() => {
+    canDelete = false;
+  });
+
+  it("is there for a match to come: the event itself, which an Android phone takes", async () => {
+    render(<MatchMoreMenu match={fixture} />);
+    await openMenu();
+    const link = new URL(
+      (await screen.findByRole("menuitem", { name: "Add to Google Calendar" })).getAttribute("href")!,
+    );
+    expect(link.searchParams.get("text")).toBe("Lions vs Tigers");
+    expect(link.searchParams.get("location")).toBe("Oval");
+    expect(link.searchParams.get("details")).toContain(`${window.location.origin}/matches/m1`);
+  });
+
+  it.each([
+    ["has begun", { status: "live" }],
+    ["has no day yet", { scheduled_at: null }],
+  ])("is not there for a match that %s", async (_why, change) => {
+    render(<MatchMoreMenu match={{ ...fixture, ...change }} />);
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Stream this match" });
+    expect(screen.queryByRole("menuitem", { name: "Add to Google Calendar" })).toBeNull();
+  });
+});
+
 describe("Reschedule", () => {
   beforeEach(() => {
     vi.clearAllMocks();

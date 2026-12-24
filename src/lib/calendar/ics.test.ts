@@ -4,6 +4,7 @@ import {
   calendarFileName,
   estimatedMinutes,
   foldLine,
+  googleEventLink,
   icsDateTime,
   icsText,
   matchEventLines,
@@ -182,5 +183,24 @@ describe("calendarFileName", () => {
       "metropolitan-strikers-2024.ics",
     );
     expect(calendarFileName("***")).toBe("fixtures.ics");
+  });
+});
+
+describe("googleEventLink", () => {
+  it("is the one match as an event: when, where, and its page", () => {
+    const link = new URL(googleEventLink(fixture, ORIGIN)!);
+    // (Only "render" opens a new event on Android: "eventedit" opens the app and stops there.)
+    expect(link.origin + link.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      action: "TEMPLATE",
+      text: "Strikers vs Warriors, Final; day 1",
+      dates: "20240810T140000Z/20240810T171000Z",
+      details: `T20 · 20 overs\n${ORIGIN}/matches/m1`,
+      location: "Central Park, Ground 2",
+    });
+  });
+
+  it("is none for a match without a day", () => {
+    expect(googleEventLink({ ...fixture, scheduled_at: null }, ORIGIN)).toBeNull();
   });
 });
