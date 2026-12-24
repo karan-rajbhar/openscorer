@@ -11,12 +11,12 @@ import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { alpha, font, useColors } from "@/ui/theme";
 import { StrikeMark, Swell, Wash } from "./board-motion";
-import { stillSaving } from "./words";
+import { standingWords, stillSaving } from "./words";
 import { inningsName } from "~/app/matches/[id]/score/screen/innings-name";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { ballBehind } from "~/app/matches/[id]/score/fix-mistake";
 import { useSavesOnWay } from "~/app/matches/[id]/score/useSave";
-import { chaseLine, formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
+import { formatBowlerOvers, inningsBalls, inningsOvers, oversFromBalls, runRate } from "~/lib/cricket";
 import { strikerIsFirst } from "~/lib/crease-order";
 import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 
@@ -41,7 +41,7 @@ export function Board({ s }: { s: LoadedScreen }) {
     s.setEditingDelivery(ball);
     s.setShowEditBallDialog(true);
   };
-  const chase = inn.target_runs ? chaseLine(match, inn, battingTeam?.short_name || battingTeam?.name || "They", bpo) : null;
+  const standing = standingWords(match, inn, battingTeam);
   return (
     <Card style={{ padding: short ? 12 : 16, gap: short ? 6 : 12, overflow: "hidden" }}>
       <Wash key={inn.id} runs={inn.total_runs ?? 0} wickets={inn.total_wickets ?? 0} balls={s.lastBalls} />
@@ -66,7 +66,7 @@ export function Board({ s }: { s: LoadedScreen }) {
           <T v="strong" figures>{balls ? runRate(inn.total_runs, balls, bpo) : "0.00"}</T>
         </View>
       </View>
-      {chase ? <T v="label" c="onSoft">{chase}</T> : null}
+      {standing ? <T v="label" c="onSoft">{standing}</T> : null}
       <OverStrip balls={s.lastBalls} perOver={bpo} onBall={s.isScorer ? correct : undefined} />
     </Card>
   );
