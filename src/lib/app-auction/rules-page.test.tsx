@@ -197,6 +197,28 @@ describe("bids from phones", () => {
   });
 });
 
+describe("the seconds for each bid, while somebody else changes them", () => {
+  it("are the ones there are now, where nothing was typed", async () => {
+    const p = await open({ rules: { owner_bidding: true, timer_seconds: 45 } });
+    p.tap("rule-timer_seconds");
+    expect(p.value("timer_seconds")).toBe("45");
+    await p.other({ timer_seconds: 60 });
+    expect(p.value("timer_seconds")).toBe("60");
+    await p.other({ timer_seconds: 15 });
+    expect([p.value("timer_seconds"), p.on("tile-15")]).toEqual(["", true]);
+    await p.other({ timer_seconds: 90 });
+    expect([p.value("timer_seconds"), p.on("tile-15")]).toEqual(["90", false]);
+  });
+
+  it("stay as they are being typed", async () => {
+    const p = await open({ rules: { owner_bidding: true } });
+    p.tap("rule-timer_seconds");
+    p.type("timer_seconds", "10");
+    await p.other({ timer_seconds: 60 });
+    expect([p.value("timer_seconds"), p.on("tile-10")]).toEqual(["10", false]);
+  });
+});
+
 describe("how much a bid adds", () => {
   it("is one step, or bigger ones at higher prices, with the first bids one gets", async () => {
     const p = await open();

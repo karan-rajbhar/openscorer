@@ -196,11 +196,12 @@ interface Usual {
 /** The usual ones a tap away, and a field for any other. */
 function Numbers({ rule, items, across, hint, draft, set, at, onDone }: Usual & BodyOf) {
   // Typed, a number stays in its field, also while it is on its way to 100.
-  const [other, setOther] = useState(() => (items.some((i) => i.value === draft[rule]) ? "" : draft[rule]));
+  const [typed, setTyped] = useState(false);
+  const other = typed || !items.some((i) => i.value === draft[rule]) ? draft[rule] : "";
   return (
     <>
-      <Tiles across={across} items={items} value={other ? null : draft[rule]} onChange={(value) => { setOther(""); set({ [rule]: value }); }} />
-      <Field testID={rule} {...NUMBER} {...at(rule)} maxLength={3} label="Another number" hint={hint} value={other} onChangeText={(text) => { setOther(text); set({ [rule]: text }); }} onSubmitEditing={onDone} />
+      <Tiles across={across} items={items} value={other ? null : draft[rule]} onChange={(value) => { setTyped(false); set({ [rule]: value }); }} />
+      <Field testID={rule} {...NUMBER} {...at(rule)} maxLength={3} label="Another number" hint={hint} value={other} onChangeText={(text) => { setTyped(true); set({ [rule]: text }); }} onSubmitEditing={onDone} />
     </>
   );
 }
