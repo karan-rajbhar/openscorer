@@ -56,7 +56,7 @@ export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Ic
   );
   if (!onPress) return inside;
   return (
-    <Press testID={testID} unstable_pressDelay={SCROLL_DELAY} onPress={onPress} disabled={disabled} accessibilityState={{ selected: chosen, expanded, disabled }} accessibilityLabel={[title, note].filter(Boolean).join(", ")}>
+    <Press once testID={testID} unstable_pressDelay={SCROLL_DELAY} onPress={onPress} disabled={disabled} accessibilityState={{ selected: chosen, expanded, disabled }} accessibilityLabel={[title, note].filter(Boolean).join(", ")}>
       {inside}
     </Press>
   );

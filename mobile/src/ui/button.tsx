@@ -36,6 +36,7 @@ export function Button({
   return (
     <Press
       shrink
+      once
       ink={colors[fg]}
       feel={look === "ghost" ? "tap" : "press"}
       onPress={onPress}
