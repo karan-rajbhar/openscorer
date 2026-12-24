@@ -607,8 +607,10 @@ describe("owners", () => {
       (await inviteOwner(ds, ORG, T, "tb", "new5@example.org")).status,
     ).toBe("invited");
 
-    const [first] = await pendingOwners(ds, ORG, T);
-    await cancelOwnerInvite(ds, ORG, T, first!.invite_id, "ta");
+    // They come in no order: one of this team, and not of the other.
+    const asked = await pendingOwners(ds, ORG, T);
+    const { invite_id } = asked.find((o) => o.team_id === "ta")!;
+    await cancelOwnerInvite(ds, ORG, T, invite_id, "ta");
     expect(
       (await inviteOwner(ds, ORG, T, "ta", "member@example.org")).status,
     ).toBe("added_owner");
