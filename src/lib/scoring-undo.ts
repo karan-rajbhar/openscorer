@@ -234,6 +234,10 @@ export function entryForChange<S extends StateLike>(
   const rules = rulesOf(after.snapshot, inningsId);
   if (!afterFp || rulesOf(before.snapshot, inningsId) !== rules) return null;
   const last = now.sameInnings ? after.base!.innings.last_ball : null;
+  const total = ({ snapshot }: S) =>
+    num(snapshot.match.innings?.find((i) => i.id === inningsId)?.total_runs);
+  // Another ball was corrected with it: `before` does not have that.
+  if (last && total(after) - total(before) !== num(last.runs_scored) + num(last.extras)) return null;
   return {
     ballSeq: to,
     inningsId,

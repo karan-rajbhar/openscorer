@@ -335,10 +335,11 @@ describe("instant undo history", () => {
   it("makes an entry for one new ball, and undoes it to the state before", () => {
     const start = stateOf(innings(), [], long);
     const first = fold(start, over([1]));
-    const second = fold(first, over([0]).map((a) => ({
+    const next = over([0]).map((a) => ({
       ...a,
       payload: { ...(a.payload as object), batsmanId: "p2", nonStrikerId: "p1" },
-    })) as QueuedAction[]);
+    })) as QueuedAction[];
+    const second = fold(first, next);
     const entry = entryForChange(first, second)!;
     expect(entry).toMatchObject({ inningsId: INN, ball: { over: 0, ball: 2 } });
     const { entry: taken, stack } = takeUndo([entry], second);
@@ -346,6 +347,24 @@ describe("instant undo history", () => {
     expect(stack).toEqual([]);
     // Two balls at once: no entry (the state between them is not known).
     expect(entryForChange(start, second)).toBeNull();
+    // Nor for a ball that came with a correction of the one before.
+    const correction = {
+      queueId: "e",
+      matchId: M,
+      type: "updateBall",
+      enqueuedAt: 0,
+      payload: {
+        ballId: first.base!.overs[0]!.balls[0]!.id,
+        runsScored: 3,
+        extras: 0,
+        extraType: null,
+        isWicket: false,
+        dismissalType: null,
+      },
+    } satisfies QueuedAction;
+    const both = fold(first, [correction, ...next]);
+    expect(both.base!.innings.total_runs).toBe(3);
+    expect(entryForChange(first, both)).toBeNull();
   });
 
   it("is used only while the ball is still the last and the scorecard unchanged", () => {
