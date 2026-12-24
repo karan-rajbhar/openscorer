@@ -26,6 +26,16 @@ describe("a stored picture on the phone", () => {
     }
   });
 
+  it("comes from Google when it is Google's photo of somebody: our service takes only what was uploaded here", () => {
+    const googles = "https://lh3.googleusercontent.com/a/ACg8ocK_x-1";
+    // Made there in any size; the one in a profile is a small one.
+    expect(pictureSource(SITE, `${googles}=s96-c`, 40)).toEqual({ uri: `${googles}=s128-c` });
+    expect(pictureSource(SITE, `${googles}=s96-c`, 112)).toEqual({ uri: `${googles}=s640-c` });
+    expect(pictureSource(SITE, googles, 40)).toEqual({ uri: googles });
+    // Not everything that is called so.
+    expect(pictureSource(SITE, "https://script.googleusercontent.com/x=s96-c", 40).uri).toContain("/_next/image?");
+  });
+
   it("may be see-through unless it is a JPEG", () => {
     expect(["logo-1.jpg", "logo-1.jpeg", "LOGO.JPG"].map((name) => mayBeClear(stored(name)))).toEqual([false, false, false]);
     expect(["logo-1.png", "logo-1.webp", "logo-1.svg", "logo-1.jpg.webp"].map((name) => mayBeClear(stored(name)))).toEqual([true, true, true, true]);

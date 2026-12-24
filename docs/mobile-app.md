@@ -64,6 +64,10 @@ One sheet at a time: a second question takes the place of the first, and closing
 
 The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. What it sends names the site as its `Origin`, as a browser does: a route that asks nobody to sign in (a name for an auction) knows the site's own pages by nothing else. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
 
+Whose name and photo the app shows is their profile's, as everybody else sees it: `POST /api/app/session` answers with it at the sign-in, at each start and when the app comes back after ten minutes (`["me", uid]` in `bridge/auth.tsx`), and lets somebody who was invited meanwhile in at the same time. The account on the phone only knows what Google said at the first sign-in; it is brought in step, so that the next start has the right name and photo before anybody answers.
+
+A photo uploaded here comes small from the site's image service, which takes nothing else (`ui/picture-source.ts`). Somebody without one has Google's in their profile: that is asked for from Google itself, in the size needed.
+
 ## The score on the lock screen
 
 `mobile/src/live`. While somebody scores, their phone shows the score as a quiet notification (Android) or a Live Activity (iPhone). It is for the scorer only: a phone stops an app in the background, so for somebody *watching* the figure would freeze and be wrong. That needs messages pushed from the server (Firebase Cloud Messaging and Apple's push keys).

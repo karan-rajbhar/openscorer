@@ -5,8 +5,9 @@ vi.mock("server-only", () => ({}));
 const getUser = vi.fn();
 const verifySessionCookie = vi.fn();
 const revokeRefreshTokens = vi.fn(async (_uid: string) => undefined);
+const updateUser = vi.fn(async (_uid: string, _to: object) => undefined);
 vi.mock("./admin", () => ({
-  getAdminAuth: () => ({ getUser, verifySessionCookie, revokeRefreshTokens }),
+  getAdminAuth: () => ({ getUser, verifySessionCookie, revokeRefreshTokens, updateUser }),
 }));
 
 import {
@@ -15,6 +16,7 @@ import {
   isSessionOver,
   RECHECK_MS,
   signOutEverywhere,
+  tellAccount,
 } from "./account-status";
 import { getUserFromSessionCookie } from "./session";
 
@@ -49,6 +51,35 @@ describe("a session whose account is blocked", () => {
   it("ends when the account was deleted", async () => {
     getUser.mockRejectedValue(failure("auth/user-not-found"));
     expect(await getUserFromSessionCookie("cookie")).toBeNull();
+  });
+});
+
+describe("the name and photo of a session", () => {
+  const claims = { name: "Asha R", picture: "https://lh3.googleusercontent.com/a/x=s96-c" };
+  const face = async () => (await getUserFromSessionCookie("cookie"))?.user_metadata;
+  beforeEach(() => verifySessionCookie.mockImplementation(async () => ({ uid, ...claims })));
+
+  it("are the account's as it is now: the cookie is up to 14 days old", async () => {
+    getUser.mockResolvedValue({ disabled: false, displayName: "Asha Rao", photoURL: undefined });
+    expect(await face()).toEqual({ full_name: "Asha Rao", name: "Asha Rao" });
+    const picture = "https://lh3.googleusercontent.com/a/y=s96-c";
+    getUser.mockResolvedValue({ disabled: false, displayName: "Asha Rao", photoURL: picture });
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
+    expect(await face()).toMatchObject({ avatar_url: picture });
+  });
+
+  it("are new at once on the server that changed them", async () => {
+    getUser.mockResolvedValue({ disabled: false, displayName: "Asha R", photoURL: claims.picture });
+    expect(await face()).toMatchObject({ full_name: "Asha R", avatar_url: claims.picture });
+    getUser.mockResolvedValue({ disabled: false, displayName: "Asha Rao", photoURL: undefined });
+    await tellAccount(uid, { displayName: "Asha Rao", photoURL: null });
+    expect(updateUser).toHaveBeenCalledWith(uid, { displayName: "Asha Rao", photoURL: null });
+    expect(await face()).toEqual({ full_name: "Asha Rao", name: "Asha Rao" });
+  });
+
+  it("are the cookie's when Firebase does not say", async () => {
+    getUser.mockRejectedValue(failure("auth/internal-error"));
+    expect(await face()).toEqual({ full_name: "Asha R", name: "Asha R", avatar_url: claims.picture });
   });
 });
 
