@@ -157,16 +157,18 @@ export function createGoogleProvider(loginHint?: string): GoogleAuthProvider {
 }
 
 /**
- * Sends the ID token to the server so it can issue the session cookie. The
- * server refuses accounts whose email is not verified and blocked ones; those
- * are signed out here too.
+ * Sends the ID token to the server so it can issue the session cookie, and
+ * answers with who that is by their profile. The server refuses accounts
+ * whose email is not verified and blocked ones; those are signed out here too.
  */
-async function syncServerSession(user: FirebaseUser | null): Promise<void> {
+async function syncServerSession(
+  user: FirebaseUser | null,
+): Promise<AppUser | null> {
   if (!user) {
     await fetch("/api/auth/session", { method: "DELETE" }).catch(
       () => undefined,
     );
-    return;
+    return null;
   }
   const idToken = await user.getIdToken();
   const res = await fetch("/api/auth/session", {
@@ -191,8 +193,10 @@ async function syncServerSession(user: FirebaseUser | null): Promise<void> {
   // Their first time here: "Is one of these you?".
   const body = (await res.json().catch(() => null)) as {
     fresh?: boolean;
+    user?: AppUser;
   } | null;
   if (body?.fresh === true) noteNewAccount(user.uid);
+  return body?.user ?? null;
 }
 
 export function AuthProvider({
@@ -226,14 +230,29 @@ export function AuthProvider({
   const inflightRef = useRef<{ uid: string; done: Promise<void> } | null>(
     null,
   );
+  /** Their name and photo as everybody else sees them: this browser's own
+   * copy of the account has Google's, or older ones. */
+  const profileRef = useRef(initialUser);
+  const asSeen = useCallback((firebaseUser: FirebaseUser): AppUser => {
+    const user = toAppUser(firebaseUser);
+    const profile = profileRef.current;
+    return profile?.id === user.id
+      ? { ...user, user_metadata: profile.user_metadata }
+      : user;
+  }, []);
 
   const syncSession = useCallback(
     (firebaseUser: FirebaseUser): Promise<void> => {
       const current = inflightRef.current;
       if (current?.uid === firebaseUser.uid) return current.done;
       const done = syncServerSession(firebaseUser)
-        .then(() => {
+        .then((profile) => {
+          profileRef.current = profile ?? profileRef.current;
           syncedUidRef.current = firebaseUser.uid;
+          // Shown already while the answer was on its way.
+          setUser((shown) =>
+            shown?.id === firebaseUser.uid ? asSeen(firebaseUser) : shown,
+          );
         })
         .finally(() => {
           if (inflightRef.current?.done === done) inflightRef.current = null;
@@ -241,7 +260,7 @@ export function AuthProvider({
       inflightRef.current = { uid: firebaseUser.uid, done };
       return done;
     },
-    [],
+    [asSeen],
   );
 
   useEffect(() => {
@@ -253,7 +272,7 @@ export function AuthProvider({
     // user from IndexedDB, so keep them signed in and sync once back online.
     const syncLater = (firebaseUser: FirebaseUser) => {
       resyncUidRef.current = firebaseUser.uid;
-      setUser(toAppUser(firebaseUser));
+      setUser(asSeen(firebaseUser));
     };
 
     const syncNow = async (firebaseUser: FirebaseUser) => {
@@ -290,7 +309,7 @@ export function AuthProvider({
               await sync;
             }
           }
-          setUser(toAppUser(firebaseUser));
+          setUser(asSeen(firebaseUser));
         } else {
           // Never clear the server session from an offline device.
           if (isOffline()) {
@@ -335,7 +354,7 @@ export function AuthProvider({
       unsubscribe();
       window.removeEventListener("online", onOnline);
     };
-  }, [isOverlay, router, syncSession]);
+  }, [isOverlay, router, syncSession, asSeen]);
 
   const finishSignIn = useCallback(
     async (firebaseUser: FirebaseUser) => {
@@ -343,9 +362,9 @@ export function AuthProvider({
       if (syncedUidRef.current !== firebaseUser.uid) {
         await syncSession(firebaseUser);
       }
-      setUser(toAppUser(firebaseUser));
+      setUser(asSeen(firebaseUser));
     },
-    [syncSession],
+    [syncSession, asSeen],
   );
 
   // Back from a redirect sign-in: create the session cookie the same way the
@@ -432,15 +451,13 @@ export function AuthProvider({
     if (!current) return;
     try {
       await current.reload();
-      // The session cookie carries the photo too (the first paint uses it).
-      await current.getIdToken(true);
-      await syncServerSession(current);
-      setUser(toAppUser(current));
+      profileRef.current = await syncServerSession(current);
+      setUser(asSeen(current));
     } catch (err) {
       // Saved already; the next page load picks it up.
       console.error("Refreshing the signed-in user failed:", err);
     }
-  }, []);
+  }, [asSeen]);
 
   return (
     <AuthContext.Provider

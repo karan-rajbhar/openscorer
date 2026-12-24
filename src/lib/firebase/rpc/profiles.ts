@@ -382,6 +382,11 @@ function buildUserDoc(values: Partial<UsersRow> & { id: string }): Doc {
   return doc;
 }
 
+const faceOf = ({ full_name, avatar_url }: UsersRow) => ({
+  full_name,
+  avatar_url: avatar_url ?? null,
+});
+
 /** Profile fields to patch, or null when nothing changed (saves a write). */
 function profilePatch(
   row: UsersRow,
@@ -422,6 +427,9 @@ export async function ensureOwnProfile(
   user_id: string;
   username: string | null;
   action: string;
+  /** As the profile has them now. */
+  full_name: string;
+  avatar_url: string | null;
 }> {
   if (!user?.id) throw new DbQueryError("not_authenticated", "42501");
   const uid = user.id;
@@ -453,7 +461,7 @@ export async function ensureOwnProfile(
     const patch = profilePatch(existing, { fullName, avatarUrl, username });
     if (patch) await ds.update("users", uid, { ...patch, updated_at: now });
     await upsertUserPrivate(ds, uid, contact, existingPrivate);
-    return { ok: true, user_id: uid, username, action: "updated" };
+    return { ok: true, user_id: uid, username, action: "updated", ...faceOf({ ...existing, ...patch }) };
   }
 
   // B: profile exists under a different id with the same email / phone.
@@ -487,7 +495,7 @@ export async function ensureOwnProfile(
     }
     await upsertUserPrivate(ds, match.id, contact);
     await remapUserId(ds, match.id, uid);
-    return { ok: true, user_id: uid, username, action: "remapped" };
+    return { ok: true, user_id: uid, username, action: "remapped", ...faceOf({ ...match, ...patch }) };
   }
 
   // C: brand new profile.
@@ -504,7 +512,7 @@ export async function ensureOwnProfile(
     }),
   ]);
   await upsertUserPrivate(ds, uid, { email, phone }, existingPrivate);
-  return { ok: true, user_id: uid, username, action: "created" };
+  return { ok: true, user_id: uid, username, action: "created", full_name: fullName, avatar_url: avatarUrl };
 }
 
 /**

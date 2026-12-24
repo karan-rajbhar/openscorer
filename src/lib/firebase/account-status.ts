@@ -4,7 +4,8 @@
  * devices. A session cookie stays valid for up to 14 days
  * and says neither, so everything that trusts one asks here
  * (`getUserFromSessionCookie`): a blocked person, or a copied session after
- * "Sign out on all devices", is out everywhere within `RECHECK_MS`.
+ * "Sign out on all devices", is out everywhere within `RECHECK_MS`. The
+ * cookie's name and photo are as old as it is, so those come from here too.
  *
  * The answer is kept for that long per server instance: asking Firebase
  * takes a round trip, which a scorer must not wait for on every ball.
@@ -25,6 +26,14 @@ interface AccountStatus {
   blocked: boolean;
   /** Sign-ins from before this moment (ms) are over. */
   validAfter: number;
+  /** Absent: Firebase did not say. */
+  face?: AccountFace;
+}
+
+/** The account's copy of the profile's name and photo, as in its tokens. */
+export interface AccountFace {
+  name: string | undefined;
+  picture: string | undefined;
 }
 
 const FINE: AccountStatus = { blocked: false, validAfter: 0 };
@@ -38,6 +47,7 @@ async function lookUp(uid: string): Promise<AccountStatus | null> {
     return {
       blocked: account.disabled,
       validAfter: Date.parse(account.tokensValidAfterTime ?? "") || 0,
+      face: { name: account.displayName, picture: account.photoURL },
     };
   } catch (err) {
     if ((err as { code?: string }).code === "auth/user-not-found") {
@@ -94,6 +104,38 @@ export async function isSessionOver(session: {
 }): Promise<boolean> {
   const { blocked, validAfter } = await accountStatus(session.uid);
   return blocked || session.auth_time * 1000 < validAfter;
+}
+
+/** The account's name and photo now; null when Firebase could not say. */
+export async function accountFace(uid: string): Promise<AccountFace | null> {
+  return (await accountStatus(uid)).face ?? null;
+}
+
+/** Changes the account's copy of a name or photo; here it counts at once. */
+export async function tellAccount(
+  uid: string,
+  face: { displayName?: string; photoURL?: string | null },
+): Promise<void> {
+  await getAdminAuth().updateUser(uid, face);
+  seen.delete(uid);
+}
+
+/**
+ * Brings the account's copy in step with the profile, which is what everyone
+ * else sees: Google's own name and photo are there after a first sign-in, and
+ * stay when the profile came from elsewhere.
+ */
+export async function keepFace(
+  uid: string,
+  profile: { full_name: string; avatar_url: string | null },
+): Promise<void> {
+  const now = await accountFace(uid);
+  const photo = profile.avatar_url ?? undefined;
+  if (!now || (now.name === profile.full_name && now.picture === photo)) return;
+  await tellAccount(uid, {
+    displayName: profile.full_name,
+    photoURL: photo ?? null,
+  });
 }
 
 /** Ends every session of an account, on all its devices. */

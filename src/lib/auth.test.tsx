@@ -28,11 +28,11 @@ vi.mock("~/lib/push/client", () => ({
 const auth = { name: "auth" };
 vi.mock("~/lib/firebase/client", () => ({
   getFirebaseAuth: () => auth,
-  toAppUser: (u: { uid: string }) => ({
+  toAppUser: (u: { uid: string; photoURL?: string }) => ({
     id: u.uid,
     email: null,
     phone: null,
-    user_metadata: {},
+    user_metadata: u.photoURL ? { avatar_url: u.photoURL } : {},
   }),
 }));
 
@@ -373,6 +373,81 @@ describe("redirect result on load", () => {
   it("skips the redirect check when no redirect is pending", () => {
     renderProvider();
     expect(firebaseAuth.getRedirectResult).not.toHaveBeenCalled();
+  });
+});
+
+describe("the name and photo shown", () => {
+  const account = { ...googleUser, photoURL: "googles.jpg" };
+  const says = (avatar_url: string) =>
+    Response.json({
+      ok: true,
+      user: { id: "u1", email: null, phone: null, user_metadata: { avatar_url } },
+    });
+  const photo = () => ctx.user?.user_metadata.avatar_url;
+  afterEach(() => {
+    document.cookie = "cric_session_hint=; max-age=0";
+    delete (auth as { currentUser?: unknown }).currentUser;
+  });
+
+  it("are the profile's, also when the account in this browser speaks again", async () => {
+    fetchMock.mockImplementation(async () => says("own.webp"));
+    renderProvider();
+    await emitUser(account);
+    expect(photo()).toBe("own.webp");
+    // Every hour, with a new token: nothing is asked, nothing changes.
+    await emitUser(account);
+    expect(photo()).toBe("own.webp");
+    expect(sessionPosts()).toHaveLength(1);
+  });
+
+  it("are the account's until the server has said", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderProvider();
+    await emitUser(account);
+    expect(photo()).toBe("googles.jpg");
+  });
+
+  it("change when a slow answer comes at last, unless they left meanwhile", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const leaves of [false, true]) {
+        document.cookie = "cric_session_hint=1";
+        let answer: (r: Response) => void = () => undefined;
+        fetchMock.mockImplementation(() => new Promise<Response>((r) => (answer = r)));
+        firebaseAuth.onIdTokenChanged.mockClear();
+        const { unmount } = renderProvider();
+        void tokenListener()(account);
+        await act(() => vi.advanceTimersByTimeAsync(4100));
+        expect(photo()).toBe("googles.jpg");
+        const late = answer;
+        fetchMock.mockImplementation(async () => Response.json({ ok: true }));
+        if (leaves) {
+          await act(async () => {
+            void ctx.signOut();
+            await vi.advanceTimersByTimeAsync(5000);
+          });
+        }
+        await act(async () => late(says("own.webp")));
+        expect(photo()).toBe(leaves ? undefined : "own.webp");
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("are new at once after a change", async () => {
+    fetchMock.mockImplementation(async () => says("own.webp"));
+    renderProvider();
+    await emitUser(account);
+    (auth as { currentUser?: unknown }).currentUser = {
+      ...account,
+      reload: async () => undefined,
+    };
+    fetchMock.mockImplementation(async () => says("newer.webp"));
+    await act(() => ctx.refreshUser());
+    expect(photo()).toBe("newer.webp");
   });
 });
 
