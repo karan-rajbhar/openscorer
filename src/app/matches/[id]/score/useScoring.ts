@@ -587,6 +587,12 @@ export function useScoring(
     if (saveUndoTimer.current) clearTimeout(saveUndoTimer.current);
     saveUndoTimer.current = setTimeout(saveUndoHistory, 400);
   }, [saveUndoHistory]);
+  /** Clear the undo note and the redo list (a new scoring action). */
+  const clearUndone = useCallback(() => {
+    if (redoRef.current.length) scheduleUndoSave();
+    redoRef.current = [];
+    setUndoNotice(null);
+  }, [scheduleUndoSave]);
   useEffect(() => {
     const flush = () => {
       if (isPageHidden()) saveUndoHistory();
@@ -1372,6 +1378,8 @@ export function useScoring(
         const givenUp = notSaved().filter((d) => !already.has(d.action.queueId));
         const dropped = givenUp.map((d) => d.action).filter(isSquadAddition);
         takeOut(dropped);
+        // Its ball is still in the score: not to be put back once more.
+        if (givenUp.some((d) => d.action.type === "undoLastBall")) clearUndone();
         if (res.rejected) {
           const { dependents } = res.rejected;
           const error = res.rejected.error.replace(/\.?\s*$/, ".");
@@ -1382,7 +1390,8 @@ export function useScoring(
           );
           // Refused: perhaps this scorer no longer may. Asked with the read.
           accessAnsweredAtRef.current = null;
-          await readBack();
+          // What was refused goes from the screen, read or not.
+          if (!(await readBack())) await renderShown();
         } else if (res.synced > 0) {
           if (applied.some((a) => !a.instant && !isSquadAddition(a))) {
             toast.success(
@@ -1519,6 +1528,8 @@ export function useScoring(
       notConfirmed,
       setSaved,
       noteSaved,
+      clearUndone,
+      renderShown,
     ],
   );
 
@@ -2315,13 +2326,6 @@ export function useScoring(
     }
     setIsProcessing(false);
     return { data: null, error: null };
-  };
-
-  /** Clear the undo note and the redo list (a new scoring action). */
-  const clearUndone = () => {
-    if (redoRef.current.length) scheduleUndoSave();
-    redoRef.current = [];
-    setUndoNotice(null);
   };
 
   /** The over strip's note for an undone ball (and redo, when possible). */

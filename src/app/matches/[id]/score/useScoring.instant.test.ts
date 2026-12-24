@@ -2169,6 +2169,22 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings.total_runs).toBe(0);
   });
 
+  it.each([true, false])("brings the ball back, not to be put back twice, when its undo is refused (the score read again: %s)", async (read) => {
+    elsewhere(4);
+    const { result } = await open();
+    // The other phone goes on.
+    elsewhere(2);
+    if (!read) vi.mocked(getScoringState).mockRejectedValue(new Error("No answer from the server"));
+    await act(async () => void (await result.current.handleUndo()));
+    await waitFor(() => expect(getDeadLetterCount(M)).toBe(1));
+    await waitFor(() =>
+      expect(currentInnings(result.current.match)).toMatchObject(
+        read ? { total_runs: 6, total_balls: 2 } : { total_runs: 4, total_balls: 1 },
+      ),
+    );
+    expect(result.current.undoNotice).toBeNull();
+  });
+
   it("goes back to the saved score when the server refuses a ball, with what came after it", async () => {
     const { result } = await open();
     server.fail = (a) =>
