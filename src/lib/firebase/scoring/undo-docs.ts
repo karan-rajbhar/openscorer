@@ -340,6 +340,11 @@ export function docsAfterCorrection(
     const at = partnerships!.findIndex((p) => p.batsman1_id === id || p.batsman2_id === id);
     return at < 0 ? Infinity : at;
   };
+  // Retired with nobody at the other end: the log names them, no stand says when.
+  const alone = (b: BallByBallRow) => b.dismissed_player_id && !b.non_striker_id;
+  if (next.some(alone) || batting!.some((b) => b.dismissal_type && came(b.user_id) === Infinity)) {
+    return null;
+  }
   const inOrder = [...batting!].sort(
     (a, b) =>
       came(a.user_id) - came(b.user_id) || (a.batting_position ?? 0) - (b.batting_position ?? 0),

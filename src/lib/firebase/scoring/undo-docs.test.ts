@@ -598,4 +598,50 @@ describe("a correction the phone works out", () => {
     // Mostly an over given to another, in an innings with runs awarded.
     expect(sum("waits") / sum("worked")).toBeLessThan(0.05);
   }, 30_000);
+
+  it.each([false, true])("waits when two change places and nobody can tell when a third came in (back in: %s)", async (back) => {
+    const { ds, ctx } = stage2Driver(replaceDeep(syntheticTables({}), "M", M) as Seed);
+    const [a, b, late, c, d] = A as [string, string, string, string, string];
+    await setCurrentBatsmen(ctx, M, a, b);
+    await setCurrentBowler(ctx, M, B[0]!);
+    const ball = {
+      p_match_id: M,
+      p_bowler_id: B[0]!,
+      p_batsman_id: a,
+      p_non_striker_id: b,
+      p_runs_scored: 0,
+    };
+    await recordBall(ctx, ball);
+    await recordBall(ctx, { ...ball, p_is_wicket: true, p_dismissal_type: "bowled" });
+    await retireBatter(ctx, { p_match_id: M, p_player_id: b, p_type: "retired_hurt" });
+    await setCurrentBatsmen(ctx, M, c, d);
+    // Not a but b was out: so it was somebody else who came in, and retired alone.
+    const [first, second] = ballLogOf(oversOf(ds));
+    await updateBall(ctx, {
+      p_match_id: M,
+      p_ball_id: second!.id!,
+      p_runs_scored: 0,
+      p_extras: 0,
+      p_extra_type: null,
+      p_is_wicket: true,
+      p_dismissal_type: "run_out",
+      p_dismissed_player_id: b,
+      p_later_batter_id: late,
+    });
+    if (back) {
+      await retireBatter(ctx, { p_match_id: M, p_player_id: d, p_type: "retired_hurt" });
+      await setCurrentBatsmen(ctx, M, c, late);
+      await recordBall(ctx, { ...ball, p_batsman_id: c, p_non_striker_id: late });
+    }
+    const swap = {
+      queueId: "q",
+      matchId: M,
+      enqueuedAt: 0,
+      type: "swapBatters",
+      payload: { inningsId: inningsOf(ds).id, fromBallId: first!.id!, toBallId: first!.id!, strikerId: a },
+    } as QueuedAction;
+    expect(foldPending(await screenOf(ds), [swap], NAMES).applied).toBe(0);
+    await byTheEngine(ctx, swap);
+    expect(inningsOf(ds).batting!.map((r) => r.user_id)).toEqual([a, b, late, c, d]);
+  });
 });
