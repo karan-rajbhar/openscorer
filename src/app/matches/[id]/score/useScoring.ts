@@ -36,8 +36,11 @@ import {
   type FlushResult,
   type QueuedAction,
   type QueuedAddSquadPlayer,
+  type QueuedSwapBatters,
+  type QueuedUpdateBall,
   type ReplaceBatterPayload,
   type SwapBattersPayload,
+  type UpdateBallPayload,
   type CorrectOverBowlerPayload,
   type RetireBatterPayload,
 } from "~/lib/offline-queue";
@@ -46,6 +49,7 @@ import {
   baseWithDelta,
   baseWithDocs,
   foldPending,
+  hasCorrected,
   isPendingBallId,
   PENDING_BALL_MARK,
   type PredictionBase,
@@ -100,6 +104,7 @@ import type {
   NoBallRuns,
 } from "../../types";
 import type { DeliveryToEdit } from "./components/EditBallDialog";
+import { ballBehind } from "./fix-mistake";
 import {
   isChaseInnings,
   nextInningsOnDevice,
@@ -143,6 +148,7 @@ import {
   endInningsLocally,
   deliveriesThisOver,
   matchWithInningsEnded,
+  leavesOpen,
   LOG_ENTRY_TYPES,
   replayOnDevice,
   undoneOnDevice,
@@ -472,6 +478,15 @@ export function useScoring(
     // until it is gone from the score too.
     () => withCorrections(rawDeliveries, corrections.filter((a) => changesBalls(a) && !a.instant)),
     [rawDeliveries, corrections],
+  );
+  /** The strip, with the balls as corrected. */
+  const shownBalls = useMemo(
+    () =>
+      lastBalls.map((label, i) => {
+        const ball = ballBehind(lastBalls, shownDeliveries, i);
+        return ball && !rawDeliveries.includes(ball) ? deliveryLabel(ball) : label;
+      }),
+    [lastBalls, rawDeliveries, shownDeliveries],
   );
   /** Who bowled the last over, kept once the next one has begun and it is off the strip. */
   const [lastOver, setLastOver] = useState<{ at: string; by: (string | null | undefined)[] }>();
@@ -2577,44 +2592,56 @@ export function useScoring(
   };
 
   /**
-   * The score with `actions` on the state the server last confirmed, as far
-   * as that can be predicted (corrections are), then by the offline engine.
+   * `actions` on the state the server last confirmed, as far as that can be
+   * predicted: the `start` for the offline engine, which counts the `rest`. It
+   * knows no corrections, so one among them is counted first, when its balls
+   * are at hand (`counts` says which are).
    */
-  const scoreOnDevice = (actions: QueuedAction[], confirmed: Snapshot): ReplayedContext => {
+  const countOnDevice = (actions: QueuedAction[], confirmed: Snapshot) => {
     const waiting = withoutUndone(actions);
+    const fold = (some: readonly QueuedAction[]) =>
+      foldPending(
+        { snapshot: confirmed, base: baseRef.current },
+        some,
+        squadNames(),
+        undefined,
+        undoTargetsRef.current,
+      );
+    const { applied } = fold(waiting);
+    const counts = waiting.slice(0, applied);
+    for (const a of waiting.slice(applied).filter(changesBalls)) {
+      if (fold([...counts, a]).applied > counts.length) counts.push(a);
+    }
     const {
-      applied,
       endsInnings,
       state: { snapshot },
-    } = foldPending(
-      { snapshot: confirmed, base: baseRef.current },
-      waiting,
-      squadNames(),
-      undefined,
-      undoTargetsRef.current,
-    );
-    const start = buildContextFromMatch(
-      snapshot.match,
-      snapshot.strikerId,
-      snapshot.nonStrikerId,
-      snapshot.bowlerId,
-      deliveriesThisOver(
-        snapshot.thisOverDeliveries,
-        snapshot.match.current_over,
+    } = fold(counts);
+    const start: ReplayedContext = {
+      ...buildContextFromMatch(
+        snapshot.match,
+        snapshot.strikerId,
+        snapshot.nonStrikerId,
+        snapshot.bowlerId,
+        deliveriesThisOver(
+          snapshot.thisOverDeliveries,
+          snapshot.match.current_over,
+        ),
       ),
-    );
-    return replayOnDevice({ ...start, inningsCompleted: endsInnings }, waiting.slice(applied), match);
+      inningsCompleted: endsInnings,
+      lastOverBowlerId: snapshot.lastOverBowlerId,
+    };
+    return { counts, start, rest: waiting.slice(applied) };
   };
 
-  /** The screen after `undone` was taken back on this device: the score `ctx`. */
-  const showUndoneOnDevice = (undone: QueuedAction, ctx: ReplayedContext) => {
-    refreshQueueState();
+  /** The score with `actions` on the state the server last confirmed. */
+  const scoreOnDevice = (actions: QueuedAction[], confirmed: Snapshot): ReplayedContext => {
+    const { start, rest } = countOnDevice(actions, confirmed);
+    return replayOnDevice(start, rest, match);
+  };
+
+  /** The score `ctx`, worked out on this device, on the screen. */
+  const showOnDevice = (ctx: ReplayedContext) => {
     localCtxRef.current = ctx;
-    if (undone.type === "recordBall") {
-      setRawDeliveries((prev) => prev.slice(0, -1));
-      setLastBalls((prev) => prev.slice(0, -1));
-    }
-    if (undone.type === "endInnings") reopenOnDevice(ctx.currentInnings);
     const state = deliveryResultToScoringState(
       ctx,
       ctx.bowlerId,
@@ -2623,6 +2650,18 @@ export function useScoring(
     );
     // Nothing is decided on the device: no result, no innings break.
     applyState({ ...state, match_completed: false, innings_break: false }, false);
+    setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
+  };
+
+  /** The screen after `undone` was taken back on this device: the score `ctx`. */
+  const showUndoneOnDevice = (undone: QueuedAction, ctx: ReplayedContext) => {
+    refreshQueueState();
+    if (undone.type === "recordBall") {
+      setRawDeliveries((prev) => prev.slice(0, -1));
+      setLastBalls((prev) => prev.slice(0, -1));
+    }
+    if (undone.type === "endInnings") reopenOnDevice(ctx.currentInnings);
+    showOnDevice(ctx);
     const ball = undoneOnDevice(undone, ctx);
     if (ball) noteUndone(ball);
     else setUndoNotice(null);
@@ -2787,6 +2826,41 @@ export function useScoring(
     });
   };
 
+  /**
+   * Keeps a correction to send later, and shows the score with it when its
+   * balls are at hand. Says why not: the phone is full, or cannot tell who
+   * faces once this is saved, and the server would refuse what is scored next.
+   */
+  const keepCorrection = (
+    type: "updateBall" | "swapBatters",
+    payload: UpdateBallPayload | SwapBattersPayload,
+    queueId: string | undefined,
+    options: { sent: boolean; basis?: ScoreBasis | null },
+  ): string | null => {
+    const correction = { type, payload } as QueuedUpdateBall | QueuedSwapBatters;
+    const replaced =
+      correction.type === "updateBall"
+        ? replacedCorrection(getPendingActions(matchId), correction.payload.ballId)
+        : undefined;
+    const waiting = notConfirmed().filter((a) => a.queueId !== replaced?.queueId);
+    const confirmed = snapshotRef.current;
+    let counted: ReplayedContext | null = null;
+    if (confirmed && baseRef.current && hasCorrected(baseRef.current, correction)) {
+      const was = countOnDevice(waiting, confirmed);
+      const { counts, start, rest } = countOnDevice([...waiting, correction], confirmed);
+      if (counts.includes(correction) && !leavesOpen(correction, was.start, start, rest, match)) {
+        counted = replayOnDevice(start, rest, match);
+      } else if (!options.sent) {
+        return "This correction needs a connection. Try again when you have signal.";
+      }
+    }
+    if (!queueAction(matchId, type, payload, queueId, options)) return NOT_KEPT_ON_PHONE;
+    if (replaced) removeAction(matchId, replaced.queueId);
+    refreshQueueState();
+    if (counted) showOnDevice(counted);
+    return null;
+  };
+
   const handleUpdateBall = async (params: {
     ballId: string;
     runsScored: number;
@@ -2837,25 +2911,16 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: err };
     }
-    const replaced = () => replacedCorrection(getPendingActions(matchId), params.ballId);
-    if (scoreInstantly("updateBall", params, replaced())) {
+    const replaced = replacedCorrection(getPendingActions(matchId), params.ballId);
+    if (scoreInstantly("updateBall", params, replaced)) {
       setIsProcessing(false);
       return { data: null, error: null, queued: isOfflineNow() };
     }
     const queueIt = (sent?: { queueId: string }) => {
-      const before = replaced();
-      const kept = queueAction(matchId, "updateBall", params, sent?.queueId, {
-        sent: Boolean(sent),
-      });
-      if (!kept) {
-        toast.error(NOT_KEPT_ON_PHONE);
-        setIsProcessing(false);
-        return { data: null, error: NOT_KEPT_ON_PHONE };
-      }
-      if (before) removeAction(matchId, before.queueId);
-      refreshQueueState();
+      const error = keepCorrection("updateBall", params, sent?.queueId, { sent: Boolean(sent) });
+      if (error) toast.error(error);
       setIsProcessing(false);
-      return { data: null, error: null, queued: true };
+      return { data: null, error, queued: !error };
     };
     if (isOfflineNow() || !(await drainQueue())) return queueIt();
     const res = await sendNow("updateBall", params);
@@ -2878,11 +2943,11 @@ export function useScoring(
   const runOrQueue = async (
     type: QueuedAction["type"],
     payload: QueuedAction["payload"],
-    /** Queues it and shows it on the device; false when the phone could not keep it. */
+    /** Queues it and shows it on the device; false when the phone could not keep it, or why not. */
     queue: (
       actionId: string,
       options: { sent: boolean; basis?: ScoreBasis | null },
-    ) => boolean,
+    ) => boolean | string,
   ): Promise<{ error: string | null; queued: boolean }> => {
     clearUndone();
     setIsProcessing(true);
@@ -2893,9 +2958,9 @@ export function useScoring(
       refreshQueueState();
       setIsProcessing(false);
       // The screen shows the error (a toast, or the dialog).
-      return kept
+      return kept === true
         ? { error: null, queued: true }
-        : { error: NOT_KEPT_ON_PHONE, queued: false };
+        : { error: kept || NOT_KEPT_ON_PHONE, queued: false };
     };
     if (isOfflineNow() || !(await drainQueue())) return queueIt();
     const res = await sendNow(type, payload, actionId, entered);
@@ -3040,9 +3105,11 @@ export function useScoring(
     if (scoreInstantly("swapBatters", payload)) {
       return Promise.resolve({ error: null, queued: isOfflineNow() });
     }
-    const run = runOrQueue("swapBatters", payload, (id, options) => {
-      return Boolean(queueAction(matchId, "swapBatters", payload, id, options));
-    }).finally(() => swapsRef.current.delete(key));
+    const run = runOrQueue(
+      "swapBatters",
+      payload,
+      (id, options) => keepCorrection("swapBatters", payload, id, options) ?? true,
+    ).finally(() => swapsRef.current.delete(key));
     swapsRef.current.set(key, run);
     return run;
   };
@@ -3878,7 +3945,7 @@ export function useScoring(
     nonStrikerId,
     currentBowlerId,
     lastOverBowlerIds,
-    lastBalls,
+    lastBalls: shownBalls,
     rawDeliveries: shownDeliveries,
     corrections,
     // Waiting for the server (an action it must decide) blocks scoring too.

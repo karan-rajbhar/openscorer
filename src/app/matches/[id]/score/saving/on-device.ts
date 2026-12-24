@@ -7,6 +7,8 @@
 import {
   type AwardPenaltyPayload,
   type QueuedAction,
+  type QueuedSwapBatters,
+  type QueuedUpdateBall,
   type RetireBatterPayload,
 } from "~/lib/offline-queue";
 import { type UndoneBall } from "~/lib/scoring-undo";
@@ -178,10 +180,12 @@ export function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] 
 }
 
 /** A local context with what its last delivery left to do (over, crease, innings). */
-export type ReplayedContext = LocalScoringContext & Partial<DeliveryResult>;
+export type ReplayedContext = LocalScoringContext &
+  Partial<DeliveryResult> & { lastOverBowlerId?: string | null };
 
 /** What a delivery left to do, settled by what came after it. */
-const SETTLED: Partial<DeliveryResult> = {
+const SETTLED: Partial<ReplayedContext> = {
+  lastOverBowlerId: null,
   overCompleted: false,
   needsBatsman: false,
   needsBowler: false,
@@ -200,8 +204,8 @@ type ReplayStep<A extends QueuedAction = QueuedAction> = (
 const REPLAY_STEPS: {
   [T in QueuedAction["type"]]?: ReplayStep<Extract<QueuedAction, { type: T }>>;
 } = {
-  recordBall: (ctx, { payload: p }) =>
-    processDeliveryLocally(
+  recordBall: (ctx, { payload: p }) => {
+    const after = processDeliveryLocally(
       {
         ...ctx,
         strikerId: p.batsmanId || ctx.strikerId,
@@ -209,7 +213,9 @@ const REPLAY_STEPS: {
         bowlerId: p.bowlerId || ctx.bowlerId,
       },
       p.event,
-    ),
+    );
+    return { ...after, lastOverBowlerId: after.overCompleted ? p.bowlerId : ctx.lastOverBowlerId };
+  },
   setBatsmen: (ctx, { payload: p }) => ({
     ...ctx,
     strikerId: p.strikerId,
@@ -285,6 +291,34 @@ export function replayOnDevice(
     if (step) ctx = step(ctx, action, match);
   }
   return ctx;
+}
+
+/**
+ * Whether this device cannot tell who is in, and who bowls, once `correction`
+ * is saved behind `rest`: it goes on into balls that wait, or moves the batters
+ * or the over from under who was picked since the last of them (the server goes
+ * by the balls then). `was`: what `rest` is counted from without it, `now`: with.
+ */
+export function leavesOpen(
+  correction: QueuedUpdateBall | QueuedSwapBatters,
+  was: ReplayedContext,
+  now: ReplayedContext,
+  rest: readonly QueuedAction[],
+  match: DeviceInningsMatch | null,
+): boolean {
+  const goesOn =
+    correction.type === "swapBatters"
+      ? !correction.payload.toBallId
+      : Boolean(correction.payload.laterBatterId);
+  if (goesOn && rest.some((a) => LOG_ENTRY_TYPES.has(a.type))) return true;
+  const settles = (a: QueuedAction) => LOG_ENTRY_TYPES.has(a.type) || a.type === "endInnings";
+  const last = rest.map(settles).lastIndexOf(true) + 1;
+  const at = (start: ReplayedContext) => {
+    const ctx = replayOnDevice(start, rest.slice(0, last), match);
+    return [ctx.strikerId, ctx.nonStrikerId, ctx.currentOver].join();
+  };
+  const isPick = (a: QueuedAction) => a.type === "setBatsmen" || a.type === "setBowler";
+  return rest.slice(last).some(isPick) && at(was) !== at(now);
 }
 
 /**

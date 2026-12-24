@@ -494,7 +494,7 @@ function undoneTo<M extends SnapshotMatch, D>(
 type QueuedCorrection = QueuedUpdateBall | QueuedSwapBatters | QueuedCorrectOverBowler;
 
 /** Whether what `action` corrects is in the current innings, and at hand. */
-function hasCorrected({ innings, overs }: PredictionBase, action: QueuedCorrection): boolean {
+export function hasCorrected({ innings, overs }: PredictionBase, action: QueuedCorrection): boolean {
   const has = (id: string) => overs.some((o) => o.balls.some((b) => b.id === id));
   if (action.type === "updateBall") return has(action.payload.ballId);
   const { inningsId } = action.payload;

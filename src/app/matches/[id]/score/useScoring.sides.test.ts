@@ -747,6 +747,110 @@ describe("a correction", () => {
     expect(stored()).toEqual([3, 4, { a1: 4, a2: 0 }]);
   });
 
+  const penalty = (r: Screen) =>
+    doing(() =>
+      r.current.handleAwardPenalty({ teamId: "TB", type: "penalty", runs: 5, reason: "Time wasting" }),
+    );
+  it.each<[string, number | null, (r: Screen) => Promise<unknown>, unknown[]]>([
+    ["runs to the fielding side", null, penalty, [0, "a1", "a2"]],
+    [
+      "another batter for one who is in",
+      null,
+      (r) => doing(() => r.current.handleReplaceBatter({ fromId: "a1", toId: "a5" })),
+      [0, "a5", "a2"],
+    ],
+    ["a ball, eight an over at most", 8, (r) => balls(r, 1, { runsScored: 1 }), [1, "a1", "a2"]],
+  ])("behind what the phone does not work out ahead shows all the same: %s", async (_what, limit, change, now) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
+    const r = await bowled(1);
+    signal(false);
+    await change(r);
+    await correct(r, idOf(r, 1), { runsScored: 0 });
+    expect([total(r), ...atTheCrease(r)]).toEqual(now);
+    expect(r.current.lastBalls[0]).toBe("0");
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()[1]).toBe(Number(now[0]) + 4);
+    // Taken back, it is off the screen as well.
+    expect(total(r)).toBe(Number(now[0]) + 4);
+  });
+
+  it("behind such a ball can end the over: another one bowls", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await bowled(0, 0, 0, 0, 0, 0);
+    await bowl(r, "b2");
+    await balls(r, 1, WIDE);
+    await balls(r, 4, { runsScored: 0 });
+    await saved();
+    signal(false);
+    await balls(r, 1, { runsScored: 0 });
+    await correct(r, idOf(r, 1), { runsScored: 0 });
+    expect(r.current).toMatchObject({ currentBowlerId: null, lastOverBowlerIds: ["b2"] });
+    await bowl(r, "b1");
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored().slice(0, 2)).toEqual([13, 4]);
+  });
+
+  const LATER = "This correction needs a connection. Try again when you have signal.";
+  it("behind such a ball leaves a strike turned by hand", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await bowled(0);
+    signal(false);
+    await balls(r, 1, { runsScored: 1 });
+    await bat(r, "a1", "a2");
+    await correct(r, idOf(r, 1), { runsScored: 2 });
+    expect([total(r), ...atTheCrease(r)]).toEqual([3, "a1", "a2"]);
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([3, 7, { a1: 7, a2: 0 }]);
+  });
+
+  it("is not begun when the phone cannot tell who faces after it, and what is scored on is taken", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await bowled();
+    await balls(r, 1, WIDE);
+    await balls(r, 4, { runsScored: 0 });
+    await saved();
+    await settled();
+    const [wide, inningsId] = [idOf(r, 1), r.current.match!.innings![0]!.id];
+    signal(false);
+    await balls(r, 1, { runsScored: 0 });
+    // It goes on into the ball that waits.
+    const ends = { inningsId, fromBallId: wide, toBallId: null, strikerId: "a1" };
+    expect(await doing(() => r.current.handleSwapBatters(ends))).toEqual({ error: LATER, queued: false });
+    // The over would be full with it, and the strike is turned by hand.
+    await bat(r, "a2", "a1");
+    expect(await correct(r, wide, { runsScored: 0 })).toMatchObject({ error: LATER });
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([6, 5, { a1: 0, a2: 4 }]);
+  });
+
+  it("behind an Undo that is left over is not begun either", async () => {
+    const r = await bowled(0);
+    signal(false);
+    await balls(r, 9, WIDE);
+    await correct(r, idOf(r, 1), { runsScored: 2 });
+    await doing(() => r.current.handleUndo());
+    // Ten go, and nothing after them gets an answer.
+    net.answers = 1;
+    signal(true);
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(1));
+    await settled();
+    signal(false);
+    expect(await correct(r, idOf(r, 2), { runsScored: 1 })).toMatchObject({ error: LATER });
+    await balls(r, 1, { runsScored: 4 });
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 14, { a1: 6, a2: 0 }]);
+  });
+
   /** One over an innings: these runs by Alpha, Bravo's opening pair in, and these by them. */
   async function chase(first: number[], then: number[]) {
     seed({ overs_per_innings: 1 });
