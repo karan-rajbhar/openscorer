@@ -19,7 +19,8 @@ export default function RunPage() {
   const organiser = viewer.data?.organiser === true;
   // Refused, they may be let in a minute later. Who runs it is not asked again: a weak signal must not take it from them.
   useKeptFresh(organiser ? [] : [[viewer, LIVE_MS]]);
-  if (user && organiser) return <WhenThere id={id} runs>{(now) => <Run now={now} />}</WhenThere>;
+  // Started over, it is another auction: a tap still on its way was about the last one, and would hold up all others.
+  if (user && organiser) return <WhenThere id={id} runs>{(now) => <Run key={now.auction.run} now={now} />}</WhenThere>;
   const state = loadState(viewer);
   return (
     <Screen>

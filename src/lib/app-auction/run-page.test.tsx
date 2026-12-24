@@ -3,9 +3,9 @@ import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
-import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
-import { next, owner, server } from "./__fixtures__/hall";
-import { feels, parts } from "./__fixtures__/parts";
+import type { Actor, AuctionAction, AuctionCommand, AuctionOrder, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
+import { next, owner, server, start, type Team } from "./__fixtures__/hall";
+import { back, feels, parts } from "./__fixtures__/parts";
 
 // The page needs a document. In a browser's environment its imports would be
 // looked up before the test can stand in for them, and `@/` is not known here.
@@ -44,8 +44,9 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   const hall = server(rules, done);
   /** Every command that left the phone, in order. */
   const out: string[] = [];
-  const tell = () => { for (const [table, doc] of Object.entries(hall.docs())) ears.get(table)?.next(doc); };
-  const hear = () => act(async () => tell());
+  const tell = (only?: string) => { for (const [table, doc] of Object.entries(hall.docs())) if (!only || only === table) ears.get(table)?.next(doc); };
+  /** What the server has by now reaches the page, or one document of it. */
+  const hear = (only?: string) => act(async () => tell(only));
   // In small steps: the page is drawn as each of them ends.
   const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 25) await act(() => vi.advanceTimersByTimeAsync(Math.min(25, left))); };
   vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
@@ -67,8 +68,8 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   await hear();
   // A new page takes no tap for a moment.
   await pass(800);
-  /** Nothing is felt where the page takes no tap. */
-  const under = (id: string) => { const key = page.getByTestId(id); return key.closest("[data-rest]") ? page.container : key; };
+  /** The key of this name, or what stands there. Nothing is felt where the page takes no tap. */
+  const under = (id: string) => { const key = page.queryByTestId(id) ?? page.getByText(id); return key.closest("[data-rest]") ? page.container : key; };
   const down = (id: string) => { fireEvent.pointerDown(under(id)); };
   const lift = (id: string) => { fireEvent.click(under(id)); };
   return {
@@ -84,6 +85,8 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
     signal: (is: boolean) => act(() => { line.down = !is; line.watchers.forEach((changed) => changed()); }),
   };
 }
+
+const bid = (team_id: Team, amount: number): AuctionAction => ({ type: "bid", team_id, amount });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -125,7 +128,7 @@ describe("another amount than the next step", () => {
     p.tap("team-Lions");
     await p.pass(1_000);
     expect(p.says("amount-500")).not.toBeNull();
-    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    await p.other(bid("tigers", 300), owner("tigers"));
     await p.pass(100);
     p.tap("amount-600");
     expect(feels.at(-1)).toBe("refused");
@@ -150,8 +153,165 @@ describe("another amount than the next step", () => {
     p.tap("team-Lions");
     await p.pass(1_000);
     p.down("amount-500");
-    await p.other({ type: "bid", team_id: "tigers", amount: 300 }, owner("tigers"));
+    await p.other(bid("tigers", 300), owner("tigers"));
     p.lift("amount-500");
     expect(p.all()).toContain("Who bids 500 pts?");
+  });
+});
+
+describe("Undo", () => {
+  const BIDS = [start, next("p1"), bid("lions", 200), bid("tigers", 300), bid("bears", 400)];
+
+  it.each([60, 150, 250, 390])("tapped again after %i ms, in the noise, takes one bid back, and the second is not felt", async (ms) => {
+    const p = await phone({}, BIDS);
+    p.tap("undo");
+    await p.pass(ms);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["undo"]);
+    expect(feels).toEqual(["undo"]);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "tigers", amount: 300 });
+  });
+
+  it("tapped twice on purpose takes two back", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("undo");
+    await p.pass(500);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "lions", amount: 200 });
+    expect(feels).toEqual(["undo", "undo"]);
+  });
+
+  it("goes through right after the wrong team, and tapped twice it takes nothing else", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("team-Hawks");
+    await p.pass(250);
+    p.tap("undo");
+    await p.pass(150);
+    p.tap("undo");
+    await p.pass(1_000);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "bears", amount: 400 });
+  });
+
+  it("of a sale that is on its way, tapped twice, leaves the bid it sold at", async () => {
+    const p = await phone({}, BIDS);
+    p.tap("sell");
+    await p.pass(50);
+    p.tap("undo");
+    await p.pass(150);
+    p.tap("undo");
+    await p.pass(1_500);
+    expect(p.out).toEqual(["sell", "undo"]);
+    expect(p.hall.live().lot).toMatchObject({ team_id: "bears", amount: 400 });
+  });
+});
+
+describe("a sheet that was open when the page under it changed", () => {
+  it.each<[string, AuctionAction[]]>([
+    ["taken back after the clock had closed it", [{ type: "unsold" }, { type: "undo" }]],
+    ["gone on with after somebody's pause", [{ type: "pause" }, { type: "resume" }]],
+  ])("stays closed when the same page comes back: %s", async (_, then) => {
+    const p = await phone();
+    p.tap("Player p1");
+    expect(p.says("sheet")).toContain("Player p1");
+    for (const action of then) {
+      await p.other(action);
+      expect(p.says("sheet")).toBeNull();
+    }
+    // Asked for, it opens again.
+    await p.pass(1_000);
+    p.tap("Player p1");
+    expect(p.says("sheet")).toContain("Player p1");
+  });
+
+  it.each(["auction_live", "auctions"])("does not ask for the start again after \"Start over\", %s first", async (first) => {
+    const p = await phone({}, []);
+    p.tap("start");
+    p.tap("do-start");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["start"]);
+    expect(p.says("sheet")).toBeNull();
+    p.hall.over();
+    await p.hear(first);
+    expect(p.says("sheet")).toBeNull();
+    await p.hear();
+    expect(p.says("start")).not.toBeNull();
+    expect(p.says("sheet")).toBeNull();
+  });
+});
+
+describe("the group to draw from", () => {
+  // Two of the four players in each.
+  const categories = [{ id: "bat", name: "Batters", base_price: 200, max_per_team: null }, { id: "bowl", name: "Bowlers", base_price: 200, max_per_team: null }];
+
+  it.each<[AuctionOrder, string]>([["category", "Draw from Batters"], ["random", "Draw the next player"], ["manual", "Draw the next player"]])("chosen here, is kept for the players after one brought up by name (order: %s)", async (order, before) => {
+    const p = await phone({ order, categories }, [start]);
+    expect(p.says("draw")).toBe(before);
+    p.tap("choice-bowl");
+    p.tap("next-Player p2");
+    await p.pass(1_500);
+    p.tap("unsold");
+    await p.pass(1_500);
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+    await p.other({ type: "pause" });
+    await p.other({ type: "resume" });
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+  });
+
+  it("is the one this phone drew from last, whatever somebody else draws from", async () => {
+    const p = await phone({ order: "random", categories }, [start]);
+    p.tap("draw");
+    await p.pass(1_500);
+    p.tap("unsold");
+    await p.pass(1_500);
+    await p.other({ type: "next", from: "bowl" });
+    await p.other({ type: "unsold" });
+    expect(p.says("draw")).toBe("Draw the next player");
+  });
+
+  it("is through once everybody in it has come up, which is said once", async () => {
+    const p = await phone({ order: "category", categories }, [start]);
+    const nobody = async () => { p.tap("draw"); await p.pass(1_500); p.tap("unsold"); await p.pass(1_500); };
+    p.tap("choice-bowl");
+    await nobody();
+    await nobody();
+    expect(p.says("draw")).toBe("Draw from Batters");
+    expect(p.all()).toContain("Everyone in Bowlers has come up");
+    await nobody();
+    expect(p.says("draw")).toBe("Draw from Batters");
+    expect(p.all()).not.toContain("Everyone in Bowlers has come up");
+  });
+
+  it("no longer counts once the order is another", async () => {
+    const p = await phone({ order: "random", categories }, [start]);
+    p.tap("choice-bowl");
+    expect(p.says("draw")).toBe("Draw from Bowlers");
+    p.hall.rule({ order: "category" });
+    await p.hear();
+    expect(p.says("draw")).toBe("Draw from Batters");
+  });
+});
+
+describe("\"Start over\" on the website while a tap is on its way", () => {
+  it.each([
+    ["auction_live", "before"],
+    ["auctions", "before"],
+    ["auctions", "after"],
+  ])("leaves the phone running the auction (%s first, the answer %s the new start)", async (first, answer) => {
+    const p = await phone();
+    p.tap("team-Lions");
+    p.hall.over();
+    await p.hear(first);
+    await p.hear();
+    if (answer === "before") await p.pass(1_000);
+    await p.other(start);
+    await p.pass(1_000);
+    p.tap("draw");
+    await p.pass(1_000);
+    expect(p.out).toEqual(["bid lions 200", "next"]);
+    expect(p.says("price")).toContain("200");
+    expect(back.held).toBe(false);
+    expect(p.says("said")).toBe("");
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuctionCommands } from "~/components/auction/use-auction";
 import { RECENT_BIDS } from "~/lib/auction/engine";
 import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
-import { owner, server, type Team } from "./__fixtures__/hall";
+import { next, owner, server, start, type Team } from "./__fixtures__/hall";
 
 // The app has its own copy of React: its hooks run in the one that draws here.
 vi.mock("../../../mobile/node_modules/react", () => vi.importActual("react"));
@@ -16,8 +16,8 @@ const bid = (team_id: Team, amount: number): PadAction => ({ type: "bid", team_i
 const [UNDO, SELL, UNSOLD]: PadAction[] = [{ type: "undo" }, { type: "sell" }, { type: "unsold" }];
 
 /** The pad's taps on a phone. The network answers when the test says so. */
-function phone(rules: Partial<AuctionRules> = {}) {
-  const hall = server(rules);
+function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
+  const hall = server(rules, done);
   let line: "good" | "none" = "good";
   const asked: { at: number; command: AuctionCommand; reply: (status: number, body: unknown) => void; lose: () => void }[] = [];
   /** Every command that left the phone, in order. */
@@ -264,6 +264,69 @@ describe("something came between", () => {
     expect(p.lost()).toEqual(["stale", "lions 300"]);
     await p.other({ type: "next", player_id: "p2" });
     expect(p.lost()).toBeNull();
+  });
+});
+
+describe("lost, and the next player is up by now", () => {
+  const SOLD = [start, next("p1"), bid("lions", 200), SELL!];
+
+  it.each(["its answer", "the news"])("names the Undo of a sale that came too late, %s first", async (first) => {
+    const p = phone({}, SOLD);
+    await p.tap(UNDO!);
+    p.behind(next("p2"));
+    if (first === "the news") await p.hear();
+    await p.answer();
+    expect(p.lost()).toEqual(["stale", "undo lions 200"]);
+    await p.other(bid("bears", 200), owner("bears"));
+    expect(p.lost()).toEqual(["stale", "undo lions 200"]);
+    // It goes with the player it was too late for.
+    await p.other(SELL!);
+    await p.other(next("p3"));
+    expect(p.lost()).toBeNull();
+  });
+
+  it("names one that waited behind Sold while somebody else drew", async () => {
+    const p = phone({}, SOLD.slice(0, 3));
+    await p.tap(SELL!, UNDO!);
+    const { reply } = p.asked.shift()!;
+    p.behind(SELL!);
+    p.behind(next("p2"));
+    reply(200, { ok: true, status: "applied" });
+    await p.hear();
+    expect(p.lost()).toEqual(["moved", "undo lions 200"]);
+    expect(p.out).toEqual(["sell"]);
+  });
+
+  it("says nothing of an Undo of a bid for who is gone", async () => {
+    const p = phone({}, SOLD.slice(0, 3));
+    await p.tap(UNDO!);
+    p.behind(SELL!);
+    p.behind(next("p2"));
+    await p.answer();
+    expect(p.lost()).toBeNull();
+  });
+
+  it("says nothing of a draw when another came first, not even once somebody has bid", async () => {
+    const p = phone({}, SOLD);
+    await p.tap(next("p2") as PadAction);
+    p.behind(next("p3"));
+    await p.answer();
+    expect(p.lost()).toBeNull();
+    await p.other(bid("bears", 200), owner("bears"));
+    expect(p.lost()).toBeNull();
+  });
+
+  it.each(["refused", "never answered"])("names the bids for who is up behind a draw that was %s, as not sent for its reason", async (how) => {
+    const p = phone({}, SOLD);
+    await p.tap(next("p2") as PadAction);
+    p.behind(next("p3"));
+    await p.hear();
+    await p.tap(bid("lions", 200), bid("tigers", 300));
+    if (how === "refused") await p.answer();
+    else for (let i = 0; i < 3; i++) { p.asked.shift()!.lose(); await p.pass(2_000); }
+    expect(p.lost()).toEqual(["moved", "lions 200", "tigers 300"]);
+    expect(p.shows()).toEqual([null, null, 0]);
+    expect(p.out.filter((command) => command !== "next")).toEqual([]);
   });
 });
 

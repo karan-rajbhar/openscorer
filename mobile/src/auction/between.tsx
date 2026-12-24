@@ -25,6 +25,9 @@ interface BetweenOf {
   live: LiveDoc;
   taps: Taps;
   message: Message | null;
+  /** The group chosen on this phone. */
+  from: string | null;
+  onFrom: (id: string) => void;
   /** Asks before it ends. */
   onFinish: () => void;
 }
@@ -33,17 +36,16 @@ interface BetweenOf {
  * Between two players: what became of the last one, and the next. One is
  * drawn, or found by the name on the paper somebody pulled out of a bowl.
  */
-export function Between({ now, live, taps, message, onFinish }: BetweenOf) {
+export function Between({ now, live, taps, message, from, onFrom, onFinish }: BetweenOf) {
   const { auction: { rules }, sum, busy, line } = now;
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const list = useRef<FlatList<Comer>>(null);
   const { room } = useKeyboardRoom(list);
   const [typed, setTyped] = useState("");
-  /** Until somebody chooses, it goes on with the group it drew from last. */
-  const [chosen, setChosen] = useState<string | null>(null);
-  const from = chosen ?? live.draw_from;
-  const next = useMemo(() => drawOf(rules, sum, from), [rules, sum, from]);
+  // Until somebody chooses, it goes on with the group the last one was drawn from.
+  const wanted = from ?? live.draw_from;
+  const next = useMemo(() => drawOf(rules, sum, wanted), [rules, sum, wanted]);
   const paused = live.status === "paused";
   const draw = paused || "over" in next ? null : next;
   const comers = useMemo(() => (draw ? comersOf(rules, sum, draw.group, typed) : []), [rules, sum, draw, typed]);
@@ -59,6 +61,9 @@ export function Between({ now, live, taps, message, onFinish }: BetweenOf) {
   };
   const undo = () => {
     if (tap({ type: "undo" })) play("undo");
+  };
+  const drawFrom = (id: string) => {
+    if (tap({ type: "next", from: id })) onFrom(id);
   };
   const bring = (id: string) => {
     if (tap({ type: "next", player_id: id })) Keyboard.dismiss();
@@ -97,10 +102,10 @@ export function Between({ now, live, taps, message, onFinish }: BetweenOf) {
               <>
                 <Button
                   testID="draw" wide icon={Dices} label={taps.ends === "next" && called === null ? "Drawing" : next.says} busy={taps.ends === "next" && called === null} disabled={waits}
-                  onPress={() => void tap({ type: "next", from: next.group.id })} style={LARGE}
+                  onPress={() => drawFrom(next.group.id)} style={LARGE}
                 />
                 {next.note ? <T v="small" c="muted" figures>{next.note}</T> : null}
-                {next.groups.length > 1 ? <Choices label="Draw from" items={next.groups.map((g) => [g.id, `${g.label} ${g.count}`] as const)} value={next.group.id} onChange={(id) => id && setChosen(id)} /> : null}
+                {next.groups.length > 1 ? <Choices label="Draw from" items={next.groups.map((g) => [g.id, `${g.label} ${g.count}`] as const)} value={next.group.id} onChange={(id) => id && onFrom(id)} /> : null}
                 <SearchField value={typed} onChange={setTyped} placeholder="Or bring one up by name" />
               </>
             )}
