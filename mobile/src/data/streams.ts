@@ -1,6 +1,11 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { getClubStreamChannels } from "~/app/overlay/channel/actions";
-import { getSponsorLogos } from "~/app/overlay/sponsor-actions";
+import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
+import { callAction } from "@/bridge/call-action";
+import { hasEnded } from "@/matches/more";
+import type { OnLinks } from "@/streams/links";
+import { searchScorers } from "~/app/matches/mutations";
+import { getMatchStreamers } from "~/app/matches/streamers";
+import { getClubStreamChannels, getStreamChannelsForMatch } from "~/app/overlay/channel/actions";
+import { getMatchSponsors, getSponsorLogos } from "~/app/overlay/sponsor-actions";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
 import { MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
@@ -19,6 +24,12 @@ async function theirs<T>(asked: Promise<{ data: T | null; error: string | null }
   throw new Error(error ?? "No answer");
 }
 
+async function answered<T>(asked: Promise<{ data: T | null; error: string | null }>): Promise<T> {
+  const { data, error } = await asked;
+  if (error || !data) throw new Error(error ?? "No answer");
+  return data;
+}
+
 const sponsorsKey = (scope: SponsorScope, id: string) => ["app", "sponsors", scope, id];
 
 export function useSponsors(scope: SponsorScope, id: string) {
@@ -26,25 +37,29 @@ export function useSponsors(scope: SponsorScope, id: string) {
   return useQuery({ queryKey: [...sponsorsKey(scope, id), user?.id ?? null], queryFn: () => theirs(getSponsorLogos(scope, id)), enabled: !loading });
 }
 
+/** Those a match's stream shows: its tournament's, else its club's. */
+export const useMatchSponsors = (matchId: string) => useQuery({ queryKey: ["app", "sponsors", "match", matchId], queryFn: () => getMatchSponsors(matchId) });
+
 /** What a change answered is on the page at once. */
 export const keepSponsors = (queries: QueryClient, scope: SponsorScope, id: string, list: Sponsor[]) => queries.setQueriesData({ queryKey: sponsorsKey(scope, id) }, list);
 
-/** The links of a club's grounds, and the names of the matches that are on them. */
-export interface GroundLinks { links: StreamChannel[]; names: Record<string, string> }
+/** Links of grounds, and the matches that are on them. */
+export interface GroundLinks { links: StreamChannel[]; matches: OnLinks }
 
-async function withNames(links: StreamChannel[]): Promise<GroundLinks> {
+async function withMatches(links: StreamChannel[]): Promise<GroundLinks> {
   const ids = [...new Set(links.flatMap((l) => l.match_id ?? []))];
-  const matches = ids.length ? await readMatches(createClient().from("matches").select(`id, ${MATCH_TEAM_COLUMNS}`).in("id", ids)) : [];
-  return { links, names: Object.fromEntries(matches.map((m) => [m.id, `${m.team1.name} v ${m.team2.name}`])) };
+  const on = ids.length ? await readMatches(createClient().from("matches").select(`id, status, ${MATCH_TEAM_COLUMNS}`).in("id", ids)) : [];
+  return { links, matches: Object.fromEntries(on.map((m) => [m.id, { name: `${m.team1.name} v ${m.team2.name}`, ended: hasEnded(m) }])) };
 }
 
-export function useClubLinks(clubId: string) {
+/** `of` a club: all its links. Of a match: those it may be put on, its club's and one's own. */
+export function useGroundLinks(of: "club" | "match", id: string) {
   const { user, loading } = useAuth();
   return useQuery({
-    queryKey: ["app", "club-links", clubId, user?.id ?? null],
+    queryKey: ["app", "ground-links", of, id, user?.id ?? null],
     queryFn: async () => {
-      const links = await theirs(getClubStreamChannels(clubId));
-      return links === "refused" ? links : withNames(links);
+      const links = await theirs(of === "club" ? getClubStreamChannels(id) : getStreamChannelsForMatch(id));
+      return links === "refused" ? links : withMatches(links);
     },
     enabled: !loading,
   });
@@ -52,6 +67,17 @@ export function useClubLinks(clubId: string) {
 
 /** A link as it is after a change: on the page at once. */
 export const keepLink = (queries: QueryClient, link: StreamChannel) =>
-  queries.setQueriesData<GroundLinks | "refused">({ queryKey: ["app", "club-links"] }, (was) =>
+  queries.setQueriesData<GroundLinks | "refused">({ queryKey: ["app", "ground-links"] }, (was) =>
     was && was !== "refused" ? { ...was, links: was.links.map((l) => (l.id === link.id ? link : l)) } : was,
   );
+
+const codeOf = callAction("overlay", "getLinkCode") as (link: string) => Promise<{ data: string[] | null; error: string | null }>;
+
+/** A link as a code to scan: asked for with the page, so that a tap shows it at once. */
+export const useLinkCode = (link: string) => useQuery({ queryKey: ["link-code", link], queryFn: () => answered(codeOf(link)), staleTime: Infinity });
+
+/** Who runs the graphics of a match's stream besides its scorers. */
+export const useStreamers = (matchId: string) => useQuery({ queryKey: ["app", "streamers", matchId], queryFn: () => answered(getMatchStreamers(matchId)) });
+
+/** Those who can sign in, by the beginning of a name. */
+export const useFoundPeople = (name: string) => useQuery({ queryKey: ["app", "searchScorers", name], queryFn: () => answered(searchScorers(name)), enabled: name.length > 0, placeholderData: keepPreviousData });

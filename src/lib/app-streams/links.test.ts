@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { groundsOf, whatIsOn } from "../../../mobile/src/streams/links";
+import { groundsOf, inTheWay, whatIsOn } from "../../../mobile/src/streams/links";
 import { channelPath, overlayPath } from "~/lib/overlay/channel-link";
 
 vi.mock("~/app/matches/queries", () => ({ getMatch: vi.fn(), getLiveMatchState: vi.fn() }));
@@ -29,12 +29,21 @@ describe("the links a streaming app is given", () => {
   });
 });
 
-it("a ground's link says what is on it", () => {
-  const names = { m1: "Ash Rooks v Bay Crows" };
-  expect(whatIsOn({ match_id: "m1" }, names)).toBe("Ash Rooks v Bay Crows");
-  expect(whatIsOn({ match_id: null }, names)).toBe("Nothing on it");
-  // Deleted meanwhile, or not to be read.
-  expect(whatIsOn({ match_id: "m2" }, names)).toBe("A match that is gone");
+describe("a ground's link", () => {
+  const m1 = { name: "Ash Rooks v Bay Crows", ended: false };
+  const matches = { m1, m2: { name: "Cove Owls v Dale Larks", ended: true } };
+
+  it("says what is on it", () => {
+    expect(whatIsOn({ match_id: "m1" }, matches)).toBe("Ash Rooks v Bay Crows");
+    expect(whatIsOn({ match_id: null }, matches)).toBe("Nothing on it");
+    // Deleted meanwhile, or not to be read.
+    expect(whatIsOn({ match_id: "m9" }, matches)).toBe("A match that is gone");
+  });
+
+  it("is asked for only while another match may still be on it: last week's is no question", () => {
+    expect(inTheWay({ match_id: "m1" }, "m3", matches)).toBe(m1.name);
+    for (const free of ["m2", "m3", "m9", null]) expect(inTheWay({ match_id: free }, "m3", matches)).toBeNull();
+  });
 });
 
 it("a match says which grounds' links show it", () => {

@@ -45,7 +45,7 @@ const open = (page: string) => page.replace(/\[id\]/g, "abc123");
 describe("a link to the site, tapped on a phone with the app", () => {
   it("knows the pages of both", () => {
     expect([...SITE_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs/[id]", "/tournaments/[id]/auction/run", "/clubs/[id]/stats.csv"]));
-    expect([...APP_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs", "/players", "/matches/[id]", "/matches/[id]/score"]));
+    expect([...APP_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs", "/players", "/matches/[id]", "/matches/[id]/score", "/matches/[id]/stream"]));
     expect([...APP_PAGES].filter((p) => /[_+]/.test(p))).toEqual([]);
   });
 

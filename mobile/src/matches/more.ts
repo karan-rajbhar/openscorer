@@ -20,19 +20,22 @@ export function stepName(step: Step, match: Match): string {
   }
 }
 
-export interface MoreItem { key: Step | "report" | "fix"; title: string; note?: string }
+export interface MoreItem { key: Step | "report" | "fix" | "stream"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
+export const hasEnded = (match: Match) => isOver(match) || match.status === "cancelled";
 
-/** What the one looking may: score it, delete it, say which club it is for. */
-interface Rights { scorer: boolean; organiser: boolean; club: boolean }
+/** What the one looking may: score it, run the graphics of its stream, delete it, say which club it is for. */
+interface Rights { scorer: boolean; streamer: boolean; organiser: boolean; club: boolean }
 
 /** What "⋯" offers: first what is for reading, then what changes the match. */
-export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreItem[][] {
+export function moreOf(match: Match, { scorer, streamer, organiser, club }: Rights): MoreItem[][] {
   const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
   const read: MoreItem[] = [];
   if (isOver(match) && match.innings?.length) read.push({ key: "report", title: "Full match report", note: "To print or save as a PDF" });
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
+  // Its link is open to all, as on the site; a stream that outlasts the last ball is theirs who run it.
+  if (!hasEnded(match) || scorer || streamer) read.push({ key: "stream", title: "Stream this match", note: "The score on top of your video" });
   const change: MoreItem[] = [];
   if (organiser && match.status === "scheduled") change.push(step("when"));
   if (club) change.push(step("club"));
@@ -42,7 +45,7 @@ export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreI
 
 /** Whether "⋯" is there at all, by what the page knows already: what an organiser may is asked only once it is open. */
 export const offersMore = (match: Match, scorer: boolean): boolean =>
-  scorer || moreOf(match, { scorer: false, organiser: false, club: false }).length > 0;
+  scorer || moreOf(match, { scorer: false, streamer: false, organiser: false, club: false }).length > 0;
 
 /** For a scorer. A chat opens with the cursor at the end: there goes what is wrong. */
 export const mistakeMessage = (match: Match, site: string): string =>

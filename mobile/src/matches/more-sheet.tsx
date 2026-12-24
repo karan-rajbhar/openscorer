@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, Video, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -27,14 +27,14 @@ import { rescheduleMatch } from "~/app/matches/reschedule";
 import { useAuth } from "~/lib/auth";
 import { clubSideOptions } from "~/lib/club-side-text";
 import type { ClubSide } from "~/lib/firebase/types";
-import { useCanDeleteMatchQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
+import { useCanDeleteMatchQuery, useCanProduceOverlayQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { closeMatchSheet, leaveMatchSheet, openMore, openShare, showStep, useMatchSheet } from "./match-sheet-store";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
+import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
 
 /** On top of a match's page: the star while it is not over, Share, and "⋯" for who finds something there. */
 export function MatchButtons({ match }: { match: Match }) {
@@ -50,7 +50,7 @@ export function MatchButtons({ match }: { match: Match }) {
   );
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, when: CalendarClock, club: Shield, delete: Trash2 };
+const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, stream: Video, when: CalendarClock, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -60,7 +60,10 @@ const leaveFor = (path: string) => {
 /** What "⋯" offers. Who may do what is asked here, so only once it is open. */
 export function More({ match }: { match: Match }) {
   const { user } = useAuth();
-  const scorer = useMatchAdminQuery(match.id, user?.id).data === true;
+  const { data: admin } = useMatchAdminQuery(match.id, user?.id);
+  const scorer = admin === true;
+  // Until the end everybody has the way to the stream.
+  const streamer = useCanProduceOverlayQuery(match.id, user?.id, hasEnded(match) && admin === false).data === true;
   const may = useCanDeleteMatchQuery(match.id, user?.id, scorer);
   const clubs = useMatchClubChoices(match, user?.id, scorer, true);
   // Who made it may for certain; for the others it is looked up.
@@ -68,12 +71,14 @@ export function More({ match }: { match: Match }) {
   const asking = scorer && !organiser && may.isLoading;
   const groups = moreOf(match, {
     scorer,
+    streamer,
     organiser: organiser || asking,
     // There while their clubs load: a row that comes later moves the others from under the finger.
     club: clubs.offer || ((organiser || asking) && clubs.loading && !match.tournament_id),
   });
   const choose = ({ key }: MoreItem) => {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
+    else if (key === "stream") leaveFor(`/matches/${match.id}/stream`);
     // An iPhone shows the page on top of this sheet: closed first, it would take the page along.
     else if (key === "report") void openSitePage(`${SITE_URL}/matches/${match.id}/report`).then(closeMatchSheet);
     else showStep(key);

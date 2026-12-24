@@ -20,13 +20,12 @@ import { cleanName } from "./sponsors";
 export type GroundView = { at: "new" } | { at: "one" | "rename" | "drop"; link: StreamChannel };
 
 interface ViewProps extends GroundLinks {
-  clubId: string;
   onView: (view: GroundView) => void;
   onClose: () => void;
 }
 
 /** Asks for a change to a link that is there, and shows it as it is then. */
-function useChange() {
+export function useChange() {
   const queries = useQueryClient();
   const { act, busy, what } = useAct();
   const change = (ask: () => ReturnType<typeof renameStreamChannel>, done: string, name?: string) => act(async () => {
@@ -44,9 +43,10 @@ const NameField = ({ value, onChange }: { value: string; onChange: (name: string
 /** Not in the sheet: closed after a lost answer and opened again, it asks for the same link. */
 const requests = requestIds();
 
-export function NewGround({ clubId, links, onView }: ViewProps) {
+/** `clubId` null: a link of one's own. */
+export function NewGround({ clubId, first, onMade }: { clubId: string | null; first: boolean; onMade: (link: StreamChannel) => void }) {
   const { act, busy } = useAct();
-  const [name, setName] = useState(links.length ? "" : "Main ground");
+  const [name, setName] = useState(first ? "Main ground" : "");
   const called = cleanName(name);
   const add = async () => {
     const what = `${clubId} ${called}`;
@@ -57,7 +57,7 @@ export function NewGround({ clubId, links, onView }: ViewProps) {
       if (made) requests.done(what);
       return answer;
     }, `${called} is added`);
-    if (here && made) onView({ at: "one", link: made });
+    if (here && made) onMade(made);
   };
   return (
     <>
@@ -67,7 +67,7 @@ export function NewGround({ clubId, links, onView }: ViewProps) {
   );
 }
 
-export function OneGround({ link, names, onView }: ViewProps & { link: StreamChannel }) {
+export function OneGround({ link, matches, onView }: ViewProps & { link: StreamChannel }) {
   const colors = useColors();
   const { change, busy, what } = useChange();
   const clear = () => change(() => putMatchOnChannel(link.id, null), `Nothing is on ${link.name} now`, "clear");
@@ -76,7 +76,7 @@ export function OneGround({ link, names, onView }: ViewProps & { link: StreamCha
       <GiveLink link={`${SITE_URL}${channelPath(link.id)}`} />
       <List>
         {link.match_id ? (
-          <Row testID="clear-ground" icon={MonitorOff} title="Take the match off" note={whatIsOn(link, names)} disabled={busy} end={what === "clear" ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void clear()} />
+          <Row testID="clear-ground" icon={MonitorOff} title="Take the match off" note={whatIsOn(link, matches)} disabled={busy} end={what === "clear" ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void clear()} />
         ) : null}
         <Row icon={Pencil} title="Rename" disabled={busy} onPress={() => onView({ at: "rename", link })} />
         <Row icon={Trash2} danger title="Delete the link" disabled={busy} onPress={() => onView({ at: "drop", link })} />
