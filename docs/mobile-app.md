@@ -23,6 +23,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too. What was opened keeps its name and picture with it; its page puts both right each time it is read (`asItem` of `Detail`), and takes it off the list once it is gone.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **Which version of the terms somebody accepted**, until the next person does: `localStorage`. It counts there at once, and the server hears of it when it can be reached.
+- **A list of names pasted for an auction**, until it is in or emptied, or somebody signs out: `localStorage` (`~/lib/auction/pasted-text`).
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
 - **Whom they blocked**, so that the lists leave them out without waiting; what was reported from here without an account, for a week, so that it goes only once; and how many reports wait, for who reads them (below): `localStorage`. Signing out clears the first and the last.
 - **What is on screen now**: Zustand and React Query, as on the site.

@@ -76,6 +76,7 @@ async function newPlayerButton(name: string | RegExp) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   lookUpPlayers.mockResolvedValue({ players: [], more: false });
   actions.addAuctionPlayers.mockResolvedValue(ok({ added: 1, skipped: [] }));
   actions.addNewAuctionPlayer.mockResolvedValue(ok({ added: 1, skipped: [] }));
@@ -669,6 +670,34 @@ describe("a pasted list of names", () => {
     press("Add players");
     press("2 pasted names are waiting");
     expect(screen.getByText("1 new · 1 left out")).toBeTruthy();
+  });
+
+  it("is still there when the page was left by mistake, until all of it is in", async () => {
+    actions.addNewAuctionPlayers.mockResolvedValue(
+      ok({ added: ["Imran Qureshi", "Sandeep Patil"], held: [] }),
+    );
+    const left = show();
+    await paste("Imran Qureshi\nSandeep Patil", "2 names");
+    left.unmount();
+
+    const again = show();
+    press("Add players");
+    press("2 pasted names are waiting");
+    expect(screen.getByLabelText("One name on each line")).toHaveValue(
+      "Imran Qureshi\nSandeep Patil",
+    );
+    press("Check 2 names");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add 2 players" }),
+    );
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    again.unmount();
+
+    show();
+    press("Add players");
+    expect(
+      screen.getByRole("button", { name: "Paste a list of names" }),
+    ).toBeTruthy();
   });
 
   it("does not take the second tap of a hasty finger for an answer", async () => {

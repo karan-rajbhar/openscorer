@@ -23,6 +23,7 @@ import { clearAppCaches } from "~/lib/pwa/service-worker";
 import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
+import { clearPastedText } from "~/lib/auction/pasted-text";
 import { clearShortlists } from "~/lib/auction/shortlist";
 import { forgetBlocks } from "~/lib/blocks/on-device";
 import { forgetWaiting } from "~/lib/reports/on-device";
@@ -457,6 +458,7 @@ export function AuthProvider({
     await clearScorerData(matchesWithPendingActions());
     clearRecentPlayers();
     clearShortlists();
+    clearPastedText();
     clearMyPlayers();
     forgetBlocks();
     forgetWaiting();
