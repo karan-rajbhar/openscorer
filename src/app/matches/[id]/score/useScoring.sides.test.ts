@@ -1485,9 +1485,13 @@ describe("without a signal the app is killed just after a tap", () => {
     await balls(r, 1, { runsScored: 2 });
     await settled();
     await killedAfter(() => tap(r));
-    const again = await open();
+    const asks = { onNeedsBatsman: vi.fn(), onNeedsBowler: vi.fn() };
+    const again = await open(asks);
     expect(seen(again)).toEqual(seen(r));
     expect(order(again)).toEqual(order(r));
+    // Nobody is asked for who is in already.
+    expect(asks.onNeedsBatsman).toHaveBeenCalledTimes(again.current.strikerId ? 0 : 1);
+    expect(asks.onNeedsBowler).not.toHaveBeenCalled();
     if (!again.current.strikerId) await opened(again, "b", "a11");
     await balls(again, 1, { runsScored: 1 });
     await signalBack(again);
