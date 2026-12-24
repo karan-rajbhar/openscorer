@@ -50,6 +50,8 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   /** What a tap here does was read here. */
   const goes = (go: () => void) => { if (aim.mayGo() === "go") go(); };
 
+  const lookUp = async (name: string) => void looked.current.set(name, (await lookUpPlayers(name, { clubId: club?.id })).players);
+  const likeOf = (these: string[]) => pastedOf(these, people, (name) => looked.current.get(name) ?? []);
   /** Five at a time. Those that have been looked up stay so: after a failure it goes on from there. */
   const check = () => {
     const left = names.filter((name) => !looked.current.has(name));
@@ -60,7 +62,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
         while (left.length && lost < AT_ONCE.lookUps) {
           const name = left.shift()!;
           try {
-            looked.current.set(name, (await lookUpPlayers(name, { clubId: club?.id })).players);
+            await lookUp(name);
             setCount(({ done, of }) => ({ done: done + 1, of }));
           } catch {
             // On a weak signal one of many gets lost, and is asked for again.
@@ -72,7 +74,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       await Promise.all(Array.from({ length: AT_ONCE.lookUps }, work));
       return { error: left.length ? NETWORK_ERROR_MESSAGE : null };
     }, () => {
-      setLines(keepSaid(pastedOf(names, people, (name) => looked.current.get(name) ?? []), lines ?? []));
+      setLines(keepSaid(likeOf(names), lines ?? []));
       setTyping(false);
     }, true);
   };
@@ -110,7 +112,10 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
         if (!data) return { error };
         const like = new Map(heldBack(data.held).map(({ name, why }) => [name, why]));
         held += like.size;
-        setLines((all) => all && all.map((line) => (!part.includes(line.name) ? line : like.has(line.name) ? { ...line, as: "ask", said: false, why: like.get(line.name)! } : { ...line, went: true })));
+        // Whoever it is came to OpenScorer after the list was looked up: found now, they can be tapped.
+        for (const name of like.keys()) looked.current.delete(name);
+        await Promise.all([...like.keys()].map(lookUp)).catch(() => undefined);
+        setLines((all) => all && all.map((line) => (!part.includes(line.name) ? line : like.has(line.name) ? { ...line, like: likeOf([line.name])[0]!.like, as: "ask", said: false, why: like.get(line.name)! } : { ...line, went: true })));
         areIn(part.filter((name) => !like.has(name)));
       }
       for (const name of apart) {

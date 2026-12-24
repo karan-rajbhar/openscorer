@@ -243,6 +243,22 @@ describe("a list of names from a chat", () => {
 });
 
 describe("a list of names, once it has been looked up", () => {
+  it("offers whom the server knew and the list did not: they came to OpenScorer meanwhile", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Ola Reed\nBala Iyer");
+    await p.tap("check-names", 1_000);
+    await hall.ds.insert("users", [known("ola", "Ola Reed")]);
+    await p.tap("add-list", 2_000);
+    await p.tap("decide");
+    expect(p.says("sheet")).toContain("Ola Reed is already on OpenScorer.");
+    await p.tap("Ola Reed");
+    await p.tap("add-list", 2_000);
+    expect(await p.of("ola")).toBeDefined();
+    expect((await p.names()).filter((n) => n === "Ola Reed")).toHaveLength(1);
+  });
+
   it("pasted anew it is looked up anew: who was made from it and taken out is known by now", async () => {
     const p = await phone();
     const paste = async () => {
