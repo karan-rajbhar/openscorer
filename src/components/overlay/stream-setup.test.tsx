@@ -68,10 +68,15 @@ describe("StreamSetup", () => {
       screen.getByText("Set Width to 1920 and Height to 1080, then click OK."),
     ).toBeInTheDocument();
     expect(screen.getByText("Custom CSS")).toBeInTheDocument();
+    expect(screen.getByText(/Refresh cache of current page/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /PRISM Live Studio/ }));
-    expect(screen.getByText(/Add a web widget/)).toBeInTheDocument();
-    // The OBS-only field list goes with OBS.
+    expect(
+      screen.getByText("Open My Studio, then Widget, then Web."),
+    ).toBeInTheDocument();
+    // The OBS-only field list goes with OBS, and what helps there.
     expect(screen.queryByText("Custom CSS")).toBeNull();
+    expect(screen.queryByText(/Refresh cache/)).toBeNull();
+    expect(screen.getByText(/delete the widget/)).toBeInTheDocument();
   });
 
   it("copies the clean overlay link and shows its QR code", async () => {

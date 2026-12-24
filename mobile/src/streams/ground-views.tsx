@@ -11,9 +11,9 @@ import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
 import { useColors } from "@/ui/theme";
 import { createStreamChannel, deleteStreamChannel, putMatchOnChannel, renameStreamChannel } from "~/app/overlay/channel/actions";
-import type { StreamChannel } from "~/lib/overlay/channel-link";
+import { channelPath, type StreamChannel } from "~/lib/overlay/channel-link";
 import { GiveLink } from "./give-link";
-import { groundLink, whatIsOn } from "./links";
+import { whatIsOn } from "./links";
 import { cleanName } from "./sponsors";
 
 /** What the sheet of the ground links' page shows. */
@@ -73,7 +73,7 @@ export function OneGround({ link, names, onView }: ViewProps & { link: StreamCha
   const clear = () => change(() => putMatchOnChannel(link.id, null), `Nothing is on ${link.name} now`, "clear");
   return (
     <>
-      <GiveLink link={groundLink(SITE_URL, link.id)} />
+      <GiveLink link={`${SITE_URL}${channelPath(link.id)}`} />
       <List>
         {link.match_id ? (
           <Row testID="clear-ground" icon={MonitorOff} title="Take the match off" note={whatIsOn(link, names)} disabled={busy} end={what === "clear" ? <ActivityIndicator color={colors.brand} /> : <View />} onPress={() => void clear()} />

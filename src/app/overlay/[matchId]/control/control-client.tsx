@@ -52,8 +52,8 @@ import {
   manualAutoRules,
   sponsorsFromLines,
   type HoldMode,
-  type SceneLayout,
 } from "~/lib/overlay-state";
+import { LAYOUTS, NOTICES } from "~/lib/overlay/desk";
 import { getOverlaySnapshots } from "~/app/overlay/snapshot-actions";
 import { cn } from "~/lib/utils";
 import { ChannelPicker } from "~/components/streaming/channel-picker";
@@ -122,17 +122,6 @@ const STRAPS: Array<{
   { type: "powerplay", label: "Powerplay", hint: "While it is on", key: "Y" },
 ];
 
-const NOTICES: Array<{
-  type: ActiveLowerThirdStrap["type"];
-  label: string;
-  text: string;
-}> = [
-  { type: "drinks", label: "Drinks break", text: "Drinks break" },
-  { type: "rain_delay", label: "Rain delay", text: "Rain has stopped play" },
-  { type: "innings_break", label: "Innings break", text: "Innings break" },
-  { type: "timeout", label: "Time out", text: "Time out" },
-];
-
 const CARDS: Array<{ id: PresentationCardType; label: string }> = [
   { id: "toss", label: "Toss" },
   { id: "playing_xi", label: "Playing XI" },
@@ -140,12 +129,6 @@ const CARDS: Array<{ id: PresentationCardType; label: string }> = [
   { id: "partnership", label: "Partnership" },
   { id: "over_summary", label: "This over" },
   { id: "result", label: "Result" },
-];
-
-const LAYOUTS: Array<{ id: SceneLayout; label: string }> = [
-  { id: "bottom", label: "Bottom bar" },
-  { id: "top", label: "Top bar" },
-  { id: "compact", label: "Corner" },
 ];
 
 /** The graphics-suite views by what they show. */
