@@ -55,6 +55,7 @@ import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
   entryForChange,
+  entryFromDocs,
   pushEntry,
   redoToSave,
   restoredRedo,
@@ -2423,16 +2424,18 @@ export function useScoring(
   });
 
   /**
-   * Undo the last ball at once: show the state the screen had just before
-   * it and queue the undo (the server's undo restores that same state).
-   * False when the screen cannot vouch for that state (see `takeUndo`).
+   * Undo the last ball at once: show the state just before it (the one the
+   * screen had, or worked out from the documents) and queue the undo (the
+   * server's undo restores that same state). False when the screen cannot
+   * vouch for that state (see `takeUndo` and `entryFromDocs`).
    */
   const undoInstantly = async (): Promise<boolean> => {
     if (!INSTANT_SCORING) return false;
     const shown = shownNow();
     if (!shown) return false;
-    const { entry, stack } = takeUndo(undoStackRef.current, shown);
+    const { entry: seen, stack } = takeUndo(undoStackRef.current, shown);
     undoStackRef.current = stack;
+    const entry = seen ?? entryFromDocs(shown, squadNames());
     if (!entry) return false;
     const queueId = newActionId();
     enqueueAction(
@@ -2529,20 +2532,16 @@ export function useScoring(
       .at(-1);
     const confirmed =
       snapshotRef.current ?? deviceConfirmedRef.current;
-    if (queuedLast ? queuedLast.type === "undoLastBall" : savedRef.current.length > 0) {
-      // An undo waiting to be sent: taking that back would bring its ball
-      // back. Or all is saved and the score still to be read: what comes
-      // before it, this device cannot show.
-      toast.error("Still saving the last change. Try again in a moment.");
-      setUndoNotice(null);
-      return;
-    }
-    if (!queuedLast || !confirmed) {
-      // Nothing queued, or no saved server state to rebuild the score from.
+    // An undo waiting to be sent: taking that back would bring its ball
+    // back. Or all is saved and the score still to be read: what comes
+    // before it, this device cannot show.
+    const saving = queuedLast ? queuedLast.type === "undoLastBall" : savedRef.current.length > 0;
+    if (saving || !queuedLast || !confirmed) {
+      // Or the ball is on the server, and what was before it not known here.
       toast.error(
-        queuedLast
-          ? "Undo needs a connection for this match. Try again when you have signal."
-          : "No offline deliveries in queue to undo",
+        saving && !isOfflineNow()
+          ? "Still saving the last change. Try again in a moment."
+          : "Undo needs a connection for this one. Try again when you have signal.",
       );
       setUndoNotice(null);
       return;

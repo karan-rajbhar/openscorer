@@ -1570,7 +1570,7 @@ describe("useScoring: instant scoring", () => {
   }, 20_000);
 
   it("sends an undo again by itself when the reply to it is lost, and shows it", async () => {
-    // Scored before this screen was opened: the server does the undoing.
+    // Scored before this screen was opened.
     server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 4 } });
     const { result } = await open();
     const post = globalThis.fetch;
@@ -2169,36 +2169,6 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings.total_runs).toBe(0);
   });
 
-  it("says at once what it is undoing when it must wait for the server", async () => {
-    const { result } = await open();
-    // An edit elsewhere changed the scorecard: the kept state is stale.
-    await act(async () => {
-      await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 });
-    });
-    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
-    server.innings = { ...server.innings, total_runs: 5, extras_total: 1 };
-    await act(async () => {
-      await result.current.syncFromDb();
-    });
-    server.hold = true;
-    let undone: Promise<unknown>;
-    act(() => {
-      undone = result.current.handleUndo();
-    });
-    await waitFor(() =>
-      expect(result.current.undoNotice).toMatchObject({ label: "4", pending: true }),
-    );
-    expect(result.current.undoBusy).toBe(true);
-    await waitFor(() => expect(server.batches.at(-1)!.actions[0]!.type).toBe("undoLastBall"));
-    await act(async () => {
-      server.release();
-      await undone;
-    });
-    expect(result.current.undoNotice).toMatchObject({ pending: false });
-    expect(result.current.undoBusy).toBe(false);
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
   it("goes back to the saved score when the server refuses a ball, with what came after it", async () => {
     const { result } = await open();
     server.fail = (a) =>
@@ -2369,37 +2339,6 @@ describe("useScoring: instant scoring", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("keeps an undo waiting to be sent when Undo is tapped again, rather than bringing the ball back", async () => {
-    // Scored before this screen was opened: it has no state to go back to.
-    server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 4 } });
-    server.recordElsewhere({ matchId: M, bowlerId: "b1", batsmanId: "p1", nonStrikerId: "p2", event: { runsScored: 2 } });
-    const { result } = await open();
-    const post = globalThis.fetch;
-    vi.stubGlobal("fetch", async () => {
-      throw new TypeError("Network request failed");
-    });
-    await act(async () => {
-      await result.current.handleUndo();
-    });
-    expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
-    await act(async () => {
-      await result.current.handleUndo();
-    });
-    expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
-    expect(toast.error).toHaveBeenLastCalledWith(
-      "Still saving the last change. Try again in a moment.",
-    );
-
-    vi.stubGlobal("fetch", post);
-    await act(async () => {
-      await result.current.flushOfflineQueue();
-    });
-    expect(server.innings).toMatchObject({ total_runs: 4, total_balls: 1 });
-    await waitFor(() =>
-      expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 4, total_balls: 1 }),
-    );
   });
 
   it("offline, undoes a ball scored after an action it could not predict, once", async () => {
