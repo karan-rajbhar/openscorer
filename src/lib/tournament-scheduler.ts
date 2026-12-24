@@ -342,6 +342,7 @@ export function bracketMatches(
     status: m.status,
     winnerId: m.winning_team_id ?? null,
     through: m.through?.team_ids,
+    throughAt: m.through?.at,
     resultType: m.result_type ?? null,
     madeAt: m.created_at ?? null,
     endedAt: m.actual_end_time ?? null,
@@ -365,6 +366,8 @@ export interface BracketMatch {
   winnerId: string | null;
   /** Who goes on though nobody won it, as the organisers say (`PutThrough`). */
   through?: readonly string[];
+  /** Since when they say so. */
+  throughAt?: string;
   /** "win", "tie", "draw", "no_result", "abandoned". */
   resultType: string | null;
   madeAt?: string | null;
@@ -611,6 +614,9 @@ const madeAt = (m: BracketMatch) => m.madeAt ?? "";
 const latest = (times: string[]) => [...times].sort().at(-1) ?? "";
 /** When it was over; when it was made, where that is not known. */
 const overAt = (m: BracketMatch) => latest([madeAt(m), m.endedAt ?? ""]);
+/** Since when its winner is through: one that was put through may have played for the third place before. */
+const throughAt = (m: BracketMatch) =>
+  latest([overAt(m), winnerOf(m) ? "" : (m.throughAt ?? "")]);
 
 const CHANGED: NextRound = {
   kind: "invalid",
@@ -695,7 +701,7 @@ function placesOf(
   const undecided = new Map<string, string>();
   const lower: string[] = [];
   for (const { teams, match, winner } of places) {
-    if (winner) through.set(winner, match ? overAt(match) : "");
+    if (winner) through.set(winner, match ? throughAt(match) : "");
     else if (match && isFinished(match)) {
       for (const t of teams) undecided.set(t, overAt(match));
       lower.push(...alive.filter((t) => teams.includes(t)).slice(1));
@@ -785,9 +791,12 @@ function nextKnockoutRound(
     const on = [...byes, ...places.map((p) => p.winner)];
     alive = alive.filter((t) => on.includes(t));
     if (alive.length !== byes.length + planned.length) return CHANGED;
+    const pairs = places.map((p) => pairKey(p.teams[0]!, p.teams[1]!));
     const its = [
       ...knockout.filter((m) => roundOf(m) === round),
       ...places.flatMap((p) => p.match ?? []),
+      // Those made by hand too, where a later round tells who went on.
+      ...since.filter((m) => m.stage !== "group" && pairs.includes(pairOf(m))),
     ];
     // By the first of them: one can have been made again since.
     before = latest([before, its.map(madeAt).sort()[0] ?? ""]);

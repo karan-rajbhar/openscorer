@@ -235,7 +235,10 @@ function nameOf(loaded: Loaded, teamId: string): string {
  * changed.
  */
 function askedIn(loaded: Loaded, match: BracketMatch): string | null {
-  if (match.winnerId || match.stage === "group") return null;
+  // Of the groups' only those that were planned: one made by hand that its
+  // group lacked can be the knockout's.
+  const planned = match.stage === "group" && match.round !== null;
+  if (match.winnerId || planned) return null;
   const matches = loaded.matches.map((m) =>
     m === match ? { ...m, through: undefined } : m,
   );
@@ -551,7 +554,8 @@ async function choose(
   const match = loaded.matches.find((m) => m.id === matchId);
   if (!match) return { error: NOTHING_TO_CHOOSE };
   const round = askedIn(loaded, match);
-  if (!round) return { error: madeSince(loaded, match, teamIds) };
+  const refusal = round ? null : madeSince(loaded, match, teamIds);
+  if (refusal) return { error: refusal };
   const { data, error: failed } = await its.db.rpc<MatchChangeReply>(
     "change_match",
     {
@@ -561,6 +565,8 @@ async function choose(
         tournamentId: its.tournament.id,
         teamIds,
         cup: round === "Final",
+        // It was so before the next match was made, where that says it already.
+        at: round ? new Date().toISOString() : (match.endedAt ?? ""),
       } satisfies MatchChangeRequest,
     },
   );

@@ -474,6 +474,8 @@ export interface PutThroughParams {
   teamIds: string[];
   /** Whether it is the final. */
   cup: boolean;
+  /** Since when they go on. */
+  at: string;
 }
 
 export const NOTHING_TO_CHOOSE =
@@ -487,7 +489,7 @@ export const NOTHING_TO_CHOOSE =
  */
 export function putThroughChange(
   match: MatchesRow,
-  { tournamentId, teamIds, cup }: PutThroughParams,
+  { tournamentId, teamIds, cup, at }: PutThroughParams,
 ): PlannedChange {
   const over = match.status === "completed" || match.status === "abandoned";
   if (match.tournament_id !== tournamentId || !over || match.winning_team_id) {
@@ -500,5 +502,10 @@ export function putThroughChange(
   if (!sides.length || sides.length > most || sides.length < teamIds.length) {
     return { error: "Choose one of the two sides" };
   }
-  return { match: { through: { team_ids: sides, cup } }, innings: new Map() };
+  // Said once more: it stands since it was said first.
+  if (match.through?.team_ids.join() === sides.join()) return { done: true };
+  return {
+    match: { through: { team_ids: sides, cup, at } },
+    innings: new Map(),
+  };
 }

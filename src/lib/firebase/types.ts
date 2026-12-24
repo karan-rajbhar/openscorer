@@ -274,6 +274,8 @@ export interface PutThrough {
   team_ids: string[];
   /** Said of the final: who gets the cup. */
   cup: boolean;
+  /** Since when they say so. */
+  at: string;
 }
 
 export interface TeamPlayersRow {

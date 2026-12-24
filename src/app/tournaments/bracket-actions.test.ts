@@ -334,16 +334,45 @@ describe("the rounds after the first", () => {
   };
   const next = async () => (await previewNextRound(MIXED)).data;
 
-  it("does not take a match of the groups, rained off and played late, for the final of the same two", async () => {
+  /** The semi-finals are made, and T1 v T4 of group A was rained off. */
+  async function lackingOne() {
     await playedGroups();
     const its = (await ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }])).find((m) => [m.team1_id, m.team2_id].sort().join() === "t1,t4")!;
     await ds.update("matches", its.id, { status: "abandoned", result_type: "no_result", winning_team_id: null });
     await createNextRound(MIXED);
+  }
+  /** T1 and T4 win their semi-finals. */
+  const semisWon = async (ids: string[]) => {
+    for (const id of ids) {
+      const { team1_id, team2_id } = (await ds.getById("matches", id))!;
+      await wonBy(id, [team1_id, team2_id].includes("t1") ? "t1" : "t4");
+    }
+  };
+  const idsOf = (matches: Doc[]) => matches.map((m) => m.id);
+
+  it("does not take a match of the groups, rained off and played late, for the final of the same two", async () => {
+    await lackingOne();
     await wonBy(await newMatch("t1", "t4"), "t4");
-    for (const m of await knockoutMatches(MIXED)) await wonBy(m.id, [m.team1_id, m.team2_id].includes("t1") ? "t1" : "t4");
+    await semisWon(idsOf(await knockoutMatches(MIXED)));
     // The two are level in their group: either can be the better seed.
     expect((await next())?.matches.map((m) => [m.home, m.away].sort())).toEqual([["T1", "T4"]]);
     expect((await createNextRound(MIXED)).data).toEqual({ count: 1, label: "Final" });
+  });
+
+  it("does not take it for that final either when the semi-finals were made with New match", async () => {
+    await lackingOne();
+    const semis: string[] = [];
+    for (const m of await knockoutMatches(MIXED)) {
+      await ds.delete("matches", m.id);
+      semis.push(await newMatch(String(m.team1_id), String(m.team2_id)));
+    }
+    await wonBy(await newMatch("t1", "t4"), "t4");
+    await semisWon(semis);
+    expect((await createNextRound(MIXED)).data).toEqual({ count: 1, label: "Final" });
+    const final = (await knockoutMatches(MIXED))[0]!;
+    await ds.update("matches", final.id, { status: "abandoned", result_type: "abandoned" });
+    // Not won by T4, who beat T1 for the group before the final was made.
+    expect(await next()).toMatchObject({ kind: "undecided", undecided: [{ id: final.id, final: true }] });
   });
 
   it("takes a semi-final and a final made again with New match for those that were deleted", async () => {
@@ -475,6 +504,76 @@ describe("the rounds after the first", () => {
       expect(await putThrough(MIXED, wet, ["t2"])).toEqual({ error: null });
     });
 
+    /** Said a while after what happened before. */
+    const says = (id: string, team: string) => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return putThrough(MIXED, id, [team]);
+    };
+    /** Rain on both semi-finals, T1 v T3 and T2 v T4. */
+    async function bothWashedOut() {
+      await playedGroups();
+      await createNextRound(MIXED);
+      const semis = await knockoutMatches(MIXED);
+      for (const m of semis) await ds.update("matches", m.id, RAIN);
+      return ["t1", "t2"].map((t) => semis.find((m) => m.team1_id === t)!.id) as [string, string];
+    }
+
+    it("goes by the final that was made with New match, whatever was said before", async () => {
+      const wet = await washedOut();
+      await says(wet, "t4");
+      await newMatch("t1", "t2");
+      expect(await next()).toMatchObject({ kind: "waiting", undecided: [] });
+      // The match's page still says T4: that can be put right.
+      expect(await says(wet, "t2")).toEqual({ error: null });
+      expect(await through(wet)).toMatchObject({ team_ids: ["t2"] });
+      expect(await next()).toMatchObject({ kind: "waiting", undecided: [] });
+    });
+
+    it("goes by it also when somebody who did not see it answers later", async () => {
+      const [one] = await bothWashedOut();
+      await newMatch("t1", "t2");
+      expect([await says(one, "t1"), await through(one)]).toMatchObject([{ error: null }, { team_ids: ["t1"] }]);
+      expect(await next()).toMatchObject({ kind: "waiting", undecided: [] });
+    });
+
+    it.each([
+      ["after the other was put through", true],
+      ["before anybody was put through", false],
+    ])("does not take the match for the third place for the final, played %s", async (_, before) => {
+      const [one, two] = await bothWashedOut();
+      if (before) for (const [id, team] of [[one, "t1"], [two, "t2"]] as const) await says(id, team);
+      await wonBy(await newMatch("t3", "t4"), "t4");
+      // T2 cannot come.
+      for (const [id, team] of [[one, "t1"], [two, "t4"]] as const) expect(await says(id, team)).toEqual({ error: null });
+      expect(await next()).toMatchObject({ kind: "knockout", label: "Final", matches: [{ home: "T1", away: "T4" }] });
+    });
+
+    it("is asked anew when the organisers have it played again", async () => {
+      const wet = await washedOut();
+      await says(wet, "t4");
+      const before = await ds.getById("live_state", wet);
+      const again = await newMatch("t4", "t2");
+      expect([await through(wet), await next()]).toMatchObject([null, { kind: "waiting" }]);
+      // A page that is open somewhere reads the match again.
+      expect((await ds.getById("live_state", wet))!.match_rev).not.toEqual(before!.match_rev);
+      await ds.update("matches", again, RAIN);
+      expect(await asked()).toEqual([["Semi-final 2"]]);
+    });
+
+    it("stands against a match that a player of the side left out makes", async () => {
+      const wet = await washedOut();
+      await says(wet, "t4");
+      const player = "550e8400-e29b-41d4-a716-446655440003";
+      await ds.insert("team_players", [{ id: "p2", team_id: "t2", user_id: player }]);
+      state.userId = player;
+      const mine = (team2Id: string) => createMatch({ title: "", matchFormat: "T20", oversPerInnings: 20, team1Id: "t2", team2Id, tournamentId: MIXED, scheduledAt: "2026-07-20T10:00:00.000Z" });
+      for (const team of ["t1", "t4"]) expect(await mine(team)).toEqual({ data: null, error: "Only the tournament's organisers add matches to its knockout" });
+      // A knockout made before it was kept when: they may, as before, but take nothing back.
+      await ds.update("tournaments", MIXED, { knockout_made_at: null });
+      expect((await mine("t4")).error).toBeNull();
+      expect(await through(wet)).toMatchObject({ team_ids: ["t4"] });
+    });
+
     it("makes the final with the one who was chosen last, also when two organisers tap at once", async () => {
       const wet = await washedOut();
       await putThrough(MIXED, wet, ["t2"]);
@@ -535,13 +634,26 @@ describe("the rounds after the first", () => {
       expect(await next()).toMatchObject({ kind: "complete", message: "T2 won the tournament.", undecided: [{ chosen: ["t2"] }] });
       expect(await putThrough(MIXED, final.id, ["t2", "t1"])).toEqual({ error: null });
       expect(await next()).toMatchObject({ kind: "complete", message: "T1 and T2 share the cup.", undecided: [{ chosen: ["t1", "t2"] }] });
-      expect(await through(final.id)).toEqual({ team_ids: ["t1", "t2"], cup: true });
+      expect(await through(final.id)).toEqual({ team_ids: ["t1", "t2"], cup: true, at: expect.any(String) });
       // They play it after all.
       const replay = await newMatch("t1", "t2");
       expect(await next()).toMatchObject({ kind: "waiting", undecided: [] });
       expect(await putThrough(MIXED, final.id, ["t1"])).toEqual({ error: "There is nothing to choose for this match now" });
+      // The cup is shared no more, on its page either.
+      expect(await through(final.id)).toBeNull();
       await wonBy(replay, "t1");
       expect(await next()).toMatchObject({ kind: "complete", message: "T1 won the tournament.", undecided: [] });
+    });
+
+    it("asks it of a final made with New match too, also of two whose match their group lacked", async () => {
+      await lackingOne();
+      await semisWon(idsOf(await knockoutMatches(MIXED)));
+      const final = await newMatch("t1", "t4");
+      expect(await next()).toMatchObject({ kind: "waiting" });
+      await ds.update("matches", final, RAIN);
+      expect(await next()).toMatchObject({ kind: "undecided", undecided: [{ id: final, label: "Final", final: true }] });
+      expect(await putThrough(MIXED, final, ["t4"])).toEqual({ error: null });
+      expect(await next()).toMatchObject({ kind: "complete", message: "T4 won the tournament." });
     });
 
     it("takes nobody else's word, and no other side", async () => {
@@ -570,7 +682,7 @@ describe("the rounds after the first", () => {
 
     it("looks at the match once more as it is saved", async () => {
       const wet = await washedOut();
-      const save = (tournamentId = MIXED) => applyMatchChange({ ds, db: null, uid: ORGANISER }, wet, { kind: "put_through", tournamentId, teamIds: ["t2"], cup: false });
+      const save = (tournamentId = MIXED) => applyMatchChange({ ds, db: null, uid: ORGANISER }, wet, { kind: "put_through", tournamentId, teamIds: ["t2"], cup: false, at: "2026-07-20" });
       const none = { refused: "There is nothing to choose for this match now" };
       expect(await save(KNOCKOUT)).toEqual(none);
       for (const since of [{ status: "live" }, { status: "completed", result_type: "win", winning_team_id: "t4" }]) {
@@ -578,7 +690,7 @@ describe("the rounds after the first", () => {
         expect(await save()).toEqual(none);
       }
       await ds.update("matches", wet, RAIN);
-      expect([await save(), await through(wet)]).toEqual([{ refused: null }, { team_ids: ["t2"], cup: false }]);
+      expect([await save(), await through(wet)]).toEqual([{ refused: null }, { team_ids: ["t2"], cup: false, at: "2026-07-20" }]);
     });
   });
 
