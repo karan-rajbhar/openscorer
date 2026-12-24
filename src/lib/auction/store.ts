@@ -1320,11 +1320,15 @@ export async function removePoolPlayer(
     if (!player) return;
     const results = await resultsIn(t, id);
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
-    const placed =
-      results.sales.some((sale) => sale.player_id === playerId) ||
+    if (results.sales.some((sale) => sale.player_id === playerId)) {
+      throw new AuctionError(
+        `${player.name} is in a team already. Take them out of it first`,
+      );
+    }
+    if (
       results.unsold.some((u) => u.player_id === playerId) ||
-      live?.lot?.player_id === playerId;
-    if (placed) {
+      live?.lot?.player_id === playerId
+    ) {
       throw new AuctionError(
         `${player.name} has come up in the auction. Put them back in the pool first`,
       );

@@ -398,12 +398,22 @@ describe("the pool", () => {
   it("keeps a player the auction has placed", async () => {
     await ready();
     await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    // A captain placed before the start has not come up.
     await expect(removePoolPlayer(ds, ORG, T, "p1")).rejects.toThrow(
-      /Player p1/,
+      "Player p1 is in a team already. Take them out of it first",
     );
     await removePoolPlayer(ds, ORG, T, "p2");
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.map((p) => p.id)).not.toContain("p2");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p3" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
+    await send({ type: "unsold" });
+    await expect(removePoolPlayer(ds, ORG, T, "p3")).rejects.toThrow(
+      /has come up/,
+    );
   });
 });
 
