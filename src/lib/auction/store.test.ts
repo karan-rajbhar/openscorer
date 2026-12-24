@@ -1592,6 +1592,22 @@ describe("several new players added from a list", () => {
     ]);
   });
 
+  it("goes by the names alone where phone numbers come with them", async () => {
+    await createAuction(ds, ORG, T);
+    const add = (names: string[]) =>
+      createPoolPlayers(ds, ORG, T, names, similarTo);
+    await add(["Sandeep Patil"]);
+    const users = ds.all("users").length;
+    const result = await add([
+      "Imran Qureshi 98765 43210",
+      "Sandeep Patil 98765 43210",
+      "98765 43210",
+    ]);
+    expect(result.added).toEqual(["Imran Qureshi"]);
+    expect(result.held.map((h) => h.name)).toEqual(["Sandeep Patil"]);
+    expect(ds.all("users")).toHaveLength(users + 1);
+  });
+
   it("makes nobody twice when the same list is sent again", async () => {
     await createAuction(ds, ORG, T);
     const names = ["Imran Qureshi", "Sandeep Patil"];

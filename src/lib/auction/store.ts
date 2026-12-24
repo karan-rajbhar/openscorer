@@ -1250,7 +1250,7 @@ export async function createPoolPlayers(
 ): Promise<NewPlayersResult> {
   const by = await assertOrganiser(ds, id, uid);
   const names = (Array.isArray(rawNames) ? rawNames : [])
-    .map((name) => clip(name, MAX_PLAYER_NAME))
+    .map((name) => withoutContact(clip(name, MAX_PLAYER_NAME)))
     .filter((name) => name.length >= 2);
   if (names.length === 0) throw new AuctionError("Enter at least one name");
   if (names.length > MAX_NEW_AT_ONCE) {
