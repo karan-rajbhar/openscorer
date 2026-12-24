@@ -6,13 +6,13 @@ The baseline is `main` at `5f9acc5`. The engine operation `correctBallPlayers` (
 
 ## Why: three matches on 15 November
 
-Three Vinayak 11 v Omkar 11 matches scored on phones on 15 November needed repairs in the database (see the backups `~/backups/cricscore-prod-2026-11-15-*`). Every one of them was a mistake a scorer could not fix in the app:
+Three matches between the same two teams, scored on phones on 15 November, needed repairs in the database. The names here are made up. Every one of them was a mistake a scorer could not fix in the app:
 
-- **Batters at the wrong ends.** In the second match the app had Sandeep sir on strike and Vinayak at the other end when it was the other way round, and gave Vinayak's caught wicket (4.4) to Sandeep sir, who batted on. Nothing in the app fixes who was on strike for a stretch of balls, and a caught wicket can only go to the striker.
-- **A duplicate made to work around it.** To put Sandeep sir back at the crease the co-scorer searched "sandip", found nobody (the player is "Sandeep sir"), created "Sandip Sir" and used *Wrong player: replace*, which moved Vinayak's whole innings, his real runs included, to the new player.
-- **Two scorers undoing each other.** A minute later the other scorer replaced "Sandip Sir" back with Vinayak on the Players page; a minute after that the first scorer replaced him again. Neither screen said what the other had done.
+- **Batters at the wrong ends.** In the second match the app had Rajeev sir on strike and Tarun at the other end when it was the other way round, and gave Tarun's caught wicket (4.4) to Rajeev sir, who batted on. Nothing in the app fixes who was on strike for a stretch of balls, and a caught wicket can only go to the striker.
+- **A duplicate made to work around it.** To put Rajeev sir back at the crease the co-scorer searched "rajiv", found nobody (the player is "Rajeev sir"), created "Rajiv Sir" and used *Wrong player: replace*, which moved Tarun's whole innings, his real runs included, to the new player.
+- **Two scorers undoing each other.** A minute later the other scorer replaced "Rajiv Sir" back with Tarun on the Players page; a minute after that the first scorer replaced him again. Neither screen said what the other had done.
 - **A finished over credited to the wrong bowler.** In the third match the bowlers of overs 4 and 6 were swapped, and the catch at 3.6 was given to the bowler of over 4. Fixing it in the app would have taken twelve one-ball edits.
-- **Duplicates of regulars.** "Mahesh", "Amit", "Kalpesh", "Harsh", "Mayur", "Raju" and "Ram" each existed twice, mostly created mid-match.
+- **Duplicates of regulars.** Seven of them existed twice, mostly created mid-match.
 
 ## What a scorer can do today
 
@@ -39,7 +39,7 @@ Underneath, the engine already supports more than the screens offer: `update_bal
 - G5. Nothing can be corrected after the match ends, or in an earlier innings, from the screens.
 - G6. A missed ball cannot be inserted and a double entry cannot be removed unless it is the last one.
 - G7. Retirements and penalty runs cannot be edited once other entries follow.
-- G8. Search misses spelling variants ("sandip" / "Sandeep sir"), and when the right player is unavailable the screens offer to add a new one.
+- G8. Search misses spelling variants ("rajiv" / "Rajeev sir"), and when the right player is unavailable the screens offer to add a new one.
 - G9. The other scorer is told only "X is also scoring", never what changed; Replace does not even mark the change.
 - G10. Nothing shows the effect of a correction before it is saved.
 - G11. No history of corrections and no undo of one.
@@ -85,7 +85,7 @@ Mostly screens on the engine that exists, plus two engine operations built on `c
 #### 1.2 Change the bowler of a whole over
 
 - In *Fix a mistake*, each over shows its bowler with *Change*. Picking another player of the bowling side moves every ball of that over to them (their figures, wickets and maidens follow). Fielders on the over's wickets are untouched; a catch credited to the wrong player is fixed on the ball.
-- Two swapped overs are two changes (over 4 to Karan, over 6 to Kishor).
+- Two swapped overs are two changes (over 4 to Dev, over 6 to Kabir).
 - Engine: `correct_over_bowler` `{ p_match_id, p_innings_id, p_over_number, p_bowler_id }`: the server takes the over's balls from the log and applies `correctBallPlayers` to them (events without a bowler stay as they are).
 - Refused: a bowler from the batting side; an over with no balls.
 
@@ -99,18 +99,18 @@ Mostly screens on the engine that exists, plus two engine operations built on `c
 #### 1.4 The wrong batter was given out
 
 - In Edit ball, on a wicket that only the striker can suffer (caught, bowled, lbw, stumped, hit wicket), *Wrong batter given out? <non-striker> was out* explains: "For a caught wicket the batter out faced the ball, so <non-striker> was on strike. Their names change places from this ball to the end of the innings." It opens 1.3 with this ball as the start and the end of the innings as the end, with the preview.
-- This is the Sandeep sir / Vinayak repair: Vinayak takes the 4.4 ball and the wicket, and the balls after it that the log gave Vinayak go to Sandeep sir, who batted on.
+- This is the Rajeev sir / Tarun repair: Tarun takes the 4.4 ball and the wicket, and the balls after it that the log gave Tarun go to Rajeev sir, who batted on.
 - A run out or obstructing the field keeps today's *Who was out* choice (either batter, no swap).
 
 #### 1.5 Tell the other scorer what was corrected
 
 - `live_state.last_change` carries what a correction did: `correction: { kind, over, ball, from_id, to_id, scope }` for `swap_batters`, `correct_over_bowler`, `update_ball`, `replace_batter` and `replace_player` (Replace sets `last_change` too, which it does not today).
-- The scoring screen shows another scorer's correction as a strip under the header for two minutes, with the names resolved from the scorecard it holds: "Karan changed the bowler of over 4 to Karan Rajbhar", "Amit: Sandeep sir and Vinayak changed ends from 2.3 to the end of the innings". A plain ball keeps today's "X is also scoring" chip.
+- The scoring screen shows another scorer's correction as a strip under the header for two minutes, with the names resolved from the scorecard it holds: "Dev changed the bowler of over 4 to Kabir", "Dev: Rajeev sir and Tarun changed ends from 2.3 to the end of the innings". A plain ball keeps today's "X is also scoring" chip.
 - No extra reads: it rides on the `live_state` the screen already follows.
 
 #### 1.6 Similar names before adding a player
 
-- Before a new player is created from a picker, a name that sounds like someone in either squad of the match (or found by the search) takes a second tap, as an identical name does today (`useSameNameCheck`): "Sandeep sir is in Vinayak 11's squad. Is this them?"
+- Before a new player is created from a picker, a name that sounds like someone in either squad of the match (or found by the search) takes a second tap, as an identical name does today (`useSameNameCheck`): "Rajeev sir is in Tarun 11's squad. Is this them?"
 - The comparison drops honorifics (sir, bhai, ji, da), folds common spellings (ee/i, oo/u, aa/a, w/v, sh/s, doubled letters) and ignores case, spaces and accents: `similarName` in `~/lib/player-search`, one rule for every picker.
 - When the similar player cannot be picked (already batted, out, in the match), the note says which fix to use ("If the names were mixed up, use *The batters were at the wrong ends* on the ball where it started").
 
@@ -140,16 +140,16 @@ Phase 1 shipped on `matches-fixes`. Phase 2 makes corrections safe to trust: eve
 
 - On a ball: *Someone else was batting from here*, picking the batter at either end (the striker or the non-striker) and who really batted, then until when (as the batters' ends). The batter named on the range's entries becomes the one picked: striker, non-striker, batter out. Unlike Replace, the balls before stay with the batter recorded, and the one picked may already be in the innings when the log allows it (not out, not at the other end; `battingAfterOut` and both ends checked).
 - Engine: `rename_batter` `{ p_innings_id, p_from_ball_id, p_to_ball_id | null, p_from_id, p_to_id, p_expect }` on the same core.
-- The Players page's Replace offers people already in the match too: picking one swaps the two players for the whole match (`swap_players`: every entry, scorecard and award naming one names the other), for two names mixed up all match long. The panel says so: "Vinayak's part and Sandeep sir's part change places."
+- The Players page's Replace offers people already in the match too: picking one swaps the two players for the whole match (`swap_players`: every entry, scorecard and award naming one names the other), for two names mixed up all match long. The panel says so: "Tarun's part and Rajeev sir's part change places."
 
 #### 2.4 Merging a duplicate who appears in the same match
 
-- In a match both appear in, `mergePlayer` refuses when they appear in the same innings (one person cannot be on both sides of an innings, or twice on one) **or played for different teams in that match** (each one's team in a match: the side they batted for, or fielded for when they only bowled or fielded). Two different people of one name on opposite sides never share an innings when neither bowls nor fields, so the innings rule alone would join them, and a merge cannot be undone. Otherwise the duplicate's innings are renamed to the player kept (scorecard, log, award) and the match's records are rebuilt, so one player has one record for the match. The Mahesh repair of 15 November (both for Vinayak 11: one batted, one bowled while Vinayak 11 fielded) is then one merge.
+- In a match both appear in, `mergePlayer` refuses when they appear in the same innings (one person cannot be on both sides of an innings, or twice on one) **or played for different teams in that match** (each one's team in a match: the side they batted for, or fielded for when they only bowled or fielded). Two different people of one name on opposite sides never share an innings when neither bowls nor fields, so the innings rule alone would join them, and a merge cannot be undone. Otherwise the duplicate's innings are renamed to the player kept (scorecard, log, award) and the match's records are rebuilt, so one player has one record for the match. One repair of 15 November (both for the same team: one batted, one bowled while it fielded) is then one merge.
 - The preview says how many matches have both: "In 1 match both appear, in different innings: their figures join."
 
 #### 2.5 Search finds spelling variants
 
-- Each searchable document's `search_prefixes` also holds one sound-alike token per word, `~` + its sound key (`soundKey` in `derive.mjs`, the rule `nameSoundKey` uses: "~sandip" for "Sandeep"); honorifics add none.
+- Each searchable document's `search_prefixes` also holds one sound-alike token per word, `~` + its sound key (`soundKey` in `derive.mjs`, the rule `nameSoundKey` uses: "~rajiv" for "Rajeev"); honorifics add none.
 - `prefixSearch` looks them up only when the ordinary lookups found nobody, with the typed words' sound keys, and keeps the documents whose words all sound like the typed ones. A search that finds someone costs what it did; one that finds nobody costs one query more.
 - `scripts/migrate-search-sound-keys.mjs` (idempotent, `--dry-run`, in `scripts/migrate.mjs`) rewrites `search_prefixes` of every searchable document from `derive.mjs`; the write path already does for new and renamed ones.
 
@@ -160,7 +160,7 @@ Phase 1 shipped on `matches-fixes`. Phase 2 makes corrections safe to trust: eve
 
 ### Phase 3: completeness
 
-- Insert a missed ball and delete a stray one, with the strike follow-up for later balls (NV Play's Auto Correct): "Ball 3.4 now ends with Vinayak on strike. Update who faced the later balls of this over?".
+- Insert a missed ball and delete a stray one, with the strike follow-up for later balls (NV Play's Auto Correct): "Ball 3.4 now ends with Tarun on strike. Update who faced the later balls of this over?".
 - Edit retirements and penalty runs in place.
 - *Check this match*: flags strike changes the runs do not explain, near-identical names, players created mid-match, a bowler in consecutive overs, an over with too many balls; offered on the finished card and before the result is shared.
 

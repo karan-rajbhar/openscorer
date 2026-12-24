@@ -40,7 +40,7 @@ The help centres block automated reading, so the cricket apps' details come from
 - Both ends are on screen together as two cards, **Striker** and **Non-striker**, each with the player chosen or "Choose", the one being filled outlined, and **Swap** between them (as NV Play).
 - The squad list keeps everyone in it. A player chosen for an end keeps their row, marked with a coloured pill naming the end ("Striker" / "Non-striker") and a tick, in place; nothing disappears or moves.
 - Tapping a player fills the end being chosen, then the dialog moves on to the other end by itself. Tapping the player already at the other end swaps them; tapping a filled end card makes it the one being chosen.
-- Nothing is preselected, and Confirm names the pair: "Start with Sandeep sir on strike and Vinayak".
+- Nothing is preselected, and Confirm names the pair: "Start with Rajeev sir on strike and Tarun".
 
 ### C. Adding a player while scoring (22 December 2026)
 

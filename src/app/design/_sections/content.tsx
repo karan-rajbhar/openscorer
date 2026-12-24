@@ -89,7 +89,7 @@ function ScreenTop() {
       <div className="overflow-hidden rounded-xl">
         <ScreenWash className="px-4 pb-10 pt-4">
           <ScreenBar
-            title="Rohan vs Omkar"
+            title="Nikhil vs Varun"
             backHref="#content"
             action={
               <Button variant="surface" size="icon" aria-label="Match info">
