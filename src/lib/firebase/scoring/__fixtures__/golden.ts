@@ -216,7 +216,9 @@ export async function legacySnapshot(
         k === "innings_changed" ||
         k === "match_rev" ||
         (table === "live_state" &&
-          (k === "last_change" || k === "this_over_runs"))
+          (k === "last_change" ||
+            k === "client_action" ||
+            k === "this_over_runs"))
       )
         continue;
       // Overlay fields, added after the recording too (live-events.test.ts).

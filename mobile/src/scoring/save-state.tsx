@@ -35,7 +35,7 @@ export function SaveState({ s }: { s: LoadedScreen }) {
     : s.isOffline
       ? { icon: <CloudOff size={16} color={colors.warning} />, text: n ? `Offline · ${n} kept` : "Offline", press: undefined }
       : s.syncStuck && n > 0
-        ? { icon: <CircleAlert size={16} color={colors.danger} />, text: "Not saved: try again", press: () => void s.flushOfflineQueue() }
+        ? { icon: <CircleAlert size={16} color={colors.danger} />, text: s.refusedHead ? "Not saved" : "Not saved: try again", press: () => void s.flushOfflineQueue() }
         : slow
           ? { icon: <ActivityIndicator size="small" color={colors.mutedText} />, text: "Saving", press: undefined }
           : { icon: <Check size={16} color={colors.mutedText} />, text: "Saved", press: undefined };

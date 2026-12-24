@@ -23,8 +23,9 @@ interface TeamLogoProps {
 }
 
 /**
- * Team crest, round: uploaded logo if present (and it loads), otherwise the
- * short code on a soft tint of a stable per-team hue.
+ * Team crest, round: the uploaded logo, whole and as `TeamCrest` shows it, if
+ * present (and it loads), otherwise the short code on a soft tint of a stable
+ * per-team hue.
  */
 export function TeamLogo({
   name,
@@ -50,7 +51,7 @@ export function TeamLogo({
       src={logoUrl}
       alt={`${name} logo`}
       className={cn(
-        "h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-border/60",
+        "h-9 w-9 shrink-0 rounded-full object-contain ring-1 ring-border/60 dark:bg-white dark:p-1",
         className,
       )}
       fallback={code}

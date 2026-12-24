@@ -67,14 +67,13 @@ import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
-import {
-  POINTS_RULE_NOTE,
-  remainingMatchesByTeam,
-} from "~/lib/tournament-standings";
+import { remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
   isBracketFormat,
   isTournamentOver,
+  meetingsOf,
 } from "~/app/tournaments/rules";
 import { TournamentEndedNotice } from "~/components/tournaments/tournament-ended-notice";
 import { dateRange, shortDate } from "~/lib/dates";
@@ -137,9 +136,7 @@ const standingsOf = (
   db
     .from("tournament_standings")
     .select("*")
-    .eq("tournament_id", tournamentId)
-    .order("points", { ascending: false })
-    .order("net_run_rate", { ascending: false });
+    .eq("tournament_id", tournamentId);
 
 /** Match cards: one, two or three across. */
 const MATCH_GRID = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
@@ -236,7 +233,7 @@ export default async function TournamentLayout({
       .in("id", unregistered);
     for (const t of (data ?? []) as StandingTeam[]) standingTeams.set(t.id, t);
   }
-  const standings = (standingRows ?? []).map((s) => ({
+  const standings = inTableOrder(standingRows ?? []).map((s) => ({
     ...s,
     team: standingTeams.get(s.team_id) ?? null,
   }));
@@ -290,9 +287,18 @@ export default async function TournamentLayout({
     .filter((r) => r.status === "pending" || r.status === "confirmed")
     .map((r) => r.team_id);
 
-  const remainingMatches = remainingMatchesByTeam(
-    (matches ?? []) as unknown as MatchRow[],
-  );
+  // Scheduling and following are over when the tournament is.
+  const over = isTournamentOver(tournament.status);
+
+  // Those still to be made count too, but no more are made once it is over.
+  // Null: nobody can tell how many, or (a cup) points do not decide.
+  const remainingMatches = isBracketFormat(tournament.tournament_format)
+    ? null
+    : remainingMatchesByTeam(
+        over ? [] : confirmedRegistrations.map((r) => r.team_id),
+        (matches ?? []) as unknown as MatchRow[],
+        over ? Infinity : meetingsOf(tournament.tournament_format),
+      );
   const teamsForCalculator = (standings ?? []).map((s) => {
     const teamObj = s.team as { name: string } | null;
     return {
@@ -302,7 +308,7 @@ export default async function TournamentLayout({
       points: Number(s.points ?? 0),
       netRunRate: Number(s.net_run_rate ?? 0),
       qualificationStatus: s.qualification_status ?? "in_contention",
-      remainingMatches: remainingMatches.get(s.team_id) ?? 0,
+      remainingMatches: remainingMatches?.get(s.team_id) ?? 0,
     };
   });
 
@@ -341,8 +347,6 @@ export default async function TournamentLayout({
     club: tournament.club as { id: string; name: string } | null,
   });
 
-  // Scheduling and following are over when the tournament is.
-  const over = isTournamentOver(tournament.status);
   const ended = endedByDate(tournament);
   const registerTeamWith = (variant: "primary" | "outline") => (
     <RegisterTeamDialog
@@ -395,16 +399,15 @@ export default async function TournamentLayout({
     />
   );
 
-  // The auction's tab is there for whoever can fill it (its organisers,
-  // while the tournament runs) and, once it has started, for everyone.
+  // Most tournaments never hold an auction. Its tab is there once there is
+  // one: for the organisers from the first, for everyone once it has started.
+  // Until then an organiser opens it from the tournament's own actions.
   // `auction_status` is kept on the tournament by the auction's own writes.
   const auctionStatus = tournament.auction_status;
   const showAuction = isTournamentAdmin
     ? !over || !!auctionStatus
     : !!auctionStatus && auctionStatus !== "setup";
 
-  // The way to the auction from the tournament's own actions, so an
-  // organiser finds it without looking along the tabs.
   const auctionAction = () => {
     if (!isTournamentAdmin || over) return null;
     const link = (
@@ -425,7 +428,7 @@ export default async function TournamentLayout({
     { value: "fixtures", label: "Fixtures" },
     { value: "teams", label: "Teams" },
     completedMatches.length > 0 && { value: "analysis", label: "Stats" },
-    showAuction && { value: "auction", label: "Auction" },
+    showAuction && { value: "auction", label: "Auction", quiet: !auctionStatus },
   ].filter((t) => !!t);
 
   return (
@@ -611,10 +614,12 @@ export default async function TournamentLayout({
           {/* Nothing to work out or share before the first result. */}
           {teamsForCalculator.some((t) => t.matchesPlayed > 0) && (
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <QualificationCalculatorButton
-                tournamentName={tournament.name}
-                teams={teamsForCalculator}
-              />
+              {remainingMatches && (
+                <QualificationCalculatorButton
+                  tournamentName={tournament.name}
+                  teams={teamsForCalculator}
+                />
+              )}
               <PointsTableShare
                 tournamentName={tournament.name}
                 tournamentId={tournament.id}

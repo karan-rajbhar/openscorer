@@ -18,12 +18,10 @@ import type { BallEvent, Match } from "~/lib/match-types";
 import {
   deliveryKind,
   deliveryLabel,
-  formatDismissalType,
-  formatExtraType,
   isWicketFall,
   teamName,
 } from "~/lib/cricket";
-import { howOut } from "~/lib/dismissal-detail";
+import { outcomeOf } from "~/lib/ball-words";
 import { cn } from "~/lib/utils";
 
 type Ball = BallEvent;
@@ -47,47 +45,6 @@ function filterBalls(balls: Ball[], filter: Filter): Ball[] {
 }
 
 const runsOf = (b: Ball) => b.runs_scored + (b.extras || 0);
-
-/** "Four", "2 runs", "1 run, wide": what the ball brought, in words. */
-function runsInWords(b: Ball): string {
-  if (!b.extra_type && b.runs_scored === 4) return "Four";
-  if (!b.extra_type && b.runs_scored === 6) return "Six";
-  const runs = runsOf(b);
-  const words = runs === 0 ? "No run" : `${runs} run${runs === 1 ? "" : "s"}`;
-  return b.extra_type
-    ? `${words}, ${formatExtraType(b.extra_type).toLowerCase()}`
-    : words;
-}
-
-/**
- * "Out, caught by Smith"; when the batter out is not the one facing (a run
- * out at the other end), by name: "Rohit run out (Smith)".
- */
-function outInWords(b: Ball): string {
-  const how = howOut(
-    b.dismissal_type,
-    b.fielder?.full_name ?? null,
-    Boolean(b.fielder_id) && b.fielder_id === b.bowler_id,
-  );
-  return b.dismissed_player_id && b.dismissed_player_id !== b.batsman_id
-    ? `${b.dismissed_player?.full_name ?? "The non-striker"} ${how}`
-    : `Out, ${how}`;
-}
-
-/**
- * What happened, in words: "Four", "Out, caught by Smith", "3 runs. Out, run
- * out (Smith)". A retirement is not a dismissal: "Rohit retired hurt".
- */
-export function outcomeOf(b: Ball): string {
-  if (b.dismissal_type === "retired_hurt" || b.dismissal_type === "retired_out") {
-    const who = b.dismissed_player?.full_name ?? b.batsman?.full_name ?? "Batter";
-    return `${who} ${formatDismissalType(b.dismissal_type).toLowerCase()}`;
-  }
-  if (!b.is_wicket) return runsInWords(b);
-  return runsOf(b) > 0
-    ? `${runsInWords(b)}. ${outInWords(b)}`
-    : outInWords(b);
-}
 
 const OUTCOME_TONE: Partial<Record<ReturnType<typeof deliveryKind>, string>> = {
   wicket: "text-wicket",

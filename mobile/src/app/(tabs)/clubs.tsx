@@ -1,27 +1,24 @@
-import { Shield } from "lucide-react-native";
-import { useClubs } from "@/data/pages";
-import { Crest } from "@/ui/avatar";
-import { EntityCard } from "@/ui/entity";
+import { Plus, Shield } from "lucide-react-native";
+import { Directory, useWords } from "@/clubs/directory";
+import { useClubs, useMyClubs } from "@/data/club";
+import { useOpened } from "@/data/in-front";
+import { IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
-import { ListPage } from "@/ui/list-page";
 
 export default function Clubs() {
-  const q = useClubs();
+  const opened = useOpened();
+  const look = useWords();
+  const make = () => go("/clubs/create");
   return (
-    <ListPage
-      title="Clubs"
-      from={q}
-      what="clubs" icon={Shield} search="Club or place"
-      textOf={(c) => [c.name, c.short_name, c.location]}
-      keyOf={(c) => c.id}
-      render={(c) => (
-        <EntityCard
-          title={c.name}
-          note={[c.location, c.team_count ? `${c.team_count} ${c.team_count === 1 ? "team" : "teams"}` : null].filter(Boolean).join(" · ")}
-          lead={<Crest name={c.name} short={c.short_name} url={c.logo_url} size={48} />}
-          onPress={() => go(`/clubs/${c.id}`)}
-        />
-      )}
+    <Directory
+      title="Clubs" what="clubs" icon={Shield}
+      actions={<IconButton icon={Plus} label="New club" look="soft" onPress={make} />}
+      look={look}
+      from={useClubs(look.words, opened)}
+      mine={useMyClubs(opened)}
+      noteOf={(c) => [c.location, c.team_count ? `${c.team_count} ${c.team_count === 1 ? "team" : "teams"}` : null].filter(Boolean).join(" · ")}
+      onOpen={(c) => go(`/clubs/${c.id}`)}
+      empty={{ note: "A club has its teams, members and tournaments on one page.", action: "New club", onAction: make }}
     />
   );
 }

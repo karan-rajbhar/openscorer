@@ -115,7 +115,7 @@ describe("mutations error formatting", () => {
     const conflictError =
       "there is no unique or exclusion constraint matching the ON CONFLICT specification";
     expect(friendlyError(conflictError)).toBe(
-      "A scoring synchronization issue occurred. Please refresh the match and try again.",
+      "A scoring synchronization issue occurred. Open the match again and try once more.",
     );
 
     const dupKeyError =

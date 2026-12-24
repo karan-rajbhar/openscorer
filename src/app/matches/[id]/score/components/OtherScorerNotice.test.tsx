@@ -1,12 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveLastChange } from "~/lib/hooks/useLiveState";
-import {
-  CORRECTION_WINDOW_MS,
-  OTHER_SCORER_WINDOW_MS,
-  OtherScorerNotice,
-  otherScorerChange,
-} from "./OtherScorerNotice";
+import { CORRECTION_WINDOW_MS, OTHER_SCORER_WINDOW_MS } from "../other-scorer";
+import { OtherScorerNotice } from "./OtherScorerNotice";
 
 let lastChange: LiveLastChange | null = null;
 vi.mock("~/lib/hooks/useLiveState", () => ({
@@ -15,27 +11,6 @@ vi.mock("~/lib/hooks/useLiveState", () => ({
 
 const NOW = Date.parse("2026-10-17T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
-
-describe("otherScorerChange", () => {
-  const change = { uid: "u2", name: "Ben Ito", at: ago(30_000) };
-
-  it("is the change when another scorer made it within the window", () => {
-    expect(otherScorerChange(change, "u1", NOW)).toBe(change);
-  });
-
-  it("is null for the viewer's own change, a stale one, or no user", () => {
-    expect(otherScorerChange(change, "u2", NOW)).toBeNull();
-    expect(
-      otherScorerChange(
-        { ...change, at: ago(OTHER_SCORER_WINDOW_MS) },
-        "u1",
-        NOW,
-      ),
-    ).toBeNull();
-    expect(otherScorerChange(change, null, NOW)).toBeNull();
-    expect(otherScorerChange(null, "u1", NOW)).toBeNull();
-  });
-});
 
 describe("OtherScorerNotice", () => {
   beforeEach(() => {
@@ -74,7 +49,7 @@ describe("OtherScorerNotice", () => {
   it("says what another scorer's correction changed, in words", () => {
     lastChange = {
       uid: "u2",
-      name: "Amit Jaiswal",
+      name: "Asha Stone",
       at: ago(30_000),
       correction: {
         kind: "swap_batters",
@@ -86,16 +61,16 @@ describe("OtherScorerNotice", () => {
         to_id: "p2",
       },
     };
-    const names: Record<string, string> = { p1: "Sandeep sir", p2: "Vinayak" };
+    const names: Record<string, string> = { p1: "Ravi", p2: "Noor" };
     render(
       <OtherScorerNotice matchId="m1" userId="u1" nameOf={(id) => names[id]} />,
     );
     fireEvent.click(
-      screen.getByRole("status", { name: "Amit Jaiswal made a correction. Show it" }),
+      screen.getByRole("status", { name: "Asha Stone made a correction. Show it" }),
     );
     expect(
       screen.getByText(
-        /Amit Jaiswal swapped Sandeep sir and Vinayak from 4\.4 to the end of the innings/,
+        /Asha Stone swapped Ravi and Noor from 4\.4 to the end of the innings/,
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
@@ -105,12 +80,12 @@ describe("OtherScorerNotice", () => {
   it("keeps a correction up longer than a ball", () => {
     lastChange = {
       uid: "u2",
-      name: "Karan",
+      name: "Mina",
       at: ago(5 * 60_000),
       correction: { kind: "over_bowler", over: 3, to_id: "k" },
     };
     render(<OtherScorerNotice matchId="m1" userId="u1" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Karan made a correction");
+    expect(screen.getByRole("status")).toHaveTextContent("Mina made a correction");
     act(() => {
       vi.advanceTimersByTime(CORRECTION_WINDOW_MS);
     });

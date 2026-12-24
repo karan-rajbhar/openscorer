@@ -6,16 +6,13 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { cardSurface } from "~/components/ds/card";
 import { getOnboardingProgress } from "~/app/dashboard/actions";
 import {
+  getStartedKey,
   onboardingComplete,
   onboardingSteps,
   type OnboardingProgress,
 } from "~/app/dashboard/onboarding";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
-
-export function getStartedKey(userId: string): string {
-  return `openscorer:get-started:${userId}`;
-}
 
 function readFlag(key: string): string | null {
   try {

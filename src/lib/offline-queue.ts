@@ -21,7 +21,9 @@ import type { BallEvent } from "~/app/matches/types";
 import { isDatabaseFailure } from "~/lib/db-errors";
 import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
+import { forgetMyPlayer } from "~/lib/my-players";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
+import { forgetRecentPlayer } from "~/lib/recent-players";
 import type { ScoreBasis } from "~/lib/score-basis";
 import type { ScoringDelta } from "~/lib/scoring-delta";
 import {
@@ -129,7 +131,8 @@ export interface QueuedEndInnings extends QueuedActionBase {
 
 export interface QueuedUndoLastBall extends QueuedActionBase {
   type: "undoLastBall";
-  payload: Record<string, never>;
+  /** `ballId`: the ball it takes back, where known; for this device only. */
+  payload: { ballId?: string };
 }
 
 export interface QueuedStartSuperOver extends QueuedActionBase {
@@ -209,6 +212,8 @@ export interface SwapBattersPayload {
   inningsId: string;
   fromBallId: string;
   toBallId: string | null;
+  /** Who faces the first of them before it; for this device only. */
+  strikerId?: string | null;
 }
 
 export interface QueuedSwapBatters extends QueuedActionBase {
@@ -356,7 +361,7 @@ function safeSetItem(key: string, value: string): boolean {
       const own = matchIdOfKey(key);
       if (own) queued.add(own);
       // Gentlest first: other matches' copies; then every undo history
-      // (undo then waits for the server); then every copy (a match then
+      // (undo then goes by the documents); then every copy (a match then
       // reopens without signal only once it has been read again).
       const passes: Array<() => number> = [
         () => pruneScorerData(queued, { all: true }),
@@ -428,6 +433,23 @@ function generateQueueId(): string {
  */
 export function newActionId(): string {
   return generateQueueId();
+}
+
+/** The latest actions this page sent, however they were answered. */
+const sent = new Set<string>();
+const SENT_KEPT = 200;
+
+export function noteSent(ids: readonly string[]): void {
+  for (const id of ids) {
+    sent.delete(id);
+    sent.add(id);
+  }
+  while (sent.size > SENT_KEPT) sent.delete(sent.values().next().value!);
+}
+
+/** Whether this page sent the action `id`: the change it made is not news here. */
+export function sentFromHere(id: string): boolean {
+  return sent.has(id);
 }
 
 // ---------------------------------------------------------------------------
@@ -756,13 +778,20 @@ function deadLetter(
     ...moved.map((m) => deadLetterItem(m.action, m.error)),
   ];
   const kept = pending.filter((a) => !ids.has(a.queueId));
-  return moveBetween(
+  const done = moveBetween(
     { key: getDlqKey(matchId), value: JSON.stringify(list) },
     {
       key: getActionsKey(matchId),
       after: kept.length ? JSON.stringify(kept) : null,
     },
   );
+  // The server has no such player: not one to offer for the next squad.
+  for (const { action } of done ? moved : []) {
+    if (action.type !== "addSquadPlayer" || !action.payload.isNew) continue;
+    forgetRecentPlayer(action.payload.userId);
+    forgetMyPlayer(action.payload.userId);
+  }
+  return done;
 }
 
 /**
@@ -927,7 +956,7 @@ export function hasPendingBalls(matchId: string): boolean {
 export function enqueuePendingBall(
   params: PendingBallParams,
   queueId?: string,
-  options?: { sent?: boolean },
+  options?: { sent?: boolean; basis?: ScoreBasis | null },
 ): QueuedBall {
   const action = enqueueAction(
     params.matchId,
@@ -1037,6 +1066,7 @@ export function replayTimeoutMs(actions: number): number {
  * network failure) when no reply comes within {@link replayTimeoutMs}.
  */
 export const postReplayBatch: ReplayTransport = async (batch) => {
+  noteSent(batch.actions.map((action) => action.id));
   const body = JSON.stringify(batch);
   const controller = new AbortController();
   const timer = setTimeout(
@@ -1060,8 +1090,8 @@ export const postReplayBatch: ReplayTransport = async (batch) => {
     try {
       json = await res.json();
     } catch (err) {
-      // The body stalled: no reply.
-      if (controller.signal.aborted) throw err;
+      // The body stalled or broke off: no reply.
+      if (controller.signal.aborted || res.ok) throw err;
       // Not JSON (a proxy error page): handled below by status.
     }
     // An answer, whatever it says: the connection was in use, and how long
@@ -1339,7 +1369,10 @@ async function flushSequentially(
       // The server words its refusals for people ("The batters at the
       // crease had changed..."), so the code says which failures are final.
       const refused = res.code === "action_refused";
-      if (action.instant) {
+      // A player who could not be put in the squad changes nothing on the
+      // score: what was scored after goes on, and the server says of each
+      // ball with them whether they may play.
+      if (action.instant && action.type !== "addSquadPlayer") {
         // One more try for a transient failure, then give up on it and on
         // what was predicted on top of it: the screen re-reads.
         if (!refused && !isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {

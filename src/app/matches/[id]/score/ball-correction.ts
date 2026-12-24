@@ -63,8 +63,13 @@ export interface BallCorrection {
   isWicket: boolean;
   dismissalType: string | null;
   fielderId: string | null;
+  /** Null for a wicket: whoever faced the ball. */
   dismissedPlayerId: string | null;
   noBallRuns: NoBallRuns | null;
+  /**
+   * Null: as they are stored by then. Another correction (the over's bowler,
+   * the batters' ends) may have put them right while this one was open.
+   */
   batsmanId?: string | null;
   bowlerId?: string | null;
   /** A wicket added after the batter batted on: who came in. */
@@ -173,15 +178,20 @@ export function correctionOf(d: DeliveryToEdit, f: Form): BallCorrection {
     dismissalType: out ? f.dismissalType : null,
     fielderId:
       out && needsFielder(f.dismissalType) ? fielderIdOf(f.fielderId) : null,
-    dismissedPlayerId: out
-      ? dismissesEitherBatter(f.dismissalType)
+    dismissedPlayerId:
+      out && dismissesEitherBatter(f.dismissalType)
         ? (f.dismissedPlayerId ?? f.batsmanId)
-        : f.batsmanId
-      : null,
+        : null,
     noBallRuns,
-    batsmanId: f.batsmanId,
-    bowlerId: f.bowlerId,
+    batsmanId: f.batsmanId === d.batsman_id ? null : f.batsmanId,
+    bowlerId: f.bowlerId === d.bowler_id ? null : f.bowlerId,
   };
+}
+
+/** Somebody else faced the ball: when the striker was out, so are they. */
+export function withStriker(f: Form, batsmanId: string | null): Partial<Form> {
+  const wasOut = f.dismissedPlayerId === f.batsmanId;
+  return wasOut ? { batsmanId, dismissedPlayerId: batsmanId } : { batsmanId };
 }
 
 export function needsFielder(type: string): boolean {

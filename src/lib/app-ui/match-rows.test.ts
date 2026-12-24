@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDay, endOf, scoreOf } from "../../../mobile/src/matches/row-words";
+import { byDay, endOf, scoreOf, whereOf } from "../../../mobile/src/matches/row-words";
 import { sidesInBattingOrder } from "~/lib/cricket";
 import type { MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
@@ -52,12 +52,27 @@ describe("the end of a match's row", () => {
     expect(words({ status: "scheduled", scheduled_at: null })).toEqual([]);
   });
 
+  it("has the ground under the time, unless it is late or the row says it elsewhere", () => {
+    const soon = makeMatch({ status: "scheduled", scheduled_at: new Date(Date.now() + 3_600_000).toISOString(), venue: " Oval " });
+    expect(endOf(soon).map((l) => l.words)[1]).toBe("Oval");
+    expect(endOf(soon, false)).toHaveLength(1);
+    expect(words({ status: "scheduled", scheduled_at: at(2020, 1, 4, 9), venue: "Oval" })).toEqual(["09:00", "Not started"]);
+    expect(words({ status: "scheduled", scheduled_at: null, venue: "Oval" })).toEqual(["Oval"]);
+    expect(words({ status: "completed", result_type: "tie", venue: "Oval" })).toEqual(["Tied"]);
+  });
+
   it("is how far a live one is", () => {
     const first = makeInnings({ total_runs: 120, total_wickets: 6, total_balls: 120, is_completed: true });
     expect(words({ innings: [makeInnings({ total_balls: 75 })] })).toEqual(["Live", "12.3 ov"]);
     expect(words({ innings: [first, makeInnings({ id: "inn-2", innings_number: 2, team_id: "t2" })] })).toEqual(["Live", "Break"]);
     // The score is on its way.
     expect(words({ innings: [] })).toEqual(["Live"]);
+  });
+
+  it("does not call a live one live while its score may be old", () => {
+    const live = makeMatch({ innings: [makeInnings({ total_balls: 75 })] });
+    expect(endOf(live, true, true)).toEqual([{ words: "Reconnecting", strong: false }, { words: "12.3 ov", strong: false }]);
+    expect(endOf(live)[0]).toEqual({ words: "Live", strong: true });
   });
 
   it("is the result without the winner, who stands in bold", () => {
@@ -71,6 +86,15 @@ describe("the end of a match's row", () => {
     expect(done("Coastal Kings won, the others did not come")).toEqual(["Won"]);
     expect(done(null)).toEqual(["Finished"]);
     expect(words({ status: "abandoned" })).toEqual(["Abandoned"]);
+  });
+});
+
+describe("a match that stands alone", () => {
+  it("says its day and its ground, a live one only the ground", () => {
+    const old = { scheduled_at: at(2020, 1, 4), venue: "Oval" };
+    expect(whereOf(makeMatch({ status: "completed", ...old }))).toBe("Sat 4 Jan 2020, Oval");
+    expect(whereOf(makeMatch({ status: "live", ...old }))).toBe("Oval");
+    expect(whereOf(makeMatch({ status: "completed", scheduled_at: old.scheduled_at, venue: null }))).toBe("Sat 4 Jan 2020");
   });
 });
 

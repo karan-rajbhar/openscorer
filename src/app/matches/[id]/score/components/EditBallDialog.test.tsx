@@ -35,7 +35,6 @@ describe("ball corrections in the keypad's terms", () => {
     expect(correctionOf(caught, form)).toMatchObject({
       dismissalType: "caught",
       fielderId: "f1",
-      dismissedPlayerId: "a1",
     });
   });
 
@@ -160,6 +159,52 @@ describe("EditBallDialog", () => {
     expect(
       screen.getByRole("button", { name: "Save ball 3.2" }),
     ).toHaveAccessibleDescription("Choose how the batter was out");
+  });
+});
+
+describe("Edit ball: another striker", () => {
+  // Radix Select scrolls its options and captures the pointer (not in jsdom).
+  Element.prototype.scrollIntoView ??= vi.fn();
+  Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+
+  const runOut = { ...caught, dismissal_type: "run_out", fielder_id: null };
+  const open = () => {
+    const onSave = vi.fn(async () => ({ error: null }));
+    render(
+      <EditBallDialog
+        open
+        onOpenChange={vi.fn()}
+        isProcessing={false}
+        delivery={runOut}
+        onSave={onSave}
+        battingTeamPlayers={[player("a1", "Asha"), player("a2", "Bina"), player("a7", "Gita")]}
+        bowlingTeamPlayers={[player("w1", "Wasim")]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Striker" }));
+    return onSave;
+  };
+
+  it("is the one out, when the old one was", async () => {
+    const onSave = open();
+    fireEvent.click(await screen.findByRole("option", { name: "Gita" }));
+    expect(screen.getByRole("radio", { name: /Gita/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save ball 3.2" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ batsmanId: "a7", dismissedPlayerId: "a7" }),
+      ),
+    );
+  });
+
+  it("cannot be the batter at the other end", async () => {
+    open();
+    expect(
+      await screen.findByRole("option", { name: "Bina, at the other end" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: "Gita" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 });
 

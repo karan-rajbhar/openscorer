@@ -19,6 +19,7 @@ import { ScreenBar } from "~/components/ds/screen";
 import { useFieldErrors } from "~/lib/hooks/useFieldErrors";
 import { createClub } from "../actions";
 import { useAuth } from "~/lib/auth";
+import { useForgetMine } from "~/lib/hooks/useMatchQueries";
 import { Loader2 } from "lucide-react";
 import { PageContainer } from "~/components/layout/page";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -27,6 +28,7 @@ export default function CreateClubPage() {
   const { user, loading: authLoading } = useAuth();
   const [saving, setSaving] = useState(false);
   const { errors, show, clear } = useFieldErrors<"name" | "short_name">();
+  const forgetMine = useForgetMine();
 
   if (authLoading) {
     return (
@@ -74,6 +76,9 @@ export default function CreateClubPage() {
       unstable_rethrow(err);
       show(form, { form: NETWORK_ERROR_MESSAGE });
       setSaving(false);
+    } finally {
+      // Also when the browser is sent on: that comes as an error too.
+      forgetMine();
     }
   };
 

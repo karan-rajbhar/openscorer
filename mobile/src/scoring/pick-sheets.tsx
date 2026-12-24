@@ -12,7 +12,9 @@ import { buildBatterRows, buildBowlerRows } from "~/app/matches/[id]/score/compo
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { oversFromBalls } from "~/lib/cricket";
 import { hapticUndo } from "~/lib/haptics";
-import { PlayerPicker, regularsOf } from "./player-picker";
+import { useDropMissing } from "~/lib/hooks/useDropMissing";
+import { joining, PlayerPicker } from "./player-picker";
+import { SENT_LATER } from "./words";
 
 const nameIn = (players: LoadedScreen["battingTeamPlayers"], id: string | null | undefined) =>
   players.find((p) => p.user_id === id)?.user?.full_name ?? "Batter";
@@ -83,6 +85,7 @@ function Batters({ s }: { s: LoadedScreen }) {
   /** After a wicket: the batter who stays in. */
   const stays = Boolean(strikerId) !== Boolean(nonStrikerId) ? (strikerId ?? nonStrikerId) : null;
   const [first, setFirst] = useState<string | null>(null);
+  useDropMissing(battingTeamPlayers.map((p) => p.user_id), first, () => setFirst(null));
   const [correcting, setCorrecting] = useState(false);
   const close = () => {
     s.setShowSelectBatsmen(false);
@@ -110,7 +113,7 @@ function Batters({ s }: { s: LoadedScreen }) {
       return;
     }
     close();
-    if (!s.currentBowlerId) s.setShowSelectBowler(true);
+    if (!s.currentBowlerId && !res.bowlerId) s.setShowSelectBowler(true);
   };
   const leavingId = both ? (s.batsmenFocus === "nonStriker" ? nonStrikerId : strikerId) : null;
   const leaving = leavingId ? nameIn(battingTeamPlayers, leavingId) : null;
@@ -121,7 +124,7 @@ function Batters({ s }: { s: LoadedScreen }) {
     Boolean(perf && ((perf.balls_faced ?? 0) > 0 || (perf.runs_scored ?? 0) > 0)) ||
     Boolean(s.currentInnings?.partnerships?.some((p) => p.batsman1_id === leavingId || p.batsman2_id === leavingId));
 
-  const pick = (id: string) => {
+  const pick = (id: string, name: string) => {
     if (s.isProcessing) return;
     if (both && leavingId) {
       if (id === leavingId) return;
@@ -131,7 +134,7 @@ function Batters({ s }: { s: LoadedScreen }) {
             toast.error(res.error);
             return;
           }
-          toast.success(`${leaving}'s runs and balls now go to ${nameIn(battingTeamPlayers, id)}`);
+          toast.success(`${leaving}'s runs and balls now go to ${name}`, res.queued ? { description: SENT_LATER } : undefined);
           close();
         });
         return;
@@ -180,11 +183,7 @@ function Batters({ s }: { s: LoadedScreen }) {
           key={first ?? "first"}
           rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: "Faces the first ball" } : r))}
           onPick={pick}
-          onAdd={s.createPickedPlayer("batting")}
-          addDisabled={s.addPlayerDisabledReason}
-          find={s.findPlayers}
-          regulars={regularsOf(s)}
-          busy={s.isProcessing}
+          joins={joining(s, "batting")}
         />
       )}
       {stays && s.isScorer && (
@@ -198,6 +197,9 @@ function Batters({ s }: { s: LoadedScreen }) {
 export function BowlerSheet({ s }: { s: LoadedScreen }) {
   const { currentBowlerId, match } = s;
   const [chosen, setChosen] = useState<string | null>(null);
+  // Closed, by a tap or by itself, it starts from the list again.
+  if (chosen && !s.showSelectBowler) setChosen(null);
+  useDropMissing(s.bowlingTeamPlayers.map((p) => p.user_id), chosen, () => setChosen(null));
   const rows = useMemo(
     () =>
       buildBowlerRows({
@@ -212,10 +214,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
       }).rows,
     [s.fieldingSide, s.bowlingTeamPlayers, s.currentInnings, s.battingOnlyIds, s.strikerId, s.nonStrikerId, currentBowlerId, s.lastOverBowlerId, match.overs_per_innings],
   );
-  const close = () => {
-    setChosen(null);
-    s.setShowSelectBowler(false);
-  };
+  const close = () => s.setShowSelectBowler(false);
   const midOver = Boolean(currentBowlerId) && s.rawDeliveries.some((d) => d.over_number === (match.current_over ?? 0));
   const settle = async (work: Promise<{ error: string | null }>) => {
     const res = await work;
@@ -244,7 +243,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
           <Button wide look="outline" label="Back to the list" onPress={() => setChosen(null)} />
         </>
       ) : (
-        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} onAdd={s.createPickedPlayer("bowling")} addDisabled={s.addPlayerDisabledReason} find={s.findPlayers} regulars={regularsOf(s)} busy={s.isProcessing} />
+        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} joins={joining(s, "bowling")} />
       )}
     </Sheet>
   );

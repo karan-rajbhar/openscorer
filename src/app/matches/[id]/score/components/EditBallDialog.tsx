@@ -19,22 +19,15 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { cn } from "~/lib/utils";
-import {
-  RETIREMENT_TYPES,
-  UNKNOWN_FIELDER,
-  dismissesEitherBatter,
-} from "./WicketDialog";
+import { UNKNOWN_FIELDER, dismissesEitherBatter } from "./WicketDialog";
 import type { TeamPlayer } from "~/lib/match-types";
-import { editedBall } from "~/lib/firebase/scoring/ball-docs";
-import { crossingRunsOf } from "~/lib/firebase/scoring/recompute";
 import {
-  battedOnAfter,
-  battingAfterOut,
-  laterBallsTo,
-  laterBatterProblem,
-} from "~/lib/scoring-correction";
-import type { BallByBallRow } from "~/lib/firebase/types";
-import { previewOf } from "../correction-preview";
+  canGoToOtherBatter,
+  editMissing,
+  editPreviewOf,
+  isBallEvent,
+  type EditCheck,
+} from "../edit-check";
 import { CorrectionChanges } from "./CorrectionChanges";
 import {
   KINDS,
@@ -44,6 +37,7 @@ import {
   formOfDelivery,
   needsFielder,
   runsLabelOf,
+  withStriker,
   type Form,
   type BallCorrection,
   type DeliveryToEdit,
@@ -377,11 +371,14 @@ function WicketFields({
 function PlayerFields({
   form,
   set,
+  nonStrikerId,
   battingTeamPlayers,
   bowlingTeamPlayers,
 }: {
   form: Form;
   set: SetForm;
+  /** At the other end on this ball, so not who faced it. */
+  nonStrikerId: string | null;
   battingTeamPlayers: TeamPlayer[];
   bowlingTeamPlayers: TeamPlayer[];
 }) {
@@ -396,15 +393,20 @@ function PlayerFields({
             </Label>
             <Select
               value={form.batsmanId ?? ""}
-              onValueChange={(v) => set({ batsmanId: v || null })}
+              onValueChange={(v) => set(withStriker(form, v || null))}
             >
               <SelectTrigger id="edit-batsman" className="h-11 text-xs">
                 <SelectValue placeholder="Choose" />
               </SelectTrigger>
               <SelectContent>
                 {battingTeamPlayers.map((p) => (
-                  <SelectItem key={p.user_id} value={p.user_id}>
+                  <SelectItem
+                    key={p.user_id}
+                    value={p.user_id}
+                    disabled={p.user_id === nonStrikerId}
+                  >
                     {p.user?.full_name ?? "Unknown"}
+                    {p.user_id === nonStrikerId && ", at the other end"}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -471,10 +473,7 @@ export function EditBallDialog({
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
 
   // Runs awarded between balls are not deliveries: undo them instead.
-  const isEvent =
-    delivery.extra_type === "penalty" ||
-    delivery.extra_type === "bonus" ||
-    !delivery.bowler_id;
+  const isEvent = isBallEvent(delivery);
   const position = `${delivery.over_number ?? 0}.${delivery.ball_number ?? 1}`;
   const correction = correctionOf(delivery, form);
   const checked = preview
@@ -486,10 +485,7 @@ export function EditBallDialog({
         laterBatterId,
       )
     : null;
-  const missing =
-    correctionMissing(form) ??
-    (checked?.conflict && !laterBatterId ? "Choose who came in" : null) ??
-    (checked?.blocked ? "Check the later balls first" : null);
+  const missing = editMissing(form, checked, laterBatterId);
 
   const endsFrom = onEndsWrongFrom ? (checked?.endsFrom ?? null) : null;
   const save = async (thenFixEnds = false) => {
@@ -535,18 +531,13 @@ export function EditBallDialog({
               battingTeamPlayers={battingTeamPlayers}
               bowlingTeamPlayers={bowlingTeamPlayers}
               onWrongBatterOut={
-                onWrongBatterOut &&
-                delivery.is_wicket &&
-                delivery.dismissal_type &&
-                !dismissesEitherBatter(delivery.dismissal_type) &&
-                delivery.non_striker_id
-                  ? onWrongBatterOut
-                  : undefined
+                canGoToOtherBatter(delivery) ? onWrongBatterOut : undefined
               }
             />
             <PlayerFields
               form={form}
               set={set}
+              nonStrikerId={delivery.non_striker_id ?? null}
               battingTeamPlayers={battingTeamPlayers}
               bowlingTeamPlayers={bowlingTeamPlayers}
             />
@@ -658,113 +649,6 @@ function useBallLog(open: boolean, preview: EditPreview | null) {
     };
   }, [open, load]);
   return loaded;
-}
-
-/** What an edit does to its innings, worked out on the phone. */
-interface EditCheck {
-  result: ReturnType<typeof previewOf>;
-  /**
-   * The edit makes this ball a wicket of a batter the later balls still
-   * have batting: who came in must be said (`laterBallsTo`). `canComeIn`:
-   * whether a player can have been that batter (not the partner at the
-   * other end, nor a batter already out: `laterBatterProblem`).
-   */
-  conflict: {
-    outId: string;
-    positions: string[];
-    canComeIn: (id: string) => boolean;
-  } | null;
-  /** The log would still have a batter at the crease after they were out. */
-  blocked: boolean;
-  /**
-   * The edit changes whether the batters crossed on this ball, and a later
-   * ball still has them at the old ends: that ball's id, where Fix a
-   * mistake's "wrong ends from here" starts. Null: nothing to fix.
-   */
-  endsFrom: { id: string; position: string; crossesNow: boolean } | null;
-}
-
-/**
- * The innings' log with the edit applied (and the later balls given to
- * whoever came in, when a wicket is added after the batter batted on), as
- * `update_ball` would store it; null until the log is read.
- */
-export function editPreviewOf(
-  preview: EditPreview,
-  log: readonly LoggedBall[] | null | undefined,
-  delivery: DeliveryToEdit,
-  correction: BallCorrection,
-  laterBatterId: string | null,
-): EditCheck | null {
-  if (!log) return null;
-  const stored = log.find((b) => b.id === delivery.id);
-  if (!stored) return null;
-  const innings = log
-    .filter((b) => b.innings_id === stored.innings_id)
-    .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-  const edited = editedBall(
-    stored as unknown as BallByBallRow,
-    correction,
-  ) as unknown as LoggedBall;
-  let after: LoggedBall[] = innings.map((b) =>
-    b.id === stored.id ? edited : b,
-  );
-  const on = battedOnAfter(after, edited);
-  const withEdit = after;
-  const conflict = on
-    ? {
-        outId: on.outId,
-        positions: on.later.map(
-          (b) => `${b.over_number ?? 0}.${b.ball_number ?? 1}`,
-        ),
-        canComeIn: (id: string) =>
-          !laterBatterProblem(withEdit, edited.id, on.outId, id),
-      }
-    : null;
-  if (on && laterBatterId) {
-    after = laterBallsTo(after, edited.id, on.outId, laterBatterId);
-  }
-  const already = battingAfterOut(innings);
-  const blocked =
-    (!on || Boolean(laterBatterId)) &&
-    [...battingAfterOut(after)].some((k) => !already.has(k));
-  const result = previewOf(
-    preview.rules,
-    { id: stored.innings_id ?? "", team_id: preview.teamId },
-    innings,
-    after,
-    null,
-  );
-  // Odd runs made even (or the other way) on a plain ball: the later balls
-  // keep the striker they were stored with, now at the wrong end. (A
-  // wicket's ends depend on who came in: Edit ball asks that itself.)
-  const crossedBefore = crossingRunsOf(stored) % 2 === 1;
-  const crossedNow = crossingRunsOf(edited) % 2 === 1;
-  // The next delivery: not an event between balls (penalty or bonus runs,
-  // a retirement), which no batter faced.
-  const next = innings.find(
-    (b) =>
-      (b.seq ?? 0) > (stored.seq ?? 0) &&
-      Boolean(b.bowler_id) &&
-      b.extra_type !== "penalty" &&
-      b.extra_type !== "bonus" &&
-      !(
-        b.is_wicket &&
-        RETIREMENT_TYPES.some((r) => r.value === b.dismissal_type)
-      ),
-  );
-  const endsFrom =
-    crossedBefore !== crossedNow &&
-    !stored.is_wicket &&
-    !edited.is_wicket &&
-    next
-      ? {
-          id: next.id,
-          position: `${next.over_number ?? 0}.${next.ball_number ?? 1}`,
-          crossesNow: crossedNow,
-        }
-      : null;
-  return { result, conflict, blocked, endsFrom };
 }
 
 /**

@@ -10,6 +10,7 @@ const session = vi.hoisted(() => ({
   user: null as { id: string } | null,
   /** Whose matches were asked for. */
   askedFor: [] as unknown[],
+  failed: null as Error | null,
 }));
 vi.mock("~/lib/auth", () => ({
   useAuth: () => ({ user: session.user, loading: false }),
@@ -30,7 +31,7 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useMatchesQuery: () => ({
     data: matches,
     isLoading: false,
-    error: null,
+    error: session.failed,
     refetch: vi.fn(),
   }),
   useMyMatchesQuery: (userId: unknown) => {
@@ -49,6 +50,14 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
 import MatchesPage from "./page";
 
 describe("Matches list", () => {
+  it("stays when it could not be read again in the background", () => {
+    session.failed = new Error("Failed to fetch");
+    render(<MatchesPage />);
+    expect(screen.getByText("Match abandoned: Rain")).toBeInTheDocument();
+    expect(screen.queryByText(/could not load/i)).toBeNull();
+    session.failed = null;
+  });
+
   it("lists abandoned matches under No result", () => {
     render(<MatchesPage />);
     expect(screen.getByText("No result")).toBeInTheDocument();

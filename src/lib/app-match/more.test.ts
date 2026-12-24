@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf } from "../../../mobile/src/matches/more";
+import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
+import { makeInnings, makeMatch } from "~/test/factories";
+
+const nobody = { scorer: false, organiser: false, club: false };
+const all = { scorer: true, organiser: true, club: true };
+const innings = [makeInnings({ total_balls: 120 })];
+
+describe("what \"⋯\" on a match's page offers", () => {
+  const keys = (match: Match, rights = nobody) => moreOf(match, rights).map((group) => group.map((i) => i.key));
+
+  it("has a report of a match that is over, and a way to say that it is wrong", () => {
+    expect(keys(makeMatch({ status: "completed", innings }))).toEqual([["report", "wrong"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings }))).toEqual([["report"]]);
+    // Won without a ball: there is no scorecard to print.
+    expect(keys(makeMatch({ status: "completed" }))).toEqual([["wrong"]]);
+  });
+
+  it("leads who may correct it to do so", () => {
+    expect(keys(makeMatch({ status: "completed", innings }), { ...nobody, scorer: true })).toEqual([["report", "fix"]]);
+  });
+
+  it("lets its organisers move it, but only before it begins", () => {
+    expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["when", "club", "delete"]]);
+    expect(keys(makeMatch({ status: "live", innings }), all)).toEqual([["club", "delete"]]);
+    expect(keys(makeMatch({ status: "completed", innings }), all)).toEqual([["report", "fix"], ["club", "delete"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), { ...all, club: false })).toEqual([["when", "delete"]]);
+  });
+
+  it("does not let a co-scorer change what is the organisers'", () => {
+    expect(keys(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })).toEqual([]);
+  });
+
+  it("says what becomes of its club", () => {
+    const titles = (match: Match) => moreOf(match, all).flat().map((i) => i.title);
+    expect(titles(makeMatch())).toContain("Add it to a club");
+    expect(titles(makeMatch({ club_id: "c1" }))).toContain("Change its club");
+  });
+
+  it("is not there for a follower who would find nothing", () => {
+    expect(offersMore(makeMatch({ status: "live", innings }), false)).toBe(false);
+    expect(offersMore(makeMatch({ status: "scheduled" }), false)).toBe(false);
+    expect(offersMore(makeMatch({ status: "completed", innings }), false)).toBe(true);
+    expect(offersMore(makeMatch({ status: "live", innings }), true)).toBe(true);
+  });
+});
+
+it("a message to a scorer ends where they say what is wrong", () => {
+  expect(mistakeMessage(makeMatch(), "https://site.test")).toBe(
+    "Something looks wrong in the scorecard of Royal Tigers v Coastal Kings:\nhttps://site.test/matches/m1?tab=scorecard\nWhat is wrong: ",
+  );
+});
+
+describe("another day, time or ground", () => {
+  // By this computer's clock, as the phone has its own.
+  const at = (local: string) => new Date(local).toISOString();
+  const match = makeMatch({ status: "scheduled", scheduled_at: at("2026-11-01T15:30"), venue: "Park ground", umpire1_name: "Lee Brook" });
+
+  it("starts from what is planned", () => {
+    expect(whenOf(match)).toEqual({ day: "2026-11-01", time: "15:30", venue: "Park ground" });
+    expect(whenOf(makeMatch())).toEqual({ day: "", time: "10:00", venue: "" });
+  });
+
+  it("has nothing to send while nothing is changed", () => {
+    expect(moveOf(match, whenOf(match))).toBeNull();
+    expect(moveOf(match, { ...whenOf(match), venue: " Park ground " })).toBeNull();
+  });
+
+  it("asks for a day where there is none", () => {
+    expect(moveOf(makeMatch(), { day: "", time: "10:00", venue: "Park ground" })).toBeNull();
+    expect(moveOf(makeMatch(), { day: "2026-11-02", time: "10:00", venue: "" })).toMatchObject({ scheduledAt: at("2026-11-02T10:00"), venue: null });
+  });
+
+  it("keeps the umpires, whom the server would take off", () => {
+    expect(moveOf(match, { day: "2026-11-08", time: "09:00", venue: "Hill ground " })).toEqual({
+      scheduledAt: at("2026-11-08T09:00"), venue: "Hill ground", umpire1Name: "Lee Brook", umpire2Name: null,
+    });
+    expect(moveOf(match, { ...whenOf(match), venue: "" })).toMatchObject({ scheduledAt: match.scheduled_at, venue: null, umpire1Name: "Lee Brook" });
+  });
+});
+
+describe("the club of a match", () => {
+  const clubs = [{ id: "c1", name: "Riverside CC" }, { id: "c2", name: "Hill CC" }];
+
+  it("waits for a club, and for whose players count", () => {
+    expect(clubChangeOf(makeMatch(), clubs, "", null)).toMatchObject({ change: null, button: "Choose a club", note: null });
+    // Who has played for the club before is still being looked up.
+    expect(clubChangeOf(makeMatch(), clubs, "c1", null)).toMatchObject({ change: null, button: "Add to Riverside CC" });
+  });
+
+  it("puts a match into a club", () => {
+    expect(clubChangeOf(makeMatch(), clubs, "c1", "team1")).toEqual({
+      change: { club: "c1", side: "team1" }, button: "Add to Riverside CC", done: "Added to Riverside CC",
+      note: "The other team, Coastal Kings, is from outside the club. Its players keep their own stats.",
+    });
+  });
+
+  it("saves only what is new", () => {
+    const match = makeMatch({ club_id: "c1" });
+    expect(clubChangeOf(match, clubs, "c1", "both")).toMatchObject({ change: null, button: "Save" });
+    expect(clubChangeOf(match, clubs, "c1", "team2")).toMatchObject({ change: { club: "c1", side: "team2" }, done: "Saved" });
+    expect(clubChangeOf(match, clubs, "c2", "both")).toMatchObject({ change: { club: "c2", side: "both" }, button: "Add to Hill CC" });
+  });
+
+  it("takes a match out of its club", () => {
+    expect(clubChangeOf(makeMatch({ club_id: "c1", club_side: "team1" }), clubs, NO_CLUB, null)).toEqual({
+      change: { club: null, side: "both" }, button: "Take it out of Riverside CC", done: "Taken out of Riverside CC", note: "The match leaves the figures of Riverside CC.",
+    });
+  });
+});
+
+describe("what goes with a deleted match", () => {
+  const bat = (id: string) => ({ id, user_id: id, runs_scored: 20, balls_faced: 20, fours: 1, sixes: 0, is_out: true }) as BattingPerformance;
+  const bowl = (id: string) => ({ id, user_id: id, balls_bowled: 60, overs_bowled: 10, runs_conceded: 40, wickets_taken: 1, maidens: 0 }) as BowlingPerformance;
+  const played = [
+    makeInnings({ total_balls: 120, batting_performances: [bat("a"), bat("b")], bowling_performances: [bowl("x")] }),
+    makeInnings({ id: "inn-2", innings_number: 2, team_id: "t2", total_balls: 67, batting_performances: [bat("x")], bowling_performances: [bowl("a")] }),
+  ];
+
+  it("names the balls, the players and the tournament's table", () => {
+    expect(lostWith(makeMatch({ status: "completed", innings: played, tournament_id: "w1", tournament: { id: "w1", name: "Winter Cup" } }))).toBe(
+      "Its scorecard and 187 balls go, and what 3 players did in it leaves their figures. The table of Winter Cup is worked out again without it. This cannot be undone.",
+    );
+  });
+
+  it("says when it is being played", () => {
+    expect(lostWith(makeMatch({ status: "live", innings: [makeInnings({ total_balls: 1, batting_performances: [bat("a")] })] }))).toBe(
+      "It is being played now. Its scorecard and 1 ball go, and what 1 player did in it leaves their figures. This cannot be undone.",
+    );
+  });
+
+  it("makes no more of a match nobody played", () => {
+    expect(lostWith(makeMatch({ status: "scheduled", tournament_snapshot: { name: "Winter Cup" } }))).toBe("No ball was bowled in it. It leaves the matches of Winter Cup. This cannot be undone.");
+    expect(lostWith(makeMatch({ status: "scheduled" }))).toBe("No ball was bowled in it. This cannot be undone.");
+  });
+});
+
+it("a deleted match takes all its pages along, also the one for scoring under its own", () => {
+  const [home, cup, own, scoring, player] = [{}, { params: { id: "w1" } }, { params: { id: "m1", tab: "scorecard" } }, { params: { id: "m1" } }, { params: { id: "p1" } }];
+  expect(pagesOnTop(makeMatch(), [home, own])).toBe(1);
+  expect(pagesOnTop(makeMatch(), [home, cup, scoring, own])).toBe(2);
+  // Seen before, on the way to a player: that one is further down.
+  expect(pagesOnTop(makeMatch(), [home, own, player, own])).toBe(1);
+  // Opened alone: there is nothing to go back to.
+  expect(pagesOnTop(makeMatch(), [own])).toBe(1);
+  expect(pagesOnTop(makeMatch(), [])).toBe(0);
+});

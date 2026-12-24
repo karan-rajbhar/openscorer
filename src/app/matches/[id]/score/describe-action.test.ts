@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedAction } from "~/lib/offline-queue";
-import { describeQueuedAction } from "./describe-action";
+import { describeQueuedAction, namesWith } from "./describe-action";
 
 const names: Record<string, string> = {
   w1: "Starc",
@@ -55,5 +55,27 @@ describe("describeQueuedAction", () => {
         nameOf,
       ),
     ).toBe("5 penalty runs to Kent");
+  });
+
+  it("names a new player who was given up with the ball before them", () => {
+    const joining = {
+      queueId: "q0",
+      matchId: "m",
+      enqueuedAt: 0,
+      type: "addSquadPlayer",
+      payload: { teamId: "t1", userId: "new", name: "Asha More", isNew: true },
+    } as QueuedAction;
+    const bowls = {
+      queueId: "q1",
+      matchId: "m",
+      enqueuedAt: 0,
+      type: "setBowler",
+      payload: { bowlerId: "new" },
+    } as QueuedAction;
+    expect(describeQueuedAction(bowls, nameOf)).toBe("Bowler: the bowler");
+    const known = namesWith(nameOf, [joining, bowls]);
+    expect(describeQueuedAction(bowls, known)).toBe("Bowler: Asha More");
+    expect(known("w1")).toBe("Starc");
+    expect(known("nobody")).toBeNull();
   });
 });

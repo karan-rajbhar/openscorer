@@ -5,14 +5,18 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient, getFirebaseDb } from "~/lib/firebase/client";
 import {
   ensureLiveScorecard,
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
-import { fetchMatchList, fetchMyMatches } from "~/app/matches/match-list";
+import {
+  fetchListMatch,
+  fetchMatchList,
+  fetchMyMatches,
+} from "~/app/matches/match-list";
 import {
   clubsForMatch,
   clubWithRecords,
@@ -31,6 +35,7 @@ import { sortRows } from "~/lib/firebase/filters";
 import { readDoc } from "~/lib/firebase/realtime";
 import { OVERS_COLLECTION, type OversRow } from "~/lib/firebase/scorecard";
 import { overSummariesOf } from "~/lib/firebase/views";
+import { putMatch, rereadAround } from "~/lib/listed-match";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
   applyLiveScorecard,
@@ -414,8 +419,20 @@ export function useMatchesQuery(
     queryKey: ["matches", filters?.status, filters?.limit, filters?.clubId],
     // Straight from Firestore (public read): the same reads as the
     // `getMatches` server action, without a server request.
-    queryFn: async () =>
-      (await fetchMatchList(createClient(), filters)) as unknown as Match[],
+    queryFn: async ({ client, queryKey }) => {
+      const fresh = (await fetchMatchList(
+        createClient(),
+        filters,
+      )) as unknown as Match[];
+      // No longer among the live ones: over, and to be put with the results.
+      if (filters?.status === "live") {
+        const live = new Set(fresh.map((m) => m.id));
+        for (const { id } of client.getQueryData<Match[]>(queryKey) ?? []) {
+          if (!live.has(id)) rereadListed(client, id);
+        }
+      }
+      return fresh;
+    },
     staleTime: 30 * 1000, // 30 seconds
     // No listeners here: a live-matches query listener would bill a read
     // for every ball of every live match. Refetch on return instead.
@@ -441,30 +458,53 @@ export function useMyMatchesQuery(userId?: string | null) {
   });
 }
 
+/** Listed matches about to be read again. */
+const rereads = new Set<string>();
+
+/**
+ * Reads a listed match again and puts it into every list and page that has
+ * it or now should (`putMatch`): 1 read, once per burst however many cards
+ * show it.
+ */
+function rereadListed(queryClient: QueryClient, id: string) {
+  if (rereads.has(id)) return;
+  rereads.add(id);
+  setTimeout(async () => {
+    rereads.delete(id);
+    const fresh = await fetchListMatch(createClient(), id).catch(() => null);
+    if (fresh) putMatch(queryClient, fresh as unknown as Match);
+    else rereadAround(queryClient, id);
+  }, LIVE_REFETCH_DELAY_MS);
+}
+
 /**
  * A live match in a list (match cards), kept current from its
  * `live_state` doc: 1 read per change per live card, no list listener. The
- * totals are patched in place; a new innings or a finished match refetches
- * the match lists once (debounced, shared by every card).
+ * totals are patched in place; after a new innings or the end of the match
+ * that one match is read again. With `listen` off (a card on a page behind
+ * another one) nothing is read, and the score last seen stays.
  */
-export function useLiveListMatch(match: Match): Match {
+export function useLiveListMatch(match: Match, listen = true): Match {
   const queryClient = useQueryClient();
-  const listening = match.status === "live" && isMatchId(match.id);
-  const live = useLiveState(listening ? match.id : null);
-  /** live_state version the lists were last refetched for. */
-  const refetchedFor = useRef<number | null>(null);
-  const { state, version } = live;
+  const isLive = match.status === "live" && isMatchId(match.id);
+  const live = useLiveState(isLive && listen ? match.id : null);
+  const { version } = live;
+  const [seen, setSeen] = useState(live.state);
+  if (live.state && live.state !== seen) setSeen(live.state);
+  const state = live.state ?? (isLive && seen?.match_id === match.id ? seen : null);
+  /** live_state version the match was last read again for. */
+  const rereadFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!state || version === null || refetchedFor.current === version) return;
+    if (!state || version === null || rereadFor.current === version) return;
     const structural =
       (state.status != null && state.status !== match.status) ||
       (state.innings_number != null &&
         !match.innings?.some((i) => i.innings_number === state.innings_number));
     if (!structural) return;
-    refetchedFor.current = version;
-    scheduleInvalidate(queryClient, ["matches"], LIVE_REFETCH_DELAY_MS);
+    rereadFor.current = version;
+    rereadListed(queryClient, match.id);
   }, [state, version, match, queryClient]);
-  const waiting = listening && !live.loaded && live.status !== "error";
+  const waiting = isLive && !state && !live.loaded && live.status !== "error";
   return useMemo(
     () =>
       // The list's score of an innings in progress comes from the match
@@ -541,6 +581,26 @@ export function useUserManagedClubsQuery(
 }
 
 /**
+ * What this browser keeps of one's clubs, teams and tournaments for the
+ * forms, some minutes each, is read again when it is next needed. For when
+ * one was made: the next form offers it.
+ */
+export function useForgetMine() {
+  const queries = useQueryClient();
+  return () => {
+    for (const area of [
+      "userManagedClubs",
+      "userAdminClubIds",
+      "myClubs",
+      "matchWizardData",
+      "matchWizardScope",
+    ]) {
+      void queries.invalidateQueries({ queryKey: [area], refetchType: "none" });
+    }
+  };
+}
+
+/**
  * TanStack Query hook for Set of Club IDs where user is owner/admin.
  * Powers canScoreMatch() in Dashboard and MatchesPage without redundant queries.
  */
@@ -583,15 +643,25 @@ export interface HistoricalMatchSummary {
   result_description: string | null;
   team1_id: string;
   team2_id: string;
+  overs_per_innings?: number | null;
+  innings_per_side?: number | null;
+  balls_per_over?: number | null;
   innings?: Array<{
+    id?: string;
     team_id: string;
     innings_number?: number | null;
     total_runs: number;
     total_wickets: number;
+    total_balls?: number | null;
     total_overs: number;
+    target_runs?: number | null;
+    is_completed?: boolean | null;
+    declared?: boolean | null;
+    follow_on?: boolean | null;
   }>;
 }
 
+/** The innings as each match carries them (`innings_summary`): any other column would cost a read for each innings. */
 const HEAD_TO_HEAD_SELECT = `
   id,
   title,
@@ -604,7 +674,10 @@ const HEAD_TO_HEAD_SELECT = `
   result_description,
   team1_id,
   team2_id,
-  innings(team_id, innings_number, total_runs, total_wickets, total_overs)
+  overs_per_innings,
+  innings_per_side,
+  balls_per_over,
+  innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, target_runs, is_completed, declared, follow_on)
 `;
 
 /**
@@ -789,7 +862,8 @@ export function useCanDeleteMatchQuery(
  *   scorecard yet) it is also refetched once per change (debounced) while
  *   `refetchOnChange` is true; a skipped change marks the data dirty and
  *   the next `refetchOnChange` flip catches up once.
- * - A 30s poll runs only while the listener is in error.
+ * - A 30s poll runs only while the listener is in error, or a live match
+ *   could not be read again (its end is the last change there is).
  */
 export function useMatchDetailQuery(
   matchId?: string | null,
@@ -826,7 +900,8 @@ export function useMatchDetailQuery(
     enabled: Boolean(matchId),
     staleTime: 30 * 1000,
     refetchInterval: (q) =>
-      live.status === "error" && q.state.data?.status === "live"
+      (live.status === "error" || q.state.status === "error") &&
+      q.state.data?.status === "live"
         ? LIVE_FALLBACK_POLL_MS
         : false,
   });
@@ -835,7 +910,8 @@ export function useMatchDetailQuery(
   const card = useLiveScorecardWhileLive(
     matchId,
     options.liveScorecard ?? false,
-    status,
+    // It has the last figures too, until the match is read after its end.
+    query.data?.status === "live" ? "live" : status,
   );
   const cardRef = useRef(card);
   useEffect(() => {
@@ -882,7 +958,7 @@ export function useMatchDetailQuery(
   const data = useMemo(
     () =>
       query.data
-        ? applyLiveScorecard(applyLiveState(query.data, live.state), card)
+        ? applyLiveState(applyLiveScorecard(query.data, card), live.state)
         : query.data,
     [query.data, live.state, card],
   );

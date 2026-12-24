@@ -7,21 +7,28 @@ import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "@/bridge/toast";
 import { AbandonSheet, EndInningsSheet, PenaltySheet, RetireSheet, TargetSheet, ToolsSheet, UnsavedSheet } from "@/scoring/tool-sheets";
-import { Banners } from "@/scoring/banners";
+import { AfterMatch, PotmSheet, SuperOverSheet } from "@/scoring/after-match";
+import { Banners, Refused } from "@/scoring/banners";
 import { Board, Crease } from "@/scoring/board";
+import { BreakSheet, DrawSheet } from "@/scoring/break-sheet";
 import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
+import { FixSheet } from "@/scoring/fix-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
+import { useOtherScorer } from "@/scoring/other-scorer";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
+import { ScorersSheet } from "@/scoring/scorers-sheet";
+import { SettingsSheet } from "@/scoring/settings-sheet";
+import { SquadSheet } from "@/scoring/squad-sheet";
 import { openShare } from "@/matches/match-sheet-store";
 import { useRememberScoring } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
 import { SunlightColors, useColors } from "@/ui/theme";
+import { TAKING_BACK } from "~/app/matches/[id]/score/saving/undo-notice";
 import { useScoringScreen, type LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
-import { formatMatchResult } from "~/lib/cricket";
 import { freeHitsOn } from "~/lib/free-hit";
 
 export default function ScorePage() {
@@ -54,6 +61,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const [tools, setTools] = useState(false);
+  const [scorers, setScorers] = useState(false);
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
   const { match } = s;
@@ -66,8 +74,9 @@ function Scoring({ s }: { s: LoadedScreen }) {
     }
   };
   // One reason at a time, and none the banner above already gives.
-  const waiting = s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
+  const waiting = s.takingBack ? TAKING_BACK : s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
   useLockScreenScore(s);
+  useOtherScorer(s);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {Platform.OS === "android" && s.sunlightMode && inFront ? <SunlightBars /> : null}
@@ -86,15 +95,16 @@ function Scoring({ s }: { s: LoadedScreen }) {
       />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: keypad ? 12 : inset.bottom + 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
         <Board s={s} />
+        <Refused s={s} />
         {over ? (
-          <Empty icon={Trophy} title={formatMatchResult(match) ?? "Match over"} action="See the scorecard" onAction={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
+          <AfterMatch s={s} onShare={() => openShare(match)} />
         ) : match.status === "scheduled" ? (
           <Empty icon={Trophy} title="Ready to start" note="Record the toss, then choose who opens." action="Record the toss" onAction={() => s.setTossDialogDismissed(false)} />
         ) : (
           <>
             <Banners s={s} />
             {!s.atInningsBreak && <Crease s={s} />}
-            {s.undoNotice && s.isScorer ? <Button look="soft" label="Put the ball back" testID="redo" onPress={() => void s.handleRedo()} /> : null}
+            {s.undoNotice?.canRedo && !s.undoNotice.pending && s.isScorer ? <Button look="soft" label="Put the ball back" testID="redo" onPress={() => void s.handleRedo()} /> : null}
           </>
         )}
       </ScrollView>
@@ -119,13 +129,21 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <BowlerSheet s={s} />
       <WicketSheet s={s} />
       <EditBallSheet s={s} />
+      <FixSheet s={s} />
       <EndInningsSheet s={s} />
       <RetireSheet s={s} />
       <PenaltySheet s={s} />
       <TargetSheet s={s} />
       <AbandonSheet s={s} />
       <UnsavedSheet s={s} />
-      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} />
+      <SuperOverSheet s={s} />
+      <BreakSheet s={s} />
+      <DrawSheet s={s} />
+      <PotmSheet s={s} />
+      <SettingsSheet s={s} />
+      <SquadSheet s={s} />
+      <ScorersSheet s={s} open={scorers} onClose={() => setScorers(false)} />
+      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} onScorers={() => setScorers(true)} />
     </View>
   );
 }

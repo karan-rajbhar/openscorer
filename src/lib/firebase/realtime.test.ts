@@ -13,6 +13,7 @@ vi.mock("firebase/firestore", () => ({
   doc: (_db: unknown, table: string, id: string) => ({ path: `${table}/${id}` }),
   onSnapshot: (
     ref: { path: string },
+    _options: { includeMetadataChanges: true },
     next: (snap: unknown) => void,
     error: (err: Error) => void,
   ) => {
@@ -31,8 +32,8 @@ vi.mock("firebase/firestore", () => ({
 
 import { watchDoc } from "./realtime";
 
-function snap(data: Record<string, unknown> | null) {
-  return { exists: () => data !== null, data: () => data };
+function snap(data: Record<string, unknown> | null, fromCache = false) {
+  return { exists: () => data !== null, data: () => data, metadata: { fromCache } };
 }
 
 function setHidden(hidden: boolean) {
@@ -167,6 +168,119 @@ describe("watchDoc", () => {
     expect(listeners).toHaveLength(2);
     expect(warn).toHaveBeenCalled();
     stop();
+  });
+
+  describe("says whether the server answers", () => {
+    /** Each status once: told again it changes nothing. */
+    const watch = (pauseWhenHiddenMs: number | null = null) => {
+      const said: string[] = [];
+      const next = vi.fn();
+      const stop = watchDoc({} as never, "live_state", "m1", {
+        next,
+        status: (s) => void (s !== said.at(-1) && said.push(s)),
+      }, { pauseWhenHiddenMs });
+      return { said, next, stop };
+    };
+
+    it("not when it takes a moment", () => {
+      const { said, next, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(2_000);
+      listeners[0]!.next(snap({ version: 1 }));
+      vi.advanceTimersByTime(60_000);
+      expect(said).toEqual(["connecting", "connected"]);
+      // The server had nothing newer: the page has it already.
+      expect(next).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it("when what is shown is only this device's copy", () => {
+      const { said, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(3_000);
+      expect(said).toEqual(["connecting", "connected", "connecting"]);
+      listeners[0]!.next(snap({ version: 2 }));
+      expect(said.at(-1)).toBe("connected");
+      stop();
+    });
+
+    it("when the connection went while nothing changed, and when it is back", () => {
+      const { said, next, stop } = watch();
+      listeners[0]!.next(snap({ version: 1 }));
+      listeners[0]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(3_000);
+      expect(said.at(-1)).toBe("connecting");
+      listeners[0]!.next(snap({ version: 1 }));
+      expect(said.at(-1)).toBe("connected");
+      expect(next).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it("without a word when a page comes back to a healthy line, and after a moment to a dead one", () => {
+      const { said, stop } = watch(60_000);
+      listeners[0]!.next(snap({ version: 1 }));
+      const away = () => { setHidden(true); vi.advanceTimersByTime(60_000); setHidden(false); };
+      away();
+      listeners[1]!.next(snap({ version: 1 }, true));
+      vi.advanceTimersByTime(1_000);
+      listeners[1]!.next(snap({ version: 5 }));
+      expect(said).toEqual(["connecting", "connected", "paused", "connected"]);
+      away();
+      vi.advanceTimersByTime(2_999);
+      expect(said.at(-1)).toBe("paused");
+      vi.advanceTimersByTime(1);
+      expect(said.at(-1)).toBe("connecting");
+      stop();
+    });
+
+    it("no more once nobody listens", () => {
+      const { said, stop } = watch();
+      stop();
+      vi.advanceTimersByTime(10_000);
+      expect(said).toEqual(["connecting"]);
+    });
+  });
+
+  describe("and what this device has stored of the document", () => {
+    const watch = (stored: (copy: { version: number } | null) => { version: number } | null | undefined) => {
+      const said: string[] = [];
+      const next = vi.fn();
+      const stop = watchDoc<{ version: number }>({} as never, "live_state", "m1", { next, status: (s) => void said.push(s) }, { stored });
+      return { said, next, stop };
+    };
+
+    it("gives what is known to be newer in its place, until the server answers", () => {
+      const { said, next, stop } = watch((copy) => ((copy?.version ?? 0) < 90 ? { version: 90 } : copy));
+      listeners[0]!.next(snap({ version: 40 }, true));
+      expect(next.mock.calls).toEqual([[{ version: 90 }]]);
+      expect(said).toEqual(["connected"]);
+      listeners[0]!.next(snap({ version: 91 }));
+      expect(next).toHaveBeenLastCalledWith({ version: 91 });
+      stop();
+    });
+
+    it("passes it over where something is shown already: the server's word counts, whatever it is", () => {
+      for (const answer of [{ version: 40 }, null]) {
+        listeners.length = 0;
+        const { said, next, stop } = watch(() => undefined);
+        listeners[0]!.next(snap({ version: 40 }, true));
+        expect([next.mock.calls, said]).toEqual([[], []]);
+        listeners[0]!.next(snap(answer));
+        expect(next.mock.calls).toEqual([[answer]]);
+        expect(said).toEqual(["connected"]);
+        stop();
+      }
+    });
+
+    it("still says when the server does not answer", () => {
+      const { said, stop } = watch(() => undefined);
+      listeners[0]!.next(snap({ version: 40 }, true));
+      vi.advanceTimersByTime(2_999);
+      expect(said).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(said).toEqual(["connecting"]);
+      stop();
+    });
   });
 
   it("does not check a finished match", async () => {

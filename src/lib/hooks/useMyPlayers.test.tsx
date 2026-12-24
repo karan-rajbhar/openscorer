@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forgetMyPlayer,
   keepMyPlayers,
   keptMyPlayers,
   MY_PLAYERS_FRESH_MS,
@@ -80,6 +81,22 @@ describe("useMyPlayers", () => {
         "Vikram Shinde",
       ]),
     );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("offers the copy as it became while no box was on the screen", async () => {
+    const client = new QueryClient();
+    const both = {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    };
+    keepMyPlayers("me", SERVER, Date.now() - 60_000);
+    renderHook(() => useMyPlayers("me"), both).unmount();
+    // Sent with the match closed, and refused.
+    forgetMyPlayer("u2");
+    const { result } = renderHook(() => useMyPlayers("me"), both);
+    await waitFor(() => expect(result.current).toEqual(KEPT));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

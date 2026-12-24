@@ -37,6 +37,8 @@ describe("a team's or a club's picture", () => {
     );
     const img = container.querySelector("img")!;
     expect(img).toHaveAttribute("src", "https://example.com/refused.png");
+    // A logo is shown whole: a wide one is not cut at its ends.
+    expect(img).toHaveClass("object-contain");
     fireEvent.error(img);
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("RTG")).toBeInTheDocument();

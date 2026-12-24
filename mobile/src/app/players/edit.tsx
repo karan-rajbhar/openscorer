@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useNavigation, usePreventRemove } from "expo-router";
+import { Stack } from "expo-router";
 import { LogIn, UserRound } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
@@ -11,8 +11,8 @@ import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Detail } from "@/ui/detail";
 import { Field, type FieldRef } from "@/ui/field";
-import { go } from "@/ui/go";
-import { Sheet } from "@/ui/sheet";
+import { go, useBackOnce } from "@/ui/go";
+import { LeaveGuard } from "@/ui/leave-guard";
 import { Empty } from "@/ui/states";
 import { checkUsernameAvailability, updateProfile, updateUsername } from "~/app/players/actions";
 import { useAuth } from "~/lib/auth";
@@ -32,7 +32,6 @@ const squash = (v: string) => v.trim().replace(/\s+/g, " ");
 function Form({ user }: { user: PlayerPage["user"] }) {
   const queries = useQueryClient();
   const { refreshUser } = useAuth();
-  const navigation = useNavigation();
   const before = {
     name: user.full_name, handle: user.username ?? "", location: user.location ?? "",
     role: user.playing_role ?? "", hand: user.batting_hand ?? "", style: user.bowling_style ?? "",
@@ -56,8 +55,6 @@ function Form({ user }: { user: PlayerPage["user"] }) {
   const nameProblem = name.length < 2 ? "At least 2 letters" : null;
   const handleField = useRef<FieldRef>(null);
   const placeField = useRef<FieldRef>(null);
-  const [leaving, setLeaving] = useState<null | (() => void)>(null);
-  usePreventRemove(changed && !saved, ({ data }) => setLeaving(() => () => navigation.dispatch(data.action)));
 
   /** What could not be saved, or null. */
   const send = async (): Promise<string | null> => {
@@ -84,9 +81,7 @@ function Form({ user }: { user: PlayerPage["user"] }) {
     void refreshUser();
     void queries.invalidateQueries({ queryKey: ["app"] });
   };
-  useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
+  useBackOnce(saved);
 
   return (
     <>
@@ -103,10 +98,7 @@ function Form({ user }: { user: PlayerPage["user"] }) {
       <Choices label="Main role" items={PLAYING_ROLES} value={now.role} onChange={set("role")} />
       <Choices label="Batting" items={BATTING_HANDS} value={now.hand} onChange={set("hand")} />
       <Choices label="Bowling" items={BOWLING_STYLES} value={now.style} onChange={set("style")} />
-      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="Leave without saving?" note="What you changed here will be lost.">
-        <Button wide label="Keep editing" onPress={() => setLeaving(null)} />
-        <Button wide look="danger" label="Leave" onPress={() => { const leave = leaving; setLeaving(null); leave?.(); }} />
-      </Sheet>
+      <LeaveGuard changed={changed && !saved} />
     </>
   );
 }

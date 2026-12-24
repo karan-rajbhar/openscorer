@@ -23,6 +23,8 @@ export interface WizardTeam {
   id: string;
   name: string;
   short_name?: string | null;
+  /** Its crest, for the app's list (the site's shows none). */
+  logo_url?: string | null;
   club_id?: string | null;
   created_by?: string | null;
   captain_id?: string | null;
@@ -68,7 +70,7 @@ interface WizardClient {
 }
 
 const TEAM_COLUMNS =
-  "id, name, short_name, club_id, created_by, captain_id, vice_captain_id, roster";
+  "id, name, short_name, logo_url, club_id, created_by, captain_id, vice_captain_id, roster";
 const TOURNAMENT_COLUMNS =
   "id, name, match_format, overs_per_innings, wickets_per_innings, custom_overs, match_days, created_by, club_id, created_at";
 const CLUB_COLUMNS = "id, name, short_name, owner_id";

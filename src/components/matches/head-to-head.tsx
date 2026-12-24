@@ -16,8 +16,9 @@ import {
   useHeadToHeadQuery,
   type HistoricalMatchSummary as HistoricalMatch,
 } from "~/lib/hooks/useMatchQueries";
-import type { MatchTeam } from "~/lib/match-types";
-import { formatDecimalOvers } from "~/lib/cricket";
+import { sidesInBattingOrder } from "~/lib/cricket";
+import { ref } from "~/lib/match-lines";
+import type { Innings, MatchTeam } from "~/lib/match-types";
 import { matchCardLabel, matchStart } from "./match-card";
 import { teamRef } from "./match-hero";
 
@@ -178,23 +179,21 @@ function RecordCard({
   );
 }
 
-/** Both sides with their innings, in batting order, the loser dimmed. */
+/** Both sides with their innings (both of a Test), in batting order, the loser dimmed. */
 function meetingSides(m: HistoricalMatch, team1: MatchTeam, team2: MatchTeam) {
-  return [team1, team2]
-    .map((team) => {
-      const inn = m.innings?.find((i) => i.team_id === team.id);
-      return {
-        order: inn?.innings_number ?? 99,
-        team: teamRef(team),
-        innings: inn && {
-          runs: inn.total_runs,
-          wickets: inn.total_wickets,
-          overs: formatDecimalOvers(inn.total_overs),
-        },
-        dim: !!m.winning_team_id && m.winning_team_id !== team.id,
-      };
-    })
-    .sort((a, b) => a.order - b.order);
+  const bpo = m.balls_per_over || 6;
+  return sidesInBattingOrder({
+    ...m,
+    team1,
+    team2,
+    team1_id: team1.id,
+    team2_id: team2.id,
+    innings: m.innings as Innings[] | undefined,
+  }).map(({ team, innings, earlier }) => ({
+    team: teamRef(team),
+    innings: innings && ref(innings, bpo, earlier),
+    dim: !!m.winning_team_id && m.winning_team_id !== team.id,
+  }));
 }
 
 /**

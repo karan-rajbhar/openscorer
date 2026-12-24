@@ -13,60 +13,31 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { readBallLabel } from "~/components/matches/scoring-panel";
-import {
-  deliveryLabel,
-  dismissesEitherBatter,
-  isWicketFall,
-} from "~/lib/cricket";
+import { deliveryLabel } from "~/lib/cricket";
 import type { TeamPlayer } from "~/lib/match-types";
 import type {
   CorrectOverBowlerPayload,
   SwapBattersPayload,
 } from "~/lib/offline-queue";
-import {
-  battingAfterOut,
-  overBowlerFixes,
-  swapBattersFixes,
-  withFixes,
-  type BallPlayersFix,
-} from "~/lib/scoring-correction";
 import { cn } from "~/lib/utils";
-import { previewChanges, type PreviewRules } from "../correction-preview";
+import type { LoggedBall } from "../ball-correction";
+import type { PreviewRules } from "../correction-preview";
+import { canGoToOtherBatter } from "../edit-check";
+import {
+  inningsLog,
+  overBowlerOf,
+  overRuns,
+  oversToCorrect,
+  planOverBowler,
+  planSwap,
+  position,
+  swapUntils,
+  type FixInnings,
+  type FixStart,
+  type FixTeam,
+  type Until,
+} from "../fix-mistake";
 import { CorrectionChanges } from "./CorrectionChanges";
-import type { LoggedBall } from "./EditBallDialog";
-
-export type { LoggedBall };
-
-/** An innings to correct, in the switch at the top. */
-export interface FixInnings {
-  id: string;
-  number: number;
-  /** The batting side. */
-  teamId: string;
-  /** "1st innings · Omkar 11". */
-  label: string;
-}
-
-/** A side, with its squad (names and who may bat or bowl). */
-export interface FixTeam {
-  id: string;
-  name: string;
-  players: TeamPlayer[];
-}
-
-/**
- * Opens straight on one fix (Back closes it, as the screen behind already
- * shows the balls): a wicket given to the wrong batter, what can be fixed
- * on a ball, or who bowled an over (the Balls view's taps).
- */
-export type FixStart =
-  | {
-      inningsId: string;
-      ballId: string;
-      /** "ends": the batters were at the wrong ends from this ball. */
-      mode: "wrong_batter_out" | "ball" | "ends";
-    }
-  | { inningsId: string; over: number; mode: "bowler" };
 
 type Result = Promise<{ error: string | null }>;
 
@@ -75,54 +46,6 @@ type View =
   | { kind: "ball"; ballId: string }
   | { kind: "swap"; ballId: string; wrongOut: boolean }
   | { kind: "bowler"; over: number };
-
-type Until = "over" | "wicket" | "innings";
-
-/** This innings' deliveries by over, latest over first (no events). */
-export function oversToCorrect(
-  balls: LoggedBall[],
-  inningsId: string,
-): Array<{ over: number; balls: LoggedBall[] }> {
-  const byOver = new Map<number, LoggedBall[]>();
-  for (const b of balls) {
-    if (b.innings_id !== inningsId) continue;
-    // Retirements and runs awarded are logged between balls: undo them.
-    if (!b.bowler_id || b.penalty_team_id) continue;
-    if (b.extra_type === "penalty" || b.extra_type === "bonus") continue;
-    const over = b.over_number ?? 0;
-    byOver.set(over, [...(byOver.get(over) ?? []), b]);
-  }
-  return Array.from(byOver.entries())
-    .sort(([a], [b]) => b - a)
-    .map(([over, list]) => ({
-      over,
-      balls: list.sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0)),
-    }));
-}
-
-/** Every entry of one innings (events included), in `seq` order. */
-function inningsLog(balls: LoggedBall[], inningsId: string): LoggedBall[] {
-  return balls
-    .filter((b) => b.innings_id === inningsId)
-    .sort(
-      (x, y) =>
-        (x.seq ?? 0) - (y.seq ?? 0) ||
-        (x.over_number ?? 0) - (y.over_number ?? 0) ||
-        (x.ball_number ?? 0) - (y.ball_number ?? 0),
-    );
-}
-
-const position = (b: { over_number?: number | null; ball_number?: number | null }) =>
-  `${b.over_number ?? 0}.${b.ball_number ?? 1}`;
-
-/** A striker-only wicket that may have been given to the wrong batter. */
-function canGoToOtherBatter(b: LoggedBall): boolean {
-  return (
-    isWicketFall(b) &&
-    !dismissesEitherBatter(b.dismissal_type) &&
-    Boolean(b.non_striker_id)
-  );
-}
 
 /**
  * Fix a mistake: every ball of each innings, during or after the match.
@@ -303,6 +226,7 @@ export function FixMistakeDialog({
             inningsId: current.id,
             fromBallId: view.ballId,
             toBallId,
+            strikerId: ballOf(view.ballId)?.batsman_id,
           });
           if (!res.error) {
             toast.success(done);
@@ -367,14 +291,6 @@ export function FixMistakeDialog({
         {body}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** The runs an over's balls gave (events between balls aside). */
-function overRuns(balls: LoggedBall[]): number {
-  return balls.reduce(
-    (sum, b) => sum + (b.runs_scored ?? 0) + (b.extras ?? 0),
-    0,
   );
 }
 
@@ -614,50 +530,10 @@ function SwapBatters({
 }) {
   const [until, setUntil] = useState<Until | null>(wrongOut ? "innings" : null);
   const { saving, error, run } = useSaving();
-  const startAt = log.findIndex((b) => b.id === from.id);
-  const rest = log.slice(startAt);
-  const overEnd = [...rest]
-    .filter((b) => b.over_number === from.over_number)
-    .at(-1);
-  const nextWicket = rest.find((b) => isWicketFall(b));
-  const endOf: Record<Until, LoggedBall | null> = {
-    over: overEnd ?? from,
-    wicket: nextWicket ?? null,
-    innings: null,
-  };
   const a = from.batsman_id ?? null;
   const b = from.non_striker_id ?? null;
-  const toBallId = until ? (endOf[until]?.id ?? null) : null;
-  const range = until ? swapBattersFixes(log, from.id, toBallId) : null;
-  const after = range ? withFixes(log, range.fixes) : null;
-  const blocked = after
-    ? [...battingAfterOut(after)].some((k) => !battingAfterOut(log).has(k))
-    : false;
-  const changes =
-    after && a && b
-      ? previewChanges(
-          rules,
-          { id: log[0]?.innings_id ?? "", team_id: inningsTeamId },
-          log,
-          after,
-          [a, b],
-        )
-      : null;
-
-  const options: { value: Until; label: string; description?: string }[] = [];
-  if (overEnd && overEnd.id !== from.id)
-    options.push({
-      value: "over",
-      label: "The end of this over",
-      description: `To ${position(overEnd)}`,
-    });
-  if (nextWicket)
-    options.push({
-      value: "wicket",
-      label: "The next wicket, including it",
-      description: `To ${position(nextWicket)}`,
-    });
-  options.push({ value: "innings", label: "The end of the innings" });
+  const options = swapUntils(log, from);
+  const plan = until ? planSwap(rules, inningsTeamId, log, from, until) : null;
 
   const at = position(from);
   const pair = `${nameOf(a)} and ${nameOf(b)}`;
@@ -683,18 +559,22 @@ function SwapBatters({
           legend="Until"
           name="fix-until"
           layout="cards"
-          options={options}
+          options={options.map((o) => ({
+            value: o.until,
+            label: o.label,
+            description: o.at ? `To ${o.at}` : undefined,
+          }))}
           value={until}
           onChange={setUntil}
         />
       )}
-      {blocked ? (
+      {plan?.blocked ? (
         <p role="alert" className="text-sm font-medium text-destructive">
           That would put a batter at the crease after they were out. Choose
           where the mix-up ends.
         </p>
       ) : (
-        <CorrectionChanges changes={changes} nameOf={nameOf} />
+        <CorrectionChanges changes={plan?.changes ?? null} nameOf={nameOf} />
       )}
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
@@ -703,9 +583,11 @@ function SwapBatters({
       )}
       <div className="flex flex-col gap-2">
         <Button
-          disabled={!range || range.fixes.length === 0 || blocked}
+          disabled={!plan || plan.nothing || plan.blocked}
           loading={saving}
-          onClick={() => void run(() => onConfirm(toBallId, done))}
+          onClick={() =>
+            plan && void run(() => onConfirm(plan.toBallId, done))
+          }
         >
           {wrongOut ? `Give the wicket to ${nameOf(b)}` : "Swap them"}
         </Button>
@@ -738,20 +620,10 @@ function OverBowler({
 }) {
   const [bowlerId, setBowlerId] = useState<string | null>(null);
   const { saving, error, run } = useSaving();
-  const planned = bowlerId ? overBowlerFixes(log, over, bowlerId) : null;
-  const fixes: BallPlayersFix[] = planned?.fixes ?? [];
-  const from =
-    log.find((b) => b.over_number === over && b.bowler_id)?.bowler_id ?? null;
-  const changes =
-    bowlerId && planned
-      ? previewChanges(
-          rules,
-          { id: log[0]?.innings_id ?? "", team_id: inningsTeamId },
-          log,
-          withFixes(log, fixes),
-          [from, bowlerId].filter((x): x is string => Boolean(x)),
-        )
-      : null;
+  const from = overBowlerOf(log, over);
+  const plan = bowlerId
+    ? planOverBowler(rules, inningsTeamId, log, over, bowlerId)
+    : null;
   return (
     <div className="space-y-4">
       <div className="space-y-1">
@@ -772,7 +644,7 @@ function OverBowler({
         value={bowlerId}
         onChange={setBowlerId}
       />
-      <CorrectionChanges changes={changes} nameOf={nameOf} />
+      <CorrectionChanges changes={plan?.changes ?? null} nameOf={nameOf} />
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
           {error}
@@ -780,7 +652,7 @@ function OverBowler({
       )}
       <div className="flex flex-col gap-2">
         <Button
-          disabled={!bowlerId || fixes.length === 0}
+          disabled={!plan || plan.nothing}
           loading={saving}
           onClick={() =>
             bowlerId &&

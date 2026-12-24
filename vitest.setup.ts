@@ -3,6 +3,9 @@ import "fake-indexeddb/auto";
 import { cleanup } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, vi } from "vitest";
+import { refuseWithoutIndex } from "./src/test/needs-index";
+
+refuseWithoutIndex();
 
 afterEach(() => {
   cleanup();

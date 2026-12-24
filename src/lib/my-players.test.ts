@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearMyPlayers,
+  forgetMyPlayer,
   keepMyPlayers,
   keptMyPlayers,
   matchMyPlayers,
@@ -9,6 +10,7 @@ import {
   myPlayersOf,
   noteMyPlayers,
   onMyPlayersNoted,
+  ownPlayersToAdd,
 } from "./my-players";
 
 const entry = (id: string, name: string, username: string | null = null) => ({
@@ -147,6 +149,20 @@ describe("kept on the device", () => {
     expect(keptMyPlayers("me")!.players).toHaveLength(6);
   });
 
+  it("lets go of one, and says so", () => {
+    keepMyPlayers("me", myPlayersOf(TEAMS), NOW);
+    const heard: number[] = [];
+    const stop = onMyPlayersNoted(() => heard.push(1));
+    forgetMyPlayer("u1");
+    forgetMyPlayer("never-there");
+    stop();
+    const kept = keptMyPlayers("me")!;
+    expect(kept.at).toBe(NOW);
+    expect(kept.players).toHaveLength(4);
+    expect(kept.players.map((p) => p.id)).not.toContain("u1");
+    expect(heard).toEqual([1]);
+  });
+
   it("keeps a new player even when the list is full, and notes nothing on a device with no copy", () => {
     const full = Array.from({ length: MY_PLAYERS_KEPT }, (_, i) => ({
       id: `p${i}`,
@@ -172,5 +188,53 @@ describe("kept on the device", () => {
     expect(keptMyPlayers("me")).toBeNull();
     localStorage.setItem("cric-my-players", JSON.stringify({ uid: "me" }));
     expect(keptMyPlayers("me")).toBeNull();
+  });
+});
+
+describe("ownPlayersToAdd", () => {
+  const regular = (id: string, name: string) => ({
+    id,
+    name,
+    username: null,
+    teams: 4,
+    latest: ["Lions 11"],
+  });
+  const mine = [
+    regular("a", "Asha Rao"),
+    regular("b", "Bela Shah"),
+    regular("c", "Cyrus Lal"),
+    regular("d", "Dev Nair"),
+  ];
+  // Bela is in the other side's squad, Cyrus has played for it.
+  const describePlayer = (p: { id: string; name: string }) => ({
+    ...p,
+    teams: p.id === "b" ? ["Tigers"] : [],
+    playedFor: p.id === "c" ? "Tigers" : null,
+  });
+  const offer = (query: string, recent: { id: string; name: string }[] = []) =>
+    ownPlayersToAdd({
+      query,
+      teamName: "Lions",
+      mine,
+      recent,
+      exclude: new Set(["d"]),
+      describe: describePlayer,
+    });
+  const names = (rows: ReturnType<typeof offer>) => rows.map((r) => r.player.name);
+
+  it("offers nobody of the other side until they are typed for", () => {
+    expect(names(offer(""))).toEqual(["Asha Rao"]);
+    expect(offer("bela")).toMatchObject([{ blocked: null }]);
+    expect(offer("cyrus")).toMatchObject([
+      { hint: "Played for Tigers", blocked: "Played for Tigers" },
+    ]);
+  });
+
+  it("starts with who was added here lately, and leaves out who is listed already", () => {
+    expect(names(offer("", [{ id: "z", name: "Zed North" }]))).toEqual([
+      "Zed North",
+      "Asha Rao",
+    ]);
+    expect(offer("dev")).toEqual([]);
   });
 });

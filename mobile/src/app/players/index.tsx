@@ -3,6 +3,8 @@ import { UserX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeptFresh } from "@/data/in-front";
+import { partsMs } from "@/data/list-query";
 import { isWord, usePlayers, type PlayerRow } from "@/data/player";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -39,7 +41,8 @@ export default function Players() {
   // What was shown before stays in sight meanwhile, but it is no answer to this.
   const state = loadState(earlier ? { data: undefined, status: "pending", errorUpdateCount, fetchStatus } : players);
   const rows = state === "failed" ? [] : (players.data?.pages.flatMap((p) => p.rows) ?? []);
-  const pull = usePull(players.refetch);
+  const { refresh } = useKeptFresh([[players, partsMs(players)]]);
+  const pull = usePull(refresh);
   return (
     <FlatList
       ref={list}

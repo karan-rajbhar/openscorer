@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { inviteMessage, scoringLinkMessage } from "./invite-message";
+
+describe("inviteMessage", () => {
+  it("names the match a scorer is invited to: title, day, time and ground", () => {
+    const text = inviteMessage("Asha", "ravi@example.com", {
+      id: "m1",
+      title: "Lions vs Tigers",
+      scheduled_at: new Date(2026, 10, 22, 10, 0).toISOString(),
+      venue: "East ground",
+    });
+    const [first, second, third] = text.split("\n");
+    expect(first).toBe("Asha invited you to help score Lions vs Tigers on OpenScorer");
+    // The year shows only outside the current one.
+    expect(second).toMatch(/^Sun 22 Nov( 2026)?, 10:00 · East ground$/);
+    expect(third).toMatch(/\/auth\/login\?invite=ravi@example\.com&next=%2Fmatches%2Fm1%2Fscore/);
+  });
+
+  it("keeps the short message when only the match id is known", () => {
+    expect(inviteMessage(undefined, "a@b.co", "m1").split("\n")[0]).toBe(
+      "Someone invited you to help score a match on OpenScorer",
+    );
+  });
+});
+
+describe("scoringLinkMessage", () => {
+  it("says which match the link scores, when and where", () => {
+    const text = scoringLinkMessage({
+      id: "m1",
+      title: "Lions vs Tigers",
+      scheduled_at: new Date(2026, 10, 22, 10, 0).toISOString(),
+      venue: "East ground",
+    });
+    const [first, second, third] = text.split("\n");
+    expect(first).toBe("Score Lions vs Tigers on OpenScorer");
+    expect(second).toMatch(/^Sun 22 Nov( 2026)?, 10:00 · East ground$/);
+    expect(third).toMatch(/^https?:\/\/.+\/matches\/m1\/score$/);
+  });
+
+  it("does without a title, a day or a ground", () => {
+    expect(scoringLinkMessage({ id: "m1" }).split("\n")).toEqual([
+      "Score this match on OpenScorer",
+      expect.stringMatching(/\/matches\/m1\/score$/),
+    ]);
+  });
+});

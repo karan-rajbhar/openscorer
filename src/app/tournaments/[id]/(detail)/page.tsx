@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { LeaderboardView } from "~/components/leaderboard/leaderboard-view";
+import { OnDemandPage } from "~/components/ui/on-demand-tabs";
 import {
   loadScopeLeaderboard,
   type ScopeMatch,
@@ -31,7 +32,11 @@ export default async function TournamentTabPage({
   const tab = (await searchParams)?.tab;
   if (tab === "auction") {
     if (!isTournamentId(id)) notFound();
-    return <AuctionTab id={id} />;
+    return (
+      <OnDemandPage tab={tab}>
+        <AuctionTab id={id} />
+      </OnDemandPage>
+    );
   }
   if (tab !== "analysis") return null;
   if (!isTournamentId(id)) notFound();
@@ -50,7 +55,7 @@ export default async function TournamentTabPage({
     (live ?? []) as unknown as ScopeMatch[],
   );
   return (
-    <div className="space-y-6">
+    <OnDemandPage tab={tab}>
       <LeaderboardView
         // The tab is Stats: the section says what it holds (T9).
         title="Leading players"
@@ -58,6 +63,6 @@ export default async function TournamentTabPage({
         data={data}
         showHighlights={true}
       />
-    </div>
+    </OnDemandPage>
   );
 }

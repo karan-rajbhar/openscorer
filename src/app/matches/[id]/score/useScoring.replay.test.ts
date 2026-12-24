@@ -40,14 +40,18 @@ import {
   GoldenReplay,
   SYNTHETIC_ROSTERS,
   syntheticTables,
+  type Seed,
 } from "~/lib/firebase/scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
+import { replaceDeep } from "~/lib/firebase/scorecard";
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
 import type { InningsRow, MatchesRow } from "~/lib/firebase/types";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
+import { reportClientError } from "~/lib/report-error";
 import { applyLiveResync } from "~/lib/scoring-delta";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { getScoringState, getTeamPlayers } from "../../queries";
+import { toast } from "sonner";
 import { useScoring } from "./useScoring";
 
 /** A one-over match, before its first ball, as the screen first reads it. */
@@ -174,16 +178,16 @@ async function scoreEndAndNextBall(result: Screen) {
 }
 
 /** The engine's match, the server client over it, and the screen's reads. */
-function seed(overrides: Partial<MatchesRow> = {}) {
+function seed(overrides: Partial<MatchesRow> = {}, id = "M") {
   localStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   side = stage2Driver(
-    syntheticTables({ overs_per_innings: 1, ...overrides }),
+    replaceDeep(syntheticTables({ overs_per_innings: 1, ...overrides }), "M", id) as Seed,
     true,
   );
   // Builds nothing: the match starts with an empty first innings.
-  void new GoldenReplay(side, "M", SYNTHETIC_ROSTERS);
+  void new GoldenReplay(side, id, SYNTHETIC_ROSTERS);
   server.client = serverClientFor({
     ds: side.ds,
     db: null,
@@ -315,5 +319,196 @@ describe("useScoring: a capped over offline (max_balls_per_over)", () => {
     });
     expect(getDeadLetterActions("M")).toEqual([]);
     expect(storedInnings()).toEqual([[1, 4, 7, false]]);
+  });
+});
+
+describe("a phone's queue that names who bats and bowls", () => {
+  beforeEach(() => seed({ overs_per_innings: 2, created_at: "2026-10-01T10:00:00.000Z" }));
+
+  let sentBefore = 0;
+  /** What the server answers to each: why it refused it, or that it is applied. */
+  const send = async (...actions: Array<[type: string, payload: object]>) => {
+    const { results } = await replayActions(
+      server.client as ServerClient,
+      "M",
+      actions.map(([type, payload]) => ({ id: `queued-${(sentBefore += 1)}`, type, payload })) as never,
+    );
+    return results.map((r) => r.error ?? r.status);
+  };
+  const firstBall = () =>
+    send(
+      ["setBatsmen", { strikerId: OPENER1, nonStrikerId: OPENER2 }],
+      ["setBowler", { bowlerId: BOWLER }],
+      ["recordBall", { matchId: "M", bowlerId: BOWLER, batsmanId: OPENER1, nonStrikerId: OPENER2, event: { runsScored: 0 } }],
+    );
+
+  it("gives an over to somebody of the bowling side only", async () => {
+    expect(await firstBall()).toEqual(["applied", "applied", "applied"]);
+    await side.ds.insert("users", [{ id: "guest", full_name: "Guest" }]);
+    const bowledBy = () => side.ds.all("overs").flatMap((o) => (o.balls as Array<{ bowler_id: string }>).map((b) => b.bowler_id));
+
+    expect(await send(["reassignOverBowler", { bowlerId: "guest" }])).toEqual(["Add the player to the team's squad first."]);
+    expect(await send(["reassignOverBowler", { bowlerId: A[8] }])).toEqual(["Selected bowler belongs to the batting team."]);
+    expect(bowledBy()).toEqual([BOWLER]);
+    expect(await send(["reassignOverBowler", { bowlerId: B[9] }])).toEqual(["applied"]);
+    expect(bowledBy()).toEqual([B[9]]);
+  });
+
+  it("is saved for somebody taken out of the squad while it waited", async () => {
+    for (const id of [A[8]!, B[9]!]) {
+      await (server.client as ServerClient).from("team_players").delete().eq("user_id", id);
+    }
+    expect(side.ds.all("team_players").map((p) => p.user_id)).not.toContain(B[9]);
+    expect(
+      await send(["setBowler", { bowlerId: B[9] }], ["setBatsmen", { strikerId: A[8], nonStrikerId: OPENER2 }]),
+    ).toEqual(["applied", "applied"]);
+  });
+});
+
+describe("useScoring: Undo of a ball this page did not see scored", () => {
+  /** The real read of the state asks for a UUID. */
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const stored = () => (side.ds.all("innings") as unknown as InningsRow[])[0]!;
+  const shown = (result: Screen) => {
+    const inn = result.current.match!.innings![0]!;
+    return [inn.total_runs, inn.total_balls, result.current.lastBalls.join(" ")];
+  };
+  const score = (result: Screen, runsScored: number) =>
+    act(async () => {
+      const { strikerId, nonStrikerId, currentBowlerId } = result.current;
+      const res = await result.current.handleScore(currentBowlerId!, strikerId!, nonStrikerId!, { runsScored });
+      expect(res.error).toBeNull();
+    });
+  const undo = (result: Screen) => act(async () => void (await result.current.handleUndo()));
+  /** What is sent reaches the server, and no answer comes back, until this is called. */
+  function loseAnswers() {
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      await send(...args);
+      throw new TypeError("Network request failed");
+    });
+    return () => vi.stubGlobal("fetch", send);
+  }
+  /** All is on the server, and it is what the screen shows, and showed before. */
+  const settled = async (result: Screen, runs: number, balls: number) => {
+    await act(async () => void (await result.current.flushOfflineQueue()));
+    expect(getDeadLetterActions(ID)).toEqual([]);
+    expect(getPendingActions(ID)).toEqual([]);
+    expect(stored()).toMatchObject({ total_runs: runs, total_balls: balls });
+    expect(shown(result).slice(0, 2)).toEqual([runs, balls]);
+    expect(reportClientError).not.toHaveBeenCalled();
+  };
+  const opened = async (): Promise<Screen> => {
+    const { result } = renderHook(() => useScoring(ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    return result;
+  };
+  /** Scored and saved on another phone, or on this one with nothing kept. */
+  async function scoredBefore(play: (result: Screen) => Promise<void>) {
+    const page = renderHook(() => useScoring(ID));
+    await waitFor(() => expect(page.result.current.loading).toBe(false));
+    await play(page.result);
+    await waitFor(() => expect(getPendingActions(ID)).toEqual([]));
+    page.unmount();
+    localStorage.clear();
+  }
+
+  beforeEach(async () => {
+    seed({ overs_per_innings: 5 }, ID);
+    const real = await vi.importActual<typeof import("../../queries")>("../../queries");
+    vi.mocked(getScoringState).mockImplementation(real.getScoringState);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    routeToEngine();
+    await scoredBefore(async (result) => {
+      await act(async () => void (await result.current.handleConfirmBatsmen(OPENER1, OPENER2)));
+      await act(async () => void (await result.current.handleConfirmBowler(BOWLER)));
+      for (const runs of [2, 1, 4]) await score(result, runs);
+    });
+  });
+
+  it("takes it back at once: with the answer lost, the right ball goes in behind it", async () => {
+    const result = await opened();
+    expect(shown(result)).toEqual([7, 3, "2 1 4"]);
+    const lineBack = loseAnswers();
+    await undo(result);
+    expect(shown(result)).toEqual([3, 2, "2 1"]);
+    expect(result.current.isProcessing).toBe(false);
+    await score(result, 1);
+    expect(shown(result)).toEqual([4, 3, "2 1 1"]);
+    lineBack();
+    await settled(result, 4, 3);
+  });
+
+  it("takes a corrected ball back at once", async () => {
+    const result = await opened();
+    await score(result, 0);
+    await waitFor(() => expect(getPendingActions(ID)).toEqual([]));
+    await act(async () => {
+      const { error } = await result.current.handleUpdateBall({
+        ballId: result.current.rawDeliveries.at(-1)!.id,
+        runsScored: 1,
+        extras: 0,
+        extraType: null,
+        isWicket: false,
+        dismissalType: null,
+      });
+      expect(error).toBeNull();
+    });
+    expect(shown(result)).toEqual([8, 4, "2 1 4 1"]);
+    const lineBack = loseAnswers();
+    await undo(result);
+    expect(shown(result)).toEqual([7, 3, "2 1 4"]);
+    await score(result, 6);
+    lineBack();
+    await settled(result, 13, 4);
+  });
+
+  it("takes it back without a signal, to be sent when there is one", async () => {
+    const result = await opened();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event("offline")));
+    await undo(result);
+    await undo(result);
+    expect(shown(result)).toEqual([2, 1, "2"]);
+    await score(result, 3);
+    expect(shown(result)).toEqual([5, 2, "2 3"]);
+    online.mockReturnValue(true);
+    await settled(result, 5, 2);
+  });
+
+  it("puts the balls it took back in again, in their order", async () => {
+    const result = await opened();
+    await undo(result);
+    await undo(result);
+    for (const ball of ["1", "4"]) {
+      expect(result.current.undoNotice).toMatchObject({ label: ball, canRedo: true });
+      await act(async () => void (await result.current.handleRedo()));
+    }
+    expect(shown(result)).toEqual([7, 3, "2 1 4"]);
+    expect(result.current.undoNotice).toBeNull();
+    await settled(result, 7, 3);
+  });
+
+  it("without a signal goes back as far as the last two overs tell, and says when they do not", async () => {
+    await scoredBefore(async (result) => {
+      for (const runs of [0, 0, 0]) await score(result, runs);
+      await act(async () => void (await result.current.handleConfirmBowler(B[9]!)));
+      for (const runs of [0, 0, 0, 0, 0, 0]) await score(result, runs);
+      await act(async () => void (await result.current.handleConfirmBowler(BOWLER)));
+      await score(result, 2);
+    });
+    const result = await opened();
+    expect(shown(result)).toEqual([9, 13, "2"]);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await undo(result);
+    expect(shown(result).slice(0, 2)).toEqual([7, 12]);
+    await undo(result);
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "Undo needs a connection for this one. Try again when you have signal.",
+    );
+    expect(shown(result).slice(0, 2)).toEqual([7, 12]);
+    expect(getPendingActions(ID).map((a) => a.type)).toEqual(["undoLastBall"]);
+    online.mockReturnValue(true);
+    await settled(result, 7, 12);
   });
 });

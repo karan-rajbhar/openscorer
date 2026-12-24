@@ -6,13 +6,12 @@ import {
   PeopleGroup,
 } from "~/components/players/player-choices";
 import { PlayerDescribeContext } from "~/components/players/recent-players";
-import { matchMyPlayers, myPlayerHint, type MyPlayer } from "~/lib/my-players";
 import {
-  foundPlayerHint,
-  SUGGESTIONS_SHOWN,
-  whyNotAddable,
-  type FoundPlayer,
-} from "~/lib/player-search";
+  ownPlayersToAdd,
+  type MyPlayer,
+  type PlayerToAdd,
+} from "~/lib/my-players";
+import type { FoundPlayer } from "~/lib/player-search";
 import { recentPlayers } from "~/lib/recent-players";
 
 /**
@@ -21,62 +20,20 @@ import { recentPlayers } from "~/lib/recent-players";
  */
 export const MyPlayersContext = createContext<readonly MyPlayer[]>([]);
 
-/**
- * Who of the scorer's own players this box can offer for `query`, with no
- * request: those this device added lately first, then the regulars. With
- * nothing typed, only people who can be added here and are in neither of
- * the match's squads (someone on the other side is rarely who is missing);
- * typed for, anyone who matches, so the scorer sees why one cannot be.
- */
+/** Who of the scorer's own players this box can offer for `query`: `ownPlayersToAdd`. */
 export function useYourPlayers(
   query: string,
   teamName: string,
   exclude: ReadonlySet<string>,
-): { player: FoundPlayer; hint: string; blocked: string | null }[] {
+): PlayerToAdd[] {
   const mine = useContext(MyPlayersContext);
   const describe = useContext(PlayerDescribeContext);
   // Read once the box shows (it only does after the page has loaded).
   const [recent] = useState(recentPlayers);
-  return useMemo(() => {
-    const regulars = new Map(mine.map((p) => [p.id, p]));
-    const known: MyPlayer[] = [
-      ...recent.map(
-        (r) =>
-          regulars.get(r.id) ?? {
-            id: r.id,
-            name: r.name,
-            username: r.username ?? null,
-            teams: 0,
-            latest: [],
-          },
-      ),
-      ...mine.filter((p) => !recent.some((r) => r.id === p.id)),
-    ].filter((p) => !exclude.has(p.id));
-    const typed = query.trim();
-    return matchMyPlayers(known, typed)
-      .map((p) => {
-        const player = describe({
-          id: p.id,
-          name: p.name,
-          username: p.username,
-        });
-        const blocked = whyNotAddable(player, teamName);
-        const hint =
-          blocked ??
-          (player.teams?.length || p.teams === 0
-            ? foundPlayerHint(player)
-            : myPlayerHint(p));
-        return {
-          player,
-          hint,
-          blocked,
-          elsewhere: Boolean(player.teams?.length),
-        };
-      })
-      .filter((row) => typed || (!row.blocked && !row.elsewhere))
-      .slice(0, SUGGESTIONS_SHOWN)
-      .map(({ player, hint, blocked }) => ({ player, hint, blocked }));
-  }, [mine, recent, describe, exclude, query, teamName]);
+  return useMemo(
+    () => ownPlayersToAdd({ query, teamName, mine, recent, exclude, describe }),
+    [mine, recent, describe, exclude, query, teamName],
+  );
 }
 
 /**
@@ -91,7 +48,7 @@ export function YourPlayers({
   adding = null,
   onPick,
 }: {
-  rows: ReturnType<typeof useYourPlayers>;
+  rows: PlayerToAdd[];
   label: string;
   teamName: string;
   disabled?: boolean;

@@ -172,6 +172,12 @@ describe("payloads older queues hold", () => {
     accepted("correctOverBowler", { inningsId: "i", overNumber: 0, bowlerId: "b" });
   });
 
+  it("leaves out what the phone keeps with an action for itself", () => {
+    const swap = { inningsId: "i", fromBallId: "b1", toBallId: null };
+    expect(accepted("swapBatters", { ...swap, strikerId: "s" })).toEqual(swap);
+    expect(accepted("undoLastBall", { ballId: "b1" })).toEqual({});
+  });
+
   it("takes an edit from a client older than its optional fields", () => {
     const edit = {
       ballId: "b1",

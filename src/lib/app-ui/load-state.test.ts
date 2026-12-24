@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { callAction } from "../../../mobile/src/bridge/call-action";
 import { isOurFault, loadState, retryEvery, whyFailed } from "../../../mobile/src/ui/load-state";
 
 const failed = (error: unknown) => ({ data: undefined, status: "error" as const, errorUpdateCount: 1, error });
@@ -13,10 +14,28 @@ describe("what a page of the phone app says when it has nothing to show", () => 
       Object.assign(new Error("Failed to get document because the client is offline."), { code: "unavailable" }),
       // A ground's Wi-Fi that carries nothing: the site's client throws this, and its code is lost on the way.
       new Error("Could not reach the server"),
+      // The line went dead in the middle of it, in the words of Android and of an iPhone.
+      new Error("fetch failed: java.io.IOException: unexpected end of stream on https://openscorer.test/..."),
+      new Error("fetch failed: java.net.UnknownHostException: Unable to resolve host \"openscorer.test\": No address associated with hostname"),
+      new Error("fetch failed: Could not connect to the server."),
     ]) {
       expect(whyFailed(error), error.message).toMatch(/connection/i);
       expect(isOurFault(error), error.message).toBe(false);
     }
+  });
+
+  it("blames the connection too when it went in the middle of an answer", async () => {
+    const cut = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"result":[{"id":"a"'));
+        c.error(new Error("unexpected end of stream"));
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(cut, { status: 200 }));
+    const error: unknown = await callAction("clubs", "getClubMembers")("c1").catch((e: unknown) => e);
+    expect(whyFailed(error)).toMatch(/connection and/i);
+    vi.stubGlobal("fetch", async () => new Response("<h1>Bad gateway</h1>", { status: 502 }));
+    expect(isOurFault(await callAction("clubs", "getClubMembers")("c1").catch((e: unknown) => e))).toBe(true);
   });
 
   it("owns up to what is wrong on our side", () => {

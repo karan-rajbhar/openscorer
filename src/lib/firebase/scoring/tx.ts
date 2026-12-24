@@ -47,6 +47,8 @@ export abstract class ScoringTx implements DocReader {
   /** Documents read in this transaction, as stored (before its writes). */
   private readonly seen = new Map<string, Doc>();
   private readonly commitHooks: Array<() => void | Promise<void>> = [];
+  /** The phone's action this transaction applies (`guardClientAction`). */
+  clientAction: string | null = null;
 
   /**
    * Run `fn` once every other write is staged (derived fields included),

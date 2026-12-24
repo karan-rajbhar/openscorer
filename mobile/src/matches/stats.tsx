@@ -1,25 +1,56 @@
 import { ChartColumn } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
+import { PlayerLine } from "@/leaders/player-line";
+import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Figures } from "@/ui/figures";
+import { List, SectionTitle } from "@/ui/list";
 import { OverChart } from "@/ui/over-chart";
 import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { alpha, useColors, type Colors } from "@/ui/theme";
+import { useAuth } from "~/lib/auth";
 import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
 import type { BallEvent, Match } from "~/lib/match-types";
 import { readOver, sidesOf, type Side } from "./match-figures";
+import { HOW_RATED, ratingsOf, type Rating } from "./ratings";
 
-/** How the match went: the race, each over, and what the balls brought. */
+/** How the match went: who did most, the race, each over, and what the balls brought. */
 export function Stats({ match }: { match: Match }) {
+  const rated = useMemo(() => ratingsOf(match), [match]);
+  return <><Ratings rated={rated} /><Charts match={match} alone={rated.length === 0} /></>;
+}
+
+/** Seen at once; the rest when asked for. */
+const FIRST = 8;
+
+/** Nothing until somebody has done something. */
+function Ratings({ rated }: { rated: Rating[] }) {
+  const { user } = useAuth();
+  const [all, setAll] = useState(false);
+  if (rated.length === 0) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <SectionTitle title="Player ratings" />
+      <List>
+        {rated.slice(0, all ? undefined : FIRST).map((r) => <PlayerLine key={r.id} userId={r.id} name={r.name} avatar={r.url} team={r.team} note={r.note} figure={r.figure} mine={r.id === user?.id} label={r.spoken} />)}
+      </List>
+      {!all && rated.length > FIRST ? <Button testID="all-ratings" wide look="ghost" label={`Show all ${rated.length}`} onPress={() => setAll(true)} /> : null}
+      <T v="tiny" c="muted">{HOW_RATED}</T>
+    </View>
+  );
+}
+
+/** `alone`: nothing else is on the tab, so it says when they will come. */
+function Charts({ match, alone }: { match: Match; alone: boolean }) {
   const log = useMatchBallLogQuery(match.id);
   const sides = useMemo(() => sidesOf(match, log.data as BallEvent[] | undefined), [match, log.data]);
   const [over, setOver] = useState<number | null>(null);
   if (!sides.some((s) => s.overs.length > 0)) {
     if (log.isLoading) return <><Bone height={300} /><Bone height={300} /></>;
-    if (log.isError) return <CouldNotLoad what="stats" error={log.error} onRetry={() => void log.refetch()} />;
-    return <Empty icon={ChartColumn} title="No balls to draw yet" note="The charts grow with every over." />;
+    if (log.isError) return <CouldNotLoad what="the charts" error={log.error} onRetry={() => void log.refetch()} />;
+    return alone ? <Empty icon={ChartColumn} title="No balls to draw yet" note="The charts grow with every over." /> : null;
   }
   // The first two innings race each other; a Test's others have their own figures below.
   const race = sides.slice(0, 2);

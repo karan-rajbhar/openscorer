@@ -13,7 +13,10 @@ import {
   playBreakName,
   standingLine,
 } from "~/lib/multi-innings";
+import { offersSuperOver } from "../after-match";
+import { ballBehind } from "../fix-mistake";
 import { inningsOverNotice } from "../innings-notice";
+import { TAKING_BACK } from "../saving/undo-notice";
 import { cn } from "~/lib/utils";
 import { Lock, Clock } from "lucide-react";
 import { deliveryKind, deliveryLabel, oversFromBalls } from "~/lib/cricket";
@@ -322,19 +325,22 @@ export function Console({ s }: { s: LoadedScreen }) {
     showShortcuts,
     setShowShortcuts,
     awaitingServer,
+    takingBack,
     isInningsComplete,
     isChase,
     setShowFixMistake,
   } = s;
-  // Waiting for the server's answer (a ball that ends the innings, a
-  // correction): say why the keypad does not respond.
-  const waitingNote = awaitingServer
-    ? isInningsComplete
-      ? isChase
-        ? "Saving the last ball. The result follows."
-        : "Saving the last ball. The next innings opens after it."
-      : "Saving. Scoring goes on once the server answers."
-    : null;
+  // Waiting for the server's answer (an undo, a ball that ends the innings,
+  // a correction): say why the keypad does not respond.
+  const waitingNote = takingBack
+    ? TAKING_BACK
+    : awaitingServer
+      ? isInningsComplete
+        ? isChase
+          ? "Saving the last ball. The result follows."
+          : "Saving the last ball. The next innings opens after it."
+        : "Saving. Scoring goes on once the server answers."
+      : null;
   return (
     <>
       {!isScorer ? (
@@ -493,7 +499,7 @@ export function Console({ s }: { s: LoadedScreen }) {
             }
           }}
           onSelectBall={(idx) => {
-            const d = rawDeliveries[idx];
+            const d = ballBehind(lastBalls, rawDeliveries, idx);
             if (d) {
               setEditingDelivery(d);
               setShowEditBallDialog(true);
@@ -537,13 +543,9 @@ export function TieActions({ s }: { s: LoadedScreen }) {
     confirmSuperOver,
     setConfirmSuperOver,
   } = s;
-  const tied =
-    match.result_type === "tie" ||
-    Boolean(match.result_description?.toLowerCase().includes("tie"));
   return (
     <>
-      {/* A tied Test stays tied: no super over in a two-innings match. */}
-      {match.status === "completed" && tied && isScorer && !isTwoInningsMatch(match) && (
+      {offersSuperOver(match) && isScorer && (
         <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-center">
           <h4 className="text-base font-semibold text-warning">Match tied</h4>
           <p className="mt-1 text-xs text-muted-foreground">

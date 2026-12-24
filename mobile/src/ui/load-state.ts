@@ -8,10 +8,10 @@ const wordsOf = (error: unknown): string => {
 /** The server answered: there is no such thing. */
 const isMissing = (error: unknown): boolean => /not found|invalid match id|\(or no\) rows|PGRST116/i.test(wordsOf(error));
 
-/** No answer came. */
+/** No answer came. "fetch failed" is how Expo begins whatever the phone has to say about that. */
 const isConnection = (error: unknown): boolean =>
   (typeof navigator !== "undefined" && navigator.onLine === false) ||
-  /network|failed to fetch|could not reach|abort|timed? ?out|offline|unavailable/i.test(wordsOf(error));
+  /network|fetch failed|failed to fetch|could not reach|abort|timed? ?out|offline|unavailable/i.test(wordsOf(error));
 
 /** Neither their signal nor a dead link: something we have to mend. */
 export const isOurFault = (error: unknown): boolean => Boolean(error) && !isMissing(error) && !isConnection(error);

@@ -33,7 +33,7 @@ import {
 } from "./dialogs";
 import { callServer } from "./call-server";
 import type { LoadedScreen } from "./use-scoring-screen";
-import { matchSidesOf } from "./match-views";
+import { matchSidesOf } from "./match-sides";
 
 /** "Add to club" from Match tools (`MatchClubDialog`), mounted while open. */
 function ScoringClubDialog({
@@ -92,6 +92,8 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
     setBatsmenFocus,
     batsmenFocus,
     battingTeamPlayers,
+    battingSquad,
+    bowlingSquad,
     battingTeam,
     currentInnings,
     battingOnlyIds,
@@ -106,7 +108,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
     handleConfirmBatsmen,
     setShowSelectBowler,
     createPickedPlayer,
-    addPlayerDisabledReason,
     isScorer,
     setRetireTarget,
     handleEndInnings,
@@ -290,12 +291,11 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
           if (!res.error) {
             setShowSelectBatsmen(false);
             setBatsmenFocus(null);
-            if (!currentBowlerId) setShowSelectBowler(true);
+            if (!currentBowlerId && !res.bowlerId) setShowSelectBowler(true);
           }
         }}
         isProcessing={isProcessing}
         onCreatePlayer={createPickedPlayer("batting")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
         onReplace={
           isScorer && match.status === "live"
             ? async (fromId, toId) => {
@@ -377,7 +377,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         }}
         isProcessing={isProcessing}
         onCreatePlayer={createPickedPlayer("bowling")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
       />
 
       <SquadManagerDialog
@@ -388,7 +387,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
             ? {
                 id: battingTeam.id,
                 name: battingTeam.name,
-                players: battingTeamPlayers,
+                players: battingSquad,
               }
             : null
         }
@@ -397,7 +396,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
             ? {
                 id: bowlingTeam.id,
                 name: bowlingTeam.name,
-                players: bowlingTeamPlayers,
+                players: bowlingSquad,
               }
             : null
         }
@@ -422,7 +421,6 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         bowlerId={currentBowlerId}
         side={fieldingSide}
         onCreateFielder={createPickedPlayer("bowling")}
-        addPlayerDisabledReason={addPlayerDisabledReason}
         strikerId={strikerId}
         nonStrikerId={nonStrikerId}
         strikerName={

@@ -389,29 +389,6 @@ describe("PlayerPicker add while typing", () => {
     );
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith("u-rahul"));
   });
-
-  it("does not look up registered players while adding is unavailable", () => {
-    const find = vi.fn().mockResolvedValue([]);
-    render(
-      <PlayerSearchContext.Provider value={find}>
-        <PlayerPicker
-          label="Choose"
-          rows={rows}
-          selectedId={null}
-          onSelect={vi.fn()}
-          addPlayer={{
-            teamName: "Team A",
-            onAdd: vi.fn(),
-            disabledReason: "Offline",
-          }}
-        />
-      </PlayerSearchContext.Provider>,
-    );
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "rahul" },
-    });
-    expect(find).not.toHaveBeenCalled();
-  });
 });
 
 describe("PlayerPicker never suggests a duplicate by accident", () => {

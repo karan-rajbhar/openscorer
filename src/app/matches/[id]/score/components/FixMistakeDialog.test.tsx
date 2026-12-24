@@ -1,13 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamPlayer } from "~/lib/match-types";
-import {
-  FixMistakeDialog,
-  oversToCorrect,
-  type FixInnings,
-  type FixTeam,
-  type LoggedBall,
-} from "./FixMistakeDialog";
+import type { LoggedBall } from "../ball-correction";
+import type { FixInnings, FixTeam } from "../fix-mistake";
+import { FixMistakeDialog } from "./FixMistakeDialog";
 
 const ball = (
   over: number,
@@ -121,23 +117,6 @@ function open(props: Partial<React.ComponentProps<typeof FixMistakeDialog>> = {}
 }
 
 describe("FixMistakeDialog", () => {
-  it("lists an innings' balls by over, latest first, without events", () => {
-    const overs = oversToCorrect(
-      [
-        ball(0, 1),
-        ball(0, 2),
-        ball(1, 1),
-        ball(1, 2, { extra_type: "penalty", bowler_id: null }),
-        { ...ball(2, 1), innings_id: "i0" },
-      ],
-      "i2",
-    );
-    expect(overs.map((o) => [o.over, o.balls.map((b) => b.id)])).toEqual([
-      [1, ["b1.1"]],
-      [0, ["b0.1", "b0.2"]],
-    ]);
-  });
-
   it("edits a ball with the side that batted in its innings", async () => {
     const { onEditBall } = open();
     fireEvent.click(await screen.findByRole("button", { name: "Ball 0.2: Four" }));
@@ -171,6 +150,7 @@ describe("FixMistakeDialog", () => {
       inningsId: "i2",
       fromBallId: "b0.1",
       toBallId: null,
+      strikerId: "a",
     });
   });
 
@@ -195,6 +175,7 @@ describe("FixMistakeDialog", () => {
       inningsId: "i2",
       fromBallId: "b0.3",
       toBallId: null,
+      strikerId: "b",
     });
     await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });

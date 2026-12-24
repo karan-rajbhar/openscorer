@@ -23,18 +23,23 @@ const NOBODY: MyPlayer[] = [];
  */
 export function useMyPlayers(uid: string | null | undefined): MyPlayer[] {
   const queryClient = useQueryClient();
-  // A player this device just added (`noteMyPlayers`) shows at once.
+  // A player this device just added (`noteMyPlayers`) shows at once, and one
+  // it let go of (`forgetMyPlayer`) is gone, also while no box was here to hear.
   useEffect(() => {
     if (!uid) return;
-    return onMyPlayersNoted(() => {
+    const show = () => {
       const kept = keptMyPlayers(uid);
-      if (!kept) return;
+      const shown = queryClient.getQueryState(["myPlayers", uid]);
+      // Not a copy from an earlier read: a full storage kept no later one.
+      if (!kept || (shown?.dataUpdatedAt ?? 0) - kept.at > 60_000) return;
       // (As old as the read it came from: the server is still asked when
       // that is due.)
       queryClient.setQueryData(["myPlayers", uid], kept.players, {
         updatedAt: kept.at,
       });
-    });
+    };
+    show();
+    return onMyPlayersNoted(show);
   }, [uid, queryClient]);
   const { data } = useQuery({
     queryKey: ["myPlayers", uid ?? ""],

@@ -63,7 +63,7 @@ import { toast } from "sonner";
  * batches it received.
  */
 function mockReplayRoute(
-  answer: (action: ReplayBatchAction) => { status: "applied" | "duplicate" | "failed"; error?: string },
+  answer: (action: ReplayBatchAction) => { status: "applied" | "duplicate" | "failed"; error?: string; code?: string },
   /** The committed documents the route answers with, per batch. */
   delta: (batch: ReplayBatch) => unknown = () => null,
 ): ReplayBatch[] {
@@ -616,6 +616,22 @@ describe("useScoring", () => {
     expect(getTeamPlayers).toHaveBeenCalledTimes(4);
   });
 
+  it("says who bowls by the time the batters are saved: another phone may have chosen", async () => {
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    mockReplayRoute(() => ({ status: "applied" }));
+    const saved = async (bowlerId: string | null) => {
+      vi.mocked(getScoringState).mockResolvedValue({ base: null, data: { ...mockScoringState, bowlerId }, error: null });
+      let res: { bowlerId?: string | null } = {};
+      await act(async () => {
+        res = await result.current.handleConfirmBatsmen("u1", "u2");
+      });
+      return res.bowlerId;
+    };
+    expect(await saved(null)).toBeNull();
+    expect(await saved("u3")).toBe("u3");
+  });
+
   it("offline scoring handles wicket by clearing dismissed striker and marking them out in batting performances", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const onNeedsBatsman = vi.fn();
@@ -925,6 +941,47 @@ describe("useScoring", () => {
     expect(getPendingActions(matchId).map((a) => a.type)).toEqual(["endInnings"]);
   });
 
+  it("has the squads the right way round once an innings ended without signal is saved, read again or not", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.mocked(getTeamPlayers).mockImplementation(async (team: string) => {
+      const id = team === "team-1" ? "p1" : "u3";
+      return { data: [{ id: `tp-${id}`, team_id: team, user_id: id, user: { id, full_name: id } }] as never, error: null };
+    });
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const sides = () =>
+      [result.current.battingTeamPlayers, result.current.bowlingTeamPlayers].map((squad) => squad.map((p) => p.user_id));
+    await act(async () => {
+      await result.current.handleEndInnings();
+    });
+    expect(sides()).toEqual([["u3"], ["p1"]]);
+
+    online.mockReturnValue(true);
+    vi.mocked(getTeamPlayers).mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.mocked(getScoringState).mockResolvedValue({
+      base: null,
+      data: {
+        ...mockScoringState,
+        match: {
+          ...mockScoringState.match,
+          current_innings: 2,
+          innings: [
+            { innings_number: 1, team_id: "team-1", is_completed: true },
+            { innings_number: 2, team_id: "team-2" },
+          ],
+        },
+      },
+      error: null,
+    });
+    mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      await result.current.flushOfflineQueue();
+    });
+    await waitFor(() => expect(getPendingActions(matchId)).toHaveLength(0));
+    expect(result.current.match?.current_innings).toBe(2);
+    expect(sides()).toEqual([["u3"], ["p1"]]);
+  });
+
   it("queues a ball whose reply was lost under the id it was sent with", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
     const sent: ReplayBatch[] = [];
@@ -1055,6 +1112,117 @@ describe("useScoring", () => {
       "setBowler",
       "retireBatter",
     ]);
+  });
+
+  /** Opened with a signal; `lose` takes away every reply from then on. */
+  async function openOnline() {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const { result } = renderHook(() => useScoring(matchId));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const lose = () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+    return { result, lose };
+  }
+
+  it("tells a corrected ball that is only kept here from one that is saved", async () => {
+    const { result, lose } = await openOnline();
+    const one = { ballId: "b1", runsScored: 1, extras: 0, extraType: null, isWicket: false, dismissalType: null };
+    mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      const saved = await result.current.handleUpdateBall(one);
+      expect(saved).toMatchObject({ error: null });
+      expect(saved.queued).toBeFalsy();
+    });
+
+    // Online as far as the phone knows, but the reply never comes.
+    lose();
+    await act(async () => {
+      expect(await result.current.handleUpdateBall(one)).toMatchObject({ error: null, queued: true });
+    });
+    expect(getPendingActions(matchId).map((a) => a.type)).toEqual(["updateBall"]);
+  });
+
+  describe("a ball corrected without a signal", () => {
+    const ball = (id: string, runs: number) => ({ id, over_number: 0, ball_number: 1, runs_scored: runs, extras: 0, extra_type: null, is_wicket: false });
+    const four = { ballId: "b1", runsScored: 4, extras: 0, extraType: null, isWicket: false, dismissalType: null };
+
+    async function corrected() {
+      vi.mocked(getScoringState).mockResolvedValue({
+        base: null,
+        data: { ...mockScoringState, thisOverDeliveries: [ball("b1", 1), ball("b2", 0)] },
+        error: null,
+      });
+      const { result } = await openOnline();
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      await act(async () => {
+        expect(await result.current.handleUpdateBall(four)).toMatchObject({ error: null, queued: true });
+      });
+      const runs = () => result.current.rawDeliveries.map((d) => d.runs_scored);
+      expect(runs()).toEqual([4, 0]);
+      return { result, runs, online };
+    }
+
+    it("stays corrected when the score is read again: from its old runs, a second correction puts them back", async () => {
+      const { result, runs } = await corrected();
+      await act(async () => {
+        await result.current.syncFromDb();
+      });
+      expect(runs()).toEqual([4, 0]);
+    });
+
+    it("is as it was once Undo has taken the correction back", async () => {
+      const { result, runs } = await corrected();
+      await act(async () => {
+        await result.current.handleUndo();
+      });
+      expect(getPendingActions(matchId)).toHaveLength(0);
+      expect(runs()).toEqual([1, 0]);
+    });
+
+    it("is as it was, and said not to be saved, when the server refuses it later", async () => {
+      const { result, runs, online } = await corrected();
+      online.mockReturnValue(true);
+      mockReplayRoute(() => ({ status: "failed", code: "action_refused", error: "That ball is not there any more" }));
+      await act(async () => {
+        await result.current.flushOfflineQueue();
+      });
+      expect(result.current.deadLetters).toHaveLength(1);
+      expect(runs()).toEqual([1, 0]);
+      expect(vi.mocked(toast.error).mock.calls).toEqual([["Not saved: That ball is not there any more."]]);
+    });
+  });
+
+  it("swaps the batters once, however often it is asked for meanwhile", async () => {
+    const { result, lose } = await openOnline();
+    const swap = { inningsId: "i1", fromBallId: "b1", toBallId: "b3" };
+    const batches = mockReplayRoute(() => ({ status: "applied" }));
+    await act(async () => {
+      // Both while the first is on its way: twice would be not at all.
+      const both = await Promise.all([result.current.handleSwapBatters(swap), result.current.handleSwapBatters({ ...swap })]);
+      expect(both).toEqual([{ error: null, queued: false }, { error: null, queued: false }]);
+    });
+    expect(batches.flatMap((b) => b.actions).map((a) => a.type)).toEqual(["swapBatters"]);
+
+    // Saved, it can be asked for again: that is how one is taken back.
+    await act(async () => {
+      await result.current.handleSwapBatters(swap);
+    });
+    expect(batches).toHaveLength(2);
+
+    // Nor when the first is kept here, for want of a reply.
+    lose();
+    await act(async () => {
+      expect(await result.current.handleSwapBatters(swap)).toEqual({ error: null, queued: true });
+      expect(await result.current.handleSwapBatters(swap)).toEqual({ error: null, queued: true });
+      // From the same ball, but to another: not the same.
+      expect(await result.current.handleSwapBatters({ ...swap, toBallId: null })).toEqual({ error: null, queued: true });
+    });
+    expect(getPendingActions(matchId).map((a) => a.payload)).toEqual([swap, { ...swap, toBallId: null }]);
   });
 });
 
@@ -1247,7 +1415,9 @@ describe("useScoring offline reload", () => {
     await act(async () => {
       await result.current.handleUndo();
     });
-    expect(toast.error).toHaveBeenCalledWith("No offline deliveries in queue to undo");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Undo needs a connection for this one. Try again when you have signal.",
+    );
     expect(result.current.undoBusy).toBe(false);
     expect(result.current.undoNotice).toBeNull();
   });

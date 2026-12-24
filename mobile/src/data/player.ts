@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { LATE_AFTER_MS } from "~/lib/dates";
 import { createClient } from "~/lib/firebase/client";
 import { prefixSearch } from "~/lib/firebase/search";
@@ -7,6 +7,7 @@ import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import type { Match } from "~/lib/match-types";
 import { legacyHandleOf, parsePlayerRef, playerLookup } from "~/lib/player-ref";
 import { typedHandle } from "~/lib/player-search";
+import { useNames, type Listed } from "./list-query";
 import { MATCH_COLUMNS, read, readMatches } from "./pages";
 
 export interface PlayerTeam {
@@ -102,23 +103,16 @@ export const usePlayed = (id: string) => useQuery({ queryKey: ["app", "played", 
 
 export interface PlayerRow { id: string; full_name: string; avatar_url: string | null; username: string | null; name_lower?: string }
 
-interface PlayersFound {
-  rows: PlayerRow[];
-  next: string | null;
-  /** A search gives the first of many: there are more. */
-  cut?: boolean;
-}
-
 const PLAYER_COLUMNS = "id, full_name, avatar_url, username";
 
 /** Everybody by name, a page at a time: one read a player shown. */
-export async function readPlayers(after: string | null): Promise<PlayersFound> {
+export async function readPlayers(after: string | null): Promise<Listed<PlayerRow>> {
   const rows = await read<PlayerRow[]>(createClient().from("users").select(`${PLAYER_COLUMNS}, name_lower`).order("name_lower").keyset(parseCursor(after)).limit(PAGE_SIZE + 1));
-  return keysetPage(rows ?? [], (p) => p.name_lower ?? "");
+  return { ...keysetPage(rows ?? [], (p) => p.name_lower ?? ""), cut: false };
 }
 
 /** Among everybody, as the site's page does; the one with exactly that @username first. */
-export async function findPlayers(words: string): Promise<PlayersFound> {
+export async function findPlayers(words: string): Promise<Listed<PlayerRow>> {
   const db = createClient();
   const handle = typedHandle(words);
   const [{ data, error }, exact] = await Promise.all([
@@ -134,12 +128,4 @@ export async function findPlayers(words: string): Promise<PlayersFound> {
 export const isWord = (typed: string) => typed.trim().replace(/^@/, "").length >= 2;
 
 /** Everybody, or who has these words in their name. What was shown stays until the answer is there. */
-export const usePlayers = (words: string) =>
-  useInfiniteQuery({
-    queryKey: ["app", "players", words],
-    queryFn: ({ pageParam }) => (words ? findPlayers(words) : readPlayers(pageParam)),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next,
-    placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-  });
+export const usePlayers = (words: string) => useNames("players", words, words ? () => findPlayers(words) : readPlayers);

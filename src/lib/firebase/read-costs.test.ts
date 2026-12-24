@@ -83,6 +83,19 @@ function signIn(user: Doc | null) {
   });
 }
 
+interface Shown {
+  type: unknown;
+  props: Record<string, unknown>;
+}
+
+/** What a costly tab's page puts into its panel (`OnDemandPage`). */
+const inPanel = (page: unknown): Shown | null =>
+  page ? ((page as Shown).props.children as Shown) : null;
+
+/** The page hands a tab to React as a component: run it as React would, or its reads go unmeasured. */
+const run = (shown: Shown) =>
+  (shown.type as (p: unknown) => Promise<unknown>)(shown.props);
+
 /**
  * The club and tournament pages split into a layout, which runs once, and a
  * page, which runs alone when a costly tab opens. A first visit is both; a
@@ -108,35 +121,22 @@ async function detailPages() {
       await ClubTab({ params: params(id), searchParams: search() });
     },
     openClubTab: async (id: string, tab: string) => {
-      // The page hands the tab to React as a component: run it as React would.
-      const shown = await ClubTab({
+      const page = await ClubTab({
         params: params(id),
         searchParams: search(tab),
       });
-      const { type, props } = shown as unknown as {
-        type: (p: unknown) => Promise<unknown>;
-        props: unknown;
-      };
-      await type(props);
+      await run(inPanel(page)!);
     },
     openTournament: async (id: string) => {
       await TournamentLayout({ params: params(id), children: null });
       await TournamentTab({ params: params(id), searchParams: search() });
     },
     openTournamentTab: async (id: string, tab: string) => {
-      const shown = await TournamentTab({
-        params: params(id),
-        searchParams: search(tab),
-      });
-      // The Auction tab is handed to React as a component: run it as React
-      // would, or its reads go unmeasured.
-      const { type, props } = (shown ?? {}) as unknown as {
-        type?: unknown;
-        props?: { id?: string };
-      };
-      if (typeof type === "function" && props?.id) {
-        await (type as (p: unknown) => Promise<unknown>)(props);
-      }
+      const shown = inPanel(
+        await TournamentTab({ params: params(id), searchParams: search(tab) }),
+      );
+      // Only the Auction tab reads as a component; the others have read by now.
+      if (shown?.props.id) await run(shown);
     },
   };
 }
@@ -477,14 +477,11 @@ describe("club statistics", () => {
   /** What the Stats tab hands `ClubStatsTab`. */
   async function statsProps() {
     const { default: ClubTab } = await import("~/app/clubs/[id]/(detail)/page");
-    const page = (await ClubTab({
+    const page = await ClubTab({
       params: Promise.resolve({ id: clubId }),
       searchParams: Promise.resolve({ tab: "stats" }),
-    })) as unknown as {
-      type: (p: unknown) => Promise<{ props: Record<string, unknown> }>;
-      props: unknown;
-    };
-    return (await page.type(page.props)).props;
+    });
+    return ((await run(inPanel(page)!)) as Shown).props;
   }
 
   it("still shows the figures when the aggregates fail", async () => {

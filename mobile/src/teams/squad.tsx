@@ -1,0 +1,97 @@
+import { Ellipsis, UserPlus, Users, UsersRound } from "lucide-react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { Avatar } from "@/ui/avatar";
+import { Button, IconButton } from "@/ui/button";
+import { Card } from "@/ui/card";
+import { go } from "@/ui/go";
+import { List, Row, SectionTitle } from "@/ui/list";
+import { Empty } from "@/ui/states";
+import { T } from "@/ui/text";
+import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
+import { nameOf } from "./player-views";
+import { inRoleOrder, squadWords } from "./team";
+import type { ViewProps } from "./team-sheet";
+
+type TabProps = Omit<ViewProps, "onClose">;
+
+export function Squad({ d: { team, squad }, viewer, onView }: TabProps) {
+  const add = viewer.manages ? () => onView({ at: "add" }) : undefined;
+  const { summary, noteOf } = squadWords(squad, viewer.claims);
+  return (
+    <>
+      {!squad.length ? (
+        <Empty icon={UsersRound} title="No players yet" note={add ? "Add them, then choose the captain and the wicket-keeper." : "The squad will be here."} action={add && "Add players"} onAction={add} />
+      ) : (
+        <>
+          {/* A squad of one is the person who made the team: it is still to be filled. */}
+          {add ? <Button testID="add-players" {...(squad.length > 1 ? { size: "sm", look: "soft" } : { wide: true })} icon={UserPlus} label="Add players" onPress={add} /> : null}
+          {viewer.manages ? <Twice {...{ d: { team, squad }, viewer, onView }} /> : null}
+          <SectionTitle title={`${squad.length} ${squad.length === 1 ? "player" : "players"}`} />
+          {summary ? <T v="small" c="muted">{summary}</T> : null}
+          <List>
+            {inRoleOrder(squad).map((p) => (
+              <View key={p.id} style={{ flexDirection: "row", alignItems: "center" }}>
+                <View style={{ flex: 1 }}>
+                  <Row
+                    title={nameOf(p)} lead={<Avatar name={nameOf(p)} url={p.user?.avatar_url} size={36} />}
+                    note={[noteOf(p), p.jersey_number === null ? null : `No. ${p.jersey_number}`].filter(Boolean).join(" · ") || null}
+                    end={<View />} onPress={() => go(`/players/${p.user_id}`)}
+                  />
+                </View>
+                {viewer.manages ? <View style={{ paddingRight: 6 }}><IconButton icon={Ellipsis} label={`More for ${nameOf(p)}`} onPress={() => onView({ at: "player", player: p })} /></View> : null}
+              </View>
+            ))}
+          </List>
+        </>
+      )}
+      {team.description ? (
+        <>
+          <SectionTitle title="About" />
+          <Card style={{ padding: 16 }}><T selectable>{team.description}</T></Card>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** As the site keeps them: pairs said to be two people, on this phone. */
+const apartKey = (teamId: string) => `cric_dup_dismissed_${teamId}`;
+const pairKey = ({ duplicate, keeper }: DuplicatePair) => `${duplicate.id}:${keeper.id}`;
+
+function readApart(teamId: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(apartKey(teamId)) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** Players added by name who may be somebody else in the squad: one person's runs and wickets in two places. */
+function Twice({ d: { team, squad }, viewer, onView }: TabProps) {
+  const [apart, setApart] = useState(() => readApart(team.id));
+  const pairs = possibleDuplicates(squad.map((p) => ({ id: p.user_id, name: nameOf(p) })), (id) => viewer.claims[id]?.state === "placeholder").filter((p) => !apart.includes(pairKey(p)));
+  if (!pairs.length) return null;
+  const keepApart = (pair: DuplicatePair) => {
+    const next = [...apart, pairKey(pair)];
+    setApart(next);
+    try {
+      localStorage.setItem(apartKey(team.id), JSON.stringify(next));
+    } catch {
+      // Asked again another time.
+    }
+  };
+  return (
+    <>
+      <SectionTitle title="Here twice?" />
+      <List>
+        {pairs.map((pair) => (
+          <Row
+            key={pairKey(pair)} testID="twice" icon={Users} title={`${pair.duplicate.name} and ${pair.keeper.name}`} note="If they are one person, their figures belong together"
+            onPress={() => onView({ at: "merge", from: pair.duplicate, to: pair.keeper, onApart: () => keepApart(pair) })}
+          />
+        ))}
+      </List>
+    </>
+  );
+}

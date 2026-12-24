@@ -34,12 +34,12 @@ import {
 } from "~/app/matches/mutations";
 import { toast } from "sonner";
 import { inviteToApp } from "~/app/invitations/actions";
+import { InviteShare } from "~/components/invite-share";
 import {
-  InviteShare,
-  inviteMatchWhen,
   inviteMessage,
+  scoringLinkMessage,
   type InviteMatch,
-} from "~/components/invite-share";
+} from "~/lib/invite-message";
 import { MatchStreamersSection } from "~/components/matches/match-streamers-section";
 import { useAuth } from "~/lib/auth";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
@@ -246,19 +246,6 @@ export function MatchScorersDialog({
         ? window.location.origin
         : "";
     return `${origin}/matches/${matchId}/score`;
-  };
-
-  /** The scoring link with what it is for: the match, when and where. */
-  const scoringLinkMessage = () => {
-    const about = match ? inviteMatchWhen({ ...match, id: matchId }) : "";
-    const title = match?.title?.trim();
-    return [
-      title ? `Score ${title} on OpenScorer` : "Score this match on OpenScorer",
-      about,
-      getScoringUrl(),
-    ]
-      .filter(Boolean)
-      .join("\n");
   };
 
   const copyScoringLink = async () => {
@@ -480,7 +467,7 @@ export function MatchScorersDialog({
             {/* WhatsApp first: where a club's scorers are. */}
             <DsButton asChild variant="outline" size="sm">
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(scoringLinkMessage())}`}
+                href={`https://wa.me/?text=${encodeURIComponent(scoringLinkMessage({ ...match, id: matchId }))}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

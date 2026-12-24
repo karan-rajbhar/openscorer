@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearRecentPlayers,
+  forgetRecentPlayer,
   recentPlayers,
   rememberPlayer,
 } from "./recent-players";
@@ -22,6 +23,13 @@ describe("recent players", () => {
     for (let i = 0; i < 20; i += 1) rememberPlayer({ id: `p${i}`, name: "P" });
     expect(recentPlayers()).toHaveLength(12);
     expect(recentPlayers()[0]?.id).toBe("p19");
+  });
+
+  it("lets go of one", () => {
+    rememberPlayer(rahul);
+    rememberPlayer(amit);
+    forgetRecentPlayer("r");
+    expect(recentPlayers().map((p) => p.id)).toEqual(["a"]);
   });
 
   it("clears on sign-out", () => {

@@ -1,0 +1,48 @@
+import type { ReactNode } from "react";
+import type { SquadPlayer, TeamPage } from "@/data/team";
+import { Sheet } from "@/ui/sheet";
+import type { TeamViewerInfo } from "~/app/teams/team-viewer";
+import { formatPlayerRole } from "~/lib/cricket";
+import { useAddPlayers } from "./add-players";
+import { FindKeeper, MergePlayers, type Person } from "./merge-player";
+import { ClaimProfile, DropPlayer, nameOf, PlayerMenu } from "./player-views";
+import { LeaveClub, MoveClub, TeamMenu } from "./team-menu";
+
+/** What a team's sheet shows. */
+export type TeamView =
+  | { at: "menu" | "add" | "club" | "leave-club" }
+  | { at: "player" | "drop-player" | "claim"; player: SquadPlayer }
+  /** `to`: who it may be. `onApart`: they are two people after all. */
+  | { at: "merge"; from: Person; to?: Person; onApart?: () => void };
+
+export interface ViewProps {
+  d: TeamPage;
+  viewer: TeamViewerInfo;
+  onView: (view: TeamView) => void;
+  onClose: () => void;
+}
+
+interface Shown { title: string; note?: string | null; tall?: boolean; body: ReactNode; footer?: ReactNode }
+
+function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer">): Shown {
+  const { team } = p.d;
+  switch (view.at) {
+    case "menu": return { title: team.name, body: <TeamMenu {...p} /> };
+    case "add": return { title: "Add players", tall: true, ...add };
+    case "club": return { title: "Which club?", body: <MoveClub {...p} /> };
+    case "leave-club": return { title: `Take ${team.name} out of ${team.club?.name ?? "its club"}?`, note: "Its squad and matches stay as they are. It is no longer among the club's teams, until one of its admins adds it again.", body: <LeaveClub {...p} /> };
+    case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
+    case "drop-player": return { title: `Remove ${nameOf(view.player)} from the squad?`, note: "Their past matches stay.", body: <DropPlayer {...p} player={view.player} /> };
+    case "claim": return { title: `Invite ${nameOf(view.player)}`, note: "Once they sign in with Google by this email, the profile and every match it has played become theirs.", body: <ClaimProfile {...p} player={view.player} /> };
+    case "merge": return view.to
+      ? { title: `Are ${view.from.name} and ${view.to.name} one person?`, body: <MergePlayers {...p} from={view.from} to={view.to} onApart={view.onApart} /> }
+      : { title: `Who is ${view.from.name}?`, note: "Find the profile that stays.", tall: true, body: <FindKeeper {...p} from={view.from} /> };
+  }
+}
+
+/** All that opens over a team's page: one sheet, as a phone will not open a second while the first closes. */
+export function TeamSheet({ open, view, ...p }: ViewProps & { open: boolean; view: TeamView }) {
+  const add = useAddPlayers(p.d, open && view.at === "add");
+  const { title, note, tall, body, footer } = shownOf(view, p, add);
+  return <Sheet open={open} onClose={p.onClose} title={title} note={note} tall={tall} footer={footer}>{body}</Sheet>;
+}

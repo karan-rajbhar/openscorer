@@ -310,6 +310,14 @@ export interface TournamentsRow {
    * its tab without reading it. Absent: no auction.
    */
   auction_status?: "setup" | "live" | "paused" | "finished" | null;
+  /**
+   * The teams of the knockout, best seed first, as its first round was made:
+   * who plays in the next ones is told from them. Absent: none made yet, or
+   * made before they were kept.
+   */
+  knockout_seeds?: string[] | null;
+  /** When that was: a match made by hand since can stand in for one of it. */
+  knockout_made_at?: string | null;
   name_lower?: string;
   search_prefixes?: string[];
   created_at: string | null;

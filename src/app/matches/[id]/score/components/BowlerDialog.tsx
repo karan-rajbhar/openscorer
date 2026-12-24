@@ -57,8 +57,6 @@ interface BowlerDialogProps {
   isProcessing: boolean;
   /** Adds a player to the bowling side; resolves to their id. */
   onCreatePlayer?: PickerAddPlayer["onAdd"];
-  /** Set while adding is impossible (e.g. offline). */
-  addPlayerDisabledReason?: string | null;
   /**
    * Who may play for this side today: a player who played for the other
    * side is listed disabled with the reason; one in both squads is noted.
@@ -86,7 +84,6 @@ export function BowlerDialog({
   onReassign,
   isProcessing,
   onCreatePlayer,
-  addPlayerDisabledReason,
   side,
   matchState,
 }: BowlerDialogProps) {
@@ -272,7 +269,6 @@ export function BowlerDialog({
                   ? {
                       teamName: bowlingTeamName ?? "the bowling side",
                       onAdd: onCreatePlayer,
-                      disabledReason: addPlayerDisabledReason,
                     }
                   : undefined
               }

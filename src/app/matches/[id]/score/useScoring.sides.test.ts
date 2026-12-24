@@ -1,0 +1,349 @@
+/**
+ * Who bats and who bowls, on a phone that scored without a signal: the real
+ * screen hook, its queue sent through the real replay dispatch to the real
+ * engine, and the real reads. Only the network is made up.
+ */
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const server: { client: unknown } = { client: null };
+vi.mock("~/lib/firebase/server", () => ({
+  createServerClient: async () => server.client,
+}));
+vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: vi.fn() }));
+vi.mock("~/lib/push/notify", async (real) => ({
+  ...(await real<object>()),
+  notifyFollowersAfter: vi.fn(),
+}));
+vi.mock("~/lib/report-error", () => ({ reportClientError: vi.fn() }));
+vi.mock("sonner", () => ({
+  toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}));
+vi.mock("../../queries", async (real) => {
+  const { getScoringState, getTeamPlayers, getMatch } =
+    await real<typeof import("../../queries")>();
+  const online =
+    <A extends unknown[], R>(read: (...a: A) => Promise<R>) =>
+    async (...a: A) => {
+      if (!navigator.onLine) throw new TypeError("Failed to fetch");
+      return read(...a);
+    };
+  return {
+    getScoringState: online(getScoringState),
+    getTeamPlayers: online(getTeamPlayers),
+    getMatch: online(getMatch),
+  };
+});
+
+import { toast } from "sonner";
+import { replayActions } from "~/app/api/scoring/replay/dispatch";
+import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/golden";
+import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
+import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
+import type { InningsRow } from "~/lib/firebase/types";
+import { onCardFor } from "~/lib/match-players";
+import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
+import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
+import { useScoring } from "./useScoring";
+
+// The replay route takes no other ids.
+const M = "1523c4af-11e9-40bb-90f3-c8bf28db670d";
+type Screen = { current: ReturnType<typeof useScoring> };
+let side: Stage2Side;
+/** `answers`: how many more requests get one. */
+const net = { down: false, answers: Infinity };
+
+const send = async (init: RequestInit) => {
+  const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
+  const out = await replayActions(server.client as ServerClient, matchId, actions);
+  return Response.json({ v: 1, ...out });
+};
+
+/** Alpha (a1 to a11) bat first against Bravo (b1 to b11). */
+function seed(match: object = {}) {
+  const tables = JSON.stringify(
+    syntheticTables({ created_at: "2026-10-01T10:00:00.000Z", ...match }),
+  );
+  side = stage2Driver(JSON.parse(tables.split('"M"').join(`"${M}"`)), true);
+  server.client = serverClientFor({
+    ds: side.ds,
+    db: null,
+    getUser: async () =>
+      ({ id: ADMIN, email: null, phone: null, user_metadata: {} }) as never,
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  Object.assign(net, { down: false, answers: Infinity });
+  vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
+    return send(init);
+  });
+});
+
+async function open(): Promise<Screen> {
+  const { result } = renderHook(() => useScoring(M));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  return result;
+}
+async function doing<T>(work: () => Promise<T>): Promise<T> {
+  let out!: T;
+  await act(async () => void (out = await work()));
+  return out;
+}
+const settled = () => doing(() => new Promise((done) => setTimeout(done, 50)));
+const bat = (r: Screen, a: string, b: string) =>
+  doing(async () => (await r.current.handleConfirmBatsmen(a, b)).error);
+const bowl = (r: Screen, id: string) =>
+  doing(async () => (await r.current.handleConfirmBowler(id))?.error);
+const add = (r: Screen, name: string, id: string) =>
+  doing(() => r.current.handleAddPlayerInline("bowling", name, r.current.match, id));
+/** The same ball, so many times: taken by the screen each time. */
+async function balls(r: Screen, times: number, event: object) {
+  for (let i = 0; i < times; i += 1) {
+    const { currentBowlerId, strikerId, nonStrikerId, handleScore } = r.current;
+    const said = await doing(() =>
+      handleScore(currentBowlerId!, strikerId!, nonStrikerId!, event as never),
+    );
+    expect(said.error).toBeNull();
+  }
+}
+const signal = (on: boolean) =>
+  act(() => {
+    net.down = !on;
+    window.dispatchEvent(new Event(on ? "online" : "offline"));
+  });
+const saved = () => waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+async function signalBack(r: Screen) {
+  signal(true);
+  await doing(() => r.current.flushOfflineQueue());
+  await saved();
+  await settled();
+}
+const notSaved = () => getDeadLetterActions(M).map((d) => d.action.type);
+const ballsStored = () =>
+  (side.ds.all("innings") as unknown as InningsRow[]).map((i) => i.total_balls);
+
+/** An over by Alpha, its last five balls without a signal; End innings on the phone. */
+async function inningsEndedOnThePhone() {
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 6 });
+  await saved();
+  signal(false);
+  await balls(r, 5, { runsScored: 0 });
+  await doing(() => r.current.handleEndInnings());
+  return r;
+}
+
+describe("a bowler added without a signal whom the server does not put in the squad", () => {
+  // The scorer plays for Charlie, which somebody else leads; so does Pax,
+  // who has no account: one of "Your players".
+  beforeEach(async () => {
+    seed({ overs_per_innings: 5 });
+    await side.ds.insert("teams", [
+      { id: "TC", name: "Charlie", created_by: "else", captain_id: "else" },
+    ]);
+    await side.ds.insert("users", [
+      { id: "pax", full_name: "Pax", is_placeholder: true },
+    ]);
+    await side.ds.insert("team_players", [
+      { id: "c1", team_id: "TC", user_id: "pax" },
+      { id: "c2", team_id: "TC", user_id: ADMIN },
+    ]);
+  });
+
+  /** Pax bowls an over, b2 the next. */
+  async function twoOvers() {
+    const r = await open();
+    await bat(r, "a1", "a2");
+    signal(false);
+    await add(r, "Pax", "pax");
+    expect(await bowl(r, "pax")).toBeNull();
+    await balls(r, 6, { runsScored: 1 });
+    expect(await bowl(r, "b2")).toBeNull();
+    await balls(r, 6, { runsScored: 1 });
+    return r;
+  }
+
+  it("has his balls saved, and those after, and bowls on", async () => {
+    const r = await twoOvers();
+    await signalBack(r);
+    expect(ballsStored()).toEqual([12]);
+    expect(notSaved()).toEqual(["addSquadPlayer"]);
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          /^Pax plays on in this match, but could not be added to the squad: Only an admin/,
+        ),
+      ],
+    ]);
+    // In no squad, and on the card by his name.
+    const { match, bowlingTeamPlayers } = r.current;
+    expect(bowlingTeamPlayers.map((p) => p.user_id)).not.toContain("pax");
+    expect(onCardFor(match!, "TB")).toContain("pax");
+    expect(
+      match!.innings![0]!.bowling_performances!.map((b) => b.user?.full_name),
+    ).toEqual(["Pax", "Player B2"]);
+    expect(await bowl(r, "pax")).toBeNull();
+    await balls(r, 1, { runsScored: 4 });
+    await saved();
+    expect(ballsStored()).toEqual([13]);
+  });
+
+  it("stays on the screen with his balls while they are on their way", async () => {
+    const r = await twoOvers();
+    // The answer that refuses him comes, the next one does not.
+    net.answers = 1;
+    signal(true);
+    await waitFor(() => expect(notSaved()).toEqual(["addSquadPlayer"]));
+    await settled();
+    expect(getPendingActions(M).length).toBeGreaterThan(12);
+    expect(ballsStored()).toEqual([0]);
+    expect(r.current.match!.innings![0]!.total_balls).toBe(12);
+    expect(r.current.currentBowlerId).toBeNull();
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(ballsStored()).toEqual([12]);
+  });
+
+  it("has them saved in an innings the phone opened itself too", async () => {
+    await side.ds.update("matches", M, { overs_per_innings: 1 });
+    const r = await inningsEndedOnThePhone();
+    await bat(r, "b1", "b2");
+    await add(r, "Pax", "pax");
+    expect(await bowl(r, "pax")).toBeNull();
+    await balls(r, 4, { runsScored: 1 });
+    await signalBack(r);
+    expect(ballsStored()).toEqual([6, 4]);
+    expect(notSaved()).toEqual(["addSquadPlayer"]);
+  });
+});
+
+it("Undo of the bowler picked in an innings the phone opened leaves nobody bowling", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await inningsEndedOnThePhone();
+  await bat(r, "b3", "b2");
+  await bowl(r, "a11");
+  // It was b1, not b3, who opened.
+  await doing(() => r.current.handleUndo());
+  await doing(() => r.current.handleUndo());
+  await bat(r, "b1", "b2");
+  expect(r.current.currentBowlerId).toBeNull();
+  expect(await bowl(r, "a11")).toBeNull();
+  await balls(r, 4, { runsScored: 1 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([6, 4]);
+});
+
+describe("one of the batting side who helps out in the field can still bat", () => {
+  beforeEach(() => seed({ overs_per_innings: 5 }));
+
+  it("tapped as the bowler by mistake, and changed before a ball", async () => {
+    await side.ds.insert("team_players", [
+      { id: "x", team_id: "TB", user_id: "a9" },
+    ]);
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "a9");
+    await bowl(r, "b1");
+    await balls(r, 1, {
+      isWicket: true,
+      dismissalType: "bowled",
+      dismissedPlayerId: "a1",
+    });
+    expect(await bat(r, "a9", "a2")).toBeNull();
+    await saved();
+    expect(notSaved()).toEqual([]);
+  });
+
+  it("with a catch, also once the page is opened again", async () => {
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await add(r, "Player A9", "a9");
+    await balls(r, 1, {
+      isWicket: true,
+      dismissalType: "caught",
+      fielderId: "a9",
+      dismissedPlayerId: "a1",
+    });
+    await saved();
+    const again = await open();
+    expect(await bat(again, "a9", "a2")).toBeNull();
+    await saved();
+    expect(notSaved()).toEqual([]);
+  });
+});
+
+describe("the two squads are the right way round", () => {
+  /** The innings on the screen, its first batter and its first bowler. */
+  const lists = ({ current: { match, battingTeamPlayers, bowlingTeamPlayers } }: Screen) =>
+    [match?.current_innings, battingTeamPlayers[0]?.user_id, bowlingTeamPlayers[0]?.user_id];
+
+  it("when only some of an innings that ended on the phone was sent", async () => {
+    seed({ overs_per_innings: 2 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 1, { runsScored: 6 });
+    await saved();
+    signal(false);
+    await balls(r, 5, { runsScored: 0 });
+    await bowl(r, "b2");
+    await balls(r, 6, { runsScored: 0 });
+    await doing(() => r.current.handleEndInnings());
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, 1, { runsScored: 2 });
+    expect(lists(r)).toEqual([2, "b1", "a1"]);
+    // Ten go with a request; the next request gets no answer.
+    net.answers = 1;
+    signal(true);
+    await waitFor(() => expect(getPendingActions(M).length).toBeLessThan(10));
+    await settled();
+    expect(lists(r)).toEqual([1, "a1", "b1"]);
+  });
+
+  it("when the other scorer has the same side follow on meanwhile", async () => {
+    seed({ overs_per_innings: 1, innings_per_side: 2, days: 1 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 12, { runsScored: 6, extras: 1, extraType: "no_ball" });
+    await balls(r, 6, { runsScored: 0 });
+    await saved();
+    await waitFor(() => expect(r.current.match?.current_innings).toBe(2));
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await balls(r, 1, { runsScored: 0 });
+    await saved();
+    signal(false);
+    await balls(r, 5, { runsScored: 0 });
+    await doing(() => r.current.handleEndInnings());
+    // Saved, but the answer is lost.
+    let lost = false;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const answer = await send(init);
+      if (lost) return answer;
+      lost = true;
+      const said = await replayActions(server.client as ServerClient, M, [
+        { id: "by-the-other-scorer", type: "setFollowOn", payload: { enforce: true } },
+      ] as never);
+      expect(said.results[0]).toMatchObject({ status: "applied" });
+      throw new TypeError("Failed to fetch");
+    });
+    signal(true);
+    await settled();
+    await signalBack(r);
+    expect(r.current.match?.innings?.find((i) => i.innings_number === 3)?.team_id).toBe("TB");
+    expect(lists(r)).toEqual([3, "b1", "a1"]);
+  });
+});

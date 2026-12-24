@@ -13,7 +13,7 @@ import type {
   DeliveryToEdit,
   LoggedBall,
 } from "../components/EditBallDialog";
-import type { FixStart } from "../components/FixMistakeDialog";
+import type { FixStart } from "../fix-mistake";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import { isAtInningsBreak } from "../innings-break";
@@ -25,14 +25,17 @@ import {
   type ScoringView,
 } from "../scoring-views";
 import { freeHitsOn, nextIsFreeHit } from "~/lib/free-hit";
-import { describeQueuedAction } from "../describe-action";
+import { describeQueuedAction, namesWith } from "../describe-action";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { useLiveResync } from "../useLiveResync";
 import type { LiveChanges } from "~/lib/scoring-delta";
+import { scoreBasisOf } from "~/lib/score-basis";
 import { useScoring } from "../useScoring";
+import { withCorrections } from "../saving/corrections";
+import { useAnsweredElsewhere } from "./use-answered-elsewhere";
+import { ballLogsOf, useBallLogs } from "./use-ball-logs";
 import { useSpokenBalls } from "./use-spoken-balls";
 import { isChaseInnings, limitsOfInnings } from "../innings-notice";
-import { getMatchBallLog } from "../../../queries";
 import {
   isKnownSpectator,
   resolveScorerAccess,
@@ -54,7 +57,6 @@ import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
-import { canDeriveSquadPlayerId } from "~/lib/squad-player-id";
 import {
   abandonMatch,
   setPlayBreak,
@@ -65,7 +67,7 @@ import type { ExtraType, NoBallRuns } from "../../../types";
 import { toast } from "sonner";
 import { economyRate } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
-import { matchParts, playedForTeams, sideRuleOf } from "~/lib/match-players";
+import { matchParts, playedForTeams, sideRuleOf, withPlayed } from "~/lib/match-players";
 import type { SideRules } from "../components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
@@ -156,30 +158,34 @@ export function useScoringScreen() {
     }
   }, [setShowSelectBatsmen]);
 
+  const { fetchBallLog, onSaved } = useBallLogs(matchId);
   const scoringOptions = useMemo(
     () => ({
       onNeedsBowler: handleNeedsBowler,
       onNeedsBatsman: handleNeedsBatsman,
       maySend: () => isScorerRef.current,
+      onSaved,
     }),
-    [handleNeedsBowler, handleNeedsBatsman],
+    [handleNeedsBowler, handleNeedsBatsman, onSaved],
   );
 
   const {
     match,
     loading,
     error,
-    battingTeamPlayers,
-    bowlingTeamPlayers,
+    battingTeamPlayers: battingSquad,
+    bowlingTeamPlayers: bowlingSquad,
     strikerId,
     nonStrikerId,
     currentBowlerId,
     lastOverBowlerId,
     lastBalls,
     rawDeliveries,
+    corrections,
     isProcessing,
     undoBusy,
     undoNotice,
+    takingBack,
     handleRedo,
     isSaving,
     syncStuck,
@@ -189,6 +195,7 @@ export function useScoringScreen() {
     deadLetters,
     refusedHead,
     awaitingServer,
+    fromDevice,
     flushOfflineQueue,
     sendQueued,
     handleSkipHeadAction,
@@ -237,11 +244,25 @@ export function useScoringScreen() {
     isAdminData === true,
   );
 
+  const currentInnings = match?.innings?.find(
+    (i) => i.innings_number === match?.current_innings,
+  );
+  const team1Bats = !currentInnings || currentInnings.team_id === match?.team1_id;
+  const battingTeam = team1Bats ? match?.team1 : match?.team2;
+  const bowlingTeam = team1Bats ? match?.team2 : match?.team1;
+  const battingTeamPlayers = useMemo(
+    () => withPlayed(battingSquad, match, battingTeam?.id),
+    [battingSquad, match, battingTeam?.id],
+  );
+  const bowlingTeamPlayers = useMemo(
+    () => withPlayed(bowlingSquad, match, bowlingTeam?.id),
+    [bowlingSquad, match, bowlingTeam?.id],
+  );
   // Spectators who opened this link and co-scorers follow live changes.
   const remoteSync = useCallback(async () => {
     remoteSyncRef.current = true;
     try {
-      await syncFromDb();
+      return await syncFromDb();
     } finally {
       remoteSyncRef.current = false;
     }
@@ -259,8 +280,9 @@ export function useScoringScreen() {
   );
   useLiveResync({
     matchId,
-    userId: user?.id,
     busy: isProcessing || pendingCount > 0,
+    shown: loading ? null : scoreBasisOf(currentInnings),
+    behind: fromDevice,
     sync: remoteSync,
     syncLive: remoteSyncLive,
   });
@@ -341,6 +363,21 @@ export function useScoringScreen() {
   const [batsmenFocus, setBatsmenFocus] = useState<
     "striker" | "nonStriker" | null
   >(null);
+  useAnsweredElsewhere({
+    open: showSelectBowler,
+    there: Boolean(currentBowlerId),
+    busy: isProcessing,
+    close: () => setShowSelectBowler(false),
+  });
+  useAnsweredElsewhere({
+    open: showSelectBatsmen,
+    there: Boolean(strikerId && nonStrikerId),
+    busy: isProcessing,
+    close: () => {
+      setShowSelectBatsmen(false);
+      setBatsmenFocus(null);
+    },
+  });
   const [showAbandonMatchDialog, setShowAbandonMatchDialog] = useState(false);
   const [showDeleteMatchDialog, setShowDeleteMatchDialog] = useState(false);
   const [showReviseTargetDialog, setShowReviseTargetDialog] = useState(false);
@@ -381,9 +418,6 @@ export function useScoringScreen() {
   /** What a run out's completed runs were (the wicket dialog's toggle). */
   const [wicketRunsKind, setWicketRunsKind] = useState<RunsKind>("bat");
 
-  const currentInnings = match?.innings?.find(
-    (i) => i.innings_number === match?.current_innings,
-  );
   // This over's balls, without retirements (logged between balls): the
   // last of them decides a free hit and is the one "Edit last ball" edits.
   const overBalls = rawDeliveries.filter(
@@ -415,21 +449,10 @@ export function useScoringScreen() {
     setStartedInningsId(currentInnings?.id ?? null);
     setShowSelectBatsmen(true);
   };
-  const battingTeam = currentInnings
-    ? currentInnings.team_id === match?.team1_id
-      ? match?.team1
-      : match?.team2
-    : match?.team1;
   // Sharing the score (header icon and Match Tools): the summary image of
   // the match so far with a message; the scorer pastes the message where
   // the image is downloaded instead (desktop).
   const matchShare = useMatchShare(match, { copyMessage: true });
-
-  const bowlingTeam = currentInnings
-    ? currentInnings.team_id === match?.team1_id
-      ? match?.team2
-      : match?.team1
-    : match?.team2;
 
   const showTossDialog =
     isScorer && match?.status === "scheduled" && !tossDialogDismissed;
@@ -947,19 +970,14 @@ export function useScoringScreen() {
   ) => handleAddPlayerInline(side, name, match, existingId);
 
   // Pickers add a player (a new one, or a registered one by id) and select
-  // them in the slot being filled.
+  // them in the slot being filled. Without signal too: they are shown at once
+  // and sent with the queue.
   const createPickedPlayer =
     (side: "batting" | "bowling") =>
     async (name: string, existingId?: string) => {
       const res = await handleAddPlayerInline(side, name, match, existingId);
       return res?.data?.user_id ?? null;
     };
-  // Without signal a player is still added by name (shown at once, sent
-  // with the queue); only a phone that cannot work their id out has to wait.
-  const addPlayerDisabledReason =
-    isOffline && !canDeriveSquadPlayerId()
-      ? "Adding players needs a connection. Use the squad you have or reconnect."
-      : null;
 
   const refreshSquads = async () => {
     if (match) await loadPlayers(match);
@@ -1088,8 +1106,8 @@ export function useScoringScreen() {
 
   /** Correct a ball (any over); the error is shown in the dialog. */
   const handleCorrectBall = async (params: BallCorrection) => {
-    const res = await handleUpdateBall(params);
-    return { error: res?.error ?? null };
+    const { error, queued = false } = await handleUpdateBall(params);
+    return { error, queued };
   };
 
   // The match's ball log: one read per change of it (`ballLogStampOf`),
@@ -1098,23 +1116,17 @@ export function useScoringScreen() {
   const liveVersion = useLiveState(matchId).version;
   const ballLogStamp = match ? ballLogStampOf(match, liveVersion) : "";
   const ballLogKey = useMemo(
-    () => ["scoringBallLog", matchId, ballLogStamp] as const,
+    () => [...ballLogsOf(matchId), ballLogStamp] as const,
     [matchId, ballLogStamp],
   );
-  const fetchBallLog = useCallback(async () => {
-    const res = await getMatchBallLog(matchId);
-    if (res.error) throw new Error(res.error);
-    return (res.data ?? []) as unknown as DeliveryToEdit[];
-  }, [matchId]);
-  const loadBallLog = useCallback(
-    () =>
-      queryClient.fetchQuery({
-        queryKey: ballLogKey,
-        queryFn: fetchBallLog,
-        staleTime: Infinity,
-      }),
-    [queryClient, ballLogKey, fetchBallLog],
-  );
+  const loadBallLog = useCallback(async () => {
+    const log = await queryClient.fetchQuery({
+      queryKey: ballLogKey,
+      queryFn: fetchBallLog,
+      staleTime: Infinity,
+    });
+    return withCorrections(log, corrections);
+  }, [queryClient, ballLogKey, fetchBallLog, corrections]);
 
   // Score / Scorecard / Balls, in `?tab=` (a reload keeps it; no history
   // entry, no server read).
@@ -1135,9 +1147,13 @@ export function useScoringScreen() {
       : null) ??
     teamNameOf(id) ??
     null;
+  const nameOfUnsaved = namesWith(
+    nameOfPlayer,
+    deadLetters.map((d) => d.action),
+  );
   const unsavedItems = deadLetters.map((d) => ({
     id: d.action.queueId,
-    description: describeQueuedAction(d.action, nameOfPlayer),
+    description: describeQueuedAction(d.action, nameOfUnsaved),
     error: d.error.startsWith("Not sent")
       ? "Not sent: an earlier action was refused"
       : `Refused: ${d.error}`,
@@ -1148,7 +1164,6 @@ export function useScoringScreen() {
 
   return {
     actionsMenuOpen,
-    addPlayerDisabledReason,
     awaitingServer,
     confirmSkip,
     confirmSuperOver,
@@ -1168,6 +1183,7 @@ export function useScoringScreen() {
     loadBallLog,
     fetchBallLog,
     ballLogKey,
+    corrections,
     view,
     setView,
     refusedHead,
@@ -1198,6 +1214,8 @@ export function useScoringScreen() {
     battingTeam,
     battingTeamPlayerIds,
     battingTeamPlayers,
+    battingSquad,
+    bowlingSquad,
     bowlerDisplay,
     bowlingSpells,
     bowlingTeam,
@@ -1314,6 +1332,7 @@ export function useScoringScreen() {
     sunlightMode,
     syncFromDb,
     syncStuck,
+    takingBack,
     toggleSunlightMode,
     toggleVoiceAnnouncements,
     toggleWagonWheelPrompt,

@@ -84,8 +84,9 @@ export function PlayerAwardRow({
       )}
     >
       <span className="relative shrink-0">
-        <Avatar name={award.name} src={award.avatarUrl} size="sm" />
-        <span className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
+        <Avatar name={award.name} src={award.avatarUrl} size="md" />
+        {/* Mostly outside the picture: on it, it hid the second of two initials. */}
+        <span className="absolute -bottom-1 -right-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
           <Award className="h-2.5 w-2.5" aria-hidden="true" />
         </span>
       </span>

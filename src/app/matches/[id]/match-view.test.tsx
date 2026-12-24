@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { makeInnings, makeMatch } from "~/test/factories";
+import type { MatchTab } from "~/lib/match-tabs";
 import type { Match } from "~/lib/match-types";
 
 vi.mock("next/navigation", () => ({
@@ -18,20 +20,34 @@ vi.mock("~/components/matches/live-freshness", () => ({
   LiveFreshness: () => null,
 }));
 vi.mock("~/components/matches/match-summary", () => ({
-  MatchSummary: ({ creator }: { creator?: { name: string } | null }) => (
-    <p>Summary panel{creator && `, made by ${creator.name}`}</p>
+  MatchSummary: ({
+    creator,
+    onInnings,
+  }: {
+    creator?: { name: string } | null;
+    onInnings: (id: string) => void;
+  }) => (
+    <>
+      <p>Summary panel{creator && `, made by ${creator.name}`}</p>
+      <button type="button" onClick={() => onInnings("inn-1")}>
+        Full scorecard
+      </button>
+    </>
   ),
 }));
 vi.mock("~/components/matches/match-scorecard", () => ({
-  MatchScorecard: () => null,
+  MatchScorecard: ({ opens }: { opens?: string }) => (
+    <p>Scorecard of {opens ?? "now"}</p>
+  ),
 }));
 vi.mock("~/components/matches/match-balls", () => ({ MatchBalls: () => null }));
+const read = vi.hoisted(() => ({ now: {} as { data?: unknown; error?: Error } }));
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
-  useMatchDetailQuery: () => ({}),
+  useMatchDetailQuery: () => read.now,
   useMatchAdminQuery: () => ({}),
 }));
 
-import { MatchView } from "./match-detail";
+import { MatchDetailsPage, MatchView } from "./match-detail";
 
 const finished = () =>
   makeMatch({
@@ -53,6 +69,33 @@ const show = (match: Match, isScorer = false) =>
 
 const tabNames = () =>
   screen.getAllByRole("tab").map((t) => t.textContent?.trim());
+
+describe("the page, when the match cannot be read", () => {
+  const open = (now: typeof read.now) => {
+    read.now = now;
+    render(<MatchDetailsPage />);
+  };
+  const noLine = new Error("Failed to fetch");
+
+  it("keeps the match it has: only a read in the background failed", () => {
+    open({ data: finished(), error: noLine });
+    expect(screen.getByText(/^Summary panel/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not load/i)).toBeNull();
+  });
+
+  it("says so when there is none, and tries again", () => {
+    open({ error: noLine });
+    expect(screen.getByRole("heading", { name: "Could not load match" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it("says that it is gone, also when it was deleted while the page was open", () => {
+    // In the database's words, as `getMatch` hands them on.
+    open({ data: finished(), error: new Error("JSON object requested, multiple (or no) rows returned") });
+    expect(screen.getByText("This match is not here")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  });
+});
 
 describe("who made the match", () => {
   const view = (match: Match, creator?: { id: string; name: string } | null) =>
@@ -137,6 +180,28 @@ describe("MatchView", () => {
       "Stats",
       "Squads",
     ]);
+  });
+
+  it("opens the Scorecard at the innings a card led to, and at its own choice by its tab", () => {
+    function Page() {
+      const [tab, setTab] = useState<MatchTab>("summary");
+      return (
+        <MatchView
+          match={finished()}
+          isScorer={false}
+          activeTab={tab}
+          onTabChange={setTab}
+        />
+      );
+    }
+    render(<Page />);
+    const open = (name: string) =>
+      fireEvent.mouseDown(screen.getByRole("tab", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Full scorecard" }));
+    expect(screen.getByText("Scorecard of inn-1")).toBeInTheDocument();
+    open("Summary");
+    open("Scorecard");
+    expect(screen.getByText("Scorecard of now")).toBeInTheDocument();
   });
 
   it("shows Summary when a link names a tab this match does not have yet", () => {

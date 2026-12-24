@@ -85,6 +85,8 @@ export function editedBall<T extends BallByBallRow>(found: T, edit: BallEdit): T
     ...(edit.bowlerId ? { bowler_id: edit.bowlerId } : {}),
   };
   const isWicket = Boolean(edit.isWicket);
+  // The striker was out, and was somebody else: that is who was out.
+  const out = edit.dismissedPlayerId;
   const edited: T = {
     ...ball,
     runs_scored: edit.runsScored ?? 0,
@@ -94,7 +96,7 @@ export function editedBall<T extends BallByBallRow>(found: T, edit: BallEdit): T
     dismissal_type: isWicket ? (edit.dismissalType ?? null) : null,
     fielder_id: isWicket ? fielderOf(edit.dismissalType, edit.fielderId) : null,
     dismissed_player_id: isWicket
-      ? (edit.dismissedPlayerId ?? ball.batsman_id ?? null)
+      ? ((out && out !== found.batsman_id ? out : ball.batsman_id) ?? null)
       : null,
   };
   if (edit.noBallRuns) edited.no_ball_runs = edit.noBallRuns as T["no_ball_runs"];

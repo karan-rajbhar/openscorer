@@ -47,3 +47,18 @@ it("names the ball it holds, and keeps the ids out of the match itself", async (
   expect(after.applied).toContain("ball-1");
   expect(JSON.stringify([after.data, after.base])).not.toContain("recent_client_actions");
 });
+
+it("holds the over before the one being bowled too, so that a bowler can be changed in the middle", async () => {
+  const seed = JSON.parse(readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8")) as Record<string, Doc[]>;
+  const match = seed.matches!.find((m) => m.status === "live")!;
+  const user = { id: match.created_by, email: null, phone: null, user_metadata: {} } as unknown as AppUser;
+  server.client = serverClientFor({ ds: new MemoryDataSource(seed), db: null, getUser: async () => user });
+  const state = await getScoringState(match.id);
+  if (!state.data || !state.base) throw new Error(state.error ?? "no base");
+  const { innings, overs } = state.base;
+  const now = Math.floor((innings.total_balls ?? 0) / (Number(match.balls_per_over) || 6));
+  expect(now).toBeGreaterThan(0);
+  const before = overs.find((o) => o.over_number === now - 1);
+  expect(before?.balls.at(-1)?.bowler_id).toBe(state.data.lastOverBowlerId);
+  expect(state.data.lastOverBowlerId).toBeTruthy();
+});

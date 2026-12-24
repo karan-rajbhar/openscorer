@@ -20,6 +20,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 
 - **Balls not sent yet**: `localStorage`, which on the phone is SQLite, written before the tap is over. Losing one would cost a ball.
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
+- **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -39,6 +40,21 @@ The rules, tested in `src/lib/app-sending`:
 - Refused balls are on the match's "not saved" list. If that happened in the background, one quiet notification says so where notifications are allowed; it never asks.
 
 To try it on an Android phone: score with no signal, close the app, turn the signal on, then `adb shell cmd jobscheduler run -f in.openscorer.app <job id>` (the id is in `adb shell dumpsys jobscheduler | grep in.openscorer.app`). The iPhone simulator has no background tasks.
+
+## Everything else a scorer does
+
+The keypad and the board are the page. All the rest is a line that comes when the moment asks for it (`scoring/banners.tsx`, `after-match.tsx`) or a sheet from Match tools. `useScoringScreen` has the state and every action; a sheet adds neither. What is arranged, worded or counted lies in files without phone code (`words.ts`, `tools.ts`, `fix.ts`, `settings.ts`, `squad.ts`, `people.ts` in `mobile/src/scoring`), tested in `src/lib/app-scoring`.
+
+- **Match tools** offers only what makes sense now, in four groups. `toolGroups` decides; a new tool goes there first, with a test for when it is not shown.
+- **A change the server refused** stops everything after it, so the page says which one and why, under the score. It can be sent again or let go. What is gone for good is always asked about in the same place and the same way (`scoring/ask.tsx`).
+- **Any ball can be corrected**, after the match too: innings, over, ball. Before it is saved the sheet says what becomes of the ball, the total and the target; the server's own rules work that out (`edit-check.ts`, `fix-mistake.ts`). The sheet starts from the ball as it is now, with what was put right a moment ago. While the balls are read again Save waits for them: the other scorer may have changed it. Ends and the bowler of an over are worked out from every ball, so they wait until the log is there. A sheet may be closed before its answer (`useSave.ts`): what is on its way is not sent twice, and a late answer closes only the sheet it was sent from.
+- **Match settings** stop where the server would refuse (fewer overs than bowled) and send only what was changed. Cutting the overs leaves a target alone; the sheet says so and leads to "Change the target", which saves them on the way.
+- **Squads** are the teams' own. Anybody who scores may add a player. A captain, a keeper or somebody leaving changes the team for its other matches too: that is for those who run it.
+- **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board. A question they answer first, who bowls or who comes in, goes by itself (`use-answered-elsewhere.ts`, the site's too).
+
+**Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, roles, a draw and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
+
+One sheet at a time: a second question takes the place of the first, and closing it goes one step back. The phone's own share sheet is opened while ours is still there, as on an iPhone it would close with it.
 
 ## Who is asking
 
@@ -77,6 +93,17 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 
 The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
 
+## On a match's page
+
+**Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
+
+- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Day and time are by the phone's clock, as on the site. The umpires go along unchanged: the server takes off who is not sent.
+- After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
+- Still only on the site: other umpires, another player in a team, the ball-by-ball file.
+
+**Player ratings**, first on Stats (`matches/ratings.ts`): the site's points (`rankPlayersByImpact`) over ten, in the lines of `leaders`. The sentence below them says what a run, a wicket and a catch count. Its test works these out, so it fails when the site's rules change.
+
 ## What is felt in the hand
 
 Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<Press>` gives a tap its feel, and gives none when what it does had one: one action, one feel.
@@ -88,18 +115,83 @@ Code says what happened (`play("tick")`, `play("six")`), never how it feels. `<P
 
 "Vibration" in Settings turns all of it off. A new feel needs a pattern, its Android name and a line in `src/lib/app-feel/feel.test.ts`; TypeScript asks for the first two. An emulator has no motor: try it on a phone.
 
+## Home, Matches, the search and the star
+
+What stands where is chosen without phone code, in `home/home-parts.ts` and `matches/list-parts.ts` (tests: `src/lib/app-home`, `src/lib/app-ui/list-parts.test.ts`). The lists come from `data/matches.ts`.
+
+- **All five tabs are drawn when the app starts**: the tab bar does that. So a tab reads only once somebody has looked at it (`useOpened`, `data/in-front.ts`), and reads again what is old when it comes to the front (`useKeptFresh`). A new tab needs both.
+- **Home tells each match once**, where it says most: on now (mine first, then those I follow), mine today, my next ones, mine that never started, what I follow, everybody's next ones, results. The main button goes on with the match scored on this phone, or begins the one that is due. When it could be more than one it does not guess, and is "Start a match".
+- **What it costs** is counted in `src/lib/app-home/reads.test.ts`: Home some 50 reads and one for each live match, Matches 20 for each part, a search 5 to 40. Each part of Home is read by itself, and fails by itself.
+- **Long lists** come in parts of 20 (`fetchMatchPart`, `fetchMyMatchPart` in `src/app/matches/match-list.ts`). A part begins again at the time of the last match read, as several start at one time. Those that come twice are dropped. A list that was read on is read again after an hour, not after five minutes, and from its first part: nothing else may make it stale, or every part is read again (`staleTime` in `useParts`).
+- **Two letters typed in Matches look through all matches there are**, by title: that has the teams' names in it, unless somebody gave the match another. What is loaded already is found by its ground too.
+- **A match that is over** goes from the live ones to the results for one read (`~/lib/listed-match`), also when it ended on the scoring page: the live list, read again, sees who has gone.
+- **Links**: `/matches?status=` with `live`, `scheduled`, `completed` or `mine`. `?q=` on `/matches`, `/search`, `/players`, `/teams`, `/clubs` and `/tournaments` fills in the search. From a page above the tabs a tab is opened with `router.dismissTo`, and `&at=` makes the same link count again.
+- **Following is a star** (`follow/follow-button.tsx`) and not a bell: the app sends no notifications yet. It turns under the finger, and back if the server says no.
+
 ## Who leads, and long lists of matches
 
 Two parts the club and tournament pages share.
 
 **`mobile/src/leaders`**: a card per question ("Most runs"), the full list at `/leaders/{club|tournament}/{id}?by=runs`, and three lines for an Overview. Which questions, in which words: `rankings.ts`. The figures and their order are the site's (`src/lib/leaderboard.ts`).
 
-- The phone runs the site's `loadScopeLeaderboard` with its own client: 8 stored documents, however many matches, and the innings in play. No server request. The rules already let anybody read them; for a private club the app still asks the server first (`getClubMembers`) and shows nothing to others.
+- The phone runs the site's `loadScopeLeaderboard` with its own client: 8 stored documents, however many matches, and the innings in play. No server request. The rules already let anybody read them; for a private club the app still asks the server first (`getClubViewer`) and shows nothing to others.
 - That loader takes a read that failed for an empty board, so `data/leaders.ts` hands it a client whose failed reads are errors.
 - The same figure is the same place. A rate (strike rate, economy, an average) asks for enough balls, overs or innings: the highest step that ten players clear, else the lowest. The others follow under their own heading, without a place.
 - A page that is pulled down refreshes `leadersKey(scope, id)` with its own data.
 
-**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site.
+**`MatchRows`** (`matches/match-rows.tsx`, its words in `row-words.ts`): a row of about 72 dp for a match, under its day, in the order given. It draws 20 and then 20 more each time it is asked: a page that scrolls draws all its rows at once. Past some 200 rows use a `FlatList`. Only a live match has a listener, one for each, as on the site, and only on the page in front. `dated` is for rows that stand alone, as in a search: each says its own day and ground.
+
+## What a match's page tells
+
+`mobile/src/matches`. What is shown, its sums and its words are in files without phone code (`live-figures.ts`, `innings-card.ts`, `ball-feed.ts`, `turns.ts`, `details.ts`, `record.ts`), with tests in `src/lib/app-match`.
+
+**Summary** (`summary.tsx`):
+
+- A card for each innings with its best three batters and bowlers, two each where a side bats twice. The choice is the site's too (`src/lib/innings-best.ts`). Everybody has all their figures, in the columns of the Scorecard (`innings-table.tsx`). In large letters the figures stand below the name, where they have room to grow.
+- Nothing is told twice. The key moments (`turns.ts`) are stands and collapses, and a fifty or a haul only of somebody who is on no card.
+- While it is played (`live-now.tsx`): both batters, who bowls and who does from the other end, the last three overs, what it takes, the last wicket. The other end and the overs come from the ball log and are left out until it is there; the sum of the last five overs also when a ball is missing in it.
+- "Full scorecard" opens that innings from its start. The page is made anew for it (`key`): `TabbedPage` stays where it was scrolled to when its tab is changed from outside.
+- Head to head reads every match of both sides: at once before the start, later only when it is tapped.
+
+**Balls** (`balls.tsx`): every ball in words, the latest on top. The words are the site's (`src/lib/ball-words.ts`).
+
+- While somebody reads further down, a new ball waits until the top is in sight again. It would push away the line they are reading.
+- A long innings is drawn in steps as one scrolls, since the page scrolls as a whole.
+- The score after an over or a wicket is counted from the log. Where balls are missing and it cannot be known, none is shown.
+
+**"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
+
+**Under the score** it says when that last changed, after five minutes: "Updated 12 min ago". Not when the last ball was: balls may be waiting on the scorer's phone. A pause in play is not a frozen page.
+
+## Making something on a weak signal
+
+An action is given up after 30 seconds, and what it asked for may be there all the same. Nobody can delete a second team or club. So:
+
+- **One request makes one thing.** A new team, club, tournament, match or player goes with a request id (`data/one-request.ts`), and with the same one when it is asked for again after a lost answer. The server knows it (`src/lib/made-once.ts`). A season and an honour go without one: the server refuses the same one again, and says that it is there.
+- **What is changed between two tries**: a form for a team, a club or a tournament stays one request, and what the first try may have made gets the new words (`data/use-making.ts`). In a sheet each name is a request of its own. A match with something changed is another match: one too many can be deleted.
+- **What is being sent is kept with the page, not in its sheet** (`data/under-way.ts`). Closed and opened again, the button is still busy and a second tap does nothing. `useAct` (clubs, teams) and `useSend` (tournaments) do that for whoever uses them.
+- **A late answer moves nobody.** A sheet closes, and a page opens, only for who is still there (`act` is true, `send` tells `done`). Who has gone on is told, with "Open" when there is a page.
+- **A line that died is found out.** All that Android sends to one computer goes over one open connection. After a dead spot that one can be gone without the phone knowing, and every new request still takes it: without our own module `mobile/modules/sign-of-life` nothing got through for minutes. It has the network library ask each open connection for a sign of life every 15 seconds. An iPhone does so itself. To see it: `adb shell setprop log.tag.okhttp.Http2 DEBUG`, start the app, and look for `PING` in `adb logcat -s okhttp.Http2`.
+
+## A club, and a team
+
+The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `mobile/src/teams`. What they show to whom, and in which words, is in `clubs/club.ts`, `clubs/match-parts.ts` and `teams/team.ts`, without phone code: tests in `src/lib/app-clubs` and `src/lib/app-teams`.
+
+- **Who may do what**: `getClubViewer(id)` and `getTeamViewer(id)`, one question a page, answered with the site's own checks. Without an answer (no signal, an older site) it is a visitor's page. The app only hides; the server checks again whatever is asked of it.
+- **A private club**: the rules let anybody read a club, so the app asks the server first and shows it to its members only. Others are told just that, and no search finds it. Only older data may hold some: there is no switch for it.
+- **Tabs** are there when something is in them. Who runs the club gets the empty ones too, each with the way to begin. They have the names of the site's links (`?tab=hall-of-fame`).
+- **One sheet a page** (`club-sheet.tsx`, `team-sheet.tsx`). What it shows changes: `onView({ at: "member", member })`. A phone will not open a second sheet while the first one closes. What an iPhone shows over the app (its share sheet, the browser) stands on ours and would go with it, so ours closes afterwards.
+- **A sheet is soon pulled down by mistake**, and what is in it starts anew each time. A form of more than one field is kept until it is saved (`use-draft.ts`: a new honour, a new season).
+- **Matches** (`data/match-pages.ts`, for clubs and teams): a team is on either side of a match and no query asks for both. Each side is read by itself, and what is older than the side read least far waits. The first page reads on until five matches are over, for the form. A fixture hours past its time stands with the results. An old season is looked for back to its first day.
+- **A list of matches that was read on stays as it is** when the app comes back: ten pages would be read again each time. Pulled down, it begins again with its first page (`readAgain`). Its key begins with "matches", as what changes under "app" (a member, a player, a season) changes no match.
+- **A squad** is read with its team, from the team's own document: two reads, not two for each player.
+- **The lists of what one runs** are the site's, with keys of their own: `userManagedClubs`, `myClubs`, `matchWizardData`, `matchWizardScope`. Whoever makes or changes a club or a team has them read again, or it is missing there for five minutes.
+- **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
+- **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
+- **A new club** needs a name. `createClub` takes no year and no links: those are saved right after.
+- **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two.
+
+On the website only: a club's banner (our cutter makes circles and squares), its live stream settings, a team's colours. A season is made current only in the app.
 
 ## Sheets and moving between pages
 
@@ -136,6 +228,22 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
 
+## A tournament
+
+`app/tournaments/[id].tsx` is the page and its tabs, `mobile/src/tournaments` what is in them. Choices, sums and words have files without phone code (`page.ts`, `table.ts`, `rounds.ts`, `list.ts`, `form.ts`, `auction-words.ts`), tested in `src/lib/app-tournaments`.
+
+- **Reading**: the site's client (`data/tournament.ts`), under `["matches", "tournament", id]`. When a live match ends the app reads all lists of matches again, and so the table with them. A result the stored table missed is put in by the server (`catchUpTable`), as on the site. Each team is read once: the table's come with their entry, or with a match of theirs. Only the page in front is read again when it is older than half a minute (`useKeptFresh`).
+- **Teams put in one after the other** show at once and are sent in turn (`in-turn.ts`): for each the server works the whole table out again. The pages are read again once, when the sheet closes.
+- **Who organises it** says the server (`getTournamentViewer`, `src/app/tournaments/viewer.ts`). Until it has, when it cannot be asked and when it is older than the app, everybody is a visitor. That decides only what is shown: each action asks again.
+- **Tabs**: one with nothing in it is not there for a visitor; an organiser gets it, with the way to begin. The names in the site's links (`?tab=standings`) are in `page.ts`.
+- **One sheet** (`sheet.tsx`) whose content changes: an iPhone does not open a second while the first closes. No `MatchRows` in it: a row held there asks for the sheet of a match, which an iPhone cannot show over this one and then never shows again.
+- **Groups**: the stored table counts the knockout too, so a group's table is the planner's (`groupStandings` in `src/lib/tournament-scheduler.ts`), which also says who plays the next round. A match made by hand between two teams of one group is that group's (`withGroups`). Teams in no group have a table below. What a round is called ("Semi-final") stands only in the titles of its matches.
+- **A knockout match that was deleted** is to be made again ("Semi-final 2 was deleted"), in the sheet of the next round. One made with New match between the same two counts for it; it stands without the round's heading in the list.
+- **Who can still qualify**: "Certain" and "Cannot" are said only when they are proven, so the matches nobody has made yet count too (`remainingMatchesByTeam`). It is not asked when nobody can tell how many will come, and no more once the knockout is made.
+- **"Twice each"**: the server makes one match for each pair. The second meetings are added with New match.
+- **Never closed**: without a last day a tournament goes to "Past" half a year after it began.
+- **On the website**: setting up and running an auction, bidding, sponsors. The app follows an auction live with the site's reader (`useAuction`). Most tournaments never hold one, so its tab is there once there is an auction (for everyone once it has begun), and the menu's "Hold a player auction" opens the site to begin one.
+
 ## Where an iPhone differs from Android
 
 Look at a changed screen on both. These looked right on Android and wrong on an iPhone:
@@ -143,6 +251,8 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 - **Room for the clock and the tab bar.** The pages leave it themselves (`useSafeAreaInsets`). An iPhone adds it again on tab pages, so that is off there (`disableAutomaticContentInsets` in `(tabs)/_layout.tsx`).
 - **The top bar** is glass by default on an iPhone and pages start behind it. `headerTransparent: false` in `app/_layout.tsx` keeps it solid.
 - **Fonts** go by another name. Take them from `font` in `ui/theme.ts`; a name written by hand silently gives the phone's own font.
+- **A calendar or a clock** has a day or a time chosen from the start, and says nothing when that one is tapped. So `ui/date-field.tsx` takes it as chosen when it opens. Android asks for an OK.
+- **"Add to my calendar"** (`links/calendar.ts`) is there on an iPhone only: its calendar follows an address. Google's app on Android opens with it and adds nothing.
 - **`simctl io screenshot`** leaves out the Dynamic Island. A picture taken by a UI test has it.
 
 ## Android's own bars and keyboard
@@ -154,9 +264,16 @@ A page is drawn behind the clock and the phone's own bar, and Android no longer 
 - **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
 - **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.
 - **Teal** is Android's colour for what nobody gave one: a spinner, a cursor. Give it `colors.brand`.
-- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for, so with a second kind of photo in the app that has to be remembered first.
+- **A photo taken while Android closed the app** for its camera's memory waits in the phone; `PhotoSheet` asks for it when it opens. It does not say what it was taken for: a crest lost this way comes up in whichever photo sheet opens next, one's own too. What it was for has to be remembered before the camera opens; still to do.
+- **Light, dark or as the phone is** (`setLook` in `ui/theme.ts`) is the phone's own switch for one app, so its bars, keyboard and pickers follow. It is set again each time the app comes to the front: with every new window `expo-system-ui` goes back to how the phone is. The splash screen always follows the phone.
 
-New match takes `?tournamentId=`, as the site's page does, and uses the site's rules for who may play (`src/app/matches/create/match-setup.ts`).
+## New match
+
+`mobile/src/new-match`: what is chosen and what is asked of the server in `use-new-match.ts`, sums and words in `setup.ts` (tests: `src/lib/app-new-match`). Who may play whom is the site's (`src/app/matches/create/match-setup.ts`), and what `createMatch` would refuse is not offered.
+
+- **It begins as the last match was** (`loadSetup`, kept on the phone), with the teams of last time a tap each. `?tournamentId=` and `?clubId=` open it for one of those. A club that somebody does not run goes with their own team.
+- **The button is the next thing to do**: it says what is missing and opens it. It is grey only while there is nothing to do, with the reason in it.
+- **Asked again after a lost answer**, the same teams with the same rules are the same match for as long as the page is open. Opened anew, it makes another.
 
 ## Running it
 
