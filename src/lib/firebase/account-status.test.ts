@@ -5,11 +5,13 @@ vi.mock("server-only", () => ({}));
 const getUser = vi.fn();
 const verifySessionCookie = vi.fn();
 const revokeRefreshTokens = vi.fn(async (_uid: string) => undefined);
+const deleteUser = vi.fn(async (_uid: string) => undefined);
 vi.mock("./admin", () => ({
-  getAdminAuth: () => ({ getUser, verifySessionCookie, revokeRefreshTokens }),
+  getAdminAuth: () => ({ getUser, verifySessionCookie, revokeRefreshTokens, deleteUser }),
 }));
 
 import {
+  deleteSignIn,
   GIVE_UP_MS,
   isAccountBlocked,
   isSessionOver,
@@ -49,6 +51,23 @@ describe("a session whose account is blocked", () => {
   it("ends when the account was deleted", async () => {
     getUser.mockRejectedValue(failure("auth/user-not-found"));
     expect(await getUserFromSessionCookie("cookie")).toBeNull();
+  });
+});
+
+describe("a sign-in that is deleted", () => {
+  it("is over at once on this server, and gone already is as good", async () => {
+    expect(await getUserFromSessionCookie("cookie")).toMatchObject({ id: uid });
+    getUser.mockRejectedValue(failure("auth/user-not-found"));
+    await deleteSignIn(uid);
+    expect(deleteUser).toHaveBeenCalledWith(uid);
+    expect(await getUserFromSessionCookie("cookie")).toBeNull();
+    deleteUser.mockRejectedValueOnce(failure("auth/user-not-found"));
+    await deleteSignIn(uid);
+  });
+
+  it("is still there when Firebase could not delete it", async () => {
+    deleteUser.mockRejectedValueOnce(failure("auth/internal-error"));
+    await expect(deleteSignIn(uid)).rejects.toThrow("auth/internal-error");
   });
 });
 

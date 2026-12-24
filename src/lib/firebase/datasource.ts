@@ -112,7 +112,10 @@ export function firestoreCompare(a: unknown, b: unknown): number {
 
 /** Evaluates a native filter with Firestore semantics (strict, type-aware). */
 export function memoryMatches(doc: Doc, f: NativeFilter): boolean {
-  const actual = doc[f.field];
+  // "last_change.uid" looks inside a map, as in Firestore.
+  const actual = f.field.includes(".")
+    ? f.field.split(".").reduce<unknown>((at, key) => (at as Doc | null | undefined)?.[key], doc)
+    : doc[f.field];
   switch (f.op) {
     case "==":
       return actual !== undefined && actual === f.value;
