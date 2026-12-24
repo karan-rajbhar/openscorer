@@ -551,16 +551,14 @@ export function useScoring(
     closedRef.current = false;
     return () => void (closedRef.current = true);
   }, []);
+  /** How `~/lib/queue-owner` has this page send, and knows it from another. */
+  const sendHere = useCallback((how?: { read: boolean }) => flushQueueRef.current?.(how), []);
   // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    return ownQueue(
-      matchId,
-      (how) => flushQueueRef.current?.(how),
-      () => setUncovered((times) => times + 1),
-    );
-  }, [matchId, refreshQueueState]);
+    return ownQueue(matchId, sendHere, () => setUncovered((times) => times + 1));
+  }, [matchId, refreshQueueState, sendHere]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
@@ -1610,6 +1608,18 @@ export function useScoring(
       if (isRelieved() || optionsRef.current?.maySend?.() === false) {
         return Promise.resolve({ synced: 0, failed: getPendingCount(matchId) });
       }
+      // Another page of the match lies over this one: that one sends, or it
+      // would not hear what is saved, and have the next ball refused. This one
+      // goes on if it closes before it could.
+      const onTop = ownerOf(matchId);
+      if (onTop && onTop !== sendHere) {
+        return Promise.resolve(onTop()).then(() => {
+          refreshQueueState();
+          const failed = getPendingCount(matchId);
+          retryIfStuck(failed > 0, true);
+          return { synced: 0, failed };
+        });
+      }
       flushesRef.current += 1;
       const run = (async () => {
         let res = await flushPass(options?.manual ?? false, options?.read);
@@ -1639,7 +1649,7 @@ export function useScoring(
       flushRef.current = run;
       return run;
     },
-    [matchId, flushPass, isRelieved, retryIfStuck],
+    [matchId, flushPass, isRelieved, retryIfStuck, refreshQueueState, sendHere],
   );
   useEffect(() => {
     flushQueueRef.current = flushQueue;

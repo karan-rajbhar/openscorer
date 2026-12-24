@@ -1163,6 +1163,33 @@ it.each([
   expect(ballsStored()).toEqual([2]);
 });
 
+it("of two open pages the one on top sends, and the first goes on once that is closed", async () => {
+  seed({ overs_per_innings: 5 });
+  const first = await open();
+  await bat(first, "a1", "a2");
+  await bowl(first, "b1");
+  await saved();
+  const { over, close } = await openOver();
+  net.lost = true;
+  await balls(over, 1, { runsScored: 4 });
+  await settled();
+  net.lost = false;
+  // The first page is the one whose turn it is to try again.
+  await doing(() => first.current.flushOfflineQueue());
+  expect(over.current.pendingCount).toBe(0);
+  await balls(over, 1, { runsScored: 2 });
+  await saved();
+  await settled();
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([2]);
+  net.answers = 0;
+  await balls(over, 1, { runsScored: 1 });
+  close();
+  net.answers = Infinity;
+  await waitFor(() => expect(getPendingActions(M)).toEqual([]), { timeout: 4_000 });
+  expect(ballsStored()).toEqual([3]);
+});
+
 describe("both scorers enter the same two balls, one of them without a signal", () => {
   /** To the fielding side: the phone does not work it out. */
   const PENALTY = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
