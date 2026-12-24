@@ -15,30 +15,8 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 import { BrandMark, BrandWordmark } from "~/components/brand";
 import { GoogleMark } from "~/components/google-mark";
+import { afterSignIn } from "~/lib/after-sign-in";
 import { placeName } from "~/lib/sign-in";
-
-/**
- * Where to go after sign-in: the target's path, query and hash when it
- * resolves to this site (invite links carry `next`), else the dashboard.
- * Resolved the way the router will resolve it, so `/\host` or a path with a
- * tab in it cannot lead to another site. The path is resolved once more on
- * its own, as the router gets it: `/.//host` is on this site, its path
- * `//host` is not.
- */
-function sameSitePath(target: string): string {
-  if (!target) return "/dashboard";
-  const origin = window.location.origin;
-  try {
-    const url = new URL(target, origin);
-    const path = url.pathname + url.search + url.hash;
-    if (url.origin === origin && new URL(path, origin).origin === origin) {
-      return path;
-    }
-  } catch {
-    // Not a URL: fall through.
-  }
-  return "/dashboard";
-}
 
 function LoginPageInner() {
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -68,9 +46,7 @@ function LoginPageInner() {
   // never in render).
   useEffect(() => {
     if (user) {
-      const target =
-        searchParams.get("redirect") ?? searchParams.get("next") ?? "";
-      router.push(sameSitePath(target));
+      router.push(afterSignIn(searchParams, window.location.origin));
       router.refresh();
     }
   }, [user, router, searchParams]);

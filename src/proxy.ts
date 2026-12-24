@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { afterSignIn } from "~/lib/after-sign-in";
 import { sessionCookieValue } from "~/lib/firebase/session-cookie";
 
 /**
@@ -7,7 +8,7 @@ import { sessionCookieValue } from "~/lib/firebase/session-cookie";
  * presence so the redirect happens before anything renders.
  */
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams, origin } = request.nextUrl;
   const hasSession = Boolean(
     sessionCookieValue((name) => request.cookies.get(name)?.value),
   );
@@ -20,8 +21,16 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  if (pathname.startsWith("/auth/login") && hasSession) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  // `again`: sent here by a page that found the session over, so the cookie
+  // says nothing. Going on would lead back to that page, round and round.
+  if (
+    pathname.startsWith("/auth/login") &&
+    hasSession &&
+    !searchParams.has("again")
+  ) {
+    return NextResponse.redirect(
+      new URL(afterSignIn(searchParams, origin), request.url),
+    );
   }
 
   return NextResponse.next();
