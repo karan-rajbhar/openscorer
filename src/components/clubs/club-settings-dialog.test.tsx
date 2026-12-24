@@ -47,6 +47,14 @@ describe("ClubSettingsDialog Component", () => {
     ).toBeInTheDocument();
   });
 
+  it("says that everybody sees the club's contacts", () => {
+    render(<ClubSettingsDialog club={mockClub} />);
+    fireEvent.click(screen.getByRole("button", { name: /club settings/i }));
+    expect(
+      screen.getByRole("group", { name: "Contact & links" }),
+    ).toHaveAccessibleDescription("Everybody can see these on the club's page.");
+  });
+
   it("opens modal dialog and populates current club data", () => {
     render(<ClubSettingsDialog club={mockClub} />);
     fireEvent.click(screen.getByRole("button", { name: /club settings/i }));
