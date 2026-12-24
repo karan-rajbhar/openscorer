@@ -29,6 +29,13 @@ describe("words on paper", () => {
     expect(lines("Venkatasubramanian\u00a013\u00a0(8)", 72, { size: 7 })).toEqual(["Venkatasubramanian", "13 (8)"]);
   });
 
+  it("do not begin a line with the dot between two facts", () => {
+    // As wide as the first two of them: the dot after them has no room.
+    const width = new Paper("Test").widthOf("Batter · Marquee") + 0.1;
+    expect(lines("Batter · Marquee · Bid", width)).toEqual(["Batter ·", "Marquee · Bid"]);
+    expect(lines(["Batter · Marquee", " · Bid"], width)).toEqual(["Batter ·", "Marquee · Bid"]);
+  });
+
   it("are parted between letters only when one is longer than the line", () => {
     const parts = lines("Venkatasubramanian", 40);
     expect(parts.length).toBeGreaterThan(1);
@@ -40,6 +47,12 @@ describe("words on paper", () => {
     expect(piece!.words).toBe("178/5 (20.0)");
     const paper = new Paper("Test");
     expect(paper.widthOf([{ text: "178" }, "/5"])).toBeCloseTo(paper.widthOf("178/5"), 0);
+  });
+
+  it("are in lines as high with a rupee sign as without, and higher only for letters with marks over and under them", () => {
+    const high = (words: string) => new Paper("Test").text(words)(500).h;
+    expect(high("₹12,50,000")).toBe(high("12,50,000"));
+    expect(high("इशान वर्मा")).toBeGreaterThan(high("Ishan Verma"));
   });
 
   it("end where the figures over them end", () => {

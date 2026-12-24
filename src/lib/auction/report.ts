@@ -11,6 +11,7 @@ import {
   categoryOf,
   saleKindLabel,
   summarise,
+  TOP_BUYS,
   type AuctionSummary,
 } from "./summary";
 import type {
@@ -85,7 +86,10 @@ export interface AuctionReport {
   purse: number;
   teams: ReportTeam[];
   sold: number;
+  /** Still to come: never brought up, or on the block right now. */
+  waiting: number;
   total_spent: number;
+  /** As many as there are teams, whose table stands beside them; five at least. */
   top_buys: ReportBuy[];
   unsold: ReportUnsold[];
   trades: ReportTrade[];
@@ -193,13 +197,16 @@ export function buildAuctionReport(
     purse: rules.purse,
     teams,
     sold: summary.sold,
+    waiting: summary.waiting.length + (summary.on_block ? 1 : 0),
     total_spent: summary.total_spent,
-    top_buys: summary.top_buys.map((buy) => ({
-      id: buy.id,
-      name: buy.name,
-      team: buy.team.name,
-      price: buy.price,
-    })),
+    top_buys: summary.buys
+      .slice(0, Math.max(TOP_BUYS, teams.length))
+      .map((buy) => ({
+        id: buy.id,
+        name: buy.name,
+        team: buy.team.name,
+        price: buy.price,
+      })),
     unsold: summary.unsold.map(({ player, entry }) => ({
       id: player.id,
       name: player.name,

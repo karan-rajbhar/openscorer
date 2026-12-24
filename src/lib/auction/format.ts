@@ -62,6 +62,23 @@ export function formatAmount(
   return `${sign}${style.currency}${inWords(n, !compact) ?? FULL.format(n)}`;
 }
 
+/**
+ * How to say `amounts` where they stand under each other: in words when the
+ * words say every one of them whole, else all in digits. "₹81.5 L" under
+ * "₹1,14,50,000" is two spellings, and they do not compare.
+ */
+export function amountsAlike(
+  amounts: readonly number[],
+  style: AmountStyle,
+): (value: number) => string {
+  const isWhole = (n: number) => n < LAKH || inWords(n, true) !== null;
+  const one = style.unit !== "money" || amounts.map(Math.abs).every(isWhole);
+  return (value) =>
+    one
+      ? formatAmount(value, style)
+      : `${value < 0 ? "-" : ""}${style.currency}${FULL.format(Math.abs(value))}`;
+}
+
 /** The label of an amount field: "Purse (points)" or "Purse (₹)". */
 export function unitSuffix(style: AmountStyle): string {
   return style.unit === "money" ? style.currency : "points";

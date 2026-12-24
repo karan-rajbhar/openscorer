@@ -109,6 +109,16 @@ describe("blocks on pages", () => {
     expect(all.filter((p) => p.name.endsWith(":")).map((p) => `${p.page} ${p.name}`)).toEqual(["1 t:", "1 t again:", "2 t again:", "2 t again:"]);
   });
 
+  it("begin right under the head that stands over them, whichever it is", () => {
+    const all = put([{ ...table("t", 60, 30), again: of("t again:", 32) }]);
+    const under = (head: string, row: string) => all.find((p) => p.name === row)!.y - all.find((p) => p.name === head)!.y;
+    expect(under("t:", "t1")).toBe(20);
+    expect(under("t again:", page(all, 2)[1]!)).toBe(32);
+    // Beside each other they begin on one line.
+    const columns = put([{ ...table("c", 4, 30), again: of("c again:", 32), across: 2 }]);
+    expect(columns.filter((p) => p.name === "c1" || p.name === "c3").map((p) => p.y - TOP.first)).toEqual([32, 32]);
+  });
+
   it("run in columns on every page for itself: whoever reads goes on on the next one", () => {
     const all = put([of("a", 300)], [{ ...table("t", 60, 30), across: 2 }]);
     // 15 in a column under the rest of the first page.

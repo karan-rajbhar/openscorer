@@ -36,8 +36,8 @@ const TIE = /\u00a0/g;
 /** A letter with its marks. */
 const LETTERS = /\P{M}[\p{M}\u200c\u200d]*/gu;
 
-/** Of a line for each point of size: Urbanist's, and that of scripts with marks over and under the letters. */
-const lineOf = (font: string) => (isUrbanist(font) ? 1.25 : 1.45);
+/** Of a line for each point of size: Urbanist's, and that of scripts with marks over and under the letters. The rupee sign has none. */
+const lineOf = ({ font, text }: Run) => (isUrbanist(font) || text === "₹" ? 1.25 : 1.45);
 /** Where the words stand in it: capitals are 0.7 high, and in the middle. */
 const STANDS = 0.975;
 
@@ -130,7 +130,8 @@ export class Paper {
     // Whether what comes next belongs to the word before it: "178" and "/5".
     let open = false;
     for (const { text, ...style } of spans) {
-      text.split(/[^\S\u00a0]/).forEach((part, i) => {
+      // The dot between two facts ends a line, and does not begin one.
+      text.replace(/ ·/g, "\u00a0·").split(/[^\S\u00a0]/).forEach((part, i) => {
         if (i > 0) open = false;
         const runs = part ? this.fonts.runsOf(part, style.weight).map((r) => ({ ...style, ...r })) : [];
         if (runs.length === 0) return;
@@ -197,7 +198,7 @@ export class Paper {
       return { run, at };
     });
     const size = Math.max(...runs.map(({ run }) => run.size));
-    return { runs: placed, words: said.replace(TIE, " "), w, h: Math.max(...runs.map(({ run }) => run.size * lineOf(run.font))), base: size * STANDS };
+    return { runs: placed, words: said.replace(TIE, " "), w, h: Math.max(...runs.map(({ run }) => run.size * lineOf(run))), base: size * STANDS };
   }
 
   /** A filled shape, its corners round; `share`: how much of the colour, on white. */

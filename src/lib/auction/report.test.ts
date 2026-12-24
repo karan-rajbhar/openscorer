@@ -264,6 +264,43 @@ describe("buildAuctionReport", () => {
     ]);
   });
 
+  it("has as many biggest buys as there are teams, five at least", () => {
+    const teams = Array.from({ length: 7 }, (_, i) => ({
+      ...auctionDoc().teams[0]!,
+      id: `t${i}`,
+      name: `Team ${i}`,
+    }));
+    const sales = Array.from({ length: 9 }, (_, i) =>
+      sale(`p${i}`, `Player ${i}`, `t${i % 7}`, 100 * (i + 1)),
+    );
+    const buys = buildAuctionReport(
+      dataOf(resultsDoc({ sales }), { teams }),
+    )!.top_buys;
+    expect(buys.map((b) => b.price)).toEqual([
+      900, 800, 700, 600, 500, 400, 300,
+    ]);
+    const two = buildAuctionReport(
+      dataOf(
+        resultsDoc({ sales: sales.map((s) => ({ ...s, team_id: "a" })) }),
+      ),
+    )!;
+    expect(two.top_buys).toHaveLength(5);
+  });
+
+  it("counts who is still to come: nobody sold, passed or left the block yet", () => {
+    expect(buildAuctionReport(full)!.waiting).toBe(0);
+    const running = dataOf(
+      resultsDoc({
+        sales: [sale("p1", "Zoya", "a", 1_200)],
+        unsold: [{ player_id: "p5", name: "Dev", lot: 4, rounds: 1, at }],
+      }),
+      { status: "live" },
+    );
+    expect(buildAuctionReport(running)!.waiting).toBe(4);
+    const live = { lot: { player_id: "p2", name: "Asha" } } as never;
+    expect(buildAuctionReport({ ...running, live })!.waiting).toBe(4);
+  });
+
   it("says who moved between which teams in a trade, and who paid", () => {
     // After the trade: Asha is a Tiger, Bala a Lion, and Lions paid 250.
     const report = buildAuctionReport(

@@ -6,8 +6,8 @@ import { fileName } from "./file-name";
 import { drawPdf, type Pdf, type Section, type Strip } from "./flow";
 import { INK } from "./ink";
 import { masthead, type Head } from "./masthead";
-import type { Block, Paper } from "./paper";
-import { grid, HEAD, inset, quiet, stack, strong } from "./parts";
+import type { Paper } from "./paper";
+import { grid, HEAD, inset, quiet, strong, totals } from "./parts";
 
 export interface ClubReportOptions {
   /** The club's page: what the code opens. */
@@ -46,6 +46,8 @@ export async function clubReportPdf(stats: ClubStatsExport, { url, zone, tab, lo
 }
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "25,982". */
+const grouped = (n: number) => n.toLocaleString("en-IN");
 const nothing = (paper: Paper, words: string): Section => ({ items: [inset(paper, paper.text(quiet(words, 8.5)), { pad: [12, 10], ground: INK.muted, radius: 7 })] });
 
 type Table = TabTable<{ userId: string; name: string }>;
@@ -72,7 +74,12 @@ function everything(paper: Paper, stats: ClubStatsExport): Section[] {
   return [
     {
       items: [
-        totals(paper, stats),
+        totals(paper, [
+          ["Matches", grouped(stats.matches)],
+          ["Players", grouped(stats.rows.length)],
+          ["Runs scored", grouped(stats.data.batting.reduce((n, e) => n + e.runs, 0))],
+          ["Wickets taken", grouped(stats.data.bowling.reduce((n, e) => n + e.wickets, 0))],
+        ]),
         records(paper, stats.data.highlights),
         ranking(paper, points!.table, true),
         paper.text(quiet("Points for batting, bowling and fielding, added together. Players level on points share a rank.")),
@@ -80,18 +87,6 @@ function everything(paper: Paper, stats: ClubStatsExport): Section[] {
     },
     ...others.map(({ tab, table }) => ({ items: [ranking(paper, table, tab === "fielding")] })),
   ];
-}
-
-function totals(paper: Paper, { rows, matches }: ClubStatsExport): Block {
-  const all = [
-    ["Matches", matches],
-    ["Players", rows.length],
-    ["Runs scored", rows.reduce((n, r) => n + (r.batting?.runs ?? 0), 0)],
-    ["Wickets taken", rows.reduce((n, r) => n + (r.bowling?.wickets ?? 0), 0)],
-  ] as const;
-  const tr = grid(paper, all.map(() => ({})));
-  const tiles = all.map(([label, n]) => stack([paper.text(quiet(label, 7.5)), paper.text({ text: n.toLocaleString("en-IN"), size: 18, weight: "bold" })]));
-  return inset(paper, tr(tiles, { line: false, pad: 0 }), { pad: [7, 9], line: INK.input, radius: 10 });
 }
 
 /** Who holds what: batting on the left, bowling and fielding on the right. */

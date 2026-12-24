@@ -84,7 +84,9 @@ function level(boxes: readonly Box[], across: number, room: number): Box[][] {
 function measure({ head, again = head, rows, across = 1 }: Strip, w: number) {
   const own = (w - GUTTER * (across - 1)) / across;
   const heads = [head?.(own), again?.(own)] as const;
-  return { own, across, heads, under: Math.max(...heads.map((box) => box?.h ?? 0)), boxes: rows.map((row) => row(own)) };
+  // On its first page the later columns have the later head.
+  const under = Math.max(...heads.slice(0, across).map((box) => box?.h ?? 0));
+  return { own, across, heads, under, boxes: rows.map((row) => row(own)) };
 }
 
 /** How high items are under each other; `rows`: with no more than so many rows of a table. */
@@ -116,10 +118,11 @@ function begins(items: readonly Item[], i: number, at: Spot, w: number): boolean
 }
 
 function layStrip(strip: Strip, from: Spot, x: number, w: number, top: Top): Laid {
-  const { own, across, heads: [head, again], under, boxes } = measure(strip, w);
+  const { own, across, heads: [head, again], under: first, boxes } = measure(strip, w);
   const placed: Placed[] = [];
   let [at, end, left] = [from, from, boxes];
   while (left.length > 0) {
+    const under = placed.length === 0 ? first : (again?.h ?? 0);
     const columns = level(left, across, BOTTOM - at.y - under);
     const over = left.length - columns.flat().length;
     const missing = over > 0 ? (strip.last ?? 2) - over : 0;

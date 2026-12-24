@@ -59,7 +59,8 @@ export function row(cells: readonly (readonly [Block, number?])[], gap = 8): Blo
     const h = Math.max(...boxes.map(({ box }) => box.h));
     return {
       h,
-      base: 0,
+      // Of the first with words: a crest beside them has none.
+      base: boxes.map(({ box }) => box.base && (h - box.h) / 2 + box.base).find((base) => base > 0) ?? 0,
       draw: (x, y) => {
         let left = x;
         for (const { w, box } of boxes) {
@@ -104,6 +105,14 @@ export function inset(paper: Paper, of: Block, { pad: [padX, padY], ground, line
       },
     };
   });
+}
+
+/** What it all comes to: a few large figures beside each other, all as large as the longest of them can be in one line. */
+export function totals(paper: Paper, all: readonly (readonly [label: string, figure: string])[]): Block {
+  const longest = Math.max(...all.map(([, figure]) => paper.widthOf(figure, { size: 18, weight: "bold" })));
+  const tr = grid(paper, all.map(() => ({})));
+  const tiles = all.map(([label, figure]) => stack([paper.text(quiet(label, 7.5)), (w) => paper.text({ text: figure, size: 18 * Math.min(1, (w - 0.1) / longest), weight: "bold" })(w)]));
+  return inset(paper, tr(tiles, { line: false, pad: 0 }), { pad: [7, 9], line: INK.input, radius: 10 });
 }
 
 /** A column of a table: so many points wide, a share of what is left, or both. */
