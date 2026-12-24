@@ -23,6 +23,10 @@ export const LISTED_DECIDED = 50;
 export const waitingSaid = (n: number): string => (n < LISTED ? `${n} waiting` : `${n} or more waiting`);
 export const moreSaid = (n: number): string => (n ? `${n} more after this` : "The last one waiting");
 
+/** As many players as an auction takes (`MAX_POOL`): asked for one more, the server says no, and only after the tap. */
+export const MOST = 400;
+export const FULL = `The player list is full: ${MOST} players. Take somebody out under Players first.`;
+
 /** Who still waits, in the order they were on screen (`ids`) from the one tapped on, then those above it. Who came since is last. */
 export function queueFrom(rows: readonly AuctionRegistration[], ids: readonly string[], tapped: string): AuctionRegistration[] {
   const start = ids.indexOf(tapped);

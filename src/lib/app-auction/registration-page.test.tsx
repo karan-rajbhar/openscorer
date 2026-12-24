@@ -589,6 +589,37 @@ describe("two organisers at once", () => {
   });
 });
 
+describe("a player list that is full", () => {
+  it("says what to do first, and offers only who is in it already", async () => {
+    const players = Array.from({ length: 400 }, (_, i) => (i ? { id: `full${i}`, name: `Filler ${i}` } : { id: "u1", name: "Ravi Kumar" }));
+    await state.ds.update("auction_pool", "t1", { players });
+    state.found.push({ id: "r2", name: "Ravee Kumar", matches: 3 });
+    await sendIn("Ravi Kumar");
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    expect(p.sheet()).toContain("The player list is full: 400 players. Take somebody out under Players first.");
+    expect(["new", "them-Ravee Kumar", "them-Ravi Kumar", "leave-out"].map(p.off)).toEqual([true, true, false, false]);
+    p.tap("them-Ravi Kumar");
+    await p.pass(200);
+    expect(status("Ravi Kumar")).toBe("approved");
+    expect(said).toEqual(["good: Ravi Kumar is in the player list: Nobody else is waiting"]);
+  });
+
+  it("holds nobody back once another organiser has made room", async () => {
+    const players = Array.from({ length: 400 }, (_, i) => ({ id: `full${i}`, name: `Filler ${i}` }));
+    await state.ds.update("auction_pool", "t1", { players });
+    await sendIn("Asha Rao");
+    const p = await open();
+    await p.begin("Asha Rao");
+    expect(p.off("new")).toBe(true);
+    await state.ds.update("auction_pool", "t1", { players: players.slice(1) });
+    await p.pass(50);
+    p.tap("new");
+    await p.pass(200);
+    expect((await pool()).at(-1)).toMatchObject({ name: "Asha Rao" });
+  });
+});
+
 describe("an auction that is over", () => {
   it("takes no names, and opens nobody", async () => {
     await sendIn("Asha Rao");

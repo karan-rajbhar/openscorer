@@ -19,7 +19,7 @@ import type { MyPlayer } from "~/lib/my-players";
 import { typedHandle } from "~/lib/player-search";
 import type { LiveAuction } from "../use-live-auction";
 import { findPlayers, useDecide, useFound } from "./registration-data";
-import { cameOf, likely, moreSaid, queueFrom, sentAt, twinOf, twinSaid, type Likely } from "./registration-words";
+import { cameOf, FULL, likely, moreSaid, MOST, queueFrom, sentAt, twinOf, twinSaid, type Likely } from "./registration-words";
 
 interface Turn {
   open: boolean;
@@ -91,6 +91,8 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
   const all = likely(at.name, { ...around, found: found.players });
   const twin = twinOf(at.name, all);
+  // Whoever is in it already can still be chosen.
+  const full = around.pool.length >= MOST;
   /** What is under way: for this one its button, or the id of the player they are said to be. */
   const doing = busy && (busy.startsWith(at.id) ? busy.slice(at.id.length + 1) : "for another");
   const show = (to: Turn["view"]) => { if (!tooSoon()) turns.show(to); };
@@ -102,29 +104,29 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
     <>
       {said ? <T v="small" c={said.good ? "success" : "muted"} center accessibilityLiveRegion="polite">{said.text}</T> : null}
       {/* Waits for the search: who is on OpenScorer already is not made a second time. */}
-      <Key of="new" doing={doing} disabled={found.status === "searching"} look={all.length ? "outline" : "primary"} label={all.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
+      <Key of="new" doing={doing} disabled={full || found.status === "searching"} look={all.length ? "outline" : "primary"} label={all.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
       <Key of="leave-out" doing={doing} look="ghost" label="Do not add" onPress={() => show("no")} />
     </>
   ) : (
     <>
       <T v="small" accessibilityLiveRegion="polite">{view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin)}</T>
-      {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} label="Yes, add as new" onPress={asNew} />}
+      {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} disabled={full} label="Yes, add as new" onPress={asNew} />}
       <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
     </>
   );
   // While they type, the keyboard leaves no room for it.
   return (
-    <Sheet open={open} onClose={view === "who" ? turns.close : () => turns.show("who")} tall title={at.name} note={moreSaid(turns.more)} footer={view === "look" ? undefined : footer}>
+    <Sheet open={open} onClose={view === "who" ? turns.close : () => turns.show("who")} tall title={at.name} note={full ? FULL : moreSaid(turns.more)} footer={view === "look" ? undefined : footer}>
       {view === "look" ? (
         <>
-          <Look around={around} clubId={clubId} doing={doing} onThem={them} />
+          <Look around={around} clubId={clubId} doing={doing} full={full} onThem={them} />
           <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
         </>
       ) : (
         <>
           <Sent of={at} />
           {all.length ? <T v="label" c="muted">Is it one of these?</T> : null}
-          <People of={all.slice(0, LOOKED)} doing={doing} onThem={them} />
+          <People of={all.slice(0, LOOKED)} doing={doing} full={full} onThem={them} />
           <SearchNote search={{ ...found, more: found.more || all.length > LOOKED }} typed={at.name} found={all.length} />
           <Button testID="look" size="sm" look="ghost" icon={Search} label="Find by another name" disabled={doing !== null} onPress={() => show("look")} />
         </>
@@ -147,16 +149,16 @@ function Sent({ of: r }: { of: AuctionRegistration }) {
   );
 }
 
-interface PeopleOf { doing: string | null; onThem: (playerId: string) => void }
+interface PeopleOf { doing: string | null; full: boolean; onThem: (playerId: string) => void }
 
 /** Each with a button of its own: a finger that only meant to scroll adds nobody. */
-function Person({ of: { player: p, hint }, above, doing, onThem }: PeopleOf & { of: Likely; above: string }) {
+function Person({ of: { player: p, hint, inList }, above, doing, full, onThem }: PeopleOf & { of: Likely; above: string }) {
   const { width } = useWindowDimensions();
   // Beside it there would be no room for a name.
   const under = width / useTextScale() < 340;
   // One's own teams can be late, and then they come in above who was there.
   const tooSoon = useTooSoon(above);
-  const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null} onPress={() => { if (!tooSoon()) onThem(p.id); }} />;
+  const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null || (full && !inList)} onPress={() => { if (!tooSoon()) onThem(p.id); }} />;
   return (
     <View>
       <Row title={p.name} note={hint} noteLines={3} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />

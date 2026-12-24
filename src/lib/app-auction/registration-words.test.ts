@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { cameOf, decidedNote, likely, LISTED, LISTED_DECIDED, moreSaid, nearestFirst, queueFrom, sentAt, sentNote, twinOf, twinSaid, waitingSaid } from "../../../mobile/src/auction/setup/registration-words";
-import { MAX_LISTED_DECIDED, MAX_LISTED_WAITING } from "~/lib/auction/store";
+import { cameOf, decidedNote, likely, LISTED, LISTED_DECIDED, moreSaid, MOST, nearestFirst, queueFrom, sentAt, sentNote, twinOf, twinSaid, waitingSaid } from "../../../mobile/src/auction/setup/registration-words";
+import { MAX_LISTED_DECIDED, MAX_LISTED_WAITING, MAX_POOL } from "~/lib/auction/store";
 import type { AuctionRegistration, PoolPlayer } from "~/lib/auction/types";
 import type { MyPlayer } from "~/lib/my-players";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -45,7 +45,7 @@ describe("those who wait", () => {
   });
 
   it("are counted, as far as the server gives them", () => {
-    expect([LISTED, LISTED_DECIDED]).toEqual([MAX_LISTED_WAITING, MAX_LISTED_DECIDED]);
+    expect([LISTED, LISTED_DECIDED, MOST]).toEqual([MAX_LISTED_WAITING, MAX_LISTED_DECIDED, MAX_POOL]);
     expect([waitingSaid(1), waitingSaid(12), waitingSaid(200)]).toEqual(["1 waiting", "12 waiting", "200 or more waiting"]);
     expect([moreSaid(0), moreSaid(1), moreSaid(12)]).toEqual(["The last one waiting", "1 more after this", "12 more after this"]);
   });
