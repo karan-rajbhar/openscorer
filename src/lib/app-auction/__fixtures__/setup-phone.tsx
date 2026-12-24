@@ -55,7 +55,7 @@ const OWN: Record<string, unknown> = {
       {end}
     </div>
   ),
-  SwitchRow: ({ title, note, testID = title, on, onToggle }: Of) => <button type="button" data-testid={testID} aria-checked={on} onClick={onToggle}>{title} {note} {on ? "On" : "Off"}</button>,
+  SwitchRow: ({ title, note, testID = title, on, onToggle }: Of) => <button type="button" role="switch" data-testid={testID} aria-checked={on} onClick={onToggle}>{title} {note} {on ? "On" : "Off"}</button>,
   Tiles: ({ items, value, onChange }: { items: { value: string; label: string }[]; value: string | null; onChange: (value: string) => void }) =>
     items.map((i) => <button key={i.value} type="button" data-testid={`tile-${i.value}`} aria-pressed={i.value === value} onClick={() => onChange(i.value)}>{i.label}</button>),
   // The name a screen reader says: its own, else the one over it.
@@ -155,7 +155,7 @@ interface Hall {
 }
 
 /** An auction of two teams, as the server's own functions make it. */
-async function hall({ rules = {}, players = 0, done = [] }: Hall) {
+async function hall({ rules = {}, players = 0 }: Hall) {
   const ids = Array.from({ length: players }, (_, i) => `p${i + 1}`);
   const person = (id: string, name: string, over: Partial<Doc> = {}): Doc => ({ id, full_name: name, username: id, avatar_url: null, is_active: true, is_placeholder: false, ...over });
   const teams = [["lions", "Lions"], ["tigers", "Tigers"]] as const;
