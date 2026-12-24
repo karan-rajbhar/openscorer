@@ -980,6 +980,8 @@ describe("registrations", () => {
     await expect(submitRegistration(ds, T, { name: "98765 43210" })).rejects.toThrow("Enter your name");
     // One that has waited since before that.
     await ds.update(AUCTION_REGISTRATIONS, sent.id, { name: "Asha Rao 98765 43210" });
+    // The organiser looks them up by the name in the list.
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([{ name: "Asha Rao" }]);
     await approveRegistration(ds, ORG, T, sent.id, { create: true });
     expect(poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => p.name)).toEqual(["Asha Rao"]);
     expect(JSON.stringify(ds.all("users"))).not.toContain("98765");
@@ -1590,6 +1592,22 @@ describe("several new players added from a list", () => {
       "Imran Qureshi",
       "Sandeep Patil",
     ]);
+  });
+
+  it("goes by the names alone where phone numbers come with them", async () => {
+    await createAuction(ds, ORG, T);
+    const add = (names: string[]) =>
+      createPoolPlayers(ds, ORG, T, names, similarTo);
+    await add(["Sandeep Patil"]);
+    const users = ds.all("users").length;
+    const result = await add([
+      "Imran Qureshi 98765 43210",
+      "Sandeep Patil 98765 43210",
+      "98765 43210",
+    ]);
+    expect(result.added).toEqual(["Imran Qureshi"]);
+    expect(result.held.map((h) => h.name)).toEqual(["Sandeep Patil"]);
+    expect(ds.all("users")).toHaveLength(users + 1);
   });
 
   it("makes nobody twice when the same list is sent again", async () => {

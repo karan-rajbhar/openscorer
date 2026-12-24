@@ -399,6 +399,22 @@ describe("someone not on OpenScorer yet", () => {
     await waitFor(() => expect(actions.addNewAuctionPlayer).toHaveBeenCalled());
   });
 
+  it("is known without the phone number that was pasted with the name", async () => {
+    show();
+    await search("Asha Rao 98765 43210");
+    fireEvent.click(await newPlayerButton("Add “Asha Rao” as a new player"));
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /^Asha Rao is in the pool already/,
+    );
+    expect(lookUpPlayers).toHaveBeenCalledWith("Asha Rao", {
+      clubId: "club-1",
+    });
+    expect(actions.addNewAuctionPlayer).not.toHaveBeenCalled();
+    fireEvent.click(await newPlayerButton("Yes, add a second “Asha Rao”"));
+    await waitFor(() => expect(actions.addNewAuctionPlayer).toHaveBeenCalled());
+    expect(actions.addNewAuctionPlayer.mock.calls[0]![1]).toBe("Asha Rao");
+  });
+
   it("sends a second try of the same name as the same request", async () => {
     actions.addNewAuctionPlayer
       .mockResolvedValueOnce({ data: null, error: "Something went wrong" })

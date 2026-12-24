@@ -1250,7 +1250,7 @@ export async function createPoolPlayers(
 ): Promise<NewPlayersResult> {
   const by = await assertOrganiser(ds, id, uid);
   const names = (Array.isArray(rawNames) ? rawNames : [])
-    .map((name) => clip(name, MAX_PLAYER_NAME))
+    .map((name) => withoutContact(clip(name, MAX_PLAYER_NAME)))
     .filter((name) => name.length >= 2);
   if (names.length === 0) throw new AuctionError("Enter at least one name");
   if (names.length > MAX_NEW_AT_ONCE) {
@@ -2180,7 +2180,11 @@ export async function listRegistrations(
   ])) as unknown as [AuctionRegistration[], AuctionRegistration[]];
   const latestFirst = (a: AuctionRegistration, b: AuctionRegistration) =>
     b.created_at.localeCompare(a.created_at);
-  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)];
+  // Some were sent in with a phone number, before it was left out. The
+  // organiser looks each up by this name, and with a number finds nobody.
+  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)].map(
+    (r) => ({ ...r, name: withoutContact(r.name) || r.name }),
+  );
 }
 
 async function pendingRegistration(
