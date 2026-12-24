@@ -7,12 +7,13 @@ import { getMatchStreamers } from "~/app/matches/streamers";
 import { getClubStreamChannels, getStreamChannelsForMatch } from "~/app/overlay/channel/actions";
 import { getMatchSponsors, getSponsorLogos } from "~/app/overlay/sponsor-actions";
 import { useAuth } from "~/lib/auth";
+import { LATE_AFTER_MS } from "~/lib/dates";
 import { createClient } from "~/lib/firebase/client";
 import { MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
 import type { Sponsor } from "~/lib/firebase/types";
 import type { StreamChannel } from "~/lib/overlay/channel-link";
 import type { SponsorScope } from "~/lib/overlay/sponsors";
-import { readMatches } from "./pages";
+import { MATCH_COLUMNS, readMatches } from "./pages";
 
 /** What a club's or a tournament's streams have. The server alone gives it out, and only to who runs them. */
 
@@ -65,11 +66,21 @@ export function useGroundLinks(of: "club" | "match", id: string) {
   });
 }
 
-/** A link as it is after a change: on the page at once. */
-export const keepLink = (queries: QueryClient, link: StreamChannel) =>
+/** A link as it is after a change, with the match that is on it now: on the page at once. */
+export const keepLink = (queries: QueryClient, link: StreamChannel, on: OnLinks = {}) =>
   queries.setQueriesData<GroundLinks | "refused">({ queryKey: ["app", "ground-links"] }, (was) =>
-    was && was !== "refused" ? { ...was, links: was.links.map((l) => (l.id === link.id ? link : l)) } : was,
+    was && was !== "refused" ? { matches: { ...was.matches, ...on }, links: was.links.map((l) => (l.id === link.id ? link : l)) } : was,
   );
+
+/** What a club may put on a link: its matches that are on, then the next ones. */
+export const useClubFixtures = (clubId: string) => useQuery({
+  queryKey: ["app", "club-fixtures", clubId],
+  queryFn: async () => {
+    const matches = (status: string) => createClient().from("matches").select(MATCH_COLUMNS).eq("club_id", clubId).eq("status", status);
+    const soon = new Date(Date.now() - LATE_AFTER_MS).toISOString();
+    return (await Promise.all([readMatches(matches("live")), readMatches(matches("scheduled").gte("scheduled_at", soon).order("scheduled_at").limit(10))])).flat();
+  },
+});
 
 const codeOf = callAction("overlay", "getLinkCode") as (link: string) => Promise<{ data: string[] | null; error: string | null }>;
 

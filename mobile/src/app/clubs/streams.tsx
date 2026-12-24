@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Plus, Video } from "lucide-react-native";
 import { useState } from "react";
 import { useGroundLinks, type GroundLinks } from "@/data/streams";
-import { DropGround, NewGround, OneGround, RenameGround, type GroundView } from "@/streams/ground-views";
+import { DropGround, NewGround, OneGround, PickMatch, RenameGround, type GroundView } from "@/streams/ground-views";
 import { whatIsOn } from "@/streams/links";
 import { Refused } from "@/streams/refused";
 import { Button } from "@/ui/button";
@@ -22,8 +22,6 @@ export default function ClubStreams() {
   );
 }
 
-const HOW = "To put a match on it, open the match, then More and Stream this match.";
-
 function Links({ links, matches, clubId }: GroundLinks & { clubId: string }) {
   const [view, setView] = useState<GroundView>({ at: "new" });
   const [open, setOpen] = useState(false);
@@ -41,10 +39,10 @@ function Links({ links, matches, clubId }: GroundLinks & { clubId: string }) {
       <Sheet
         open={open}
         onClose={of.onClose}
-        title={view.at === "new" ? "Add a link" : view.at === "rename" ? "Rename the link" : view.at === "drop" ? `Delete ${view.link.name}?` : (link?.name ?? "")}
-        note={view.at === "new" ? "Name it after the ground, or the camera." : view.at === "drop" ? "A stream that uses this link loses its score for good. The video goes on." : view.at === "one" && !link?.match_id ? HOW : null}
+        title={view.at === "new" ? "Add a link" : view.at === "rename" ? "Rename the link" : view.at === "drop" ? `Delete ${view.link.name}?` : view.at === "pick" ? `Show on ${view.link.name}` : (link?.name ?? "")}
+        note={view.at === "new" ? "Name it after the ground, or the camera." : view.at === "drop" ? "A stream that uses this link loses its score for good. The video goes on." : view.at === "pick" ? "The matches of the club that are on, and the next ones" : null}
       >
-        {!link ? <NewGround clubId={clubId} first={!links.length} onMade={(made) => setView({ at: "one", link: made })} /> : view.at === "rename" ? <RenameGround {...of} link={link} /> : view.at === "drop" ? <DropGround {...of} link={link} /> : <OneGround {...of} link={link} />}
+        {!link ? <NewGround clubId={clubId} first={!links.length} onMade={(made) => setView({ at: "one", link: made })} /> : view.at === "rename" ? <RenameGround {...of} link={link} /> : view.at === "drop" ? <DropGround {...of} link={link} /> : view.at === "pick" ? <PickMatch {...of} clubId={clubId} link={link} /> : <OneGround {...of} link={link} />}
       </Sheet>
     </>
   );
