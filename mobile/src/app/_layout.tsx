@@ -140,6 +140,8 @@ export default function RootLayout() {
               <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
               <Stack.Screen name="join/index" options={{ title: "This is me" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+              <Stack.Screen name="terms" options={{ title: "Terms" }} />
               <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
             </Stack>
             <MatchSheet />
