@@ -26,24 +26,26 @@ interface Of {
   open?: boolean;
   feel?: string | null;
   pointerEvents?: string;
+  collapsable?: boolean;
+  accessibilityState?: { disabled?: boolean };
   onLayout?: (e: { nativeEvent: { layout: { height: number } } }) => void;
   onPressIn?: () => void;
   onPress?: () => void;
 }
 
-function Box({ children, testID, pointerEvents, onLayout }: Of) {
+function Box({ children, testID, pointerEvents, collapsable, onLayout }: Of) {
   useLayoutEffect(() => onLayout?.({ nativeEvent: { layout: { height: 690 } } }), [onLayout]);
-  return <div data-testid={testID} data-rest={pointerEvents === "none" || undefined}>{children}</div>;
+  return <div data-testid={testID} data-rest={pointerEvents === "none" || undefined} data-there={collapsable === false || undefined}>{children}</div>;
 }
 
-function Press({ children, testID, disabled, feel = "tap", onPressIn, onPress }: Of) {
+function Press({ children, testID, disabled, accessibilityState, feel = "tap", onPressIn, onPress }: Of) {
   const press = () => {
     const before = feels.length;
     onPress?.();
     // As `felt` has it: its own, unless what it did has one.
     if (feel && feels.length === before) play(feel);
   };
-  return <button type="button" data-testid={testID} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
+  return <button type="button" data-testid={testID} data-off={accessibilityState?.disabled || undefined} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
 }
 
 const Button = ({ label, testID = label, busy, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" onPress={onPress}>{label}</Press>;

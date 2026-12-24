@@ -68,8 +68,16 @@ async function phone(rules?: Partial<AuctionRules>, done?: AuctionAction[]) {
   await hear();
   // A new page takes no tap for a moment.
   await pass(800);
-  /** The key of this name, or what stands there. Nothing is felt where the page takes no tap. */
-  const under = (id: string) => { const key = page.queryByTestId(id) ?? page.getByText(id); return key.closest("[data-rest]") ? page.container : key; };
+  /**
+   * The key of this name, or what stands there. Nothing is felt where the page
+   * takes no tap. Android passes over a key that says it is off, and finds
+   * only what is really there inside it: a view of no look of its own is not.
+   */
+  const under = (id: string) => {
+    const key = page.queryByTestId(id) ?? page.getByText(id);
+    if (key.closest("[data-rest]")) return page.container;
+    return key.matches("[data-off]") ? (key.querySelector("[data-there]") ?? page.container) : key;
+  };
   const down = (id: string) => { fireEvent.pointerDown(under(id)); };
   const lift = (id: string) => { fireEvent.click(under(id)); };
   return {
@@ -314,4 +322,15 @@ describe("\"Start over\" on the website while a tap is on its way", () => {
     expect(back.held).toBe(false);
     expect(p.says("said")).toBe("");
   });
+});
+
+it("a grey key says no to the hand, also beside its letters", async () => {
+  const p = await phone({}, [start, next("p1"), bid("lions", 200)]);
+  p.signal(false);
+  for (const key of ["team-Tigers", "undo", "unsold", "sell"]) {
+    feels.length = 0;
+    p.tap(key);
+    expect([key, ...feels]).toEqual([key, "refused"]);
+  }
+  expect(p.out).toEqual([]);
 });

@@ -182,6 +182,8 @@ const colourOf = (colour: string | null) => (colour && /^#[0-9a-f]{6}$/i.test(co
 /**
  * A tap is this team's bid at what the page asked for when the finger came
  * down. Why a team cannot bid is there to read, so not `disabled`, which fades.
+ * Android passes over a key that says it is off, and finds only what is really
+ * there inside it: `collapsable={false}` where that fills the key, here and below.
  */
 function Team({ of: { team, look, note }, what, own, bids, onBid }: { of: TeamKey; what: string; own: boolean; bids: string; onBid: () => boolean }) {
   const colors = useColors();
@@ -203,7 +205,7 @@ function Team({ of: { team, look, note }, what, own, bids, onBid }: { of: TeamKe
       {...(go ? null : NO_RIPPLE)}
     >
       <View style={{ width: 5, backgroundColor: colourOf(team.primary_color) }} />
-      <View style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: 9 }}>
+      <View collapsable={false} style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingHorizontal: 9 }}>
         <T v="label" c={name} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 16 }}>{team.name}</T>
         <T v="tiny" c={missed && go ? "warning" : ink} figures numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 14 }}>{missed && go ? `Tap again: ${bids}` : note}</T>
       </View>
@@ -259,17 +261,19 @@ function End({ id, wide, icon: Icon, main = false, look, said, what, own, feel, 
       testID={id} shrink feel={null} ink={colors[c]} onPressIn={onPressIn} onPress={press} pressRetentionOffset={14}
       accessibilityLabel={look === "sending" ? `${said.spoken}, sending` : said.spoken} accessibilityState={{ disabled: !on, busy: look === "sending" }}
       style={{
-        flex: wide, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderRadius: radius.md, borderWidth: 1,
+        flex: wide, borderRadius: radius.md, borderWidth: 1,
         backgroundColor: !on ? colors.muted : main ? colors.primary : colors.card, borderColor: !on ? colors.muted : main ? colors.primary : colors.input,
       }}
       {...(on ? null : NO_RIPPLE)}
     >
-      {/* Without a limit the row is as wide as its words, and they stick out of the key. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-        {Icon ? <Icon size={14} color={colors[c]} /> : null}
-        <T v="label" c={c} center numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ flexShrink: 1, lineHeight: 16 }}>{said.does}</T>
+      <View collapsable={false} style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+        {/* Without a limit the row is as wide as its words, and they stick out of the key. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+          {Icon ? <Icon size={14} color={colors[c]} /> : null}
+          <T v="label" c={c} center numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ flexShrink: 1, lineHeight: 16 }}>{said.does}</T>
+        </View>
+        {below ? <T v="tiny" c={c} center figures numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 14 }}>{below}</T> : null}
       </View>
-      {below ? <T v="tiny" c={c} center figures numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={PAD_TEXT} style={{ lineHeight: 14 }}>{below}</T> : null}
     </Press>
   );
 }
