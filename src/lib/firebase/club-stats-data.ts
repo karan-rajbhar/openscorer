@@ -1,6 +1,5 @@
 import "server-only";
 import { cache } from "react";
-import { isClubId } from "~/app/clubs/[id]/club-view";
 import { clubStatsRows, type ClubStatsRow } from "~/lib/club-stats-export";
 import type { LeaderboardData } from "~/lib/leaderboard";
 import { createServerClient } from "~/lib/firebase/server";
@@ -41,7 +40,8 @@ function whole<T>({
  */
 export const loadClubStatsExport = cache(
   async (id: string): Promise<ClubStatsExport | null> => {
-    if (!isClubId(id)) return null;
+    // No id has one, and the database throws at it.
+    if (id.includes("/")) return null;
     const db = await createServerClient();
     const club = whole(
       await db

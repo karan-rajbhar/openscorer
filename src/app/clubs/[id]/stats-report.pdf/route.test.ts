@@ -36,6 +36,17 @@ function database(change: (tables: Record<string, Doc[]>) => void = () => undefi
   asked.ds = ds;
   return ds;
 }
+/** The same, but for what `fails` says. */
+function databaseBut(fails: (table: string, id?: string) => boolean): void {
+  const ds = database();
+  const answer = <T,>(read: () => Promise<T>, table: string, id?: string) => (fails(table, id) ? Promise.reject(new Error("did not answer")) : read());
+  asked.ds = {
+    kind: "memory",
+    getById: (from, id) => answer(() => ds.getById(from, id), from, id),
+    getByIds: (from, ids) => answer(() => ds.getByIds(from, ids), from),
+    query: (from, ...rest) => answer(() => ds.query(from, ...rest), from),
+  } satisfies Partial<DataSource>;
+}
 const isPrivate = (tables: Record<string, Doc[]>) => {
   for (const club of tables.clubs!) club.is_public = false;
 };
@@ -84,6 +95,8 @@ describe("GET /clubs/[id]/stats-report.pdf", () => {
   });
 
   it("says in one line that there is none, and alike for a club that is not public", async () => {
+    // Firestore throws at a slash in an id.
+    databaseBut((_, id) => id?.includes("/") ?? false);
     const missing = [await get("nope"), await get("a/b"), await get("650e8400-e29b-41d4-a716-446655449999")];
     database(isPrivate);
     for (const res of [...missing, await get()]) {
@@ -95,14 +108,7 @@ describe("GET /clubs/[id]/stats-report.pdf", () => {
 
   it.each(["clubs", "matches", "innings", "leaderboards"])("makes no file without the figures when %s could not be read", async (table) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const ds = database();
-    const answer = <T,>(from: string, read: () => Promise<T>) => (from === table ? Promise.reject(new Error("did not answer")) : read());
-    asked.ds = {
-      kind: "memory",
-      getById: (from, id) => answer(from, () => ds.getById(from, id)),
-      getByIds: (from, ids) => answer(from, () => ds.getByIds(from, ids)),
-      query: (from, ...rest) => answer(from, () => ds.query(from, ...rest)),
-    } satisfies Partial<DataSource>;
+    databaseBut((from) => from === table);
     for (const res of [await get(), await get(CLUB, "", {}, csv)]) {
       expect(res.status).toBe(503);
       expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
