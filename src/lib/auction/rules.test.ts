@@ -622,6 +622,8 @@ describe("amounts typed into a field", () => {
     expect(typedAmount("1,200")).toBe(1_200);
     expect(typedAmount(" 1 00 000 ")).toBe(100_000);
     expect(typedAmount("0")).toBe(0);
+    // Too large for a rule, but an amount: what is wrong with it can be said.
+    expect(typedAmount("99999999999999")).toBe(99_999_999_999_999);
     expect(typedAmount("")).toBeNull();
     expect(typedAmount("12.5")).toBeNull();
     expect(typedAmount("-5")).toBeNull();
