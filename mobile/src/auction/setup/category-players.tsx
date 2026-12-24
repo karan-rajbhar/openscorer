@@ -89,7 +89,7 @@ function Choose({ now, changes: { auction: { rules }, pool, busy, movePlayers },
       setSaved(true);
     },
   });
-  const says = busy !== null ? "Putting them in" : ticked.length > 0 ? putSaid(ticked.length, category.name) : free.length > 0 ? `Tick who goes in ${category.name}` : "Nobody else can be put in it";
+  const says = busy === category.id ? "Putting them in" : ticked.length > 0 ? putSaid(ticked.length, category.name) : free.length > 0 ? `Tick who goes in ${category.name}` : "Nobody else can be put in it";
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* It stays in reach: ten names are typed one after the other. */}

@@ -409,6 +409,24 @@ describe("the players for a category", () => {
     expect(guard.held).toBe(true);
   });
 
+  it("are not said to be on their way while it is somebody who is being taken out", async () => {
+    const { once } = await import("../../../mobile/src/data/under-way");
+    const p = await choose();
+    // With a tap on the page before, and a slow line.
+    const out = once("t1 rules", "out", () => new Promise((done) => setTimeout(done, 1_000)));
+    await p.pass(100);
+    expect(p.says("put-ticked")).toBe("Tick who goes in Captains");
+    p.tap("tick-Player p1");
+    expect([p.says("put-ticked"), p.takes("put-ticked")]).toEqual(["Put 1 player in Captains", false]);
+    await p.pass(1_000);
+    await out;
+    p.tap("put-ticked");
+    await p.pass(25);
+    expect(p.says("put-ticked")).toBe("Putting them in");
+    await p.pass(600);
+    expect(heard.went).toEqual(["back"]);
+  });
+
   it("are all in it already, which is said", async () => {
     const p = await choose({ players: 2 });
     await p.put(["p1", "p2"], "a");

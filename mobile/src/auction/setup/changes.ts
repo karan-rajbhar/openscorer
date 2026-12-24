@@ -79,6 +79,7 @@ export function useChanges(now: LiveAuction) {
     ...newer(now, made), busy,
     saveRules: (rules: RulesChange, of?: Sending<true>) => change("rules", () => saveAuctionRules(id, rules), (docs) => withRules(docs, rules), of),
     movePlayers: (ids: string[], category: string | null, of?: Sending<{ updated: number; skipped: { id: string; name: string; reason: string }[] }>) =>
-      change("players", () => setAuctionPlayersCategory(id, ids, category), (docs, { skipped }) => withPlayers(docs, ids.filter((p) => !skipped.some((s) => s.id === p)), category), of),
+      // `busy` says where they go: others may be on their way out of one meanwhile.
+      change(category ?? "out", () => setAuctionPlayersCategory(id, ids, category), (docs, { skipped }) => withPlayers(docs, ids.filter((p) => !skipped.some((s) => s.id === p)), category), of),
   };
 }
