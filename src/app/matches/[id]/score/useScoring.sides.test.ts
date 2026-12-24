@@ -53,8 +53,11 @@ import { useScoring } from "./useScoring";
 const M = "1523c4af-11e9-40bb-90f3-c8bf28db670d";
 type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
-/** `answers`: how many more requests get one. `reads`: so does what is read. */
-const net = { down: false, answers: Infinity, reads: true };
+/**
+ * `answers`: how many more requests get one. `lost`: they are taken, and the
+ * answer lost. `reads`: what is read gets one.
+ */
+const net = { down: false, answers: Infinity, lost: false, reads: true };
 
 const send = async (init: RequestInit) => {
   const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
@@ -79,11 +82,13 @@ function seed(match: object = {}) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  Object.assign(net, { down: false, answers: Infinity, reads: true });
+  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true });
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
-    return send(init);
+    const answer = await send(init);
+    if (net.lost) throw new TypeError("Failed to fetch");
+    return answer;
   });
 });
 
@@ -641,4 +646,27 @@ it("the keys wait for a ball that is sent behind what was kept", async () => {
   await doing(() => tapped);
   expect(r.current.isProcessing).toBe(false);
   expect(ballsStored()).toEqual([2]);
+});
+
+it("Undo leaves an End innings that was sent: the server may have it", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 2, { runsScored: 1 });
+  await saved();
+  net.lost = true;
+  await doing(() => r.current.handleEndInnings());
+  await doing(() => r.current.handleUndo());
+  expect(lists(r)).toEqual([2, "b1", "a1"]);
+  expect(toast.error).toHaveBeenLastCalledWith(
+    "Still saving the last change. Try again in a moment.",
+  );
+  net.lost = false;
+  await signalBack(r);
+  expect(lists(r)).toEqual([2, "b1", "a1"]);
+  // Saved now: Undo opens the innings again.
+  await doing(() => r.current.handleUndo());
+  expect(lists(r)[0]).toBe(1);
+  expect(ballsStored()).toEqual([1]);
 });

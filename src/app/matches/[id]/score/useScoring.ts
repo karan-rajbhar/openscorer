@@ -2556,9 +2556,9 @@ export function useScoring(
 
   /**
    * Undo while actions are queued (offline, or the queue could not be
-   * sent): the last queued action is taken back on this device. A ball or
-   * logged event sent with no reply may be on the server, so it stays
-   * queued with an undo behind it.
+   * sent): the last queued action is taken back on this device. One sent
+   * with no reply may be on the server: a ball or logged event stays queued
+   * with an undo behind it, and anything else stays as it is.
    */
   const undoOnDevice = () => {
     // A player put in the squad is not what Undo takes back: the last
@@ -2569,9 +2569,13 @@ export function useScoring(
     const confirmed =
       snapshotRef.current ?? deviceConfirmedRef.current;
     // An undo waiting to be sent: taking that back would bring its ball
-    // back. Or all is saved and the score still to be read: what comes
-    // before it, this device cannot show.
-    const saving = queuedLast ? queuedLast.type === "undoLastBall" : savedRef.current.length > 0;
+    // back. Or sent, and no ball: the server may have it. Or all is saved
+    // and the score still to be read: what comes before it, this device
+    // cannot show.
+    const saving = queuedLast
+      ? queuedLast.type === "undoLastBall" ||
+        Boolean(queuedLast.sentAt && !LOG_ENTRY_TYPES.has(queuedLast.type))
+      : savedRef.current.length > 0;
     if (saving || !queuedLast || !confirmed) {
       // Or the ball is on the server, and what was before it not known here.
       toast.error(
@@ -2582,7 +2586,7 @@ export function useScoring(
       setUndoNotice(null);
       return;
     }
-    if (queuedLast.sentAt && LOG_ENTRY_TYPES.has(queuedLast.type)) {
+    if (queuedLast.sentAt) {
       if (!queueAction(matchId, "undoLastBall", {}, undefined, { basis: basisNow() })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setUndoNotice(null);
