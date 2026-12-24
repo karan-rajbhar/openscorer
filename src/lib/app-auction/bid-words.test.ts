@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { barOf, counted, feltOf, standsOf, stillChosen, tapSaid, whole, type AtBar, type Sent } from "../../../mobile/src/auction/bid-words";
+import { barOf, feltOf, inPlaceOf, standsOf, stillChosen, tapSaid, whole, type AtBar, type Sent } from "../../../mobile/src/auction/bid-words";
 import { auctionData, lot, sale, team, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
 import type { LiveLast, LiveLot } from "~/lib/auction/types";
 
@@ -26,7 +26,7 @@ const mine = bidding(by("tb", 2_000), by("ta", 2_100));
 const passed = bidding(by("ta", 2_000), by("tb", 2_100));
 const sold = (team_id: string | null, price: number | null, over: Partial<LiveLast> = {}): LiveLast => ({ seq: 1, player_id: "p1", name: "Asha Rao", outcome: team_id ? "sold" : "unsold", team_id, price, at: "2026-12-16T10:05:00.000Z", ...over });
 /** A bid of theirs that has not been answered. */
-const sending = { seq: 1, team_id: "ta", amount: 2_100 };
+const sending = { team_id: "ta", amount: 2_100 };
 const PURSE = "10,000 pts left · up to 9,800 for one player · 0 of 4";
 
 describe("the owner's bar, state by state", () => {
@@ -62,11 +62,6 @@ describe("the owner's bar, state by state", () => {
   it("on its way", () => {
     expect(read({ lot: theirs }, { sending })).toEqual(["2,000 pts · Tigers", null, PURSE, "Sending 2,100 pts"]);
     expect(bids({ lot: theirs }, { sending })).toEqual([null]);
-  });
-
-  it("on its way as the next player comes up: nothing is sent for them, and nothing says so", () => {
-    expect(read({ lot: lot({ seq: 2, player_id: "p2", name: "Bala Iyer" }) }, { sending }).slice(0, 4)).toEqual(["Opens at 200 pts", null, PURSE, "Bid 200 pts"]);
-    expect(bids({ lot: lot({ seq: 2 }) }, { sending })).toEqual([null]);
   });
 
   it("theirs", () => {
@@ -233,26 +228,40 @@ describe("an amount set beside the key", () => {
 
 describe("what became of the last tap", () => {
   const { rules, teams } = at();
-  const sent: Sent = { seq: 1, team_id: "ta", amount: 2_100, bids: 1 };
+  const sent: Sent = { seq: 1, team_id: "ta", amount: 2_100, bids: 1, rev: 7 };
   const said = (over: Partial<Parameters<typeof tapSaid>[0]>) => {
-    const is = tapSaid({ rules, teams, mine: ["ta"], missed: null, sending: false, sent, notice: null, lot: theirs, ...over });
+    const is = tapSaid({ rules, teams, missed: null, sending: false, sent, notice: null, lot: theirs, ...over });
     return is && [plain(is.text), is.brief];
   };
   const refused = (code: string, text = "The server's own words") => ({ tone: "error" as const, code, text });
 
-  it("refused: the server's words, and once the new price is there who was quicker", () => {
+  it("refused: the server's words, or who was quicker as soon as the new price is there", () => {
+    const lost = bidding(by("tb", 2_000), by("tc", 2_100), by("tb", 2_200));
     expect(said({ notice: refused("stale") })).toEqual(["The server's own words", true]);
-    expect(said({ notice: refused("stale"), lot: bidding(by("tb", 2_000), by("tb", 2_100)) })).toEqual(["Tigers were quicker", true]);
-    expect(said({ notice: refused("bidding_closed"), lot: bidding(by("tb", 2_000), by("tb", 2_100)) })).toEqual(["The server's own words", true]);
+    // Known without an answer, and it stays with who took the place of theirs.
+    for (const notice of [null, refused("stale"), refused("no_connection")]) expect(said({ notice, lot: lost })).toEqual(["another team were quicker", true]);
+    expect(said({ lot: bidding(by("tb", 2_000), by("tb", 2_100)) })).toEqual(["Tigers were quicker", true]);
+    // They had jumped further than whoever was quicker.
+    expect(said({ sent: { ...sent, amount: 3_000 }, lot: bidding(by("tb", 2_000), by("tb", 2_100)) })).toEqual(["Tigers were quicker", true]);
+    // The clock, or their purse: that is a reason of its own.
+    expect(said({ notice: refused("bidding_closed"), lot: lost })).toEqual(["The server's own words", true]);
   });
 
-  it("no answer: nobody knows, until the next price shows it", () => {
+  it("no answer: nobody knows, until the price shows that it has counted", () => {
     expect(said({ notice: refused("no_connection") })).toEqual(["It is not known whether your bid arrived. Look at the price, or call it out.", false]);
-    expect(said({ notice: refused("no_connection"), lot: bidding(by("tb", 2_000), by("tb", 2_100)) })).toBeNull();
+    expect(said({ sent: null, notice: refused("no_connection"), lot: passed })).toBeNull();
   });
 
   it("says nothing of a refusal or a slow signal once it is theirs", () => {
     for (const notice of [refused("stale"), refused("no_connection"), { tone: "slow" as const, text: "" }]) expect(said({ notice, sending: true, lot: mine })).toBeNull();
+  });
+
+  it("of a bid for their second team, while the first one holds the player", () => {
+    const second = { sent: { ...sent, team_id: "tc" }, lot: bidding(by("ta", 2_000)) };
+    expect(said({ ...second, notice: refused("stale") })).toEqual(["The server's own words", true]);
+    expect(said({ ...second, notice: refused("no_connection") })![0]).toMatch(/^It is not known/);
+    expect(said({ ...second, notice: { tone: "slow", text: "" }, sending: true })![0]).toMatch(/^Weak signal/);
+    expect(said({ ...second, notice: refused("stale"), lot: bidding(by("ta", 2_000), by("tc", 2_100)) })).toBeNull();
   });
 
   it("slow: it counts once, and only while it is on its way", () => {
@@ -266,16 +275,22 @@ describe("what became of the last tap", () => {
     expect(said({ missed: 2_200, notice: refused("stale") })).toEqual(["Now 2,200 pts. Tap again", false]);
   });
 
-  it("knows their bid by its team and its amount", () => {
-    expect(counted(sent, mine)).toBe(true);
-    for (const other of [theirs, passed, { ...mine, amount: 2_300 }, { ...mine, seq: 2 }, null]) expect(counted(sent, other)).toBe(false);
+  it("knows the bid that took the place of theirs, also behind some more", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => by(i % 2 ? "ta" : "tb", 2_100 + 100 * i));
+    expect(inPlaceOf(sent, mine)).toEqual(by("ta", 2_100));
+    expect(inPlaceOf(sent, bidding(by("tb", 2_000), by("tc", 2_100), by("ta", 2_200)))).toEqual(by("tc", 2_100));
+    // The state keeps six.
+    expect(inPlaceOf(sent, { ...bidding(...seven.slice(0, 6)), bids: 7 })).toEqual(seven[0]);
+    expect(inPlaceOf(sent, { ...bidding(...seven.slice(1)), bids: 8 })).toBeUndefined();
+    for (const other of [theirs, { ...mine, seq: 2 }, null]) expect(inPlaceOf(sent, other)).toBeUndefined();
+    expect(inPlaceOf(null, mine)).toBeUndefined();
   });
 });
 
 describe("what the hand is told", () => {
   const heard = (lot: LiveLot | null, last: LiveLast | null = null) => ({ lot, last });
   const nobody = new Set<string>();
-  const felt = (before: ReturnType<typeof heard>, now: ReturnType<typeof heard>, wanted = nobody) => feltOf(before, now, ["ta"], wanted);
+  const felt = (before: ReturnType<typeof heard>, now: ReturnType<typeof heard>, wanted = nobody, sent: Sent | null = null) => feltOf(before, now, ["ta"], wanted, sent);
 
   it("outbid, once each time", () => {
     const held = bidding(by("ta", 2_000));
@@ -288,6 +303,18 @@ describe("what the hand is told", () => {
   it("outbid too when their bid had counted and was passed before this phone heard of it", () => {
     expect(felt(heard(theirs), heard(bidding(by("tb", 2_000), by("ta", 2_100), by("tb", 2_200))))).toBe("outbid");
     expect(felt(heard(passed), heard(bidding(by("ta", 2_000), by("tb", 2_100), by("ta", 2_200), by("tb", 2_300))))).toBe("outbid");
+  });
+
+  it("what became of a bid still out: it counts, or somebody was quicker", () => {
+    const sent: Sent = { seq: 1, team_id: "ta", amount: 2_100, bids: 1, rev: 7 };
+    const after = (lot: LiveLot | null, of = sent) => felt(heard(theirs), heard(lot), nobody, of);
+    expect(after(mine)).toBe("sent");
+    expect(after(bidding(by("tb", 2_000), by("tc", 2_100)))).toBe("refused");
+    // One thing at a time: it had counted, or they held it with their other team.
+    expect(after(bidding(by("tb", 2_000), by("ta", 2_100), by("tb", 2_200)))).toBe("outbid");
+    expect(felt(heard(bidding(by("ta", 2_000))), heard(passed), nobody, { ...sent, team_id: "tc" })).toBe("outbid");
+    // That says nothing of it.
+    for (const lot of [theirs, null]) expect(after(lot)).toBeNull();
   });
 
   it("nothing for a bid that was taken back", () => {

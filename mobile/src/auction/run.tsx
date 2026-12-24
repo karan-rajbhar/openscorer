@@ -36,10 +36,16 @@ export function Run({ now }: { now: LiveAuction }) {
   const [sheet, setSheet] = useState<{ open: boolean; view: RunView }>({ open: false, view: "menu" });
   const [asked, setAsked] = useState<{ player: PoolPlayer | null; at: string } | null>(null);
   const [starts, setStarts] = useState(false);
+  /** The group to draw from, kept from one player to the next; and the order it was chosen under, as in another it means nothing. */
+  const [from, setFrom] = useState<{ id: string; order: string } | null>(null);
+  const { order } = auction.rules;
 
   const begun = live !== null && (status === "live" || status === "paused");
   // Paused it has other keys in the same places.
   const page = !begun ? (status === "finished" ? "end" : "start") : `${status} ${taps.lot ? taps.lot.seq : "between"}`;
+  // A sheet goes with the page it was opened on: that one may come back, after an Undo or a pause.
+  if (asked && asked.at !== page) setAsked(null);
+  if (starts && page !== "start") setStarts(false);
   const message = begun ? messageOf(auction, { live, line, notice: now.notice, taps, weak, timeUp }) : null;
   useReadOut(message && message.text);
 
@@ -61,13 +67,13 @@ export function Run({ now }: { now: LiveAuction }) {
       <Stack.Screen options={bar} />
       <Rest key={page}>
         {!begun ? (status === "finished" ? <End now={now} onPlayer={show} /> : <Start now={now} onStart={() => setStarts(true)} />)
-          : !taps.lot ? <Between now={now} live={live} taps={taps} message={message} onFinish={() => open("finish")} />
+          : !taps.lot ? <Between now={now} live={live} taps={taps} message={message} from={from?.order === order ? from.id : null} onFrom={(id) => setFrom({ id, order })} onFinish={() => open("finish")} />
           // The keys are as high as there is room for.
           : height ? <Pad now={now} live={live} lot={taps.lot} taps={taps} message={message} height={height} down={down} onDown={setDown} onPlayer={show} /> : null}
       </Rest>
       {/* Not in the pages: a sheet goes down by itself when the page under it changes. */}
-      <PlayerSheet player={asked && asked.player} rules={auction.rules} open={asked?.at === page} onClose={() => setAsked(null)} />
-      <StartSheet now={now} open={starts && page === "start"} onClose={() => setStarts(false)} />
+      <PlayerSheet player={asked && asked.player} rules={auction.rules} open={asked !== null} onClose={() => setAsked(null)} />
+      <StartSheet now={now} open={starts} onClose={() => setStarts(false)} />
       <RunSheet now={now} open={sheet.open} view={sheet.view} onView={open} onClose={() => setSheet((s) => ({ ...s, open: false }))} />
     </View>
   );

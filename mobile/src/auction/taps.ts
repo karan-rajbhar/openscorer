@@ -186,8 +186,13 @@ export function seen(rules: AuctionRules, live: LiveDoc, hand: Hand): Hand {
   if (!same(stand, stood)) {
     next = { ...next, stood: stand, own: false, raised: null, cue: stand.up || stood.up ? { feel: feltAs(stood, stand, live.last) } : next.cue };
   }
-  // It was about somebody else.
-  if (next.lost && stand.up && next.lost.taps[0]!.on.seq !== stand.seq) next = { ...next, lost: null };
+  if (next.lost && stand.up) {
+    const { taps, why } = next.lost;
+    // Of what was about somebody else, only an Undo that came too late still matters: it would have stopped this.
+    const left = taps.filter(({ action, on }) => on.seq === stand.seq || (action.type === "undo" && !on.up && on.seq === stand.seq! - 1));
+    // Those behind the first had not gone out, whatever became of it.
+    if (left.length < taps.length) next = { ...next, lost: left.length ? { taps: left, why: left[0] === taps[0] ? why : "moved" } : null };
+  }
   return next;
 }
 
