@@ -285,6 +285,13 @@ export type QueuedAction =
   | QueuedDrawMatch
   | QueuedAddSquadPlayer;
 
+/** Queued actions that add an entry to the ball log (what an undo removes). */
+export const LOG_ENTRY_TYPES: ReadonlySet<QueuedActionType> = new Set([
+  "recordBall",
+  "retireBatter",
+  "awardPenalty",
+]);
+
 // ---------------------------------------------------------------------------
 // Storage helpers
 // ---------------------------------------------------------------------------
@@ -768,19 +775,48 @@ function deadLetterItem(action: QueuedAction, error: string): DeadLetterItem {
 }
 
 /**
+ * The undo `pending` has for `action`, a ball or a logged event: each takes
+ * back the last entry before it that still stands.
+ */
+function undoOf(
+  action: QueuedAction,
+  pending: readonly QueuedAction[],
+): QueuedAction | undefined {
+  const at = pending.findIndex((a) => a.queueId === action.queueId);
+  if (at < 0 || !LOG_ENTRY_TYPES.has(action.type)) return undefined;
+  let standing = 1;
+  return pending.slice(at + 1).find((a) => {
+    if (LOG_ENTRY_TYPES.has(a.type)) standing += 1;
+    if (a.type === "undoLastBall") standing -= 1;
+    return standing === 0;
+  });
+}
+
+/**
  * Adds `moved` to the match's not-saved list, then leaves `pending` as its
  * queue, never losing one (`moveBetween`): false when the storage could
  * not take them, and they stayed queued as they were.
+ *
+ * One that was taken back here is gone, and its undo with it: there is
+ * nothing to send again, and the undo alone would take back the ball before.
  */
 function deadLetter(
   matchId: string,
   moved: Array<{ action: QueuedAction; error: string }>,
   pending: QueuedAction[],
 ): boolean {
-  const ids = new Set(moved.map((m) => m.action.queueId));
+  const undone = new Set(
+    moved.flatMap(({ action }) => {
+      const undo = undoOf(action, pending);
+      return undo ? [action.queueId, undo.queueId] : [];
+    }),
+  );
+  const ids = new Set([...undone, ...moved.map((m) => m.action.queueId)]);
   const list = [
     ...getDeadLetterActions(matchId),
-    ...moved.map((m) => deadLetterItem(m.action, m.error)),
+    ...moved
+      .filter((m) => !undone.has(m.action.queueId))
+      .map((m) => deadLetterItem(m.action, m.error)),
   ];
   const kept = pending.filter((a) => !ids.has(a.queueId));
   const done = moveBetween(
@@ -1382,10 +1418,11 @@ async function flushSequentially(
       // The server words its refusals for people ("The batters at the
       // crease had changed..."), so the code says which failures are final.
       const refused = res.code === "action_refused";
-      // What was scored after a player who could not be put in the squad, or
-      // after a correction, goes on: the server says of each ball whether it
-      // still fits.
-      if (action.instant && !STANDS_ALONE.has(action.type)) {
+      // What was scored after a player who could not be put in the squad,
+      // after a correction or a ball taken back, goes on: the server says of
+      // each ball whether it still fits.
+      const alone = STANDS_ALONE.has(action.type) || undoOf(action, getPendingActions(matchId));
+      if (action.instant && !alone) {
         // One more try for a transient failure, then give up on it and on
         // what was predicted on top of it: the screen re-reads.
         if (!refused && !isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {

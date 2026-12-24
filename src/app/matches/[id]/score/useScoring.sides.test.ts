@@ -910,6 +910,18 @@ describe("Undo on a line without answers", () => {
     expect([inn!.total_balls, inn!.total_runs]).toEqual([6, 14]);
   });
 
+  it("takes back nothing of the other scorer's when the server refuses the ball it was for", async () => {
+    const r = await noAnswers();
+    await balls(r, 1, { runsScored: 2 });
+    const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+    await byTheOther("recordBall", { ...at, event: { runsScored: 4 } });
+    await undo(r);
+    await answersAgain(r);
+    expect(ballsStored()).toEqual([3]);
+    const [inn] = r.current.match!.innings!;
+    expect([inn!.total_balls, inn!.total_runs]).toEqual([3, 6]);
+  });
+
   it.each<[string, (r: Screen) => Promise<unknown>]>([
     ["another bowler in the over", (r) => bowl(r, "b2")],
     ["the two batters the other way round", (r) => bat(r, "a2", "a1")],

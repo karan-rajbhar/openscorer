@@ -31,6 +31,7 @@ import {
   newActionId,
   postReplayBatch,
   toReplayBatch,
+  LOG_ENTRY_TYPES,
   type AwardPenaltyPayload,
   type DeadLetterItem,
   type FlushResult,
@@ -143,7 +144,6 @@ import {
   endInningsLocally,
   deliveriesThisOver,
   matchWithInningsEnded,
-  LOG_ENTRY_TYPES,
   replayOnDevice,
   undoneOnDevice,
   withoutUndone,
@@ -1494,9 +1494,13 @@ export function useScoring(
           }
         }
         const refused = givenUp.find((d) => !isSquadAddition(d.action));
-        if (refused && !res.rejected) {
+        // Refused, and taken back here already: gone, with nothing to say.
+        // But the score is not the one it was entered on.
+        const gone =
+          res.failed > 0 && res.synced === 0 && !givenUp.length && !getPendingCount(matchId);
+        if ((refused || gone) && !res.rejected) {
           // On its own (offline mode): what was queued after it went on.
-          toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
+          if (refused) toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
           accessAnsweredAtRef.current = null;
           if (!(await readBack())) await renderShown();
         }
