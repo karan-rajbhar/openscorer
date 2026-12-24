@@ -86,7 +86,9 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const found = useFound(at?.name ?? "", clubId);
   // Whom the next one may be is there when they are.
   useFound(open ? turns.next : "", clubId);
-  const tooSoon = useTooSoon(`${at?.id} ${view} ${found.status}`);
+  const tooSoon = useTooSoon(`${at?.id} ${view}`);
+  /** For somebody new only: until the search has answered, that key was off or said something else. */
+  const justFound = useTooSoon(found.status);
 
   if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
   const all = likely(at.name, { ...around, found: found.players });
@@ -97,7 +99,7 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const doing = busy && (busy.startsWith(at.id) ? busy.slice(at.id.length + 1) : "for another");
   const show = (to: Turn["view"]) => { if (!tooSoon()) turns.show(to); };
   const them = (playerId: string) => { if (!tooSoon()) decide(at, playerId, () => approveAuctionRegistration(id, at.id, { player_id: playerId }), { status: "approved", player_id: playerId }); };
-  const asNew = () => { if (!tooSoon()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true }), { status: "approved", player_id: at.id }); };
+  const asNew = () => { if (!tooSoon() && !justFound()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true }), { status: "approved", player_id: at.id }); };
   const leaveOut = () => { if (!tooSoon()) decide(at, "no", () => rejectAuctionRegistration(id, at.id), { status: "rejected", player_id: null }); };
 
   const asks = view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin);

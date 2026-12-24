@@ -425,6 +425,23 @@ describe("who somebody is", () => {
     expect(out).toEqual(['approve Ravi Kumar {"player_id":"m1"}']);
   });
 
+  it("is them at the first tap, in the moment the search answers", async () => {
+    await sendIn("Bunty", "Ravi Kumar");
+    await approveRegistration(state.ds, "org", "t1", idOf("Bunty"), { player_id: "u1" });
+    state.found.push({ id: "r2", name: "Ravee Kumar", matches: 3 });
+    const quick = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/search")) await wait(2_000);
+      return quick(url);
+    });
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    while (!p.sheet()!.includes("Ravee Kumar")) await p.pass(50);
+    p.tap("them-Ravi Kumar");
+    await p.pass(200);
+    expect(out).toEqual(['approve Ravi Kumar {"player_id":"u1"}']);
+  });
+
   it("is them at the first tap, whoever comes in below them meanwhile", async () => {
     await sendIn("Bunty", "Ravi Kumar");
     await approveRegistration(state.ds, "org", "t1", idOf("Ravi Kumar"), { player_id: "u1" });
@@ -501,6 +518,13 @@ describe("the search for a name", () => {
     await act(async () => { answer(Response.json({ players: [], more: false })); });
     await p.pass(50);
     expect(p.off("new")).toBe(false);
+    // It was off a moment ago: whoever taps now has not read what it says.
+    p.tap("new");
+    await p.pass(600);
+    expect(out).toEqual([]);
+    p.tap("new");
+    await p.pass(200);
+    expect(out).toEqual(['approve Asha Rao {"create":true}']);
   });
 });
 
