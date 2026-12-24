@@ -14,7 +14,6 @@ import { actOf, actWords, homeParts } from "@/home/home-parts";
 import { NewVersion } from "@/home/new-version";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows, MatchRowsBone } from "@/matches/match-rows";
-import { LETTER } from "@/matches/match-words";
 import { NotLoaded } from "@/matches/not-loaded";
 import { useScoringNow } from "@/shortcuts/scoring-now";
 import { Button, IconButton } from "@/ui/button";
@@ -71,7 +70,7 @@ export default function Home() {
   }, now);
   const act = actOf(user?.id, scoring, parts.live, mine.matches, now);
   // Beside its text are the page's edges, the round button, its own edges and its icon.
-  const letters = (useWindowDimensions().width - 158) / (LETTER * useTextScale());
+  const room = (useWindowDimensions().width - 158) / useTextScale();
   const make = () => go(user ? "/matches/create" : "/sign-in");
   const everybodys = [live, soon, latest].map(loadState);
   const nothing = everybodys.every((s) => s === "ready") && !live.data!.length && !soon.data!.length && !latest.data!.length;
@@ -88,7 +87,7 @@ export default function Home() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
         {act ? (
           <>
-            <Button testID="score-now" wide icon={Radio} label={actWords(act.label, letters)} onPress={() => go(act.path)} style={{ flex: 1 }} />
+            <Button testID="score-now" wide icon={Radio} label={actWords(act.label, room)} onPress={() => go(act.path)} style={{ flex: 1 }} />
             <IconButton icon={Plus} label="Start a match" look="soft" size={50} onPress={make} />
           </>
         ) : <Button label="Start a match" icon={Plus} onPress={make} />}

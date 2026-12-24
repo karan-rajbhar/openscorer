@@ -117,11 +117,11 @@ describe("the main button on Home", () => {
 
   it("names the two only where they are whole on its two lines", () => {
     const long = "Score Riverside Titans v Hilltop Wanderers";
-    expect(actWords(long, 26)).toBe(long);
+    expect(actWords(long, 250)).toBe(long);
     // 320 wide: as it is, and in the largest text.
-    expect(actWords(long, 16.9)).toBe("Score the match");
-    expect(actWords("Score RIV v HIL", 12)).toBe("Score RIV v HIL");
-    expect(actWords("Start Riverside v Hilltop", 12)).toBe("Start the match");
+    expect(actWords(long, 162)).toBe("Score the match");
+    expect(actWords("Score RIV v HIL", 116)).toBe("Score RIV v HIL");
+    expect(actWords("Start Riverside v Hilltop", 116)).toBe("Start the match");
   });
 
   it("offers nothing to who is signed out", () => {
