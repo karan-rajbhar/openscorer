@@ -106,7 +106,7 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   const [late] = useState(() => 2_500 + Math.round(Math.random() * 1_500));
   useAutoClose(now.auction, live, up ? 0 : null, send, owns && rules.owner_bidding, late);
 
-  const tap = tapSaid({ rules, teams, mine, lot, sending: sending !== null, sent, notice: now.notice, missed: aim.missed && what ? value : null });
+  const tap = tapSaid({ rules, teams, lot, sending: sending !== null, sent, notice: now.notice, missed: aim.missed && what ? value : null });
   const brief = tap?.brief === true;
   useEffect(() => {
     if (!brief) return;

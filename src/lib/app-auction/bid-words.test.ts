@@ -235,7 +235,7 @@ describe("what became of the last tap", () => {
   const { rules, teams } = at();
   const sent: Sent = { seq: 1, team_id: "ta", amount: 2_100, bids: 1 };
   const said = (over: Partial<Parameters<typeof tapSaid>[0]>) => {
-    const is = tapSaid({ rules, teams, mine: ["ta"], missed: null, sending: false, sent, notice: null, lot: theirs, ...over });
+    const is = tapSaid({ rules, teams, missed: null, sending: false, sent, notice: null, lot: theirs, ...over });
     return is && [plain(is.text), is.brief];
   };
   const refused = (code: string, text = "The server's own words") => ({ tone: "error" as const, code, text });
@@ -253,6 +253,14 @@ describe("what became of the last tap", () => {
 
   it("says nothing of a refusal or a slow signal once it is theirs", () => {
     for (const notice of [refused("stale"), refused("no_connection"), { tone: "slow" as const, text: "" }]) expect(said({ notice, sending: true, lot: mine })).toBeNull();
+  });
+
+  it("of a bid for their second team, while the first one holds the player", () => {
+    const second = { sent: { ...sent, team_id: "tc" }, lot: bidding(by("ta", 2_000)) };
+    expect(said({ ...second, notice: refused("stale") })).toEqual(["The server's own words", true]);
+    expect(said({ ...second, notice: refused("no_connection") })![0]).toMatch(/^It is not known/);
+    expect(said({ ...second, notice: { tone: "slow", text: "" }, sending: true })![0]).toMatch(/^Weak signal/);
+    expect(said({ ...second, notice: refused("stale"), lot: bidding(by("ta", 2_000), by("tc", 2_100)) })).toBeNull();
   });
 
   it("slow: it counts once, and only while it is on its way", () => {

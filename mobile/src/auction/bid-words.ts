@@ -223,7 +223,7 @@ export const counted = (sent: Sent, lot: LiveLot | null): boolean =>
  * What became of the last tap, in the place of the small line. `brief`: read
  * once and gone, as what is left counts more again.
  */
-export function tapSaid({ missed, sending, sent, notice, lot, rules, teams, mine }: Known & {
+export function tapSaid({ missed, sending, sent, notice, lot, rules, teams }: Pick<Known, "rules" | "teams"> & {
   /** A tap that did not count, as the key had just become another: what that one bids. */
   missed: number | null;
   sending: boolean;
@@ -232,8 +232,8 @@ export function tapSaid({ missed, sending, sent, notice, lot, rules, teams, mine
   lot: LiveLot | null;
 }): { text: string; brief: boolean } | null {
   if (missed !== null) return { text: `Now ${amountOf(missed, rules)}. Tap again`, brief: false };
-  // Theirs after all: the large line says it.
-  if (!notice || !lot || isOne(lot.team_id, mine)) return null;
+  // Theirs after all: the large line says it. With two teams, the one they bid for.
+  if (!notice || !lot || lot.team_id === sent?.team_id) return null;
   if (notice.tone === "slow") return sending ? { text: "Weak signal, still sending. It counts once.", brief: false } : { text: notice.text, brief: true };
   const moved = sent?.seq === lot.seq && lot.bids > sent.bids;
   if (notice.code === "no_connection") {
