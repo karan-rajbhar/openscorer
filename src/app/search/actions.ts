@@ -6,6 +6,8 @@ import { withoutTheirs, withoutThem } from "~/lib/blocks/hide";
 import { prefixSearch } from "~/lib/firebase/search";
 import { createServerClient } from "~/lib/firebase/server";
 import type { MatchesRow } from "~/lib/firebase/types";
+import { isMine } from "~/lib/listed-match";
+import type { Match } from "~/lib/match-types";
 
 export interface GlobalSearchResult {
   matches: Array<{
@@ -80,11 +82,8 @@ export async function globalSearch(
   const cut = <T,>(rows: unknown) => ((rows ?? []) as T[]).slice(0, SHOWN);
   const over = (rows: unknown) => ((rows ?? []) as unknown[]).length > SHOWN;
   const me = blocked.size ? (await db.auth.getUser()).data.user?.id : null;
-  const teamIds = me ? await fetchMyTeamIds(db, me) : [];
-  const theirOwn = (m: Pick<MatchesRow, "match_admins" | "team1_id" | "team2_id">) =>
-    Boolean(me && m.match_admins?.includes(me)) ||
-    teamIds.includes(m.team1_id ?? "") ||
-    teamIds.includes(m.team2_id ?? "");
+  const who = me ? { id: me, teamIds: await fetchMyTeamIds(db, me) } : null;
+  const theirOwn = (m: object) => who !== null && isMine(m as Match, who);
 
   return {
     matches: cut<GlobalSearchResult["matches"][number]>(
