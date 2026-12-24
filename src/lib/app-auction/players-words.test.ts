@@ -224,7 +224,7 @@ describe("a pasted list", () => {
       { name: "Dev Patel", reason: "Dev Patel is already in the pool" },
       { name: "Sandip Patil", reason: "Sandeep Patil is already in the pool" },
       { name: "Ola Reed", reason: "Ola Reed is already on OpenScorer: add them by search, or this name on its own if it is someone else" },
-    ])).toEqual([{ name: "Sandip Patil", why: "Sandeep Patil is already in the pool." }, { name: "Ola Reed", why: "Ola Reed is already on OpenScorer." }]);
+    ])).toEqual([{ name: "Sandip Patil", why: "Sandeep Patil is already in the auction." }, { name: "Ola Reed", why: "Ola Reed is already on OpenScorer." }]);
   });
 
   it("keeps what the organiser said of it when the list is changed", () => {

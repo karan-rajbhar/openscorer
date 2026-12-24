@@ -227,7 +227,7 @@ export function toSend(lines: readonly Pasted[]): { known: { name: string; playe
 
 /** Of the names the server did not take as new: whom it knows somebody like. One that is in by that very name went through before, and its answer was lost. */
 export const heldBack = (held: readonly { name: string; reason: string }[]): { name: string; why: string }[] =>
-  held.filter(({ name, reason }) => normalizeText(reason) !== normalizeText(`${name} is already in the pool`)).map(({ name, reason }) => ({ name, why: `${reason.split(":")[0]}.` }));
+  held.filter(({ name, reason }) => normalizeText(reason) !== normalizeText(`${name} is already in the pool`)).map(({ name, reason }) => ({ name, why: `${reason.split(":")[0]!.replace("the pool", "the auction")}.` }));
 
 /** Of a list that was pasted before. */
 export const inSaid = (names: readonly string[]): string => `Already in the auction: ${someOf(names, 8)}`;

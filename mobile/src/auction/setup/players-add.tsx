@@ -145,7 +145,7 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
           <T v="strong">{`Is this ${twin.name}?`}</T>
           <T v="small" c="muted">{`${twin.name} is ${isIn ? "in the auction" : "on OpenScorer"} already${isIn ? "" : ` (${foundPlayerHint(twin)})`}. The same person twice splits their runs and wickets.`}</T>
           <Button testID="same-player" wide label={`Yes, it is ${twin.name}`} busy={busy === `add ${twin.id}`} disabled={busy !== null} onPress={() => (isIn ? setTyped("") : add(twin))} />
-          <Button testID="other-player" wide look="outline" label={twins.exact ? `No, a second "${name}"` : `No, "${name}" is somebody else`} busy={busy === "add new"} disabled={busy !== null} onPress={addNew} />
+          <Button testID="other-player" wide look="outline" label="No, somebody else" busy={busy === "add new"} disabled={busy !== null} onPress={addNew} />
         </Card>
       ) : (
         <List>

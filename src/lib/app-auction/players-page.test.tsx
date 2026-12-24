@@ -566,6 +566,16 @@ describe("one player", () => {
     expect(said.at(-1)!.text).toBe("Asha Rao is back in the auction");
   });
 
+  it("starts at an amount above 0, and says so", async () => {
+    const p = await phone();
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-price");
+    await p.type("own-price", "0");
+    expect(p.says("sheet")).toContain("Enter a whole amount above 0");
+    await p.tap("save-price");
+    expect(hall.sent).toEqual([]);
+  });
+
   it("keeps the category that was tapped in sight, and goes back to the old one when it is refused", async () => {
     const p = await phone({ rules: { categories: [MARQUEE] } });
     await p.tap("player-Asha Rao");

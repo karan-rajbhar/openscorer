@@ -182,7 +182,7 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
       {rules.categories.length && may.undo ? <T v="small" c="muted">{may.undo}</T> : null}
       <List>
         {may.price ? <Row testID="edit-price" icon={Tag} title="Base price" note={priceSaid(rules, player)} noteLines={0} disabled={busy !== null} onPress={() => onStep({ at: "price" })} /> : null}
-        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="A captain, or somebody a team keeps" disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
+        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="A captain, or somebody a team keeps" noteLines={0} disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
         {may.unplace && team ? <Row testID="edit-unplace" icon={LogOut} title={`Take out of ${team.name}`} note={team.price > 0 ? `The team gets ${amountOf(team.price, rules)} back` : null} end={wait("unplace")} disabled={busy !== null} onPress={() => outOfTeam(team)} /> : null}
         {may.merge ? <Row testID="edit-merge" icon={UserRoundSearch} title="Already on OpenScorer?" note="Find the page they have" disabled={busy !== null} onPress={() => onStep({ at: "find" })} /> : null}
         <Row testID="edit-page" icon={UserRound} title="Their page" onPress={() => { onClose(); go(`/players/${player.id}`); }} />
@@ -207,7 +207,7 @@ function Price({ now, player, send, busy, onClose }: StepOf) {
     <>
       <Field
         testID="own-price" label={`A price of their own (${unitSuffix(rules)})`} value={typed} onChangeText={setTyped} autoFocus selectTextOnFocus keyboardType="number-pad" maxLength={14} returnKeyType="done"
-        error={wrong ? auctionMessage("bad_amount") : null} hint={amountHint(typed, rules) ?? `Empty: ${usual}, the usual one`}
+        error={wrong ? "Enter a whole amount above 0" : null} hint={amountHint(typed, rules) ?? `Empty: ${usual}, the usual one`}
       />
       <Button testID="save-price" wide label={busy === "price" ? "Saving" : "Save"} busy={busy === "price"} disabled={wrong || busy !== null} onPress={() => (price === player.base_price ? onClose() : save())} />
     </>
@@ -278,7 +278,7 @@ function Merge({ now, player, keeper, send, busy, sure, onStep, onClose }: StepO
   }, true);
   return (
     <>
-      <List><Row title={keeper.name} note={foundPlayerHint(keeper)} lead={<Avatar name={keeper.name} url={keeper.photo} size={36} />} /></List>
+      <List><Row title={keeper.name} note={foundPlayerHint(keeper)} noteLines={0} lead={<Avatar name={keeper.name} url={keeper.photo} size={36} />} /></List>
       <T>{mergeSaid(player.name, keeper.name, both)}</T>
       <Button testID="do-merge" wide look="danger" label={busy === "merge" ? "Putting them together" : "Yes, put them together"} busy={busy === "merge"} disabled={busy !== null} onPress={sure(merge)} />
       <Button wide look="ghost" label="Choose someone else" disabled={busy !== null} onPress={() => onStep({ at: "find" })} />
