@@ -67,10 +67,16 @@ const actions = {
 };
 
 for (const file of [
-  ...["expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["avatar", "button", "card", "chip", "field", "list", "press", "screen", "sheet", "text", "theme"].map((name) => `@/ui/${name}`),
+  `${APP}/node_modules/lucide-react-native/dist/esm/lucide-react-native.mjs`,
+  ...["avatar", "button", "card", "chip", "dock", "field", "list", "press", "screen", "sheet", "text", "theme"].map((name) => `@/ui/${name}`),
   "@/data/matches",
 ]) vi.doMock(file, () => parts);
+/** What the page's address asks for beside it. */
+let address: Record<string, string | undefined> = {};
+vi.doMock(`${APP}/node_modules/expo-router`, () => ({
+  useIsFocused: () => true, useLocalSearchParams: () => address,
+  router: { dismissTo: (to: string) => void went.push(to), setParams: (to: typeof address) => { address = { ...address, ...to }; } },
+}));
 // The app has its own copies: its pages are drawn by the one React here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
@@ -137,6 +143,7 @@ beforeEach(() => {
   docs = auctionData({ status: "setup" });
   confirmed = ["ta", "tb"];
   asked = [];
+  address = {};
   line.answers = true;
   Object.assign(reads, { fail: false, ms: 0, invited: true, invitedMs: 0 });
   for (const list of [toasts, sent, shared, went]) list.length = 0;
@@ -388,6 +395,69 @@ describe("choosing the teams", () => {
     expect(p.all()).toContain("The teams are fixed since the auction started.");
     // Nobody can do anything about it any more.
     expect(p.all()).not.toContain("does not take part");
+  });
+});
+
+describe("the teams, by the large key alone", () => {
+  const RUN = "/tournaments/t1/auction/run";
+
+  it("are chosen from at once, all of them are ticked while fewer than two take part, and then it leads back", async () => {
+    putTeams([]);
+    confirmed = ["ta", "tb", "tc"];
+    address = { choose: "1" };
+    const p = await phone();
+    expect(p.says("save-teams")).toBe("Save 3 teams");
+    await p.tap("save-teams");
+    await p.pass(200);
+    await p.hear();
+    expect(sent).toEqual(["teams tc ta tb"]);
+    expect(p.says("sheet")).toBeNull();
+    // Asked for once: it does not come up again by itself.
+    expect(address.choose).toBeUndefined();
+    await p.tap("teams-done");
+    expect(went).toEqual([RUN]);
+  });
+
+  it("are added until there are two: saved before that, they would lead nowhere", async () => {
+    putTeams([]);
+    confirmed = [];
+    const p = await phone();
+    expect([p.says("choose-teams"), p.says("teams-done")]).toEqual(["Choose the teams", null]);
+    await p.tap("choose-teams");
+    expect([p.says("add-team"), p.says("save-teams")]).toEqual(["Add a team", null]);
+    expect(p.says("sheet")).toContain("An auction takes at least two");
+    await p.tap("add-team");
+    p.type("search", "Hawk");
+    await p.tap("make-team");
+    await p.tap("added");
+    await p.pass(200);
+    expect([p.says("add-team"), p.says("save-teams")]).toEqual(["Add a team", "Save 1 team"]);
+    await p.tap("add-team");
+    await p.tap("add-Hawks");
+    await p.tap("added");
+    await p.pass(200);
+    expect(p.says("save-teams")).toBe("Save 2 teams");
+    await p.tap("save-teams");
+    await p.pass(200);
+    await p.hear();
+    expect(sent).toEqual(["teams te td"]);
+    expect(p.says("teams-done")).toBe("Done");
+  });
+
+  it("one of two may stay out: with two in, they are ticked as the auction has them", async () => {
+    confirmed = ["ta", "tb", "tc"];
+    const p = await phone();
+    await p.tap("choose-teams");
+    expect(p.says("save-teams")).toBe("Save 2 teams");
+  });
+
+  it("are no longer chosen once it runs, whatever the address asks for", async () => {
+    docs = auctionData();
+    address = { choose: "1" };
+    const p = await phone();
+    await p.pass(50);
+    expect([p.says("sheet"), p.says("teams-done")]).toEqual([null, null]);
+    expect(toasts).toEqual(["The auction has started. Its teams are fixed now"]);
   });
 });
 

@@ -12,6 +12,7 @@ import { AddTeamsView } from "@/tournaments/add-teams";
 import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
+import { Dock } from "@/ui/dock";
 import { Field, SearchField } from "@/ui/field";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
@@ -28,9 +29,10 @@ import { useAuth } from "~/lib/auth";
 import { ownerInviteMessage } from "~/lib/invite-message";
 import { textHas } from "~/lib/utils";
 import { useUnderWay } from "../../data/under-way";
+import { useAsked } from "../../links/use-asked";
 import { typedIs } from "../../scoring/people";
 import { squadOf, teamsIn } from "../../tournaments/page";
-import { ToTournament } from "../entry";
+import { ToTournament, toRun } from "../entry";
 import { partPath } from "../links";
 import { Tick } from "../tick";
 import type { LiveAuction } from "../use-live-auction";
@@ -75,9 +77,11 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   const off = rules.owner_bidding ? null : ownersOffSaid({ status, live });
 
   const choose = () => {
-    setChoosing({ open: true, adds: false, query: "", changes: {}, before: null });
+    // While fewer than two take part nobody has chosen yet: then all of them are meant to.
+    setChoosing({ open: true, adds: false, query: "", changes: {}, before: teams.length < 2 ? [] : null });
     void page.refetch();
   };
+  useAsked("choose", choose);
   const ownersOf = (team: AuctionTeam) => {
     setOwns({ open: true, id: team.id, name: team.name });
     // No document says that another organiser has taken an invitation back, and its message would go out all the same.
@@ -85,7 +89,7 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   };
   return (
     <>
-      <Screen refresh={() => { now.refresh(); return refresh(); }}>
+      <Screen refresh={() => { now.refresh(); return refresh(); }} contentContainerStyle={setup && { paddingBottom: 16 }}>
         {teams.length === 0 ? <Empty icon={UsersRound} title="No teams yet" note={setup ? "Choose from the tournament's teams, or make a new one." : undefined} /> : (
           <List>
             {sum.teams.map(({ team, standing }) => {
@@ -103,7 +107,7 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
           </List>
         )}
         {rules.owner_bidding && status !== "finished" && teams.length > 0 ? <T v="small" c="muted">Tap a team to say who bids for it. An owner bids from the auction&apos;s page, signed in with Google.</T> : null}
-        {setup ? <Button testID="choose-teams" wide look={teams.length < 2 ? "primary" : "outline"} label="Choose the teams" onPress={choose} /> : null}
+        {setup && teams.length > 1 ? <Button testID="choose-teams" wide look="outline" label="Choose the teams" onPress={choose} /> : null}
         {leftOut ? <T v="small" c="muted">{leftOut}</T> : null}
         <T v="small" c="muted">{fixedSaid(status) ?? "Once the auction starts, no team can be taken in or out."}</T>
         {off ? (
@@ -115,6 +119,11 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
         ) : null}
         <ToTournament now={now} />
       </Screen>
+      {setup ? (
+        <Dock>
+          {teams.length > 1 ? <Button testID="teams-done" wide label="Done" onPress={() => toRun(id)} /> : <Button testID="choose-teams" wide label="Choose the teams" onPress={choose} />}
+        </Dock>
+      ) : null}
       <ChooseSheet
         now={now} page={page} choosing={choosing} onChange={(more) => setChoosing((was) => ({ ...was, ...more }))}
         onSaved={(sent, put) => {
@@ -165,6 +174,9 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
   // A team put into the tournament from here is in no list before its answer: saved now, the auction would go without it.
   const coming = useUnderWay((all) => Object.entries(all).some(([of, what]) => of.startsWith(`${id} `) && (what === "new" || what === "in")));
   const state = gone.length > 0 && page.isError && !reading ? "failed" : loadState(page);
+  // Of one alone there is no auction: before it is worth saving comes another.
+  const few = state === "ready" && there.length < 2;
+  const add = () => onChange({ adds: true, before: before ?? ids });
   const tick = (of: string[], on: boolean) => onChange({ changes: { ...changes, ...Object.fromEntries(of.map((team) => [team, on])) } });
   const found = there.filter((t) => textHas(t.name, query.trim()));
   return (
@@ -174,7 +186,8 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
       footer={adds ? <Button testID="added" wide label="Done" onPress={() => onChange({ adds: false, query: "" })} /> : (
         <>
           {lost && state === "ready" && !(gone.length > 0 && reading) ? <T testID="lost" v="small" c="danger" accessibilityLiveRegion="polite">{lost}</T> : null}
-          <Button testID="save-teams" wide label={busy !== null ? "Saving" : ticked.length === 1 ? "Save 1 team" : `Save ${ticked.length} teams`} busy={busy !== null || coming || (page.isFetching && state === "ready")} disabled={state !== "ready"} onPress={save} />
+          {few ? <Button testID="add-team" wide icon={Plus} label="Add a team" onPress={add} /> : null}
+          {few && same ? null : <Button testID="save-teams" wide look={few ? "outline" : "primary"} label={busy !== null ? "Saving" : ticked.length === 1 ? "Save 1 team" : `Save ${ticked.length} teams`} busy={busy !== null || coming || (page.isFetching && state === "ready")} disabled={state !== "ready"} onPress={save} />}
         </>
       )}
     >
@@ -193,7 +206,8 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
                 })}
               </List>
             ) : <T c="muted" center style={{ padding: 16 }}>{there.length > 0 ? "No team of this name" : "No team is in the tournament yet"}</T>}
-            <List><Row testID="add-team" icon={Plus} title="Add a team" note="A new one, or one you run. It joins the tournament too" noteLines={0} onPress={() => onChange({ adds: true, before: before ?? ids })} /></List>
+            {few ? <T v="small" c="muted">An auction takes at least two. Add a new one, or one you run. It joins the tournament too.</T>
+              : <List><Row testID="add-team" icon={Plus} title="Add a team" note="A new one, or one you run. It joins the tournament too" noteLines={0} onPress={add} /></List>}
           </>
         )}
     </Sheet>

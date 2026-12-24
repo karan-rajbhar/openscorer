@@ -48,3 +48,5 @@ export const ToTournament = ({ now }: { now: LiveAuction }) => (
 
 /** Back to its page where it lies below, else in this one's place. */
 export const toTournament = (id: string) => router.dismissTo(`/tournaments/${id}`);
+/** The same to the auctioneer's page, which says what comes next. */
+export const toRun = (id: string) => router.dismissTo(`/tournaments/${id}/auction/run`);
