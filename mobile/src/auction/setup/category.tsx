@@ -150,7 +150,7 @@ const InIt = memo(function InIt({ id, name, url, note, from, leaving, first, las
   return (
     <Lined first={first} last={last}>
       <Row
-        testID={`in-${name}`} title={name} note={note} lead={<Avatar name={name} url={url} size={36} />}
+        testID={`in-${name}`} title={name} note={note} noteLines={0} lead={<Avatar name={name} url={url} size={36} />}
         end={from === null ? undefined : leaving ? <View style={{ width: 44 }}><ActivityIndicator color={colors.brand} /></View> : <IconButton icon={X} label={`Take ${name} out of ${from}`} onPress={() => onTake(id, name)} />}
       />
     </Lined>

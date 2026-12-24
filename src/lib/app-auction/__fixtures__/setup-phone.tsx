@@ -49,8 +49,8 @@ const PlainField = (parts as Record<string, ComponentType<Of>>).Field!;
 /** What only these pages are made of, and a row that is there to be read alone. */
 const OWN: Record<string, unknown> = {
   // Its end may hold keys of its own.
-  Row: ({ title, note, end, testID = title, chosen, disabled, onPress }: Of) => (
-    <div>
+  Row: ({ title, note, noteLines = 2, end, testID = title, chosen, disabled, onPress }: Of & { noteLines?: number }) => (
+    <div data-testid={`row-${testID}`} data-lines={noteLines}>
       {onPress ? <button type="button" data-testid={testID} aria-pressed={chosen} disabled={disabled} onClick={onPress}>{title} {note}</button> : <p data-testid={testID}>{title} {note}</p>}
       {end}
     </div>
@@ -196,6 +196,8 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     called: (id: string) => at_(`name-${id}`)?.title,
     /** What it says; null: it is not there. */
     says: (id: string) => plain(at_(id)?.textContent),
+    /** All of a row's note can be read, not its first two lines alone. */
+    whole: (id: string) => at_(`row-${id}`)?.dataset.lines === "0",
     /** A tap on it does something. */
     takes: (id: string) => at_(id)?.matches("button:enabled") ?? false,
     /** On, or chosen. */

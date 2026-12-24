@@ -203,6 +203,7 @@ describe("one category", () => {
     await p.put(["p1", "p2"], "a");
     for (const action of [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "unsold" }] as const) await p.command(action);
     expect(p.says("in-Player p1")).toContain("If you take them out, Undo no longer brings them back");
+    expect(p.whole("in-Player p1")).toBe(true);
     expect(p.says("in-Player p2")).toBe("Player p2");
     p.tap("Take Player p1 out of Captains");
     await p.pass(600);
