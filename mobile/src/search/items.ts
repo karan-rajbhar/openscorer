@@ -1,4 +1,6 @@
+import { tournamentStage } from "~/app/tournaments/rules";
 import { formatStatus } from "~/lib/cricket";
+import { todayLocalDateInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
 import { whereOf } from "../matches/row-words";
 import { span } from "../ui/dates";
@@ -27,8 +29,8 @@ export const teamItem = (t: TeamFound): Item =>
   ({ kind: "team", path: `/teams/${t.id}`, title: t.name, short: t.short_name, image: t.logo_url });
 export const clubItem = (c: ClubFound): Item =>
   ({ ...teamItem(c), kind: "club", path: `/clubs/${c.id}`, note: c.location });
-export const tournamentItem = (t: TournamentFound): Item =>
-  ({ kind: "tournament", path: `/tournaments/${t.id}`, title: t.name, note: [formatStatus(t.status), span(t.start_date, t.end_date)].filter(Boolean).join(", ") });
+export const tournamentItem = (t: TournamentFound, now = new Date()): Item =>
+  ({ kind: "tournament", path: `/tournaments/${t.id}`, title: t.name, note: [formatStatus(tournamentStage(t, todayLocalDateInput(now))), span(t.start_date, t.end_date)].filter(Boolean).join(", ") });
 export const matchItem = (m: Match): Item =>
   ({ kind: "match", path: `/matches/${m.id}`, title: `${m.team1.name} v ${m.team2.name}`, note: whereOf(m) });
 

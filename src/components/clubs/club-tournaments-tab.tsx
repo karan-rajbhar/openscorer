@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { TournamentManageDialog } from "~/components/tournaments/tournament-manage-dialog";
 import { RegisterTeamDialog } from "~/components/tournaments/register-team-dialog";
-import { isTournamentOver } from "~/app/tournaments/rules";
+import { isTournamentOver, tournamentStage } from "~/app/tournaments/rules";
 
 export interface ClubTournamentItem {
   id: string;
@@ -91,8 +91,10 @@ export function ClubTournamentsTab({
       if (selectedSeason !== "all" && seasonOf.get(t.id) !== selectedSeason) {
         return false;
       }
-      // Status filter
-      if (selectedStatus !== "all" && t.status !== selectedStatus) {
+      // Status filter: what the card says.
+      const stage = tournamentStage(t);
+      const status = stage === "ended" ? "completed" : stage;
+      if (selectedStatus !== "all" && status !== selectedStatus) {
         return false;
       }
       // Search query

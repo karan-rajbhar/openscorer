@@ -36,7 +36,13 @@ export interface GlobalSearchResult {
     location: string | null;
     logo_url?: string | null;
   }>;
-  tournaments: Array<{ id: string; name: string; status: string | null }>;
+  tournaments: Array<{
+    id: string;
+    name: string;
+    status: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  }>;
   /** Groups with more matches than shown (N13): the page links to them. */
   more?: Partial<Record<"matches" | "teams" | "players" | "clubs" | "tournaments", boolean>>;
 }
@@ -65,7 +71,7 @@ export async function globalSearch(
       prefixSearch(db, "teams", q, "id, name, short_name, logo_url", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
       prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public", SHOWN + 1),
-      prefixSearch(db, "tournaments", q, "id, name, status", SHOWN + 1),
+      prefixSearch(db, "tournaments", q, "id, name, status, start_date, end_date", SHOWN + 1),
     ]);
   const cut = <T,>(rows: unknown) => ((rows ?? []) as T[]).slice(0, SHOWN);
   const over = (rows: unknown) => ((rows ?? []) as unknown[]).length > SHOWN;

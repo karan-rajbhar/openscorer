@@ -1,6 +1,7 @@
 /** What a club's page shows to whom, and how it says it. No phone code: tested with the site. */
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
+import { tournamentStage } from "~/app/tournaments/rules";
 import { clubSeasonOf, NO_SEASON, type SeasonSpan } from "~/lib/club-seasons";
 import { dateRange, shortDate } from "~/lib/dates";
 import { invitedTo } from "~/lib/invited";
@@ -156,9 +157,8 @@ interface Dated { status: string | null; start_date: string | null; end_date: st
 
 /** "15 Jul to 30 Aug 2026", and what else there is to say. `today`: "2026-12-23". */
 export function tournamentNote({ status, start_date: from, end_date: to }: Dated, today: string): { dates: string | null; on: boolean } {
-  const over = status === "completed" || status === "cancelled" || Boolean(to && to.slice(0, 10) < today);
   const dates = from && from === to ? shortDate(from) : dateRange(from, to);
-  return { dates: [dates, status === "cancelled" ? "Cancelled" : null].filter(Boolean).join(" · ") || null, on: !over && (status === "ongoing" || Boolean(from && from.slice(0, 10) <= today)) };
+  return { dates: [dates, status === "cancelled" ? "Cancelled" : null].filter(Boolean).join(" · ") || null, on: tournamentStage({ status, start_date: from, end_date: to }, today) === "ongoing" };
 }
 
 // --- seasons -----------------------------------------------------------------

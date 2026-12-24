@@ -12,9 +12,11 @@ describe("what a search finds, as rows", () => {
   });
 
   it("say when a tournament is and how it stands", () => {
-    const cup = { id: "k", name: "Summer Cup", status: "ongoing", start_date: "2020-07-04", end_date: "2020-07-05" };
-    expect(tournamentItem(cup)).toMatchObject({ path: "/tournaments/k", note: "Ongoing, Sat 4 Jul 2020 to Sun 5 Jul 2020" });
-    expect(tournamentItem({ ...cup, status: null, start_date: null, end_date: null }).note).toBe("");
+    const cup = { id: "k", name: "Summer Cup", status: "upcoming", start_date: "2020-07-04", end_date: "2020-07-05" };
+    const on = (day: Date) => tournamentItem(cup, day);
+    expect(on(new Date(2020, 6, 4, 9))).toMatchObject({ path: "/tournaments/k", note: "Ongoing, Sat 4 Jul 2020 to Sun 5 Jul 2020" });
+    expect(on(new Date(2020, 6, 9)).note).toMatch(/^Ended, /);
+    expect(tournamentItem({ ...cup, start_date: null, end_date: null }).note).toBe("Upcoming");
   });
 
   it("say when and where a match was", () => {
