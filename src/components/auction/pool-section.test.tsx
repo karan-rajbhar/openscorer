@@ -48,6 +48,13 @@ function show(options: FixtureOptions = {}) {
 }
 
 const ok = <V,>(data: V) => ({ data, error: null });
+const no = (error: string) => ({ data: null, error });
+
+/** Opens a player's dialog from the list. */
+const edit = (name: string) =>
+  fireEvent.click(
+    screen.getByRole("button", { name: `${name}: category, price and more` }),
+  );
 
 async function search(name: string) {
   fireEvent.click(screen.getByRole("button", { name: "Add players" }));
@@ -142,6 +149,67 @@ describe("the pool", () => {
     await search("Asha");
     const found = await screen.findByText("Already in the pool");
     expect(found.closest("button")).toHaveProperty("disabled", true);
+  });
+});
+
+describe("a player whom the server does not let go", () => {
+  it.each([
+    ["Dev Patel", "Take out of the team", actions.unplaceAuctionPlayer],
+    ["Asha Rao", "Remove from the pool", actions.removeAuctionPlayer],
+  ])("%s: “%s” leaves the dialog open", async (name, button, action) => {
+    action.mockResolvedValueOnce(no("The auction has started"));
+    show({ sales: [sale("p4", "Dev Patel", "ta", 500)] });
+    edit(name);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("The auction has started"),
+    );
+    const again = await screen.findByRole("button", { name: button });
+    await waitFor(() => expect(again).toBeEnabled());
+    action.mockResolvedValueOnce(ok(true));
+    fireEvent.click(again);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("a whole club at once", () => {
+  const members = Array.from({ length: 150 }, (_, i) => ({
+    id: `m${i}`,
+    name: `Someone Number${i}`,
+  }));
+  const addClub = () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Add players" }));
+    fireEvent.click(screen.getByRole("button", { name: "The club's members" }));
+  };
+
+  it("says nothing of the pool when it could not be reached", async () => {
+    actions.getAuctionPoolCandidates.mockResolvedValue(ok(members));
+    actions.addAuctionPlayers.mockResolvedValue(no("Something went wrong"));
+    addClub();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Something went wrong"),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Search players")).toBeEnabled(),
+    );
+    expect(actions.addAuctionPlayers).toHaveBeenCalledTimes(1);
+    expect(toast.message).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("says how many are missing when a later part of it fails", async () => {
+    actions.getAuctionPoolCandidates.mockResolvedValue(ok(members));
+    actions.addAuctionPlayers
+      .mockResolvedValueOnce(ok({ added: 100, skipped: [] }))
+      .mockResolvedValueOnce(no("Something went wrong"));
+    addClub();
+    await waitFor(() =>
+      expect(toast.message).toHaveBeenCalledWith(
+        "100 of 150 are in the pool. Tap the same button again for the rest",
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 

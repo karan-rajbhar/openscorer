@@ -165,16 +165,26 @@ function AddPlayersDialog({
         added: 0,
         skipped: [] as Array<{ name: string; reason: string }>,
       };
-      for (let i = 0; i < people.length; i += 100) {
-        const batch = people.slice(i, i + 100).map((p) => p.id);
+      let sent = 0;
+      while (sent < people.length) {
+        const batch = people.slice(sent, sent + 100).map((p) => p.id);
         const result = await attempt(() =>
           addAuctionPlayers(tournamentId, batch),
         );
         if (!result) break;
+        sent += batch.length;
         total.added += result.added;
         total.skipped.push(...result.skipped);
       }
-      reportAdded(total);
+      if (sent >= people.length) {
+        reportAdded(total);
+      } else if (total.added > 0) {
+        // Why it stopped has been said. The same tap goes on from there: who
+        // is in the pool is left out then.
+        toast.message(
+          `${total.added} of ${people.length} are in the pool. Tap the same button again for the rest`,
+        );
+      }
     }
     setBusy(null);
   };
@@ -517,13 +527,12 @@ export function PoolSection({
   const setup = auction.status === "setup";
   const open = auction.status !== "finished";
 
-  const act = async (
-    id: string,
-    work: () => Promise<Result<unknown>>,
-  ): Promise<void> => {
+  /** For the player whose dialog is open, which closes once it is done. */
+  const act = async (id: string, work: () => Promise<Result<unknown>>) => {
     setBusy(id);
-    await attempt(work);
+    const done = await attempt(work);
     setBusy(null);
+    if (done !== null) setEditing(null);
   };
 
   const refresh = async () => {
@@ -581,7 +590,7 @@ export function PoolSection({
             onClick={() =>
               void act(player.id, () =>
                 unplaceAuctionPlayer(tournamentId, player.id),
-              ).then(() => setEditing(null))
+              )
             }
           >
             Take out of the team
@@ -595,7 +604,7 @@ export function PoolSection({
             onClick={() =>
               void act(`remove-${player.id}`, () =>
                 removeAuctionPlayer(tournamentId, player.id),
-              ).then(() => setEditing(null))
+              )
             }
           >
             Remove from the pool
