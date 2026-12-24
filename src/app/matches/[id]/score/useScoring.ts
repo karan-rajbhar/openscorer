@@ -2477,7 +2477,7 @@ export function useScoring(
       "undoLastBall",
       { ballId: shown.base?.innings.last_ball?.id },
       queueId,
-      { instant: true, basis: basisOf(shown.snapshot) },
+      { instant: true, basis: basisNow() },
     );
     // Not kept on the phone (its storage full): shown, it would never be
     // sent. The undo waits for the server instead.

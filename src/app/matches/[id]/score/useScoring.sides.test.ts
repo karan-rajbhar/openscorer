@@ -126,6 +126,16 @@ async function signalBack(r: Screen) {
   await saved();
   await settled();
 }
+/** What is sent from now on is taken, and answered, once this is called. */
+function held() {
+  let go!: () => void;
+  const waits = new Promise<void>((done) => (go = done));
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    await waits;
+    return send(init);
+  });
+  return go;
+}
 const notSaved = () => getDeadLetterActions(M).map((d) => d.action.type);
 const ballsStored = () =>
   (side.ds.all("innings") as unknown as InningsRow[]).map((i) => i.total_balls);
@@ -469,17 +479,12 @@ describe("a correction", () => {
 
   it("on its way does not hold the next ball up", async () => {
     const r = await bowled(0);
-    let answer!: () => void;
-    const waits = new Promise<void>((done) => (answer = done));
-    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      await waits;
-      return send(init);
-    });
+    const go = held();
     await correct(r, idOf(r, 1), { runsScored: 1 });
     expect(r.current.isProcessing).toBe(false);
     await balls(r, 1, { runsScored: 4 });
     expect(total(r)).toBe(5);
-    answer();
+    go();
     await saved();
     expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
   });
@@ -587,4 +592,23 @@ describe("a correction", () => {
     expect(notSaved()).toEqual([]);
     expect(stored()).toEqual([26, 7, { a1: 7, a2: 0 }]);
   });
+});
+
+it("Undo of an innings' last ball while it is being saved: the right one takes its place", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  const go = held();
+  await balls(r, 1, { runsScored: 4 });
+  await doing(() => r.current.handleUndo());
+  await balls(r, 1, { runsScored: 1 });
+  go();
+  await saved();
+  await settled();
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([6, 0]);
+  expect(r.current.match!.innings![0]!.total_runs).toBe(1);
 });
