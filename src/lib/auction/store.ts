@@ -806,6 +806,15 @@ export async function addPoolPlayers(
       });
     }
   }
+  // Merged or removed since the screen found them: never "added".
+  const there = new Set(users.map((user) => user.id));
+  for (const gone of ids.filter((playerId) => !there.has(playerId))) {
+    skipped.push({
+      id: gone,
+      name: "A player",
+      reason: "Their page is no longer on OpenScorer",
+    });
+  }
 
   const now = iso();
   const added = await tx(ds, async (t) => {

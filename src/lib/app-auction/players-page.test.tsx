@@ -432,6 +432,24 @@ describe("somebody by name", () => {
   });
 });
 
+describe("somebody whose page is gone since they were found", () => {
+  it("is not said to be in, by name or among many", async () => {
+    const p = await phone({ members: ["m1", "m2"] });
+    await p.tap("add-players");
+    await p.type("search", "Dev Patel");
+    await hall.ds.delete("users", "dev");
+    await p.tap("Dev Patel");
+    expect(said).toEqual([{ kind: "error", text: "Dev Patel cannot be added. Their page is no longer on OpenScorer", action: undefined }]);
+    expect(p.says("sheet")).not.toContain("Added");
+    await p.type("search", "");
+    await p.tap("way-club");
+    await hall.ds.delete("users", "m1");
+    await p.tap("add-many");
+    expect(p.says("sheet")).toContain("Added: Member m2");
+    expect(p.says("sheet")).toContain("Not added: Member m1. Their page is no longer on OpenScorer");
+  });
+});
+
 describe("the page of players", () => {
   const MARQUEE = { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 };
 

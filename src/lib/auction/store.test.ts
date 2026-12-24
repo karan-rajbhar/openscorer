@@ -296,6 +296,20 @@ describe("the pool", () => {
     ]);
   });
 
+  it("says so when somebody's page is gone since they were found", async () => {
+    await createAuction(ds, ORG, T);
+    expect(await addPoolPlayers(ds, ORG, T, ["gone", "p1"])).toEqual({
+      added: 1,
+      skipped: [
+        {
+          id: "gone",
+          name: "A player",
+          reason: "Their page is no longer on OpenScorer",
+        },
+      ],
+    });
+  });
+
   it("sets a player's category and base price", async () => {
     await ready({
       categories: [

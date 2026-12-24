@@ -90,7 +90,7 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
   const clear = () => setTyped((is) => (is === typed ? "" : is));
   const add = (p: FoundPlayer) => void send(`add ${p.id}`, () => addAuctionPlayers(now.id, [p.id]), ({ data }) => {
     const [no] = data!.skipped;
-    if (no) return void toast.error(`${no.name} cannot be added. ${no.reason}`);
+    if (no) return void toast.error(`${p.name} cannot be added. ${no.reason}`);
     went([p.name]);
     clear();
   }, true);

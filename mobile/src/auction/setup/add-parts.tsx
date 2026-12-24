@@ -45,8 +45,9 @@ export async function addKnown(id: string, players: readonly Known[], went: (pla
     const part = players.slice(at, at + AT_ONCE.known);
     const { data, error } = await addAuctionPlayers(id, part.map((p) => p.id));
     if (!data) return { error };
-    const out = new Set(data.skipped.map((s) => s.id));
-    went(part.filter((p) => !out.has(p.id)), data.skipped);
+    const why = new Map(data.skipped.map((s) => [s.id, s]));
+    // By the name they were chosen by: the server has none for one whose page is gone.
+    went(part.filter((p) => !why.has(p.id)), part.flatMap((p) => (why.has(p.id) ? [{ ...why.get(p.id)!, name: p.name }] : [])));
   }
   return { error: null };
 }
