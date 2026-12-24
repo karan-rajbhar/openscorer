@@ -35,7 +35,7 @@ describe("InviteMemberDialog", () => {
     expect(screen.getByText(/join the club as a member/i)).toBeInTheDocument();
   });
 
-  it("gives a share message with a sign-in link to the club", async () => {
+  it("gives a share message with a link to the club", async () => {
     vi.mocked(inviteClubMember).mockResolvedValueOnce({
       success: true,
       status: "invited",
@@ -52,7 +52,7 @@ describe("InviteMemberDialog", () => {
       "Asha K invited you to join Riverside CC on OpenScorer",
     );
     expect(message.value).toContain(
-      `/auth/login?invite=new@gmail.com&next=${encodeURIComponent("/clubs/club-1")}`,
+      `${window.location.origin}/clubs/club-1?invite=new@gmail.com`,
     );
     expect(
       screen.getByRole("link", { name: /share on whatsapp/i }),

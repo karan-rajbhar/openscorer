@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { GET } from "~/app/.well-known/assetlinks.json/route";
 import { auctionRegistrationPath } from "~/components/auction/registration-message";
+import { invitedTo } from "~/lib/invited";
 import { appRewrites } from "~/lib/next-rewrites.mjs";
 import { config as proxyConfig } from "~/proxy";
 import { landingOf } from "../../../mobile/src/links/where";
@@ -141,6 +142,15 @@ describe("a link to the site, tapped on a phone with the app", () => {
     expect(landingOf(`${SITE}/teams/abc123?tab=squad&me=1`)?.page).toBe("/teams/abc123?tab=squad&me=1");
   });
 
+  // The message's own link: the page then says whom it is for.
+  it("opens an invitation on the page it is to, and keeps the email", () => {
+    for (const page of ["/matches/abc123/score", "/clubs/abc123", "/teams/abc123?tab=squad", "/tournaments/abc123/auction"]) {
+      const link = invitedTo(page, "new+1@example.com");
+      expect(landingOf(SITE + link)).toEqual({ page: link, site: null });
+      expect(taken(page.replace("abc123", "[id]").replace(/\?.*/, ""))).toBe(true);
+    }
+  });
+
   it("leaves every other link as it is", () => {
     for (const link of [
       "openscorer:///",
@@ -196,7 +206,8 @@ describe("/.well-known/assetlinks.json", () => {
   it("is served at that address, with nothing in between", () => {
     expect(SITE_PAGES).toContain(PATH);
     const { beforeFiles, afterFiles, fallback } = appRewrites();
-    const inBetween = [...proxyConfig.matcher, ...[...beforeFiles, ...afterFiles, ...fallback].map((r) => r.source)];
+    const guarded = proxyConfig.matcher.map((m) => (typeof m === "string" ? m : m.source));
+    const inBetween = [...guarded, ...[...beforeFiles, ...afterFiles, ...fallback].map((r) => r.source)];
     expect(inBetween.filter((source) => getPathMatch(source)(PATH))).toEqual([]);
   });
 });

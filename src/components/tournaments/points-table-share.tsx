@@ -196,11 +196,7 @@ function drawPointsTable(
 
   ctx.fillStyle = COLORS.faint;
   ctx.font = `13px ${FONT.sans}`;
-  ctx.fillText(
-    "C R I C S C O R E   O V E R L A Y   &   A N A L Y T I C S",
-    60,
-    footerY + 18,
-  );
+  ctx.fillText("OpenScorer", 60, footerY + 18);
 
   ctx.textAlign = "right";
   ctx.fillStyle = COLORS.primary;

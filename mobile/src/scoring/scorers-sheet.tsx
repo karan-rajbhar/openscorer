@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mail, Share2, UserMinus, UserPlus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Share, View } from "react-native";
@@ -17,6 +17,7 @@ import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-s
 import { addMatchScorer, getMatchScorers, removeMatchScorer, searchScorers } from "~/app/matches/mutations";
 import { inviteMessage, scoringLinkMessage } from "~/lib/invite-message";
 import { Ask } from "./ask";
+import { InvitedScorers } from "./invited-scorers";
 import { scorerRows, typedIs } from "./people";
 
 /** Who may score this match, somebody more, and the link that opens it for them. */
@@ -33,6 +34,7 @@ async function answered<T>(work: Promise<{ data: T | null; error: string | null 
 
 function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
   const colors = useColors();
+  const queries = useQueryClient();
   const { matchId, isOffline } = s;
   const match = { id: matchId, title: s.match.title, scheduled_at: s.match.scheduled_at, venue: s.match.venue };
   const [typed, setTyped] = useState("");
@@ -58,7 +60,8 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
     toast.success(done);
     setTyped("");
     setAsked(null);
-    void who.refetch();
+    // Those who are invited with them.
+    void queries.invalidateQueries({ queryKey: ["app", "matchScorers", matchId] });
   };
   const add = (id: string, full: string) => change(id, async () => {
     Keyboard.dismiss();
@@ -155,6 +158,7 @@ function Scorers({ s, onClose }: { s: LoadedScreen; onClose: () => void }) {
       ) : (
         <T v="small" c="muted" center>Type the whole email.</T>
       )}
+      {(isOffline || is === "nothing") && (who.data || !who.isError) ? <InvitedScorers match={match} from={s.user?.user_metadata.full_name} offline={isOffline} /> : null}
     </Sheet>
   );
 }

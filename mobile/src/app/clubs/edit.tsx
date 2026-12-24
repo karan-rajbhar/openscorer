@@ -6,7 +6,7 @@ import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { ClubFields, saveClub, useClubForm } from "@/clubs/club-form";
-import { CrestPhoto } from "@/clubs/crest-photo";
+import { CrestPhoto, WidePhoto } from "@/clubs/crest-photo";
 import { useClub, useClubViewer, type Club } from "@/data/club";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
@@ -47,6 +47,7 @@ function Form({ club }: { club: Club }) {
   return (
     <>
       <Stack.Screen options={{ headerRight: () => <Button testID="save-club" size="sm" label="Save" busy={busy} disabled={!ready} onPress={() => void save()} /> }} />
+      <WidePhoto club={club} />
       <CrestPhoto of={{ kind: "club", id: club.id }} name={form.now.name || club.name} short={form.now.short} url={club.logo_url} />
       <ClubFields form={form} more />
       <LeaveGuard changed={form.changed && !saved} />

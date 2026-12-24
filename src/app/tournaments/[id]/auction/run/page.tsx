@@ -31,10 +31,10 @@ export default async function RunAuctionPage({
   const { user, tournament, isOrganiser } = await loadTournamentViewer(id);
   if (!tournament) notFound();
   // Spelled out: `signInHref` lives beside client hooks, which a server
-  // page cannot import.
+  // page cannot import. `again`: see `proxy.ts`.
   if (!user) {
     redirect(
-      `/auth/login?redirect=${encodeURIComponent(`/tournaments/${id}/auction/run`)}`,
+      `/auth/login?redirect=${encodeURIComponent(`/tournaments/${id}/auction/run`)}&again=1`,
     );
   }
   const loaded = isOrganiser ? await loadAuctionPage(id) : null;

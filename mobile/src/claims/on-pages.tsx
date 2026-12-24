@@ -74,7 +74,7 @@ export function OnTheirPage({ player, teams }: { player: NamedPlayer; teams: Pla
         <Row testID="send-link" icon={Send} title={note ? "Send it" : "Send their link"} note={note ?? `${player.name} has no account yet`} noteLines={5} disabled={sending} end={sending ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void send(teams[0]!.team.id)} />
       ) : null}
       <View>
-        <Row testID="is-this-you" icon={UserRoundCheck} title="Is this you?" note={open ? null : "All of it can be yours"} end={open ? <View /> : <ChevronDown size={18} color={colors.mutedText} />} onPress={() => setOpen(!open)} />
+        <Row testID="is-this-you" expanded={open} icon={UserRoundCheck} title="Is this you?" note={open ? null : "All of it can be yours"} end={open ? <View /> : <ChevronDown size={18} color={colors.mutedText} />} onPress={() => setOpen(!open)} />
         {open ? <ThatsMe player={player} /> : null}
       </View>
     </List>

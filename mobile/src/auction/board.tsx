@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Gavel } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { useViewerQuery } from "@/data/tournament";
+import { useOtherAccount } from "@/data/use-other-account";
+import { Invited } from "@/invite/invited";
 import { Swell } from "@/scoring/board-motion";
 import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
@@ -23,7 +25,7 @@ import { useShortlist } from "~/components/auction/use-shortlist";
 import { ruleLines } from "~/lib/auction/summary";
 import type { LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
-import { getTotalPendingCount } from "~/lib/offline-queue";
+import { invitedEmail } from "~/lib/invited";
 import { useReadOut, useScale } from "./bar-parts";
 import { BidBar, BidFoot } from "./bid-bar";
 import { spoken, standsOf } from "./bid-words";
@@ -205,26 +207,16 @@ function ToRun({ now: { id, status } }: { now: LiveAuction }) {
   return <Button testID="run" wide look="outline" icon={Gavel} label={label} onPress={() => router.replace(`/tournaments/${id}/auction/run`)} />;
 }
 
-/** An owner on the wrong account learns which one this is. */
+/** An owner on the wrong account learns which one this is, and from their invitation which one it has to be. */
 function AskOwner() {
-  const { user, signOut } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const other = async () => {
-    // Settings says what becomes of balls that are not sent yet, before anybody leaves.
-    if (getTotalPendingCount() > 0) return go("/settings");
-    setBusy(true);
-    try {
-      await signOut();
-      go("/sign-in");
-    } catch {
-      toast.error("Signing out did not work. Check your connection and try again.");
-    }
-    setBusy(false);
-  };
+  const { user } = useAuth();
+  const { change, busy } = useOtherAccount();
+  const invited = invitedEmail(useLocalSearchParams<{ invite?: string }>().invite);
+  if (invited && invited !== user?.email) return <Invited to="auction" needed />;
   return (
     <Card style={{ padding: 16, gap: 12 }}>
       <T>{user ? `Team owner? The organiser has not named ${user.email ?? "this account"}.` : "Team owners: sign in to bid for your team."}</T>
-      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void other() : go("/sign-in"))} />
+      <Button testID="owner-sign-in" look="outline" label={user ? "Use another account" : "Sign in"} busy={busy} onPress={() => (user ? void change() : go("/sign-in"))} />
     </Card>
   );
 }

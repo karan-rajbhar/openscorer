@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clubInviteMessage,
   inviteMessage,
   ownerInviteMessage,
   scoringLinkMessage,
@@ -17,7 +18,13 @@ describe("inviteMessage", () => {
     expect(first).toBe("Asha invited you to help score Lions vs Tigers on OpenScorer");
     // The year shows only outside the current one.
     expect(second).toMatch(/^Sun 22 Nov( 2026)?, 10:00 · East ground$/);
-    expect(third).toMatch(/\/auth\/login\?invite=ravi@example\.com&next=%2Fmatches%2Fm1%2Fscore/);
+    // The page itself: with the app on their phone it opens there.
+    expect(third).toMatch(/^Open https?:\/\/[^/]+\/matches\/m1\/score\?invite=ravi@example\.com and sign in with Google using ravi@example\.com\.$/);
+  });
+
+  it("leads to the club, or with nothing to open to the sign-in page", () => {
+    expect(clubInviteMessage("Asha", "ravi@example.com", { id: "c1", name: "Riverside CC" })).toContain("/clubs/c1?invite=ravi@example.com and");
+    expect(inviteMessage("Asha", "ravi@example.com")).toContain("/auth/login?invite=ravi@example.com and");
   });
 
   it("keeps the short message when only the match id is known", () => {
@@ -39,7 +46,7 @@ describe("ownerInviteMessage", () => {
       "Asha invited you to bid for Lions in the Summer League auction on OpenScorer",
     );
     expect(second).toMatch(
-      /\/auth\/login\?invite=ravi@example\.com&next=%2Ftournaments%2Ft1%2Fauction and sign in with Google using ravi@example\.com\.$/,
+      /^Open https?:\/\/[^/]+\/tournaments\/t1\/auction\?invite=ravi@example\.com and sign in with Google using ravi@example\.com\.$/,
     );
   });
 });

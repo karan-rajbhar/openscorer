@@ -78,6 +78,8 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
 - **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A page only the site has (the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
+**An invitation** is the link to the match, club, team or auction itself with the email it is for: `?invite=<email>` (`src/lib/invited.ts`). The page has a card on top then (`mobile/src/invite`): signed out it says what the invitation is for and which account to sign in with, to somebody else whom it is for. In the auction it stands where owners are asked to sign in. It is only words. What they may do comes from the invitation on the server, which takes it up while the sign-in page is still open, so that page has everything read anew (`sign-in.tsx`). Scoring leads whoever may not score to the match: that is where a scorer's card is, and from there they go on to scoring by themselves. On an iPhone Google begins with the invited account. Android asks which one: its hint has to name an account that is on the phone, and nobody has tried what it does with another.
+
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
 To open a page of the site from the app use `openSitePage` (`mobile/src/links/site-page.ts`), not `Linking.openURL`: Android would hand our own link straight back to the app.
@@ -207,9 +209,10 @@ The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `m
 - **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
 - **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
 - **A new club** needs a name. `createClub` takes no year and no links: those are saved right after.
+- **A club's wide picture** goes through the same sheet as a crest, but nothing is cut off it (`wholePicture`): the site shows its middle in another shape than the app.
 - **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two.
 
-On the website only: a club's banner (our cutter makes circles and squares), its live stream settings, a team's colours. A season is made current only in the app.
+On the website only: a club's live stream settings, and a team's colour that is none of the twelve (one typed there keeps its place in the app). A season is made current only in the app.
 
 ## Sheets and moving between pages
 
@@ -252,7 +255,7 @@ A scorer types a name in the middle of a match, and that makes a player without 
 
 - **Ways in**: a player's own link (`/join/<token>`), which is the yes at the same time unless the name does not fit or the team said no before. The link for the team's group (`/teams/<id>?tab=squad&me=1`): "Which one are you?" above the squad, until "None of these" takes `me` out of the address. The page of any player without an account. The first sign-in; Home for who is in no team; one's own page for who has no matches. For everybody at any time `/join`, by "Are matches missing?" on one's own page.
 - **A link to a player who is somebody by now** leads on to them: a page that finds nobody, by id or by @name, asks the server whom they became (`useWhoTheyBecame`).
-- **Nobody is held up at the first sign-in.** "Have you played before?" comes only if the names are there within two seconds, and one tap passes it by. Names that come later, or were left without an answer, are asked about on Home.
+- **Nobody is held up at the first sign-in.** "Have you played before?" comes only if the names are there within two seconds, and one tap passes it by. Names that come later, or were left without an answer, are asked about on Home. So is who signs in by an invitation: they are on their way to what it is for.
 - **Signed out, one tap is enough.** `useSignedInFirst` leads to the sign-in page (`?known=1`: nothing is asked there) and does what was tapped once the page is in front again. There is a user before that, but the server may not have let them in yet.
 - **What the phone remembers** (`claims/kept.ts`): what they said that is still open, who was found, who they are not, and that they run a team. So how it stands is asked only while something is open, and how it ended is said once.
 - **How it stands** is asked by the card that says it, on whatever page it is: each time they come back to the app, and every 20 seconds for three minutes after "That's me", as whoever has to say yes may stand beside them. No longer, as each look reads every team of that player. Once it is theirs the pages are read again.

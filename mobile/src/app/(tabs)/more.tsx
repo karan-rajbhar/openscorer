@@ -1,7 +1,8 @@
 import { useScrollToTop } from "expo-router";
-import { LogIn, Search, Settings, Users, UserRound, UsersRound } from "lucide-react-native";
+import { LogIn, Search, Settings, Share2, Users, UserRound, UsersRound } from "lucide-react-native";
 import { useRef, type ComponentRef } from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, Share } from "react-native";
+import { SITE_URL } from "@/bridge/env";
 import { Avatar } from "@/ui/avatar";
 import { EntityCard } from "@/ui/entity";
 import { go } from "@/ui/go";
@@ -9,6 +10,9 @@ import { List, Row } from "@/ui/list";
 import { ScreenTitle, useTabInsets } from "@/ui/screen";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+
+/** The site: the app is in no store yet. */
+const tellSomebody = () => void Share.share({ message: `Score your cricket matches ball by ball, and follow others as they are played: OpenScorer\n${SITE_URL}` }).catch(() => undefined);
 
 export default function More() {
   const colors = useColors();
@@ -29,6 +33,7 @@ export default function More() {
       <List>
         {user ? <Row icon={UserRound} title="Edit your profile" note="Photo, name, how you bat and bowl" onPress={() => go("/players/edit")} /> : <Row icon={LogIn} title="Sign in" onPress={() => go("/sign-in")} />}
         <Row icon={Settings} title="Settings" onPress={() => go("/settings")} />
+        <Row testID="tell-somebody" icon={Share2} title="Tell somebody about Scorer" titleLines={0} onPress={tellSomebody} />
       </List>
     </ScrollView>
   );

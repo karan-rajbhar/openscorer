@@ -27,7 +27,7 @@ export function useNames(words: string) {
       ]);
       // A private club is for its members, who have it under Clubs.
       const open = clubs.filter((c) => c.is_public !== false);
-      return { players: players.map(playerItem), teams: teams.map(teamItem), clubs: open.map(clubItem), tournaments: tournaments.map(tournamentItem) };
+      return { players: players.map(playerItem), teams: teams.map(teamItem), clubs: open.map(clubItem), tournaments: tournaments.map((t) => tournamentItem(t)) };
     },
     enabled: words !== "",
     placeholderData: keepPreviousData,

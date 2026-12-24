@@ -3,8 +3,9 @@
 import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
-import type { InviteStatus } from "~/lib/firebase/rpc/access";
+import type { InvitedScorer, InviteStatus } from "~/lib/firebase/rpc/access";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { friendlyError } from "~/app/matches/errors";
 
 function message(status: InviteStatus, name?: string | null): string {
   const who = name || "They";
@@ -74,4 +75,33 @@ export async function revokeInvite(invitationId: string) {
   if (error) return { error: error.message };
   revalidatePath("/invitations");
   return { success: true };
+}
+
+/** Who was invited to score a match and has not signed in yet, for its scorers. */
+export async function getInvitedScorers(
+  matchId: string,
+): Promise<{ data: InvitedScorer[] | null; error: string | null }> {
+  const db = await createServerClient();
+  const { data, error } = await db.rpc<InvitedScorer[]>("invited_scorers", {
+    p_match_id: matchId,
+  });
+  return { data, error: error ? friendlyError(error.message) : null };
+}
+
+/**
+ * Takes one match out of a pending invite: signing in no longer makes them
+ * its scorer. What else they were invited to stays (`revokeInvite` ends all).
+ */
+export async function takeScorerInviteBack(
+  invitationId: string,
+  matchId: string,
+): Promise<{ error: string | null }> {
+  const db = await createServerClient();
+  const { error } = await db.rpc("take_scorer_invite_back", {
+    p_invitation_id: invitationId,
+    p_match_id: matchId,
+  });
+  if (error) return { error: friendlyError(error.message) };
+  revalidatePath("/invitations");
+  return { error: null };
 }

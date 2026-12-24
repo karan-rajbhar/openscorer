@@ -16,7 +16,8 @@ export default async function InvitationsPage() {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) redirect("/auth/login?redirect=/invitations");
+  // `again`: see `proxy.ts`.
+  if (!user) redirect("/auth/login?redirect=/invitations&again=1");
 
   const invites = await listSentInvitations(db, user.id);
   const inviterName =

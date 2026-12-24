@@ -35,12 +35,14 @@ interface RowProps {
   onPress?: () => void;
   /** Marks what is chosen in a picker. */
   chosen?: boolean;
+  /** For one that opens in its place: whether it is open, for who hears the screen. */
+  expanded?: boolean;
   disabled?: boolean;
   danger?: boolean;
   testID?: string;
 }
 
-export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Icon, end, onPress, chosen, disabled, danger, testID }: RowProps) {
+export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Icon, end, onPress, chosen, expanded, disabled, danger, testID }: RowProps) {
   const colors = useColors();
   const inside = (
     <View style={{ minHeight: TOUCH + 8, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: chosen ? colors.soft : undefined }}>
@@ -54,7 +56,7 @@ export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Ic
   );
   if (!onPress) return inside;
   return (
-    <Press testID={testID} unstable_pressDelay={SCROLL_DELAY} onPress={onPress} disabled={disabled} accessibilityState={{ selected: chosen, disabled }} accessibilityLabel={[title, note].filter(Boolean).join(", ")}>
+    <Press testID={testID} unstable_pressDelay={SCROLL_DELAY} onPress={onPress} disabled={disabled} accessibilityState={{ selected: chosen, expanded, disabled }} accessibilityLabel={[title, note].filter(Boolean).join(", ")}>
       {inside}
     </Press>
   );

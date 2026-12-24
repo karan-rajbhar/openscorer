@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { LogIn } from "lucide-react-native";
+import { ChevronDown, LogIn } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
@@ -7,6 +7,8 @@ import { noteRuns } from "@/claims/kept";
 import { useMyTeams } from "@/data/team";
 import { useMaking } from "@/data/use-making";
 import { correctTeam, makeTeam } from "@/teams/make-team";
+import { NO_COLOURS, type Colours } from "@/teams/team";
+import { TeamColours } from "@/teams/team-colours";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Field, type FieldRef } from "@/ui/field";
@@ -33,6 +35,8 @@ function Form({ uid }: { uid: string }) {
   const [typedShort, setShort] = useState<string | null>(null);
   const [pickedClub, setClub] = useState(clubId);
   const [playing, setPlaying] = useState(true);
+  /** Null: not asked for yet. */
+  const [colours, setColours] = useState<Colours | null>(null);
   const { busy, made, make } = useMaking("team");
   const shortField = useRef<FieldRef>(null);
   // Two teams of one short name cannot be told apart on a scoreboard.
@@ -40,7 +44,7 @@ function Form({ uid }: { uid: string }) {
   const club = clubs.find((c) => c.id === pickedClub);
   const send = () => {
     Keyboard.dismiss();
-    const team = { name: name.trim(), short: short.toUpperCase(), clubId: club?.id, playing };
+    const team = { name: name.trim(), short: short.toUpperCase(), clubId: club?.id, playing, ...colours };
     void make({
       name: team.name,
       // Not the short name the app chose: that keeps clear of the teams there
@@ -62,6 +66,8 @@ function Form({ uid }: { uid: string }) {
       <Field ref={shortField} testID="team-short" label="Short name" value={short} onChangeText={setShort} maxLength={5} autoCapitalize="characters" autoCorrect={false} hint="For the scoreboard, up to 5 letters" returnKeyType="done" />
       {clubs.length ? <Choices label="Club" items={clubs.map((c) => [c.id, c.name] as const)} value={club?.id ?? ""} onChange={setClub} /> : null}
       <List><SwitchRow testID="team-playing" title="I play in it" note="You are its captain, until you choose another" on={playing} onToggle={() => setPlaying(!playing)} /></List>
+      {colours ? <TeamColours was={NO_COLOURS} now={colours} onChange={(c) => setColours({ ...colours, ...c })} />
+        : <Button testID="team-more" look="ghost" icon={ChevronDown} label="Team colours" onPress={() => setColours(NO_COLOURS)} />}
       <Button testID="make-team" wide label="Make the team" busy={busy} disabled={!name.trim()} onPress={send} />
       <LeaveGuard changed={Boolean(name.trim()) && !made} />
     </Screen>

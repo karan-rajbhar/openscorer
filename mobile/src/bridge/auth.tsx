@@ -32,7 +32,8 @@ type Result = Promise<{ error: AuthError | null; fresh?: string }>;
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
-  signInWithGoogle: () => Result;
+  /** `loginHint`: the account to begin with. Only an iPhone is told; Android asks which one. */
+  signInWithGoogle: (loginHint?: string) => Result;
   /** Sample data only: signs in as somebody made up. */
   signInAsSample: (email: string, name: string) => Result;
   signOut: (options?: { everywhere?: boolean }) => Promise<void>;
@@ -70,10 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const signInWithGoogle = useCallback(async (): Result => {
+  const signInWithGoogle = useCallback(async (loginHint?: string): Result => {
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      const answer = await GoogleSignin.signIn();
+      const answer = await GoogleSignin.signIn({ loginHint });
       if (answer.type === "cancelled") return { error: null };
       return signInWith(GoogleAuthProvider.credential(answer.data.idToken));
     } catch (err) {

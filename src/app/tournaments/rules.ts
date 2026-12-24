@@ -7,6 +7,7 @@ import {
   tournamentRules,
   type TournamentRulesSource,
 } from "~/app/matches/create/match-setup";
+import { SERVER_TIME_ZONE } from "~/lib/dates";
 import { MATCH_DAYS } from "~/lib/multi-innings";
 
 /**
@@ -115,11 +116,7 @@ export function isTournamentOver(status: string | null | undefined): boolean {
   return status === "completed" || status === "cancelled";
 }
 
-/**
- * Past its end date and never closed by its organiser: it reads "Ended
- * <date>", not the "Ongoing" its stored status still says, and its
- * organiser is asked to close it (T12).
- */
+/** Past its end date and never closed: its organiser is asked to (T12). */
 export function endedByDate(
   t: { status?: string | null; end_date?: string | null },
   today: Date = new Date(),
@@ -127,6 +124,36 @@ export function endedByDate(
   if (!t.end_date || isTournamentOver(t.status)) return false;
   const end = new Date(`${t.end_date.slice(0, 10)}T23:59:59`);
   return !Number.isNaN(end.getTime()) && end < today;
+}
+
+/** Longer than a season. Nobody gave it a last day, nobody closed it: it is over. */
+const FORGOTTEN_DAYS = 180;
+
+/** Today where nearly every tournament is played: the same on the server and in a browser. */
+const homeDay = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: SERVER_TIME_ZONE });
+
+/**
+ * How a tournament stands, for its label on the site and in the app. By its
+ * days: it is made as "upcoming" and nobody changes that on the first of
+ * them, so one being played said "Upcoming" until it was over. "ended": its
+ * days are past and nobody closed it. `today`: "2026-12-24".
+ */
+export function tournamentStage(
+  t: {
+    status?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  },
+  today: string = homeDay(),
+): "upcoming" | "ongoing" | "ended" | "completed" | "cancelled" {
+  if (t.status === "completed" || t.status === "cancelled") return t.status;
+  const from = t.start_date?.slice(0, 10);
+  const to = t.end_date?.slice(0, 10);
+  const daysIn = from ? (Date.parse(today) - Date.parse(from)) / 86_400_000 : -1;
+  if (to ? to < today : daysIn > FORGOTTEN_DAYS) return "ended";
+  // Under way before its day, or without one: the organiser said so.
+  return t.status === "ongoing" || daysIn >= 0 ? "ongoing" : "upcoming";
 }
 
 /** Knockout and mixed tournaments get rounds; leagues get round-robin fixtures. */

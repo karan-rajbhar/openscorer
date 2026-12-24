@@ -1,8 +1,10 @@
 /** What a club's page shows to whom, and how it says it. No phone code: tested with the site. */
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
+import { tournamentStage } from "~/app/tournaments/rules";
 import { clubSeasonOf, NO_SEASON, type SeasonSpan } from "~/lib/club-seasons";
 import { dateRange, shortDate } from "~/lib/dates";
+import { invitedTo } from "~/lib/invited";
 import { compareNames } from "~/lib/player-order";
 
 /** By the names the site's links use ("?tab=hall-of-fame"). */
@@ -123,13 +125,10 @@ export function memberActs(viewer: Pick<ClubViewerInfo, "isOwner" | "isAdmin"> |
   return isAdmin ? [] : ["remove"];
 }
 
-/** Signs in the one who was asked by this email, and goes on to `next`. */
-export const signInLink = (site: string, email: string, next: string) => `${site}/auth/login?invite=${encodeURIComponent(email).replace("%40", "@")}&next=${encodeURIComponent(next)}`;
-
 /** For someone whose email has no account yet: signing in with it makes them a member. */
 export const inviteText = (inviter: string | null | undefined, club: { id: string; name: string }, email: string, site: string) =>
   `${inviter?.trim() || "Someone"} invited you to join ${club.name} on OpenScorer\n` +
-  `Open ${signInLink(site, email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`;
+  `Open ${site}${invitedTo(`/clubs/${club.id}`, email)} and sign in with Google using ${email}.`;
 
 export const clubLinkText = (club: { id: string; name: string }, site: string) => `${club.name} on OpenScorer\n${site}/clubs/${club.id}`;
 
@@ -155,9 +154,8 @@ interface Dated { status: string | null; start_date: string | null; end_date: st
 
 /** "15 Jul to 30 Aug 2026", and what else there is to say. `today`: "2026-12-23". */
 export function tournamentNote({ status, start_date: from, end_date: to }: Dated, today: string): { dates: string | null; on: boolean } {
-  const over = status === "completed" || status === "cancelled" || Boolean(to && to.slice(0, 10) < today);
   const dates = from && from === to ? shortDate(from) : dateRange(from, to);
-  return { dates: [dates, status === "cancelled" ? "Cancelled" : null].filter(Boolean).join(" · ") || null, on: !over && (status === "ongoing" || Boolean(from && from.slice(0, 10) <= today)) };
+  return { dates: [dates, status === "cancelled" ? "Cancelled" : null].filter(Boolean).join(" · ") || null, on: tournamentStage({ status, start_date: from, end_date: to }, today) === "ongoing" };
 }
 
 // --- seasons -----------------------------------------------------------------

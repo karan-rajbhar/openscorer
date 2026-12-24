@@ -38,10 +38,10 @@ const SIGNED_OUT_NOTE: Record<FollowKind, string> = {
 
 /**
  * Follow / Following for a team, player, match or tournament. Signed out it
- * says what following needs (an account, which is by invite) and that this
- * page keeps itself up to date meanwhile, with Sign in for those who have
- * one, instead of leading straight to the sign-in wall. After following it
- * offers notifications once, where this device supports them.
+ * says what following needs (a Google account) and that this page keeps
+ * itself up to date meanwhile, with Sign in, instead of leading straight to
+ * the sign-in wall. After following it offers notifications once, where this
+ * device supports them.
  */
 export function FollowButton({
   kind,
@@ -70,9 +70,9 @@ export function FollowButton({
           <DialogHeader>
             <DialogTitle className="text-balance">Follow {name}</DialogTitle>
             <DialogDescription>
-              {SIGNED_OUT_NOTE[kind]} Accounts are by invite: ask your club
-              or a scorer for one. You can keep watching here without one:
-              this page updates by itself.
+              {SIGNED_OUT_NOTE[kind]} Anybody with a Google account can sign
+              in. You can keep watching here without one: this page updates by
+              itself.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">

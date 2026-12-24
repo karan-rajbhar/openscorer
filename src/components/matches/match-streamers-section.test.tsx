@@ -68,7 +68,7 @@ describe("MatchStreamersSection", () => {
     );
   });
 
-  it("invites a new email with a sign-in link to the control room", async () => {
+  it("invites a new email with a link to the control room", async () => {
     actions.inviteMatchStreamer.mockResolvedValue({
       success: true,
       status: "invited",
@@ -88,8 +88,6 @@ describe("MatchStreamersSection", () => {
       "m1",
     );
     expect(message.value).toContain("Karan R invited you to run the broadcast graphics");
-    expect(message.value).toContain(
-      `next=${encodeURIComponent("/overlay/m1/control")}`,
-    );
+    expect(message.value).toContain("/overlay/m1/control?invite=new@gmail.com");
   });
 });
