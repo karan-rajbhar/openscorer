@@ -674,6 +674,28 @@ it("Undo leaves an End innings that was sent: the server may have it", async () 
   expect(ballsStored()).toEqual([1]);
 });
 
+it("a super over sent without an answer opens here, and is not there to start again", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  for (const [first, second, bowler] of [["a1", "a2", "b1"], ["b1", "b2", "a11"]] as const) {
+    await bat(r, first, second);
+    await bowl(r, bowler);
+    await balls(r, 6, { runsScored: 0 });
+    await saved();
+    await settled();
+  }
+  expect(r.current.match).toMatchObject({ status: "completed", result_type: "tie" });
+  net.lost = true;
+  await doing(() => r.current.handleStartSuperOver());
+  expect(r.current.match).toMatchObject({ status: "live", current_innings: 3 });
+  await bat(r, "b1", "b2");
+  net.lost = false;
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(r.current.match).toMatchObject({ status: "live", current_innings: 3 });
+  expect(ballsStored()).toEqual([6, 6, 0]);
+});
+
 it("a ball put back without a signal brings back who came in and who bowled", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();

@@ -3005,8 +3005,12 @@ export function useScoring(
     clearUndone();
     setIsProcessing(true);
 
-    if (isOfflineNow() || !(await drainQueue())) {
-      if (!queueAction(matchId, "startSuperOver", {})) {
+    const res =
+      isOfflineNow() || !(await drainQueue()) ? null : await sendNow("startSuperOver", {});
+    // No reply: kept under the same id (if the server did start it, the
+    // replay is a no-op), and opened here as without a signal.
+    if (!res || res.offline) {
+      if (!queueAction(matchId, "startSuperOver", {}, res?.queueId, { sent: Boolean(res) })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setIsProcessing(false);
         return { data: null, error: NOT_KEPT_ON_PHONE };
@@ -3126,18 +3130,8 @@ export function useScoring(
       return { data: null, error: null };
     }
 
-    const res = await sendNow("startSuperOver", {});
-    if (res.offline) {
-      // Same id: if the server did start it, the replay is a no-op.
-      if (!queueAction(matchId, "startSuperOver", {}, res.queueId, { sent: true })) {
-        toast.error(NOT_KEPT_ON_PHONE);
-      }
-      setPendingCount(getPendingCount(matchId));
-    } else if (res.error) {
-      toast.error(res.error);
-    } else {
-      await confirmChange(res.delta);
-    }
+    if (res.error) toast.error(res.error);
+    else await confirmChange(res.delta);
     setIsProcessing(false);
     return { data: null, error: res.error };
   };
