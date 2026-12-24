@@ -53,6 +53,8 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   const [led, setLed] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   const [read, setRead] = useState<Sent | null>(null);
+  /** The server has it, and no news of it is here yet. */
+  const [taken, setTaken] = useState<Sent | null>(null);
 
   const chosen = stillChosen(picked, lot, rules);
   // Passed, it is gone: an Undo does not bring it back.
@@ -61,7 +63,9 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
   if (sent && (lot?.seq !== sent.seq || inPlaceOf(sent, lot)?.team_id === sent.team_id)) setSent(null);
   const next = lot && nextBidOf(rules, lot);
   const value = chosen ?? next;
-  const sending = busy === "bid" ? sent : null;
+  // Any news ends it, whatever it is. Not told by the number of bids: an Undo gives the old one back.
+  if (taken && live?.rev !== taken.rev) setTaken(null);
+  const sending = busy === "bid" ? sent : taken;
   const bar = live && owns && (live.status === "live" || live.status === "paused") ? barOf({ rules, teams, mine, live, line, up, chosen, sending, done: lot ? null : doneSaid(now) }) : null;
 
   // One for all the keys, as they change together. It outlives every player.
@@ -101,7 +105,10 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
       open.current = null;
       const at = heard.current;
       if (ok) {
-        if (at?.rev === bid.rev) play("sent");
+        if (at?.rev !== bid.rev) return;
+        // Bid again it would only be refused.
+        setTaken(bid);
+        play("sent");
       } else if (!at?.lot || at.lot.seq === bid.seq) play("refused");
     });
   };

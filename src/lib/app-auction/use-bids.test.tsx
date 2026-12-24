@@ -54,6 +54,7 @@ const theirs = nowOf({ lot: bidding(by("tb", 2_000)) });
 const mine = nowOf({ lot: bidding(by("tb", 2_000), by("ta", 2_100)) });
 const quicker = nowOf({ lot: bidding(by("tb", 2_000), by("tb", 2_100)) });
 const plain = (text?: string) => text?.replace(/\u00a0/g, " ");
+const says = (page: ReturnType<typeof open>) => plain(page.bids.bar.keys[0]!.says);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -68,7 +69,7 @@ describe("an owner's tap", () => {
     page.tap();
     expect(out.map((o) => o.action)).toEqual([{ type: "bid", team_id: "ta", amount: 2_100 }]);
     page.hear({ ...theirs, busy: "bid" });
-    expect(plain(page.bids.bar.keys[0]!.says)).toBe("Sending 2,100 pts");
+    expect(says(page)).toBe("Sending 2,100 pts");
     // Impatient.
     page.tap();
     expect(out).toHaveLength(1);
@@ -159,8 +160,43 @@ describe("the answer to it", () => {
   });
 });
 
+describe("the server has their bid, and no news of it comes", () => {
+  it("stays on its way and is not asked for again", async () => {
+    const page = open(theirs);
+    page.tap();
+    page.hear({ ...theirs, busy: "bid" });
+    // After some seconds nothing waits for the news any more.
+    await out[0]!.answer(true);
+    page.hear(theirs);
+    expect(says(page)).toBe("Sending 2,100 pts");
+    page.tap();
+    expect(out).toHaveLength(1);
+    page.hear(mine);
+    expect(says(page)).toBe("You hold the bid");
+    expect(felt).toEqual(["sent"]);
+  });
+
+  it("any news ends it: also an Undo that gives the old price back, or a new start with the same numbers", async () => {
+    const at = (rev: number, lot: LiveLot | null) => {
+      const now = nowOf({ lot });
+      return { ...now, live: { ...now.live!, rev } };
+    };
+    for (const [news, key] of [
+      [[at(5, bidding(by("tb", 2_000)))], "Bid 2,100 pts"],
+      [[at(1, null), at(2, lot()), at(3, bidding(by("tb", 200)))], "Bid 300 pts"],
+    ] as const) {
+      const page = open(at(3, bidding(by("tb", 2_000))));
+      page.tap();
+      await out.at(-1)!.answer(true);
+      expect(says(page)).toBe("Sending 2,100 pts");
+      for (const now of news) page.hear(now);
+      expect(says(page)).toBe(key);
+      page.unmount();
+    }
+  });
+});
+
 describe("the auction moves on while their bid has no answer yet", () => {
-  const says = (page: ReturnType<typeof open>) => plain(page.bids.bar.keys[0]!.says);
   const bid = (amount: number) => ({ type: "bid", team_id: "ta", amount });
 
   it("somebody was quicker: felt and said at once, the next one can go, and the old answer adds nothing", async () => {
@@ -229,7 +265,7 @@ describe("an amount set beside the key", () => {
   it("is bid at once: it was their own tap that changed the key", () => {
     const page = open(theirs);
     act(() => page.bids.choose(2_500));
-    expect(plain(page.bids.bar.keys[0]!.says)).toBe("Bid 2,500 pts");
+    expect(says(page)).toBe("Bid 2,500 pts");
     page.tap();
     expect(out.map((o) => o.action)).toEqual([{ type: "bid", team_id: "ta", amount: 2_500 }]);
   });
@@ -242,7 +278,7 @@ describe("an amount set beside the key", () => {
     page.hear(nowOf({ lot: bidding(by("tb", 2_000), by("tb", 2_500)) }));
     expect(page.bids.chosen).toBeNull();
     page.hear(theirs);
-    expect(plain(page.bids.bar.keys[0]!.says)).toBe("Bid 2,100 pts");
+    expect(says(page)).toBe("Bid 2,100 pts");
   });
 
   it("offers no more than their richer team can pay", () => {
@@ -290,9 +326,9 @@ describe("what comes by itself", () => {
     const sales = ["p1", "p2", "p3"].map((id) => sale(id, id, "tb", 200));
     const last = (reoffer_unsold: boolean) => nowOf({ sales, unsold: ["p4"], rules: { reoffer_unsold } });
     const page = open(last(false));
-    expect(page.bids.bar.keys[0]!.says).toBe("Everybody has come up");
+    expect(says(page)).toBe("Everybody has come up");
     page.hear(last(true));
-    expect(page.bids.bar.keys[0]!.says).toBe("The first player is coming");
+    expect(says(page)).toBe("The first player is coming");
   });
 
   it("no bar before the start and after the end", () => {
