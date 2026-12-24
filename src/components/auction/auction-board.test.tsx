@@ -464,6 +464,42 @@ describe("for a team's owner", () => {
     ).toHaveProperty("disabled", true);
   });
 
+  it("is told in the bar too that the line is down, not that the time is up", () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      viewer.user = { id: "owner-a" };
+      show(
+        {
+          ...owners,
+          rules: { ...owners.rules, auto_close: true },
+          lot: lot({
+            amount: 300,
+            bids: 2,
+            team_id: "tb",
+            deadline: new Date(now + 5_000).toISOString(),
+          }),
+        },
+        now,
+      );
+      const bar = screen.getByRole("region", { name: "Your bid" });
+      expect(bar).toHaveTextContent("5s");
+      act(() => line("connecting"));
+      expect(bar).toHaveTextContent("Reconnecting");
+      expect(bar).not.toHaveTextContent("5s");
+      // Others may have bid on meanwhile: the server knows.
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(bar).not.toHaveTextContent("The clock ran out");
+      expect(screen.getByRole("button", { name: "Bid 400 pts" })).toBeEnabled();
+      expect(sendAuctionCommand).not.toHaveBeenCalled();
+      act(() => line("connected"));
+      expect(bar).toHaveTextContent("0s");
+      expect(bar).toHaveTextContent("The clock ran out for this player.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cannot bid once the clock has run out", () => {
     viewer.user = { id: "owner-a" };
     const now = Date.parse("2026-12-16T10:01:00.000Z");

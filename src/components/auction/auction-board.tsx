@@ -55,6 +55,7 @@ import {
   AuctionStatusLine,
   CommandNote,
   LineNote,
+  lineDown,
   LotCard,
   PlayerRow,
   TeamList,
@@ -408,6 +409,7 @@ function BidBar({
   live,
   mine,
   seconds,
+  down,
   send,
   busy,
   notice,
@@ -419,6 +421,8 @@ function BidBar({
   live: LiveDoc;
   mine: string[];
   seconds: number | null;
+  /** The line is: the note that says so may be far up the page. */
+  down: boolean;
   send: Send;
   busy: boolean;
   notice: CommandNotice | null;
@@ -500,6 +504,11 @@ function BidBar({
               </p>
             )}
           </div>
+          {down && (
+            <p className="shrink-0 text-sm font-medium text-muted-foreground">
+              Reconnecting
+            </p>
+          )}
           {seconds !== null && !paused && (
             // The clock is read out on the card above; here it is a
             // glance, beside the price.
@@ -723,7 +732,10 @@ export function AuctionBoard({
       busy,
     },
   );
-  const seconds = useCountdown(lot?.deadline, snap.offset);
+  // With an old price the clock is old too: a bid since may have started it
+  // again. Until the server is heard, nobody is told that the time is up.
+  const down = lineDown(snap.status);
+  const seconds = useCountdown(down ? null : lot?.deadline, snap.offset);
   // An owner's phone closes the lot only when the auctioneer's has not:
   // a few seconds later, each at a slightly different moment.
   const [closeDelay] = useState(
@@ -802,6 +814,7 @@ export function AuctionBoard({
         live={live}
         mine={mine}
         seconds={seconds}
+        down={down}
         send={send}
         busy={busy !== null}
         notice={notice}

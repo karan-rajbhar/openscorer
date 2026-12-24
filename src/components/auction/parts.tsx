@@ -67,7 +67,7 @@ function Item({ children }: { children: React.ReactNode }) {
 }
 
 /** The server does not answer: an old price must not look live. */
-const lineDown = (status: AuctionSnapshot["status"]) =>
+export const lineDown = (status: AuctionSnapshot["status"]) =>
   status === "connecting" || status === "error";
 
 /**
