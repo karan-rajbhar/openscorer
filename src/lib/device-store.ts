@@ -347,7 +347,7 @@ export async function deleteCopy(kind: CopyKind, matchId: string): Promise<void>
 export interface PruneOptions {
   /** Every other match's copies, however recent. */
   all?: boolean;
-  /** Only undo histories (instant undo then waits for the server). */
+  /** Only undo histories (undo then goes by the documents). */
   undoOnly?: boolean;
   now?: number;
 }
