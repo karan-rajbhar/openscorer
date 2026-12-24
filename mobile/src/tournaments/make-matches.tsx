@@ -138,7 +138,7 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
       {data.matches.length > 0 ? (
         <>
           <T v="strong">{data.label}</T>
-          <List>{data.matches.map((m, i) => <Row key={i} title={`${m.home} v ${m.away}`} note={m.label === data.label ? null : m.label} />)}</List>
+          <List>{data.matches.map((m, i) => <Row key={i} title={`${m.home} v ${m.away}`} titleLines={0} note={m.label === data.label ? null : m.label} />)}</List>
           {data.byes.length > 0 ? <T v="small" c="muted">Straight into the next round: {data.byes.join(", ")}</T> : null}
           <WhenFields value={when} onChange={setWhen} />
           <Button testID="make-round" wide label={`Make ${matchesOf(data.matches.length)}`} busy={busy === "round"} disabled={busy !== null || isFetching} onPress={make} />
