@@ -5,9 +5,9 @@ import {
   acceptInvitations,
   canSignIn,
   inviteEmail,
-  invitedScorers,
+  invitedToMatch,
   revokeInvitation,
-  takeScorerInviteBack,
+  takeInviteBack,
 } from "./access";
 
 function googleUser(id: string, email: string): AppUser {
@@ -280,20 +280,24 @@ describe("revokeInvitation", () => {
   });
 });
 
-describe("scorers who are invited and not here yet", () => {
+describe.each([
+  ["score", "scorer_match_ids", "streamer_match_ids", "match_admins"],
+  ["run the graphics", "streamer_match_ids", "scorer_match_ids", "match_streamers"],
+] as const)("who is invited to %s and not here yet", (what, list, other, role) => {
   const match = (id: string, created_by = "asha") => ({
     id,
     created_by,
     match_admins: ["bala"],
+    match_streamers: ["bala"],
     club_id: null,
     tournament_id: null,
   });
-  const invite = (id: string, scorer_match_ids: string[], more = {}) => ({
+  const invite = (id: string, matchIds: string[], more = {}) => ({
     id,
     email: `${id}@gmail.com`,
     invited_by: "asha",
     status: "pending",
-    scorer_match_ids,
+    [list]: matchIds,
     created_at: `2026-03-0${id.slice(1)}T10:00:00.000Z`,
     ...more,
   });
@@ -306,14 +310,22 @@ describe("scorers who are invited and not here yet", () => {
         invite("p3", ["m2"]),
         invite("p4", ["m1"], { status: "accepted" }),
         invite("p5", ["m1"], { status: "revoked" }),
-        invite("p6", ["m1"], { streamer_match_ids: ["m2"] }),
+        invite("p6", ["m1"], { [other]: ["m2"] }),
         invite("p7", ["m1"], { auction_owner_keys: ["t1|team"], auction_ids: ["t1"] }),
+        // To the same match, for the other thing.
+        invite("p8", [], { [other]: ["m1"] }),
       ],
     });
+  const named = async (ds: MemoryDataSource, caller: string | null = "asha") =>
+    (await invitedToMatch(ds, caller, "m1", list)).map((w) => w.id);
+  const takeBack = (ds: MemoryDataSource, caller: string | null, id: string, matchId = "m1") =>
+    takeInviteBack(ds, caller, id, matchId, list);
+  const helpers = async (ds: MemoryDataSource, matchId: string) =>
+    (await ds.getById("matches", matchId))?.[role];
 
   it("names them to whoever scores the match, the newest first", async () => {
     const ds = setup();
-    const waiting = await invitedScorers(ds, "bala", "m1");
+    const waiting = await invitedToMatch(ds, "bala", "m1", list);
     expect(waiting.map((w) => w.id)).toEqual(["p7", "p6", "p2", "p1"]);
     expect(waiting.at(-1)).toEqual({
       id: "p1",
@@ -321,53 +333,56 @@ describe("scorers who are invited and not here yet", () => {
       created_at: "2026-03-01T10:00:00.000Z",
     });
     for (const caller of ["outsider", null]) {
-      await expect(invitedScorers(ds, caller, "m1")).rejects.toThrow();
+      await expect(named(ds, caller)).rejects.toThrow();
     }
   });
 
   it("takes one back for good when it was for this match alone", async () => {
     const ds = setup();
     // Also one that another scorer sent, and twice does no harm.
-    await takeScorerInviteBack(ds, "bala", "p1", "m1");
-    await takeScorerInviteBack(ds, "bala", "p1", "m1");
+    await takeBack(ds, "bala", "p1");
+    await takeBack(ds, "bala", "p1");
     expect(await ds.getById("invitations", "p1")).toMatchObject({
       status: "revoked",
-      scorer_match_ids: [],
+      [list]: [],
     });
     await acceptInvitations(ds, "p1@gmail.com", "late");
-    expect((await ds.getById("matches", "m1"))?.match_admins).toEqual(["bala"]);
+    expect(await helpers(ds, "m1")).toEqual(["bala"]);
   });
 
   it("leaves what else they were invited to", async () => {
     const ds = setup();
     for (const id of ["p2", "p6", "p7"]) {
-      await takeScorerInviteBack(ds, "asha", id, "m1");
+      await takeBack(ds, "asha", id);
       expect((await ds.getById("invitations", id))?.status).toBe("pending");
     }
-    expect((await invitedScorers(ds, "asha", "m1")).map((w) => w.id)).toEqual(["p1"]);
+    expect((await ds.getById("invitations", "p6"))?.[other]).toEqual(["m2"]);
+    expect((await ds.getById("invitations", "p7"))?.auction_owner_keys).toEqual(["t1|team"]);
+    expect(await named(ds)).toEqual(["p1"]);
     await acceptInvitations(ds, "p2@gmail.com", "late");
-    expect((await ds.getById("matches", "m1"))?.match_admins).toEqual(["bala"]);
-    expect((await ds.getById("matches", "m2"))?.match_admins).toEqual(["bala", "late"]);
+    expect(await helpers(ds, "m1")).toEqual(["bala"]);
+    expect(await helpers(ds, "m2")).toEqual(["bala", "late"]);
   });
 
   it("touches no invite that is not to this match, and brings no ended one back", async () => {
     const ds = setup();
     await ds.insert("invitations", [
-      invite("p8", []),
+      invite("p0", []),
       invite("p9", ["m1", "m2"], { status: "revoked" }),
     ]);
-    for (const id of ["p3", "p8", "p9", "gone"]) await takeScorerInviteBack(ds, "asha", id, "m1");
-    const now = await ds.getByIds("invitations", ["p3", "p8", "p9"]);
-    expect(now.map((i) => i.status)).toEqual(["pending", "pending", "revoked"]);
+    for (const id of ["p0", "p3", "p8", "p9", "gone"]) await takeBack(ds, "asha", id);
+    const now = await ds.getByIds("invitations", ["p0", "p3", "p8", "p9"]);
+    expect(now.map((i) => i.status)).toEqual(["pending", "pending", "pending", "revoked"]);
+    expect((await ds.getById("invitations", "p8"))?.[other]).toEqual(["m1"]);
   });
 
   it("refuses who does not score the match, and says when they are here", async () => {
     const ds = setup();
     // Asha scores m1, not m2, though she sent this one.
-    await expect(takeScorerInviteBack(ds, "asha", "p3", "m2")).rejects.toThrow("not_authorized");
-    await expect(takeScorerInviteBack(ds, null, "p1", "m1")).rejects.toThrow("not_authorized");
-    await expect(takeScorerInviteBack(ds, "asha", "p4", "m1")).rejects.toThrow("signed in meanwhile");
-    expect((await ds.getById("invitations", "p3"))?.scorer_match_ids).toEqual(["m2"]);
+    await expect(takeBack(ds, "asha", "p3", "m2")).rejects.toThrow("not_authorized");
+    await expect(takeBack(ds, null, "p1")).rejects.toThrow("not_authorized");
+    await expect(takeBack(ds, "asha", "p4")).rejects.toThrow(`signed in meanwhile and can ${what}`);
+    expect((await ds.getById("invitations", "p3"))?.[list]).toEqual(["m2"]);
   });
 });
 

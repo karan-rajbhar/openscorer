@@ -148,6 +148,7 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 
 - **What is on the picture** is `overlay_state/{matchId}`, read and changed by the site's own hook (`useOverlayProducer`), which runs here as it is. `use-desk.ts` shows a tap at once, sends one at a time and says why one did not get there. Nothing is offered before the state was read once.
 - **Drinks, rain and one's own words** stay until somebody takes them off (`durationMs: -1`). Whether anything that goes by itself is still there we do not say: the phone's clock is not the server's.
+- **Who runs the graphics** (`streams/streamers.tsx`, also behind Scorers) is for the match's scorers to say. Whoever was invited and has not signed in yet stands below, as with the scorers (`scoring/invited-scorers.tsx`): the message goes out again, or the invitation is taken back, for this stream alone.
 - **Steps and help** for PRISM, OBS and vMix are one text with the site (`src/lib/overlay/stream-help.ts`), and so are the notices and the places of the score bar (`desk.ts` beside it). Buttons are called what the tool's own help pages call them.
 - **The code to scan**: the server gives its squares (`getLinkCode`), because the package that works them out is not in the app.
 - The app must never take links to `/overlay/`: a phone that films would open the app instead of the score.

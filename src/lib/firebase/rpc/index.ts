@@ -32,9 +32,9 @@ import { assertMayAdd } from "~/lib/blocks/store";
 import {
   changeMatchScorer,
   inviteEmail,
-  invitedScorers,
+  invitedToMatch,
   revokeInvitation,
-  takeScorerInviteBack,
+  takeInviteBack,
 } from "./access";
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
@@ -433,13 +433,23 @@ export async function callRpc(
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));
     case "invited_scorers":
-      return invitedScorers(ctx.ds, ctx.uid, str(args, "p_match_id"));
+    case "invited_streamers":
+      return invitedToMatch(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_match_id"),
+        name === "invited_scorers" ? "scorer_match_ids" : "streamer_match_ids",
+      );
     case "take_scorer_invite_back":
-      await takeScorerInviteBack(
+    case "take_streamer_invite_back":
+      await takeInviteBack(
         ctx.ds,
         ctx.uid,
         str(args, "p_invitation_id"),
         str(args, "p_match_id"),
+        name === "take_scorer_invite_back"
+          ? "scorer_match_ids"
+          : "streamer_match_ids",
       );
       return null;
     case "update_own_username":
