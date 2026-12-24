@@ -538,6 +538,7 @@ async function main() {
   // sale back, S sells.
   await organiser.press("u");
   await organiser.waitForText(`Sold to ${STRIKERS} for 200 pts`, 60_000);
+  await look();
   await organiser.click(WARRIORS, { role: "button" });
   await organiser.waitForText(`Sold to ${WARRIORS} for 300 pts`, 30_000);
   await organiser.press("s");

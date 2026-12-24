@@ -583,6 +583,64 @@ describe("a tap while bids come in from the owners' phones", () => {
   });
 });
 
+describe("a sale taken back", () => {
+  const key = (name: RegExp) => screen.getByRole("button", { name });
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** Sold to Tigers by mistake; `undo`, and Asha is back up at their bid. */
+  const takenBack = async (undo: () => void) => {
+    show({
+      sales: [sale("p1", "Asha Rao", "tb", 300)],
+      last: {
+        seq: 1,
+        player_id: "p1",
+        name: "Asha Rao",
+        outcome: "sold",
+        team_id: "tb",
+        price: 300,
+        at: "2026-12-16T10:00:00.000Z",
+      },
+      undo: 1,
+    });
+    undo();
+    expect(sent().action).toEqual({ type: "undo" });
+    const { live, results } = auctionData({
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    act(() => {
+      watching.get("auction_results")!(results);
+      watching.get("auction_live")!({ ...live!, rev: 8 });
+    });
+    await later(100);
+  };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("takes no second click for a bid of the team whose key is there now", async () => {
+    await takenBack(() => fireEvent.click(key(/^Undo the sale/)));
+    fireEvent.pointerDown(key(/^Lions/));
+    fireEvent.click(key(/^Lions/));
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Now Tigers at 300 pts. Tap again",
+    );
+    await later(300);
+    fireEvent.pointerDown(key(/^Lions/));
+    fireEvent.click(key(/^Lions/));
+    expect(sent(1).action).toEqual({ type: "bid", team_id: "ta", amount: 400 });
+  });
+
+  it("keeps its bid when U was pressed twice: the keys rest as the buttons do", async () => {
+    await takenBack(() => fireEvent.keyDown(window, { key: "u" }));
+    fireEvent.keyDown(window, { key: "u" });
+    fireEvent.keyDown(window, { key: "s" });
+    expect(sendAuctionCommand).toHaveBeenCalledTimes(1);
+    await later(600);
+    fireEvent.keyDown(window, { key: "u" });
+    expect(sent(1).action).toEqual({ type: "undo" });
+  });
+});
+
 describe("the end", () => {
   it("asks before finishing", async () => {
     show();

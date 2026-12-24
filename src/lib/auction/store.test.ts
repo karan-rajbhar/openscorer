@@ -696,6 +696,29 @@ describe("starting over and deleting", () => {
     expect((await live()).lots).toBe(0);
   });
 
+  it("puts a player placed early back in that team, though traded since", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 500);
+    await placePlayer(ds, ORG, T, "p4", "tb", 700);
+    await send({ type: "start" });
+    const trade = (from: string, to: string) =>
+      recordTrade(ds, ORG, T, {
+        a: { team_id: to, player_ids: [] },
+        b: { team_id: from, player_ids: ["p1"] },
+        a_pays_b: 100,
+      });
+    await trade("ta", "tb");
+    await trade("tb", "ta");
+    await trade("ta", "tb");
+    await resetAuction(ds, ORG, T);
+    const r = await results();
+    expect(r.sales.map((s) => [s.player_id, s.team_id, s.price])).toEqual([
+      ["p1", "ta", 500],
+      ["p4", "tb", 700],
+    ]);
+    expect([r.trades, r.adjustments]).toEqual([[], {}]);
+  });
+
   it("removes every document with the tournament", async () => {
     await ready();
     await setRegistrationOpen(ds, ORG, T, true);
@@ -1947,6 +1970,37 @@ describe("players put in a category together", () => {
     ]);
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.find((p) => p.id === "p1")!.category_id).toBeNull();
+  });
+
+  it("ends the Undo that would bring a player back up in the old one", async () => {
+    await ready({
+      categories: [
+        ...MARQUEE.categories,
+        { id: "s", name: "Standard", base_price: 300, max_per_team: null },
+      ],
+    });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2", "p3"], "s");
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p1" });
+    await send({ type: "unsold" });
+    // Not with somebody else's, nor where nothing changes for them.
+    await setPlayersCategory(ds, ORG, T, ["p2"], "m");
+    await updatePoolPlayer(ds, ORG, T, "p3", { category_id: "m" });
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "s");
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: "s" });
+    expect((await live()).undo).toBe(1);
+
+    const before = await live();
+    await setPlayersCategory(ds, ORG, T, ["p1", "p2"], "m");
+    expect(await live()).toMatchObject({ undo: null, rev: before.rev + 1 });
+    await expect(send({ type: "undo" })).rejects.toThrow(/nothing_to_undo/);
+    // One at a time as well.
+    await send({ type: "next", player_id: "p1" });
+    expect((await live()).lot).toMatchObject({ category_id: "m" });
+    await send({ type: "unsold" });
+    expect((await live()).undo).toBe(2);
+    await updatePoolPlayer(ds, ORG, T, "p1", { category_id: null });
+    expect((await live()).undo).toBeNull();
   });
 
   it("is the organisers' to do, into a category the rules have", async () => {
