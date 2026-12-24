@@ -39,7 +39,12 @@ vi.mock("../../queries", async (real) => {
       await net.squads();
       return online(getTeamPlayers)(...a);
     },
-    getMatch: online(getMatch),
+    getMatch: async (...a: Parameters<typeof getMatch>) => {
+      const read = await online(getMatch)(...a);
+      // The server reads it for itself, with options.
+      if (!a[1]) await net.match();
+      return read;
+    },
   };
 });
 
@@ -63,9 +68,10 @@ let side: Stage2Side;
 /**
  * `answers`: how many more requests get one. `lost`: they are taken, and the
  * answer lost. `reads`: what is read gets one. `state`, `squads`: the score, a
- * squad comes after it.
+ * squad comes after it. `match`: the match by itself, read before it, does.
  */
-const net = { down: false, answers: Infinity, lost: false, reads: true, state: async () => {}, squads: async () => {} };
+const good = { down: false, answers: Infinity, lost: false, reads: true, state: async () => {}, squads: async () => {}, match: async () => {} };
+const net = { ...good };
 
 const send = async (init: RequestInit) => {
   const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
@@ -90,7 +96,7 @@ function seed(match: object = {}) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  Object.assign(net, { down: false, answers: Infinity, lost: false, reads: true, state: async () => {}, squads: async () => {} });
+  Object.assign(net, good);
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
@@ -1692,6 +1698,54 @@ describe("a ball on its way in a match with a limit of balls an over", () => {
     expect(r.current.pendingCount).toBe(0);
     expect(score(r)).toEqual([1, 4]);
     expect(ballsStored()).toEqual([1]);
+  });
+});
+
+describe("the match is read once more after the ball that won it", () => {
+  /** One over an innings, Alpha made none, and Bravo are in. That read waits for `read`. */
+  async function toWin(limit: number | null) {
+    seed({ overs_per_innings: 1, max_balls_per_over: limit });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 6, { runsScored: 0 });
+    await saved();
+    await settled();
+    await bat(r, "b1", "b2");
+    await bowl(r, "a11");
+    await saved();
+    const waits = { read: () => {} };
+    net.match = () => new Promise((go) => (waits.read = go));
+    return { r, waits };
+  }
+  const chase = ({ current: { match } }: Screen) => [match!.status, match!.innings![1]!.total_runs];
+
+  it.each([
+    ["with its answer", Infinity],
+    ["without one yet", 0],
+  ])("and that ball is taken back meanwhile, %s", async (_how, answers) => {
+    const { r, waits } = await toWin(null);
+    await balls(r, 1, { runsScored: 1 });
+    await saved();
+    await settled();
+    expect(chase(r)).toEqual(["completed", 1]);
+    net.answers = answers;
+    await doing(() => r.current.handleUndo());
+    await settled();
+    expect(chase(r)).toEqual(["live", 0]);
+    await doing(async () => waits.read());
+    await settled();
+    expect(chase(r)).toEqual(["live", 0]);
+  });
+
+  it("and that ball still waits", async () => {
+    const { r, waits } = await toWin(8);
+    net.answers = 0;
+    await balls(r, 1, { runsScored: 1 });
+    expect(chase(r)).toEqual(["completed", 1]);
+    await doing(async () => waits.read());
+    await settled();
+    expect(chase(r)).toEqual(["completed", 1]);
   });
 });
 

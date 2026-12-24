@@ -1127,13 +1127,16 @@ export function useScoring(
   );
 
   const loadMatch = useCallback(async () => {
+    const shown = snapshotRef.current;
     const result = await getMatch(matchId);
+    // Not over an Undo made meanwhile, nor without a ball that still waits.
+    if (snapshotRef.current !== shown || notConfirmed().length > 0) return;
     if (result.error) {
       setError(result.error);
     } else if (result.data) {
       setMatch(result.data as Match);
     }
-  }, [matchId]);
+  }, [matchId, notConfirmed]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2099,7 +2102,6 @@ export function useScoring(
 
     if (state.match_completed) {
       toast.info(state.result_description ?? "Match completed");
-      void loadMatch();
       return;
     }
     if (state.innings_break) {
