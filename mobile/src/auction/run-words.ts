@@ -2,9 +2,9 @@ import type { CommandNotice } from "~/components/auction/use-auction";
 import { drawChoices, nextDraw, type DrawGroup } from "~/lib/auction/draw";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { bidRefusal, standingAfter, standingOf } from "~/lib/auction/rules";
-import { describePlayer, setupSteps, startingPrice, type AuctionSummary, type SetupStep } from "~/lib/auction/summary";
+import { describePlayer, startingPrice, type AuctionSummary } from "~/lib/auction/summary";
 import { teamCodeAmong } from "~/lib/auction/team-code";
-import type { AuctionDoc, AuctionRules, AuctionTeam, LiveDoc, LiveLot, PoolDoc, PoolPlayer } from "~/lib/auction/types";
+import type { AuctionDoc, AuctionRules, AuctionTeam, LiveDoc, LiveLot, PoolPlayer } from "~/lib/auction/types";
 import { textHas } from "~/lib/utils";
 import { missing, type Comes, type Tap, type Taps } from "./taps";
 import type { Line } from "./use-live-auction";
@@ -213,11 +213,4 @@ export function comersOf(rules: AuctionRules, sum: Pick<AuctionSummary, "waiting
     const before = out.has(player.id);
     return { player, note: [`From ${amountOf(startingPrice(rules, player, before), rules)}`, before && "Unsold before", describePlayer(rules, player)].filter(Boolean).join(" · ") };
   });
-}
-
-/** Before the start: what there is and what is missing, and whether it can begin. */
-export function startOf(auction: Of, pool: Pick<PoolDoc, "players"> | null): { steps: SetupStep[]; ready: boolean } {
-  const { items } = setupSteps(auction, pool);
-  // The rest is worth doing, but holds nobody up.
-  return { steps: items, ready: items.every(({ key, done }) => done || (key !== "teams" && key !== "players")) };
 }

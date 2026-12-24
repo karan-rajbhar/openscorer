@@ -19,13 +19,14 @@ const line = { down: false, watchers: new Set<() => void>() };
 const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["avatar", "button", "card", "chip", "choices", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
+  ...["avatar", "button", "card", "chip", "choices", "dock", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
   ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
-// The app has its own copy of React: its pages are drawn by the one here.
+// The app has its own copies of these: its pages are drawn by the ones here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
 vi.doMock("@/files/app-files", () => vi.importActual(`${APP}/src/files/app-files`));
 vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
 vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));

@@ -6,7 +6,7 @@ import { toast } from "@/bridge/toast";
 import { useKeptFresh } from "@/data/in-front";
 import { SLOW_MS } from "@/data/list-query";
 import { LIVE_MS } from "@/data/matches";
-import { useTournamentPage, useTournamentViewer } from "@/data/tournament";
+import { useTournamentViewer, type useTournamentPage } from "@/data/tournament";
 import { Ask } from "@/scoring/ask";
 import { AddTeamsView } from "@/tournaments/add-teams";
 import { useSend } from "@/tournaments/send";
@@ -36,7 +36,8 @@ import { Tick } from "../tick";
 import type { LiveAuction } from "../use-live-auction";
 import { useWhen } from "../use-when";
 import { purseSaid } from "../words";
-import { askedFor, fixedSaid, goneSaid, leftOutSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
+import { askedFor, fixedSaid, goneSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
+import { useTournamentTeams } from "./tournament-teams";
 
 type Page = ReturnType<typeof useTournamentPage>;
 type Invites = ReturnType<typeof useInvites>;
@@ -64,19 +65,13 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   // Until the documents bring anything newer: with the teams of before it would look as if nothing was saved.
   const now = saved?.over === heard.auction.teams ? withTeams(heard, saved.teams) : heard;
   const { id, auction: { rules, teams }, sum, status, live } = now;
-  const page = useTournamentPage(id);
+  const { page, there, looked, leftOut } = useTournamentTeams(now);
   const invites = useInvites(now);
   const { refresh } = useKeptFresh([[page, SLOW_MS], [invites, LIVE_MS]]);
   const [choosing, setChoosing] = useState<Choosing>({ open: false, adds: false, query: "", changes: {}, before: null });
   const [owns, setOwns] = useState({ open: false, id: "", name: "" });
 
   const setup = status === "setup";
-  const there = page.data ? teamsIn(page.data.entries) : null;
-  const strange = setup && there ? teams.map((team) => team.id).filter((team) => !there.some((e) => e.team_id === team)).join() : "";
-  // What was read of the tournament may be older than the auction: only what a new look does not find either has left it.
-  useWhen(strange, () => void page.refetch());
-  const looked = strange !== "" && page.isSuccess && page.isFetchedAfterMount && !page.isFetching;
-  const leftOut = setup && there ? leftOutSaid(there.filter((e) => !teams.some((team) => team.id === e.team_id)).map((e) => e.team?.name ?? "A team")) : null;
   const off = rules.owner_bidding ? null : ownersOffSaid({ status, live });
 
   const choose = () => {

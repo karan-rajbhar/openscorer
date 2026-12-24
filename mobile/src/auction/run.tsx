@@ -1,15 +1,12 @@
 import { Stack, usePreventRemove } from "expo-router";
-import { CircleAlert, CircleCheck, Ellipsis } from "lucide-react-native";
+import { Ellipsis } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 import { play, playNext } from "@/bridge/haptics";
 import { Button, IconButton } from "@/ui/button";
-import { go } from "@/ui/go";
-import { List, Row, SectionTitle } from "@/ui/list";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
-import { useColors } from "@/ui/theme";
 import { SLOW_SEND_MS, useAutoClose } from "~/components/auction/use-auction";
 import { AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import type { PoolPlayer } from "~/lib/auction/types";
@@ -17,13 +14,13 @@ import { useReadOut } from "./bar-parts";
 import { Between } from "./between";
 import { useTimeUp } from "./clock";
 import { ToTournament } from "./entry";
-import { partPath } from "./links";
 import { Pad } from "./pad";
 import { PlayerSheet } from "./player-sheet";
 import { ResultFiles } from "./result-files";
 import { RunSheet, type RunView } from "./run-sheet";
-import { messageOf, onTop, startOf } from "./run-words";
-import { PartRows } from "./setup/part-rows";
+import { messageOf, onTop } from "./run-words";
+import { Ready } from "./setup/ready";
+import { noOwnerSaid } from "./setup/ready-words";
 import { squadsSaid } from "./sheet-words";
 import { Squads } from "./squads";
 import { useTaps } from "./taps";
@@ -71,7 +68,7 @@ export function Run({ now }: { now: LiveAuction }) {
     <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <Stack.Screen options={bar} />
       <Rest key={page}>
-        {!begun ? (status === "finished" ? <End now={now} onPlayer={show} onSquads={() => open("squads")} /> : <Start now={now} onStart={() => setStarts(true)} />)
+        {!begun ? (status === "finished" ? <End now={now} onPlayer={show} onSquads={() => open("squads")} /> : <Ready now={now} onStart={() => setStarts(true)} />)
           : !taps.lot ? <Between now={now} live={live} taps={taps} message={message} from={from?.order === order ? from.id : null} onFrom={(id) => setFrom({ id, order })} onFinish={() => open("finish")} />
           // The keys are as high as there is room for.
           : height ? <Pad now={now} live={live} lot={taps.lot} taps={taps} message={message} height={height} down={down} onDown={setDown} onPlayer={show} /> : null}
@@ -103,32 +100,13 @@ function Rest({ children }: { children: ReactNode }) {
   return <View pointerEvents={over ? "auto" : "none"} style={{ flex: 1 }}>{children}</View>;
 }
 
-function Start({ now, onStart }: { now: LiveAuction; onStart: () => void }) {
-  const colors = useColors();
-  const { steps, ready } = startOf(now.auction, now.pool);
-  return (
-    <Screen>
-      <SectionTitle title="Get it ready" />
-      <List>
-        {steps.map(({ key, label, detail, done, short }) => {
-          const fine = done && !short;
-          const Mark = fine ? CircleCheck : CircleAlert;
-          return <Row key={key} testID={`step-${key}`} title={label} note={detail} lead={<Mark size={22} color={fine ? colors.brand : colors.warning} />} onPress={() => go(partPath(now.id, key))} />;
-        })}
-      </List>
-      <Button testID="start" wide label="Start the auction" disabled={!ready} onPress={onStart} />
-      <SectionTitle title="If you like" />
-      <PartRows now={now} parts={["categories", "registration"]} />
-      <ToTournament now={now} />
-    </Screen>
-  );
-}
-
 /** It takes some seconds: everybody's figures are read again. */
-function StartSheet({ now: { busy, notice, send }, open, onClose }: { now: LiveAuction; open: boolean; onClose: () => void }) {
+function StartSheet({ now: { auction, busy, notice, send }, open, onClose }: { now: LiveAuction; open: boolean; onClose: () => void }) {
   const starting = busy === "start";
+  const alone = noOwnerSaid(auction);
   return (
     <Sheet open={open} onClose={onClose} title="Start the auction?" note="The teams are fixed from then on.">
+      {alone ? <T c="muted">{alone}</T> : null}
       {notice ? <T v="small" c={notice.tone === "error" ? "danger" : "muted"} accessibilityLiveRegion="polite">{notice.text}</T> : null}
       <Button testID="do-start" wide label={starting ? "Starting" : "Start it"} busy={starting} disabled={busy !== null} onPress={() => void send({ type: "start" })} />
       <Button wide look="ghost" label="Not yet" onPress={onClose} />
