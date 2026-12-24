@@ -85,7 +85,7 @@ export function AddSponsor({ scope, id, onClose }: ViewProps) {
   return (
     <>
       {cut ? <OnBoth url={cut.uri} /> : null}
-      <Button look="soft" size="sm" icon={Images} label={cut ? "Choose another picture" : "Choose a picture"} busy={opening} disabled={busy} onPress={() => void chooseAnother()} />
+      <Button look="soft" size="sm" icon={Images} label={cut ? "Another picture" : "Choose a picture"} busy={opening} disabled={busy} onPress={() => void chooseAnother()} />
       <NameField value={name} onChange={(v) => set({ name: v })} />
       <Button testID="add-sponsor" wide label="Add the sponsor" busy={busy} disabled={!cut || !called || opening} onPress={() => cut && void add(cut)} />
     </>
