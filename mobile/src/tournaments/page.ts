@@ -130,12 +130,14 @@ export function roundTitle(d: TournamentPage): string {
   return hasBegun(d.matches, round) ? "Next round" : d.tournament.tournament_format === "mixed" ? "Make the groups" : "Make the first round";
 }
 
-/** Who won the knockout, or got the cup after a final that nobody won: two can share it. The site's planner does not follow a first round drawn by hand: then the final says it. */
+/** Who won the knockout, or got the cup after a final that nobody won: two can share it. The site's planner does not follow a first round drawn by hand, nor one with a team that was taken out since: then the final says it. */
 function championsOf(d: TournamentPage): string[] {
   const round = nextRoundOf(d);
   if (round?.kind === "complete") return round.championIds;
-  const winner = d.matches.find((m) => stageOf(m) === "Final")?.winning_team_id;
-  return winner ? [winner] : [];
+  const final = d.matches.find((m) => stageOf(m) === "Final");
+  if (final?.winning_team_id) return [final.winning_team_id];
+  // Where the planner follows, it knows better: a final whose cup was given may be played after all.
+  return (round?.kind === "invalid" && final?.through?.team_ids) || [];
 }
 
 /** What waits for the organiser, the first to be done first. */

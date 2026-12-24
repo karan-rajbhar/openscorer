@@ -62,6 +62,9 @@ export function matchNote(match: Match, sides: MatchSide[]): string | null {
   return formatMatchResult(match);
 }
 
+/** What goes with a link to the match. */
+export const linkLine = (match: Match) => (match.status === "completed" || match.status === "abandoned" ? formatMatchResult(match) : "Follow the score live");
+
 /** Balls should be coming: not at a break, when nobody wonders why nothing moves. */
 export const isPlaying = (match: Match) => displayStatusOf(match) === "live" && !match.play_break;
 

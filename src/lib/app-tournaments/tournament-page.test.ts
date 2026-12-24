@@ -181,6 +181,9 @@ describe("what waits for the organiser", () => {
     expect(winnerOf(final({}))).toBeNull();
     const over = final({ status: "completed", result_type: "win", winning_team_id: "a" });
     expect([winnerOf(over)?.teamIds, todos(over)]).toEqual([["a"], ["close"]]);
+    // Nobody won it, and the cup was given: that stands, whoever is taken out of the tournament since.
+    const given = final({ status: "abandoned", result_type: "abandoned", through: { team_ids: ["a", "c"], cup: true } });
+    expect([winnerOf(given), todos(given)]).toEqual([{ teamIds: ["a", "c"], words: "Joint winners" }, ["close"]]);
   });
 
   it("goes on in a cup with those who had a bye, and names no winner while a semi-final is gone", () => {

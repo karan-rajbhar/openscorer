@@ -3,16 +3,15 @@ import type { ComponentRef, RefObject } from "react";
 import { Share, type View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { SITE_URL } from "@/bridge/env";
-import { formatMatchResult } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import { describeError, reportClientError } from "~/lib/report-error";
+import { linkLine } from "./match-words";
 
 /** The match's page on the website, sent with the phone's own share sheet; `said` goes above it. */
 export async function shareMatch(match: Match, said?: string): Promise<void> {
   const url = `${SITE_URL}/matches/${match.id}`;
   const teams = `${match.team1?.name} v ${match.team2?.name}`;
-  const line = match.status === "completed" ? formatMatchResult(match) : "Follow the score live";
-  await Share.share({ message: [said, teams, line, url].filter(Boolean).join("\n") });
+  await Share.share({ message: [said, teams, linkLine(match), url].filter(Boolean).join("\n") });
 }
 
 /** What `view` shows, as a picture. Should that not work, the link goes instead, with `said` above it. */
