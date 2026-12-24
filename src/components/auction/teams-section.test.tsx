@@ -195,6 +195,27 @@ describe("owners of the teams", () => {
     expect(screen.getByText(full)).toBeTruthy();
   });
 
+  it("are no longer waited for once they have signed in", async () => {
+    vi.mocked(getPendingAuctionOwners).mockResolvedValueOnce({
+      data: [{ invite_id: "i1", team_id: "tb", email: "ravi@example.com" }],
+      error: null,
+    });
+    const rules = { owner_bidding: true };
+    const { rerender } = show({ status: "live", rules });
+    expect(await screen.findByText("Not signed in yet")).toBeTruthy();
+    const teams = [
+      team("ta", "Lions", "owner-a"),
+      team("tb", "Tigers", "ravi"),
+    ];
+    rerender(section({ status: "live", rules, teams }));
+    await waitFor(() =>
+      expect(screen.queryByText("Not signed in yet")).toBeNull(),
+    );
+    expect(
+      screen.getByRole("list", { name: "Owners of Tigers" }),
+    ).toHaveTextContent("Owner");
+  });
+
   it("say how to let owners bid before the start", () => {
     show({ status: "setup", rules: { owner_bidding: false } });
     expect(screen.queryByRole("button", { name: /Add owner/ })).toBeNull();

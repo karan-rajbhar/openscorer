@@ -367,7 +367,11 @@ export function TeamsSection({
   const rulesOpen = auction.status !== "finished" && !summary.on_block;
 
   // Owners invited by email who have not signed in yet. A nicety: a
-  // failed read shows none, and the owners already in still show.
+  // failed read shows none, and the owners already in still show. Read
+  // again as an owner comes in: it may be one of them.
+  const owners = auction.teams
+    .flatMap((team) => team.owners.map((owner) => owner.id))
+    .join();
   const [pendingRound, setPendingRound] = useState(0);
   useEffect(() => {
     if (!ownersOn) return;
@@ -380,7 +384,7 @@ export function TeamsSection({
     return () => {
       live = false;
     };
-  }, [ownersOn, tournament.id, pendingRound]);
+  }, [ownersOn, tournament.id, pendingRound, owners]);
   const loadPending = useCallback(() => setPendingRound((n) => n + 1), []);
 
   return (
