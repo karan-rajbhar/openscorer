@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
+import { useOnline } from "@/bridge/use-online";
 import { FollowButton } from "@/follow/follow-button";
 import { canFollowMatch } from "@/follow/follow-words";
 import { openSitePage } from "@/links/site-page";
+import { ScorersSheet } from "@/scoring/scorers-sheet";
 import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -33,7 +35,7 @@ import type { Match, MatchTeam } from "~/lib/match-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
-import { closeMatchSheet, leaveMatchSheet, openMore, openShare, showStep, useMatchSheet } from "./match-sheet-store";
+import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
 import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
 import { replacePath } from "./replace";
 
@@ -51,7 +53,15 @@ export function MatchButtons({ match }: { match: Match }) {
   );
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, when: CalendarClock, club: Shield, delete: Trash2 };
+/** The scoring page's own sheet: before the match, that page asks for the toss first. */
+export function MatchScorers({ match }: { match: Match }) {
+  const { user } = useAuth();
+  const isOffline = !useOnline();
+  const open = useMatchSheet((s) => s.scorers && s.match?.id === match.id);
+  return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: false })} />;
+}
+
+const ICON = { report: FileText, wrong: MessageCircle, fix: Wrench, replace: UserCog, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -76,6 +86,7 @@ export function More({ match }: { match: Match }) {
   const choose = ({ key }: MoreItem) => {
     if (key === "fix") leaveFor(`/matches/${match.id}/score`);
     else if (key === "replace") leaveFor(replacePath(match.id));
+    else if (key === "scorers") openScorers();
     // An iPhone shows the page on top of this sheet: closed first, it would take the page along.
     else if (key === "report") void openSitePage(`${SITE_URL}/matches/${match.id}/report`).then(closeMatchSheet);
     else showStep(key);

@@ -21,7 +21,7 @@ export function stepName(step: Step, match: Match): string {
   }
 }
 
-export interface MoreItem { key: Step | "report" | "fix" | "replace"; title: string; note?: string }
+export interface MoreItem { key: Step | "report" | "fix" | "replace" | "scorers"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
 
@@ -36,6 +36,7 @@ export function moreOf(match: Match, { scorer, organiser, club }: Rights): MoreI
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
   if (scorer && hasPlayed(match)) read.push({ key: "replace", ...REPLACE });
   const change: MoreItem[] = [];
+  if (scorer && !isOver(match)) change.push({ key: "scorers", title: "Scorers", note: "Who may score this match" });
   if (organiser && match.status === "scheduled") change.push(step("when"));
   if (club) change.push(step("club"));
   if (organiser) change.push(step("delete"));

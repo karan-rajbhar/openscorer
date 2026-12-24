@@ -11,10 +11,12 @@ interface Shown {
   view: "menu" | "more" | Step | "picture" | "award";
   /** A step waits for the server's answer. */
   busy: boolean;
+  /** Who may score it, once this one is closed: the scoring page's sheet, on the match's page. */
+  scorers: boolean;
 }
 
 /** One sheet for every match on every page: `<MatchSheet />`, in the root layout. */
-export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", busy: false }));
+export const useMatchSheet = create<Shown>(() => ({ open: false, match: null, view: "menu", busy: false, scorers: false }));
 
 export const isStep = (view: Shown["view"]): view is Step => (STEPS as readonly string[]).includes(view);
 
@@ -23,6 +25,7 @@ export const openAward = (match: Match): void => useMatchSheet.setState({ open: 
 export const openMore = (match: Match): void => useMatchSheet.setState({ open: true, match, view: "more" });
 export const showStep = (view: Step): void => useMatchSheet.setState({ view });
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
+export const openScorers = (): void => useMatchSheet.setState({ open: false, scorers: true });
 
 /** The cross, back or a pull down: from a step to where it came from, else away. What is being sent is waited for. */
 export const leaveMatchSheet = (): void =>
