@@ -8,9 +8,11 @@ const clubs = vi.hoisted(() => ({
   updateClubLogo: vi.fn(),
   updateClubBanner: vi.fn(),
 }));
+const sponsors = vi.hoisted(() => ({ uploadSponsorLogo: vi.fn() }));
 vi.mock("~/app/players/actions", () => players);
 vi.mock("~/app/teams/actions", () => teams);
 vi.mock("~/app/clubs/actions", () => clubs);
+vi.mock("~/app/overlay/sponsor-actions", () => sponsors);
 
 import { POST } from "./[kind]/route";
 
@@ -40,6 +42,10 @@ beforeEach(() => {
   teams.updateTeamLogo.mockResolvedValue({ data: "https://t/1", error: null });
   clubs.updateClubLogo.mockResolvedValue({ data: "https://c/1", error: null });
   clubs.updateClubBanner.mockResolvedValue({ data: null, error: "Not yours" });
+  sponsors.uploadSponsorLogo.mockResolvedValue({
+    data: [{ logo_url: "https://s/old" }, { logo_url: "https://s/new" }],
+    error: null,
+  });
 });
 
 describe("POST /api/app/photo/{kind}", () => {
@@ -59,8 +65,33 @@ describe("POST /api/app/photo/{kind}", () => {
     expect(await (await send("banner?id=c_1")).json()).toEqual({ url: null, error: "Not yours" });
   });
 
+  it("sends a sponsor's logo as the site's own form does, with its name and places", async () => {
+    const res = await send("sponsor?id=c_1&scope=club&name=Ash%20%26%20Sons&slots=corner&slots=break");
+    // The new one is the last of the list.
+    expect(await res.json()).toEqual({ url: "https://s/new", error: null });
+    const form = sponsors.uploadSponsorLogo.mock.calls[0]![0] as FormData;
+    const file = form.get("file") as Blob;
+    form.delete("file");
+    expect([...form.entries()]).toEqual([
+      ["scope", "club"],
+      ["scopeId", "c_1"],
+      ["name", "Ash & Sons"],
+      ["slots", "corner"],
+      ["slots", "break"],
+    ]);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(JPEG);
+  });
+
+  it("leaves it to the site who may add a sponsor, and what is missing", async () => {
+    sponsors.uploadSponsorLogo.mockResolvedValue({ data: null, error: "Give the sponsor a name" });
+    const res = await send("sponsor?id=t-1");
+    expect(await res.json()).toEqual({ url: null, error: "Give the sponsor a name" });
+    const form = sponsors.uploadSponsorLogo.mock.calls[0]![0] as FormData;
+    expect([form.get("scope"), form.get("name"), form.getAll("slots")]).toEqual(["", "", []]);
+  });
+
   it("needs to know whose, and nothing else will do", async () => {
-    for (const path of ["team", "team?id=", "club?id=a/b", "banner?id=..", `team?id=${"x".repeat(200)}`]) {
+    for (const path of ["team", "team?id=", "club?id=a/b", "banner?id=..", "sponsor?scope=club&name=Ash", `team?id=${"x".repeat(200)}`]) {
       expect((await send(path)).status, path).toBe(400);
     }
     for (const path of ["nobody?id=1", "constructor?id=1", "toString"]) {
