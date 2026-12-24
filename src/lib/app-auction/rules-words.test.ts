@@ -66,6 +66,8 @@ describe("a mistake", () => {
   it("is said at its field, in the words of the check that the server runs", () => {
     expect(wrong("purse", { purse: "" })).toEqual({ field: "purse", message: "The purse is a whole amount above 0" });
     expect(wrong("base_price", { base_price: "0" })).toEqual({ field: "base_price", message: "The base price is a whole amount above 0" });
+    // "Above 0" would be no answer.
+    expect(wrong("purse", { purse: "1200000000" })).toEqual({ field: "purse", message: "The most is 1,00,00,00,000" });
     expect(wrong("reoffer_percent", { reoffer_percent: "5" })?.field).toBe("reoffer_percent");
     // Without owners who bid there is no clock, and so no mistake in one.
     expect(wrong("timer_seconds", { timer_seconds: "400" }, { ...RULES, owner_bidding: true })).toEqual({ field: "timer_seconds", message: "The clock runs between 5 and 300 seconds" });

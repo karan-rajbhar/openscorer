@@ -125,6 +125,21 @@ describe("cleanRules", () => {
     ).toThrow(AuctionError);
   });
 
+  it("says how much an amount can be to whoever sets a larger one", () => {
+    const most = "The most is 1,00,00,00,000";
+    expect(() => cleanRules(rules({ purse: 1_200_000_000 }))).toThrow(most);
+    expect(() =>
+      cleanRules(rules({ increments: [{ from: 0, step: 1_000_000_001 }] })),
+    ).toThrow(most);
+    expect(() =>
+      cleanRules(
+        rules({ categories: [{ name: "Gold", base_price: 10_000_000_000 }] }),
+      ),
+    ).toThrow(most);
+    expect(() => cleanRules(rules({ purse: 0 }))).toThrow(/above 0/);
+    expect(cleanRules(rules({ purse: 1_000_000_000 })).purse).toBe(1e9);
+  });
+
   it("names categories once each and gives each an id", () => {
     const clean = cleanRules(
       rules({

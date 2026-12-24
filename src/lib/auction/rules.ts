@@ -69,7 +69,14 @@ function need(
   field: string,
 ): number {
   const n = wholeIn(value, min, max);
-  if (n === null) throw wrong(message, field);
+  if (n === null) {
+    // "Above 0" is no answer to an amount that is too large.
+    const most = max === MAX_AMOUNT && Number(value) > max;
+    throw wrong(
+      most ? `The most is ${max.toLocaleString("en-IN")}` : message,
+      field,
+    );
+  }
   return n;
 }
 
