@@ -37,15 +37,16 @@ function withRules(docs: Docs, change: RulesChange): Docs {
   return { ...withPlayers(docs, lost, null), auction: { ...auction, rules: next, version: auction.version + 1 } };
 }
 
-/** What is on its way and what waits behind it, from whichever page. */
-let line: Promise<void> | null = null;
+/** What is on its way and what waits behind it, from whichever page, by the auction's id: another one's keys do not show it, and must not wait for it. */
+const lines: Record<string, Promise<void> | undefined> = {};
 
 /** What `waits` comes after what is under way: another switch, another player. Else nothing is sent (undefined): it is a key tapped twice. */
-function inLine(send: () => Promise<void>, waits: boolean): Promise<void> | undefined {
+function inLine(id: string, send: () => Promise<void>, waits: boolean): Promise<void> | undefined {
+  const line = lines[id];
   if (line && !waits) return undefined;
   const sent = line ? line.then(send) : send();
-  line = sent;
-  void sent.then(() => { if (line === sent) line = null; });
+  lines[id] = sent;
+  void sent.then(() => { if (lines[id] === sent) lines[id] = undefined; });
   return sent;
 }
 
@@ -68,7 +69,7 @@ export function useChanges(now: LiveAuction) {
   // A name of its own: under the tournament's alone, a switch would do nothing while another page sends.
   const { busy, send } = useSend(`${id} rules`);
   const change = <Data,>(what: string, action: () => Promise<{ data: Data | null; error: string | null }>, as: (docs: Docs, data: Data) => Docs, { done, waits = false }: Sending<Data> = {}) =>
-    inLine(() => {
+    inLine(id, () => {
       const before = newer(heard.current, useMade.getState()[id]);
       return send(what, action, ({ data }, there) => {
         useMade.setState({ [id]: as(before, data!) });

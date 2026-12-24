@@ -129,6 +129,23 @@ describe("a rule", () => {
     expect(sent).toEqual([{ purse: 25_000 }]);
   });
 
+  it("is saved while the answer about another tournament's auction is still to come", async () => {
+    const first = await open();
+    Object.assign(net, { lost: true, answer: 3_000 });
+    first.tap("rule-reoffer_unsold");
+    await first.pass(100);
+    first.leave();
+    Object.assign(net, { lost: false, answer: 150 });
+    const p = await open({ at: { id: "t2" } });
+    p.tap("rule-purse");
+    p.type("purse", "25000");
+    p.tap("save-rule");
+    await p.pass(600);
+    expect(p.says("sheet")).toBeNull();
+    expect((await p.rules()).purse).toBe(25_000);
+    await p.pass(3_000);
+  });
+
   it("refused by the server says so in its words", async () => {
     const p = await open({ players: 3, done: [{ type: "start" }, { type: "next", player_id: "p1" }, { type: "bid", team_id: "lions", amount: 5_000 }, { type: "sell" }] });
     p.tap("rule-purse");

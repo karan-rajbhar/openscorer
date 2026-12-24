@@ -118,12 +118,14 @@ const wire = <V,>(value: V): V => JSON.parse(JSON.stringify(value)) as V;
 export const net = { down: false, lost: false, answer: 150, news: 150 };
 
 let ds: InstanceType<typeof MemoryDataSource>;
+/** The tournament whose auction it is. */
+let cup = "t1";
 /** Every change that left the phone, in order. */
 export const sent: unknown[] = [];
 
 /** The documents as they are by now reach the page. */
 const hear = async () => {
-  const docs = await Promise.all([AUCTIONS, AUCTION_POOL, AUCTION_RESULTS, AUCTION_LIVE].map(async (table) => [table, await ds.getById(table, "t1")] as const));
+  const docs = await Promise.all([AUCTIONS, AUCTION_POOL, AUCTION_RESULTS, AUCTION_LIVE].map(async (table) => [table, await ds.getById(table, cup)] as const));
   act(() => { for (const [table, doc] of docs) ears.get(table)?.next(doc); });
 };
 const later = <Done,>(work: () => Promise<Done>) =>
@@ -160,29 +162,30 @@ async function hall({ rules = {}, players = 0, done = [] }: Hall) {
   ds = new MemoryDataSource({
     users: [person("org", "Organiser"), ...ids.map((id) => person(id, `Player ${id}`))],
     users_private: [{ id: "org", email: "org@example.org" }],
-    tournaments: [{ id: "t1", name: "Harvest Cup", created_by: "org", club_id: null }],
+    tournaments: [{ id: cup, name: "Harvest Cup", created_by: "org", club_id: null }],
     teams: teams.map(([id, name]) => ({ id, name, short_name: null, logo_url: null, primary_color: null, club_id: null, created_by: "org", roster: [] })),
-    tournament_registrations: teams.map(([id]) => ({ id: `r-${id}`, tournament_id: "t1", team_id: id, status: "confirmed" })),
+    tournament_registrations: teams.map(([id]) => ({ id: `r-${id}`, tournament_id: cup, team_id: id, status: "confirmed" })),
   });
-  await store.createAuction(ds, "org", "t1");
-  await store.saveRules(ds, "org", "t1", { purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 3, max_squad: 5, ...rules });
+  await store.createAuction(ds, "org", cup);
+  await store.saveRules(ds, "org", cup, { purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 3, max_squad: 5, ...rules });
   // Not put up in the order of their names; a hundred at a time, as the server takes them.
   const turned = [...ids].reverse();
-  for (let i = 0; i < ids.length; i += 100) await store.addPoolPlayers(ds, "org", "t1", turned.slice(i, i + 100), { trusted: true });
+  for (let i = 0; i < ids.length; i += 100) await store.addPoolPlayers(ds, "org", cup, turned.slice(i, i + 100), { trusted: true });
 }
 
 let commands = 0;
 /** The auctioneer does something, on another phone. */
 const command = async (action: AuctionAction) => {
-  const live = await ds.getById(AUCTION_LIVE, "t1");
-  await store.runCommand(ds, { uid: "org", organiser: true }, "t1", { ...action, id: `command-${++commands}`, rev: (live?.rev as number | undefined) ?? 0 });
+  const live = await ds.getById(AUCTION_LIVE, cup);
+  await store.runCommand(ds, { uid: "org", organiser: true }, cup, { ...action, id: `command-${++commands}`, rev: (live?.rev as number | undefined) ?? 0 });
 };
 
 /** One of the set-up's pages (`rules`, `categories`), opened. `at`: what else is in its address. */
 export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Record<string, string> } = {}) {
+  params = { id: "t1", ...at };
+  cup = params.id!;
   await hall(of);
   for (const action of of.done ?? []) await command(action);
-  params = { id: "t1", ...at };
   // Not for the type checker: what the page is made of is the app's, and has its own types there.
   const { default: Page } = (await import(/* @vite-ignore */ `../../../../mobile/src/app/tournaments/[id]/auction/${name}.tsx`)) as { default: ComponentType };
   const page = render(<Page />);
@@ -213,24 +216,26 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     /** On, or chosen. */
     on: (id: string) => (at_(id)?.getAttribute("aria-checked") ?? at_(id)?.getAttribute("aria-pressed")) === "true",
     all: () => plain(page.container.textContent)!,
+    /** Back, to another page. */
+    leave: () => page.unmount(),
     command: async (action: AuctionAction) => { await command(action); await hear(); },
     /** The same, and the news of it has not come yet. */
     unheard: command,
     /** Another organiser changes something. */
-    other: async (change: RulesChange) => { await store.saveRules(ds, "org", "t1", change); await hear(); },
+    other: async (change: RulesChange) => { await store.saveRules(ds, "org", cup, change); await hear(); },
     /** The documents as the server has them. */
-    rules: async () => (await store.loadAuction(ds, "t1"))!.rules,
+    rules: async () => (await store.loadAuction(ds, cup))!.rules,
     teams: async (teams: (Pick<AuctionTeam, "id"> & Partial<AuctionTeam>)[]) => {
-      const auction = (await ds.getById(AUCTIONS, "t1"))!;
+      const auction = (await ds.getById(AUCTIONS, cup))!;
       const known = auction.teams as AuctionTeam[];
-      await ds.update(AUCTIONS, "t1", { teams: known.map((team) => ({ ...team, ...teams.find((t) => t.id === team.id) })), version: (auction.version as number) + 1 });
+      await ds.update(AUCTIONS, cup, { teams: known.map((team) => ({ ...team, ...teams.find((t) => t.id === team.id) })), version: (auction.version as number) + 1 });
       await hear();
     },
-    pool: async () => ((await ds.getById(AUCTION_POOL, "t1"))!.players as { id: string; category_id: string | null }[]),
+    pool: async () => ((await ds.getById(AUCTION_POOL, cup))!.players as { id: string; category_id: string | null }[]),
     /** Players go into a category, or out of it, on another phone. */
-    put: async (ids: string[], category: string | null, news = true) => { await store.setPlayersCategory(ds, "org", "t1", ids, category); if (news) await hear(); },
+    put: async (ids: string[], category: string | null, news = true) => { await store.setPlayersCategory(ds, "org", cup, ids, category); if (news) await hear(); },
     /** Another organiser takes a player off the list. */
-    drop: async (id: string) => { await store.removePoolPlayer(ds, "org", "t1", id); await hear(); },
+    drop: async (id: string) => { await store.removePoolPlayer(ds, "org", cup, id); await hear(); },
   };
 }
 
