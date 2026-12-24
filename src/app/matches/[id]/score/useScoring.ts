@@ -1128,9 +1128,9 @@ export function useScoring(
 
   const loadMatch = useCallback(async () => {
     const shown = snapshotRef.current;
-    const result = await getMatch(matchId);
+    const result = await getMatch(matchId).catch(() => null);
     // Not over an Undo made meanwhile, nor without a ball that still waits.
-    if (snapshotRef.current !== shown || notConfirmed().length > 0) return;
+    if (!result || snapshotRef.current !== shown || notConfirmed().length > 0) return;
     if (result.error) {
       setError(result.error);
     } else if (result.data) {

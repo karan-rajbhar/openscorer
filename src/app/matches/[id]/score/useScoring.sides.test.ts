@@ -1760,6 +1760,16 @@ describe("the match is read once more after the ball that won it", () => {
     expect(chase(r)).toEqual(["live", 0]);
   });
 
+  // An error nobody takes fails the whole run.
+  it("and that read gets no answer", async () => {
+    const { r } = await toWin(null);
+    net.reads = false;
+    await balls(r, 1, { runsScored: 1 });
+    await saved();
+    await settled();
+    expect(chase(r)).toEqual(["completed", 1]);
+  });
+
   it("and that ball still waits", async () => {
     const { r, waits } = await toWin(8);
     net.answers = 0;
