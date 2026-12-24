@@ -147,3 +147,39 @@ describe("what stands around a name in a chat", () => {
     ).toEqual(["Asha Rao", "Dev Patel"]);
   });
 });
+
+describe("what is private, in a pasted list", () => {
+  // As people write it, copy it out of their contacts, or have it drawn.
+  it.each([
+    "9876543210",
+    "+91-98765-43210",
+    "(0987) 654.3210",
+    "98765*43210",
+    "98765_43210",
+    "98765\u201143210",
+    "98765 \u2013 43210",
+    "\u202a+91\u00a098765\u00a043210\u202c",
+    "\u096f\u096e\u096d\u096c\u096b \u096a\u0969\u0968\u0967\u0966",
+    [..."9876543210"].join("\ufe0f\u20e3") + "\ufe0f\u20e3",
+  ])("is left out: the phone number %s", (phone) => {
+    for (const line of [
+      `Asha Rao ${phone}`,
+      `Asha Rao, ${phone}`,
+      `1. ${phone} Asha Rao`,
+      `Asha Rao (${phone}) - Bowler`,
+      `Asha Rao Ph: ${phone}`,
+      `Asha Rao - Mobile no. ${phone}`,
+      `Asha Rao\nPhone: ${phone}`,
+    ]) {
+      expect(namesFrom(line)).toEqual(["Asha Rao"]);
+    }
+  });
+
+  it("is left out: an email address and a link", () => {
+    expect(
+      namesFrom(
+        "Asha Rao asha.r_7@example.co.in\nDev Patel <dev@example.com> - paid\nbala@example.com\nOla Reed https://example.com/players/ola?id=7\nwww.example.com\n@Chetan Shah",
+      ),
+    ).toEqual(["Asha Rao", "Dev Patel", "Ola Reed", "Chetan Shah"]);
+  });
+});

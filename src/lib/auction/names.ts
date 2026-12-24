@@ -18,9 +18,16 @@ const AT_THE_END = new RegExp(
 );
 /** A heading between the names, also in a chat's bold: "Bowlers:". */
 const HEADING = /:[\s*_~-]*$/;
-/** Wherever it stands: as part of a name it would be on a public page. What follows it is said of the player, as after a dash. */
+/** An email address or a link, and "Email id:" before it. */
+const ADDRESS =
+  /(?:e-?mail(?: id)?\W*)?(?:mailto:)?(?:[\w.+-]{1,64}@|https?:\/\/|www\.)\S+/giu;
+/**
+ * Wherever it stands and however it is written: as part of a name it would
+ * be on a public page. "Mobile no." goes with it, and what follows is said
+ * of the player, as after a dash.
+ */
 const PHONE =
-  /[^\p{L}\p{M}\p{N}.)]*\d(?:[\s()./-]*\d){6,}[^\p{L}(]*/gu;
+  /(?:(?:(?:^|[^\p{L}\p{M}\p{N}.)]+)(?:phone|ph|mobile|mob|cell|contact|number|no))+[^\p{L}\p{N}]*|[^\p{L}\p{M}\p{N}.)]*)\p{N}(?:[^\p{L}\p{N}]*\p{N}){6,}[^\p{L}(]*/giu;
 /** Numbering, bullets, ticks, the stars of bold text: whatever is before the first letter, and after the name. */
 const BEFORE = /^[^\p{L}]+/u;
 const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
@@ -35,10 +42,12 @@ function countNames(text: string): Map<string, { name: string; times: number }> 
   for (const piece of list.split(BETWEEN).map(cleanName)) {
     if (HEADING.test(piece)) continue;
     const name = piece
+      .replace(ADDRESS, " - ")
       .replace(PHONE, " - ")
       .replace(BEFORE, "")
       .replace(AFTER, "")
-      .replace(AT_THE_END, "");
+      .replace(AT_THE_END, "")
+      .replace(AFTER, "");
     if (name.length < 2) continue;
     const key = name.toLowerCase();
     const before = all.get(key);
