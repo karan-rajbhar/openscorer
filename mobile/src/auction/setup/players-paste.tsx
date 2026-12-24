@@ -47,6 +47,8 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   const asked = turn && lines?.find((line) => line.name === turn.names[turn.at]);
   // The buttons of one question stand where those of the next will: a tap meant for the one must not answer the other.
   const aim = useAim(typing ? "the text" : asked ? asked.name : "the list");
+  /** What a tap here does was read here. */
+  const goes = (go: () => void) => { if (aim.mayGo() === "go") go(); };
 
   /** Five at a time. Those that have been looked up stay so: after a failure it goes on from there. */
   const check = () => {
@@ -141,7 +143,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
           <Button testID="back" wide look="ghost" label="Back" onPress={leave} />
         </>
       ),
-      footer: <Button testID="check-names" wide label={looks ? `Looking up ${count.done} of ${count.of}` : names.length ? `Check ${names.length} ${names.length === 1 ? "name" : "names"}` : "Check the names"} busy={looks} disabled={busy !== null || names.length === 0 || tooMany} onPress={check} />,
+      footer: <Button testID="check-names" wide label={looks ? `Looking up ${count.done} of ${count.of}` : names.length ? `Check ${names.length} ${names.length === 1 ? "name" : "names"}` : "Check the names"} busy={looks} disabled={busy !== null || names.length === 0 || tooMany} onPress={() => goes(check)} />,
     };
   }
 
@@ -179,8 +181,6 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   const inside = (lines ?? []).filter((line) => isIn(line, there)).map((line) => (typeof line.as === "object" ? line.as.name : line.name));
   const twice = twiceIn(text);
   const off = busy !== null;
-  /** What a tap here does was read here. */
-  const goes = (go: () => void) => () => { if (aim.mayGo() === "go") go(); };
   return {
     waiting, title: "Who comes in?", note: listSaid(rest) || undefined,
     body: (
@@ -197,7 +197,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
                 <Row
                   key={line.name} testID={`line-${line.name}`} title={who?.name ?? line.name} note={lineSaid(line)} noteLines={0} lead={<Avatar name={who?.name ?? line.name} url={who?.photo} size={36} />}
                   end={line.as === "ask" ? <Chip tone="warn" label="Decide" /> : asksAgain ? undefined : <Tick on={line.as !== "out"} />} disabled={off}
-                  onPress={goes(() => (asksAgain ? setTurn({ names: [line.name], at: 0 }) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
+                  onPress={() => goes(() => (asksAgain ? setTurn({ names: [line.name], at: 0 }) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
                 />
               );
             }}
@@ -209,10 +209,10 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       <>
         {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length)}</T> : null}
         {works ? <Button testID="add-list" wide busy label={`Adding ${landed} of ${goal?.length ?? coming}`} onPress={add} />
-          : asks.length ? <Button testID="decide" wide label={`Decide ${asks.length} ${asks.length === 1 ? "name" : "names"}`} disabled={off} onPress={goes(() => setTurn({ names: asks, at: 0 }))} />
-          : coming ? <Button testID="add-list" wide label={`Add ${playersSaid(coming)}`} disabled={off || full !== null} onPress={goes(add)} />
-          : <Button testID="done" wide label="Done" disabled={off} onPress={goes(finish)} />}
-        <Button testID="change-list" wide look="ghost" label="Change the list" disabled={off} onPress={change} />
+          : asks.length ? <Button testID="decide" wide label={`Decide ${asks.length} ${asks.length === 1 ? "name" : "names"}`} disabled={off} onPress={() => goes(() => setTurn({ names: asks, at: 0 }))} />
+          : coming ? <Button testID="add-list" wide label={`Add ${playersSaid(coming)}`} disabled={off || full !== null} onPress={() => goes(add)} />
+          : <Button testID="done" wide label="Done" disabled={off} onPress={() => goes(finish)} />}
+        <Button testID="change-list" wide look="ghost" label="Change the list" disabled={off} onPress={() => goes(change)} />
       </>
     ),
   };

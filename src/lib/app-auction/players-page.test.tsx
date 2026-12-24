@@ -237,7 +237,25 @@ describe("a list of names from a chat", () => {
     expect(p.says("sheet")).toContain("Twice in your list, and added once: Ola Reed.");
     expect(p.says("add-list")).toBe("Add 2 players");
   });
+});
 
+describe("a list of names, once it has been looked up", () => {
+  it("is not left, nor looked at again, by the second tap of a hasty finger", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nOla Reed");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    // After the last question "Change the list" stands where "Do not add" was.
+    await p.tap("leave-out", 200);
+    await p.tap("change-list");
+    expect(p.says("add-list")).toBe("Add 1 player");
+    // And "Check" where "Change the list" was: all of it is looked up, so that would be the list again at once.
+    await p.tap("change-list", 200);
+    await p.tap("check-names");
+    expect(p.has("names")).toBe(true);
+  });
 });
 
 describe("a list of names on a weak line", () => {
