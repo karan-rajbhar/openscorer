@@ -9,7 +9,8 @@
  *   (`squad-leavers.ts`);
  * - `club_memberships.user_snapshot` when a membership's user changes;
  * - roster entries, membership snapshots and leaderboard names when a
- *   profile's name, avatar or username changes;
+ *   profile's name, avatar or username changes, and a new name in the
+ *   matches they are playing now;
  * - the photo on the player's auction cards when their avatar changes, and
  *   on a team in its auctions when its logo does.
  *
@@ -25,6 +26,7 @@ import {
 import type { DataSource, Doc, NativeFilter, QueryOptions } from "./datasource";
 import { addToRoster, refreshPlayerIdentity, refreshRoster } from "./denorm";
 import { SEARCH_FIELDS, searchFieldsOf, userSnapshot } from "./derive.mjs";
+import { bumpLiveState, liveMatchesOf } from "./live-state";
 import { noteLeaver } from "./squad-leavers";
 
 const IDENTITY_FIELDS = ["full_name", "avatar_url", "username"] as const;
@@ -157,7 +159,19 @@ export class DerivedFieldsDataSource implements DataSource {
     const changed = IDENTITY_FIELDS.filter(
       (f) => f in patch && (before?.[f] ?? null) !== (patch[f] ?? null),
     );
-    if (changed.length) await refreshPlayerIdentity(this.inner, id);
+    if (!changed.length) return;
+    const teams = await refreshPlayerIdentity(this.inner, id);
+    if (changed.includes("full_name")) {
+      try {
+        const name = (patch.full_name ?? null) as string | null;
+        for (const match of await liveMatchesOf(this.inner, teams)) {
+          await bumpLiveState(this.inner, match.id, null, { id, name });
+        }
+      } catch (err) {
+        // The profile is saved; the match shows the old name until it is over.
+        console.error("Refreshing the player's name in live matches failed:", err);
+      }
+    }
     if (!changed.includes("avatar_url")) return;
     try {
       await refreshAuctionPhoto(this.inner, id);

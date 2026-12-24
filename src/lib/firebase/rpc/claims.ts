@@ -36,7 +36,7 @@ import {
   soundKey,
   soundToken,
 } from "../derive.mjs";
-import type { LiveStateLastChange } from "../live-state";
+import { liveMatchesOf, type LiveStateLastChange } from "../live-state";
 import { DbQueryError } from "../query-builder";
 import { PLAYER_MATCHES_COLLECTION } from "../scorecard";
 import { runScoringTransaction, type DocReader, type ScoringTx } from "../scoring/tx";
@@ -59,7 +59,6 @@ import {
 } from "./claim-docs";
 import {
   giveTo,
-  liveMatchesOf,
   moveSome,
   recordedMatches,
   withoutAccount,

@@ -26,9 +26,10 @@
 
 import type { Firestore } from "firebase-admin/firestore";
 import type { CorrectionNote } from "~/lib/scoring-correction";
-import type { DataSource } from "./datasource";
+import type { DataSource, Doc } from "./datasource";
 import { canonicalJson } from "./derive.mjs";
 import { nextWicketStreaks } from "./live-events";
+import { LIVE_SCORECARD_COLLECTION, type LiveScorecardDoc } from "./live-scorecard";
 import { stageFullLiveScorecard } from "./live-scorecard-sync";
 import { OVERS_COLLECTION } from "./scorecard";
 import { inningsLimits } from "./scoring/result";
@@ -412,12 +413,59 @@ export async function isLiveStateBehind(
 }
 
 /**
+ * Live matches of these teams: an innings in play has no records yet, so
+ * `recordedMatches` (`rpc/merge-player.ts`) cannot see them. 2 queries for
+ * every ten teams.
+ */
+export async function liveMatchesOf(ds: DataSource, teams: string[]): Promise<Doc[]> {
+  const live = new Map<string, Doc>();
+  for (let i = 0; i < teams.length; i += 10) {
+    const group = teams.slice(i, i + 10);
+    for (const field of ["team1_id", "team2_id"]) {
+      const matches = await ds.query("matches", [
+        { field, op: "in", value: group },
+        { field: "status", op: "==", value: "live" },
+      ]);
+      for (const m of matches) live.set(m.id, m);
+    }
+  }
+  return [...live.values()];
+}
+
+export interface RenamedPlayer {
+  id: string;
+  name: string | null;
+}
+
+/** The scoreboard with a player's new name, now and for every ball to come. What it says of the last ball alone comes right with the next. */
+function boardWithName(prev: LiveStateDoc, { id, name }: RenamedPlayer): Partial<LiveStateDoc> {
+  return {
+    refs: { ...prev.refs, names: { ...prev.refs?.names, [id]: name } },
+    ...(prev.striker_id === id && { striker_name: name }),
+    ...(prev.non_striker_id === id && { non_striker_name: name }),
+    ...(prev.bowler_id === id && { current_bowler_name: name }),
+    ...(prev.last_wicket?.player_id === id && { last_wicket: { ...prev.last_wicket, name } }),
+  };
+}
+
+/** The live scorecard with a player's new name, if they are on it. */
+async function stageNameOnCard(t: ScoringTx, matchId: string, { id, name }: RenamedPlayer): Promise<void> {
+  const card = await t.doc<LiveScorecardDoc>(LIVE_SCORECARD_COLLECTION, matchId);
+  if (!card?.players?.includes(id)) return;
+  const names = card.players.map((player, i) => (player === id ? name : (card.names?.[i] ?? null)));
+  t.put(LIVE_SCORECARD_COLLECTION, matchId, { ...card, names, version: (card.version ?? 0) + 1 });
+}
+
+/**
  * Tell a match's viewers about a change the scoreboard does not show (a
  * squad): the next version of the stored doc and nothing else, so a tab that
  * shows the squad re-reads it while the rest read nothing. 2 reads, this doc
  * and the live scorecard its copy lives on, where {@link writeLiveState}
  * rebuilds everything from the stored rows, and names no innings, so
  * scorers and viewers re-read too.
+ *
+ * `renamed`: a player goes by another name now. Both documents keep the names
+ * they have seen, and every ball takes them over from the one before it.
  *
  * No `events`: the last ball's graphics must not play again. `refs` stay, so
  * a bowler's wicket streak survives. A match with no doc yet has no viewers
@@ -427,6 +475,7 @@ export async function bumpLiveState(
   ds: DataSource,
   matchId: string,
   db?: Firestore | null,
+  renamed?: RenamedPlayer,
 ): Promise<LiveStateDoc | null> {
   const now = new Date().toISOString();
   return runScoringTransaction({ db, ds }, async (t) => {
@@ -434,6 +483,7 @@ export async function bumpLiveState(
     if (!prev) return null;
     const doc: LiveStateDoc = {
       ...prev,
+      ...(renamed && boardWithName(prev, renamed)),
       events: [],
       updated_at: now,
       version: (prev.version ?? 0) + 1,
@@ -442,6 +492,7 @@ export async function bumpLiveState(
       client_action: null,
     };
     t.put(LIVE_STATE_COLLECTION, matchId, doc);
+    if (renamed) await stageNameOnCard(t, matchId, renamed);
     return doc;
   });
 }
