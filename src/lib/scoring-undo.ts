@@ -21,6 +21,7 @@ import { settingsOf } from "~/app/matches/[id]/score/match-settings";
 import type { BallEvent } from "~/app/matches/types";
 import type { LastBall } from "./firebase/scorecard";
 import { seqCounterOf } from "./firebase/scorecard";
+import { penaltyCountsFor } from "./firebase/scoring/recompute";
 import { docsBeforeLast } from "./firebase/scoring/undo-docs";
 import type { MatchesRow } from "./firebase/types";
 import type { Match } from "./match-types";
@@ -243,8 +244,12 @@ export function entryForChange<S extends StateLike>(
   const last = now.sameInnings ? after.base!.innings.last_ball : null;
   const total = ({ snapshot }: S) =>
     num(snapshot.match.innings?.find((i) => i.id === inningsId)?.total_runs);
+  // Penalty runs to the side that has not batted yet are logged here, and
+  // count in its own innings.
+  const elsewhere = last?.penalty_team_id && !penaltyCountsFor(last, after.base!.innings);
+  const added = elsewhere ? 0 : num(last?.runs_scored) + num(last?.extras);
   // Another ball was corrected with it: `before` does not have that.
-  if (last && total(after) - total(before) !== num(last.runs_scored) + num(last.extras)) return null;
+  if (last && total(after) - total(before) !== added) return null;
   return {
     ballSeq: to,
     inningsId,

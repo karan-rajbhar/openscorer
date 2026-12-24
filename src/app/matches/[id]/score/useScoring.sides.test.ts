@@ -974,6 +974,27 @@ it("a ball put back without a signal brings back who came in and who bowled", as
   expect(ballsStored()).toEqual([8]);
 });
 
+it("runs to the side that has not batted yet are taken back without a signal", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 2 });
+  await doing(() =>
+    r.current.handleAwardPenalty({ teamId: "TB", type: "penalty", runs: 5, reason: "Time wasting" }),
+  );
+  await saved();
+  await settled();
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  expect(toast.error).not.toHaveBeenCalled();
+  await balls(r, 1, { runsScored: 4 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  const log = (side.ds.all("overs") as unknown as OversRow[]).flatMap((o) => o.balls);
+  expect(log.map((b) => b.extra_type ?? b.runs_scored)).toEqual([2, 4]);
+});
+
 it("nobody who bowled in the last over is taken for the next one, without a signal", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();
