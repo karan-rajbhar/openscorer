@@ -176,7 +176,7 @@ const SYNC_TIMEOUT_MS = 15_000;
 /**
  * How long the screen waits, once the server has answered, for what the
  * device is still reading (the undo history). Past it the screen shows
- * without: undo then waits for the server, as on a new phone.
+ * without: undo then goes by the documents, as on a new phone.
  */
 const DEVICE_WAIT_MS = 1_000;
 
@@ -573,7 +573,7 @@ export function useScoring(
   const saveUndoHistory = useCallback(() => {
     if (typeof window === "undefined") return;
     // In the device store (`~/lib/device-store`); not saved (storage full
-    // or blocked): undo then waits for the server after a reload.
+    // or blocked): after a reload undo then goes by the documents.
     saveUndoCopy(matchId, {
       v: 1,
       stack: undoStackRef.current.slice(-6),
