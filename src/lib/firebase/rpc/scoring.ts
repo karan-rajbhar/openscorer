@@ -107,6 +107,7 @@ import {
   ballDocsAfter,
   battingWithCrease,
   bowlingWithBowler,
+  cameOnBefore,
   canApplyIncrementally,
   checkBallArgs as checkBall,
   creaseChangeError,
@@ -271,8 +272,12 @@ function captureDelta(ctx: ScoringContext) {
   };
 }
 
-/** How many recent client action ids a match remembers. */
-const CLIENT_ACTION_MEMORY = 20;
+/**
+ * How many recent client action ids a match remembers: those of about eight
+ * overs, for a phone that heard no answer while the other one scored on. An
+ * id is 37 bytes in the document.
+ */
+const CLIENT_ACTION_MEMORY = 60;
 
 /** Thrown inside a transaction (so nothing is written) for a replayed action. */
 class ActionAlreadyApplied extends Error {
@@ -343,6 +348,9 @@ async function guardClientAction(
         ? ((await loadCurrentInnings(t, match)) as WithId<InningsRow> | null)
         : null;
   if (id && appliedActionIdsOf(match, innings).includes(id)) {
+    // Sent twice at one moment, this may be the second try of the one that
+    // lost: the documents of its first were never stored.
+    if (ctx.delta) ctx.delta.value = null;
     throw new ActionAlreadyApplied();
   }
   // After the replay check: an action already applied has moved the score
@@ -1752,13 +1760,13 @@ async function undoInTransaction(
   }
 
   const remaining = bundle.balls.filter((b) => b.id !== last.id);
-  // The crease and bowler the undone entry was recorded with (a retirement
-  // has no bowler) are the state just before it, whatever the remaining log
-  // would give: a strike or a bowler changed by hand since the ball before.
+  // The crease and bowler the undone entry was recorded with are the state
+  // just before it, whatever the remaining log would give: a strike or a
+  // bowler changed by hand since the ball before.
   const out = runRecompute(bundle, remaining, now, {
     striker: last.batsman_id ?? null,
     nonStriker: last.non_striker_id ?? null,
-    bowler: last.bowler_id ?? null,
+    bowler: last.bowler_id ?? last.on_bowler_id ?? null,
   });
   // Removing the ball that closed an innings (or finished the match) reopens
   // that innings so scoring can resume from it.
@@ -2837,6 +2845,7 @@ async function awardToFieldingSide(
       extras: args.p_runs,
       extra_type: type,
       penalty_team_id: args.p_team_id,
+      ...(theirs ? {} : cameOnBefore(current)),
       seq,
       commentary: `${type === "bonus" ? "Bonus" : "Penalty"}: +${args.p_runs} runs awarded to fielding team (${reason ?? ""})`,
     };
@@ -3062,7 +3071,8 @@ export async function replaceBatter(
           : b,
       );
     const edited = { ...bundle, batting };
-    const out = runRecompute(edited, balls, now);
+    // From the log with their name in it: nobody changes ends by this.
+    const out = runRecompute({ ...edited, balls }, balls, now);
     const after = writeRecompute(t, edited, out, balls, now);
     await syncIfCompleted(t, match, innings, after, now);
     inningsNumber = innings.innings_number;
@@ -3166,12 +3176,14 @@ export async function movePlayer(
       t.where<InningsRow>("innings", [["match_id", "==", matchId]]),
       t.where<OversRow>(OVERS_COLLECTION, [["match_id", "==", matchId]]),
     ]);
+    // Whoever was on when a batter retired may never have bowled.
+    const part = (key: string, value: unknown) => (key === "on_bowler_id" ? undefined : value);
     const mentions = (id: string) => {
       const needle = JSON.stringify(id);
       return (
         innings.some((inn) =>
-          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null).includes(needle)),
-        ) || overs.some((o) => JSON.stringify(o.balls ?? []).includes(needle))
+          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null, part).includes(needle)),
+        ) || overs.some((o) => JSON.stringify(o.balls ?? [], part).includes(needle))
       );
     };
     if (!mentions(from)) {

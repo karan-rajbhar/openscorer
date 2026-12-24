@@ -382,6 +382,17 @@ describe("the undo the phone works out", () => {
     return { ds, ctx };
   }
 
+  it("takes a retirement back to who was on then, whoever came on since", async () => {
+    const { ds, ctx } = await innings(8);
+    await setCurrentBowler(ctx, M, B[2]!);
+    await retireBatter(ctx, { p_match_id: M, p_player_id: A[0]!, p_type: "retired_hurt" });
+    await setCurrentBowler(ctx, M, B[3]!);
+    const { before } = entryFromDocs(await screenOf(ds), NAMES)!;
+    expect(before.snapshot.bowlerId).toBe(B[2]);
+    await undoLastBall(ctx, M);
+    expect(compared(before.snapshot)).toEqual(compared((await screenOf(ds)).snapshot));
+  });
+
   it("waits when the two overs at hand do not say enough", async () => {
     const { ds, ctx } = await innings(13);
     expect(entryFromDocs(await screenOf(ds), NAMES)).not.toBeNull();

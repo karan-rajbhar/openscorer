@@ -848,17 +848,33 @@ function replayEntry(r: Replay, ball: BallInput): void {
 }
 
 /**
+ * Whether the log puts the batters at the ends where it had them before the
+ * change, with no ball faced since and none taken back (an undo goes to
+ * before all that was set since the entry it takes).
+ */
+function endsAsBefore(r: Replay, input: RecomputeInput): boolean {
+  const { before, balls } = input;
+  const faced = (log: BallInput[]) => log.filter((b) => b.batsman_id).at(-1)?.id;
+  if (!before || balls.length < before.length || faced(before) !== faced(balls)) return false;
+  const was = startReplay(input);
+  for (const ball of before) replayEntry(was, ball);
+  return was.ends.striker === r.ends.striker && was.ends.nonStriker === r.ends.nonStriker;
+}
+
+/**
  * An end the log leaves empty (after a wicket, an over, or before the
  * first ball) keeps whom the scorer has put there since the last ball:
  * `set_current_batsmen` choices the log cannot hold yet. Without this,
- * undoing or editing a ball would lose them.
+ * undoing or editing a ball would lose them. So does a strike they turned
+ * by hand, unless the change itself moves the batters (a run taken away).
  */
-function keepChosenCrease(r: Replay, existing: BattingPerformancesRow[]): void {
-  if (r.ends.striker !== null && r.ends.nonStriker !== null) return;
+function keepChosenCrease(r: Replay, input: RecomputeInput): void {
+  const settled = r.ends.striker !== null && r.ends.nonStriker !== null;
+  if (settled && !endsAsBefore(r, input)) return;
   // Never someone the log has sent off: out, or retired by its last
   // entry. A batter who retired hurt before that may have been brought
   // back, and stays until they bat again.
-  const chosen = existing.filter((b) => {
+  const chosen = input.existingBatting.filter((b) => {
     const now = r.batting.get(b.user_id);
     return (
       b.is_current_batsman &&
@@ -919,7 +935,8 @@ function cameOnSince(r: Replay, { before, innings }: RecomputeInput, bowler: str
  * Marks the crease and the current bowler: the `crease` override's when given
  * (and on the card), else the over's. The one the scorer chose since the last
  * ball (`set_current_bowler`) stays, with no bowler in the over yet or in the
- * middle of it, unless they bowled the over just ended.
+ * middle of it, unless they bowled the over just ended. In the middle of it an
+ * undo takes them off again: it goes back to before they came on.
  */
 function markCurrent(r: Replay, input: RecomputeInput): void {
   const override = input.crease?.bowler;
@@ -929,7 +946,7 @@ function markCurrent(r: Replay, input: RecomputeInput): void {
   const chosenBowler =
     override && r.bowling.has(override)
       ? override
-      : on && (r.lastBowler === null || cameOnSince(r, input, on))
+      : on && (r.lastBowler === null || (!input.crease && cameOnSince(r, input, on)))
         ? on
         : null;
 
@@ -977,7 +994,7 @@ function namedPlayers(balls: BallInput[]): Set<string> {
 export function recomputeInnings(input: RecomputeInput): RecomputeOutput {
   const r = startReplay(input);
   for (const ball of input.balls) replayEntry(r, ball);
-  if (!setCrease(r, input.crease)) keepChosenCrease(r, input.existingBatting);
+  if (!setCrease(r, input.crease)) keepChosenCrease(r, input);
   markCurrent(r, input);
 
   // A batter or bowler the log does not name, with nothing recorded and

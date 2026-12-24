@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InningsRow } from "./firebase/types";
 import type { OversRow } from "./firebase/scorecard";
 import type { QueuedAction } from "./offline-queue";
-import { applyLiveResync, mergeScoringDeltas } from "./scoring-delta";
+import { applyLiveResync, applyScoringDelta, mergeScoringDeltas } from "./scoring-delta";
 import {
   entryForChange,
   pushEntry,
@@ -310,6 +310,32 @@ describe("instant scoring predictions", () => {
   });
 });
 
+describe("applyScoringDelta", () => {
+  it("reads again when the over on show has balls from before the last one", () => {
+    const over = (n: number, balls: object[]): OversRow => ({
+      id: `${INN}_${n}`,
+      match_id: M,
+      innings_id: INN,
+      over_number: n,
+      balls: balls as OversRow["balls"],
+      updated_at: null,
+    });
+    // The second over began with a wide, then a correction left the first one
+    // a ball short: that ball, bowled last, is all an answer brings.
+    const last = { id: "last", over_number: 0, seq: 8 };
+    const inn = innings({ total_balls: 6, last_ball: last as never });
+    const first = over(0, [last]);
+    const answered = (second: object[]) => {
+      const { snapshot } = stateOf(inn, [first, over(1, second)]);
+      const answer = { match: snapshot.match, innings: [inn], overs: [first] };
+      return applyScoringDelta(snapshot, answer as never, NAMES);
+    };
+    expect(answered([{ id: "wide", over_number: 1, seq: 7 }])).toBeNull();
+    // Nothing on show: nothing to read.
+    expect(answered([])?.thisOverDeliveries).toEqual([]);
+  });
+});
+
 describe("mergeScoringDeltas", () => {
   const match = { id: M } as never;
   it("keeps each document's last version", () => {
@@ -498,5 +524,43 @@ describe("an undo right after a delivery that ends the innings", () => {
       applied: 1,
       waiting: true,
     });
+  });
+});
+
+describe("a correction behind a delivery that ends the innings", () => {
+  /** Ball `at` of the over was a ball of these runs, or a wide. */
+  const putRight = (state: ReturnType<typeof stateOf>, at: number, runsScored: number | "wide") => {
+    const { id } = state.snapshot.thisOverDeliveries[at - 1] as { id: string };
+    const wide = runsScored === "wide";
+    const payload = { ballId: id, runsScored: wide ? 0 : runsScored, extras: wide ? 1 : 0, extraType: wide ? "wide" : null };
+    return { queueId: `c${at}`, matchId: M, type: "updateBall", enqueuedAt: 0, instant: true, payload } as QueuedAction;
+  };
+  const inPlay = (folded: { state: { snapshot: { match: { innings?: unknown[] } } } }) =>
+    folded.state.snapshot.match.innings![0];
+
+  it("is shown, and the innings stays over: the next one is open", () => {
+    const five = foldPending(stateOf(), over([0, 0, 0, 0, 0]), NAMES).state;
+    const wide = [ball(1), putRight(five, 1, "wide")];
+    const folded = foldPending(five, wide, NAMES);
+    expect(folded).toMatchObject({ applied: 2, waiting: true, endsInnings: true });
+    expect(inPlay(folded)).toMatchObject({ total_balls: 5, total_runs: 2, is_completed: true });
+    // No ball fits in it any more.
+    expect(foldPending(five, [...wide, ball(1)], NAMES)).toMatchObject({
+      applied: 2,
+      endsInnings: true,
+      reason: "after_innings_end",
+    });
+  });
+
+  it("opens the innings that decides the match again", () => {
+    const chase = innings({ innings_number: 2, team_id: "t2", target_runs: 3 });
+    const one = foldPending(
+      stateOf(chase, [], { ...MATCH, current_innings: 2 }),
+      over([2]),
+      NAMES,
+    ).state;
+    const folded = foldPending(one, [ball(2), putRight(one, 1, 0), ball(0)], NAMES);
+    expect(folded).toMatchObject({ applied: 3, waiting: false, endsInnings: false });
+    expect(inPlay(folded)).toMatchObject({ total_balls: 3, total_runs: 2, is_completed: false });
   });
 });

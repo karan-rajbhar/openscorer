@@ -272,11 +272,12 @@ export async function getScoringState(
       (stored?.innings ?? []) as Array<InningsRow & { id: string }>
     ).find((i) => i.innings_number === (stored?.current_innings ?? 1));
     // The last actions this state holds, by id: a screen whose reply was
-    // lost still has one queued, and would count it a second time.
+    // lost still has one queued, and would count it a second time. An older
+    // one is known when it is sent again; here every read would carry it.
     const memory = stored as { recent_client_actions?: string[] | null } | null;
     const applied = [
-      ...(memory?.recent_client_actions ?? []),
-      ...(storedCurrent?.recent_client_actions ?? []),
+      ...(memory?.recent_client_actions ?? []).slice(-20),
+      ...(storedCurrent?.recent_client_actions ?? []).slice(-20),
     ];
     delete memory?.recent_client_actions;
     let baseInnings: (InningsRow & { id: string }) | null = null;

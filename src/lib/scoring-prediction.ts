@@ -27,13 +27,18 @@
  * for the server. So does every other action type (Replace, end of innings,
  * penalty runs to the fielding side), and so does a delivery or event
  * that ends the innings: what follows it (the next innings, the result) is
- * the server's to decide. An undo is predicted as the state just before the
- * ball it undoes ({@link UndoTargets}): the server's undo restores the
- * crease and bowler that ball was bowled with, i.e. that same state.
+ * the server's to decide. Only a correction or an undo behind it still
+ * shows. An undo is predicted as the state just before the ball it undoes
+ * ({@link UndoTargets}): the server's undo restores the crease and bowler
+ * that ball was bowled with, i.e. that same state.
  */
 
 import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
-import { withCorrections } from "~/app/matches/[id]/score/saving/corrections";
+import {
+  changesBalls,
+  isCorrection,
+  withCorrections,
+} from "~/app/matches/[id]/score/saving/corrections";
 import {
   ballDocsAfter,
   battingWithCrease,
@@ -55,6 +60,7 @@ import {
   overDocId,
   type OversRow,
 } from "./firebase/scorecard";
+import { isDecidingInnings } from "./firebase/scoring/result";
 import { docsAfterCorrection } from "./firebase/scoring/undo-docs";
 import type { InningsRow, MatchesRow } from "./firebase/types";
 import type {
@@ -488,7 +494,7 @@ function undoneTo<M extends SnapshotMatch, D>(
 type QueuedCorrection = QueuedUpdateBall | QueuedSwapBatters | QueuedCorrectOverBowler;
 
 /** Whether what `action` corrects is in the current innings, and at hand. */
-function hasCorrected({ innings, overs }: PredictionBase, action: QueuedCorrection): boolean {
+export function hasCorrected({ innings, overs }: PredictionBase, action: QueuedCorrection): boolean {
   const has = (id: string) => overs.some((o) => o.balls.some((b) => b.id === id));
   if (action.type === "updateBall") return has(action.payload.ballId);
   const { inningsId } = action.payload;
@@ -585,15 +591,27 @@ export interface Folded<M, D> {
    * has them (see the module comment): the screen waits for it.
    */
   waiting: boolean;
-  /** The last applied delivery ends the innings. */
+  /** The innings is over with the applied actions. */
   endsInnings: boolean;
   /** Why the action at `applied` could not be predicted. */
   reason: string | null;
 }
 
+/** `state` with its innings closed, as the server has it once it was over. */
+function closed<M extends SnapshotMatch, D>(
+  state: ScreenState<M, D> & { base: PredictionBase },
+): ScreenState<M, D> {
+  const { match } = state.snapshot;
+  const innings = match.innings?.map((i) =>
+    i.id === state.base.innings.id ? { ...i, is_completed: true } : i,
+  );
+  return { ...state, snapshot: { ...state.snapshot, match: { ...match, innings } } };
+}
+
 /**
  * `confirmed` with the queued `actions` applied in order, up to the first
- * that cannot be predicted (or a delivery that ends the innings).
+ * that cannot be predicted (or that follows the innings' end, unless it is a
+ * correction or an undo).
  */
 export function foldPending<M extends SnapshotMatch, D>(
   confirmed: ScreenState<M, D>,
@@ -603,42 +621,34 @@ export function foldPending<M extends SnapshotMatch, D>(
   undoTargets?: UndoTargets<M, D>,
 ): Folded<M, D> {
   let state = confirmed;
-  for (let i = 0; i < actions.length; i += 1) {
-    const p = predictAction(state, actions[i]!, names, now, undoTargets);
+  let over = false;
+  for (const [i, action] of actions.entries()) {
+    const p: Prediction<M, D> =
+      over && !isCorrection(action)
+        ? fail("after_innings_end")
+        : predictAction(state, action, names, now, undoTargets);
     if (!p.ok) {
       return {
         state,
         applied: i,
         waiting: true,
-        endsInnings: false,
+        endsInnings: over,
         reason: p.reason,
       };
     }
-    state = p.state;
-    // An undo of that delivery (with the state before it) is still shown.
-    const next = actions[i + 1];
-    if (
-      p.endsInnings &&
-      next?.type === "undoLastBall" &&
-      undoTargets?.has(next.queueId)
-    ) {
-      continue;
-    }
-    if (p.endsInnings) {
-      return {
-        state,
-        applied: i + 1,
-        waiting: true,
-        endsInnings: true,
-        reason: i + 1 < actions.length ? "after_innings_end" : null,
-      };
-    }
+    // The next innings is open by then, and this one stays closed, whatever a
+    // correction leaves to come in it. The one that decides the match goes on.
+    const match = p.state.snapshot.match as unknown as MatchesRow;
+    const decides = isDecidingInnings(match, p.state.base.innings.innings_number);
+    const stays: boolean = over && changesBalls(action) && !decides;
+    state = stays ? closed(p.state) : p.state;
+    over = stays || p.endsInnings;
   }
   return {
     state,
     applied: actions.length,
-    waiting: false,
-    endsInnings: false,
+    waiting: over,
+    endsInnings: over,
     reason: null,
   };
 }

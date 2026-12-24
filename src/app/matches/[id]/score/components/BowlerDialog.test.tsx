@@ -8,8 +8,8 @@ describe("BowlerDialog", () => {
     {
       id: "tp-1",
       team_id: "team-2",
-      user_id: "user-kishor",
-      user: { id: "user-kishor", full_name: "Kishor" },
+      user_id: "user-wren",
+      user: { id: "user-wren", full_name: "Wren" },
     },
     {
       id: "tp-2",
@@ -36,7 +36,7 @@ describe("BowlerDialog", () => {
       screen.getByRole("heading", { name: /Bowler/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Choose the bowler/i)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Kishor/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Wren/ })).toBeInTheDocument();
   });
 
   it("disables Confirm Bowler when currentBowlerId is null", () => {
@@ -63,8 +63,8 @@ describe("BowlerDialog", () => {
         open={true}
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
-        currentBowlerId="user-kishor"
-        lastOverBowlerIds={["user-kishor"]}
+        currentBowlerId="user-wren"
+        lastOverBowlerIds={["user-wren"]}
         onConfirm={vi.fn()}
         isProcessing={false}
       />,
@@ -88,7 +88,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId="user-rahul"
-        lastOverBowlerIds={["user-kishor"]}
+        lastOverBowlerIds={["user-wren"]}
         onConfirm={handleConfirm}
         isProcessing={false}
       />,
@@ -112,7 +112,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={mockPlayers}
         bowlingTeamName="Chennai"
         currentBowlerId={null}
-        lastOverBowlerIds={["user-kishor"]}
+        lastOverBowlerIds={["user-wren"]}
         onConfirm={onConfirm}
         isProcessing={false}
         onCreatePlayer={onCreatePlayer}
@@ -141,15 +141,15 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId={null}
-        lastOverBowlerIds={["user-kishor"]}
+        lastOverBowlerIds={["user-wren"]}
         onConfirm={onConfirm}
         isProcessing={false}
       />,
     );
 
-    const kishor = screen.getByRole("radio", { name: /Kishor/ });
-    expect(kishor).toBeDisabled();
-    expect(kishor).toHaveTextContent("Bowled last over");
+    const wren = screen.getByRole("radio", { name: /Wren/ });
+    expect(wren).toBeDisabled();
+    expect(wren).toHaveTextContent("Bowled last over");
     const rahul = screen.getByRole("radio", { name: /Rahul/ });
     expect(rahul).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("button", { name: /^Confirm/ })).toBeDisabled();
@@ -190,7 +190,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={mockPlayers}
         bowlingTeamName="Chennai"
         currentBowlerId={null}
-        lastOverBowlerIds={["user-kishor"]}
+        lastOverBowlerIds={["user-wren"]}
         onConfirm={onConfirm}
         isProcessing={false}
         onCreatePlayer={vi.fn()}
@@ -244,7 +244,7 @@ describe("BowlerDialog", () => {
       expect(
         screen.getByRole("heading", { name: "Change the bowler of over 5" }),
       ).toBeInTheDocument();
-      expect(screen.queryByRole("radio", { name: /Kishor/ })).toBeNull();
+      expect(screen.queryByRole("radio", { name: /Wren/ })).toBeNull();
       expect(
         screen.getByRole("button", { name: "Choose what happened" }),
       ).toBeDisabled();
@@ -256,11 +256,11 @@ describe("BowlerDialog", () => {
       expect(
         screen.getByRole("button", { name: "Choose who bowled" }),
       ).toBeDisabled();
-      pick(/Kishor/);
+      pick(/Wren/);
       fireEvent.click(
-        screen.getByRole("button", { name: "Give 3 balls to Kishor" }),
+        screen.getByRole("button", { name: "Give 3 balls to Wren" }),
       );
-      expect(onReassign).toHaveBeenCalledWith("user-kishor");
+      expect(onReassign).toHaveBeenCalledWith("user-wren");
       expect(onConfirm).not.toHaveBeenCalled();
     });
 
@@ -283,26 +283,26 @@ describe("BowlerDialog", () => {
 
     it("keeps the previous over's bowler out, whichever the reason", () => {
       const { onReassign } = renderMidOver({
-        lastOverBowlerIds: ["user-kishor"],
+        lastOverBowlerIds: ["user-wren"],
       });
       pick(/Wrong bowler/);
-      expect(screen.getByRole("radio", { name: /Kishor/ })).toBeDisabled();
+      expect(screen.getByRole("radio", { name: /Wren/ })).toBeDisabled();
       expect(onReassign).not.toHaveBeenCalled();
     });
 
     it("lets a bowler brought on with none of the balls be given them", () => {
       const { onReassign } = renderMidOver({
-        currentBowlerId: "user-kishor",
+        currentBowlerId: "user-wren",
       });
       expect(
         screen.getByText("Rahul has bowled 3 balls in this over."),
       ).toBeInTheDocument();
       pick(/Wrong bowler/);
-      pick(/Kishor/);
+      pick(/Wren/);
       fireEvent.click(
-        screen.getByRole("button", { name: "Give 3 balls to Kishor" }),
+        screen.getByRole("button", { name: "Give 3 balls to Wren" }),
       );
-      expect(onReassign).toHaveBeenCalledWith("user-kishor");
+      expect(onReassign).toHaveBeenCalledWith("user-wren");
     });
 
     it("asks nothing before the over's first ball", () => {
@@ -328,8 +328,8 @@ describe("BowlerDialog", () => {
         open={true}
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
-        currentBowlerId="user-kishor"
-        strikerId="user-kishor"
+        currentBowlerId="user-wren"
+        strikerId="user-wren"
         nonStrikerId="user-other"
         onConfirm={handleConfirm}
         isProcessing={false}
@@ -350,9 +350,9 @@ describe("BowlerDialog", () => {
         open={true}
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
-        currentBowlerId="user-kishor"
+        currentBowlerId="user-wren"
         strikerId="user-other"
-        nonStrikerId="user-kishor"
+        nonStrikerId="user-wren"
         onConfirm={handleConfirm}
         isProcessing={false}
       />,
