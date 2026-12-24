@@ -31,14 +31,14 @@ beforeEach(() => {
 });
 
 describe.each([true, false])("a new team, asked for again with another answer to whether one plays in it (now: %s)", (playing) => {
-  const now = { name: "Hawks", clubId: "club", playing };
-  const before = { name: "Hawk", clubId: null, playing: !playing };
+  const now = { name: "Hawks", clubId: "club", playing, primary: "#dc2626", secondary: null };
+  const before = { name: "Hawk", clubId: null, playing: !playing, primary: "#2563eb", secondary: "#facc15" };
 
   it.each([true, false])("has the last answer, whether the first try arrived (%s) or not", async (arrived) => {
     if (arrived) await makeTeam(before, REQUEST);
     const id = (await makeTeam(now, REQUEST)).redirect!.split("/")[2]!;
     expect(await correctTeam(id, now, "me")).toBeNull();
-    expect(ds.all("teams")).toMatchObject([{ id, name: "Hawks", club_id: "club", captain_id: playing ? "me" : null }]);
+    expect(ds.all("teams")).toMatchObject([{ id, name: "Hawks", club_id: "club", captain_id: playing ? "me" : null, primary_color: "#dc2626", secondary_color: null }]);
     expect(ds.all("team_players")).toMatchObject(playing ? [{ team_id: id, user_id: "me", role_in_team: "captain" }] : []);
   });
 });

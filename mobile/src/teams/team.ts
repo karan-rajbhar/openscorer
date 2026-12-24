@@ -5,6 +5,7 @@ import { invitedTo } from "~/lib/invited";
 import type { Match } from "~/lib/match-types";
 import { inSquadOrder, type SquadOrderRow } from "~/lib/player-order";
 import type { PlayerClaim } from "~/lib/squad-claims";
+import { TEAM_COLOR_SWATCHES } from "~/lib/team-colors";
 import { FINISHED_STATUSES } from "~/lib/team-record";
 import type { TeamStats, TeamTotal } from "~/lib/team-stats";
 
@@ -135,3 +136,14 @@ export const squadText = (team: Named, squad: readonly InSquad[], site: string) 
 export const claimText = (inviter: string | null | undefined, team: Named, email: string, site: string) =>
   `${inviter?.trim() || "Someone"} added you to ${team.name} on OpenScorer\n` +
   `Open ${site}${invitedTo(`/teams/${team.id}?tab=squad`, email)} and sign in with Google using ${email}: your player profile and its matches become yours.`;
+
+/** "#1e3a8a", or null for none. */
+export interface Colours { primary: string | null; secondary: string | null }
+export const NO_COLOURS: Colours = { primary: null, secondary: null };
+
+/** What a team's colour can be. One that was typed on the site is none of the twelve: without a place of its own it would look as if none were chosen. */
+export function colourChoices(was: string | null): { name: string; hex: string | null }[] {
+  const hex = was?.toLowerCase();
+  const own = hex && !TEAM_COLOR_SWATCHES.some((s) => s.hex === hex) ? [{ name: "As it is", hex }] : [];
+  return [{ name: "None", hex: null }, ...own, ...TEAM_COLOR_SWATCHES];
+}

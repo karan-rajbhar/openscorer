@@ -21,7 +21,7 @@ let memory: MemoryDataSource;
 beforeEach(() => {
   memory = new MemoryDataSource({
     clubs: [{ id: "c1", name: "Riverside CC" }],
-    teams: [{ id: "t1", name: "Riverside", short_name: "RIV", logo_url: null, description: "Sundays", club_id: "c1" }],
+    teams: [{ id: "t1", name: "Riverside", short_name: "RIV", logo_url: null, description: "Sundays", club_id: "c1", primary_color: "#1e3a8a", secondary_color: null }],
     users: Array.from({ length: 16 }, (_, i) => ({ id: `u${i}`, full_name: `Player ${i}`, username: `player${i}`, avatar_url: null })),
     team_players: [],
   });
@@ -44,7 +44,7 @@ describe("a team with its squad", () => {
     for (let n = 0; n < 15; n++) await join(n);
     expect(await cost(() => loadTeam("t1"))).toBe(2);
     const { team, squad } = (await loadTeam("t1"))!;
-    expect(team).toEqual({ id: "t1", name: "Riverside", short_name: "RIV", logo_url: null, description: "Sundays", club_id: "c1", club: { id: "c1", name: "Riverside CC" } });
+    expect(team).toEqual({ id: "t1", name: "Riverside", short_name: "RIV", logo_url: null, description: "Sundays", club_id: "c1", primary_color: "#1e3a8a", secondary_color: null, club: { id: "c1", name: "Riverside CC" } });
     expect(squad).toHaveLength(15);
     expect(squad.find((p) => p.user_id === "u0")).toEqual({ id: expect.any(String), user_id: "u0", role_in_team: "captain", jersey_number: null, batting_order: null, user: { id: "u0", full_name: "Player 0", avatar_url: null, username: "player0" } });
   });
