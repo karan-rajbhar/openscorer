@@ -68,6 +68,7 @@ import {
   awardPenaltyRuns,
   correctOverBowler,
   drawMatch,
+  endByPar,
   endInnings,
   reassignOverBowler,
   replaceBatter,
@@ -222,6 +223,8 @@ export async function callRpc(
       );
     case "draw_match":
       return drawMatch(scoring, str(args, "p_match_id"));
+    case "end_by_par":
+      return endByPar(scoring, str(args, "p_match_id"), Number(args.p_par));
     case "set_follow_on":
       return setFollowOn(
         scoring,

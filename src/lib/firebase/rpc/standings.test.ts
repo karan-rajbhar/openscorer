@@ -186,6 +186,18 @@ describe("net run rate", () => {
     expect(B).toMatchObject({ overs_faced: 12, net_run_rate: -1.67 });
   });
 
+  it("counts a chase that rain ended by its own overs, for both sides (ICC 16.10.2)", async () => {
+    // A 148 in 20; B 62/3 after 9.2, where the par score was 65.
+    const ended = { dls_revision: { innings_number: 2, target_runs: 66, overs: 10, no_more_play: true } };
+    const chase = (runs: number) => ({ ...ended, innings_summary: [inn("A", 1, 148, 6, 120), inn("B", 2, runs, 3, 56, 66)] });
+    const lost = await tableAfter({ winning_team_id: "A", ...chase(62) });
+    // 65 and 62 off 9.33: over 10 whole overs the winners' rate would be a negative one.
+    expect(lost.A).toMatchObject({ points: 2, runs_scored: 65, overs_faced: 9.3, net_run_rate: 0.32 });
+    expect(lost.B).toMatchObject({ points: 0, runs_scored: 62, overs_faced: 9.3, net_run_rate: -0.32 });
+    const tied = await tableAfter({ result_type: "tie", winning_team_id: null, ...chase(65) });
+    for (const row of [tied.A, tied.B]) expect(row).toMatchObject({ points: 1, net_run_rate: 0 });
+  });
+
   it("uses the target and overs set by hand", async () => {
     // A all out for 120 in 18 of 20; target set to 90 from 12; B 90/3 in 10.
     // 90/10 - 89/12 = 1.58 for the winners, either way it was stored.

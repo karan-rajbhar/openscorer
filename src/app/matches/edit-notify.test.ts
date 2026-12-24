@@ -1,6 +1,7 @@
 /**
  * A penalty award, a retirement or an edit can now finish a match or close
- * an innings (the engine settles them as it does a delivery). Then, as
+ * an innings (the engine settles them as it does a delivery), and rain can
+ * end it (`endMatchByPar`). Then, as
  * after a delivery, followers hear about it, and a finished match gets its
  * player of the match and its tournament pages revalidated. The server
  * actions run over the real engine.
@@ -40,6 +41,7 @@ import { matchMessage, type MatchDoc } from "~/lib/push/notify";
 import {
   awardTeamPenalty,
   endInnings,
+  endMatchByPar,
   retirePlayer,
   updateBall,
 } from "./mutations";
@@ -216,5 +218,47 @@ describe("a match finished by an action that is not a delivery", () => {
     expect(res.data).toMatchObject({ match_completed: true });
     expect(match().player_of_the_match_id).toBe("b9");
     expect(revalidatedTournaments()).toEqual([]);
+  });
+});
+
+describe("a match that rain ends by the par score", () => {
+  /** 40 in 5 overs, then 12 for none after 2: 6.6 % used of 17.2, a par of 15. */
+  const rainedOff = () =>
+    matchAfter([...balls(10, 0), ...balls(20, 2), ...balls(12, 1)], {
+      overs_per_innings: 5,
+    });
+  const basis = { innings: 2, balls: 12, runs: 12, wickets: 0 };
+
+  it("is told to its followers once, however often it is sent", async () => {
+    const { side, match } = await rainedOff();
+    expect((await endMatchByPar(M, 15, basis)).error).toBeNull();
+    expect(match()).toMatchObject({
+      status: "completed",
+      result_description: "Alpha won by 3 runs (revised target)",
+      player_of_the_match_id: expect.any(String),
+    });
+    expect(sent(match())).toEqual(["result", match().result_description]);
+    expect(revalidatedTournaments()).toEqual(["/tournaments/T1", "/tournaments"]);
+
+    // The answer was lost: sent again it is done, and whom the scorer chose stays.
+    await side.ds.update("matches", M, { player_of_the_match_id: "b9" });
+    expect((await endMatchByPar(M, 15, basis)).error).toBeNull();
+    expect(match().player_of_the_match_id).toBe("b9");
+    expect(notifyFollowersAfter).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that the score has changed, and ends nothing", async () => {
+    const { match } = await rainedOff();
+    const changed = {
+      data: null,
+      error:
+        "The score has changed since. Look at who wins now before you end the match.",
+    };
+    expect(await endMatchByPar(M, 15, { ...basis, runs: 11 })).toEqual(changed);
+    expect(await endMatchByPar(M, 14, basis)).toEqual(changed);
+    // Anything can be sent to an action.
+    expect(await endMatchByPar(M, "15" as never, null as never)).toEqual(changed);
+    expect(match().status).toBe("live");
+    expect(notifyFollowersAfter).not.toHaveBeenCalled();
   });
 });

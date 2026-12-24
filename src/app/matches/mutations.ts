@@ -1387,7 +1387,7 @@ export async function setFollowOn(
   enforce: boolean,
   clientActionId?: string | null,
 ): Promise<{ data: ScoringState | null; error: string | null }> {
-  return twoInningsAction(matchId, "set_follow_on", {
+  return scorerAction(matchId, "set_follow_on", {
     p_enforce: enforce,
     p_client_action_id: clientActionId ?? null,
   });
@@ -1401,21 +1401,28 @@ export async function drawMatch(
   matchId: string,
   clientActionId?: string | null,
 ): Promise<{ data: ScoringState | null; error: string | null }> {
-  const db = await createServerClient();
-  const res = await twoInningsAction(matchId, "draw_match", {
+  return scorerAction(matchId, "draw_match", {
     p_client_action_id: clientActionId ?? null,
   });
-  if (!res.error) {
-    notifyFollowersAfter(matchId, "result", res.data);
-    await afterMatchCompleted(db, matchId);
-  }
-  return res;
 }
 
-/** A scoring procedure of a two-innings match, run for a match admin. */
-async function twoInningsAction(
+/**
+ * Rain ended the chase for good: the match ends by the par score (DLS), target
+ * and result in one (`end_by_par`). `par` and `basis` are what the scorer's
+ * screen said (`~/lib/end-by-par`); with another score by now nothing ends.
+ */
+export async function endMatchByPar(
   matchId: string,
-  rpc: "set_follow_on" | "draw_match",
+  par: number,
+  basis: ScoreBasis,
+): Promise<{ data: ScoringState | null; error: string | null }> {
+  return scorerAction(matchId, "end_by_par", { p_par: par, p_basis: basis });
+}
+
+/** A scoring procedure that is not about a ball, run for a match admin. */
+async function scorerAction(
+  matchId: string,
+  rpc: "set_follow_on" | "draw_match" | "end_by_par",
   args: Record<string, unknown>,
 ): Promise<{ data: ScoringState | null; error: string | null }> {
   try {
@@ -1424,7 +1431,12 @@ async function twoInningsAction(
       data: { user },
     } = await db.auth.getUser();
     if (!user) return { data: null, error: "You must be signed in to score" };
-    if (!(await checkMatchAdminAuth(db, matchId, user.id))) {
+    const { allowed, match: before } = await matchAdminCheck(
+      db,
+      matchId,
+      user.id,
+    );
+    if (!allowed) {
       return {
         data: null,
         error: "Only match administrators or designated scorers can do this",
@@ -1435,6 +1447,7 @@ async function twoInningsAction(
       console.error(`${rpc} failed:`, error);
       return { data: null, error: friendlyError(error.message) };
     }
+    await settleProgress(db, matchId, before, data as ScoringState);
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
