@@ -1,13 +1,13 @@
 import { playersText } from "~/lib/auction/format";
 import type { RulesChange } from "~/lib/auction/rules";
-import { categoryOf, describePlayer } from "~/lib/auction/summary";
+import { describePlayer } from "~/lib/auction/summary";
 import type { AuctionCategory, AuctionRules, PoolPlayer } from "~/lib/auction/types";
-import { textHas } from "~/lib/utils";
 import type { LiveAuction } from "../use-live-auction";
 import { amountOf } from "../words";
 import { figure, tryOut, type Mistake } from "./rules-words";
 
 /** An auction's categories in words, and what a change of one sends. No phone code: tested in `src/lib/app-auction`. */
+export { choices, leftSaid, putSaid, type Choice, type Group } from "~/lib/auction/setup-words";
 
 export const WHAT_FOR = "Give captains or juniors a base price of their own and, if you like, a limit for each team.";
 
@@ -49,47 +49,6 @@ export const stuckOf = ({ sum, live }: Pick<LiveAuction, "sum" | "live">): Map<s
 /** Under the name of a player in a category. A price of their own goes before the category's. `last`: Undo would still bring them back up, in this one. */
 export const inItSaid = (rules: AuctionRules, player: PoolPlayer, last = false): string =>
   [last && "If you take them out, Undo no longer brings them back", describePlayer({ categories: [] }, player), player.base_price !== null && `Starts at ${amountOf(player.base_price, rules)}, a price of their own`].filter(Boolean).join(" · ");
-
-export interface Choice {
-  id: string;
-  name: string;
-  url: string | null;
-  note: string;
-}
-
-export interface Group {
-  title: string;
-  /** They can be put in it. */
-  free: boolean;
-  players: Choice[];
-}
-
-/** Everybody put up, for one category to choose from. Who cannot move is there with the reason: they are looked for as well. */
-export function choices(rules: AuctionRules, players: readonly PoolPlayer[], category: string, stuck: ReadonlyMap<string, string>, typed: string): Group[] {
-  const none: Choice[] = [];
-  const other: Choice[] = [];
-  const stay: Choice[] = [];
-  for (const player of players) {
-    if (!textHas(player.name, typed.trim())) continue;
-    const { id, name, avatar_url: url } = player;
-    const now = categoryOf(rules, player.category_id);
-    const why = now?.id === category ? "In it already" : stuck.get(id);
-    if (why) stay.push({ id, name, url, note: why });
-    else if (now) other.push({ id, name, url, note: `In ${now.name} now` });
-    else none.push({ id, name, url, note: describePlayer({ categories: [] }, player) });
-  }
-  return [
-    { title: "In no category", free: true, players: none },
-    { title: "In another category", free: true, players: other },
-    { title: "These stay where they are", free: false, players: stay },
-  ].filter((group) => group.players.length > 0);
-}
-
-export const putSaid = (count: number, category: string): string => `Put ${playersText(count)} in ${category}`;
-
-/** Bought or brought up while they were being ticked. */
-export const leftSaid = (left: readonly { name: string; reason: string }[]): string =>
-  `Not moved: ${left.map(({ name, reason }) => `${name} (${reason.charAt(0).toLowerCase()}${reason.slice(1)})`).join(", ")}`;
 
 /** What becomes of its players when a category is deleted. */
 export const withoutSaid = (players: number, rules: AuctionRules): string =>

@@ -237,14 +237,21 @@ describe("one rule's form", () => {
     // Only where it matters.
     expect(screen.queryByRole("list")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Category by category/ }));
-    const up = (name: string) =>
-      screen.getByRole("button", { name: `Move ${name} up` });
-    fireEvent.click(up("Keepers"));
-    expect(document.activeElement).toBe(up("Keepers"));
+    const move = (name: string, to: "up" | "down") =>
+      screen.getByRole("button", { name: `Move ${name} ${to}` });
+    fireEvent.click(move("Keepers", "up"));
+    expect(document.activeElement).toBe(move("Keepers", "up"));
     expect(screen.getByText("Keepers is number 2 of 3")).toBeTruthy();
-    fireEvent.click(up("Keepers"));
-    // First now, with no arrow of its own: the next one has the focus.
-    expect(document.activeElement).toBe(up("Batters"));
+    fireEvent.click(move("Keepers", "up"));
+    // First now: it can only go down, and that arrow has the focus.
+    expect(move("Keepers", "up")).toBeDisabled();
+    expect(document.activeElement).toBe(move("Keepers", "down"));
+    // Down as well as up: one tap for the last place but one.
+    fireEvent.click(move("Batters", "down"));
+    expect(screen.getByText("Batters is number 3 of 3")).toBeTruthy();
+    expect(move("Batters", "down")).toBeDisabled();
+    expect(document.activeElement).toBe(move("Batters", "up"));
+    fireEvent.click(move("Batters", "up"));
     save();
     const sent = await saved();
     // The order alone, not the categories as this form knew them.

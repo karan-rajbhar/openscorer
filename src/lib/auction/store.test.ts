@@ -1067,6 +1067,20 @@ describe("two organisers changing the rules at once", () => {
     ).rejects.toThrow(/removed/);
   });
 
+  it("keeps both changes to one category, as a save may carry only its own", async () => {
+    await ready({ categories: CATEGORIES });
+    await saveRules(ds, ORG, T, { category: { id: "a", base_price: 900 } });
+    await saveRules(ds, ORG, T, { category: { id: "a", name: "Openers" } });
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: 2 } });
+    expect((await rulesNow()).categories).toEqual([
+      { id: "a", name: "Openers", base_price: 900, max_per_team: 2 },
+      CATEGORIES[1],
+    ]);
+    // Emptied, the limit goes.
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: null } });
+    expect((await rulesNow()).categories[0]!.max_per_team).toBeNull();
+  });
+
   it("forgets the category chosen on the day when the order changes", async () => {
     await ready({ order: "random", categories: CATEGORIES });
     await updatePoolPlayer(ds, ORG, T, "p1", { category_id: "a" });

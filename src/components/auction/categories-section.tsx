@@ -13,17 +13,27 @@ import { cardSurface } from "~/components/ds/card";
 import { Disclosure } from "~/components/ds/disclosure";
 import { EmptyState } from "~/components/ds/empty-state";
 import { Field, Input, SearchField } from "~/components/ds/field";
-import { ListCard, ListRow, wideRowColumns } from "~/components/ds/list";
+import {
+  ListCard,
+  ListRow,
+  RowTick,
+  wideRowColumns,
+} from "~/components/ds/list";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   amountHint,
   formatAmount,
+  playersText,
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
-import { cleanRules, MAX_CATEGORIES } from "~/lib/auction/rules";
 import {
-  categoryOf,
+  changedRules,
+  MAX_CATEGORIES,
+  MAX_CATEGORY_NAME,
+} from "~/lib/auction/rules";
+import { choices, leftSaid, putSaid } from "~/lib/auction/setup-words";
+import {
   describePlayer,
   startingPrice,
   type AuctionSummary,
@@ -41,113 +51,98 @@ import { asideFigure, wrapLabel } from "./classes";
 
 /**
  * The auction's categories on the Auction tab, with room to work: each
- * category's base price and limit, the players in it, and players added
- * or taken out with one tap. A category itself is part of the rules, so it
- * is added, changed or removed any time but with a player on the block;
- * players move between categories at any time until they are bought.
+ * category's base price and limit, and the players in it, ticked and put in
+ * together or taken out with one tap. A category itself is part of the
+ * rules, so it is added, changed or removed any time but with a player on
+ * the block; players move between categories at any time until they are
+ * bought.
  */
 
-/** What the form holds while a category is typed. */
+/** A category as it is typed, by the names its fields have in the rules. */
 interface Draft {
   name: string;
-  base: string;
-  limit: string;
+  base_price: string;
+  /** Empty: no limit. */
+  max_per_team: string;
 }
-
-/** Players shown at once while looking for some to add. */
-const PICKER_SHOWN = 50;
 
 const draftOf = (category: AuctionCategory | null, base: number): Draft => ({
   name: category?.name ?? "",
-  base: String(category?.base_price ?? base),
-  limit:
-    category?.max_per_team === null || category === null
-      ? ""
-      : String(category.max_per_team),
+  base_price: String(category?.base_price ?? base),
+  max_per_team: String(category?.max_per_team ?? ""),
 });
 
-/** The categories as the rules take them, the draft in place of `at`. */
-function categoriesWith(
-  categories: AuctionCategory[],
-  at: number,
-  draft: Draft,
-): Array<Record<string, unknown>> {
+/**
+ * What a save sends: a new category whole, of one that is there only what
+ * was changed. Another organiser may have changed the rest meanwhile.
+ */
+function changeOf(category: AuctionCategory | null, draft: Draft) {
   const typed = {
-    name: draft.name,
-    base_price: typedAmount(draft.base) ?? Number.NaN,
+    name: draft.name.trim(),
+    base_price: typedAmount(draft.base_price) ?? Number.NaN,
     max_per_team:
-      draft.limit.trim() === ""
+      draft.max_per_team.trim() === ""
         ? null
-        : (typedAmount(draft.limit) ?? Number.NaN),
+        : (typedAmount(draft.max_per_team) ?? Number.NaN),
   };
-  const list: Array<Record<string, unknown>> = categories.map((c) => ({
-    ...c,
-  }));
-  if (at === list.length) list.push({ id: "", ...typed });
-  else list[at] = { ...list[at], ...typed };
-  return list;
+  if (!category) return { id: "", ...typed };
+  const { id, name, base_price, max_per_team } = category;
+  return {
+    id,
+    ...(typed.name !== name && { name: typed.name }),
+    ...(typed.base_price !== base_price && { base_price: typed.base_price }),
+    ...(typed.max_per_team !== max_per_team && {
+      max_per_team: typed.max_per_team,
+    }),
+  };
 }
 
 /** Name, base price and limit of one category, with its own Save. */
 function CategoryForm({
   tournamentId,
   auction,
-  at,
-  initial,
+  category,
   onDone,
 }: {
   tournamentId: string;
   auction: AuctionDoc;
-  /** Its place in the rules' list (the list's length: a new one). */
-  at: number;
-  initial: Draft;
+  /** Null: a new one. */
+  category: AuctionCategory | null;
   onDone: () => void;
 }) {
   const { rules } = auction;
-  const [draft, setDraft] = useState(initial);
-  const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>(
-    {},
-  );
+  // What was typed here; all else is as the rules have it now.
+  const [typed, setTyped] = useState<Partial<Draft>>({});
+  const draft = { ...draftOf(category, rules.base_price), ...typed };
+  const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
-  const isNew = at === rules.categories.length;
   const set = (key: keyof Draft, value: string) => {
-    setDraft((d) => ({ ...d, [key]: value }));
+    setTyped((d) => ({ ...d, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
   const save = async () => {
-    const raw = {
-      ...rules,
-      categories: categoriesWith(rules.categories, at, draft),
-    };
+    const change = changeOf(category, draft);
+    if (Object.keys(change).length === 1) return onDone();
     try {
-      cleanRules(raw);
+      // The check that the server runs.
+      changedRules(rules, { category: change });
     } catch (err) {
       const message =
         err instanceof AuctionError ? err.message : "Check the category";
       const field = err instanceof AuctionError ? err.field : null;
-      const key = field?.startsWith(`categories.${at}.`)
-        ? (
-            { name: "name", base_price: "base", max_per_team: "limit" } as const
-          )[
-            field.slice(`categories.${at}.`.length) as
-              | "name"
-              | "base_price"
-              | "max_per_team"
-          ]
-        : undefined;
+      const key = /^categories\.\d+\.(\w+)$/.exec(field ?? "")?.[1];
       if (key) setErrors({ [key]: message });
       else toast.error(message);
       return;
     }
     setBusy(true);
-    const category = { ...raw.categories[at] };
     const done = await attempt(() =>
-      saveAuctionRules(tournamentId, { category }),
+      saveAuctionRules(tournamentId, { category: change }),
     );
     setBusy(false);
     if (done) {
-      toast.success(isNew ? `${draft.name.trim()} added` : "Category saved");
+      toast.success(category ? "Category saved" : `${draft.name.trim()} added`);
       onDone();
     }
   };
@@ -166,7 +161,7 @@ function CategoryForm({
           <Input
             {...control}
             value={draft.name}
-            maxLength={30}
+            maxLength={MAX_CATEGORY_NAME}
             placeholder="e.g. Marquee, Under 19"
             onChange={(e) => set("name", e.target.value)}
           />
@@ -175,9 +170,9 @@ function CategoryForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label={`Base price (${unitSuffix(rules)})`}
-          error={errors.base}
+          error={errors.base_price}
           hint={
-            amountHint(draft.base, rules) ??
+            amountHint(draft.base_price, rules) ??
             "Where bidding starts for its players"
           }
         >
@@ -186,15 +181,15 @@ function CategoryForm({
               {...control}
               inputMode="numeric"
               className="font-score tabular-nums"
-              value={draft.base}
-              onChange={(e) => set("base", e.target.value)}
+              value={draft.base_price}
+              onChange={(e) => set("base_price", e.target.value)}
             />
           )}
         </Field>
         <Field
           label="Most per team"
           optional
-          error={errors.limit}
+          error={errors.max_per_team}
           hint="Empty: no limit"
         >
           {(control) => (
@@ -202,15 +197,15 @@ function CategoryForm({
               {...control}
               inputMode="numeric"
               className="font-score tabular-nums"
-              value={draft.limit}
-              onChange={(e) => set("limit", e.target.value)}
+              value={draft.max_per_team}
+              onChange={(e) => set("max_per_team", e.target.value)}
             />
           )}
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" loading={busy}>
-          {isNew ? "Save category" : "Save changes"}
+          {category ? "Save changes" : "Save category"}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onDone}>
           Cancel
@@ -220,7 +215,7 @@ function CategoryForm({
   );
 }
 
-/** Players to put in this category: found by name, one tap each. */
+/** Everybody in the pool, to be ticked for this category and put in together. */
 function PlayerPicker({
   tournamentId,
   auction,
@@ -239,23 +234,42 @@ function PlayerPicker({
   onDone: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const q = query.trim().toLowerCase();
-  const candidates = players
-    .filter((p) => p.category_id !== category.id && !locked.has(p.id))
-    .filter((p) => !q || p.name.toLowerCase().includes(q));
+  const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const { id, name } = category;
+  const groups = choices(auction.rules, players, id, locked, query);
+  const free = players.filter((p) => p.category_id !== id && !locked.has(p.id));
+  // Who was bought meanwhile is not among them any more.
+  const ticked = free.filter((p) => ticks.has(p.id));
 
-  const add = async (player: PoolPlayer) => {
-    setBusy(player.id);
+  const tick = (ids: string[], on: boolean) =>
+    setTicks((now) => {
+      const next = new Set(now);
+      for (const one of ids) {
+        if (on) next.add(one);
+        else next.delete(one);
+      }
+      return next;
+    });
+
+  const put = async () => {
+    setBusy(true);
     const done = await attempt(() =>
-      setAuctionPlayersCategory(tournamentId, [player.id], category.id),
+      setAuctionPlayersCategory(
+        tournamentId,
+        ticked.map((p) => p.id),
+        id,
+      ),
     );
-    setBusy(null);
-    if (done && done.updated > 0) {
-      toast.success(`${player.name} is in ${category.name}`);
-    } else if (done?.skipped[0]) {
-      toast.message(`${player.name}: ${done.skipped[0].reason}`);
-    }
+    setBusy(false);
+    if (!done) return;
+    if (done.skipped.length > 0) toast.error(leftSaid(done.skipped));
+    // Not only who was moved just now: where an answer got lost, they are
+    // in it since the tap before.
+    const into = ticked.length - done.skipped.length;
+    if (into === 0) return;
+    toast.success(`${playersText(into)} put in ${name}`);
+    onDone();
   };
 
   return (
@@ -264,55 +278,85 @@ function PlayerPicker({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find a player in the pool"
-        aria-label={`Find a player to put in ${category.name}`}
+        aria-label={`Find a player to put in ${name}`}
         autoCorrect="off"
       />
-      {candidates.length > 0 ? (
-        <ListCard
-          role="list"
-          aria-label={`Players to put in ${category.name}`}
-          className="max-h-80 overflow-y-auto"
-        >
-          {candidates.slice(0, PICKER_SHOWN).map((player) => {
-            const now = categoryOf(auction.rules, player.category_id);
+      {groups.length > 0 ? (
+        <ListCard className="max-h-96 overflow-y-auto overscroll-contain">
+          {groups.map(({ title, free: mayGo, players: of }) => {
+            const ids = of.map((p) => p.id);
+            const all = ids.every((one) => ticks.has(one));
             return (
-              <div key={player.id} role="listitem">
-                <ListRow
-                  onClick={() => void add(player)}
-                  disabled={busy !== null}
-                  label={`Put ${player.name} in ${category.name}`}
-                  leading={
-                    <Avatar
-                      name={player.name}
-                      src={player.avatar_url}
+              <div
+                key={title}
+                role="group"
+                aria-label={title}
+                className="divide-y divide-border"
+              >
+                <div className="flex min-h-11 items-center justify-between gap-3 bg-muted/50 px-4">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {title}
+                  </span>
+                  {mayGo && (
+                    <Button
                       size="sm"
+                      variant="ghost"
+                      className="-mr-3.5"
+                      disabled={busy}
+                      onClick={() => tick(ids, !all)}
+                    >
+                      {all ? "Tick none" : "Tick all"}
+                    </Button>
+                  )}
+                </div>
+                {of.map((player) => {
+                  const on = ticks.has(player.id);
+                  return (
+                    <ListRow
+                      key={player.id}
+                      title={player.name}
+                      subtitle={player.note}
+                      {...(mayGo && {
+                        leading: <RowTick on={on} />,
+                        selected: on,
+                        pressed: on,
+                        disabled: busy,
+                        onClick: () => tick([player.id], !on),
+                      })}
                     />
-                  }
-                  title={player.name}
-                  subtitle={now ? `In ${now.name} now` : "In no category"}
-                  trailing={
-                    <Plus className="h-4 w-4 text-link" aria-hidden="true" />
-                  }
-                />
+                  );
+                })}
               </div>
             );
           })}
         </ListCard>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {q
-            ? `Nobody else in the pool matches “${query.trim()}”.`
-            : "Everyone who can be is in this category."}
+          {query.trim()
+            ? `Nobody in the pool matches “${query.trim()}”.`
+            : "Nobody is in the pool yet. Add players there first."}
         </p>
       )}
-      {candidates.length > PICKER_SHOWN && (
-        <p className="text-xs text-muted-foreground">
-          {candidates.length - PICKER_SHOWN} more: type a name to find them.
-        </p>
-      )}
-      <Button size="sm" variant="outline" onClick={onDone}>
-        Done
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {players.length > 0 && (
+          <Button
+            size="sm"
+            className={wrapLabel.sm}
+            loading={busy}
+            disabled={ticked.length === 0}
+            onClick={() => void put()}
+          >
+            {ticked.length > 0
+              ? putSaid(ticked.length, name)
+              : free.length > 0
+                ? `Tick who goes in ${name}`
+                : "Nobody else can be put in it"}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" disabled={busy} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -322,7 +366,6 @@ function CategoryBlock({
   tournamentId,
   auction,
   category,
-  at,
   players,
   locked,
   rulesOpen,
@@ -332,7 +375,6 @@ function CategoryBlock({
   tournamentId: string;
   auction: AuctionDoc;
   category: AuctionCategory;
-  at: number;
   players: PoolPlayer[];
   locked: Map<string, string>;
   rulesOpen: boolean;
@@ -374,12 +416,11 @@ function CategoryBlock({
           <CategoryForm
             tournamentId={tournamentId}
             auction={auction}
-            at={at}
-            initial={draftOf(category, rules.base_price)}
+            category={category}
             onDone={() => setMode("view")}
           />
         </div>
-      ) : mode === "add" ? (
+      ) : mode === "add" && canMove ? (
         <PlayerPicker
           tournamentId={tournamentId}
           auction={auction}
@@ -554,8 +595,7 @@ export function CategoriesSection({
           <CategoryForm
             tournamentId={tournamentId}
             auction={auction}
-            at={rules.categories.length}
-            initial={draftOf(null, rules.base_price)}
+            category={null}
             onDone={() => setAdding(false)}
           />
         </div>
@@ -576,13 +616,12 @@ export function CategoriesSection({
         />
       ) : (
         <div className="space-y-3">
-          {rules.categories.map((category, at) => (
+          {rules.categories.map((category) => (
             <CategoryBlock
               key={category.id}
               tournamentId={tournamentId}
               auction={auction}
               category={category}
-              at={at}
               players={players}
               locked={locked}
               rulesOpen={rulesOpen}

@@ -327,12 +327,11 @@ async function main() {
   await organiser.click("Marquee", { role: "summary" });
   await organiser.click("Add players to Marquee");
   await organiser.fill("Find a player to put in Marquee", "Aaron");
-  await organiser.click("Put Aaron Green in Marquee");
-  await organiser.waitForText("Aaron Green is in Marquee", 20_000);
-  await organiser.click("Done", {
-    exact: true,
+  await organiser.click("Aaron Green", {
     within: "section[aria-labelledby=auction-categories]",
   });
+  await organiser.click("Put 1 player in Marquee");
+  await organiser.waitForText("1 player put in Marquee", 20_000);
   await part(organiser, "Players");
   await organiser.click("Alex Davis: category, price and more");
   await organiser.click("Place in a team");

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
@@ -572,7 +572,7 @@ function OwnerBidding({
 
 /**
  * How the next player is chosen and, category by category, which category
- * comes after which: the arrow moves one up a place.
+ * comes after which: the arrows move one a place up or down.
  */
 function Order({
   draft,
@@ -587,23 +587,26 @@ function Order({
   const { sequence } = draft;
   // The category just moved: its button took the tap, so it keeps the
   // focus as its row moves, and where it went is said.
-  const [moved, setMoved] = useState<string | null>(null);
+  const [moved, setMoved] = useState<{ id: string; by: 1 | -1 } | null>(null);
   useEffect(() => {
     if (moved === null) return;
-    const row = list.current?.querySelector(`[data-category="${moved}"]`);
-    const next = row?.querySelector("button")
-      ? row
-      : (row?.nextElementSibling ?? null);
-    next?.querySelector("button")?.focus();
+    const buttons = [
+      ...(list.current?.querySelectorAll<HTMLButtonElement>(
+        `[data-category="${moved.id}"] button`,
+      ) ?? []),
+    ];
+    const pressed = buttons[moved.by === -1 ? 0 : 1];
+    // At an end it goes no further: the way back has the focus then.
+    (pressed?.disabled ? buttons.find((b) => !b.disabled) : pressed)?.focus();
   }, [moved, sequence]);
-  const moveUp = (at: number) => {
+  const move = (at: number, by: 1 | -1) => {
     const next = [...sequence];
     const [category] = next.splice(at, 1);
-    next.splice(at - 1, 0, category!);
-    setMoved(category!.id);
+    next.splice(at + by, 0, category!);
+    setMoved({ id: category!.id, by });
     change({ sequence: next }, "order");
   };
-  const place = sequence.findIndex((c) => c.id === moved);
+  const place = sequence.findIndex((c) => c.id === moved?.id);
   return (
     <div className="space-y-4">
       <ChoiceGroup
@@ -641,17 +644,28 @@ function Order({
                 <span className="min-w-0 flex-1 font-medium wrap-anywhere">
                   {category.name}
                 </span>
-                {i > 0 && (
+                <span className="flex shrink-0">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     aria-label={`Move ${category.name} up`}
-                    onClick={() => moveUp(i)}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
                   >
                     <ArrowUp aria-hidden="true" />
                   </Button>
-                )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Move ${category.name} down`}
+                    disabled={i === sequence.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                </span>
               </li>
             ))}
           </ol>

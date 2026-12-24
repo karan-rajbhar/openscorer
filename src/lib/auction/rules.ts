@@ -157,7 +157,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
     if (!name) throw wrong("Give each category a name", at("name"));
     if (name.length > MAX_CATEGORY_NAME) {
       throw wrong(
-        `Keep category names under ${MAX_CATEGORY_NAME} characters`,
+        `Keep a category's name to ${MAX_CATEGORY_NAME} characters`,
         at("name"),
       );
     }
@@ -286,7 +286,7 @@ export function cleanRules(raw: unknown): AuctionRules {
 export interface RulesChange extends Partial<Record<keyof AuctionRules, unknown>> {
   /** The categories' ids in the order they come up. */
   category_order?: readonly string[];
-  /** One category as it should be; without an id, a new one. */
+  /** What changes in the category with this id; without an id, a new one. */
   category?: Record<string, unknown>;
   /** The id of a category to remove. */
   without_category?: string;
@@ -316,7 +316,9 @@ export function changedRules(
     else if (!categories.some((c) => c.id === category.id)) {
       throw new AuctionError("This category has been removed");
     } else {
-      categories = categories.map((c) => (c.id === category.id ? category : c));
+      categories = categories.map((c) =>
+        c.id === category.id ? { ...c, ...category } : c,
+      );
     }
   }
   if (Array.isArray(category_order)) {

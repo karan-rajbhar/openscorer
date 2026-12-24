@@ -185,6 +185,24 @@ describe("cleanRules", () => {
     ).toThrow(/once/i);
   });
 
+  it("takes a category's name of 30 characters, and says so of a longer one", () => {
+    const named = (length: number) =>
+      cleanRules(
+        rules({
+          categories: [
+            {
+              id: "a",
+              name: "x".repeat(length),
+              base_price: 500,
+              max_per_team: null,
+            },
+          ],
+        }),
+      );
+    expect(named(30).categories[0]!.name).toHaveLength(30);
+    expect(() => named(31)).toThrow("Keep a category's name to 30 characters");
+  });
+
   it("keeps money's sign short and falls back to the rupee", () => {
     expect(cleanRules(rules({ unit: "money", currency: " $ " })).currency).toBe(
       "$",

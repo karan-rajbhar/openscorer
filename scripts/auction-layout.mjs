@@ -341,14 +341,14 @@ async function main() {
   await part(organiser, "Categories");
   await organiser.click(CATEGORY, { role: "summary" });
   await organiser.click(`Add players to ${CATEGORY}`);
-  await organiser.fill(`Find a player to put in ${CATEGORY}`, "Venkat");
   await check(organiser, "category-picker");
-  await organiser.click(`Put ${LISTED} in ${CATEGORY}`);
-  await organiser.waitForText(`${LISTED} is in ${CATEGORY}`, 20_000);
-  await organiser.click("Done", {
-    exact: true,
+  await organiser.fill(`Find a player to put in ${CATEGORY}`, "Venkat");
+  await organiser.click(LISTED, {
     within: "section[aria-labelledby=auction-categories]",
   });
+  await check(organiser, "category-picker-ticked");
+  await organiser.click(`Put 1 player in ${CATEGORY}`);
+  await organiser.waitForText(`1 player put in ${CATEGORY}`, 20_000);
   await check(organiser, "tab-categories");
   await part(organiser, "Players");
   await organiser.click(`${ONE_WORD}: category, price and more`);
