@@ -10,8 +10,8 @@ await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
 
 const RAVI = "ravi@example.com";
-/** Who looks, the invitation in the address, and where they were led. */
-const here = { me: null as { id: string; email: string } | null, invite: undefined as string | undefined, went: [] as string[] };
+/** Who looks, the invitation in the address, where they were led, and what went wrong. */
+const here = { me: null as { id: string; email: string } | null, invite: undefined as string | undefined, went: [] as string[], wrong: [] as string[] };
 const ears = new Map<string, { next: (doc: unknown) => void }>();
 
 Object.assign(parts, {
@@ -19,6 +19,7 @@ Object.assign(parts, {
   useAuth: () => ({ user: here.me, loading: false, signOut: () => { here.me = null; return Promise.resolve(); } }),
   useViewerQuery: () => ({ data: { organiser: false } }),
   go: (page: string) => here.went.push(page),
+  toast: { error: (words: string) => here.wrong.push(words) },
   lineDown: () => false, watchLine: () => () => undefined,
 });
 
@@ -48,7 +49,7 @@ async function phone(me: string | null, invite?: string, done = [] as Parameters
   return { ...page, text: () => page.container.textContent! };
 }
 
-beforeEach(() => { cleanup(); here.went = []; });
+beforeEach(() => { cleanup(); here.went = []; here.wrong = []; });
 
 describe("the auction's page, opened by an owner's invitation", () => {
   it.each([["before the start", []], ["with a player up", [start, next("p1")]]])("says signed out what it is for and which account to sign in with, %s", async (_when, done) => {
@@ -68,6 +69,16 @@ describe("the auction's page, opened by an owner's invitation", () => {
     expect(page.queryByTestId("owner-sign-in")).toBeNull();
     await act(async () => { fireEvent.click(page.getByTestId("invited")); });
     expect(here.went).toEqual(["/sign-in?invite=ravi%40example.com"]);
+  });
+
+  // Out of this one they could not get into any: a scorer at a ground least of all.
+  it("lets nobody out of their account while there is no connection to sign in with", async () => {
+    const page = await phone("noor@example.com", RAVI);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await act(async () => { fireEvent.click(page.getByTestId("invited")); });
+    expect(here.me).not.toBeNull();
+    expect(here.went).toEqual([]);
+    expect(here.wrong).toEqual(["Signing in needs a connection. Try again once it is back."]);
   });
 
   // Taken back in the meantime, for one.
