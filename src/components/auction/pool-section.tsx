@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Loader2, UserPlus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addAuctionPlayers,
@@ -32,6 +32,7 @@ import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -57,6 +58,7 @@ import {
 } from "~/lib/auction/summary";
 import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import {
   foundPlayerHint,
@@ -403,26 +405,37 @@ function EditPlayerDialog({
   tournamentId,
   auction,
   player,
+  gone,
   fixed,
   more,
   onOpenChange,
 }: {
   tournamentId: string;
   auction: AuctionDoc;
+  /** As they are now: another organiser may change them meanwhile. */
   player: PoolPlayer;
+  /** Somebody else has taken them out of the pool. */
+  gone: boolean;
   /** Why their category cannot be changed (any more). */
   fixed?: string;
   /** What else can be done with the player now, under the fields. */
   more?: React.ReactNode;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { name } = player;
+  useEffect(() => {
+    if (!gone) return;
+    toast.message(`${name} is no longer in the pool`);
+    onOpenChange(false);
+  }, [gone, name, onOpenChange]);
   const { rules } = auction;
-  const current = player.category_id ?? NO_CATEGORY;
-  const [chosen, setChosen] = useState(current);
-  const category = fixed ? current : chosen;
-  const [base, setBase] = useState(
-    player.base_price === null ? "" : String(player.base_price),
-  );
+  // What was changed here; all else is as the pool has it.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
+  const current = categoryOf(rules, player.category_id)?.id ?? NO_CATEGORY;
+  const category = fixed ? current : (chosen ?? current);
+  const base =
+    typed ?? (player.base_price === null ? "" : String(player.base_price));
   const [busy, setBusy] = useState(false);
   const own = base.trim() === "" ? null : typedAmount(base);
   const invalid = base.trim() !== "" && (own === null || own === 0);
@@ -431,12 +444,16 @@ function EditPlayerDialog({
     rules.base_price;
 
   const save = async () => {
+    const change = {
+      ...(category !== current && {
+        category_id: category === NO_CATEGORY ? null : category,
+      }),
+      ...(own !== player.base_price && { base_price: own }),
+    };
+    if (Object.keys(change).length === 0) return onOpenChange(false);
     setBusy(true);
     const done = await attempt(() =>
-      updateAuctionPlayer(tournamentId, player.id, {
-        category_id: category === NO_CATEGORY ? null : category,
-        base_price: own,
-      }),
+      updateAuctionPlayer(tournamentId, player.id, change),
     );
     setBusy(false);
     if (done) onOpenChange(false);
@@ -492,7 +509,7 @@ function EditPlayerDialog({
                 inputMode="numeric"
                 className="font-score tabular-nums"
                 value={base}
-                onChange={(e) => setBase(e.target.value)}
+                onChange={(e) => setTyped(e.target.value)}
               />
             )}
           </Field>
@@ -512,6 +529,28 @@ function EditPlayerDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A player who was taken out, as they were: added again they have no category
+ * and no price of their own. Answers what stood against it, or null.
+ */
+async function putBack(
+  tournamentId: string,
+  { id, name, category_id, base_price }: PoolPlayer,
+): Promise<string | null> {
+  const added = await addAuctionPlayers(tournamentId, [id]);
+  const no = added.error ?? added.data.skipped[0]?.reason;
+  if (no) return no;
+  if (category_id === null && base_price === null) return null;
+  const { error } = await updateAuctionPlayer(tournamentId, id, {
+    category_id,
+    base_price,
+  });
+  return (
+    error &&
+    `${name} is back, but without the category and price they had. ${error}`
   );
 }
 
@@ -570,6 +609,7 @@ export function PoolSection({
   const [merging, setMerging] = useState<PoolPlayer | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
 
   const players = useMemo(
     () =>
@@ -588,12 +628,59 @@ export function PoolSection({
   const setup = auction.status === "setup";
   const open = auction.status !== "finished";
 
-  /** For the player whose dialog is open, which closes once it is done. */
-  const act = async (id: string, work: () => Promise<Result<unknown>>) => {
-    setBusy(id);
-    const done = await attempt(work);
+  /** The player whose dialog is open, as they are now. */
+  const edited = players.find((p) => p.id === editing?.id) ?? editing;
+
+  /** One thing done with a player: whether it was. */
+  const act = async (
+    what: string,
+    { id }: PoolPlayer,
+    work: () => Promise<Result<unknown>>,
+  ) => {
+    setBusy(`${what}-${id}`);
+    const done = (await attempt(work)) !== null;
     setBusy(null);
-    if (done !== null) setEditing(null);
+    // Theirs alone: another one's dialog may be open by now.
+    if (done) setEditing((now) => (now?.id === id ? null : now));
+    return done;
+  };
+
+  /** Undo on the toast, offered once more when it did not get through. */
+  const undoOf = (player: PoolPlayer) => ({
+    duration: 6_000,
+    action: {
+      label: "Undo",
+      onClick: () =>
+        void putBack(tournamentId, player).then(
+          (no) =>
+            no
+              ? toast.error(no)
+              : toast.success(`${player.name} is back in the pool`),
+          () => toast.error(NETWORK_ERROR_MESSAGE, undoOf(player)),
+        ),
+    },
+  });
+
+  const remove = async (player: PoolPlayer) => {
+    const { id, name, added_new } = player;
+    // The mark that they are new cannot be given back: that is asked first.
+    if (added_new) {
+      setEditing(null);
+      const sure = await ask({
+        title: `Remove ${name} from the pool?`,
+        description:
+          "Their category and price go with them. The page made for them stays on OpenScorer: to have them back, find them there by name.",
+        confirmLabel: "Remove",
+        destructive: true,
+      });
+      if (!sure) return;
+    }
+    const done = await act("remove", player, () =>
+      removeAuctionPlayer(tournamentId, id),
+    );
+    if (!done) return;
+    if (added_new) toast.success(`${name} is out of the pool`);
+    else toast.success(`${name} is out of the pool`, undoOf(player));
   };
 
   const refresh = async () => {
@@ -647,9 +734,9 @@ export function PoolSection({
           <Button
             variant="outline"
             size="sm"
-            loading={busy === player.id}
+            loading={busy === `unplace-${player.id}`}
             onClick={() =>
-              void act(player.id, () =>
+              void act("unplace", player, () =>
                 unplaceAuctionPlayer(tournamentId, player.id),
               )
             }
@@ -662,11 +749,7 @@ export function PoolSection({
             variant="outline"
             size="sm"
             loading={busy === `remove-${player.id}`}
-            onClick={() =>
-              void act(`remove-${player.id}`, () =>
-                removeAuctionPlayer(tournamentId, player.id),
-              )
-            }
+            onClick={() => void remove(player)}
           >
             Remove from the pool
           </Button>
@@ -804,22 +887,25 @@ export function PoolSection({
           onOpenChange={setAdding}
         />
       )}
-      {editing && (
+      {edited && (
         <EditPlayerDialog
           tournamentId={tournamentId}
           auction={auction}
-          player={editing}
+          player={edited}
+          // What was done here says so itself.
+          gone={!inPool.has(edited.id) && busy !== `remove-${edited.id}`}
           fixed={
-            placed.has(editing.id)
+            placed.has(edited.id)
               ? "Already in a team"
-              : summary.on_block?.id === editing.id
+              : summary.on_block?.id === edited.id
                 ? "On the block"
                 : undefined
           }
-          more={moreFor(editing)}
+          more={moreFor(edited)}
           onOpenChange={(next) => !next && setEditing(null)}
         />
       )}
+      {confirmDialog}
       {merging && (
         <MergeDialog
           tournamentId={tournamentId}
@@ -832,7 +918,7 @@ export function PoolSection({
         <PlaceDialog
           open
           onOpenChange={(next) => !next && setPlacing(null)}
-          player={placing}
+          player={players.find((p) => p.id === placing.id) ?? placing}
           players={[]}
           summary={summary}
           rules={auction.rules}

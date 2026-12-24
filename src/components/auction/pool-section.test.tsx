@@ -37,18 +37,19 @@ import {
 } from "./__fixtures__/auction";
 import { PoolSection } from "./pool-section";
 
-function show(options: FixtureOptions = {}) {
+function section(options: FixtureOptions = {}) {
   const data = auctionData({ status: "setup", ...options });
-  return render(
+  return (
     <PoolSection
       tournamentId={T}
       clubId="club-1"
       auction={data.auction!}
       pool={data.pool}
       summary={summarise(data.auction!, data.pool, data.results, data.live)}
-    />,
+    />
   );
 }
+const show = (options: FixtureOptions = {}) => render(section(options));
 
 const ok = <V,>(data: V) => ({ data, error: null });
 const no = (error: string) => ({ data: null, error });
@@ -172,6 +173,142 @@ describe("a player whom the server does not let go", () => {
     action.mockResolvedValueOnce(ok(true));
     fireEvent.click(again);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("one player", () => {
+  const rules = {
+    categories: [
+      { id: "m", name: "Marquee", base_price: 900, max_per_team: null },
+      { id: "j", name: "Juniors", base_price: 100, max_per_team: null },
+    ],
+  };
+  const esha = (over = {}) =>
+    player("p5", "Esha Nair", { category_id: "m", base_price: 700, ...over });
+  const remove = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove from the pool" }),
+    );
+  /** Taps Undo on the toast that came last. */
+  const undo = (kind: "success" | "error") => {
+    const [, options] = vi.mocked(toast[kind]).mock.calls.at(-1)!;
+    const { label, onClick } = options!.action as {
+      label: string;
+      onClick: () => void;
+    };
+    expect(label).toBe("Undo");
+    onClick();
+  };
+
+  it("is taken out by one tap, and Undo puts them back as they were", async () => {
+    actions.removeAuctionPlayer.mockResolvedValue(ok(true));
+    actions.updateAuctionPlayer.mockResolvedValue(ok(true));
+    show({ rules, more: [esha()] });
+    edit("Esha Nair");
+    remove();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Esha Nair is out of the pool",
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    undo("success");
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Esha Nair is back in the pool",
+      ),
+    );
+    expect(actions.addAuctionPlayers).toHaveBeenCalledWith(T, ["p5"]);
+    // Added again they have no category and no price of their own.
+    expect(actions.updateAuctionPlayer).toHaveBeenCalledWith(T, "p5", {
+      category_id: "m",
+      base_price: 700,
+    });
+  });
+
+  it("can still be put back when Undo did not get through", async () => {
+    actions.removeAuctionPlayer.mockResolvedValue(ok(true));
+    actions.updateAuctionPlayer
+      .mockRejectedValueOnce(new Error("no line"))
+      .mockResolvedValue(ok(true));
+    show({ rules, more: [esha()] });
+    edit("Esha Nair");
+    remove();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    undo("success");
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    undo("error");
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Esha Nair is back in the pool",
+      ),
+    );
+    expect(actions.updateAuctionPlayer).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked about first when the auction added them as new", async () => {
+    // The mark that they are new cannot be given back.
+    actions.removeAuctionPlayer.mockResolvedValue(ok(true));
+    show({ more: [esha({ added_new: true })] });
+    edit("Esha Nair");
+    remove();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Remove Esha Nair from the pool?",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(actions.removeAuctionPlayer).not.toHaveBeenCalled();
+
+    edit("Esha Nair");
+    remove();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(actions.removeAuctionPlayer).toHaveBeenCalledWith(T, "p5"),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Esha Nair is out of the pool"),
+    );
+  });
+
+  it("is shown as they are now, and only what was changed here is saved", async () => {
+    actions.updateAuctionPlayer.mockResolvedValue(ok(true));
+    const page = show({ rules, more: [esha()] });
+    edit("Esha Nair");
+    fireEvent.change(screen.getByLabelText(/Base price of their own/), {
+      target: { value: "800" },
+    });
+    // Another organiser puts them in Juniors meanwhile.
+    page.rerender(section({ rules, more: [esha({ category_id: "j" })] }));
+    expect(
+      screen.getByRole("combobox", { name: "Category" }),
+    ).toHaveTextContent("Juniors");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(actions.updateAuctionPlayer).toHaveBeenCalledWith(T, "p5", {
+        base_price: 800,
+      }),
+    );
+  });
+
+  it("is saved without a request where nothing was changed", async () => {
+    show({ rules, more: [esha()] });
+    edit("Esha Nair");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(actions.updateAuctionPlayer).not.toHaveBeenCalled();
+  });
+
+  it("closes with a word when somebody else took them out", async () => {
+    const page = show({ rules, more: [esha()] });
+    edit("Esha Nair");
+    page.rerender(section({ rules }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast.message).toHaveBeenCalledWith(
+      "Esha Nair is no longer in the pool",
+    );
   });
 });
 
