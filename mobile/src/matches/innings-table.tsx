@@ -23,8 +23,8 @@ const WIDTH = [38, 28, 28, 22, 42];
 export function useLines() {
   const colors = useColors();
   const { fontScale } = useWindowDimensions();
-  // In large letters the figures get a line of their own below the name, where they can grow too.
-  const below = fontScale >= 1.3;
+  // In large letters the figures get a line of their own below the name, where they can grow too. Android's 130 % is 1.29999995.
+  const below = fontScale > 1.29;
   const line = { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, minHeight: TOUCH, borderTopWidth: 1, borderTopColor: colors.border } as const;
   return { line, head: { ...line, minHeight: 32, borderTopWidth: 0, backgroundColor: colors.muted } as const, below, most: below ? 1.4 : 1.12, fontScale };
 }

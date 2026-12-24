@@ -28,7 +28,9 @@ describe("the player of the match", () => {
   });
 
   it("fits each figure in one line on the page, without what was not done", () => {
-    const rows = (m: Match) => awardOf(m)!.figures.map((f) => `${f.big} ${f.row}`);
+    const rows = (m: Match) => awardOf(m)!.figures.map((f) => `${f.big} ${f.row.replace(/\u00a0/g, " ")}`);
+    // Where it needs a second line, no figure is torn from its name.
+    expect(awardOf(match())!.figures.flatMap((f) => f.row.split(" · ")).filter((part) => part.includes(" "))).toEqual([]);
     expect(rows(match())).toEqual(["64* off 38 · 5 fours · 3 sixes · SR 168.4", "3/18 in 4 overs · 1 maiden · Econ 4.50"]);
     const small = (fours: number, balls: number) => match({
       innings: [makeInnings({ total_runs: 4, total_wickets: 1, total_balls: 6, is_completed: true, batting_performances: [bat("Sam Field", fours * 4, balls, { fours, sixes: 0 })], bowling_performances: [] })],

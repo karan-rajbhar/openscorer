@@ -44,11 +44,12 @@ export function SideLine({ side, match, big = false }: { side: MatchSide; match:
       <View style={{ ...BESIDE, flex: 1, columnGap: 10 }}>
         <T v="strong" c={quiet ? "muted" : "foreground"} numberOfLines={3} style={{ flexGrow: 1, flexShrink: 1, flexBasis: onTwoLines(side.team.name) * LETTER * Math.min(fontScale, 1.4) }}>{side.team.name}</T>
         {score ? (
-          <View style={{ ...BESIDE, flexShrink: 1, columnGap: 6, alignItems: "baseline" }}>
+          <View style={{ ...BESIDE, flexShrink: 1, alignItems: "baseline" }}>
             <T v="heading" figures c={quiet ? "muted" : "foreground"} style={[{ flexShrink: 1, textAlign: "right" }, big && !twice ? { fontSize: 26, lineHeight: 32 } : { fontSize: 20 }]}>
               {score.earlier ? `${score.earlier} & ` : ""}{score.runs}/{score.wickets}{score.declared ? "d" : ""}
             </T>
-            <T v="small" c="muted" figures>{score.overs} ov</T>
+            {/* No gap of the row's: with one, a rounding error puts the overs below some scores though there is room. */}
+            <T v="small" c="muted" figures style={{ paddingLeft: 6 }}>{score.overs} ov</T>
           </View>
         ) : null}
       </View>
