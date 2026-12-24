@@ -1206,6 +1206,55 @@ it("a ball taken back without a signal stays away when scoring is closed at once
   expect(again.current.strikerId).toBe("a1");
 });
 
+it("Undo of the other scorer's ball that ended the innings, read with a correction of theirs: the correction stays", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  await settled();
+  const [first] = r.current.rawDeliveries;
+  await byTheOther("updateBall", {
+    ballId: first!.id,
+    runsScored: 6,
+    extras: 0,
+    extraType: null,
+    isWicket: false,
+    dismissalType: null,
+  });
+  await byTheOther("recordBall", { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2", event: { runsScored: 0 } });
+  await doing(() => r.current.syncFromDb());
+  net.answers = 0;
+  await doing(() => r.current.handleUndo());
+  const total = () => r.current.match!.innings![0]!.total_runs;
+  expect(total()).toBe(6);
+  net.answers = Infinity;
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect([r.current.match!.current_innings, total()]).toEqual([1, 6]);
+  expect(ballsStored()[0]).toBe(5);
+});
+
+it("one's own ball that ended the innings goes without a signal too, in a match with a limit of balls an over", async () => {
+  seed({ overs_per_innings: 1, max_balls_per_over: 8 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 6, { runsScored: 0 });
+  await saved();
+  await settled();
+  expect(r.current.match!.current_innings).toBe(2);
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  expect([r.current.match!.current_innings, r.current.match!.innings![0]!.total_balls]).toEqual([1, 5]);
+  await balls(r, 1, { runsScored: 4 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()[0]).toBe(6);
+  expect((side.ds.all("innings") as unknown as InningsRow[])[0]!.total_runs).toBe(4);
+});
+
 /** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
 describe("a ball on its way in a match with a limit of balls an over", () => {
   async function onItsWay() {

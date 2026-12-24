@@ -869,6 +869,7 @@ export function useScoring(
       snapshotRef.current = data;
       baseRef.current = base;
       setFromDevice(false);
+      const own = savedRef.current.some((a) => LOG_ENTRY_TYPES.has(a.type));
       // Every caller's `data` is from after these were saved.
       setSaved([]);
       // Another phone has scored since: put back now, the ball would count
@@ -879,7 +880,7 @@ export function useScoring(
       // waiting path, a co-scorer's, a retirement): the state before it is
       // that last state, when it holds the crease the ball was bowled with.
       // A ball this screen predicted already has its entry.
-      const entry = prev ? entryForChange(prev, { snapshot: data, base }) : null;
+      const entry = prev ? entryForChange(prev, { snapshot: data, base }, own) : null;
       if (
         entry &&
         !undoStackRef.current.some((e) => e.ballSeq === entry.ballSeq) &&
