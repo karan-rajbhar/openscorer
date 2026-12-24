@@ -196,6 +196,28 @@ describe.each(DOORS)("$what", ({ name, own, team }) => {
       await name(asked, "c1");
     }
   });
+
+  it("stays a team-mate when either of the two has left that team since", async () => {
+    const mates = async (gone: string) => {
+      const m = await started();
+      await m.ds.insert(
+        "team_players",
+        ["TC", "TA", "TB"].map((team) => ({ id: team === "TC" ? `tp_${ADMIN}` : `${team}_admin`, team_id: team, user_id: ADMIN })),
+      );
+      await m.ds.update("matches", "M", { match_admins: ["helper"] });
+      await m.leaves(gone);
+      return { ...m, ctx: { ...m.ctx, uid: "helper" } };
+    };
+    for (const gone of ["c1", ADMIN]) {
+      await name(await mates(gone), "c1");
+      const before = await mates(gone);
+      await before.ds.update(SQUAD_LEAVERS, `TC_${gone}`, { left_at: BEFORE });
+      await expect(name(before, "c1"), gone).rejects.toThrow(REFUSED);
+    }
+    // The other side's own does not change sides by leaving it.
+    const other = own === "a9" ? "b4" : "a9";
+    await expect(name(await mates(other), other)).rejects.toThrow(REFUSED);
+  });
 });
 
 describe("somebody on the scorecard", () => {
