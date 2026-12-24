@@ -3,16 +3,17 @@ import { ChartColumn, FileText } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SITE_URL } from "@/bridge/env";
 import { useLeaders, useTeamsOfPlayers, type LeadersPage, type Scope } from "@/data/leaders";
+import { clubFiles } from "@/files/app-files";
+import { FileList } from "@/files/file-list";
 import { PlayerLine } from "@/leaders/player-line";
-import { answered, QUESTIONS, rankingOf, readRow, type By, type Ranked } from "@/leaders/rankings";
-import { openSitePage } from "@/links/site-page";
+import { answered, QUESTIONS, rankingOf, readRow, TABLE, type By, type Ranked } from "@/leaders/rankings";
 import { IconButton } from "@/ui/button";
 import { Card, Divider } from "@/ui/card";
 import { Detail } from "@/ui/detail";
 import { SearchField } from "@/ui/field";
 import { usePull } from "@/ui/screen";
+import { Sheet } from "@/ui/sheet";
 import { Empty } from "@/ui/states";
 import { Tabs } from "@/ui/tabs";
 import { T } from "@/ui/text";
@@ -34,11 +35,12 @@ export default function LeadersScreen() {
 /** Fewer than this are seen at a glance. */
 const SEARCH_FROM = 12;
 
-function Lists({ name, open, board, scope, id, asked, refresh }: LeadersPage & { scope: Scope; id: string; asked?: string; refresh: () => Promise<unknown> }) {
+function Lists({ name, board, scope, id, asked, refresh }: LeadersPage & { scope: Scope; id: string; asked?: string; refresh: () => Promise<unknown> }) {
   const colors = useColors();
   const { user } = useAuth();
   const [picked, setPicked] = useState<By | null>(null);
   const [query, setQuery] = useState("");
+  const [files, setFiles] = useState(false);
   const all = useMemo(() => answered(board), [board]);
   const by = all.find((q) => q === (picked ?? asked)) ?? all[0];
   if (!by) return <Empty icon={ChartColumn} title="No figures yet" note={`Runs, wickets and records come with the first match of ${name}.`} />;
@@ -48,8 +50,7 @@ function Lists({ name, open, board, scope, id, asked, refresh }: LeadersPage & {
       <Stack.Screen
         options={{
           title,
-          // Asks who is looking, and the browser over the app is not signed in.
-          headerRight: scope === "club" && open ? () => <IconButton icon={FileText} label="Report to print or share" onPress={() => void openSitePage(`${SITE_URL}/clubs/${id}/stats-report?tab=${tab}`)} /> : undefined,
+          headerRight: scope === "club" ? () => <IconButton icon={FileText} label="These figures as a file" onPress={() => setFiles(true)} /> : undefined,
         }}
       />
       <View style={{ paddingVertical: 6 }}>
@@ -57,6 +58,9 @@ function Lists({ name, open, board, scope, id, asked, refresh }: LeadersPage & {
       </View>
       {/* Anew for each question: from its top, and with who is in sight counted again. */}
       <Everybody key={`${by} ${user?.id}`} scope={scope} id={id} name={name} by={by} board={board} me={user?.id} query={query} onQuery={board.mvp.length >= SEARCH_FROM ? setQuery : undefined} refresh={refresh} />
+      <Sheet open={files} onClose={() => setFiles(false)} title={`${TABLE[tab]} as a file`} note={name}>
+        {clubFiles({ id, name }, tab).map((file) => <FileList key={file.kind} file={file} onDone={() => setFiles(false)} />)}
+      </Sheet>
     </View>
   );
 }

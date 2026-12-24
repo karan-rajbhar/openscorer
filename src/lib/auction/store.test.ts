@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { acceptInvitations, revokeInvitation } from "~/lib/firebase/rpc/access";
+import { serializableFirestore } from "~/test/serializable-firestore";
 import { lotId } from "./engine";
 import { auctionOf, liveOf, poolOf, resultsOf } from "./parse";
 import { remapAuctionUser } from "./remap";
@@ -294,6 +295,34 @@ describe("the pool", () => {
     expect(result.skipped).toEqual([
       expect.objectContaining({ id: "outsider", name: "Player outsider" }),
     ]);
+  });
+
+  it("refuses nobody who is in it already, whoever put them there", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const { id } = await submitRegistration(ds, T, { name: "Player outsider" });
+    // By an organiser who runs their team.
+    await ds.update("teams", "tx", { created_by: ORG });
+    await addPoolPlayers(ds, ORG, T, ["outsider"]);
+    await ds.update("teams", "tx", { created_by: "stranger" });
+    await approveRegistration(ds, ORG, T, id, { player_id: "outsider" });
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved", player_id: "outsider" },
+    ]);
+  });
+
+  it("says so when somebody's page is gone since they were found", async () => {
+    await createAuction(ds, ORG, T);
+    expect(await addPoolPlayers(ds, ORG, T, ["gone", "p1"])).toEqual({
+      added: 1,
+      skipped: [
+        {
+          id: "gone",
+          name: "A player",
+          reason: "Their page is no longer on OpenScorer",
+        },
+      ],
+    });
   });
 
   it("sets a player's category and base price", async () => {
@@ -890,6 +919,39 @@ describe("registrations", () => {
       approveRegistration(ds, ORG, T, fresh.id, { create: true }),
     ).rejects.toThrow(/already decided/);
   });
+
+  it.each([
+    ["them", "no"],
+    ["them", "new"],
+    ["new", "no"],
+    ["no", "them"],
+  ] as const)(
+    "are decided about by one of two organisers at once: '%s' and '%s'",
+    async (...both) => {
+      await createAuction(ds, ORG, T);
+      await setRegistrationOpen(ds, ORG, T, true);
+      const { id } = await submitRegistration(ds, T, { name: "Ravi Kumar" });
+      // As for real: one after the other in the database.
+      Object.assign(ds, { firestore: serializableFirestore(ds) });
+      const decide = {
+        them: () => approveRegistration(ds, ORG, T, id, { player_id: "p1" }),
+        new: () => approveRegistration(ds, ORG, T, id, { create: true }),
+        no: () => rejectRegistration(ds, ORG, T, id),
+      };
+      const said = await Promise.allSettled(both.map((what) => decide[what]()));
+      expect(said.filter((answer) => answer.status === "rejected")).toEqual([
+        {
+          status: "rejected",
+          reason: new AuctionError("This registration was already decided"),
+        },
+      ]);
+      // What the list says of the name is what the pool has, and no more.
+      const row = (await ds.getById(AUCTION_REGISTRATIONS, id))!;
+      expect((await ds.getById(AUCTION_POOL, T))!.player_ids).toEqual(
+        row.status === "approved" ? [row.player_id] : [],
+      );
+    },
+  );
 });
 
 describe("a profile that changes id", () => {
@@ -1254,6 +1316,20 @@ describe("a new player added by name", () => {
     );
   });
 
+  it("has no phone number or address on their public page", async () => {
+    await createAuction(ds, ORG, T);
+    await createPoolPlayer(ds, ORG, T, "Ola Reed +91 98765 43210", "req-12345678");
+    await createPoolPlayer(ds, ORG, T, "Ivo Penn ivo@example.com", "req-12345679");
+    await expect(
+      createPoolPlayer(ds, ORG, T, "98765 43210", "req-12345670"),
+    ).rejects.toThrow(/name/);
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => p.name)).toEqual(["Ola Reed", "Ivo Penn"]);
+    for (const { id, name } of pool.players) {
+      expect((await ds.getById("users", id))!.full_name).toBe(name);
+    }
+  });
+
   it("is the organisers' to add, with a real name", async () => {
     await createAuction(ds, ORG, T);
     await expect(
@@ -1485,6 +1561,41 @@ describe("a pool that is full", () => {
     await expect(
       createPoolPlayers(ds, ORG, T, ["Imran Qureshi"], async () => null),
     ).rejects.toThrow(/up to 400/);
+    expect(ds.all("users")).toHaveLength(users);
+  });
+
+  it("takes no name that was sent in, and makes no profile for it", async () => {
+    await fill();
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Rahul Sharma" });
+    const users = ds.all("users").length;
+    const approve = () =>
+      approveRegistration(ds, ORG, T, sent.id, { create: true });
+    await expect(approve()).rejects.toThrow(/up to 400/);
+    expect(ds.all("users")).toHaveLength(users);
+
+    // Theirs is the last place, and the try before ended half way.
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    await ds.update(AUCTION_POOL, T, { players: pool.players.slice(1) });
+    await approve();
+    await ds.update(AUCTION_REGISTRATIONS, sent.id, { status: "pending" });
+    await approve();
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved", player_id: sent.id },
+    ]);
+  });
+});
+
+describe("an auction that is over", () => {
+  it("makes no profile for a name that was sent in", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const sent = await submitRegistration(ds, T, { name: "Rahul Sharma" });
+    await ds.update(AUCTIONS, T, { status: "finished" });
+    const users = ds.all("users").length;
+    await expect(
+      approveRegistration(ds, ORG, T, sent.id, { create: true }),
+    ).rejects.toThrow(/finished/);
     expect(ds.all("users")).toHaveLength(users);
   });
 });

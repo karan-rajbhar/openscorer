@@ -1,11 +1,12 @@
-import Constants from "expo-constants";
 import { router } from "expo-router";
-import { BellRing, Check, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone, SunMoon } from "lucide-react-native";
+import { BellRing, Check, Download, ExternalLink, Hand, LogOut, MonitorSmartphone, Smartphone, SunMoon } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { signOutEverywhere } from "@/data/account";
+import { getApp, OWN_VERSION, useNewestApp } from "@/data/newest-app";
+import { isNewer } from "@/home/newer-app";
 import { openSitePage } from "@/links/site-page";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
 import { FeelSheet } from "@/feel/feel-sheet";
@@ -32,6 +33,8 @@ export default function Settings() {
   const vibrate = usePreferencesStore((p) => p.hapticFeedback);
   const toggleVibrate = usePreferencesStore((p) => p.toggleHaptic);
   const lock = useLockScreenSwitch();
+  const newest = useNewestApp();
+  const newer = newest && isNewer(newest.version, OWN_VERSION) ? newest : null;
   const [trying, setTrying] = useState(false);
   const [asking, setAsking] = useState<null | "unsent" | "everywhere">(null);
   const unsent = asking === "unsent" ? getTotalPendingCount() : 0;
@@ -64,9 +67,10 @@ export default function Settings() {
       )}
       <SectionTitle title="About" />
       <List>
+        {newer ? <Row testID="get-new-version" icon={Download} title={`Get version ${newer.version}`} note={`You have ${OWN_VERSION}`} onPress={() => getApp(newer)} /> : null}
         <Row icon={ExternalLink} title="OpenScorer on the web" note={SITE_URL.replace(/^https?:\/\//, "")} onPress={() => void openSitePage(SITE_URL)} />
       </List>
-      <T v="small" c="muted" center>Version {Constants.expoConfig?.version}</T>
+      <T v="small" c="muted" center>Version {OWN_VERSION}{newest?.version === OWN_VERSION ? ", the newest" : ""}</T>
       <Sheet open={looking} onClose={() => setLooking(false)} title="Look">
         <List>
           {LOOKS.map(([l, title]) => <Row key={l} testID={`look-${l}`} title={title} chosen={l === look} end={l === look ? <Check size={20} color={colors.onSoft} /> : <View />} onPress={() => { setLook(l); setLooking(false); }} />)}

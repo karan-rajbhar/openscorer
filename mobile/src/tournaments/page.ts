@@ -1,8 +1,9 @@
 import type { Entry, TournamentPage, TournamentRow } from "../data/tournament";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
-import { endedByDate, isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
+import { endedByDate, isBracketFormat, isTournamentOver, tournamentStage } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { dateRange, shortDate } from "~/lib/dates";
+import { todayLocalDateInput } from "~/lib/local-datetime";
 import type { NextRound } from "~/lib/tournament-scheduler";
 import { fixturesToMake, nextRoundOf, stageOf } from "./rounds";
 
@@ -65,7 +66,7 @@ export function tabsOf(d: TournamentPage, organiser: boolean): { value: Tourname
 export function statusOf({ tournament: t, matches }: Pick<TournamentPage, "tournament" | "matches">, now = new Date()): { label: string; tone: "live" | "neutral" } | null {
   if (matches.some((m) => m.status === "live")) return { label: "Live", tone: "live" };
   if (t.status === "cancelled") return { label: "Cancelled", tone: "neutral" };
-  if (endedByDate(t, now)) return { label: `Ended ${shortDate(t.end_date)}`, tone: "neutral" };
+  if (tournamentStage(t, todayLocalDateInput(now)) === "ended") return { label: `Ended ${shortDate(t.end_date)}`.trim(), tone: "neutral" };
   if (t.status !== "completed") return null;
   // Closed before its last day: it did not end on that day.
   return { label: t.end_date && endedByDate({ end_date: t.end_date }, now) ? `Ended ${shortDate(t.end_date)}` : "Finished", tone: "neutral" };

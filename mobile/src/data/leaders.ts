@@ -9,8 +9,6 @@ export type Scope = "club" | "tournament";
 
 export interface LeadersPage {
   name: string;
-  /** Not a private club: its report on the site opens for anybody. */
-  open: boolean;
   board: LeaderboardData;
 }
 
@@ -58,15 +56,14 @@ export const useLeaders = (scope: Scope, id: string) =>
           ? await db.from("clubs").select("id, name, is_public").eq("id", id).maybeSingle()
           : await db.from("tournaments").select("id, name").eq("id", id).maybeSingle();
       if (!about) return null;
-      const open = (about as { is_public?: boolean | null }).is_public !== false;
       // A private club is there for its owner and members only, as on its page.
-      if (!open && !(await viewerOf(id))) return null;
+      if ((about as { is_public?: boolean | null }).is_public === false && !(await viewerOf(id))) return null;
       const { data: live } = await db
         .from("matches")
         .select("id, team1_id, team2_id, status, club_side, innings(id, is_completed)")
         .eq(scope === "club" ? "club_id" : "tournament_id", id)
         .eq("status", "live");
-      return { name: about.name, open, board: await loadScopeLeaderboard(db, scope, id, (live ?? []) as unknown as ScopeMatch[]) };
+      return { name: about.name, board: await loadScopeLeaderboard(db, scope, id, (live ?? []) as unknown as ScopeMatch[]) };
     },
   });
 

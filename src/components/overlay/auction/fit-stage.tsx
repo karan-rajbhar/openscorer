@@ -6,6 +6,9 @@
  * source at 1920x1080 (scale 1). The canvas is a transformed box, so the
  * `fixed` graphics inside it are placed on the canvas, not the window.
  *
+ * A match's overlay stands on it too where its link says `?fit=1`: a
+ * streaming app on a phone gives a web page less than 1920x1080.
+ *
  * `backdrop` paints the whole window behind it for a projector; overlay
  * pages are otherwise transparent (`TransparentPage`), as OBS needs.
  */

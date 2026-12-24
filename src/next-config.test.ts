@@ -1,6 +1,10 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+import { getRedirectUrl, unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import {
+  appRedirects,
   appRewrites,
   FRAME_HEADERS_SOURCE,
   firebaseAuthProxyRewrites,
@@ -57,6 +61,30 @@ describe("next.config rewrites", () => {
         destination: "/players/:handle",
       },
     ]);
+  });
+});
+
+describe("next.config redirects", () => {
+  const sentTo = async (path: string) =>
+    getRedirectUrl(await unstable_getResponseFromNextConfig({ url: `https://openscorer.in${path}`, nextConfig: { redirects: async () => appRedirects() } }));
+
+  // Links people have sent, and apps installed before the reports were files, still ask for these pages.
+  it("sends the pages the reports were to the PDF, with what they were asked for", async () => {
+    expect(await sentTo("/matches/m1/report")).toBe("https://openscorer.in/matches/m1/report.pdf");
+    expect(await sentTo("/clubs/c1/stats-report?tab=batting&tz=Europe%2FLondon")).toBe("https://openscorer.in/clubs/c1/stats-report.pdf?tab=batting&tz=Europe%2FLondon");
+    expect(await sentTo("/tournaments/t1/auction/report")).toBe("https://openscorer.in/tournaments/t1/auction/report.pdf");
+  });
+
+  it("sends them to what is there", () => {
+    for (const { destination } of appRedirects()) {
+      expect(existsSync(join(process.cwd(), "src/app", destination.replace(":id", "[id]"), "route.ts")), destination).toBe(true);
+    }
+  });
+
+  it("leaves every other page alone, the files themselves too", async () => {
+    for (const path of ["/matches/m1", "/matches/m1/report.pdf", "/matches/m1/report/print", "/clubs/c1/report", "/clubs/c1/stats.csv", "/tournaments/t1/report", "/tournaments/t1/auction"]) {
+      expect(await sentTo(path), path).toBeNull();
+    }
   });
 });
 

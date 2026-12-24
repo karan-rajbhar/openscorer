@@ -10,12 +10,17 @@ describe("BallChip", () => {
         <BallChip kind="run" label="2" />
         <BallChip kind="dot" label="0" />
         <BallChip kind="wicket" label="W" />
+        <BallChip kind="dot" label="rh" />
+        <BallChip kind="dot" label="ro" />
       </>,
     );
     expect(screen.getByText("1 run")).toBeInTheDocument();
     expect(screen.getByText("2 runs")).toBeInTheDocument();
     expect(screen.getByText("dot ball")).toBeInTheDocument();
     expect(screen.getByText("wicket")).toBeInTheDocument();
+    // Between two balls, and none itself.
+    expect(screen.getByText("retired hurt")).toBeInTheDocument();
+    expect(screen.getByText("retired out")).toBeInTheDocument();
     expect(screen.queryByText("1 runs")).toBeNull();
   });
 });

@@ -38,8 +38,8 @@ const broadcast = Barlow_Condensed({
   preload: false,
 });
 
-/** Mirrors ThemeProvider (storage key, "system", reports always light). */
-const THEME_BEFORE_PAINT = `(function(){try{var p=location.pathname;if(/^\\/(matches\\/[^/]+\\/report|clubs\\/[^/]+\\/stats-report|tournaments\\/[^/]+\\/auction\\/report)\\/?$/.test(p))return;var t=localStorage.getItem("cricket-ui-theme")||"light";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+/** Mirrors ThemeProvider (storage key, "system"). */
+const THEME_BEFORE_PAINT = `(function(){try{var t=localStorage.getItem("cricket-ui-theme")||"light";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
 
 export const metadata: Metadata = {
   // Each page names itself: "<page> | OpenScorer".
@@ -84,8 +84,7 @@ export default async function RootLayout({
           but still costs a server render and Firestore reads and listeners. */}
       <head>
         {/* The saved theme before the first paint (N4): without it a dark
-            choice painted light, then switched once React ran. Reports are
-            always light (theme-provider forces it). */}
+            choice painted light, then switched once React ran. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BEFORE_PAINT }} />
       </head>
       <body

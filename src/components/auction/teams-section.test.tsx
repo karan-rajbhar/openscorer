@@ -18,7 +18,11 @@ vi.mock("~/lib/auth", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { getAuctionTeamChoices, setAuctionTeams } from "~/app/tournaments/auction-actions";
+import {
+  getAuctionTeamChoices,
+  inviteAuctionOwner,
+  setAuctionTeams,
+} from "~/app/tournaments/auction-actions";
 import {
   createTournamentTeam,
   registerTeamForTournament,
@@ -54,6 +58,25 @@ describe("owners of the teams", () => {
     expect(
       screen.getByRole("button", { name: "Add owner for Lions" }),
     ).toBeTruthy();
+  });
+
+  it("get a link to the auction itself when they are not here yet", async () => {
+    vi.mocked(inviteAuctionOwner).mockResolvedValue({
+      data: { status: "invited" },
+      error: null,
+    });
+    show({ status: "setup", rules: { owner_bidding: true } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add owner for Lions" }),
+    );
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "ravi@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add owner" }));
+    const message = await screen.findByLabelText("Invite message");
+    expect(message).toHaveTextContent(
+      `/tournaments/${T}/auction?invite=ravi@example.com and`,
+    );
   });
 
   it("say how to let owners bid before the start", () => {

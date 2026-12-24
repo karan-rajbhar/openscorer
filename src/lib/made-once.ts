@@ -10,7 +10,7 @@ import { answerOf } from "~/lib/firebase/permissions";
 import type { ServerClient } from "~/lib/firebase/server-client";
 import { SQUAD_REQUEST_ID, stableId } from "~/lib/squad-player-id";
 
-type Table = "teams" | "clubs" | "tournaments" | "matches";
+type Table = "teams" | "clubs" | "tournaments" | "matches" | "stream_channels";
 
 /**
  * The id of what a request makes; null for a request that has none. Worked
@@ -19,7 +19,8 @@ type Table = "teams" | "clubs" | "tournaments" | "matches";
  * somebody else made, which an insert would overwrite.
  */
 export function idOfRequest(
-  table: Table,
+  // Sponsors have no table: they stand in their club or tournament.
+  table: Table | "sponsors",
   userId: string,
   requestId: unknown,
 ): { id: string | null; error: string | null } {

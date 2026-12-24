@@ -13,14 +13,11 @@ export function AvatarPhoto({
   className,
   fallback,
   alt = "",
-  initials,
 }: {
   src: string;
   className: string;
   fallback: React.ReactNode;
   alt?: string;
-  /** What the report's PDF shows if the picture cannot be drawn there. */
-  initials?: string;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const photo = useRef<HTMLImageElement>(null);
@@ -39,7 +36,6 @@ export function AvatarPhoto({
       alt={alt}
       loading="lazy"
       decoding="async"
-      data-initials={initials}
       className={className}
       onError={() => setFailed(src)}
     />

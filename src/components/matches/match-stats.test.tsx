@@ -1,21 +1,18 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MatchStats } from "./match-stats";
-import type { Match } from "~/lib/match-types";
-import { makeInnings } from "~/test/factories";
+import type { BallEvent, Match } from "~/lib/match-types";
+import { after, dots, log, out } from "~/test/ball-log";
+import { makeInnings, makeMatch } from "~/test/factories";
 
+const ballLog = vi.fn();
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
-  useMatchBallLogQuery: () => ({
-    data: [],
-    isLoading: false,
-    error: null,
-  }),
-  useOverSummariesQuery: () => ({
-    data: [],
-    isLoading: false,
-    error: null,
-  }),
+  useMatchBallLogQuery: () => ballLog(),
 }));
+
+beforeEach(() => {
+  ballLog.mockReturnValue({ data: [], isLoading: false, isError: false });
+});
 
 describe("MatchStats stacked layout", () => {
   const dummyMatch: Match = {
@@ -94,5 +91,58 @@ describe("MatchStats stacked layout", () => {
     // The extras' runs, in words.
     expect(screen.getByText("Wides 4")).toBeInTheDocument();
     expect(screen.getByText("Leg byes 0")).toBeInTheDocument();
+  });
+});
+
+describe("the two charts of the runs", () => {
+  // A maiden with a wicket, then a four and 5 runs to the other side.
+  const balls = log(
+    ...dots(5),
+    out("bowled"),
+    { batsman_id: "brook", runs_scored: 4 },
+    {
+      extra_type: "penalty",
+      extras: 5,
+      penalty_team_id: "t2",
+    } as Partial<BallEvent>,
+  );
+  const match = makeMatch({ innings: [after(balls)] });
+  const chart = (name: RegExp) => screen.getByRole("slider", { name });
+  const said = (name: RegExp) => {
+    fireEvent.keyDown(chart(name), { key: "End" });
+    return chart(name).getAttribute("aria-valuetext");
+  };
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+  });
+
+  it("tell the same of an over, and keep the final scores", () => {
+    ballLog.mockReturnValue({ data: balls, isLoading: false, isError: false });
+    render(<MatchStats match={match} />);
+
+    const story =
+      "Over 2. Royal Tigers: 4 runs. 4 for 1. 5 penalty runs to Coastal Kings. M Stone 1 for 4 in 1.1 overs. Balls: 4, p5";
+    expect(said(/^Run progression: Royal Tigers 4\/1/)).toBe(story);
+    expect(said(/^Runs per over: Royal Tigers 4\/1/)).toBe(story);
+    // In both legends, and in the phases below.
+    expect(screen.getAllByText("4/1").length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText(/Pick an over to see what happened/),
+    ).toHaveLength(2);
+  });
+
+  it("say when the balls could not be loaded, and try again", () => {
+    const refetch = vi.fn();
+    ballLog.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    });
+    render(<MatchStats match={match} />);
+    expect(screen.getAllByText("Could not load the balls")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]!);
+    expect(refetch).toHaveBeenCalled();
   });
 });

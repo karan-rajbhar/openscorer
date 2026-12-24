@@ -7,6 +7,17 @@ import { create } from "zustand";
  */
 export const useUnderWay = create<Record<string, string | undefined>>(() => ({}));
 
+/** Once that page sends nothing any more: for a message's button, which is gone with the tap. */
+export const afterThat = (page: string): Promise<void> =>
+  new Promise((go) => {
+    if (!useUnderWay.getState()[page]) return go();
+    const stop = useUnderWay.subscribe((all) => {
+      if (all[page]) return;
+      stop();
+      go();
+    });
+  });
+
 /** Does `work`, unless that page is sending something already: then nothing. */
 export async function once<T>(page: string, what: string, work: () => Promise<T>): Promise<T | undefined> {
   // Not told from what is drawn: a second tap can come before that.

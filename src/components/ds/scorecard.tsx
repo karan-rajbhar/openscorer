@@ -757,7 +757,7 @@ export function BattingCard({
   didNotBat?: readonly string[];
   didNotBatLabel?: string;
   milestones?: boolean;
-  /** Each dismissal with a `detail` opens under its row (not in print). */
+  /** Each dismissal with a `detail` opens under its row. */
   expandable?: boolean;
   dense?: boolean;
   note?: React.ReactNode;

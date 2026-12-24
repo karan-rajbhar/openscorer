@@ -635,18 +635,11 @@ async function main() {
   );
   await visitor.goto(BOARD);
   await visitor.waitForText("Finished", 120_000);
-  await visitor.size(1100, 1400, false);
-  await visitor.goto(`${BOARD}/report`);
-  await visitor.waitForText("Auction results", 120_000);
-  // The report builds its PDF once the page is idle. Wait for it before
-  // anything else: a full-page screenshot resizes the page under the
-  // build and breaks it, and leaving mid-build logs an error of our own.
-  await visitor.waitFor(
-    `[...document.querySelectorAll("button")].some((b) => b.innerText.includes("Share PDF") && !b.disabled)`,
-    60_000,
-    "the report's PDF ready to share",
-  );
-  await shot(visitor, "12-report", true);
+  // A file the server draws, not a page.
+  const report = await fetch(`${BOARD}/report.pdf`);
+  if (report.headers.get("content-type") !== "application/pdf") {
+    throw new Error(`the report: ${report.status} ${await report.text()}`);
+  }
   await visitor.size(1920, 1080, false);
   await visitor.goto(`${BASE}/overlay/auction/${T}?bg=night`);
   await visitor.waitForText("Final squads", 60_000);

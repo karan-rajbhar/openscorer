@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, Lock, Shield } from "lucide-react-native";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { clubTabs, type ClubTab } from "@/clubs/club";
 import { ClubHead } from "@/clubs/club-head";
 import { ClubSheet, type ClubView } from "@/clubs/club-sheet";
@@ -11,6 +12,7 @@ import { Overview } from "@/clubs/overview";
 import { Members, Stats, Teams, Tournaments } from "@/clubs/tabs";
 import { useClub, useClubViewer, type ClubPage } from "@/data/club";
 import { readAgain } from "@/data/match-pages";
+import { Invited } from "@/invite/invited";
 import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
@@ -18,6 +20,7 @@ import { Screen } from "@/ui/screen";
 import { Bone, Empty } from "@/ui/states";
 import { TabbedPage } from "@/ui/tabbed-page";
 import { useAuth } from "~/lib/auth";
+import { invitedEmail } from "~/lib/invited";
 
 export default function Club() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
@@ -36,14 +39,16 @@ export default function Club() {
 /** A private club, for who is not in it. Members come here too: they sign in now, or the phone did not know them yet as it asked. */
 function MembersOnly({ id, query: { refetch, isFetching } }: { id: string; query: ReturnType<typeof useClub> }) {
   const { user } = useAuth();
+  const invited = invitedEmail(useLocalSearchParams<{ invite?: string }>().invite) !== null;
   const viewer = useClubViewer(id);
   useEffect(() => {
     if (viewer) void refetch();
   }, [viewer, refetch]);
   return (
     <Screen refresh={refetch}>
+      <Invited to="club" needed={viewer === null} />
       {viewer === undefined || (viewer && isFetching) ? <Bone height={150} />
-        : <Empty icon={Lock} title="Only its members can see this club" action={user ? undefined : "Sign in"} onAction={() => go("/sign-in")} />}
+        : <Empty icon={Lock} title="Only its members can see this club" action={user || invited ? undefined : "Sign in"} onAction={() => go("/sign-in")} />}
     </Screen>
   );
 }
@@ -67,7 +72,7 @@ function Page({ d, asked, onTab }: { d: ClubPage; asked?: string; onTab: (tab: C
       <Stack.Screen options={{ headerRight: () => <IconButton icon={Ellipsis} label="More for this club" onPress={() => onView({ at: "menu" })} /> }} />
       <TabbedPage
         key={turn}
-        head={<ClubHead club={club} viewer={known} />}
+        head={<View style={{ gap: 12 }}><Invited to="club" needed={known !== undefined && !known?.isMember && !known?.isAdmin} /><ClubHead club={club} viewer={known} /></View>}
         tabs={tabs}
         value={tab}
         onChange={onTab}

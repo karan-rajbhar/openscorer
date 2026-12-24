@@ -5,6 +5,8 @@ import { Initials } from "~/components/ui/initials";
 import { StatTile } from "~/components/ui/stat-tile";
 import { Activity, FileSpreadsheet, FileText } from "lucide-react";
 import { Button } from "~/components/ui/button";
+import { useTimeZoneParam } from "~/components/ds/local-date";
+import { PdfLink } from "~/components/ds/pdf-link";
 import { EmptyState } from "~/components/ui/empty-state";
 import { LeaderboardView } from "~/components/leaderboard/leaderboard-view";
 import { LeaderboardData } from "~/lib/leaderboard";
@@ -62,6 +64,7 @@ export function ClubStatsTab({
   bowlingLeaders,
   leaderboardData,
 }: ClubStatsTabProps) {
+  const tz = useTimeZoneParam();
   const hasData =
     milestones.totalMatches > 0 ||
     battingLeaders.length > 0 ||
@@ -100,8 +103,8 @@ export function ClubStatsTab({
             aria-label="Download the club statistics"
           >
             <Button variant="outline" size="sm" asChild>
-              {/* A file, not a page: a plain link, so the browser saves it. */}
-              <a href={`/clubs/${clubId}/stats.csv`} download>
+              {/* Files, not pages: plain links, so the browser saves them. */}
+              <a href={`/clubs/${clubId}/stats.csv?${tz}`} download>
                 <FileSpreadsheet
                   className="mr-1.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
@@ -110,17 +113,13 @@ export function ClubStatsTab({
               </a>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <a
-                href={`/clubs/${clubId}/stats-report`}
-                target="_blank"
-                rel="noopener"
-              >
+              <PdfLink href={`/clubs/${clubId}/stats-report.pdf?${tz}`}>
                 <FileText
                   className="mr-1.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
                 All statistics PDF
-              </a>
+              </PdfLink>
             </Button>
           </div>
         )}
@@ -163,8 +162,8 @@ export function ClubStatsTab({
           data={leaderboardData}
           showHighlights={true}
           downloads={(tab) => ({
-            csv: `/clubs/${clubId}/stats.csv?tab=${tab}`,
-            pdf: `/clubs/${clubId}/stats-report?tab=${tab}`,
+            csv: `/clubs/${clubId}/stats.csv?tab=${tab}&${tz}`,
+            pdf: `/clubs/${clubId}/stats-report.pdf?tab=${tab}&${tz}`,
           })}
         />
       ) : (

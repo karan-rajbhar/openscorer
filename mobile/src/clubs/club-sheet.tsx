@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import type { ClubPage, ClubSeason, Honour } from "@/data/club";
+import { TABLE } from "@/leaders/rankings";
+import { useAsked } from "@/links/use-asked";
 import { Sheet } from "@/ui/sheet";
 import type { MemberRow } from "~/app/clubs/[id]/club-view";
 import type { ClubViewerInfo } from "~/app/clubs/club-viewer";
+import { parseStatsTab, type StatsTab } from "~/lib/club-stats-export";
 import { cardDate } from "~/lib/dates";
 import { AddTeam } from "./add-team";
 import { roleWord } from "./club";
@@ -13,7 +16,9 @@ import { DropSeason, NewSeason, SeasonMenu, Seasons } from "./season-views";
 
 /** What a club's sheet shows. */
 export type ClubView =
-  | { at: "menu" | "files" | "invite" | "find" | "add-team" | "add-honour" | "seasons" | "new-season" | "leave" }
+  | { at: "menu" | "invite" | "find" | "add-team" | "add-honour" | "seasons" | "new-season" | "leave" }
+  /** All of its figures, or one table. */
+  | { at: "files"; table?: StatsTab }
   | { at: "season" | "drop-season"; season: ClubSeason }
   | { at: "member" | "drop-member"; member: MemberRow }
   | { at: "invitation"; invite: Invited }
@@ -32,7 +37,7 @@ function shownOf(view: ClubView, p: ViewProps): Shown {
   const { club } = p.d;
   switch (view.at) {
     case "menu": return { title: club.name, body: <ClubMenu {...p} /> };
-    case "files": return { title: "All statistics as a file", body: <StatsFiles {...p} /> };
+    case "files": return { title: `${view.table ? TABLE[view.table] : "All statistics"} as a file`, body: <StatsFiles {...p} table={view.table} /> };
     case "leave": return { title: `Leave ${club.name}?`, note: club.is_public === false ? "To come back you need a new invitation." : "You can join again at any time.", body: <LeaveClub {...p} /> };
     case "invite": return { title: "Invite members", body: <Invite {...p} /> };
     case "invitation": return { title: view.invite.email, note: `${view.invite.created_at ? `Invited ${cardDate(view.invite.created_at)}, not` : "Not"} signed in yet`, body: <Invitation {...p} invite={view.invite} /> };
@@ -52,5 +57,7 @@ function shownOf(view: ClubView, p: ViewProps): Shown {
 /** All that opens over a club's page: one sheet, as a phone will not open a second while the first closes. */
 export function ClubSheet({ open, view, ...p }: ViewProps & { open: boolean; view: ClubView }) {
   const { title, note, tall, body } = shownOf(view, p);
+  // By a link to its report. As in the menu: without a match there is none.
+  useAsked("files", (table) => { if (p.d.live.length + p.d.last.length > 0) p.onView({ at: "files", table: parseStatsTab(table) ?? undefined }); });
   return <Sheet open={open} onClose={p.onClose} title={title} note={note} tall={tall}>{body}</Sheet>;
 }

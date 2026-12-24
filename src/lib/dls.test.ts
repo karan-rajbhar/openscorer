@@ -3,6 +3,7 @@ import {
   getDlsResourcePercentage,
   calculateDlsTarget,
   calculateDlsParScore,
+  targetAfterStop,
 } from "./dls";
 
 /** Decimal overs from scorebook notation: 7.4 is 7 overs 4 balls. */
@@ -327,6 +328,57 @@ describe("DLS Standard Edition", () => {
       expect(par4Wkt).toBeGreaterThan(par1Wkt);
       // 180 x (56.6 - 28.3) / 56.6 = 90
       expect(par4Wkt).toBe(90);
+    });
+  });
+
+  // What a scorer tells the site's calculator and the app: 160 in 20 overs,
+  // 30/1 after 5 overs when rain stops the chase, 12 overs for it in all.
+  describe("targetAfterStop", () => {
+    const stop = {
+      team1Runs: 160,
+      oversPerSide: 20,
+      oversBowled: "5.0",
+      wicketsDown: 1,
+      overs: 12,
+      ballsPerOver: 6,
+    };
+
+    it("counts the overs and the wickets when play stopped", () => {
+      // 56.6 - (44.1 at 15 overs left - 23.1 at 7) = 35.6: 160 x 35.6 / 56.6
+      expect(targetAfterStop(stop)).toMatchObject({
+        targetRuns: 101,
+        overs: 12,
+        minOvers: 6,
+        // 160 x (56.6 - 44.1) / 56.6 = 35.3
+        par: 35,
+      });
+      expect(targetAfterStop({ ...stop, wicketsDown: 5 })).toMatchObject({
+        targetRuns: 123,
+        par: 65,
+      });
+    });
+
+    it("has no par, and no wickets down, before the first ball of the chase", () => {
+      // 160 x 37.6 / 56.6 = 106.3
+      expect(
+        targetAfterStop({ ...stop, oversBowled: "0", wicketsDown: 3 }),
+      ).toMatchObject({ targetRuns: 107, par: null, minOvers: 1 });
+      expect(targetAfterStop({ ...stop, oversBowled: "" }).par).toBeNull();
+    });
+
+    it("reads the overs as a scorebook has them, with either decimal mark", () => {
+      const at = (oversBowled: string) => targetAfterStop({ ...stop, oversBowled });
+      expect(at("7,3")).toEqual(at("7.3"));
+      expect(at("7.3").minOvers).toBe(8);
+      expect(at("7.3")).not.toEqual(at("7"));
+    });
+
+    it("leaves something to bowl, and never adds overs", () => {
+      expect(targetAfterStop({ ...stop, overs: 3 }).overs).toBe(6);
+      expect(targetAfterStop({ ...stop, overs: 25 })).toMatchObject({
+        overs: 20,
+        targetRuns: 161,
+      });
     });
   });
 });

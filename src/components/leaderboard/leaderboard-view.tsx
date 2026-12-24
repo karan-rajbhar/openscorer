@@ -1,5 +1,6 @@
 "use client";
 
+import { PdfLink } from "~/components/ds/pdf-link";
 import { PlayerLink } from "~/components/ds/player-link";
 import { playerHrefOf } from "~/lib/player-href";
 import { useState, useMemo } from "react";
@@ -34,7 +35,7 @@ import {
   sortMvpEntries,
 } from "~/lib/leaderboard";
 
-/** Where a tab's table can be downloaded (the file and the printable PDF). */
+/** Where a tab's table can be downloaded, as a spreadsheet and as a PDF. */
 export type TabDownloadLinks = { csv: string; pdf: string };
 export type DownloadableTab = "batting" | "bowling" | "fielding" | "mvp";
 
@@ -607,7 +608,7 @@ function RankCard({
   );
 }
 
-/** The open tab's table as a spreadsheet or a printable PDF. */
+/** The open tab's table as a spreadsheet or a PDF. */
 function TabDownloads({
   label,
   links,
@@ -623,7 +624,7 @@ function TabDownloads({
       aria-label={`Download the ${label} statistics`}
     >
       <Button variant="outline" size="sm" asChild>
-        {/* A file, not a page: a plain link, so the browser saves it. */}
+        {/* Files, not pages: plain links, so the browser saves them. */}
         <a href={links.csv} download>
           <FileSpreadsheet
             className="mr-1.5 h-4 w-4 shrink-0"
@@ -633,10 +634,10 @@ function TabDownloads({
         </a>
       </Button>
       <Button variant="outline" size="sm" asChild>
-        <a href={links.pdf} target="_blank" rel="noopener">
+        <PdfLink href={links.pdf}>
           <FileText className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {label} PDF
-        </a>
+        </PdfLink>
       </Button>
     </div>
   );

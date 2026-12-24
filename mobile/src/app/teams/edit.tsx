@@ -7,6 +7,7 @@ import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
 import { CrestPhoto } from "@/clubs/crest-photo";
 import { useTeam, useTeamViewer, type Team } from "@/data/team";
+import { TeamColours } from "@/teams/team-colours";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { Field, type FieldRef } from "@/ui/field";
@@ -28,20 +29,20 @@ export default function EditTeam() {
 
 function Form({ team }: { team: Team }) {
   const queries = useQueryClient();
-  const before = { name: team.name, short: team.short_name ?? "", about: team.description ?? "" };
+  const before = { name: team.name, short: team.short_name ?? "", about: team.description ?? "", primary: team.primary_color, secondary: team.secondary_color };
   // Only what was changed here: all of it is saved, and the rest must be as
   // it is by then, not as it was when the page opened.
   const [typed, setTyped] = useState<Partial<typeof before>>({});
   const now = { ...before, ...typed };
-  const set = (key: keyof typeof before) => (value: string) => setTyped((v) => ({ ...v, [key]: value }));
-  const changed = (["name", "short", "about"] as const).some((k) => now[k].trim() !== before[k]);
+  const set = (key: "name" | "short" | "about") => (value: string) => setTyped((v) => ({ ...v, [key]: value }));
+  const changed = (["name", "short", "about"] as const).some((k) => now[k].trim() !== before[k]) || now.primary !== before.primary || now.secondary !== before.secondary;
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const short = useRef<FieldRef>(null);
   const save = async () => {
     Keyboard.dismiss();
     setBusy(true);
-    const { error } = await updateTeam(team.id, { name: now.name, shortName: now.short, description: now.about }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
+    const { error } = await updateTeam(team.id, { name: now.name, shortName: now.short, description: now.about, primaryColor: typed.primary, secondaryColor: typed.secondary }).catch(() => ({ error: NETWORK_ERROR_MESSAGE }));
     setBusy(false);
     if (error) return void toast.error(error);
     play("sent");
@@ -59,6 +60,7 @@ function Form({ team }: { team: Team }) {
       {/* An older team may have a longer one. */}
       <Field ref={short} testID="team-short" label="Short name" value={now.short} onChangeText={set("short")} maxLength={Math.max(5, before.short.length)} autoCapitalize="characters" autoCorrect={false} hint="For the scoreboard, up to 5 letters" returnKeyType="done" />
       <Field testID="team-about" label="About the team" value={now.about} onChangeText={set("about")} maxLength={2000} multiline textAlignVertical="top" style={{ minHeight: 96 }} />
+      <TeamColours was={before} now={now} onChange={(c) => setTyped((v) => ({ ...v, ...c }))} />
       <LeaveGuard changed={changed && !saved} />
     </>
   );

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/bridge/toast";
+import { useOnline } from "@/bridge/use-online";
 import { noteRuns } from "@/claims/kept";
 import { requestIds } from "@/data/one-request";
 import { useGoOn } from "@/data/use-making";
@@ -16,17 +17,6 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { distinctShortName } from "~/lib/utils";
 import { lastTeams, matchToMake, NOTHING_SET, sidesToChoose, valuesOf, withTournament, type Details, type Rules, type Side } from "./setup";
 import { withAdded } from "./who-can-join";
-
-const watch = (changed: () => void) => {
-  window.addEventListener("online", changed);
-  window.addEventListener("offline", changed);
-  return () => {
-    window.removeEventListener("online", changed);
-    window.removeEventListener("offline", changed);
-  };
-};
-/** Whether the phone has a connection at all. */
-const useOnline = () => useSyncExternalStore(watch, () => navigator.onLine);
 
 /** For the teams made here: also when the page was left after a lost answer and opened again. */
 const teamRequests = requestIds();

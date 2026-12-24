@@ -20,14 +20,16 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
 // The app has its own copy of React: its pages are drawn by the one here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+vi.doMock("@/files/app-files", () => vi.importActual(`${APP}/src/files/app-files`));
 vi.doMock("@/auction/run", () => vi.importActual(`${APP}/src/auction/run`));
 vi.doMock("@/auction/when-there", () => vi.importActual(`${APP}/src/auction/when-there`));
+vi.doMock("@/auction/organisers", () => vi.importActual(`${APP}/src/auction/organisers`));
 vi.doMock(`${APP}/src/matches/line`, () => ({
   lineDown: () => line.down,
   watchLine: (changed: () => void) => { line.watchers.add(changed); return () => line.watchers.delete(changed); },
@@ -325,6 +327,25 @@ describe("\"Start over\" on the website while a tap is on its way", () => {
   });
 });
 
+describe("the result as a file", () => {
+  it("is there once it is over and somebody is in a team, and stays with the page", async () => {
+    const p = await phone({}, [start, next("p1"), bid("lions", 200), { type: "sell" }]);
+    expect(p.says("result-files")).toBeNull();
+    await p.other({ type: "finish" });
+    await p.pass(1_000);
+    p.tap("result-files");
+    expect(p.says("sheet")).toContain("The result as a file");
+    await p.other({ type: "reopen" });
+    expect(p.says("sheet")).toBeNull();
+  });
+
+  it("is not there when nobody went to a team", async () => {
+    const p = await phone({}, [start, { type: "finish" }]);
+    expect(p.all()).toContain("The auction is over");
+    expect(p.says("result-files")).toBeNull();
+  });
+});
+
 it("a grey key says no to the hand, also beside its letters", async () => {
   const p = await phone({}, [start, next("p1"), bid("lions", 200)]);
   p.signal(false);
@@ -334,4 +355,16 @@ it("a grey key says no to the hand, also beside its letters", async () => {
     expect([key, ...feels]).toEqual([key, "refused"]);
   }
   expect(p.out).toEqual([]);
+});
+
+it("after the end the squads go into the teams from here, once somebody is in one", async () => {
+  const p = await phone({}, [start, next("p1"), { type: "unsold" }, { type: "finish" }]);
+  p.tap("squads");
+  expect(p.says("sheet")).toContain("Nobody is in a team yet");
+  await p.other({ type: "reopen" });
+  await p.other({ type: "assign", player_id: "p1", team_id: "lions", price: 0 });
+  await p.other({ type: "finish" });
+  await p.pass(800);
+  expect(p.says("sheet")).not.toContain("Nobody is in a team yet");
+  expect(p.all()).toContain("Then matches and scoring use them");
 });

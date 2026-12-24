@@ -7,6 +7,7 @@ const VARIANT: Record<string, BadgeProps["variant"]> = {
   ongoing: "success",
   registration_open: "success",
   completed: "secondary",
+  ended: "secondary",
   abandoned: "warning",
   cancelled: "warning",
 };

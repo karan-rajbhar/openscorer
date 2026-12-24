@@ -1,18 +1,18 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, CircleCheckBig, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
-import { useAuctionSite } from "@/auction/entry";
-import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
-import type { TournamentPage } from "@/data/tournament";
+import { tournamentKey, type TournamentPage } from "@/data/tournament";
 import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
-import { openSitePage } from "@/links/site-page";
+import { stepName } from "@/matches/more";
 import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { completeTournament, deleteTournament, reopenTournament } from "~/app/tournaments/actions";
+import { setUpAuction } from "~/app/tournaments/auction-actions";
 import { isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { AddTeamsView } from "./add-teams";
@@ -59,7 +59,7 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
   }
   if (typeof view === "object") {
     const match = d.matches.find((m) => m.id === view.move && m.status === "scheduled");
-    return match ? { title: "Move the match", note: `${match.team1.name} v ${match.team2.name}`, body: <MoveView match={match} onClose={onClose} /> } : { title: "", body: null };
+    return match ? { title: stepName("when", match), note: `${match.team1.name} v ${match.team2.name}`, body: <MoveView match={match} onClose={onClose} /> } : { title: "", body: null };
   }
   switch (view) {
     case "menu": return { title: d.tournament.name, body: <Menu d={d} viewer={viewer} onView={onView} onClose={onClose} /> };
@@ -76,8 +76,8 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
 function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
   const { tournament: t, matches } = d;
   const { send, busy } = useSend();
+  const queries = useQueryClient();
   const navigation = useNavigation();
-  const auctionSite = useAuctionSite(t.id);
   const { organiser } = viewer;
   const over = isTournamentOver(t.status);
   const bracket = isBracketFormat(t.tournament_format);
@@ -87,11 +87,13 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
   // What an iPhone shows over the app stands on this sheet, and would go with it: the sheet closes after.
   const closeAfter = (work: () => Promise<unknown>) => () => void work().then(onClose, onClose);
   const row = (icon: LucideIcon, title: string, onPress: () => void, note?: string) => <Row key={title} icon={icon} title={title} note={note} onPress={onPress} />;
-  // Set up there, it goes on here: with what is still to do.
-  const holdAuction = async () => {
-    const read = await auctionSite(undefined, onClose);
-    if (read?.tournament.auction_status && navigation.isFocused()) go(`/tournaments/${t.id}/auction/run`);
-  };
+  // It begins with the usual rules; its own page says what is still to do.
+  const holdAuction = () => void send("auction", () => setUpAuction(t.id), (_, there) => {
+    queries.setQueryData<TournamentPage | null>(tournamentKey(t.id), (was) => was && { ...was, tournament: { ...was.tournament, auction_status: "setup" } });
+    if (!there || !navigation.isFocused()) return;
+    onClose();
+    go(`/tournaments/${t.id}/auction/run`);
+  });
   const reopen = () => void send("reopen", () => reopenTournament(t.id), (_, there) => { toast.success("The tournament is open again"); if (there) onClose(); });
   return (
     <>
@@ -100,7 +102,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
           {row(Plus, "New match", leave(() => go(`/matches/create?tournamentId=${t.id}`)))}
           {row(UserPlus, "Add teams", () => onView("add"))}
           {toMake ? row(Swords, bracket ? roundTitle(d) : "Make the matches", () => onView(bracket ? "round" : "fixtures"), bracket ? undefined : (stillToMeet(teamsIn(d.entries), matches) ?? "Every team against every other")) : null}
-          {t.auction_status ? null : row(Gavel, "Hold a player auction", () => void holdAuction(), "Teams bid for players. Set up on the website")}
+          {t.auction_status ? null : <Row testID="hold-auction" icon={Gavel} title="Hold a player auction" note={busy === "auction" ? "Setting it up" : "Teams bid for players from a purse"} disabled={busy !== null} onPress={holdAuction} />}
         </List>
       ) : null}
       <List>
@@ -111,7 +113,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
       {organiser ? (
         <List>
           {row(Pencil, "Edit details", leave(() => go(`/tournaments/edit?id=${t.id}`)))}
-          {row(Handshake, "Sponsors", closeAfter(() => openSitePage(`${SITE_URL}/tournaments/${t.id}`)), "On the website, under its ⋯")}
+          {row(Handshake, "Sponsors", leave(() => go(`/sponsors/tournament/${t.id}`)))}
           {over
             ? <Row icon={RotateCcw} title="Open it again" note="For more teams and matches" disabled={busy !== null} onPress={reopen} />
             : row(CircleCheckBig, "Close the tournament", () => onView("close"))}

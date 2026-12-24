@@ -5,7 +5,9 @@ import {
   acceptInvitations,
   canSignIn,
   inviteEmail,
+  invitedScorers,
   revokeInvitation,
+  takeScorerInviteBack,
 } from "./access";
 
 function googleUser(id: string, email: string): AppUser {
@@ -275,6 +277,97 @@ describe("revokeInvitation", () => {
       { field: "status", op: "==", value: "pending" },
     ]);
     expect(pending).toHaveLength(1);
+  });
+});
+
+describe("scorers who are invited and not here yet", () => {
+  const match = (id: string, created_by = "asha") => ({
+    id,
+    created_by,
+    match_admins: ["bala"],
+    club_id: null,
+    tournament_id: null,
+  });
+  const invite = (id: string, scorer_match_ids: string[], more = {}) => ({
+    id,
+    email: `${id}@gmail.com`,
+    invited_by: "asha",
+    status: "pending",
+    scorer_match_ids,
+    created_at: `2026-03-0${id.slice(1)}T10:00:00.000Z`,
+    ...more,
+  });
+  const setup = () =>
+    new MemoryDataSource({
+      matches: [match("m1"), match("m2", "maker")],
+      invitations: [
+        invite("p1", ["m1"]),
+        invite("p2", ["m1", "m2"]),
+        invite("p3", ["m2"]),
+        invite("p4", ["m1"], { status: "accepted" }),
+        invite("p5", ["m1"], { status: "revoked" }),
+        invite("p6", ["m1"], { streamer_match_ids: ["m2"] }),
+        invite("p7", ["m1"], { auction_owner_keys: ["t1|team"], auction_ids: ["t1"] }),
+      ],
+    });
+
+  it("names them to whoever scores the match, the newest first", async () => {
+    const ds = setup();
+    const waiting = await invitedScorers(ds, "bala", "m1");
+    expect(waiting.map((w) => w.id)).toEqual(["p7", "p6", "p2", "p1"]);
+    expect(waiting.at(-1)).toEqual({
+      id: "p1",
+      email: "p1@gmail.com",
+      created_at: "2026-03-01T10:00:00.000Z",
+    });
+    for (const caller of ["outsider", null]) {
+      await expect(invitedScorers(ds, caller, "m1")).rejects.toThrow();
+    }
+  });
+
+  it("takes one back for good when it was for this match alone", async () => {
+    const ds = setup();
+    // Also one that another scorer sent, and twice does no harm.
+    await takeScorerInviteBack(ds, "bala", "p1", "m1");
+    await takeScorerInviteBack(ds, "bala", "p1", "m1");
+    expect(await ds.getById("invitations", "p1")).toMatchObject({
+      status: "revoked",
+      scorer_match_ids: [],
+    });
+    await acceptInvitations(ds, "p1@gmail.com", "late");
+    expect((await ds.getById("matches", "m1"))?.match_admins).toEqual(["bala"]);
+  });
+
+  it("leaves what else they were invited to", async () => {
+    const ds = setup();
+    for (const id of ["p2", "p6", "p7"]) {
+      await takeScorerInviteBack(ds, "asha", id, "m1");
+      expect((await ds.getById("invitations", id))?.status).toBe("pending");
+    }
+    expect((await invitedScorers(ds, "asha", "m1")).map((w) => w.id)).toEqual(["p1"]);
+    await acceptInvitations(ds, "p2@gmail.com", "late");
+    expect((await ds.getById("matches", "m1"))?.match_admins).toEqual(["bala"]);
+    expect((await ds.getById("matches", "m2"))?.match_admins).toEqual(["bala", "late"]);
+  });
+
+  it("touches no invite that is not to this match, and brings no ended one back", async () => {
+    const ds = setup();
+    await ds.insert("invitations", [
+      invite("p8", []),
+      invite("p9", ["m1", "m2"], { status: "revoked" }),
+    ]);
+    for (const id of ["p3", "p8", "p9", "gone"]) await takeScorerInviteBack(ds, "asha", id, "m1");
+    const now = await ds.getByIds("invitations", ["p3", "p8", "p9"]);
+    expect(now.map((i) => i.status)).toEqual(["pending", "pending", "revoked"]);
+  });
+
+  it("refuses who does not score the match, and says when they are here", async () => {
+    const ds = setup();
+    // Asha scores m1, not m2, though she sent this one.
+    await expect(takeScorerInviteBack(ds, "asha", "p3", "m2")).rejects.toThrow("not_authorized");
+    await expect(takeScorerInviteBack(ds, null, "p1", "m1")).rejects.toThrow("not_authorized");
+    await expect(takeScorerInviteBack(ds, "asha", "p4", "m1")).rejects.toThrow("signed in meanwhile");
+    expect((await ds.getById("invitations", "p3"))?.scorer_match_ids).toEqual(["m2"]);
   });
 });
 

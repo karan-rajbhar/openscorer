@@ -494,7 +494,7 @@ async function main() {
   await organiser.waitForText("The auction has finished", 60_000);
   await check(organiser, "run-finished");
 
-  // Afterwards: the tab, a trade read back, the board, the report.
+  // Afterwards: the tab, a trade read back, the board.
   await organiser.goto(TAB);
   await organiser.waitForText("After the bidding", 120_000);
   await check(organiser, "tab-finished");
@@ -527,9 +527,6 @@ async function main() {
   await owner.goto(TAB);
   await owner.waitForText("Copy my team's squad", 120_000);
   await check(owner, "tab-as-a-team-owner");
-  await visitor.goto(`${BOARD}/report`);
-  await visitor.waitForText("Auction results", 120_000);
-  await check(visitor, "report");
 
   // The big screen is a fixed canvas: a hall projector and a stream.
   const canvases = { widths: [1280, 1920], height: 1080 };

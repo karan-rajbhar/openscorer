@@ -227,7 +227,7 @@ describe("MatchSummary - Key Moments", () => {
     );
     expect(screen.getByText("Player of the match")).toBeDefined();
     expect(screen.getByText("36* (11)")).toBeDefined();
-    // The tiles are the report's.
+    // The tiles are the full card's.
     expect(screen.queryByText("Batting")).toBeNull();
   });
 

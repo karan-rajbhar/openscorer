@@ -16,6 +16,9 @@ import {
 
 /** The figures and their order are the site's (`~/lib/leaderboard`); here is what is asked of them, and in which words. */
 
+/** The club's tables: each is a file of its own, too. */
+export const TABLE = { batting: "Batting", bowling: "Bowling", fielding: "Fielding", mvp: "Points" };
+
 export interface Ranked {
   userId: string;
   name: string;

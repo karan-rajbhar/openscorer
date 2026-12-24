@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf } from "../../../mobile/src/matches/more";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, STEPS, whenOf } from "../../../mobile/src/matches/more";
 import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
-const nobody = { scorer: false, organiser: false, club: false };
-const all = { scorer: true, organiser: true, club: true };
+const nobody = { scorer: false, streamer: false, organiser: false, club: false };
+const all = { scorer: true, streamer: true, organiser: true, club: true };
 const innings = [makeInnings({ total_balls: 120 })];
 
 describe("what \"⋯\" on a match's page offers", () => {
@@ -13,23 +13,60 @@ describe("what \"⋯\" on a match's page offers", () => {
   it("has a report of a match that is over, and a way to say that it is wrong", () => {
     expect(keys(makeMatch({ status: "completed", innings }))).toEqual([["report", "wrong"]]);
     expect(keys(makeMatch({ status: "abandoned", innings }))).toEqual([["report"]]);
-    // Won without a ball: there is no scorecard to print.
+    // Won without a ball: there is nothing in it.
     expect(keys(makeMatch({ status: "completed" }))).toEqual([["wrong"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings: [makeInnings()] }))).toEqual([]);
+  });
+
+  it("has the report as a step of its own, with no browser", () => {
+    expect(STEPS).toContain("report");
+    expect(moreOf(makeMatch({ status: "completed", innings }), nobody)[0]![0]).toEqual({ key: "report", title: "Full match report", note: "PDF, to share or download" });
   });
 
   it("leads who may correct it to do so", () => {
-    expect(keys(makeMatch({ status: "completed", innings }), { ...nobody, scorer: true })).toEqual([["report", "fix"]]);
+    expect(keys(makeMatch({ status: "completed", innings }), { ...nobody, scorer: true })).toEqual([["report", "fix", "stream"]]);
+  });
+
+  it("has the way to stream it for everybody, as its link is open to all", () => {
+    expect(keys(makeMatch({ status: "scheduled" }))).toEqual([["stream"]]);
+    expect(keys(makeMatch({ status: "live", innings }))).toEqual([["stream"]]);
+  });
+
+  it("keeps it for who runs the stream once the match is over: a stream outlasts the last ball", () => {
+    const over = makeMatch({ status: "completed", innings });
+    expect(keys(over, { ...nobody, streamer: true })).toEqual([["report", "wrong", "stream"]]);
+    for (const status of ["completed", "abandoned", "cancelled"] as const) {
+      expect(keys(makeMatch({ status, innings })).flat()).not.toContain("stream");
+      expect(keys(makeMatch({ status, innings }), { ...nobody, scorer: true }).flat()).toContain("stream");
+    }
+  });
+
+  it("lets a scorer put another player in the place of a wrong one, as soon as somebody has played", () => {
+    const played = [makeInnings({ total_balls: 1, batting_performances: [{ user_id: "a", runs_scored: 0 } as BattingPerformance] })];
+    const scorer = { ...nobody, scorer: true };
+    expect(keys(makeMatch({ innings: played }), scorer)).toEqual([["replace", "stream"], ["scorers"]]);
+    expect(keys(makeMatch({ status: "completed", innings: played }), scorer)).toEqual([["report", "fix", "replace", "stream"]]);
+    expect(keys(makeMatch({ status: "abandoned", innings: played }), scorer)).toEqual([["report", "replace", "stream"]]);
+    expect(keys(makeMatch({ innings: played }))).toEqual([["stream"]]);
+    expect(keys(makeMatch({ innings: [makeInnings()] }), scorer)).toEqual([["stream"], ["scorers"]]);
   });
 
   it("lets its organisers move it, but only before it begins", () => {
-    expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["when", "club", "delete"]]);
-    expect(keys(makeMatch({ status: "live", innings }), all)).toEqual([["club", "delete"]]);
-    expect(keys(makeMatch({ status: "completed", innings }), all)).toEqual([["report", "fix"], ["club", "delete"]]);
-    expect(keys(makeMatch({ status: "scheduled" }), { ...all, club: false })).toEqual([["when", "delete"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["stream"], ["scorers", "when", "club", "delete"]]);
+    expect(keys(makeMatch({ status: "live", innings }), all)).toEqual([["stream"], ["scorers", "club", "delete"]]);
+    expect(keys(makeMatch({ status: "completed", innings }), all)).toEqual([["report", "fix", "stream"], ["club", "delete"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), { ...all, club: false })).toEqual([["stream"], ["scorers", "when", "delete"]]);
   });
 
   it("does not let a co-scorer change what is the organisers'", () => {
-    expect(keys(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })).toEqual([]);
+    expect(keys(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })).toEqual([["stream"], ["scorers"]]);
+  });
+
+  // From before the match on: no need to open the scoring page for it.
+  it("has who scores it for a scorer, until it is over", () => {
+    expect(moreOf(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })[1]).toEqual([{ key: "scorers", title: "Scorers", note: "Who may score this match" }]);
+    expect(keys(makeMatch({ status: "scheduled" })).flat()).not.toContain("scorers");
+    expect(keys(makeMatch({ status: "abandoned" }), { ...nobody, scorer: true }).flat()).not.toContain("scorers");
   });
 
   it("says what becomes of its club", () => {
@@ -39,8 +76,9 @@ describe("what \"⋯\" on a match's page offers", () => {
   });
 
   it("is not there for a follower who would find nothing", () => {
-    expect(offersMore(makeMatch({ status: "live", innings }), false)).toBe(false);
-    expect(offersMore(makeMatch({ status: "scheduled" }), false)).toBe(false);
+    expect(offersMore(makeMatch({ status: "cancelled" }), false)).toBe(false);
+    expect(offersMore(makeMatch({ status: "abandoned" }), false)).toBe(false);
+    expect(offersMore(makeMatch({ status: "scheduled" }), false)).toBe(true);
     expect(offersMore(makeMatch({ status: "completed", innings }), false)).toBe(true);
     expect(offersMore(makeMatch({ status: "live", innings }), true)).toBe(true);
   });
@@ -52,31 +90,38 @@ it("a message to a scorer ends where they say what is wrong", () => {
   );
 });
 
-describe("another day, time or ground", () => {
+describe("another day, time, ground or umpire", () => {
   // By this computer's clock, as the phone has its own.
   const at = (local: string) => new Date(local).toISOString();
   const match = makeMatch({ status: "scheduled", scheduled_at: at("2026-11-01T15:30"), venue: "Park ground", umpire1_name: "Lee Brook" });
 
   it("starts from what is planned", () => {
-    expect(whenOf(match)).toEqual({ day: "2026-11-01", time: "15:30", venue: "Park ground" });
-    expect(whenOf(makeMatch())).toEqual({ day: "", time: "10:00", venue: "" });
+    expect(whenOf(match)).toEqual({ day: "2026-11-01", time: "15:30", venue: "Park ground", umpire1: "Lee Brook", umpire2: "" });
+    expect(whenOf(makeMatch())).toEqual({ day: "", time: "10:00", venue: "", umpire1: "", umpire2: "" });
   });
 
   it("has nothing to send while nothing is changed", () => {
     expect(moveOf(match, whenOf(match))).toBeNull();
-    expect(moveOf(match, { ...whenOf(match), venue: " Park ground " })).toBeNull();
+    expect(moveOf(match, { ...whenOf(match), venue: " Park ground ", umpire1: "Lee Brook ", umpire2: " " })).toBeNull();
   });
 
   it("asks for a day where there is none", () => {
-    expect(moveOf(makeMatch(), { day: "", time: "10:00", venue: "Park ground" })).toBeNull();
-    expect(moveOf(makeMatch(), { day: "2026-11-02", time: "10:00", venue: "" })).toMatchObject({ scheduledAt: at("2026-11-02T10:00"), venue: null });
+    expect(moveOf(makeMatch(), { ...whenOf(makeMatch()), umpire1: "Lee Brook" })).toBeNull();
+    expect(moveOf(makeMatch(), { ...whenOf(makeMatch()), day: "2026-11-02" })).toMatchObject({ scheduledAt: at("2026-11-02T10:00"), venue: null });
   });
 
   it("keeps the umpires, whom the server would take off", () => {
-    expect(moveOf(match, { day: "2026-11-08", time: "09:00", venue: "Hill ground " })).toEqual({
+    expect(moveOf(match, { ...whenOf(match), day: "2026-11-08", time: "09:00", venue: "Hill ground " })).toEqual({
       scheduledAt: at("2026-11-08T09:00"), venue: "Hill ground", umpire1Name: "Lee Brook", umpire2Name: null,
     });
     expect(moveOf(match, { ...whenOf(match), venue: "" })).toMatchObject({ scheduledAt: match.scheduled_at, venue: null, umpire1Name: "Lee Brook" });
+  });
+
+  it("saves another umpire alone, and takes one off", () => {
+    expect(moveOf(match, { ...whenOf(match), umpire2: "Sam Reed " })).toEqual({
+      scheduledAt: match.scheduled_at, venue: "Park ground", umpire1Name: "Lee Brook", umpire2Name: "Sam Reed",
+    });
+    expect(moveOf(match, { ...whenOf(match), umpire1: "" })).toMatchObject({ umpire1Name: null, umpire2Name: null });
   });
 });
 

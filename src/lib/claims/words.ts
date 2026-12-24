@@ -5,11 +5,11 @@ import type { ClaimState, ClaimToAnswer, MyClaim, NamedPlayer, NamedTeam } from 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "a, b and c". */
-const listed = (parts: readonly string[]): string =>
+export const listed = (parts: readonly string[]): string =>
   parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 
 /** More than two are not all named: "Lakeside Juniors and 3 more". */
-const inShort = (names: readonly string[]): string =>
+export const inShort = (names: readonly string[]): string =>
   listed(names.length > 2 ? [names[0]!, `${names.length - 1} more`] : names);
 
 /** What they have done, without what is nought: "12 matches", "154 runs", "6 wickets". */

@@ -12,6 +12,9 @@ function failureMessage(status: number): string {
   return "The server could not save it. Try again.";
 }
 
+/** A command nobody has answered by now did not get there. */
+const TIMEOUT_MS = 15_000;
+
 /**
  * Sends a control room command to the match's overlay through
  * `POST /api/overlay/command`, which checks the producer is an admin of
@@ -21,6 +24,8 @@ export async function sendOverlayCommand(
   matchId: string,
   payload: ProducerCommand,
 ): Promise<SendResult> {
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), TIMEOUT_MS);
   try {
     const res = await fetch("/api/overlay/command", {
       method: "POST",
@@ -28,6 +33,7 @@ export async function sendOverlayCommand(
       credentials: "same-origin",
       cache: "no-store",
       body: JSON.stringify({ matchId, payload }),
+      signal: giveUp.signal,
     });
     if (res.ok) return { ok: true };
     console.error(`[overlay] command refused (${res.status})`);
@@ -38,5 +44,7 @@ export async function sendOverlayCommand(
       ok: false,
       message: "No connection. Check the internet, then try again.",
     };
+  } finally {
+    clearTimeout(timer);
   }
 }

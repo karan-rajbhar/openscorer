@@ -18,6 +18,7 @@ import type {
   SponsorSlot,
   TournamentsRow,
 } from "~/lib/firebase/types";
+import { MAX_SPONSORS, SPONSORS_CHANGED } from "./sponsor-items";
 import { checkSponsorLogo } from "./sponsor-logo";
 
 export type { Sponsor, SponsorSlot };
@@ -29,7 +30,6 @@ export const SPONSOR_SLOTS: readonly SponsorSlot[] = [
   "break",
   "over_end",
 ];
-export const MAX_SPONSORS = 24;
 export const MAX_SPONSOR_NAME = 60;
 
 /** Storage folder (public read, server writes; storage.rules). */
@@ -122,14 +122,20 @@ function logoPaths(scope: SponsorScope, scopeId: string, id: string): string[] {
 
 /**
  * Checks and stores a new logo, then appends the sponsor. The caller has
- * checked {@link canManageSponsors}.
+ * checked {@link canManageSponsors}, and that nobody else is at the list
+ * (`inTurn`): it is written whole. `id`: of the request it is made for.
  */
 export async function addSponsor(
   ds: DataSource,
   store: SponsorLogoStore,
   scope: SponsorScope,
   scopeId: string,
-  input: { name: unknown; slots: unknown; bytes: Uint8Array },
+  input: {
+    id?: string | null;
+    name: unknown;
+    slots: unknown;
+    bytes: Uint8Array;
+  },
 ): Promise<Sponsor[]> {
   const name = cleanSponsorName(input.name);
   const slots = cleanSlots(input.slots);
@@ -139,7 +145,7 @@ export async function addSponsor(
   if (current.length >= MAX_SPONSORS) {
     throw new SponsorError(`There can be up to ${MAX_SPONSORS} sponsors`);
   }
-  const id = newId();
+  const id = input.id ?? newId();
   const url = await store.upload(
     `${scope}/${scopeId}/${id}.${check.ext}`,
     input.bytes,
@@ -169,7 +175,7 @@ export async function updateSponsors(
     ids.size !== edits.length ||
     edits.some((e) => !byId.has(e.id))
   ) {
-    throw new SponsorError("The sponsors changed meanwhile. Reload and retry.");
+    throw new SponsorError(SPONSORS_CHANGED);
   }
   return save(
     ds,
@@ -252,17 +258,4 @@ export async function resolveMatchSponsors(
     if (list.length) return { source: "club", sourceId: clubId, sponsors: list };
   }
   return none;
-}
-
-/**
- * The overlay's sponsor items (`SET_SPONSORS` / `overlay_state.sponsors`),
- * optionally only those booked for one slot.
- */
-export function overlaySponsorItems(
-  sponsors: Sponsor[],
-  slot?: SponsorSlot,
-): { id: string; name: string; logoUrl: string }[] {
-  return sponsors
-    .filter((s) => !slot || s.slots.includes(slot))
-    .map((s) => ({ id: s.id, name: s.name, logoUrl: s.logo_url }));
 }

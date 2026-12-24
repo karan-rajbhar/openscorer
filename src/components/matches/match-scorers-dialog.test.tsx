@@ -166,7 +166,7 @@ describe("MatchScorersDialog Component", () => {
       "Karan R invited you to help score a match"
     );
     expect(message.value).toContain(
-      "invite=friend@gmail.com&next=%2Fmatches%2Fmatch-1%2Fscore"
+      "/matches/match-1/score?invite=friend@gmail.com"
     );
     expect(
       screen.getByRole("link", { name: /share on whatsapp/i })

@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { endedByDate } from "~/app/tournaments/rules";
+import { tournamentStage } from "~/app/tournaments/rules";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
 import Link from "next/link";
 import { Trophy } from "lucide-react";
@@ -58,11 +58,7 @@ export function TournamentCard({
             .join(" · ")}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <StatusBadge
-            status={endedByDate(t) ? "completed" : (t.status ?? "upcoming")}
-            label={endedByDate(t) ? "Ended" : undefined}
-            className="shrink-0"
-          />
+          <StatusBadge status={tournamentStage(t)} className="shrink-0" />
           {(t.start_date || t.end_date || extra) && (
             <span className="font-score text-xs tabular-nums text-muted-foreground">
               {dateRange(t.start_date, t.end_date)}

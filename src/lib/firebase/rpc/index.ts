@@ -28,7 +28,13 @@ import {
   isTournamentOrganiser,
 } from "./auth-helpers";
 import { deleteAuction } from "~/lib/auction/store";
-import { changeMatchScorer, inviteEmail, revokeInvitation } from "./access";
+import {
+  changeMatchScorer,
+  inviteEmail,
+  invitedScorers,
+  revokeInvitation,
+  takeScorerInviteBack,
+} from "./access";
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import {
@@ -422,6 +428,16 @@ export async function callRpc(
       );
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));
+    case "invited_scorers":
+      return invitedScorers(ctx.ds, ctx.uid, str(args, "p_match_id"));
+    case "take_scorer_invite_back":
+      await takeScorerInviteBack(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_invitation_id"),
+        str(args, "p_match_id"),
+      );
+      return null;
     case "update_own_username":
       return updateOwnUsername(ctx.ds, ctx.uid, str(args, "p_username"));
     case "check_username_available":

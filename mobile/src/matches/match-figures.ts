@@ -1,3 +1,4 @@
+import { storiesOf, type OverStories } from "~/lib/ball-feed";
 import { inningsBalls as ballsOf, isWicketFall, runRate, teamName } from "~/lib/cricket";
 import { bestOver, boundaryPct, buildOverTable, extrasSplit, inningsBalls, lastNOvers, type OverPoint } from "~/lib/match-charts";
 import type { BallEvent, Innings, Match } from "~/lib/match-types";
@@ -10,6 +11,8 @@ export interface Side {
   short: string;
   score: string;
   overs: OverPoint[];
+  /** What happened in each of them, for the card at a touch. */
+  stories: OverStories;
   kinds: { key: BallKindOf; label: string; count: number }[];
   figures: [string, string | number][];
 }
@@ -47,6 +50,7 @@ export function sidesOf(match: Match, log: BallEvent[] | null | undefined): Side
       short: team.short_name?.trim() || team.name,
       score: `${inn.total_runs ?? 0}/${inn.total_wickets ?? 0}`,
       overs,
+      stories: storiesOf(match, inn, log),
       kinds: KINDS.map(([key, label]) => ({ key, label, count: counts.get(key) ?? 0 })).filter((k) => k.count > 0),
       figures: figuresOf(match, inn, balls, overs),
     };
@@ -67,6 +71,3 @@ function figuresOf(match: Match, inn: Innings, balls: BallEvent[], overs: OverPo
     ["Runs in extras", extrasSplit(inn).total],
   ];
 }
-
-/** What the chart says about an over, side by side. */
-export const readOver = (side: Side, over: number): OverPoint | null => side.overs.find((o) => o.overNumber === over) ?? null;

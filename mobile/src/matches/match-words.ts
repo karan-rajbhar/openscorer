@@ -1,8 +1,8 @@
-import { chaseLine, displayStatusOf, formatMatchResult, inningsOvers, teamName } from "~/lib/cricket";
+import { chaseLine, displayStatusOf, formatMatchResult, formatPlayerRole, inningsOvers, teamName } from "~/lib/cricket";
 import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { liveLine, type MatchSide } from "~/lib/match-lines";
-import type { Innings, Match, UserRef } from "~/lib/match-types";
+import type { Innings, Match, TeamPlayer, UserRef } from "~/lib/match-types";
 import { updatedAgo } from "~/lib/updated-ago";
 
 export const bpoOf = (m: Match) => (m.balls_per_over && m.balls_per_over > 0 ? m.balls_per_over : 6);
@@ -21,6 +21,10 @@ export const oversSaid = (overs: string) => `${plainOvers(overs)} ${plainOvers(o
 /** The name of somebody of the match: a live scorecard has it, or only the squads. */
 export const nameOf = (match: Match, id: string, known?: UserRef | null): string =>
   known?.full_name || [...(match.team1.team_players ?? []), ...(match.team2.team_players ?? [])].find((p) => p.user_id === id)?.user?.full_name || "Player";
+
+/** Under a name in the squads: their part in the side, and the number on their back. */
+export const squadNote = ({ role_in_team: role, jersey_number: shirt }: Pick<TeamPlayer, "role_in_team" | "jersey_number">): string | null =>
+  [role && role !== "player" && formatPlayerRole(role), shirt != null && `No. ${shirt}`].filter(Boolean).join(" · ") || null;
 
 /** Said quietly: the side not batting, or the one that lost. */
 export const isQuiet = (m: Match, { team, innings }: MatchSide) =>

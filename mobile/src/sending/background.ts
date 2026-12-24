@@ -19,7 +19,7 @@ import { getFirebaseAuth } from "~/lib/firebase/client";
 import { describeError, reportClientError } from "~/lib/report-error";
 import { onQueueFree } from "~/lib/queue-owner";
 import { tellNotSaved } from "./not-saved";
-import { isWorthWaking, sendWaiting, type Phone } from "./send-waiting";
+import { isWorthWaking, readAgain, sendFirst, sendWaiting, type Phone } from "./send-waiting";
 
 const TASK = "send-waiting-balls";
 /** Minutes. The least Android allows; an iPhone takes it as a wish. */
@@ -79,6 +79,11 @@ async function send(): Promise<void> {
   // Last: taking the task off also ends the phone's patience with this run.
   await askToBeWoken();
 }
+
+/** Has what was scored in this match sent, before a change that must come after it. */
+export const sendBallsFirst = (matchId: string) => sendFirst(matchId, send);
+/** And after it: the next ball goes by the match as it is now. */
+export const tellScoring = (matchId: string) => readAgain(matchId, phone);
 
 TaskManager.defineTask(TASK, async () => {
   timeUp = false;

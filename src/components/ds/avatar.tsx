@@ -102,7 +102,6 @@ export function TeamCrest({
   return logoUrl ? (
     <AvatarPhoto
       src={logoUrl}
-      initials={deriveShortName(shortName || name)}
       className={cn(base, "object-contain dark:bg-white dark:p-1")}
       fallback={code}
     />

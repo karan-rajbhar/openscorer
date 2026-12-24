@@ -8,6 +8,8 @@
  */
 
 import { csvText } from "~/lib/csv";
+import { shortDate } from "~/lib/dates";
+import { fileName } from "~/lib/file-name";
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
 import {
   categoryOf,
@@ -144,16 +146,10 @@ export function playersCsv(
   );
 }
 
-/** "Summer League – auction squads 2026-12-17.csv" */
-export function auctionFileName(
+/** "Summer League auction squads, 17 Dec 2026.csv" */
+export const auctionFileName = (
   tournamentName: string,
   label: string,
   date: Date = new Date(),
-): string {
-  const safe =
-    tournamentName
-      .replace(/[\\/:*?"<>|\r\n]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim() || "Tournament";
-  return `${safe} – auction ${label} ${date.toISOString().slice(0, 10)}.csv`;
-}
+): string =>
+  fileName(`${tournamentName} auction ${label}, ${shortDate(date)}`, "csv");

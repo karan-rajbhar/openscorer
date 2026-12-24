@@ -84,12 +84,6 @@ describe("cachedForMetadata", () => {
  * what the cost tests cannot see: they call the code, not the browser.
  */
 describe("generateMetadata on prefetched pages", () => {
-  /** Opened by a plain `<a>` or `window.open`, so never prefetched. */
-  const NEVER_PREFETCHED = new Set([
-    "src/app/matches/[id]/report/page.tsx",
-    "src/app/clubs/[id]/stats-report/page.tsx",
-  ]);
-
   const pages = execFileSync("git", ["ls-files", "src/app"], {
     encoding: "utf8",
   })
@@ -98,13 +92,10 @@ describe("generateMetadata on prefetched pages", () => {
     .filter((f) => readFileSync(f, "utf8").includes("generateMetadata"));
 
   it("finds the pages to check", () => {
-    expect(pages.length).toBeGreaterThanOrEqual(7);
+    expect(pages.length).toBeGreaterThanOrEqual(5);
   });
 
-  it.each(pages.filter((f) => !NEVER_PREFETCHED.has(f)))(
-    "%s reads through cachedForMetadata",
-    (file) => {
-      expect(readFileSync(file, "utf8")).toContain("cachedForMetadata(");
-    },
-  );
+  it.each(pages)("%s reads through cachedForMetadata", (file) => {
+    expect(readFileSync(file, "utf8")).toContain("cachedForMetadata(");
+  });
 });

@@ -32,6 +32,7 @@ import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
 import {
   runScoringTransaction,
+  type DocReader,
   type ScoringTx,
 } from "~/lib/firebase/scoring/tx";
 import type {
@@ -61,6 +62,7 @@ import {
   type StepResult,
 } from "./engine";
 import { auctionMessage } from "./errors";
+import { withoutContact } from "./names";
 import { addOwner, ownerKey } from "./owner-invites";
 import { auctionOf, liveOf, lotOf, poolOf, resultsOf } from "./parse";
 import { auctionRow, poolRow } from "./rows";
@@ -755,14 +757,15 @@ export interface PoolAddResult {
 /**
  * Puts existing players into the pool, with their career figures as they
  * stand. `trusted`: a player the organiser has just created (an approved
- * registration), whom no team has yet.
+ * registration), whom no team has yet. `sentIn`: the registration this one
+ * player is approved for.
  */
 export async function addPoolPlayers(
   ds: DataSource,
   uid: string | null,
   id: string,
   playerIds: string[],
-  { trusted = false }: { trusted?: boolean } = {},
+  { trusted = false, sentIn }: { trusted?: boolean; sentIn?: string } = {},
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const ids = [...new Set(playerIds.filter((p) => typeof p === "string" && p))];
@@ -806,13 +809,33 @@ export async function addPoolPlayers(
       });
     }
   }
+  // Merged or removed since the screen found them: never "added".
+  const there = new Set(users.map((user) => user.id));
+  for (const gone of ids.filter((playerId) => !there.has(playerId))) {
+    skipped.push({
+      id: gone,
+      name: "A player",
+      reason: "Their page is no longer on OpenScorer",
+    });
+  }
 
   const now = iso();
-  const added = await tx(ds, async (t) => {
+  return tx(ds, async (t) => {
     const pool = await poolIn(t, id);
     const have = new Set(pool.players.map((p) => p.id));
     const fresh = ready.filter((p) => !have.has(p.id));
-    if (fresh.length === 0) return 0;
+    const result = {
+      added: fresh.length,
+      // Who is in it already is not refused, whoever put them there.
+      skipped: skipped.filter((p) => !have.has(p.id)),
+    };
+    if (sentIn && (fresh.length > 0 || have.has(ids[0]!))) {
+      await decideRegistration(t, id, sentIn, by, {
+        status: "approved",
+        player_id: ids[0],
+      });
+    }
+    if (fresh.length === 0) return result;
     assertRoomFor(pool, fresh.length);
     const current = await photosIn(
       t,
@@ -823,9 +846,8 @@ export async function addPoolPlayers(
       avatar_url: current.get(p.id) ?? null,
     }));
     putPool(t, { ...pool, players: [...pool.players, ...players] }, now);
-    return fresh.length;
+    return result;
   });
-  return { added, skipped };
 }
 
 /**
@@ -879,7 +901,7 @@ export async function createPoolPlayer(
   requestId: string,
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
-  const name = clip(rawName, MAX_PLAYER_NAME);
+  const name = withoutContact(clip(rawName, MAX_PLAYER_NAME));
   if (name.length < 2) throw new AuctionError("Enter the player's name");
   if (!/^[\w-]{8,64}$/.test(requestId)) {
     throw new AuctionError("Could not add the player. Try again");
@@ -2133,7 +2155,7 @@ export async function listRegistrations(
 }
 
 async function pendingRegistration(
-  ds: DataSource,
+  ds: Pick<DocReader, "getById">,
   id: string,
   registrationId: string,
 ): Promise<AuctionRegistration> {
@@ -2151,6 +2173,25 @@ async function pendingRegistration(
 }
 
 /**
+ * Writes what was decided about a name in the transaction that does it: the
+ * second of two organisers at one name hears that it was, and does nothing.
+ */
+async function decideRegistration(
+  t: ScoringTx,
+  id: string,
+  registrationId: string,
+  by: string,
+  decided: { status: "approved" | "rejected"; player_id?: string },
+): Promise<void> {
+  await pendingRegistration(t, id, registrationId);
+  t.patch(AUCTION_REGISTRATIONS, registrationId, {
+    ...decided,
+    decided_by: by,
+    updated_at: iso(),
+  });
+}
+
+/**
  * Approves a registration into the pool: as the existing player the
  * organiser matched it to (`player_id`), or as a new player made from it.
  */
@@ -2163,19 +2204,30 @@ export async function approveRegistration(
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
-  let playerId: string;
   let result: PoolAddResult;
   if ("player_id" in choice) {
-    playerId = choice.player_id;
-    result = await addPoolPlayers(ds, by, id, [playerId]);
+    result = await addPoolPlayers(ds, by, id, [choice.player_id], {
+      sentIn: registrationId,
+    });
     if (result.skipped.length > 0) {
       throw new AuctionError(result.skipped[0]!.reason);
     }
     const pool = poolOf(await ds.getById(AUCTION_POOL, id));
-    if (!pool?.players.some((p) => p.id === playerId)) {
+    if (!pool?.players.some((p) => p.id === choice.player_id)) {
       throw new AuctionError("Player not found");
     }
   } else {
+    // Asked before the profile is made, as for a name an organiser types: a
+    // full pool, or an auction that is over, leaves nobody behind.
+    const auction = await loadAuction(ds, id);
+    if (!auction) throw new AuctionError(NO_AUCTION);
+    if (auction.status === "finished") {
+      throw new AuctionError("The auction has finished");
+    }
+    const pool = poolOf(await ds.getById(AUCTION_POOL, id));
+    // In it since a try that ended half way, they need no more room.
+    const isIn = pool?.players.some((p) => p.id === registration.id);
+    if (!isIn) assertRoomFor(pool, 1);
     // Under the registration's own id: approving twice (a double tap, a
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
@@ -2188,15 +2240,11 @@ export async function approveRegistration(
       },
       registration.id,
     );
-    playerId = created.userId;
-    result = await addPoolPlayers(ds, by, id, [playerId], { trusted: true });
+    result = await addPoolPlayers(ds, by, id, [created.userId], {
+      trusted: true,
+      sentIn: registrationId,
+    });
   }
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "approved",
-    player_id: playerId,
-    decided_by: by,
-    updated_at: iso(),
-  });
   return result;
 }
 
@@ -2207,10 +2255,7 @@ export async function rejectRegistration(
   registrationId: string,
 ): Promise<void> {
   const by = await assertOrganiser(ds, id, uid);
-  await pendingRegistration(ds, id, registrationId);
-  await ds.update(AUCTION_REGISTRATIONS, registrationId, {
-    status: "rejected",
-    decided_by: by,
-    updated_at: iso(),
-  });
+  await tx(ds, (t) =>
+    decideRegistration(t, id, registrationId, by, { status: "rejected" }),
+  );
 }

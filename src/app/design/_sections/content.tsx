@@ -57,6 +57,7 @@ import {
   SectionHeader,
 } from "~/components/ds/list";
 import { Disclosure } from "~/components/ds/disclosure";
+import { PdfLink } from "~/components/ds/pdf-link";
 import { ScreenBar, ScreenWash, Sheet } from "~/components/ds/screen";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import { TAB_BAR_ITEMS, TEAMS } from "../_components/sample";
@@ -366,7 +367,7 @@ function Overlays() {
   return (
     <Specimen
       title="Toast, dialog and menu"
-      usage="Toasts only for results of background work (a failed sync, an export). Dialogs ask for decisions, with the safe choice first. Menus hold rare actions; destructive last, in red."
+      usage="Toasts only for background work: what came of it (a failed sync), or that it has begun when nothing else can say so (PdfLink, the link to a report the server draws first). Dialogs ask for decisions, with the safe choice first. Menus hold rare actions; destructive last, in red."
       bodyClassName="flex flex-wrap items-center gap-3"
     >
       <Button
@@ -378,6 +379,12 @@ function Overlays() {
         }
       >
         Show a toast
+      </Button>
+      <Button variant="outline" asChild>
+        {/* No file behind this one. */}
+        <PdfLink href="#feedback" onClick={(e) => e.preventDefault()}>
+          Report (PDF)
+        </PdfLink>
       </Button>
       <Dialog>
         <DialogTrigger asChild>

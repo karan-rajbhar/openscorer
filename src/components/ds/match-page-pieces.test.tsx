@@ -98,6 +98,17 @@ describe("ShareMenu", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Share link" }));
     expect(onSelect).toHaveBeenCalled();
   });
+
+  it("links to a file, which the browser saves, unless there is none yet", async () => {
+    const file = { label: "Report (PDF)", icon: Link2, file: "/report.pdf" };
+    const { rerender } = render(<ShareMenu items={[file]} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Share" }), { button: 0, ctrlKey: false });
+    const item = await screen.findByRole("menuitem", { name: "Report (PDF)" });
+    expect(item).toHaveAttribute("href", "/report.pdf");
+    expect(item).toHaveAttribute("download");
+    rerender(<ShareMenu items={[{ ...file, disabled: true }]} />);
+    expect(screen.getByRole("menuitem", { name: "Report (PDF)" })).not.toHaveAttribute("href");
+  });
 });
 
 describe("PinnedTabs", () => {

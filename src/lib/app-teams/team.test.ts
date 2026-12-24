@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimText, countedFrom, formOf, inRoleOrder, mergeWords, openTab, recordsOf, squadText, squadWords, teamTabs, wonOf } from "../../../mobile/src/teams/team";
+import { claimText, colourChoices, countedFrom, formOf, inRoleOrder, mergeWords, openTab, recordsOf, squadText, squadWords, teamTabs, wonOf } from "../../../mobile/src/teams/team";
 import type { Match } from "~/lib/match-types";
 import { teamStatsOf } from "~/lib/team-stats";
 import { makeInnings, makeMatch } from "~/test/factories";
@@ -103,7 +103,18 @@ describe("a squad", () => {
   it("asks a player to take over the profile made for them", () => {
     const text = claimText("Asha Rao", TEAM, "new@example.com", SITE);
     expect(text).toMatch(/^Asha Rao added you to Riverside on OpenScorer\n/);
-    expect(new URL(/https:\S+/.exec(text)![0]).searchParams.get("next")).toBe("/teams/t1?tab=squad");
+    expect(text).toContain("https://openscorer.in/teams/t1?tab=squad&invite=new@example.com and");
+  });
+});
+
+describe("a team's colours to choose from", () => {
+  it("are none and the site's twelve", () => {
+    expect(colourChoices(null)).toHaveLength(13);
+    expect(colourChoices("#1E3A8A").slice(0, 2)).toEqual([{ name: "None", hex: null }, { name: "Navy", hex: "#1e3a8a" }]);
+  });
+
+  it("have a place for one that was typed on the site", () => {
+    expect(colourChoices("#ABC123").slice(0, 3).map((c) => c.hex)).toEqual([null, "#abc123", "#1e3a8a"]);
   });
 });
 

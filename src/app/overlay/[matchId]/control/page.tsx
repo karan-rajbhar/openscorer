@@ -97,7 +97,7 @@ export default async function OverlayControlPage({
         </p>
         <Button asChild className="w-full">
           <Link
-            href={`/auth/login?redirect=${encodeURIComponent(`/overlay/${matchId}/control`)}`}
+            href={`/auth/login?redirect=${encodeURIComponent(`/overlay/${matchId}/control`)}&again=1`}
           >
             Sign in
           </Link>

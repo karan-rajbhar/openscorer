@@ -10,8 +10,15 @@
 
 import "server-only";
 import type { ProducerCommand } from "~/components/overlay/types";
+import type { DataSource } from "~/lib/firebase/datasource";
 import { publishOverlayCommand } from "~/lib/firebase/overlay-control";
-import type { OverlayCommandInput } from "~/lib/overlay-state";
+import {
+  OVERLAY_STATE_COLLECTION,
+  parseOverlayState,
+  type OverlayCommandInput,
+} from "~/lib/overlay-state";
+import { overlaySponsorItems } from "./sponsor-items";
+import { resolveMatchSponsors } from "./sponsors";
 
 /** A producer command, `NEXT_SPONSOR` included (the sponsor rotation). */
 export type ProducerCommandPayload = ProducerCommand;
@@ -29,4 +36,24 @@ export async function sendProducerCommand(
 ): Promise<boolean> {
   if (!MATCH_ID.test(matchId)) throw new Error("Invalid match id");
   return publishOverlayCommand(matchId, payload as OverlayCommandInput);
+}
+
+/**
+ * The match's stream gets the sponsors of its tournament or club, if it
+ * never had any (none at all may be somebody's choice). The control room
+ * does the same with its first command; nobody sends one for a match that
+ * is only put on a ground's link.
+ */
+export async function giveSponsors(
+  ds: DataSource,
+  matchId: string,
+): Promise<void> {
+  const now = parseOverlayState(
+    await ds.getById(OVERLAY_STATE_COLLECTION, matchId),
+  );
+  if (now?.scene.sponsors) return;
+  const { sponsors } = await resolveMatchSponsors(ds, matchId);
+  const items = overlaySponsorItems(sponsors, "corner");
+  if (!items.length) return;
+  await sendProducerCommand(matchId, { type: "SET_SPONSORS", sponsors: items });
 }

@@ -1,8 +1,8 @@
-import { Image } from "expo-image";
 import { Platform, View } from "react-native";
 import { useAct } from "@/data/use-act";
 import type { Club } from "@/data/club";
-import { Crest, storedPicture } from "@/ui/avatar";
+import { WidePicture } from "@/photo/wide-picture";
+import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { EntityHead } from "@/ui/entity";
 import { go } from "@/ui/go";
@@ -36,9 +36,7 @@ export function ClubHead({ club, viewer }: { club: Club; viewer: ClubViewerInfo 
   const banner = club.banner_url;
   return (
     <View style={{ gap: 12 }}>
-      {banner ? (
-        <Image source={storedPicture(banner, 640)} contentFit="cover" transition={120} accessible={false} style={{ height: 104, borderRadius: radius.lg, backgroundColor: colors.soft }} />
-      ) : null}
+      {banner ? <WidePicture url={banner} /> : null}
       <EntityHead
         title={club.name}
         note={[club.location, part].filter(Boolean).join(" · ")}

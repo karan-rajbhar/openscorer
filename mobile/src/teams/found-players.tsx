@@ -10,7 +10,7 @@ import { typedHandle, type FoundPlayer } from "~/lib/player-search";
 
 /** Somebody to choose, with what tells two of one name apart. `why`: they cannot be chosen. */
 export const FoundRow = ({ player, hint, why, ...row }: { player: FoundPlayer; hint: string; why?: string | null; chosen?: boolean; disabled?: boolean; end?: ReactNode; onPress: () => void }) => (
-  <Row {...row} title={player.name} note={why ?? hint} lead={<Avatar name={player.name} url={player.photo} size={36} />} end={why ? <View /> : row.end} disabled={row.disabled || Boolean(why)} />
+  <Row {...row} title={player.name} note={why ?? hint} noteLines={0} lead={<Avatar name={player.name} url={player.photo} size={36} />} end={why ? <View /> : row.end} disabled={row.disabled || Boolean(why)} />
 );
 
 /**

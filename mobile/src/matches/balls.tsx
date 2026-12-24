@@ -8,9 +8,9 @@ import { Press } from "@/ui/press";
 import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { alpha, radius, useColors, type Colors } from "@/ui/theme";
+import { chosenBalls, feedOf, inningsChoices, type FeedBall, type FeedFilter, type FeedOver } from "~/lib/ball-feed";
 import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
 import type { BallEvent, Match } from "~/lib/match-types";
-import { chosenBalls, feedOf, inningsChoices, type FeedBall, type FeedFilter, type FeedOver } from "./ball-feed";
 import { InningsTabs } from "./innings-tabs";
 import { isLive } from "./match-words";
 
@@ -197,6 +197,7 @@ function Line({ ball, scored = false }: { ball: FeedBall; scored?: boolean }) {
           <T v="label" style={tone}>{!wicket && ball.who ? within(ball.said) : ball.said}</T>
         </T>
         {ball.left ? <T v="small" figures>{ball.left}</T> : null}
+        {ball.reached ? <T v="small" figures>{ball.reached}</T> : null}
         {ball.note ? <T v="small" c="muted">{ball.note}</T> : null}
       </View>
       {score ? <T v="strong" figures style={{ lineHeight: 24 }}>{score}</T> : null}

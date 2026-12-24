@@ -3,6 +3,7 @@
 import { allowanceRefusal } from "~/lib/allowance";
 import { createServerClient } from "~/lib/firebase/server";
 import { serverDataSource } from "~/lib/firebase/server-ds";
+import { idOfRequest, inTurn } from "~/lib/made-once";
 import { MAX_SPONSOR_LOGO_BYTES } from "~/lib/overlay/sponsor-logo";
 import {
   addSponsor,
@@ -51,14 +52,17 @@ function logoStore(db: Db): SponsorLogoStore {
   };
 }
 
+interface Admin {
+  db: Db;
+  userId: string;
+  scope: SponsorScope;
+  scopeId: string;
+}
+
 async function asAdmin<T>(
   scope: unknown,
   scopeId: unknown,
-  work: (ctx: {
-    db: Db;
-    scope: SponsorScope;
-    scopeId: string;
-  }) => Promise<T>,
+  work: (ctx: Admin) => Promise<T>,
 ): Promise<Result<T>> {
   try {
     if (!isSponsorScope(scope) || typeof scopeId !== "string" || !scopeId) {
@@ -78,13 +82,29 @@ async function asAdmin<T>(
             : "Only the tournament's organisers can manage sponsors",
       };
     }
-    return { data: await work({ db, scope, scopeId }), error: null };
+    return {
+      data: await work({ db, userId: user.id, scope, scopeId }),
+      error: null,
+    };
   } catch (err) {
     if (err instanceof SponsorError) return { data: null, error: err.message };
     console.error("sponsor action failed:", err);
     return { data: null, error: "Something went wrong" };
   }
 }
+
+/**
+ * A change to the list, one at a time: it is read, and written whole, so of
+ * two at the same moment the second would undo the first.
+ */
+const change = (
+  scope: unknown,
+  scopeId: unknown,
+  work: (ctx: Admin) => Promise<Sponsor[]>,
+) =>
+  asAdmin(scope, scopeId, (c) =>
+    inTurn(c.db, `sponsors-${c.scope}-${c.scopeId}`, () => work(c)),
+  );
 
 export async function getSponsorLogos(
   scope: SponsorScope,
@@ -96,13 +116,14 @@ export async function getSponsorLogos(
 }
 
 /**
- * Form fields: `scope`, `scopeId`, `name`, `slots` (repeated), `file`.
+ * Form fields: `scope`, `scopeId`, `name`, `slots` (repeated), `file`, and
+ * `request_id` from who may ask twice for the same (`~/lib/made-once`).
  * Returns the updated list.
  */
 export async function uploadSponsorLogo(
   form: FormData,
 ): Promise<Result<Sponsor[]>> {
-  return asAdmin(form.get("scope"), form.get("scopeId"), async (c) => {
+  return change(form.get("scope"), form.get("scopeId"), async (c) => {
     const file = form.get("file");
     if (!(file instanceof Blob) || file.size === 0) {
       throw new SponsorError("Choose a logo file");
@@ -110,9 +131,21 @@ export async function uploadSponsorLogo(
     if (file.size > MAX_SPONSOR_LOGO_BYTES) {
       throw new SponsorError("Logos must be 1 MB or smaller");
     }
+    const { id, error } = idOfRequest(
+      "sponsors",
+      c.userId,
+      form.get("request_id"),
+    );
+    if (error) throw new SponsorError(error);
+    const ds = serverDataSource();
+    if (id) {
+      const current = await listSponsors(ds, c.scope, c.scopeId);
+      if (current.some((s) => s.id === id)) return current;
+    }
     const refusal = await allowanceRefusal(c.db, "upload");
     if (refusal) throw new SponsorError(refusal);
-    return addSponsor(serverDataSource(), logoStore(c.db), c.scope, c.scopeId, {
+    return addSponsor(ds, logoStore(c.db), c.scope, c.scopeId, {
+      id,
       name: form.get("name"),
       slots: form.getAll("slots"),
       bytes: new Uint8Array(await file.arrayBuffer()),
@@ -126,7 +159,7 @@ export async function saveSponsorLogos(
   scopeId: string,
   edits: { id: string; name: string; slots: string[] }[],
 ): Promise<Result<Sponsor[]>> {
-  return asAdmin(scope, scopeId, (c) =>
+  return change(scope, scopeId, (c) =>
     updateSponsors(
       serverDataSource(),
       c.scope,
@@ -141,7 +174,7 @@ export async function deleteSponsorLogo(
   scopeId: string,
   sponsorId: string,
 ): Promise<Result<Sponsor[]>> {
-  return asAdmin(scope, scopeId, (c) =>
+  return change(scope, scopeId, (c) =>
     removeSponsor(
       serverDataSource(),
       logoStore(c.db),

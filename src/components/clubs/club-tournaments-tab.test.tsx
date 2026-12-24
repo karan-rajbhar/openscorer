@@ -90,6 +90,40 @@ describe("ClubTournamentsTab Component", () => {
     expect(screen.getByText("Winter Cup 2025")).toBeInTheDocument();
   });
 
+  it("says and filters what is on by its days, not by what was last set", () => {
+    const inDays = (n: number) =>
+      new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const cup = (name: string, from: number, to: number) => ({
+      ...dummyTournaments[0]!,
+      id: name,
+      name,
+      status: "upcoming",
+      start_date: inDays(from),
+      end_date: inDays(to),
+    });
+    render(
+      <ClubTournamentsTab
+        clubId="club-1"
+        clubName="Metro CC"
+        tournaments={[cup("Now Cup", -3, 3), cup("Next Cup", 3, 9), cup("Last Cup", -9, -3)]}
+        seasons={[]}
+        isAdmin={false}
+      />,
+    );
+    const card = (name: string) => screen.getByRole("link", { name: new RegExp(name) });
+    expect(card("Now Cup")).toHaveTextContent("Ongoing");
+    expect(card("Next Cup")).toHaveTextContent("Upcoming");
+    expect(card("Last Cup")).toHaveTextContent("Ended");
+
+    const only = (choice: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: /status/i }));
+      fireEvent.click(screen.getByRole("option", { name: choice }));
+      return screen.getAllByRole("link").map((a) => a.textContent);
+    };
+    expect(only("Ongoing")).toEqual([expect.stringContaining("Now Cup")]);
+    expect(only("Completed")).toEqual([expect.stringContaining("Last Cup")]);
+  });
+
   it("renders host tournament button when admin", () => {
     render(
       <ClubTournamentsTab

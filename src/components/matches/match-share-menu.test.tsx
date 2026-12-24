@@ -2,9 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeMatch } from "~/test/factories";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}));
 const image = vi.hoisted(() => ({ prepare: vi.fn(), share: vi.fn() }));
 vi.mock("./use-match-share", () => ({
   useMatchShare: () => ({ ...image, busy: false }),
@@ -25,7 +22,7 @@ describe("MatchShareMenu", () => {
 
   it("holds the link, the image and the report behind one button", async () => {
     open();
-    for (const name of ["Share link", "Share image", "Match report"]) {
+    for (const name of ["Share link", "Share image", "Match report (PDF)"]) {
       expect(
         await screen.findByRole("menuitem", { name }),
       ).toBeInTheDocument();
@@ -45,11 +42,12 @@ describe("MatchShareMenu", () => {
     expect(image.share).toHaveBeenCalled();
   });
 
-  it("opens the report in a new tab", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue({} as Window);
+  it("saves the report at once, its times in the viewer's zone", async () => {
     open();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Match report" }));
-    expect(opened.mock.calls[0]?.[0]).toBe("/matches/m1/report");
-    opened.mockRestore();
+    const report = await screen.findByRole("menuitem", { name: "Match report (PDF)" });
+    const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(report).toHaveAttribute("href", `/matches/m1/report.pdf?tz=${zone}`);
+    expect(report).toHaveAttribute("download");
+    expect(report).not.toHaveAttribute("target");
   });
 });

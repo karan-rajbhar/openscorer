@@ -17,18 +17,4 @@ describe("figure table classes", () => {
     }
     expect(figCell).toContain("text-right");
   });
-
-  it("are not imported from the client-only scorecard by server code", () => {
-    for (const file of [
-      "src/components/report/report-sections.tsx",
-      "src/components/report/club-stats-report-view.tsx",
-      "src/components/report/auction-report-view.tsx",
-    ]) {
-      const source = readFileSync(join(process.cwd(), file), "utf8");
-      const fromScorecard = source.match(
-        /import\s*\{([^}]*)\}\s*from\s*"~\/components\/ds\/scorecard"/,
-      );
-      expect(fromScorecard?.[1] ?? "").not.toMatch(/fig(Cell|Head|Table)/);
-    }
-  });
 });

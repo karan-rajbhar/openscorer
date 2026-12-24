@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { GET } from "~/app/.well-known/assetlinks.json/route";
+import { auctionRegistrationPath } from "~/components/auction/registration-message";
+import { invitedTo } from "~/lib/invited";
 import { appRewrites } from "~/lib/next-rewrites.mjs";
 import { config as proxyConfig } from "~/proxy";
 import { landingOf } from "../../../mobile/src/links/where";
@@ -39,13 +41,15 @@ const { expo } = JSON.parse(readFileSync(join(process.cwd(), "mobile/app.json"),
 const FILTER = expo.android.intentFilters[0]!;
 const FOLDERS = FILTER.data.map((d) => d.pathPrefix!);
 
+/** What the site makes, the app shares and saves itself. */
+const isFile = (page: string) => /\/(report|stats-report)$|\.(pdf|csv)$/.test(page);
 const taken = (page: string) => FOLDERS.some((folder) => `${page}/`.startsWith(folder));
 const open = (page: string) => page.replace(/\[id\]/g, "abc123");
 
 describe("a link to the site, tapped on a phone with the app", () => {
   it("knows the pages of both", () => {
     expect([...SITE_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs/[id]", "/tournaments/[id]/auction/run", "/clubs/[id]/stats.csv"]));
-    expect([...APP_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs", "/players", "/matches/[id]", "/matches/[id]/score"]));
+    expect([...APP_PAGES]).toEqual(expect.arrayContaining(["/", "/clubs", "/players", "/matches/[id]", "/matches/[id]/score", "/matches/[id]/stream"]));
     expect([...APP_PAGES].filter((p) => /[_+]/.test(p))).toEqual([]);
   });
 
@@ -55,6 +59,9 @@ describe("a link to the site, tapped on a phone with the app", () => {
     const landing = landingOf(link)!;
     if (APP_PAGES.has(page)) {
       expect(landing).toEqual({ page: `${open(page)}?tab=scorecard`, site: null });
+    } else if (isFile(page)) {
+      expect(landing.site).toBeNull();
+      expect([...APP_PAGES].map(open)).toContain(landing.page.split("?")[0]);
     } else {
       expect(landing.site).toBe(link);
       expect([...APP_PAGES].map(open)).toContain(landing.page);
@@ -63,20 +70,45 @@ describe("a link to the site, tapped on a phone with the app", () => {
 
   it("puts the page it belongs to behind a page of the site", () => {
     const behind = (path: string) => landingOf(SITE + path)?.page;
-    expect(behind("/matches/abc123/report")).toBe("/matches/abc123");
-    expect(behind("/tournaments/abc123/auction/report")).toBe("/tournaments/abc123/auction");
-    expect(behind("/clubs/abc123/stats-report?tab=batting")).toBe("/clubs/abc123");
+    expect(behind("/matches/abc123/og")).toBe("/matches/abc123");
+    expect(behind("/tournaments/abc123/auction/new")).toBe("/tournaments/abc123/auction");
     expect(behind("/dashboard")).toBe("/");
+  });
+
+  it("opens the page that hands out a report, with the sheet for it, and no browser", () => {
+    for (const [path, page] of [
+      ["/matches/abc123/report", "/matches/abc123?report=1"],
+      ["/matches/abc123/report.pdf?tz=Asia%2FKolkata", "/matches/abc123?report=1"],
+      ["/clubs/abc123/stats-report?tab=batting", "/clubs/abc123?files=batting"],
+      ["/clubs/abc123/stats.csv?tab=mvp&tz=Asia%2FKolkata", "/clubs/abc123?files=mvp"],
+      ["/clubs/abc123/stats-report?tab=../x", "/clubs/abc123?files=1"],
+      ["/clubs/abc123/stats-report.pdf", "/clubs/abc123?files=1"],
+      ["/clubs/abc123/stats.csv", "/clubs/abc123?files=1"],
+      ["/tournaments/abc123/auction/report/", "/tournaments/abc123/auction"],
+      ["/tournaments/abc123/auction/report.pdf", "/tournaments/abc123/auction"],
+    ]) {
+      expect(landingOf(SITE + path), path).toEqual({ page, site: null });
+    }
+    // Not where there is none.
+    expect(landingOf(`${SITE}/teams/abc123/report`)?.site).toBe(`${SITE}/teams/abc123/report`);
+    expect(landingOf(`${SITE}/matches/a%2Fb/report`)).toEqual({ page: "/matches", site: `${SITE}/matches/a%2Fb/report` });
   });
 
   // The site has it in a tab, the app on a page of its own.
   it("opens the auction for a link to its tab", () => {
     expect(landingOf(`${SITE}/tournaments/abc123?tab=auction`)).toEqual({ page: "/tournaments/abc123/auction", site: null });
-    // It is set up on the site alone: that part of it, with the auction behind.
-    const part = `${SITE}/tournaments/abc123?tab=auction&part=players`;
-    expect(landingOf(part)).toEqual({ page: "/tournaments/abc123/auction", site: part });
+    // Each part of the tab is a page too; what the app does not know leads to the auction.
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=auction&part=players`)).toEqual({ page: "/tournaments/abc123/auction/players", site: null });
+    expect(landingOf(`${SITE}/tournaments/abc123?tab=auction&part=results`)).toEqual({ page: "/tournaments/abc123/auction", site: null });
     expect(landingOf(`${SITE}/tournaments/abc123?tab=teams`)?.page).toBe("/tournaments/abc123?tab=teams");
     expect(landingOf(`${SITE}/tournaments/create?tab=auction`)?.page).toBe("/tournaments/create?tab=auction");
+  });
+
+  // Everybody in the group taps it, and most have never signed in.
+  it("opens the form for an auction in the app, from the link the organisers send", () => {
+    const path = auctionRegistrationPath("abc123");
+    expect(landingOf(SITE + path)).toEqual({ page: path, site: null });
+    expect(APP_PAGES).toContain(auctionRegistrationPath("[id]"));
   });
 
   it("never ends on a page the app does not have, however deep the link", () => {
@@ -110,6 +142,15 @@ describe("a link to the site, tapped on a phone with the app", () => {
 
   it("keeps what the link to a team's group asks for", () => {
     expect(landingOf(`${SITE}/teams/abc123?tab=squad&me=1`)?.page).toBe("/teams/abc123?tab=squad&me=1");
+  });
+
+  // The message's own link: the page then says whom it is for.
+  it("opens an invitation on the page it is to, and keeps the email", () => {
+    for (const page of ["/matches/abc123/score", "/clubs/abc123", "/teams/abc123?tab=squad", "/tournaments/abc123/auction"]) {
+      const link = invitedTo(page, "new+1@example.com");
+      expect(landingOf(SITE + link)).toEqual({ page: link, site: null });
+      expect(taken(page.replace("abc123", "[id]").replace(/\?.*/, ""))).toBe(true);
+    }
   });
 
   it("leaves every other link as it is", () => {
@@ -167,7 +208,8 @@ describe("/.well-known/assetlinks.json", () => {
   it("is served at that address, with nothing in between", () => {
     expect(SITE_PAGES).toContain(PATH);
     const { beforeFiles, afterFiles, fallback } = appRewrites();
-    const inBetween = [...proxyConfig.matcher, ...[...beforeFiles, ...afterFiles, ...fallback].map((r) => r.source)];
+    const guarded = proxyConfig.matcher.map((m) => (typeof m === "string" ? m : m.source));
+    const inBetween = [...guarded, ...[...beforeFiles, ...afterFiles, ...fallback].map((r) => r.source)];
     expect(inBetween.filter((source) => getPathMatch(source)(PATH))).toEqual([]);
   });
 });

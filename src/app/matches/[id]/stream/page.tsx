@@ -11,6 +11,7 @@ import { canProduceOverlay } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
 import { requestOrigin } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
+import { overlayPath } from "~/lib/overlay/channel-link";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export default async function StreamMatchPage({
   if (!match) notFound();
 
   // Always the clean link: what is on air comes from the control room.
-  const overlayUrl = `${origin}/overlay/${id}`;
+  const overlayUrl = `${origin}${overlayPath(id)}`;
   const qrDataUrl = await QRCode.toDataURL(overlayUrl, {
     margin: 4,
     width: 264,

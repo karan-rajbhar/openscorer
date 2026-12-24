@@ -34,7 +34,6 @@ import { ballEventsOfOver, ballLogContext, mergeOvers } from "~/lib/ball-log";
 import { sortRows } from "~/lib/firebase/filters";
 import { readDoc } from "~/lib/firebase/realtime";
 import { OVERS_COLLECTION, type OversRow } from "~/lib/firebase/scorecard";
-import { overSummariesOf } from "~/lib/firebase/views";
 import { putMatch, rereadAround } from "~/lib/listed-match";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
@@ -241,25 +240,6 @@ export function useClubSuggestion(
     gcTime: 10 * 60 * 1000,
   });
   return { club: enabled ? (club ?? null) : null, choosable };
-}
-
-/**
- * Manhattan over summaries, derived from the (incrementally synced) ball
- * log: no request of its own.
- */
-export function useOverSummariesQuery(matchId: string) {
-  const log = useMatchBallLogQuery(matchId);
-  const data = useMemo(
-    () =>
-      log.data
-        ? overSummariesOf(
-            matchId,
-            log.data as unknown as Parameters<typeof overSummariesOf>[1],
-          )
-        : undefined,
-    [log.data, matchId],
-  );
-  return { data, error: log.error, isLoading: log.isLoading };
 }
 
 /** Over docs re-read per live change before a full refetch is cheaper. */
@@ -819,7 +799,8 @@ export function useCanProduceOverlayQuery(
         p_match_id: matchId,
         p_user_id: userId,
       });
-      if (error) return false;
+      // Unknown, not no: kept for minutes, it would shut a streamer out.
+      if (error) throw new Error(error.message);
       return Boolean(data);
     },
     enabled: Boolean(matchId && userId && enabled),

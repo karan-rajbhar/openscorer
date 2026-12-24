@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { amountHint, formatAmount, playersText, typedAmount } from "./format";
+import {
+  amountHint,
+  amountsAlike,
+  formatAmount,
+  playersText,
+  typedAmount,
+} from "./format";
 import {
   basePriceOf,
   bidLadder,
@@ -599,6 +605,34 @@ describe("amounts", () => {
   it("show a negative amount with its sign first", () => {
     expect(formatAmount(-150, money)).toBe("-₹150");
     expect(formatAmount(-2_000_000, money)).toBe(nb("-₹20 L"));
+  });
+});
+
+describe("amounts under each other", () => {
+  const money = { unit: "money", currency: "₹" } as const;
+  const said = (...all: number[]) => all.map(amountsAlike(all, money));
+
+  it("are in words when the words say every one of them whole", () => {
+    expect(said(41_500_000, 8_150_000, 50_000)).toEqual([
+      "₹4.15\u00a0Cr",
+      "₹81.5\u00a0L",
+      "₹50,000",
+    ]);
+  });
+
+  it("are all in digits when the words would round one: two spellings do not compare", () => {
+    expect(said(11_450_000, 8_150_000, 50_000)).toEqual([
+      "₹1,14,50,000",
+      "₹81,50,000",
+      "₹50,000",
+    ]);
+  });
+
+  it("stay points, which are never in words", () => {
+    const points = { unit: "points", currency: "₹" } as const;
+    expect([11_450_000, 1_200].map(amountsAlike([11_450_000], points))).toEqual(
+      ["1,14,50,000 pts", "1,200 pts"],
+    );
   });
 });
 
