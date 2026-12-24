@@ -894,6 +894,22 @@ describe("a correction", () => {
     expect(stored()).toEqual([6, 5, { a1: 0, a2: 4 }]);
   });
 
+  // They are in the innings' own log: the ball is not the last one there.
+  it("behind runs to the batting side is not begun when another batter would face", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await bowled(0, 2);
+    signal(false);
+    await doing(() =>
+      r.current.handleAwardPenalty({ teamId: "TA", type: "penalty", runs: 5, reason: "Time wasting" }),
+    );
+    expect(await correct(r, idOf(r, 2), { runsScored: 1 })).toMatchObject({ error: LATER });
+    expect(await correct(r, idOf(r, 2), { runsScored: 4 })).toMatchObject({ error: null });
+    await balls(r, 1, { runsScored: 6 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([3, 15, { a1: 10, a2: 0 }]);
+  });
+
   it("behind an Undo that is left over is not begun either", async () => {
     const r = await bowled(0);
     signal(false);

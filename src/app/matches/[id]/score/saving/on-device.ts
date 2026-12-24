@@ -312,7 +312,10 @@ export function leavesOpen(
     return [ctx.strikerId, ctx.nonStrikerId, ctx.currentOver].join();
   };
   const isPick = (a: QueuedAction) => a.type === "setBatsmen" || a.type === "setBowler";
-  return rest.slice(last).some(isPick) && at(was) !== at(now);
+  // Runs to the batting side are in this innings' log: behind them the server turns no strike.
+  const isInLog = (a: QueuedAction) =>
+    a.type === "awardPenalty" && penaltyLocally(was, a.payload, match) !== was;
+  return (rest.slice(last).some(isPick) || rest.some(isInLog)) && at(was) !== at(now);
 }
 
 /**
