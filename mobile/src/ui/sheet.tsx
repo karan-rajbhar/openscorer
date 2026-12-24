@@ -17,6 +17,8 @@ import { Toaster } from "./toaster";
 interface SheetProps {
   open: boolean;
   onClose: () => void;
+  /** The phone's own Back, in a step of the sheet that has one before it: goes there, and the sheet stays. */
+  onBack?: () => void;
   title: string;
   note?: string | null;
   children: ReactNode;
@@ -140,7 +142,7 @@ function PhoneSheet({ open, onClose, title, note, children, footer, tall = false
  * The window follows `open` alone, by a clock (`follow`): no animation that
  * is cut short can leave it up, where it would eat every tap.
  */
-function AndroidSheet({ open, onClose, ...shown }: SheetProps) {
+function AndroidSheet({ open, onClose, onBack, ...shown }: SheetProps) {
   const still = useReducedMotion();
   const there = useWindow(open, still ? 0 : DOWN_MS);
   // Mounted open, it is taken away the moment it closes, with no time to go
@@ -158,8 +160,8 @@ function AndroidSheet({ open, onClose, ...shown }: SheetProps) {
     onClose();
   };
   return (
-    <Modal visible={there} onRequestClose={close} transparent animationType={fades ? "fade" : "none"} statusBarTranslucent navigationBarTranslucent>
-      <Drawer {...shown} open={open} onClose={close} asked={asked} still={still} />
+    <Modal visible={there} onRequestClose={(open && onBack) || close} transparent animationType={fades ? "fade" : "none"} statusBarTranslucent navigationBarTranslucent>
+      <Drawer {...shown} open={open} onClose={close} onBack={onBack} asked={asked} still={still} />
     </Modal>
   );
 }
@@ -188,7 +190,7 @@ function useKeyboardUp(): boolean {
 /** A tap that slips by less than this is still a tap. */
 const SLIP_PX = 14;
 
-function Drawer({ open, onClose, asked, still, title, note, children, footer, tall = false, byTop = false }: SheetProps & { asked: number; still: boolean }) {
+function Drawer({ open, onClose, onBack, asked, still, title, note, children, footer, tall = false, byTop = false }: SheetProps & { asked: number; still: boolean }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const { height: screen } = useWindowDimensions();
@@ -277,12 +279,18 @@ function Drawer({ open, onClose, asked, still, title, note, children, footer, ta
     if (open && !still) down.set(withSpring(0, REST));
   };
 
+  const back = () => {
+    if (!open || !onBack) return onClose();
+    stands();
+    onBack();
+  };
+
   const dark = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, 1 - down.get())) }));
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: `${down.get() * 100}%` }] }));
   return (
     // A window of its own: fingers are followed there too.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {BackFinger && <BackFinger onBackProgress={leans} onBackCancel={stands} onBack={onClose} />}
+      {BackFinger && <BackFinger onBackProgress={leans} onBackCancel={stands} onBack={back} />}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, dark]} />
       {/*
         On its way down a second tap chooses nothing. (Android's root view above does not know `pointerEvents`.)
@@ -323,8 +331,8 @@ const Up = createContext(true);
 export const useSheetUp = () => useContext(Up);
 
 /**
- * Comes up from the bottom, where the thumb is. Back, a tap beside it or a
- * pull down closes it. It belongs to its page: when a link from another app
+ * Comes up from the bottom, where the thumb is. Back (`onBack`), a tap beside
+ * it or a pull down closes it. It belongs to its page: when a link from another app
  * puts one before that, it goes, and is there again when that one is closed.
  */
 export function Sheet({ open, overAll = false, ...sheet }: SheetProps) {

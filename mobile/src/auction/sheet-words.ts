@@ -54,7 +54,7 @@ export function overSaid({ auction, live, results }: Pick<LiveAuction, "auction"
   ].filter((l) => typeof l === "string");
   return [
     `All bids are deleted. ${goes.length > 0 ? `${listed(goes)}. ` : ""}This cannot be undone.`,
-    `The rules, the teams with their owners and the list of players stay.${early > 0 ? ` So ${early === 1 ? "does the 1 player" : `do the ${early} players`} placed before the start.` : ""}`,
+    `The rules, the teams with their owners and the list of players stay.${early > 0 ? ` So ${early === 1 ? "does the player" : `do the ${early} players`} placed before the start.` : ""}`,
     ...(auction.squads_synced_at ? ["Squads you have already put into the teams stay as they are. Who goes to another team the next time stands in both: take them out on the team's page."] : []),
   ];
 }

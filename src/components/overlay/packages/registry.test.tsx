@@ -123,7 +123,7 @@ describe("the extras on a scorecard", () => {
         <OverlayElement
           id="scorecard"
           present
-          props={{ state: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS, innings: inn, teamName: "Lions", full: true }}
+          props={{ state: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS, snapshots: null, theme, customColors: null, layout: "bottom", innings: inn, teamName: "Lions", full: true }}
         />
       </OverlayPackageScope>,
     );

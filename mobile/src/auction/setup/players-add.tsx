@@ -56,7 +56,7 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
   const paste = usePaste(of, open, () => setWay((is) => (is.at === "paste" ? FIND : is)));
   const find = useFind(of, { done, waiting: paste.waiting, onWay: setWay, onClose });
   const many = useMany(of, way, setWay);
-  const { title, note, body, footer } = way.at === "paste" ? paste : way.at === "many" ? many : find;
+  const { title, note, body, footer, back } = way.at === "paste" ? paste : way.at === "many" ? many : find;
 
   const over = now.status === "finished";
   useEffect(() => {
@@ -64,7 +64,7 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
     toast("The auction is over. Nobody can be added any more");
     onClose();
   }, [open, over, onClose]);
-  return <Sheet open={open && !over} onClose={onClose} tall title={title} note={note} footer={footer}>{body}</Sheet>;
+  return <Sheet open={open && !over} onClose={onClose} onBack={back} tall title={title} note={note} footer={footer}>{body}</Sheet>;
 }
 
 interface FindOf { done: typeof NOTHING; waiting: number; onWay: (way: Way) => void; onClose: () => void }
@@ -235,12 +235,13 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
         ) : <T c="muted" center style={{ padding: 16 }}>Nobody of this name</T>}
       </>
     );
+  const back = () => onWay(FIND);
   const footer = (
     <>
       {full && !works ? <T v="small" c="danger" center>{full}</T> : goal && landed && !works ? <T v="small" center accessibilityLiveRegion="polite">{partSaid(landed, goal.length, coming.length)}</T> : null}
       {all.length ? <Button testID="add-many" wide label={works ? `Adding ${landed} of ${goal?.length ?? coming.length}` : coming.length ? `Add ${playersSaid(coming.length)}` : "Nobody is ticked"} busy={works} disabled={busy !== null || coming.length === 0 || full !== null} onPress={add} /> : null}
-      <Button testID="back" wide look="ghost" label="Back" onPress={() => onWay(FIND)} />
+      <Button testID="back" wide look="ghost" label="Back" onPress={back} />
     </>
   );
-  return { title: way.at === "many" ? way.name : "", note: all.length ? "Tap whoever stays out" : undefined, body, footer };
+  return { title: way.at === "many" ? way.name : "", note: all.length ? "Tap whoever stays out" : undefined, body, footer, back };
 }

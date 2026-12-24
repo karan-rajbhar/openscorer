@@ -24,11 +24,11 @@ const ORG = "org";
 const said: { kind: string; text: string; action?: { label: string; onClick: () => void } }[] = [];
 const say = (kind: string) => (text: string, of?: { action?: { label: string; onClick: () => void } }) => void said.push({ kind, text: text.replace(/\u00a0/g, " "), action: of?.action });
 
-interface SheetOf { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void }
+interface SheetOf { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void; onBack?: () => void }
 /** One that is mounted already open fades in on Android, and slides up otherwise. */
-function Sheet({ open, title, note, children, footer, onClose }: SheetOf) {
+function Sheet({ open, title, note, children, footer, onClose, onBack }: SheetOf) {
   const [fades] = useState(open);
-  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /></section> : null;
+  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /><button type="button" data-testid="phone-back" onClick={onBack ?? onClose} /></section> : null;
 }
 
 /** Where a tap led to, and what the page's address asks for beside it. */
@@ -307,6 +307,23 @@ describe("a list of names, once it has been looked up", () => {
     await p.tap("add-players");
     await p.tap("way-paste");
     expect(p.says("sheet")).toContain("Who comes in? 1 new · 1 to decide");
+  });
+
+  it("is left step by step by the phone's own Back, and the sheet from its first step", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nOla Reed");
+    await p.tap("check-names", 1_000);
+    await p.tap("decide");
+    await p.tap("phone-back");
+    expect(p.says("sheet")).toContain("Who comes in? 1 new · 1 to decide");
+    await p.tap("phone-back");
+    expect(p.has("names")).toBe(true);
+    await p.tap("phone-back");
+    expect(p.has("way-paste")).toBe(true);
+    await p.tap("phone-back");
+    expect(p.has("sheet")).toBe(false);
   });
 
   it("offers whom the server knew and the list did not: they came to OpenScorer meanwhile", async () => {

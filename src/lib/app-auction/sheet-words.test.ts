@@ -72,7 +72,7 @@ describe("what is asked once", () => {
     const sold = [sale("p2", "Bala Iyer", "ta", 300), { ...sale("p3", "Chetan Shah", "tb", 0), kind: "direct" as const }];
     expect(over({ sales: [early, ...sold], lot: lot({ player_id: "p4", name: "Dev Patel" }) }, { trades: 2 })).toEqual([
       "All bids are deleted. 2 players leave their teams, 2 trades are taken back and Dev Patel comes off the block. This cannot be undone.",
-      "The rules, the teams with their owners and the list of players stay. So does the 1 player placed before the start.",
+      "The rules, the teams with their owners and the list of players stay. So does the player placed before the start.",
     ]);
     expect(over({ sales: [early, { ...early, player_id: "p2" }, sold[1]!], status: "finished" }, { trades: 1, synced: true })).toEqual([
       "All bids are deleted. 1 player leaves their team and 1 trade is taken back. This cannot be undone.",

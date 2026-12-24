@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { auctionData, lot, sale, team } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
-import type { AuctionData, AuctionOwner } from "~/lib/auction/types";
+import type { AuctionData, AuctionOwner, AuctionRules } from "~/lib/auction/types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { parts } from "./__fixtures__/parts";
 
@@ -35,6 +35,7 @@ const MEMBERS: Record<string, AuctionOwner> = { "asha@example.com": { id: "asha"
 
 const teams = () => docs.auction!.teams;
 const putTeams = (next: ReturnType<typeof teams>) => { docs = { ...docs, auction: { ...docs.auction!, teams: next } }; };
+const putRules = (rules: Partial<AuctionRules>) => { docs = { ...docs, auction: { ...docs.auction!, version: docs.auction!.version + 1, rules: { ...docs.auction!.rules, ...rules } } }; };
 const own = (id: string, change: (owners: AuctionOwner[]) => AuctionOwner[]) => putTeams(teams().map((t) => (t.id === id ? { ...t, owners: change(t.owners) } : t)));
 const entries = () => [...confirmed, ...waiting].map((id) => ({ id: `e-${id}`, team_id: id, status: confirmed.includes(id) ? "confirmed" : "pending", team: team(id, NAMES[id]!) }));
 
@@ -48,6 +49,8 @@ const asks = async <A,>(what: string, then: () => A) => {
 const actions = {
   // As they are by now, with the owners they had.
   setAuctionTeams: (_: string, ids: string[]) => asks(`teams ${ids.join(" ")}`, () => putTeams(ids.map((id) => ({ ...team(id, NAMES[id]!), owners: teams().find((t) => t.id === id)?.owners ?? [] })))),
+  saveAuctionRules: (_: string, rules: Partial<AuctionRules>) => asks(`rules ${JSON.stringify(rules)}`, () => putRules(rules)),
+  setAuctionPlayersCategory: undefined,
   getPendingAuctionOwners: async () => {
     const answer = reads.invited ? { data: [...asked], error: null } : { data: null, error: "fetch failed" };
     await new Promise((ok) => setTimeout(ok, reads.invitedMs));
@@ -833,8 +836,15 @@ describe("the owners of a team", () => {
     docs = auctionData();
     const p = await phone();
     await p.tap("let-owners-bid");
-    expect(went).toEqual(["/tournaments/t1/auction/rules"]);
+    await p.tap("let-owners-bid");
+    await p.pass(200);
+    expect(sent).toEqual(['rules {"owner_bidding":true}']);
+    expect(p.says("let-owners-bid")).toBeNull();
+    expect(p.all()).toContain("Tap a team to say who bids for it.");
+    expect(went).toEqual([]);
+    // Another organiser turns it off again, with a player up.
     docs = auctionData({ lot: lot() });
+    putRules({ owner_bidding: false });
     await p.hear();
     expect(p.says("let-owners-bid")).toBeNull();
     expect(p.all()).toContain("Sell or pass the player on the block, then let owners bid.");

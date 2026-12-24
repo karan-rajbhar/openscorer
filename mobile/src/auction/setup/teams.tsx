@@ -33,11 +33,11 @@ import { useUnderWay } from "../../data/under-way";
 import { useAsked } from "../../links/use-asked";
 import { squadOf, teamsIn, waitingIn } from "../../tournaments/page";
 import { ToTournament, toRun } from "../entry";
-import { partPath } from "../links";
 import { Tick } from "../tick";
 import type { LiveAuction } from "../use-live-auction";
 import { useWhen } from "../use-when";
 import { purseSaid } from "../words";
+import { useChanges } from "./changes";
 import { askedFor, askingSaid, fixedSaid, goneSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
 import { useTournamentTeams } from "./tournament-teams";
 
@@ -65,7 +65,8 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
   /** The teams saved last, and over which. */
   const [saved, setSaved] = useState<{ teams: SavedTeam[]; over: AuctionTeam[] } | null>(null);
   // Until the documents bring anything newer: with the teams of before it would look as if nothing was saved.
-  const now = saved?.over === heard.auction.teams ? withTeams(heard, saved.teams) : heard;
+  const { auction, pool, busy, saveRules } = useChanges(heard);
+  const now = saved?.over === auction.teams ? withTeams({ ...heard, auction, pool }, saved.teams) : { ...heard, auction, pool };
   const { id, auction: { rules, teams }, sum, status, live } = now;
   const { page, there, looked, leftOut } = useTournamentTeams(now);
   const invites = useInvites(now);
@@ -114,7 +115,7 @@ export function Teams({ now: heard }: { now: LiveAuction }) {
           <>
             <SectionTitle title="Owners" />
             <T c="muted">{off.text}</T>
-            {off.open ? <Button testID="let-owners-bid" wide look="outline" label="Let owners bid" onPress={() => go(partPath(id, "rules"))} /> : null}
+            {off.open ? <Button testID="let-owners-bid" wide look="outline" label="Let owners bid" busy={busy === "rules"} disabled={busy !== null} onPress={() => void saveRules({ owner_bidding: true })} /> : null}
           </>
         ) : null}
         <ToTournament now={now} />
