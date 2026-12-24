@@ -209,10 +209,10 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
         excludeIds: s.battingOnlyIds,
         batterIds: [s.strikerId, s.nonStrikerId],
         currentBowlerId,
-        lastOverBowlerId: s.lastOverBowlerId,
+        lastOverBowlerIds: s.lastOverBowlerIds,
         oversPerInnings: match.overs_per_innings,
       }).rows,
-    [s.fieldingSide, s.bowlingTeamPlayers, s.currentInnings, s.battingOnlyIds, s.strikerId, s.nonStrikerId, currentBowlerId, s.lastOverBowlerId, match.overs_per_innings],
+    [s.fieldingSide, s.bowlingTeamPlayers, s.currentInnings, s.battingOnlyIds, s.strikerId, s.nonStrikerId, currentBowlerId, s.lastOverBowlerIds, match.overs_per_innings],
   );
   const close = () => s.setShowSelectBowler(false);
   const midOver = Boolean(currentBowlerId) && s.rawDeliveries.some((d) => d.over_number === (match.current_over ?? 0));

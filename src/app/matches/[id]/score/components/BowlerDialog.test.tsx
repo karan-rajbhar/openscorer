@@ -26,7 +26,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId={null}
-        lastOverBowlerId={null}
+        lastOverBowlerIds={[]}
         onConfirm={vi.fn()}
         isProcessing={false}
       />,
@@ -47,7 +47,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId={null}
-        lastOverBowlerId={null}
+        lastOverBowlerIds={[]}
         onConfirm={vi.fn()}
         isProcessing={false}
       />,
@@ -64,7 +64,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId="user-kishor"
-        lastOverBowlerId="user-kishor"
+        lastOverBowlerIds={["user-kishor"]}
         onConfirm={vi.fn()}
         isProcessing={false}
       />,
@@ -88,7 +88,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId="user-rahul"
-        lastOverBowlerId="user-kishor"
+        lastOverBowlerIds={["user-kishor"]}
         onConfirm={handleConfirm}
         isProcessing={false}
       />,
@@ -112,7 +112,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={mockPlayers}
         bowlingTeamName="Chennai"
         currentBowlerId={null}
-        lastOverBowlerId="user-kishor"
+        lastOverBowlerIds={["user-kishor"]}
         onConfirm={onConfirm}
         isProcessing={false}
         onCreatePlayer={onCreatePlayer}
@@ -141,7 +141,7 @@ describe("BowlerDialog", () => {
         onOpenChange={vi.fn()}
         bowlingTeamPlayers={mockPlayers}
         currentBowlerId={null}
-        lastOverBowlerId="user-kishor"
+        lastOverBowlerIds={["user-kishor"]}
         onConfirm={onConfirm}
         isProcessing={false}
       />,
@@ -190,7 +190,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={mockPlayers}
         bowlingTeamName="Chennai"
         currentBowlerId={null}
-        lastOverBowlerId="user-kishor"
+        lastOverBowlerIds={["user-kishor"]}
         onConfirm={onConfirm}
         isProcessing={false}
         onCreatePlayer={vi.fn()}
@@ -283,7 +283,7 @@ describe("BowlerDialog", () => {
 
     it("keeps the previous over's bowler out, whichever the reason", () => {
       const { onReassign } = renderMidOver({
-        lastOverBowlerId: "user-kishor",
+        lastOverBowlerIds: ["user-kishor"],
       });
       pick(/Wrong bowler/);
       expect(screen.getByRole("radio", { name: /Kishor/ })).toBeDisabled();
@@ -404,7 +404,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={players}
         bowlingTeamName="Chennai"
         currentBowlerId={null}
-        lastOverBowlerId={null}
+        lastOverBowlerIds={[]}
         onConfirm={onConfirm}
         isProcessing={false}
         onCreatePlayer={vi.fn().mockResolvedValue("user-new")}
@@ -440,7 +440,7 @@ describe("BowlerDialog", () => {
         bowlingTeamPlayers={mockPlayers}
         bowlingTeamName="Chennai"
         currentBowlerId="user-rahul"
-        lastOverBowlerId={null}
+        lastOverBowlerIds={[]}
         overBowling={{ bowlerId: "user-rahul", balls: 3 }}
         onConfirm={vi.fn()}
         onReassign={vi.fn()}

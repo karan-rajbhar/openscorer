@@ -466,6 +466,12 @@ export function useScoring(
     () => withCorrections(rawDeliveries, corrections.filter((a) => changesBalls(a) && !a.instant)),
     [rawDeliveries, corrections],
   );
+  /** Who may not bowl this over: two when one could not finish the last, which is on show. */
+  const lastOverBowlerIds = useMemo(() => {
+    const over = (match?.current_over ?? 0) - 1;
+    const bowled = shownDeliveries.filter((d) => d.over_number === over).map((d) => d.bowler_id);
+    return [...new Set([lastOverBowlerId, ...bowled])].filter((id) => id != null);
+  }, [match?.current_over, shownDeliveries, lastOverBowlerId]);
   /** Kept on the device too, for a page opened again without signal. */
   const setSaved = useCallback(
     (actions: QueuedAction[]) => {
@@ -2065,7 +2071,7 @@ export function useScoring(
       | "swapBatters"
       | "correctOverBowler",
     payload: QueuedAction["payload"],
-  ): { error: null } | null => {
+  ): { error: string | null } | null => {
     if (!INSTANT_SCORING || awaitingServer) return null;
     const confirmed = snapshotRef.current;
     const base = baseRef.current;
@@ -2096,6 +2102,11 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
+    if (folded.applied === pending.length && folded.reason === "same_bowler_next_over") {
+      const error = "This bowler bowled the last over. Choose someone else.";
+      toast.error(error);
+      return { error };
+    }
     if (folded.applied !== pending.length + 1) return null;
     const corrects = isCorrection(action);
     enqueueAction(matchId, type, payload, queueId, {
@@ -3772,7 +3783,7 @@ export function useScoring(
     strikerId,
     nonStrikerId,
     currentBowlerId,
-    lastOverBowlerId,
+    lastOverBowlerIds,
     lastBalls,
     rawDeliveries: shownDeliveries,
     corrections,

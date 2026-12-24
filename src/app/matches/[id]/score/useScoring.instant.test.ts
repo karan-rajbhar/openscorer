@@ -1710,7 +1710,7 @@ describe("useScoring: instant scoring", () => {
     expect(server.innings.bowling?.find((b) => b.is_current_bowler)?.user_id).toBe("b2");
   });
 
-  it("refuses the same bowler for the next over without queueing anything", async () => {
+  it("refuses the same bowler for the next over, and sends nothing", async () => {
     const { result } = await open();
     for (let i = 0; i < 6; i++) {
       const s = result.current.strikerId!;
@@ -1720,23 +1720,14 @@ describe("useScoring: instant scoring", () => {
       });
     }
     await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
-    // Not predicted (the engine refuses it): sent now, through the replay
-    // route; the screen shows nothing until the server answers.
-    server.fail = (a) =>
-      a.type === "setBowler"
-        ? "The same bowler cannot bowl consecutive overs."
-        : undefined;
     const sent = server.batches.length;
     await act(async () => {
       await result.current.handleConfirmBowler("b1");
     });
-    expect(server.batches.slice(sent).map((b) => b.actions[0]!.type)).toEqual([
-      "setBowler",
-    ]);
+    expect(server.batches).toHaveLength(sent);
     expect(toast.error).toHaveBeenCalledWith(
-      "The same bowler cannot bowl consecutive overs.",
+      "This bowler bowled the last over. Choose someone else.",
     );
-    // Refused: not shown as the bowler, nothing queued.
     expect(result.current.currentBowlerId).toBeNull();
     expect(getPendingActions(M)).toHaveLength(0);
   });

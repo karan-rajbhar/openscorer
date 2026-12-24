@@ -694,3 +694,22 @@ it("a ball put back without a signal brings back who came in and who bowled", as
   expect(notSaved()).toEqual([]);
   expect(ballsStored()).toEqual([8]);
 });
+
+it("nobody who bowled in the last over is taken for the next one, without a signal", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 3, { runsScored: 0 });
+  await bowl(r, "b2");
+  await balls(r, 3, { runsScored: 0 });
+  await saved();
+  signal(false);
+  expect(r.current.lastOverBowlerIds).toEqual(["b2", "b1"]);
+  expect(await bowl(r, "b1")).toBe("This bowler bowled the last over. Choose someone else.");
+  expect(await bowl(r, "b3")).toBeNull();
+  await balls(r, 1, { runsScored: 2 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([7]);
+});

@@ -127,7 +127,7 @@ describe("buildBowlerRows", () => {
         bowl("capped", { overs_bowled: 4 }),
       ],
       batterIds: ["bat"],
-      lastOverBowlerId: "last",
+      lastOverBowlerIds: ["last"],
       oversPerInnings: 20,
     });
     // The attack A to Z, not by overs: a bowler keeps their place.
@@ -149,9 +149,21 @@ describe("buildBowlerRows", () => {
   it("reports the only eligible bowler", () => {
     const { onlyEligibleId } = buildBowlerRows({
       players: [p("x"), p("y")],
-      lastOverBowlerId: "x",
+      lastOverBowlerIds: ["x"],
     });
     expect(onlyEligibleId).toBe("y");
+  });
+
+  it("marks both who shared the last over", () => {
+    const { rows } = buildBowlerRows({
+      players: [p("hurt"), p("other"), p("then")],
+      lastOverBowlerIds: ["then", "hurt"],
+    });
+    expect(rows.map((r) => [r.id, r.disabledReason])).toEqual([
+      ["other", undefined],
+      ["hurt", "Bowled last over"],
+      ["then", "Bowled last over"],
+    ]);
   });
 
   it("has no quota for short games", () => {
@@ -219,7 +231,7 @@ describe("names A to Z within each group, whatever the squad's stored order", ()
         bowl("1", { overs_bowled: 3 }), // more overs: still after Mahesh
         bowl("6", { overs_bowled: 2 }),
       ],
-      lastOverBowlerId: "6",
+      lastOverBowlerIds: ["6"],
       oversPerInnings: 20,
     });
     expect(rows.map((r) => r.name)).toEqual([
