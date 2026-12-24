@@ -109,8 +109,8 @@ function Squads({ next, draft: { min_squad, max_squad }, set }: BodyOf) {
   return (
     <>
       <List>
-        <Stepper title="Smallest" one="player" value={min_squad} min={1} max={MAX_SQUAD} onChange={(n) => set(n > max_squad ? { min_squad: n, max_squad: n } : { min_squad: n })} />
-        <Stepper title="Largest" one="player" value={max_squad} min={min_squad} max={MAX_SQUAD} onChange={(n) => set({ max_squad: n })} />
+        <Stepper title="Smallest" one="player" of="in the smallest squad" value={min_squad} min={1} max={MAX_SQUAD} onChange={(n) => set(n > max_squad ? { min_squad: n, max_squad: n } : { min_squad: n })} />
+        <Stepper title="Largest" one="player" of="in the largest squad" value={max_squad} min={min_squad} max={MAX_SQUAD} onChange={(n) => set({ max_squad: n })} />
       </List>
       {next ? <T v="small" c="muted">{affordSaid(next)}</T> : null}
     </>
@@ -126,7 +126,7 @@ function Steps({ rules, draft: { levels }, set, at }: BodyOf) {
   const field = (i: number, key: keyof TypedLevel, label: string, fixed = false) => (
     <View style={{ flex: 1 }}>
       <Field
-        testID={`${key === "from" ? "from" : "adds"}-${i}`} {...NUMBER} {...at(`increments.${i}.${key}`)} label={label} editable={!fixed} value={levels[i]![key]} hint={amountHint(levels[i]![key], rules)}
+        testID={`${key === "from" ? "from" : "adds"}-${i}`} {...NUMBER} {...at(`increments.${i}.${key}`)} label={label} accessibilityLabel={bigger ? `${label}, step ${i + 1}` : label} editable={!fixed} value={levels[i]![key]} hint={amountHint(levels[i]![key], rules)}
         onChangeText={(text) => change(levels.map((l, j) => (j === i ? { ...l, [key]: text } : l)))}
       />
     </View>

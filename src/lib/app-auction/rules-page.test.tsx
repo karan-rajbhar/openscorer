@@ -119,10 +119,10 @@ describe("with a player on the block", () => {
   it("everything can be read, nothing changed, and it says what to do first", async () => {
     const p = await open({ players: 3, done: [{ type: "start" }] });
     p.tap("rule-squads");
-    p.tap("Largest more");
+    p.tap("One player more in the largest squad");
     await p.command({ type: "next", player_id: "p1" });
     // What was being changed waits.
-    expect(p.says("sheet")).toContain("Largest 6");
+    expect(p.says("sheet")).toContain("for 3 to 6 players");
     expect(p.says("sheet")).toContain("Sell or pass the player on the block, then change the rules");
     expect(p.takes("save-rule")).toBe(false);
     expect(p.says("rule-purse")).toContain("10,000 pts");
@@ -277,6 +277,17 @@ describe("how much a bid adds", () => {
   });
 });
 
+it("each field and key of the same name says to who cannot see it which one it is", async () => {
+  const p = await open();
+  p.tap("rule-increments");
+  expect(p.called("adds-0")).toBe("Each bid adds (points)");
+  p.tap("steps-bigger");
+  expect(["from-0", "adds-0", "from-1", "adds-1"].map(p.called)).toEqual(["From, step 1", "Adds, step 1", "From, step 2", "Adds, step 2"]);
+  p.tap("close-sheet");
+  p.tap("rule-squads");
+  for (const squad of ["smallest", "largest"]) for (const way of ["less", "more"]) expect(p.takes(`One player ${way} in the ${squad} squad`)).toBe(true);
+});
+
 describe("who comes next", () => {
   it("is category by category in an order that is moved with keys, each move said to who cannot see it", async () => {
     const p = await open({ rules: { categories: THREE } });
@@ -317,8 +328,8 @@ describe("the other rules", () => {
     await p.pass(600);
     p.tap("rule-squads");
     // The smallest takes the largest along.
-    for (let i = 0; i < 3; i++) p.tap("Smallest more");
-    expect(p.says("sheet")).toContain("Largest 6");
+    for (let i = 0; i < 3; i++) p.tap("One player more in the smallest squad");
+    expect(p.says("sheet")).toContain("for 6 players");
     p.tap("save-rule");
     await p.pass(600);
     expect(sent).toEqual([{ unit: "money", currency: "₹" }, { reoffer_percent: 75 }, { min_squad: 6, max_squad: 6 }]);
@@ -329,9 +340,9 @@ describe("the other rules", () => {
     const p = await open({ rules: { purse: 800 } });
     p.tap("rule-squads");
     expect(p.says("sheet")).toContain("The most it can bid for its first player is 400 pts");
-    p.tap("Smallest more");
+    p.tap("One player more in the smallest squad");
     expect(p.says("sheet")).not.toContain("cannot fill");
-    p.tap("Smallest more");
+    p.tap("One player more in the smallest squad");
     expect(p.says("sheet")).toContain("Teams cannot fill their squads: 5 players at 200 pts each is 1,000 pts");
   });
 });

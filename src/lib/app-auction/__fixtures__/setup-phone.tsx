@@ -44,6 +44,8 @@ interface Of {
   onAction?: () => void;
 }
 
+const PlainField = (parts as Record<string, ComponentType<Of>>).Field!;
+
 /** What only these pages are made of, and a row that is there to be read alone. */
 const OWN: Record<string, unknown> = {
   // Its end may hold keys of its own.
@@ -56,13 +58,8 @@ const OWN: Record<string, unknown> = {
   SwitchRow: ({ title, note, testID = title, on, onToggle }: Of) => <button type="button" data-testid={testID} aria-checked={on} onClick={onToggle}>{title} {note} {on ? "On" : "Off"}</button>,
   Tiles: ({ items, value, onChange }: { items: { value: string; label: string }[]; value: string | null; onChange: (value: string) => void }) =>
     items.map((i) => <button key={i.value} type="button" data-testid={`tile-${i.value}`} aria-pressed={i.value === value} onClick={() => onChange(i.value)}>{i.label}</button>),
-  Stepper: ({ title, value, min, max, onChange }: { title: string; value: number; min: number; max: number; onChange: (value: number) => void }) => (
-    <div data-testid={title}>
-      {title} {value}
-      <button type="button" data-testid={`${title} less`} disabled={value <= min} onClick={() => onChange(value - 1)} />
-      <button type="button" data-testid={`${title} more`} disabled={value >= max} onClick={() => onChange(value + 1)} />
-    </div>
-  ),
+  // The name a screen reader says: its own, else the one over it.
+  Field: ({ accessibilityLabel, ...of }: Of & { accessibilityLabel?: string }) => <div data-testid={`name-${of.testID}`} title={accessibilityLabel ?? of.label}><PlainField {...of} /></div>,
   Sheet: ({ open, title, note, children, footer, onClose }: Of) => (open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="close-sheet" onClick={onClose} /></section> : null),
   Dock: ({ problem, children }: Of) => <footer>{problem} {children}</footer>,
   Empty: ({ title, note, action, onAction }: Of) => <div>{title} {note} <button type="button" data-testid={action} onClick={onAction}>{action}</button></div>,
@@ -91,14 +88,14 @@ const APP = "../../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "dock", "field", "go", "keyboard-room", "leave-guard", "list", "load-state", "press", "pull-down", "screen", "sheet", "states", "switch", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "scoring/ball-sheets", "scoring/stepper"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "scoring/ball-sheets"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => pieces);
 // The app has its own copies of these: its pages are drawn by the ones here.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
-for (const file of ["tournaments/send", "data/use-sending", "auction/when-there", "auction/organisers", ...["page", "words", "rules", "categories", "category", "category-players"].map((name) => `auction/setup/${name}`)]) {
+for (const file of ["scoring/stepper", "tournaments/send", "data/use-sending", "auction/when-there", "auction/organisers", ...["page", "words", "rules", "categories", "category", "category-players"].map((name) => `auction/setup/${name}`)]) {
   vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 }
 vi.doMock(`${APP}/src/matches/line`, () => ({ lineDown: () => false, watchLine: () => () => undefined, cameThrough: () => undefined }));
@@ -195,6 +192,8 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     twice: (id: string) => { const key = page.getByTestId(id); act(() => { key.click(); key.click(); }); },
     type: (id: string, value: string) => { fireEvent.input(page.getByTestId(id), { target: { value } }); },
     value: (id: string) => (at_(id) as HTMLInputElement | null)?.value,
+    /** What a screen reader calls a field. */
+    called: (id: string) => at_(`name-${id}`)?.title,
     /** What it says; null: it is not there. */
     says: (id: string) => plain(at_(id)?.textContent),
     /** A tap on it does something. */
