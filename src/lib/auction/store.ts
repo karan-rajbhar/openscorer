@@ -2180,7 +2180,11 @@ export async function listRegistrations(
   ])) as unknown as [AuctionRegistration[], AuctionRegistration[]];
   const latestFirst = (a: AuctionRegistration, b: AuctionRegistration) =>
     b.created_at.localeCompare(a.created_at);
-  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)];
+  // Some were sent in with a phone number, before it was left out. The
+  // organiser looks each up by this name, and with a number finds nobody.
+  return [...waiting.sort(latestFirst), ...decided.sort(latestFirst)].map(
+    (r) => ({ ...r, name: withoutContact(r.name) || r.name }),
+  );
 }
 
 async function pendingRegistration(
