@@ -10,8 +10,8 @@ await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
 
 const RAVI = "ravi@example.com";
-/** Who looks, the invitation in the address, where they were led, and what went wrong. */
-const here = { me: null as { id: string; email: string } | null, invite: undefined as string | undefined, went: [] as string[], wrong: [] as string[] };
+/** Who looks, the invitation in the address, their balls that are not sent yet, where they were led, and what was said to them. */
+const here = { me: null as { id: string; email: string } | null, invite: undefined as string | undefined, unsent: 0, went: [] as string[], said: [] as string[] };
 const ears = new Map<string, { next: (doc: unknown) => void }>();
 
 Object.assign(parts, {
@@ -19,7 +19,8 @@ Object.assign(parts, {
   useAuth: () => ({ user: here.me, loading: false, signOut: () => { here.me = null; return Promise.resolve(); } }),
   useViewerQuery: () => ({ data: { organiser: false } }),
   go: (page: string) => here.went.push(page),
-  toast: { error: (words: string) => here.wrong.push(words) },
+  toast: { error: (words: string) => here.said.push(words), info: (words: string) => here.said.push(words) },
+  getTotalPendingCount: () => here.unsent,
   lineDown: () => false, watchLine: () => () => undefined,
 });
 
@@ -29,7 +30,7 @@ for (const file of [
   ...["avatar", "button", "card", "chip", "field", "figures", "go", "keyboard-room", "list", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
   ...["bridge/haptics", "bridge/toast", "data/list-query", "data/tournament", "scoring/board-motion"].map((name) => `@/${name}`),
   ...["src/data/tournament", "src/auction/server-clock", "src/matches/line"].map((name) => `${APP}/${name}`),
-  "@tanstack/react-query", "~/app/tournaments/viewer", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useMatchQueries", "~/lib/hooks/useWakeLock",
+  "@tanstack/react-query", "~/app/tournaments/viewer", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useMatchQueries", "~/lib/hooks/useWakeLock", "~/lib/offline-queue",
 ]) vi.doMock(file, () => parts);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 for (const own of ["auction/board", "auction/when-there", "data/use-other-account", "invite/invited"]) vi.doMock(`@/${own}`, () => vi.importActual(`${APP}/src/${own}`));
@@ -49,7 +50,7 @@ async function phone(me: string | null, invite?: string, done = [] as Parameters
   return { ...page, text: () => page.container.textContent! };
 }
 
-beforeEach(() => { cleanup(); here.went = []; here.wrong = []; });
+beforeEach(() => { cleanup(); Object.assign(here, { unsent: 0, went: [], said: [] }); });
 
 describe("the auction's page, opened by an owner's invitation", () => {
   it.each([["before the start", []], ["with a player up", [start, next("p1")]]])("says signed out what it is for and which account to sign in with, %s", async (_when, done) => {
@@ -78,7 +79,16 @@ describe("the auction's page, opened by an owner's invitation", () => {
     await act(async () => { fireEvent.click(page.getByTestId("invited")); });
     expect(here.me).not.toBeNull();
     expect(here.went).toEqual([]);
-    expect(here.wrong).toEqual(["Signing in needs a connection. Try again once it is back."]);
+    expect(here.said).toEqual(["Signing in needs a connection. Try again once it is back."]);
+  });
+
+  it("leads who has balls that are not sent yet to Settings, which says what becomes of them", async () => {
+    const page = await phone("noor@example.com", RAVI);
+    here.unsent = 2;
+    await act(async () => { fireEvent.click(page.getByTestId("invited")); });
+    expect(here.me).not.toBeNull();
+    expect(here.went).toEqual(["/settings"]);
+    expect(here.said).toEqual(["Some balls are not sent yet"]);
   });
 
   // Taken back in the meantime, for one.
