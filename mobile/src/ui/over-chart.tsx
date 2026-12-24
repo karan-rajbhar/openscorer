@@ -74,6 +74,8 @@ export function OverChart({ kind, sides, overs, open, onOpen, label }: {
   const hold = usePanGesture({ runOnJS: true, maxPointers: 1, activateAfterLongPress: HOLD_MS, onActivate: (e) => begin(overAt(e.x), e.y, false), onUpdate: (e) => follow(e.x) });
   const tap = useTapGesture({
     runOnJS: true,
+    // By itself a tap may go anywhere: a quick flick that scrolls the page would be one.
+    maxDistance: DOWN_PX,
     onActivate: (e) => {
       const at = overAt(e.x);
       begin(at === now.current ? null : at, e.y, false);
