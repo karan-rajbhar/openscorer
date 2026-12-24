@@ -45,7 +45,7 @@ it("names the ball it holds, and keeps the ids out of the match itself", async (
 
   const after = await read();
   expect(after.applied).toContain("ball-1");
-  expect(JSON.stringify([after.data, after.base])).not.toContain("recent_client_actions");
+  expect(JSON.stringify([saved.delta, after.data, after.base])).not.toContain("recent_client_actions");
 });
 
 it("names the newest only: every read brings them, also on a weak line", async () => {

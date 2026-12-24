@@ -235,16 +235,21 @@ export function scoringDeltaOf(
 ): ScoringDelta | null {
   const stored = t.docAfter("matches", matchId);
   if (!stored) return null;
-  // As `select("*")` returns it: no storage-only fields.
-  const match: Record<string, unknown> = { ...stored };
-  for (const c of HIDDEN_COLUMNS.matches ?? []) delete match[c];
+  // As `select("*")` returns it: no storage-only fields. They would come with
+  // every ball, on a weak line too.
+  const shown = (table: "matches" | "innings", doc: object) => {
+    const row: Record<string, unknown> = { ...doc };
+    for (const c of HIDDEN_COLUMNS[table] ?? []) delete row[c];
+    return row;
+  };
+  const match = shown("matches", stored);
   const innings: ScoringDelta["innings"] = [];
   const overs: ScoringDelta["overs"] = [];
   for (const w of t.pendingWrites()) {
     if (w.table !== "innings" && w.table !== OVERS_COLLECTION) continue;
     const doc = t.docAfter(w.table, w.id);
     if (!doc) return null;
-    if (w.table === "innings") innings.push(doc as unknown as WithId<InningsRow>);
+    if (w.table === "innings") innings.push(shown("innings", doc) as unknown as WithId<InningsRow>);
     else overs.push(doc as unknown as OversRow);
   }
   if (corrects) {
