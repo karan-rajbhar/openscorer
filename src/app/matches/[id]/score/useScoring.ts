@@ -3738,17 +3738,17 @@ export function useScoring(
   };
 
   /**
-   * An End innings queued (offline, or sent with no reply) shown on this
-   * device: the next innings opens here, as the server will open it.
-   * `unconfirmed`: it was sent and got no reply.
+   * An End innings shown on this device: the next innings opens here, as the
+   * server opens it. It `waits` in the queue (offline), was `sent` and got no
+   * reply, or is `saved` and the score after it could not be read.
    */
-  const endInningsOnDevice = (unconfirmed: boolean) => {
+  const endInningsOnDevice = (how: "waits" | "sent" | "saved") => {
     setPendingCount(getPendingCount(matchId));
     // A delivery that ended the innings no longer waits for the server:
     // what follows it is queued in offline mode.
     setAwaiting(null);
     const said = (text: string) =>
-      unconfirmed ? `${END_NOT_CONFIRMED} ${text}` : text;
+      how === "sent" ? `${END_NOT_CONFIRMED} ${text}` : text;
 
     const endedNumber = match?.current_innings ?? 1;
     const runs =
@@ -3787,9 +3787,9 @@ export function useScoring(
     }
 
     toast.info(
-      unconfirmed
+      how === "sent"
         ? said("Choose the openers and the bowler for the next innings.")
-        : "Innings break (offline): choose the openers and the bowler for the next innings.",
+        : `Innings break${how === "saved" ? "" : " (offline)"}: choose the openers and the bowler for the next innings.`,
     );
     optionsRef.current?.onNeedsBatsman?.({ inningsBreak: true });
     setIsProcessing(false);
@@ -3812,7 +3812,7 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: NOT_KEPT_ON_PHONE };
     }
-    return endInningsOnDevice(Boolean(sentId));
+    return endInningsOnDevice(sentId ? "sent" : "waits");
   };
 
   const handleEndInnings = async (declared = false) => {
@@ -3839,6 +3839,7 @@ export function useScoring(
     }
     if (res.error) toast.error(res.error);
     else await confirmChange(res.delta);
+    if (savedRef.current.some((a) => a.type === "endInnings")) return endInningsOnDevice("saved");
     setIsProcessing(false);
     return { data: null, error: res.error };
   };

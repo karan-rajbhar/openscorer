@@ -384,6 +384,27 @@ describe("an innings opened on the phone, while only some of the one before is s
   });
 });
 
+it("End innings is saved, and no read after it gets an answer: the next innings opens all the same", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 1 });
+  await saved();
+  await settled();
+  net.reads = false;
+  await doing(() => r.current.handleEndInnings());
+  expect(lists(r)).toEqual([2, "b1", "a1"]);
+  expect(toast.info).toHaveBeenLastCalledWith("Innings break: choose the openers and the bowler for the next innings.");
+  await bat(r, "b1", "b2");
+  await bowl(r, "a11");
+  await balls(r, 1, { runsScored: 4 });
+  net.reads = true;
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([1, 1]);
+});
+
 describe("the two squads are the right way round", () => {
   it("when the other scorer has the same side follow on meanwhile", async () => {
     seed({ overs_per_innings: 1, innings_per_side: 2, days: 1 });
