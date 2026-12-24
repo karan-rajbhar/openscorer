@@ -481,7 +481,8 @@ export async function ensureOwnProfile(
       const row = (await ds.getById("users", id)) as unknown as UsersRow | null;
       // Invited, but half of their matches are somebody else's by now.
       const gone = row?.is_placeholder === true && (await holderOf(ds, id))?.moved;
-      if (row && !gone) return row;
+      // (Nor the emptied profile of an account they deleted.)
+      if (isHere(row) && !gone) return row;
     }
     return null;
   };

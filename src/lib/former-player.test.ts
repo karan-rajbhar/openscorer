@@ -23,7 +23,7 @@ import { callRpc } from "~/lib/firebase/rpc";
 import { everything, GUEST, UID, WHO, wholeAccount } from "~/lib/firebase/rpc/__fixtures__/whole-account";
 import { deleteAccount, finishDeletion } from "~/lib/firebase/rpc/delete-account";
 import { ensureOwnProfile } from "~/lib/firebase/rpc/profiles";
-import { FORMER_PLAYER } from "./former-player";
+import { FORMER_PLAYER, isHere } from "./former-player";
 import { loadSharePlayer } from "./share-card-server";
 
 beforeEach(() => {
@@ -79,6 +79,15 @@ describe("somebody who deleted their account", () => {
     expect(after.get("users/a1-again")).toMatchObject({ full_name: WHO.name });
     expect([...after.keys()].filter((at) => !before.has(at)).sort()).toEqual(["users/a1-again", "users_private/a1-again"]);
     for (const [at, doc] of before) expect([at, after.get(at)]).toEqual([at, doc]);
+  });
+
+  it("is that new person too when a server that had let them in before wrote their address again", async () => {
+    const { ds, raw } = await gone();
+    // Its sign-in had read their profile, and came to this only now.
+    await raw.insert("users_private", [{ id: UID, email: WHO.email, phone: null }]);
+    expect(await ensureOwnProfile(ds, { ...google, id: "a1-again" })).toMatchObject({ action: "created", full_name: WHO.name });
+    expect(isHere(await raw.getById("users", "a1-again"))).toBe(true);
+    expect(isHere(await raw.getById("users", UID))).toBe(false);
   });
 
   it("is found by nobody, by their name or as who has gone", async () => {
