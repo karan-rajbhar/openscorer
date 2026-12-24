@@ -132,6 +132,16 @@ describe("a finger along my clubs or teams, or everybody's", () => {
     flick("No teams found", 100, 300);
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("offers a visitor no My teams either, which would show everybody's", async () => {
+    start(null);
+    const teams = await teamsAt({});
+    expect(screen.queryByRole("link", { name: "My teams" })).toBeNull();
+    teams.unmount();
+    start({ id: "u1" });
+    await teamsAt({});
+    expect(screen.getByRole("link", { name: "My teams" })).toBeInTheDocument();
+  });
 });
 
 describe("Tournaments list", () => {

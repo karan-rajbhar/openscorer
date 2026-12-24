@@ -72,12 +72,14 @@ export default async function TeamsPage({
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <MineAllSwitch
-          label="Team list"
-          view={view}
-          mine={{ label: "My teams", href: buildHref("mine") }}
-          all={{ label: "All teams", href: buildHref("all") }}
-        />
+        {user && (
+          <MineAllSwitch
+            label="Team list"
+            view={view}
+            mine={{ label: "My teams", href: buildHref("mine") }}
+            all={{ label: "All teams", href: buildHref("all") }}
+          />
+        )}
         <ListSearch
           action="/teams"
           value={resolvedParams?.search}
