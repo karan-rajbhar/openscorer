@@ -14,6 +14,7 @@ import {
 } from "firebase/auth";
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { signOutEverywhere } from "@/data/account";
+import { clearFiles } from "@/files/send-file";
 import { getFirebaseAuth, toAppUser } from "~/lib/firebase/client";
 import { clearShortlists } from "~/lib/auction/shortlist";
 import { toAuthError, type AppUser, type AuthError } from "~/lib/firebase/auth-types";
@@ -61,6 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (GOOGLE.webClientId) GoogleSignin.configure(GOOGLE);
     return onIdTokenChanged(getFirebaseAuth(), (current) => {
       const next = current ? toAppUser(current) : null;
+      // However it came to that: a private club's figures are not for the next person.
+      if (!next) clearFiles();
       // A renewed token is the same person: nothing on screen changes.
       setUser((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
       setLoading(false);

@@ -22,6 +22,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Copies of the match, for opening without signal**: their own SQLite file, written in the background (`bridge/device-store.ts`).
 - **What was opened from the search**, six at most, and that somebody put the first steps on Home away: `localStorage` too.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
+- **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -75,7 +76,7 @@ On Android a link such as `https://openscorer.in/matches/<id>` opens in the app.
 
 - **The app asks for them**: `intentFilters` in `mobile/app.json`, by folder (`/matches/`, `/players/`, `/teams/`, `/clubs/`, `/tournaments/`, `/join/`). The rest of the site stays in the browser. It is part of the app as it is built, so a phone needs a new version after a change there.
 - **The site agrees**: `/.well-known/assetlinks.json` (`src/lib/app-links/asset-links.ts`) names the app and the key it was signed with. The phone asks for it when the app is installed, so the site has to be deployed first. An app signed with another key, a development build for one, gets no links by itself. Google Play signs with its own key: add its SHA-256 to `SIGNED_BY` there.
-- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. A page only the site has (a report, the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
+- **The app decides where to**: `mobile/src/app/+native-intent.ts` sees every link before the router does and asks `mobile/src/links/where.ts`. A page the app has opens there, with its `?tab=`. The address of a report or a spreadsheet opens the page that gives it out, with the sheet for it (`FILES` there, `useAsked` where that sheet is). A page only the site has (the stream setup) opens in the in-app browser, with the match, club or tournament it belongs to behind it.
 
 A new page on the site or in the app under those folders is checked by `src/lib/app-links/app-links.test.ts`. If it fails, change the lists in `where.ts`.
 
@@ -92,7 +93,17 @@ An iPhone still opens these links in Safari. Missing for it: an Apple team id, `
 - **Press and hold on a match** opens one sheet for the whole app, `<MatchSheet />` in the root layout. Cards only call `openMatchMenu`. "Score this match" is there for who made the match or is one of its scorers: a list knows no more without extra reads.
 - **Shortcuts on the icon** (`shortcuts/`; which ones: `choose.ts`). The match being scored is remembered by the scoring page and looked up again whenever the app comes back. `plugins/with-shortcuts.js` draws Android's icons, and on an iPhone keeps the shortcut that started the app: with SDK 58 `expo-quick-actions` misses it. Its helper for `expo-router` does not fit SDK 58 either; we do without.
 
-The voice, the picture and the shortcuts need native code: a new build, not only new JavaScript.
+The voice, the picture, the shortcuts and the phone's Downloads need native code: a new build, not only new JavaScript.
+
+## Reports and other files
+
+The app gives them out itself, never by way of a browser: `mobile/src/files`. What there is, its words and its name lie in `app-files.ts`, without phone code; tests in `src/lib/app-files`.
+
+- **What there is**: a match's report from its first ball on (Share, and "⋯" once it is over), a club's figures (all of them in its "⋯", one table on its leaderboards), and of an auction that is over its report and two lists. The server makes the PDFs and the club's spreadsheet, and the app's token goes along, so a private club's members get theirs. The auction's lists are made on the phone.
+- **Two rows for each** (`<FileList />`, always in a sheet): share it, or download it. On an iPhone and before Android 10 an app has no Downloads to put it into: there it is one row, as the phone's share sheet saves and prints too.
+- **Downloads** are our own module, `mobile/modules/downloads`: Expo's file system would ask for a folder first. `MediaStore` takes a file without asking, and gives a second one of the same name a "(1)".
+- **One at a time**, for 40 seconds at most: the server may have to wake up. The sheet can be closed meanwhile. Then nothing opens by itself: a message offers the file. With another app in front it waits until they are back.
+- **A file is kept** for two minutes, so that shared and then downloaded it comes once, and for an hour for the app it was sent to. When somebody signs out all of them go, and what is on its way comes to nothing.
 
 ## On a match's page
 
@@ -273,6 +284,7 @@ Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`
 - **The line** (`now.line`). `old`: what is shown may be behind. The keys stay on, as a bid goes with the state it was made against and is refused if that has moved on. `none`: nothing gets through (`matches/line.ts`), the keys are off and the page says to go on by voice. Neither shows a price as if it were the last.
 - **Hours on one page**: for the auctioneer and the owners the screen stays on while it is live, and the connection is kept in use between players too, or the first tap after a long talk would wait for a new one. The only thing drawn each second is `Clock`.
 - **The page everybody follows is one list** (`board.tsx`; its order and its rows: `board-words.ts`), as there may be 400 players and a price that changes above must not move who reads below.
+- **The result as a file** (`result-files.tsx`): on both pages once it is over and somebody is in a team, for everybody, as on the site.
 - **An owner's bar** (`bid-bar.tsx`, `use-bids.ts`; what it says: `bid-words.ts`) keeps its height in every state. The key bids what it said when the finger came down (`components/auction/use-aim.ts`): with another price under the finger nothing goes out, and it says so. It says "Sending" until the server has the bid, and "Yours" only then.
 - **The auctioneer's taps** (`taps.ts`) show at once, grey, and up to three wait behind the one on its way, as a hall calls faster than any answer comes. Each keeps its team and its amount, and goes out only if that still fits what has come back. If one does not count, those behind it go with it, and the page names them.
 - **What went wrong with a tap** (`now.notice`) is said beside the keys, never in a toast, and never sends anything again by itself.

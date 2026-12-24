@@ -26,6 +26,17 @@ const APP_PAGES = [
   "/join/[id]",
 ].map((page) => page.split("/").filter(Boolean));
 
+/** What the site makes as a file, the app hands out itself: on the page above, with what opens the sheet for it there (`useAsked`). */
+const FILES: Record<string, string> = {
+  "/matches/[id]/report": "?report=1",
+  "/matches/[id]/report.pdf": "?report=1",
+  "/clubs/[id]/stats-report": "?files=1",
+  "/clubs/[id]/stats-report.pdf": "?files=1",
+  "/clubs/[id]/stats.csv": "?files=1",
+  "/tournaments/[id]/auction/report": "",
+  "/tournaments/[id]/auction/report.pdf": "",
+};
+
 /** What the site has in an id's place ("/clubs/create"): never somebody's id. */
 const NOT_AN_ID = ["create"];
 
@@ -58,8 +69,10 @@ export function landingOf(link: string): Landing | null {
     return { page: `/${path.join("/")}/auction`, site: url.searchParams.has("part") ? url.href : null };
   }
   if (inApp(path)) return { page: `/${path.join("/")}${url.search}`, site: null };
-  // Behind the browser: the nearest page above it, at the least Home.
   let above = path.slice(0, -1);
+  const file = isId(path[1] ?? "") ? FILES[`/${path[0]}/[id]/${path.slice(2).join("/")}`] : undefined;
+  if (file !== undefined) return { page: `/${above.join("/")}${file}`, site: null };
+  // Behind the browser: the nearest page above it, at the least Home.
   while (!inApp(above)) above = above.slice(0, -1);
   return { page: `/${above.join("/")}`, site: url.href };
 }

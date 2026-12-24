@@ -18,7 +18,7 @@ import * as leaders from "../../../mobile/src/data/leaders";
 
 type Scope = leaders.Scope;
 
-const load = (scope: Scope, id: string) => (leaders.useLeaders(scope, id) as unknown as { queryFn: () => Promise<{ name: string; open: boolean; board: { batting: { userId: string; runs: number }[] } } | null> }).queryFn();
+const load = (scope: Scope, id: string) => (leaders.useLeaders(scope, id) as unknown as { queryFn: () => Promise<{ name: string; board: { batting: { userId: string; runs: number }[] } } | null> }).queryFn();
 const teams = (id: string) => (leaders.useTeamsOfPlayers("tournament", id) as unknown as { queryFn: () => Promise<unknown> }).queryFn();
 
 const shard = (scope: Scope, id: string, user: string, r: number) => ({
@@ -65,13 +65,13 @@ describe("the figures behind the app's Stats", () => {
   });
 
   it("asks the server who may see a private club, and nobody about an open one", async () => {
-    expect(await load("club", "open")).toMatchObject({ name: "Open CC", open: true, board: { batting: [{ runs: 50 }] } });
+    expect(await load("club", "open")).toMatchObject({ name: "Open CC", board: { batting: [{ runs: 50 }] } });
     expect(mocks.server).not.toHaveBeenCalled();
     const query = vi.spyOn(memory, "getByIds");
     expect(await load("club", "quiet")).toBeNull();
     expect(query).not.toHaveBeenCalledWith("leaderboards", expect.anything());
     mocks.server.mockResolvedValue({ isMember: true });
-    expect(await load("club", "quiet")).toMatchObject({ open: false, board: { batting: [{ runs: 70 }] } });
+    expect(await load("club", "quiet")).toMatchObject({ name: "Quiet CC", board: { batting: [{ runs: 70 }] } });
     // Who they are, not everybody who is in it: an admin would be given them all.
     expect(mocks.server).toHaveBeenLastCalledWith("clubs", "getClubViewer", "quiet");
   });

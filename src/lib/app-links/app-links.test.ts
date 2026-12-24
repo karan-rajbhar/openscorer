@@ -39,6 +39,8 @@ const { expo } = JSON.parse(readFileSync(join(process.cwd(), "mobile/app.json"),
 const FILTER = expo.android.intentFilters[0]!;
 const FOLDERS = FILTER.data.map((d) => d.pathPrefix!);
 
+/** What the site makes, the app shares and saves itself. */
+const isFile = (page: string) => /\/(report|stats-report)$|\.(pdf|csv)$/.test(page);
 const taken = (page: string) => FOLDERS.some((folder) => `${page}/`.startsWith(folder));
 const open = (page: string) => page.replace(/\[id\]/g, "abc123");
 
@@ -55,6 +57,9 @@ describe("a link to the site, tapped on a phone with the app", () => {
     const landing = landingOf(link)!;
     if (APP_PAGES.has(page)) {
       expect(landing).toEqual({ page: `${open(page)}?tab=scorecard`, site: null });
+    } else if (isFile(page)) {
+      expect(landing.site).toBeNull();
+      expect([...APP_PAGES].map(open)).toContain(landing.page.split("?")[0]);
     } else {
       expect(landing.site).toBe(link);
       expect([...APP_PAGES].map(open)).toContain(landing.page);
@@ -63,10 +68,26 @@ describe("a link to the site, tapped on a phone with the app", () => {
 
   it("puts the page it belongs to behind a page of the site", () => {
     const behind = (path: string) => landingOf(SITE + path)?.page;
-    expect(behind("/matches/abc123/report")).toBe("/matches/abc123");
-    expect(behind("/tournaments/abc123/auction/report")).toBe("/tournaments/abc123/auction");
-    expect(behind("/clubs/abc123/stats-report?tab=batting")).toBe("/clubs/abc123");
+    expect(behind("/matches/abc123/og")).toBe("/matches/abc123");
+    expect(behind("/tournaments/abc123/auction/new")).toBe("/tournaments/abc123/auction");
     expect(behind("/dashboard")).toBe("/");
+  });
+
+  it("opens the page that hands out a report, with the sheet for it, and no browser", () => {
+    for (const [path, page] of [
+      ["/matches/abc123/report", "/matches/abc123?report=1"],
+      ["/matches/abc123/report.pdf?tz=Asia%2FKolkata", "/matches/abc123?report=1"],
+      ["/clubs/abc123/stats-report?tab=batting", "/clubs/abc123?files=1"],
+      ["/clubs/abc123/stats-report.pdf", "/clubs/abc123?files=1"],
+      ["/clubs/abc123/stats.csv", "/clubs/abc123?files=1"],
+      ["/tournaments/abc123/auction/report/", "/tournaments/abc123/auction"],
+      ["/tournaments/abc123/auction/report.pdf", "/tournaments/abc123/auction"],
+    ]) {
+      expect(landingOf(SITE + path), path).toEqual({ page, site: null });
+    }
+    // Not where there is none.
+    expect(landingOf(`${SITE}/teams/abc123/report`)?.site).toBe(`${SITE}/teams/abc123/report`);
+    expect(landingOf(`${SITE}/matches/a%2Fb/report`)).toEqual({ page: "/matches", site: `${SITE}/matches/a%2Fb/report` });
   });
 
   // The site has it in a tab, the app on a page of its own.
