@@ -28,10 +28,10 @@ describe("the phone app's sign-in, once Google has said yes", () => {
 
   it("tells who was never here before", async () => {
     answers(200, { user: { id: "u1" }, fresh: true });
-    expect(await admit()).toEqual({ fresh: true });
+    expect(await admit()).toEqual({ user: { id: "u1" }, fresh: true });
     // Also a server that is older than the app, which does not say.
     answers(200, { user: { id: "u1" } });
-    expect(await admit()).toEqual({ fresh: false });
+    expect(await admit()).toEqual({ user: { id: "u1" }, fresh: false });
   });
 
   it("says in plain words that the site cannot be reached", async () => {

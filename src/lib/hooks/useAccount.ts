@@ -1,43 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { useAuth } from "~/lib/auth";
-import { createClient } from "~/lib/firebase/client";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 
-/** Usernames already read this session (the header and the menu share one read). */
-const usernames = new Map<string, string>();
-
-/** The signed-in user's @username (from their profile; the token may lack it). */
+/** The signed-in user's @username, once the server has said who they are. */
 export function useUsername(): string | null {
-  const { user } = useAuth();
-  const [fetched, setFetched] = useState<string | null>(null);
-  useEffect(() => {
-    if (!user?.id || usernames.has(user.id)) return;
-    let mounted = true;
-    void createClient()
-      .from("users")
-      .select("username")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!data?.username) return;
-        usernames.set(user.id, data.username);
-        if (mounted) setFetched(data.username);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [user?.id]);
-  if (!user) return null;
-  return (
-    usernames.get(user.id) ??
-    fetched ??
-    (user.user_metadata?.username as string | undefined) ??
-    null
-  );
+  return useAuth().user?.user_metadata?.username ?? null;
 }
 
 /**

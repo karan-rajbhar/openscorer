@@ -19,6 +19,7 @@ import {
   checkUsernameAvailability,
   updateUsername,
 } from "~/app/players/actions";
+import { useAuth } from "~/lib/auth";
 import { cleanHandle, validateUsername } from "~/lib/username";
 import { toast } from "sonner";
 
@@ -43,6 +44,7 @@ export function EditUsernameDialog({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const { refreshUser } = useAuth();
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
@@ -113,7 +115,10 @@ export function EditUsernameDialog({
         toast.success(`Your username is now @${res.username}`);
         setOpen(false);
         onSuccess?.(res.username);
-        router.refresh();
+        // The header links to them by it, and their page is no longer
+        // found under the old one.
+        void refreshUser();
+        router.replace(`/players/@${res.username}`);
       } else {
         toast.error(res.error || "Could not change your username");
       }

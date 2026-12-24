@@ -10,8 +10,8 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { bearerToken } from "~/lib/bearer-token";
-import { isAccountBlocked } from "./account-status";
-import { getAdminAuth, getAdminFirestore } from "./admin";
+import { isAccountBlocked, tellAccount } from "./account-status";
+import { getAdminFirestore } from "./admin";
 import { AdminDataSource } from "./datasource-admin";
 import { serverClientFor, type ServerClient } from "./server-client";
 import {
@@ -33,12 +33,8 @@ function buildServerClient(
     ds: new AdminDataSource(db),
     db,
     getUser: () => (userPromise ??= whoIsIt()),
-    setDisplayName: async (uid, name) => {
-      await getAdminAuth().updateUser(uid, { displayName: name });
-    },
-    setPhotoUrl: async (uid, url) => {
-      await getAdminAuth().updateUser(uid, { photoURL: url });
-    },
+    setDisplayName: (uid, name) => tellAccount(uid, { displayName: name }),
+    setPhotoUrl: (uid, url) => tellAccount(uid, { photoURL: url }),
     // Asked again before anything is created: spam stops at once.
     isBlocked: (uid) => isAccountBlocked(uid, 0),
     storage,
