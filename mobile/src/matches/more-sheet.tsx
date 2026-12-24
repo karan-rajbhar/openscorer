@@ -37,7 +37,7 @@ import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
 import { clubAnswered } from "./club-asked";
-import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
+import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
 import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
 import { replacePath } from "./replace";
@@ -60,7 +60,7 @@ export function MatchButtons({ match }: { match: Match }) {
 export function MatchScorers({ match }: { match: Match }) {
   const { user } = useAuth();
   const isOffline = !useOnline();
-  const open = useMatchSheet((s) => s.scorers === match.id);
+  const open = useScorersOpen(match.id);
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 

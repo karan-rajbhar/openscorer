@@ -7,6 +7,7 @@ const MAY = [
   "auction/setup/player-edit.tsx",
   "auction/setup/players-paste.tsx",
   "bridge/call-action.ts",
+  "bridge/toast.ts",
   "claims/answer.tsx",
   "claims/use-thats-me.ts",
   "data/photos.ts",

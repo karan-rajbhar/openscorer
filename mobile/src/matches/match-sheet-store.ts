@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import { play } from "@/bridge/haptics";
 import type { Match } from "~/lib/match-types";
@@ -29,6 +30,12 @@ export const openClub = (match: Match, club: string): void => useMatchSheet.setS
 export const showStep = (view: Step): void => useMatchSheet.setState({ view });
 export const closeMatchSheet = (): void => useMatchSheet.setState({ open: false });
 export const openScorers = (match: Match): void => useMatchSheet.setState({ open: false, scorers: match.id });
+
+/** For the page of a match: whether its scorers are open. They wait while another page lies over it, and go with it. */
+export function useScorersOpen(match: string): boolean {
+  useEffect(() => () => useMatchSheet.setState(({ scorers }) => (scorers === match ? { scorers: null } : {})), [match]);
+  return useMatchSheet((s) => s.scorers === match);
+}
 
 /** The cross, back or a pull down: from a step to where it came from, else away. What is being sent is waited for. */
 export const leaveMatchSheet = (): void =>
