@@ -1,8 +1,21 @@
+import { cleanName } from "~/lib/person-name";
+
 /** The most names one pasted list may hold. */
 export const MAX_PASTED_NAMES = 200;
 
-/** What a chat puts before each of several messages copied together: "[24/12, 6:45 pm] Asha:". */
-const SENDER = /^\s*\[[^\]\n]*\][^:\n]*:/gm;
+/** What a chat puts before each of several messages copied together: "[24/12, 6:45 pm] Asha:", "24/12/25, 18:45 - Asha:". */
+const SENDER = /^\s*(?:\[[^\]\n]*\]|\d+\/\d+\/\d+,[^\n-]*-)[^:\n]*:/gm;
+/** What a team's list says beside a name, and nobody is called. Anything else stays: it may tell two people apart. */
+const NOTE =
+  "(?:v?c|wk|(?:vice[ -]?)?captain|(?:wicket[ -]?)?keepers?|bats?m[ae]n|batters?|bowlers?|all[ -]?rounders?|paid|confirmed|yes)";
+const NOTES = `${NOTE}(?:[\\s&/,+]+${NOTE})*`;
+/** "(C, WK)": looked for before the commas are. */
+const IN_BRACKETS = new RegExp(`[([]\\s*${NOTES}\\s*[)\\]]`, "giu");
+/** "- All rounder - paid", or a heading that is nothing else. */
+const AT_THE_END = new RegExp(
+  `(?:(?:^|\\s+[-–—:|]\\s*|[-–—:|]\\s+)${NOTES})+$`,
+  "iu",
+);
 /** A heading between the names, also in a chat's bold: "Bowlers:". */
 const HEADING = /:[\s*_~-]*$/;
 /** At the end of a line. As part of a name it would stand on a public page. */
@@ -11,26 +24,39 @@ const PHONE = /[\s(+]*\d(?:[\s()-]*\d){6,}[^\p{L}]*$/u;
 const BEFORE = /^[^\p{L}]+/u;
 const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
 
-/**
- * The names in a pasted list, as people send them in a chat: one on each
- * line or separated by commas, with numbering, bullets and headings
- * dropped. A name given twice is kept once, and what is too short to be a
- * name is left out.
- */
-export function namesFrom(text: string): string[] {
-  const seen = new Set<string>();
-  const names: string[] = [];
-  for (const piece of text.replace(SENDER, "").split(/[\n,;]+/)) {
+/** Between two names. Some send a numbered list in one line. */
+const BETWEEN = /[\n,;]+|\s+(?=\d{1,3}[.)]\s*\p{L})/u;
+
+/** Each name by its lower case, as it stands first, with how often. */
+function countNames(text: string): Map<string, { name: string; times: number }> {
+  const all = new Map<string, { name: string; times: number }>();
+  const list = text.replace(SENDER, "").replace(IN_BRACKETS, " ");
+  for (const piece of list.split(BETWEEN).map(cleanName)) {
     if (HEADING.test(piece)) continue;
     const name = piece
       .replace(PHONE, "")
       .replace(BEFORE, "")
       .replace(AFTER, "")
-      .replace(/\s+/g, " ");
+      .replace(AT_THE_END, "");
+    if (name.length < 2) continue;
     const key = name.toLowerCase();
-    if (name.length < 2 || seen.has(key)) continue;
-    seen.add(key);
-    names.push(name);
+    const before = all.get(key);
+    all.set(key, { name: before?.name ?? name, times: (before?.times ?? 0) + 1 });
   }
-  return names;
+  return all;
 }
+
+/**
+ * The names in a pasted list, as people send them in a chat: one on each
+ * line or separated by commas, with numbering, bullets, headings and what
+ * is said of a player ("(C)", "- bowler") dropped. A name given twice is
+ * kept once, and what is too short to be a name is left out.
+ */
+export const namesFrom = (text: string): string[] =>
+  [...countNames(text).values()].map(({ name }) => name);
+
+/** Those kept once that stand there more often. They may be two people. */
+export const twiceIn = (text: string): string[] =>
+  [...countNames(text).values()]
+    .filter(({ times }) => times > 1)
+    .map(({ name }) => name);

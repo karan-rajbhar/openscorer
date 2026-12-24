@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesFrom } from "./names";
+import { namesFrom, twiceIn } from "./names";
 
 describe("the names in a pasted list", () => {
   it("are one on each line, or between commas", () => {
@@ -35,7 +35,17 @@ describe("the names in a pasted list", () => {
     expect(namesFrom("")).toEqual([]);
   });
 
-  it("lose whatever else a chat puts around them", () => {
+  it("are told apart from those that are there twice: they may be two people", () => {
+    expect(twiceIn("1. Ravi (C)\nAsha Rao\n3. ravi\nDev, Ravi")).toEqual([
+      "Ravi",
+    ]);
+    expect(twiceIn("Asha Rao\nDev")).toEqual([]);
+  });
+
+});
+
+describe("what stands around a name in a chat", () => {
+  it("falls away: numbers in brackets or boxes, ticks, stars", () => {
     expect(
       namesFrom(
         "1.) Asha Rao\n(2) Dev Patel\n- 3. Bala Iyer\n4\ufe0f\u20e3 Ola Reed\n\u{1f449} Chetan Shah \u2705\n*Ash Rooks* -",
@@ -53,7 +63,7 @@ describe("the names in a pasted list", () => {
     ]);
   });
 
-  it("never carry a phone number onto a public page", () => {
+  it("is never carried onto a public page when it is a phone number", () => {
     expect(
       namesFrom(
         "Asha Rao 98765 43210\nDev Patel: +91-9876543210\n9876543210\nBala 2",
@@ -64,15 +74,60 @@ describe("the names in a pasted list", () => {
     ]);
   });
 
-  it("lose the time and the sender of several messages copied together", () => {
+  it("falls away: the time and the sender of several messages copied together", () => {
     expect(
       namesFrom(
         "[24/12, 6:45 pm] Asha Rao: Dev Patel\n[6:46 pm, 24/12/2025] Ola Reed: 2. Bala Iyer",
       ),
     ).toEqual(["Dev Patel", "Bala Iyer"]);
+    expect(
+      namesFrom(
+        "24/12/2025, 6:45 pm - Asha Rao: Dev Patel\n24/12/25, 18:46 - Ola Reed: 2. Bala Iyer",
+      ),
+    ).toEqual(["Dev Patel", "Bala Iyer"]);
   });
 
-  it("are not the headings between them", () => {
+  it("falls away: what a team's list says of a player", () => {
+    expect(
+      namesFrom(
+        "1. Asha Rao (C)\n2. Dev Patel (wk)\n3. Bala Iyer (C, WK) \u2705\n4. Ola Reed - All rounder\n5. Chetan Shah: Bowler - paid\n6. Ash Rooks [vc] - WK Batsman",
+      ),
+    ).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+      "Bala Iyer",
+      "Ola Reed",
+      "Chetan Shah",
+      "Ash Rooks",
+    ]);
+    expect(namesFrom("Asha Rao, Batsman\nDev Patel, Bowler")).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+    ]);
+  });
+
+  it("stays where it may tell two people apart, or is an initial", () => {
+    expect(
+      namesFrom("Ravi (Pune)\nRavi (Delhi)\nAman C\nPaidi Rao\nJean-C"),
+    ).toEqual(["Ravi (Pune)", "Ravi (Delhi)", "Aman C", "Paidi Rao", "Jean-C"]);
+  });
+
+  it("is the number of the next one where a list is in one line", () => {
+    expect(namesFrom("1. Asha Rao 2. Dev Patel 3)Bala Iyer")).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+      "Bala Iyer",
+    ]);
+    expect(namesFrom("Bala 2")).toEqual(["Bala 2"]);
+  });
+
+  it("falls away: a mark that nobody sees", () => {
+    expect(
+      namesFrom("Asha Rao\nAsha\u200b Rao\n@\u2068Dev Patel\u2069"),
+    ).toEqual(["Asha Rao", "Dev Patel"]);
+  });
+
+  it("is no name when it is a heading", () => {
     expect(
       namesFrom("Players list :-\nAsha Rao\n*Bowlers:*\nDev Patel"),
     ).toEqual(["Asha Rao", "Dev Patel"]);
