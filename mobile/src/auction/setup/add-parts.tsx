@@ -2,23 +2,37 @@ import { Check } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { requestIds } from "@/data/one-request";
+import { useSend } from "@/tournaments/send";
 import { Button } from "@/ui/button";
 import { List } from "@/ui/list";
 import { useColors } from "@/ui/theme";
 import { addAuctionPlayers } from "~/app/tournaments/auction-actions";
+import type { FoundPlayer } from "~/lib/player-search";
+import type { LiveAuction } from "../use-live-auction";
 import { AT_ONCE } from "./players-words";
 
-/** What the ways to put players into an auction share. */
+/** What the page of players and its sheets share. */
+
+/** One thing at a time, by a name of its own: the auctioneer's page lies under this one, is of the same tournament, and sends too. */
+export const useSendPlayers = (id: string) => useSend(`${id} players`);
 
 /** Whose tournament it is: its members are found first. */
 export interface Club { id: string; name: string }
 
-/** One of them as the sheet shows it. */
+/** A step as the sheet shows it. */
 export interface Shown { title: string; note?: string; body: ReactNode; footer?: ReactNode }
 
-export interface Skipped { id?: string; name: string; reason: string }
-/** Tells who went in, and who was left out and why. */
-export type OnWent = (names: string[], skipped?: Skipped[]) => void;
+export interface Skipped { id: string; name: string; reason: string }
+
+/** What each way to put players in is given. */
+export interface AddOf extends ReturnType<typeof useSend> {
+  now: LiveAuction;
+  club: Club | null | undefined;
+  /** Who is in the auction, as whoever is found is. */
+  people: FoundPlayer[];
+  /** Told who went in, and who was left out and why. */
+  went: (names: string[], skipped?: Skipped[]) => void;
+}
 
 /** Somebody new is asked for with one id until there is an answer, also from a sheet that was closed and opened again. */
 export const requests = requestIds();

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { FoundRow, SearchNote } from "@/teams/found-players";
-import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
@@ -26,7 +25,7 @@ import { foundPlayerHint, typedHandle, type FoundPlayer } from "~/lib/player-sea
 import { placeOf } from "../board-words";
 import type { LiveAuction } from "../use-live-auction";
 import { amountOf, purseSaid, reachSaid } from "../words";
-import type { Club } from "./add-parts";
+import { useSendPlayers, type Club } from "./add-parts";
 import { mayOf, mergeSaid, placeWhy, priceSaid, usualPrice, type May } from "./players-words";
 
 /** `keeper`: who one that was put in as new turns out to be. */
@@ -35,7 +34,7 @@ type Step = { at: "player" | "price" | "place" | "find" | "out" } | { at: "merge
 const PLAYER: Step = { at: "player" };
 const UNDO_MS = 6_000;
 
-interface StepOf extends ReturnType<typeof useSend> {
+interface StepOf extends ReturnType<typeof useSendPlayers> {
   now: LiveAuction;
   club: Club | null | undefined;
   player: PoolPlayer;
@@ -53,7 +52,7 @@ interface EditOf extends Pick<StepOf, "now" | "club"> {
 
 /** One of the players, by their id: what they are to the auction, and what can be done about it just now. */
 export function PlayerEdit({ now, club, id, onClose }: EditOf) {
-  const sends = useSend();
+  const sends = useSendPlayers(now.id);
   const { busy } = sends;
   const there = now.pool?.players.find((p) => p.id === id) ?? null;
   // On its way down it still shows whom it was about.
@@ -161,11 +160,12 @@ function Player({ now, player: stored, may, send, busy, onStep, onClose }: StepO
       ) : (
         <Choices label="Category" items={[...rules.categories.map((c) => [c.id, c.name] as const), [NO_CATEGORY, "No category"]]} value={categoryOf(rules, player.category_id)?.id ?? NO_CATEGORY} onChange={intoCategory} />
       )}
+      {rules.categories.length && may.undo ? <T v="small" c="muted">{may.undo}</T> : null}
       <List>
-        {may.price ? <Row testID="edit-price" icon={Tag} title="Base price" note={priceSaid(rules, player)} disabled={busy !== null} onPress={() => onStep({ at: "price" })} /> : null}
-        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="Without a bid: a captain, or somebody the team keeps" disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
+        {may.price ? <Row testID="edit-price" icon={Tag} title="Base price" note={priceSaid(rules, player)} noteLines={0} disabled={busy !== null} onPress={() => onStep({ at: "price" })} /> : null}
+        {may.place ? <Row testID="edit-place" icon={ArrowRightLeft} title="Place in a team" note="A captain, or somebody they keep" disabled={busy !== null} onPress={() => onStep({ at: "place" })} /> : null}
         {may.unplace && team ? <Row testID="edit-unplace" icon={LogOut} title={`Take out of ${team.name}`} note={team.price > 0 ? `The team gets ${amountOf(team.price, rules)} back` : null} end={wait("unplace")} disabled={busy !== null} onPress={() => outOfTeam(team)} /> : null}
-        {may.merge ? <Row testID="edit-merge" icon={UserRoundSearch} title="Already on OpenScorer?" note="They were put in as new. Find the page they have" disabled={busy !== null} onPress={() => onStep({ at: "find" })} /> : null}
+        {may.merge ? <Row testID="edit-merge" icon={UserRoundSearch} title="Already on OpenScorer?" note="Find the page they have" disabled={busy !== null} onPress={() => onStep({ at: "find" })} /> : null}
         <Row testID="edit-page" icon={UserRound} title="Their page" onPress={() => { onClose(); go(`/players/${player.id}`); }} />
       </List>
       {may.out ? <List><Row testID="edit-out" icon={UserX} danger title="Take out of the auction" end={wait("out")} disabled={busy !== null} onPress={takeOut} /></List> : null}

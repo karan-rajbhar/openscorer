@@ -64,6 +64,8 @@ export interface May {
   team: { id: string; name: string; price: number } | null;
   /** Why their category stays. Null: it can be changed. */
   category: string | null;
+  /** They went unsold just now, and another category ends Undo for them. */
+  undo: string | null;
   price: boolean;
   place: boolean;
   unplace: boolean;
@@ -74,7 +76,7 @@ export interface May {
   first: string | null;
 }
 
-export function mayOf({ sum, status }: Pick<Of, "sum" | "status">, { id, added_new }: PoolPlayer): May {
+export function mayOf({ sum, status, live }: Pick<LiveAuction, "sum" | "status" | "live">, { id, added_new }: PoolPlayer): May {
   const team = sum.teams.flatMap(({ team: t, players }) => players.filter((p) => p.id === id).map(({ price }) => ({ id: t.id, name: t.name, price })))[0] ?? null;
   const up = sum.on_block?.id === id;
   const over = status === "finished";
@@ -88,6 +90,7 @@ export function mayOf({ sum, status }: Pick<Of, "sum" | "status">, { id, added_n
   return {
     team,
     category: over ? why : team ? "In a team, so the category stays" : up ? "Up now, so the category stays" : null,
+    undo: !team && live?.last?.player_id === id && live.undo !== null ? "With another category, Undo no longer brings them up again." : null,
     price: !over,
     place: status === "setup" && !team,
     unplace: status === "setup" && team !== null,
@@ -228,6 +231,7 @@ export const heldBack = (held: readonly { name: string; reason: string }[]): { n
 
 /** Of a list that was pasted before. */
 export const inSaid = (names: readonly string[]): string => `Already in the auction: ${someOf(names, 8)}`;
+export const twiceSaid = (names: readonly string[]): string => `Twice in your list, and added once: ${someOf(names, 8)}. If they are two people, add the other one by name.`;
 
 /** "12 new · 3 on OpenScorer · 5 to decide". */
 export function listSaid(lines: readonly Pasted[]): string {

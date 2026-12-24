@@ -7,7 +7,6 @@ import { toast } from "@/bridge/toast";
 import { SLOW } from "@/data/list-query";
 import { read } from "@/data/pages";
 import { tournamentKey, type TournamentPage } from "@/data/tournament";
-import { useSend } from "@/tournaments/send";
 import { Button } from "@/ui/button";
 import { Dock } from "@/ui/dock";
 import { SearchField } from "@/ui/field";
@@ -25,7 +24,7 @@ import { FEW, type PlayerLine } from "../board-words";
 import { entryKey, ToTournament } from "../entry";
 import { PlayerRow } from "../pool";
 import type { LiveAuction } from "../use-live-auction";
-import type { Club } from "./add-parts";
+import { useSendPlayers, type Club } from "./add-parts";
 import { PlayerEdit } from "./player-edit";
 import { AddSheet } from "./players-add";
 import { groupsOf, headSaid, playersOf, playersSaid, shownOf } from "./players-words";
@@ -40,7 +39,7 @@ export function Players({ now }: { now: LiveAuction }) {
   const colors = useColors();
   const inset = useSafeAreaInsets();
   const { auction, pool, sum, status, refresh } = now;
-  const { send, busy } = useSend();
+  const { send, busy } = useSendPlayers(now.id);
   const club = useClub(now.id);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState("");
@@ -95,7 +94,7 @@ export function Players({ now }: { now: LiveAuction }) {
             {over || lines.length === 0 ? null : (
               <List>
                 <Row
-                  testID="figures" icon={RefreshCw} title="Read their figures again" note="It happens by itself when the auction starts, and when a player comes up." noteLines={3}
+                  testID="figures" icon={RefreshCw} title="Read their figures again" note="It happens by itself when the auction starts, and when a player comes up." noteLines={0}
                   end={busy === "figures" ? <ActivityIndicator color={colors.brand} /> : <View />} disabled={busy !== null} onPress={readAgain}
                 />
               </List>

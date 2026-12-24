@@ -70,8 +70,8 @@ interface Hall {
   docs: () => Promise<{ auction: AuctionDoc; pool: PoolDoc; results: ResultsDoc; live: LiveDoc | null }>;
   /** Every request that left the phone, in order. */
   sent: string[];
-  /** What becomes of a request. `lost`: it never got there. `unheard`: it did, and its answer was lost. */
-  trouble: (sent: string) => "lost" | "unheard" | undefined;
+  /** What becomes of a request. `lost`: it never got there. `unheard`: it did, and its answer was lost. `late`: the documents are here before its answer. */
+  trouble: (sent: string) => "lost" | "unheard" | "late" | undefined;
   answer: (sent: string, run: () => Promise<unknown>) => Promise<unknown>;
   lookUp: (name: string) => Promise<{ players: FoundPlayer[]; more: boolean }>;
   /** What the server has by now reaches the page. */
@@ -97,6 +97,7 @@ vi.doMock("~/app/tournaments/auction-actions", () => {
 vi.doMock("~/app/tournaments/actions", () => ({}));
 
 const { Players } = (await import("../../../mobile/src/auction/setup/players" as string)) as { Players: ComponentType<{ now: unknown }> };
+const { useUnderWay } = (await import("../../../mobile/src/data/under-way" as string)) as { useUnderWay: { setState: (change: Record<string, string | undefined>) => void } };
 
 const known = (id: string, full_name: string) => ({ id, full_name, username: null, avatar_url: null, is_placeholder: false, is_active: true });
 
@@ -131,7 +132,8 @@ async function server(rules: Partial<AuctionRules>, inside: string[], members: s
         throw err;
       });
       setTimeout(() => void hall.tell(), 50);
-      if (trouble) throw new Error("Network request failed");
+      if (trouble === "unheard") throw new Error("Network request failed");
+      if (trouble) await new Promise((ok) => setTimeout(ok, 300));
       return answer;
     },
     async lookUp(name) {
@@ -215,6 +217,20 @@ describe("a list of names from a chat", () => {
     expect(p.has("way-paste")).toBe(true);
   });
 
+  it("says who was in the auction, and whose name stands there twice", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    await p.tap("way-paste");
+    await p.type("names", "Asha Rao (C)\nOla Reed\nOla Reed - bowler\nBala Iyer");
+    await p.tap("check-names", 1_000);
+    expect(p.says("sheet")).toContain("Already in the auction: Asha Rao");
+    expect(p.says("sheet")).toContain("Twice in your list, and added once: Ola Reed.");
+    expect(p.says("add-list")).toBe("Add 2 players");
+  });
+
+});
+
+describe("a list of names on a weak line", () => {
   it("says how many are in when a later part fails, and goes on from there", async () => {
     const names = Array.from({ length: 30 }, (_, i) => `Player${String.fromCharCode(97 + i / 5)}${String.fromCharCode(97 + (i % 5) * 4)} Rao`);
     const p = await phone({ inside: [] });
@@ -251,9 +267,6 @@ describe("a list of names from a chat", () => {
     expect((await p.names()).sort()).toEqual(["Bala Iyer", "Dev Patel", "Ola Reed"]);
   });
 
-});
-
-describe("a list of names that is looked up again", () => {
   it("goes on from the names it has looked up, and keeps what was said when the list is changed", async () => {
     const p = await phone();
     await p.tap("add-players");
@@ -344,6 +357,40 @@ describe("somebody by name", () => {
   });
 });
 
+describe("the page of players", () => {
+  const MARQUEE = { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 };
+
+  it("is narrowed by a chip, and shows everybody again when nobody is in that one any more", async () => {
+    const p = await phone({ rules: { categories: [MARQUEE] } });
+    expect(p.has("Marquee 1")).toBe(false);
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "asha", { category_id: "m" }));
+    await p.tap("Marquee 1");
+    expect([p.has("player-Asha Rao"), p.has("player-Amit Jaiswal")]).toEqual([true, false]);
+    await p.other(() => store.updatePoolPlayer(hall.ds, ORG, ID, "asha", { category_id: null }));
+    expect([p.has("player-Asha Rao"), p.has("player-Amit Jaiswal")]).toEqual([true, true]);
+  });
+
+  it("reads their figures again, also while something else of the tournament is on its way", async () => {
+    const p = await phone();
+    useUnderWay.setState({ [ID]: "copy" });
+    await p.tap("figures");
+    useUnderWay.setState({ [ID]: undefined });
+    expect(said).toEqual([{ kind: "success", text: "2 players up to date", action: undefined }]);
+  });
+
+  it("puts nobody in once the auction is over, and says so to who was about to", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    const command = (type: "start" | "finish", rev: number) => store.runCommand(hall.ds, { uid: ORG, organiser: true }, ID, { type, id: `command-${type}`, rev });
+    await p.other(async () => { await command("start", 0); await command("finish", 1); });
+    expect(p.says("sheet")).toBeNull();
+    expect(said.map((s) => s.text)).toEqual(["The auction is over. Nobody can be added any more"]);
+    expect([p.has("add-players"), p.has("figures")]).toEqual([false, false]);
+    await p.tap("player-Asha Rao");
+    expect([p.has("edit-price"), p.has("edit-out"), p.has("edit-page")]).toEqual([false, false, true]);
+  });
+});
+
 describe("one player", () => {
   const MARQUEE = { id: "m", name: "Marquee", base_price: 900, max_per_team: 1 };
 
@@ -379,6 +426,9 @@ describe("one player", () => {
     expect(p.says("edit-price")).toContain("200 pts, the usual one");
   });
 
+});
+
+describe("one player, while something else happens", () => {
   it("whom somebody else takes out meanwhile is no longer asked about, and it says so", async () => {
     const p = await phone();
     await p.tap("player-Asha Rao");
@@ -389,6 +439,27 @@ describe("one player", () => {
     // The next one begins at the beginning.
     await p.tap("player-Amit Jaiswal");
     expect(p.has("edit-price")).toBe(true);
+  });
+
+  it("goes once, and it is said once, also when the page knows before the answer is here", async () => {
+    const p = await phone();
+    hall.trouble = () => "late";
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-out", 200);
+    // Gone from the page, and still on its way: nobody else has taken them out.
+    expect([p.has("player-Asha Rao"), p.says("sheet"), said.length]).toEqual([false, null, 0]);
+    await p.pass(600);
+    expect(said.map((s) => s.text)).toEqual(["Asha Rao is out of the auction"]);
+    // Placed by now, and that is no reason against placing them.
+    await p.tap("player-Amit Jaiswal");
+    await p.tap("edit-place");
+    await p.tap("to-Lions");
+    await p.type("place-price", "9800", 0);
+    await p.tap("do-place", 200);
+    expect(p.says("do-place")).toBe("Placing");
+    expect(p.says("sheet")).not.toMatch(/must keep enough|already/);
+    await p.pass(600);
+    expect(p.says("sheet")).toBeNull();
   });
 
   it("a late answer about them closes nobody else", async () => {
@@ -413,7 +484,6 @@ describe("one player", () => {
     expect(p.has("to-Lions")).toBe(false);
     expect([p.has("edit-place"), p.has("edit-price"), p.has("edit-out")]).toEqual([false, true, true]);
   });
-
 });
 
 describe("one the auction made", () => {
@@ -439,7 +509,6 @@ describe("one the auction made", () => {
     expect((await p.names()).sort()).toEqual(["Amit Jaiswal", "Asha Rao", "Dev Patel"]);
     expect(said).toEqual([{ kind: "success", text: "Dev Patell is Dev Patel from now on", action: undefined }]);
   });
-
 });
 
 describe("a captain", () => {

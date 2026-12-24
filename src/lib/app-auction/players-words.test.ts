@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { addedSaid, AT_ONCE, fullSaid, groupsOf, headSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, mayOf, mergeSaid, outSaid, partSaid, pastedOf, placeWhy, playersOf, playersSaid, priceSaid, shownOf, toSend, type Pasted } from "../../../mobile/src/auction/setup/players-words";
+import { addedSaid, AT_ONCE, fullSaid, groupsOf, headSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, mayOf, mergeSaid, outSaid, partSaid, pastedOf, placeWhy, playersOf, playersSaid, priceSaid, shownOf, toSend, twiceSaid, type Pasted } from "../../../mobile/src/auction/setup/players-words";
 import { auctionData, lot, player, sale, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
 import { summarise } from "~/lib/auction/summary";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -13,7 +13,7 @@ const JUNIORS = { id: "j", name: "Juniors", base_price: 100, max_per_team: null 
 /** Lions ("ta") and Tigers ("tb"); Asha, Bala, Chetan and Dev in the auction. */
 const at = (options: FixtureOptions = {}) => {
   const { auction, pool, results, live } = auctionData({ status: "setup", ...options });
-  return { auction: auction!, pool, results, status: live?.status ?? auction!.status, sum: summarise(auction!, pool, results, live) };
+  return { auction: auction!, pool, results, live, status: live?.status ?? auction!.status, sum: summarise(auction!, pool, results, live) };
 };
 const plain = (text: string | null) => text?.replace(/\u00a0/g, " ") ?? null;
 const inTeam = [sale("p4", "Dev Patel", "ta", 500)];
@@ -87,6 +87,15 @@ describe("what can be done with a player", () => {
     const sold = may({ status: "paused", sales: inTeam });
     expect(sold).toMatchObject({ unplace: false, out: false });
     expect(sold.first).toContain("Put a player back");
+  });
+
+  it("says that another category ends the Undo that would bring them up again", () => {
+    const passed = (player_id: string): FixtureOptions => ({ status: "live", unsold: ["p3", "p4"], last: { seq: 1, player_id, name: "", outcome: "unsold", team_id: null, price: null, at: "" }, undo: 1 });
+    expect(may(passed("p4")).undo).toBe("With another category, Undo no longer brings them up again.");
+    expect(may(passed("p3")).undo).toBeNull();
+    expect(may({ ...passed("p4"), undo: null }).undo).toBeNull();
+    // In a team they keep their category: nothing to say.
+    expect(may({ ...passed("p4"), unsold: [], sales: inTeam }).undo).toBeNull();
   });
 
   it("nothing changes once it is over, except who a new player turns out to be", () => {
@@ -190,7 +199,6 @@ describe("a pasted name", () => {
     expect(as({ "Ravi Kumar": [member, { ...member, id: "u3" }] })).toEqual(["ask"]);
     expect(as({ Ravi: [member] })).toEqual(["ask"]);
   });
-
 });
 
 describe("a pasted list", () => {
@@ -242,6 +250,7 @@ describe("a pasted list", () => {
     expect(lineSaid(line("out"))).toBe("Left out");
     expect(inSaid(["Asha Rao", "Bala Iyer"])).toBe("Already in the auction: Asha Rao, Bala Iyer");
     expect(inSaid(Array.from({ length: 12 }, (_, i) => `A${i}`))).toBe("Already in the auction: A0, A1, A2, A3, A4, A5, A6, A7 and 4 more");
+    expect(twiceSaid(["Ravi"])).toBe("Twice in your list, and added once: Ravi. If they are two people, add the other one by name.");
   });
 
   it("goes in parts the server takes", async () => {

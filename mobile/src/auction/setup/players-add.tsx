@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { FoundRow, SearchNote } from "@/teams/found-players";
-import { useSend } from "@/tournaments/send";
 import { Avatar, Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
@@ -23,8 +22,7 @@ import { foundPlayerHint, SUGGESTIONS_SHOWN, typedHandle, type FoundPlayer } fro
 import { textHas } from "~/lib/utils";
 import { FEW } from "../board-words";
 import { entryKey } from "../entry";
-import type { LiveAuction } from "../use-live-auction";
-import { addKnown, requests, Rows, Tick, type Club, type OnWent, type Shown, type Skipped } from "./add-parts";
+import { addKnown, requests, Rows, Tick, useSendPlayers, type AddOf, type Shown, type Skipped } from "./add-parts";
 import { usePaste } from "./players-paste";
 import { addedSaid, byFirstName, fullSaid, outSaid, partSaid, playersSaid } from "./players-words";
 
@@ -34,17 +32,9 @@ type Way = { at: "find" | "paste" } | { at: "many"; from: PoolSource; name: stri
 const FIND: Way = { at: "find" };
 const NOTHING: { names: string[]; skipped: Skipped[] } = { names: [], skipped: [] };
 
-export interface AddOf extends ReturnType<typeof useSend> {
-  now: LiveAuction;
-  club: Club | null | undefined;
-  /** Who is in the auction, as whoever is found is. */
-  people: FoundPlayer[];
-  went: OnWent;
-}
-
 /** Puts players in, and stays open from one to the next. */
 export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club"> & { open: boolean; onClose: () => void }) {
-  const sends = useSend();
+  const sends = useSendPlayers(now.id);
   const [way, setWay] = useState<Way>(FIND);
   const [done, setDone] = useState(NOTHING);
   const [was, setWas] = useState(open);
@@ -119,10 +109,10 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
           <T v="small" c="muted">Type a name. Who is not on OpenScorer yet is added by it too.</T>
           <List>
             <Row testID="way-paste" icon={ClipboardList} title="Paste a list of names" note={waiting ? `${waiting} ${waiting === 1 ? "name is" : "names are"} waiting there` : "From WhatsApp or a note"} onPress={() => onWay({ at: "paste" })} />
-            {club ? <Row testID="way-club" icon={UsersRound} title={`Everybody of ${club.name}`} onPress={() => onWay({ at: "many", from: { kind: "club" }, name: `Everybody of ${club.name}` })} /> : null}
+            {club ? <Row testID="way-club" icon={UsersRound} title={`Everybody of ${club.name}`} titleLines={0} onPress={() => onWay({ at: "many", from: { kind: "club" }, name: `Everybody of ${club.name}` })} /> : null}
             {now.auction.teams.map((team) => (
               <Row
-                key={team.id} testID={`way-${team.name}`} title={`The squad of ${team.name}`} lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={28} />}
+                key={team.id} testID={`way-${team.name}`} title={`The squad of ${team.name}`} titleLines={0} lead={<Crest name={team.name} short={team.short_name} url={team.logo_url} size={28} />}
                 onPress={() => onWay({ at: "many", from: { kind: "team", team_id: team.id }, name: `The squad of ${team.name}` })}
               />
             ))}
@@ -151,7 +141,7 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
       ) : (
         <List>
           <Row
-            testID="new-player" icon={UserPlus} title={`Add "${name}" as a new player`} note={rows.length ? "Only if none of the people above is them" : null}
+            testID="new-player" icon={UserPlus} title={`Add "${name}" as a new player`} titleLines={0} note={rows.length ? "Only if none of the people above is them" : null} noteLines={0}
             end={busy === "add new" ? <ActivityIndicator color={colors.brand} /> : <View />} disabled={busy !== null} onPress={() => { if (twins.allow()) addNew(); }}
           />
         </List>

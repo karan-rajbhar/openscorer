@@ -10,13 +10,12 @@ import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
 import { addNewAuctionPlayer, addNewAuctionPlayers } from "~/app/tournaments/auction-actions";
 import { useAim } from "~/components/auction/use-aim";
-import { MAX_PASTED_NAMES, namesFrom } from "~/lib/auction/names";
+import { MAX_PASTED_NAMES, namesFrom, twiceIn } from "~/lib/auction/names";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, type FoundPlayer } from "~/lib/player-search";
-import { addKnown, requests, Rows, Tick, type Shown } from "./add-parts";
-import type { AddOf } from "./players-add";
-import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, playersSaid, toSend, type Pasted } from "./players-words";
+import { addKnown, requests, Rows, Tick, type AddOf, type Shown } from "./add-parts";
+import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, playersSaid, toSend, twiceSaid, type Pasted } from "./players-words";
 
 /**
  * A list of names, as it goes round in a chat. Each is looked up first; who
@@ -179,6 +178,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
 
   const works = busy === "add list";
   const inside = (lines ?? []).filter((line) => isIn(line, there)).map((line) => (typeof line.as === "object" ? line.as.name : line.name));
+  const twice = twiceIn(text);
   const off = busy !== null;
   /** What a tap here does was read here. */
   const goes = (go: () => void) => () => { if (aim.mayGo() === "go") go(); };
@@ -186,6 +186,8 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     waiting, title: "Who comes in?", note: listSaid(rest) || undefined,
     body: (
       <>
+        {inside.length && rest.length ? <T v="small" c="muted">{inSaid(inside)}</T> : null}
+        {twice.length ? <T v="small" c="muted">{twiceSaid(twice)}</T> : null}
         {rest.length ? (
           <Rows
             of={rest}
@@ -194,7 +196,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
               const asksAgain = line.like.length > 0 || line.why !== null;
               return (
                 <Row
-                  key={line.name} testID={`line-${line.name}`} title={who?.name ?? line.name} note={lineSaid(line)} noteLines={3} lead={<Avatar name={who?.name ?? line.name} url={who?.photo} size={36} />}
+                  key={line.name} testID={`line-${line.name}`} title={who?.name ?? line.name} note={lineSaid(line)} noteLines={0} lead={<Avatar name={who?.name ?? line.name} url={who?.photo} size={36} />}
                   end={line.as === "ask" ? <Chip tone="warn" label="Decide" /> : asksAgain ? undefined : <Tick on={line.as !== "out"} />} disabled={off}
                   onPress={goes(() => (asksAgain ? setTurn({ names: [line.name], at: 0 }) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
                 />
@@ -202,7 +204,6 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
             }}
           />
         ) : <T center style={{ paddingVertical: 20 }}>Everybody on this list is in the auction.</T>}
-        {inside.length && rest.length ? <T v="small" c="muted">{inSaid(inside)}</T> : null}
       </>
     ),
     footer: (
