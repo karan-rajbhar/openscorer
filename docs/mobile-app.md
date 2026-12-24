@@ -104,7 +104,7 @@ The voice, the picture and the shortcuts need native code: a new build, not only
 - "Scorers", until the match is over, is the scoring page's own sheet (`scoring/scorers-sheet.tsx`). Before the match that page asks for the toss first.
 - Day and time are by the phone's clock, as on the site. A tournament's page has the same form for each of its matches (`matches/move-form.tsx`). All of it is sent each time: the server takes off the ground and the umpires who are not.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
-- Still only on the site: the ball-by-ball file.
+- The ball-by-ball file is still given out on the site only. What it holds and what is said of it is there (`matches/ball-file.ts`), without a row yet.
 
 **"Add this match to Tigers?"** (`matches/club-suggestion.tsx`) is asked of who may change its club, once a match with players of that club is over: on the scoring page and in the match's summary, until it is answered on this phone (`club-asked.ts`; a club chosen behind "⋯", or none, is an answer too). It comes after three reads, so it stands below what is read and tapped first. "Add it" opens the step behind "⋯" with the club chosen (`openClub`); left from there, the sheet closes.
 
