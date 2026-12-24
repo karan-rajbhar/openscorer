@@ -1,7 +1,7 @@
 /**
- * Who bats and who bowls, on a phone that scored without a signal: the real
- * screen hook, its queue sent through the real replay dispatch to the real
- * engine, and the real reads. Only the network is made up.
+ * Who bats and who bowls, on a phone that scored without a signal or on a
+ * weak one: the real screen hook, its queue sent through the real replay
+ * dispatch to the real engine, and the real reads. Only the network is made up.
  */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ vi.mock("../../queries", async (real) => {
   const online =
     <A extends unknown[], R>(read: (...a: A) => Promise<R>) =>
     async (...a: A) => {
-      if (!navigator.onLine) throw new TypeError("Failed to fetch");
+      if (!navigator.onLine || !net.reads) throw new TypeError("Failed to fetch");
       return read(...a);
     };
   return {
@@ -45,6 +45,7 @@ import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client
 import type { InningsRow } from "~/lib/firebase/types";
 import { onCardFor } from "~/lib/match-players";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
+import { reportClientError } from "~/lib/report-error";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { useScoring } from "./useScoring";
 
@@ -52,8 +53,8 @@ import { useScoring } from "./useScoring";
 const M = "1523c4af-11e9-40bb-90f3-c8bf28db670d";
 type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
-/** `answers`: how many more requests get one. */
-const net = { down: false, answers: Infinity };
+/** `answers`: how many more requests get one. `reads`: so does what is read. */
+const net = { down: false, answers: Infinity, reads: true };
 
 const send = async (init: RequestInit) => {
   const { matchId, actions } = JSON.parse(String(init.body)) as ReplayBatch;
@@ -78,7 +79,7 @@ function seed(match: object = {}) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  Object.assign(net, { down: false, answers: Infinity });
+  Object.assign(net, { down: false, answers: Infinity, reads: true });
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
@@ -86,8 +87,8 @@ beforeEach(() => {
   });
 });
 
-async function open(): Promise<Screen> {
-  const { result } = renderHook(() => useScoring(M));
+async function open(options?: Parameters<typeof useScoring>[1]): Promise<Screen> {
+  const { result } = renderHook(() => useScoring(M, options));
   await waitFor(() => expect(result.current.loading).toBe(false));
   return result;
 }
@@ -383,5 +384,207 @@ describe("the two squads are the right way round", () => {
     await signalBack(r);
     expect(r.current.match?.innings?.find((i) => i.innings_number === 3)?.team_id).toBe("TB");
     expect(lists(r)).toEqual([3, "b1", "a1"]);
+  });
+});
+
+describe("a correction", () => {
+  beforeEach(() => seed({ overs_per_innings: 5 }));
+  const asked = vi.fn();
+
+  /** b1 bowls to a1 and a2: these runs, saved. */
+  async function bowled(...runs: number[]) {
+    const r = await open({ onNeedsBatsman: asked });
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    for (const runsScored of runs) await balls(r, 1, { runsScored });
+    await saved();
+    await settled();
+    return r;
+  }
+  const idOf = (r: Screen, ball: number) => r.current.rawDeliveries[ball - 1]!.id;
+  const correct = (r: Screen, ballId: string, event: object) =>
+    doing(() =>
+      r.current.handleUpdateBall({
+        ballId,
+        runsScored: 0,
+        extras: 0,
+        extraType: null,
+        isWicket: false,
+        dismissalType: null,
+        ...event,
+      }),
+    );
+  const atTheCrease = ({ current: { strikerId, nonStrikerId } }: Screen) => [strikerId, nonStrikerId];
+  const total = (r: Screen) => r.current.match!.innings![0]!.total_runs;
+  const stored = () => {
+    const [inn] = side.ds.all("innings") as unknown as InningsRow[];
+    const runs = Object.fromEntries(inn!.batting!.map((b) => [b.user_id, b.runs_scored]));
+    return [inn!.total_balls, inn!.total_runs, runs];
+  };
+
+  it("of who crossed, without a signal: the other one faces, and is given what comes next", async () => {
+    const r = await bowled(0);
+    signal(false);
+    expect(await correct(r, idOf(r, 1), { runsScored: 1 })).toMatchObject({ error: null, queued: true });
+    expect(total(r)).toBe(1);
+    expect(atTheCrease(r)).toEqual(["a2", "a1"]);
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
+  });
+
+  it("to a wicket, without a signal: asks who comes in", async () => {
+    const r = await bowled(0);
+    signal(false);
+    asked.mockClear();
+    await correct(r, idOf(r, 1), {
+      isWicket: true,
+      dismissalType: "bowled",
+      dismissedPlayerId: "a1",
+    });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(atTheCrease(r)).toEqual([null, "a2"]);
+    expect(await bat(r, "a3", "a2")).toBeNull();
+    await balls(r, 1, { runsScored: 2 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 2, { a1: 0, a2: 0, a3: 2 }]);
+  });
+
+  it("whose new score is not read after it was saved: the other one faces all the same", async () => {
+    const r = await bowled(0);
+    net.reads = false;
+    await correct(r, idOf(r, 1), { runsScored: 1 });
+    await saved();
+    await settled();
+    expect(atTheCrease(r)).toEqual(["a2", "a1"]);
+    await balls(r, 1, { runsScored: 4 });
+    net.reads = true;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
+    expect(reportClientError).not.toHaveBeenCalled();
+  });
+
+  it("on its way does not hold the next ball up", async () => {
+    const r = await bowled(0);
+    let answer!: () => void;
+    const waits = new Promise<void>((done) => (answer = done));
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      await waits;
+      return send(init);
+    });
+    await correct(r, idOf(r, 1), { runsScored: 1 });
+    expect(r.current.isProcessing).toBe(false);
+    await balls(r, 1, { runsScored: 4 });
+    expect(total(r)).toBe(5);
+    answer();
+    await saved();
+    expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
+  });
+
+  it("waits, and both scorers enter the next ball: it counts once", async () => {
+    const r = await bowled(0);
+    signal(false);
+    await correct(r, idOf(r, 1), { runsScored: 6 });
+    await balls(r, 1, { runsScored: 4 });
+    const said = await replayActions(server.client as ServerClient, M, [
+      {
+        id: "by-the-other-scorer",
+        type: "recordBall",
+        payload: { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2", event: { runsScored: 4 } },
+      },
+    ] as never);
+    expect(said.results[0]).toMatchObject({ status: "applied" });
+    await signalBack(r);
+    expect(notSaved()).toEqual(["recordBall"]);
+    expect(stored()).toEqual([2, 10, { a1: 10, a2: 0 }]);
+  });
+
+  it("waits, and Undo takes back the last ball", async () => {
+    const r = await bowled(2, 4);
+    signal(false);
+    await correct(r, idOf(r, 1), { runsScored: 6 });
+    expect(total(r)).toBe(10);
+    await doing(() => r.current.handleUndo());
+    expect(total(r)).toBe(6);
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([1, 6, { a1: 6, a2: 0 }]);
+  });
+
+  it("saved with the ball after it, is still there when that ball is undone", async () => {
+    const r = await bowled(0);
+    signal(false);
+    await correct(r, idOf(r, 1), { runsScored: 2 });
+    await balls(r, 1, { runsScored: 4 });
+    await signalBack(r);
+    signal(false);
+    await doing(() => r.current.handleUndo());
+    expect(total(r)).toBe(2);
+    await balls(r, 1, { runsScored: 6 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([2, 8, { a1: 8, a2: 0 }]);
+  });
+
+  it("of who was at the other end is still there when the last ball is undone", async () => {
+    const r = await bowled(0, 0);
+    await doing(() => r.current.handleReplaceBatter({ fromId: "a2", toId: "a5" }));
+    signal(false);
+    await doing(() => r.current.handleUndo());
+    expect(atTheCrease(r)).toEqual(["a1", "a5"]);
+  });
+
+  it("refused, takes nothing with it that stands without it", async () => {
+    const r = await bowled(0, 0);
+    signal(false);
+    await doing(() =>
+      r.current.handleSwapBatters({
+        inningsId: r.current.match!.innings![0]!.id,
+        fromBallId: idOf(r, 1),
+        toBallId: idOf(r, 1),
+        strikerId: "a1",
+      }),
+    );
+    await balls(r, 1, { runsScored: 4 });
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const [first] = (JSON.parse(String(init.body)) as ReplayBatch).actions;
+      if (first!.type !== "swapBatters") return send(init);
+      const refused = { id: first!.id, status: "failed", code: "action_refused", error: "No" };
+      return Response.json({ v: 1, results: [refused], delta: null });
+    });
+    await signalBack(r);
+    expect(notSaved()).toEqual(["swapBatters"]);
+    expect(stored()).toEqual([3, 4, { a1: 4, a2: 0 }]);
+  });
+
+  it("of an over long ago stays on the screen, and the keys on, when the page is opened on a weak line", async () => {
+    const r = await bowled(6, 0, 0, 0, 0, 0);
+    const first = idOf(r, 1);
+    for (const bowler of ["b2", "b1", "b2"]) {
+      await bowl(r, bowler);
+      await balls(r, 6, { runsScored: 0 });
+    }
+    await saved();
+    signal(false);
+    await correct(r, first, { runsScored: 4 });
+    await bowl(r, "b1");
+    await balls(r, 1, { runsScored: 2 });
+    expect(total(r)).toBe(6);
+    cleanup();
+    // Read, but nothing that is sent gets an answer.
+    net.answers = 0;
+    signal(true);
+    const again = await open();
+    await settled();
+    expect(total(again)).toBe(6);
+    expect(again.current.isProcessing).toBe(false);
+    await balls(again, 1, { runsScored: 1 });
+    net.answers = Infinity;
+    await signalBack(again);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([26, 7, { a1: 7, a2: 0 }]);
   });
 });

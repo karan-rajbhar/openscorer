@@ -31,6 +31,10 @@ const CORRECTIONS: ReadonlySet<QueuedAction["type"]> = new Set([
 export const isCorrection = (a: QueuedAction): boolean =>
   CORRECTIONS.has(a.type);
 
+/** It changes balls that were there before it. */
+export const changesBalls = (a: QueuedAction): boolean =>
+  isCorrection(a) && a.type !== "undoLastBall";
+
 /**
  * `balls` with `actions` made on them, as the server makes them; one they
  * hold already changes nothing.

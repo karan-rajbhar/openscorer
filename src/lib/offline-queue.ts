@@ -1276,6 +1276,14 @@ function rejectWithDependents(
   return moved ? dropped.length - 1 : null;
 }
 
+/** Instant actions that take nothing with them when they are refused. */
+const STANDS_ALONE: ReadonlySet<QueuedAction["type"]> = new Set([
+  "addSquadPlayer",
+  "updateBall",
+  "swapBatters",
+  "correctOverBowler",
+]);
+
 async function flushSequentially(
   matchId: string,
   send: ReplayTransport,
@@ -1369,10 +1377,10 @@ async function flushSequentially(
       // The server words its refusals for people ("The batters at the
       // crease had changed..."), so the code says which failures are final.
       const refused = res.code === "action_refused";
-      // A player who could not be put in the squad changes nothing on the
-      // score: what was scored after goes on, and the server says of each
-      // ball with them whether they may play.
-      if (action.instant && action.type !== "addSquadPlayer") {
+      // What was scored after a player who could not be put in the squad, or
+      // after a correction, goes on: the server says of each ball whether it
+      // still fits.
+      if (action.instant && !STANDS_ALONE.has(action.type)) {
         // One more try for a transient failure, then give up on it and on
         // what was predicted on top of it: the screen re-reads.
         if (!refused && !isFatalSyncError(error) && (action.retryCount ?? 0) < 1) {

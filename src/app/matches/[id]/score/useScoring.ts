@@ -130,7 +130,7 @@ import {
   isSquadAddition,
   queuedAdditions,
 } from "./saving/queueing";
-import { isCorrection, withCorrections } from "./saving/corrections";
+import { changesBalls, isCorrection, withCorrections } from "./saving/corrections";
 import { eventNotice, type UndoNotice } from "./saving/undo-notice";
 import {
   inOfflineMode,
@@ -461,8 +461,9 @@ export function useScoring(
     setTakingBack(awaitsUndo(waiting));
   }, [notConfirmed]);
   const shownDeliveries = useMemo(
-    // One being taken back stays until it is gone from the score too.
-    () => withCorrections(rawDeliveries, corrections.filter((a) => a.type !== "undoLastBall")),
+    // An instant one is in the score already. One being taken back stays
+    // until it is gone from the score too.
+    () => withCorrections(rawDeliveries, corrections.filter((a) => changesBalls(a) && !a.instant)),
     [rawDeliveries, corrections],
   );
   /** Kept on the device too, for a page opened again without signal. */
@@ -825,9 +826,11 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
-    // The keys stay on while a correction waits.
     const stop = folded.endsInnings ? undefined : pending[folded.applied];
-    const keysOn = stop && !stop.instant && !inOfflineMode(stop);
+    // On the screen since it was made: a read brings two overs, not its ball.
+    if (localCtxRef.current && stop?.instant && changesBalls(stop)) return null;
+    // The keys stay on while a correction waits.
+    const keysOn = stop && !inOfflineMode(stop) && (!stop.instant || changesBalls(stop));
     setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
     return folded.state.snapshot;
@@ -1117,7 +1120,7 @@ export function useScoring(
       // The confirmed state and its documents: predicting from them shows
       // what is queued exactly as online, and keeps instant scoring and
       // undo working offline (when everything queued was scored that way).
-      if (confirmed?.base && notConfirmed().every((a) => a.instant)) {
+      if (!asking && confirmed?.base && notConfirmed().every((a) => a.instant)) {
         snapshotRef.current = confirmed.snapshot;
         baseRef.current = confirmed.base;
         void renderShown();
@@ -1168,8 +1171,9 @@ export function useScoring(
         }
         if (!fromDevice) {
           try {
-            // What was scored in offline mode only the phone's copy shows.
-            const device = notConfirmed().some(inOfflineMode)
+            // What was scored in offline mode only the phone's copy shows,
+            // and a correction of a ball that is not read again.
+            const device = notConfirmed().some((a) => inOfflineMode(a) || changesBalls(a))
               ? Promise.all([history, restoreFromCache(true)])
               : history;
             await readFromServer(device);
@@ -1251,6 +1255,10 @@ export function useScoring(
       const predicted = shownFigures(folded.state.snapshot);
       const server = shownFigures(next);
       if (predicted === server) return;
+      // A correction is taken whatever another phone has scored since.
+      const lastSeq = (state: Snapshot) =>
+        Math.max(...(state.match.innings ?? []).map((i) => i.last_ball_seq ?? 0));
+      if (lastSeq(folded.state.snapshot) !== lastSeq(next)) return;
       console.warn("Instant scoring: the prediction differed from the server", {
         predicted,
         server,
@@ -1420,14 +1428,15 @@ export function useScoring(
               baseWithDelta(before!.base, next, res.delta),
             );
           } else {
-            // An undo answers without its documents: re-read, then compare
-            // with what the screen showed for it.
-            await readBack();
+            // An undo or a correction answers without its documents: re-read,
+            // then compare with what the screen showed for it.
+            const read = await readBack();
             if (
+              read &&
               knownAll &&
               before &&
               snapshotRef.current &&
-              applied.some((a) => a.type === "undoLastBall")
+              applied.some(isCorrection)
             ) {
               checkPrediction(before, applied, snapshotRef.current);
             }
@@ -1443,7 +1452,7 @@ export function useScoring(
           // On its own (offline mode): what was queued after it went on.
           toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
           accessAnsweredAtRef.current = null;
-          await readBack();
+          if (!(await readBack())) await renderShown();
         }
         if (dropped.length > 0 && !res.rejected) {
           // Given up without the pass being rejected as a whole (work
@@ -2049,7 +2058,10 @@ export function useScoring(
       | "setBatsmen"
       | "setBowler"
       | "retireBatter"
-      | "awardPenalty",
+      | "awardPenalty"
+      | "updateBall"
+      | "swapBatters"
+      | "correctOverBowler",
     payload: QueuedAction["payload"],
   ): { error: null } | null => {
     if (!INSTANT_SCORING || awaitingServer) return null;
@@ -2083,9 +2095,11 @@ export function useScoring(
       undoTargetsRef.current,
     );
     if (folded.applied !== pending.length + 1) return null;
+    const corrects = isCorrection(action);
     enqueueAction(matchId, type, payload, queueId, {
       instant: true,
-      basis: basisOf(before.state.snapshot),
+      // A correction names its balls: right whatever was scored since.
+      basis: corrects ? null : basisOf(before.state.snapshot),
     });
     // Not written to the device (its storage full even after making room):
     // shown, it would never be sent. The caller sends it straight away
@@ -2104,6 +2118,7 @@ export function useScoring(
         scheduleUndoSave();
       }
     }
+    if (corrects) noteCorrections();
 
     setPendingCount(getPendingCount(matchId));
     // A delivery that ends the innings shows, then waits for the server:
@@ -2111,8 +2126,8 @@ export function useScoring(
     setAwaiting(awaitingOf(folded));
     const shown = folded.state.snapshot;
     void renderSnapshot(shown);
-    if (type === "recordBall" && !folded.endsInnings) {
-      promptForNeeds(needsOf(shown), true);
+    if ((type === "recordBall" || corrects) && !folded.endsInnings) {
+      promptForNeeds(needsOf(shown), !corrects);
     }
     if (!isOfflineNow()) void flushQueue();
     return { error: null };
@@ -2453,7 +2468,8 @@ export function useScoring(
     if (!shown) return false;
     const { entry: seen, stack } = takeUndo(undoStackRef.current, shown);
     undoStackRef.current = stack;
-    const entry = seen ?? entryFromDocs(shown, squadNames());
+    // The one seen may be from before a ball was corrected.
+    const entry = entryFromDocs(shown, squadNames()) ?? seen;
     if (!entry) return false;
     const queueId = newActionId();
     enqueueAction(
@@ -2726,6 +2742,10 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: err };
     }
+    if (scoreInstantly("updateBall", params)) {
+      setIsProcessing(false);
+      return { data: null, error: null, queued: isOfflineNow() };
+    }
     const queueIt = (sent?: { queueId: string }) => {
       const kept = queueAction(matchId, "updateBall", params, sent?.queueId, {
         sent: Boolean(sent),
@@ -2895,10 +2915,14 @@ export function useScoring(
     const key = JSON.stringify(payload);
     const sent = swapsRef.current.get(key);
     if (sent) return sent;
-    const isKept = getPendingActions(matchId).some(
+    const isKept = notConfirmed().some(
       (a) => a.type === "swapBatters" && JSON.stringify(a.payload) === key,
     );
     if (isKept) return Promise.resolve({ error: null, queued: true });
+    clearUndone();
+    if (scoreInstantly("swapBatters", payload)) {
+      return Promise.resolve({ error: null, queued: isOfflineNow() });
+    }
     const run = runOrQueue("swapBatters", payload, (id, options) => {
       return Boolean(queueAction(matchId, "swapBatters", payload, id, options));
     }).finally(() => swapsRef.current.delete(key));
@@ -2907,12 +2931,17 @@ export function useScoring(
   };
 
   /** Someone else bowled a whole over (any innings, during or after). */
-  const handleCorrectOverBowler = (payload: CorrectOverBowlerPayload) =>
-    runOrQueue("correctOverBowler", payload, (id, options) => {
+  const handleCorrectOverBowler = async (payload: CorrectOverBowlerPayload) => {
+    clearUndone();
+    if (scoreInstantly("correctOverBowler", payload)) {
+      return { error: null, queued: isOfflineNow() };
+    }
+    return runOrQueue("correctOverBowler", payload, (id, options) => {
       return Boolean(
         queueAction(matchId, "correctOverBowler", payload, id, options),
       );
     });
+  };
 
   const handleStartSuperOver = async () => {
     clearUndone();

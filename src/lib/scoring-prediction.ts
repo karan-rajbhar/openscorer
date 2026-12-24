@@ -16,13 +16,15 @@
  *
  * Retirements and penalty / bonus runs to the batting side are logged as
  * events in the over (`newEventBall`, the same entry the server builds)
- * and predicted the same way (`eventDocsAfter`).
+ * and predicted the same way (`eventDocsAfter`). A correction of balls of
+ * the current innings that are at hand replays the last overs with it
+ * (`docsAfterCorrection`).
  *
  * An action the engine would not apply incrementally (an innings without
  * a scorecard, `max_balls_per_over` rules, a crease the documents do not
  * agree with, an over document the screen has not seen) is not predicted:
  * {@link foldPending} stops there and the screen waits for the server, as
- * it did before. So does every other action type (edits, end of innings,
+ * it did before. So does every other action type (Replace, end of innings,
  * penalty runs to the fielding side), and so does a delivery or event
  * that ends the innings: what follows it (the next innings, the result) is
  * the server's to decide. An undo is predicted as the state just before the
@@ -30,6 +32,8 @@
  * crease and bowler that ball was bowled with, i.e. that same state.
  */
 
+import type { LoggedBall } from "~/app/matches/[id]/score/ball-correction";
+import { withCorrections } from "~/app/matches/[id]/score/saving/corrections";
 import {
   ballDocsAfter,
   battingWithCrease,
@@ -51,11 +55,15 @@ import {
   overDocId,
   type OversRow,
 } from "./firebase/scorecard";
+import { docsAfterCorrection } from "./firebase/scoring/undo-docs";
 import type { InningsRow, MatchesRow } from "./firebase/types";
 import type {
   AwardPenaltyPayload,
   PendingBallParams,
   QueuedAction,
+  QueuedCorrectOverBowler,
+  QueuedSwapBatters,
+  QueuedUpdateBall,
   RetireBatterPayload,
 } from "./offline-queue";
 import {
@@ -477,6 +485,58 @@ function undoneTo<M extends SnapshotMatch, D>(
   };
 }
 
+type QueuedCorrection = QueuedUpdateBall | QueuedSwapBatters | QueuedCorrectOverBowler;
+
+/** Whether what `action` corrects is in the current innings, and at hand. */
+function hasCorrected({ innings, overs }: PredictionBase, action: QueuedCorrection): boolean {
+  const has = (id: string) => overs.some((o) => o.balls.some((b) => b.id === id));
+  if (action.type === "updateBall") return has(action.payload.ballId);
+  const { inningsId } = action.payload;
+  if (inningsId !== innings.id) return false;
+  if (action.type === "correctOverBowler") {
+    const over = overs.find((o) => o.over_number === action.payload.overNumber);
+    return Boolean(over?.balls.some((b) => b.bowler_id));
+  }
+  const { fromBallId, toBallId } = action.payload;
+  return has(fromBallId) && (!toBallId || has(toBallId));
+}
+
+/**
+ * A correction of balls of the current innings applied to `state`: the last
+ * overs replayed with it (`docsAfterCorrection`).
+ */
+function predictCorrection<M extends SnapshotMatch, D>(
+  state: ScreenState<M, D>,
+  action: QueuedCorrection,
+  names: Names,
+): Prediction<M, D> {
+  const match = state.snapshot.match as unknown as MatchesRow & { id: string };
+  if (match.status !== "live") return fail("match_not_live");
+  const base = currentBase(state);
+  if (!base) return fail("no_base");
+  if (!hasCorrected(base, action)) return fail("over_unknown");
+  const docs = docsAfterCorrection(
+    match,
+    base.innings,
+    base.overs,
+    (log) => withCorrections(log as LoggedBall[], [action]) as typeof log,
+    action.type === "swapBatters",
+  );
+  if (!docs) return fail("not_from_these_overs");
+  const snapshot = applyLiveResync(
+    state.snapshot,
+    [docs.innings],
+    docs.overs.map((o) => [o.id, o] as const),
+    names,
+  );
+  if (!snapshot) return fail("snapshot");
+  return {
+    ok: true,
+    state: { snapshot, base: docs },
+    endsInnings: inningsComplete(match, docs.innings),
+  };
+}
+
 /** One queued action applied to `state`, when it can be predicted. */
 export function predictAction<M extends SnapshotMatch, D>(
   state: ScreenState<M, D>,
@@ -500,6 +560,10 @@ export function predictAction<M extends SnapshotMatch, D>(
     case "retireBatter":
     case "awardPenalty":
       return predictEvent(state, action, names, now);
+    case "updateBall":
+    case "swapBatters":
+    case "correctOverBowler":
+      return predictCorrection(state, action, names);
     case "addSquadPlayer":
       // The squads are not part of the score: nothing on it changes, and
       // what is queued behind (the new player bowling) is shown as ever.
