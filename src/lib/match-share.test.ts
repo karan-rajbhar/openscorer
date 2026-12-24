@@ -57,6 +57,18 @@ describe("matchShareSummary", () => {
     expect(s.sides.map((x) => x.note)).toEqual(["", ""]);
   });
 
+  it("says who a match was awarded to, and of nobody that they are yet to bat", () => {
+    const s = matchShareSummary({
+      ...byStatus("completed"),
+      status: "abandoned",
+      innings_summary: [],
+      result_description: "Match awarded to Metropolitan Strikers: A side did not turn up",
+    });
+    expect(s.footer).toBe("Match awarded to Metropolitan Strikers: A side did not turn up");
+    expect(s.description).toBe(s.footer);
+    expect(s.sides.map((x) => x.note)).toEqual(["", ""]);
+  });
+
   it("says who goes through where nobody won, in the picture on a line of its own", () => {
     const tied: ShareMatch = {
       ...byStatus("completed"),

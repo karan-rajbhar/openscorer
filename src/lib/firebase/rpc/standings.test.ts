@@ -198,6 +198,19 @@ describe("net run rate", () => {
     for (const row of [tied.A, tied.B]) expect(row).toMatchObject({ points: 1, net_run_rate: 0 });
   });
 
+  it("stays as it was for both after a match that was awarded: only its points count", async () => {
+    const played = { id: "P", tournament_id: "T", team1_id: "A", team2_id: "B", status: "completed", result_type: "win", winning_team_id: "B", overs_per_innings: 20, balls_per_over: 6, wickets_per_innings: 10, innings_summary: [inn("A", 1, 120, 6, 120), inn("B", 2, 121, 4, 90, 121)] };
+    const ds = new MemoryDataSource({ matches: [played] });
+    const table = () => Object.fromEntries(ds.all("tournament_standings").map((r) => [r.team_id, [r.matches_played, r.wins, r.losses, r.points, r.net_run_rate]]));
+    await recalculateTournamentStandings(ds, "T");
+    // 6 an over against 121 off 15.
+    expect(table()).toEqual({ A: [1, 0, 1, 0, -2.07], B: [1, 1, 0, 2, 2.07] });
+    // B did not turn up for the second one: no innings, no score.
+    await ds.insert("matches", [{ id: "N", tournament_id: "T", team1_id: "A", team2_id: "B", status: "abandoned", result_type: "win", winning_team_id: "A", innings_summary: [] }]);
+    await recalculateTournamentStandings(ds, "T");
+    expect(table()).toEqual({ A: [2, 1, 1, 2, -2.07], B: [2, 1, 1, 2, 2.07] });
+  });
+
   it("uses the target and overs set by hand", async () => {
     // A all out for 120 in 18 of 20; target set to 90 from 12; B 90/3 in 10.
     // 90/10 - 89/12 = 1.58 for the winners, either way it was stored.

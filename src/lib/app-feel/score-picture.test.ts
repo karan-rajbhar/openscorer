@@ -67,6 +67,12 @@ describe("the picture of a match", () => {
     expect(never.innings).toEqual([]);
   });
 
+  it("says who a match was awarded to when the others did not turn up", () => {
+    const said = pictureOf(over({ status: "abandoned", result_type: "win", result_description: "Match awarded to Coastal Kings: A side did not turn up", innings: [] }));
+    expect(said).toMatchObject({ line: "Match awarded to Coastal Kings: A side did not turn up", on: null, award: null, innings: [] });
+    expect(said.sides.map((s) => [s.name, s.score, s.under, s.quiet])).toEqual([["Royal Tigers", null, null, true], ["Coastal Kings", null, null, false]]);
+  });
+
   it("says when a match starts, once", () => {
     const said = pictureOf(makeMatch({ status: "scheduled", scheduled_at: "2099-07-15T09:00:00.000Z", venue: "Mill Lane" }));
     expect(said.line).toMatch(/15 Jul/);

@@ -24,9 +24,11 @@ vi.mock("~/lib/firebase/server", async () => {
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { applyMatchChange } from "~/lib/firebase/rpc/match-changes";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
-import { createMatch } from "~/app/matches/mutations";
+import { abandonMatch, createMatch } from "~/app/matches/mutations";
 import { getMatch, getScoringState } from "~/app/matches/queries";
 import { formatMatchResult, type MatchResultContext } from "~/lib/cricket";
+import type { Match } from "~/lib/match-types";
+import { noShowOf } from "~/lib/no-show";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { overridePointsTableEntry } from "./actions";
 import { createNextRound, previewNextRound, putThrough } from "./bracket-actions";
@@ -319,6 +321,22 @@ describe("the rounds after the first", () => {
     expect([again, more]).toMatchObject([{ title, stage, round, team1_id, team2_id, status: "scheduled" }, []]);
     expect(await ds.getById("tournaments", MIXED)).toEqual(kept);
     expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "1 match of the current round still to finish." });
+  });
+
+  it("has the side whose opponents did not turn up, and asks the organisers when neither came", async () => {
+    await playedGroups();
+    expect((await createNextRound(MIXED)).error).toBeNull();
+    const semis = ((await knockoutMatches(MIXED)) as unknown as Match[]).sort((a, b) => a.title.localeCompare(b.title));
+    // T1 v T3 and T2 v T4.
+    const [one, two] = semis as [Match, Match];
+    const gone = (match: Match, missing: "team1" | "both") => abandonMatch(match.id, noShowOf({ ...match, team1: { id: "", name: "" }, team2: { id: "", name: "" } }, missing).params);
+
+    expect((await gone(one, "team1")).error).toBeNull();
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "1 match of the current round still to finish." });
+    expect((await gone(two, "both")).error).toBeNull();
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "undecided", undecided: [{ id: two.id, ended: "Abandoned" }] });
+    expect((await putThrough(MIXED, two.id, [two.team2_id])).error).toBeNull();
+    expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "knockout", label: "Final", matches: [{ home: "T4", away: "T3" }] });
   });
 
   /** Made with New match, a while later. */
