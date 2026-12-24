@@ -612,3 +612,33 @@ it("Undo of an innings' last ball while it is being saved: the right one takes i
   expect(ballsStored()).toEqual([6, 0]);
   expect(r.current.match!.innings![0]!.total_runs).toBe(1);
 });
+
+it("the keys wait for a ball that is sent behind what was kept", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 2 });
+  await saved();
+  signal(false);
+  // To the fielding side: the phone does not work it out.
+  const penalty = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
+  await doing(() => r.current.handleAwardPenalty(penalty));
+  const answers: Array<() => void> = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    await new Promise<void>((go) => answers.push(go));
+    return send(init);
+  });
+  signal(true);
+  await waitFor(() => expect(answers).toHaveLength(1));
+  let tapped!: Promise<unknown>;
+  act(() => void (tapped = r.current.handleScore("b1", "a1", "a2", { runsScored: 0 } as never)));
+  answers[0]!();
+  await waitFor(() => expect(answers).toHaveLength(2));
+  await settled();
+  expect(r.current.isProcessing).toBe(true);
+  answers[1]!();
+  await doing(() => tapped);
+  expect(r.current.isProcessing).toBe(false);
+  expect(ballsStored()).toEqual([2]);
+});

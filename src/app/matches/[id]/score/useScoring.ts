@@ -1647,6 +1647,8 @@ export function useScoring(
     // With what is saved but not read back yet: the flush reads it.
     if (notConfirmed().length === 0 && !flushRef.current) return true;
     await flushQueue();
+    // The flush opened the keys: the caller's own action is still to go.
+    setIsProcessing(true);
     return notConfirmed().length === 0;
   }, [notConfirmed, flushQueue]);
 
