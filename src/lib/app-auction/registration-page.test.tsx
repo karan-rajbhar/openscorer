@@ -42,8 +42,9 @@ const own: Record<string, unknown> = {
   useTextScale: () => 1,
   // With the phone's own back key.
   Sheet: ({ open, title, note, children, footer, onClose }: Tapped) => ((under = note), open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="back" onClick={onClose} /></section> : null),
-  // One without a tap is none: its button at the end is.
-  Row: ({ title, note, end, testID = title, onPress }: Tapped) => (onPress ? <button type="button" data-testid={testID} onClick={onPress}>{title} {note}</button> : <div data-testid={testID}>{title} {note} {end}</div>),
+  // One without a tap is none: its button at the end is. `lines`: what is longer than so many is cut (0: nothing is).
+  Row: ({ title, note, end, testID = title, titleLines = 2, noteLines = 2, onPress }: Tapped & { titleLines?: number; noteLines?: number }) =>
+    (onPress ? <button type="button" data-testid={testID} onClick={onPress}>{title} {note}</button> : <div data-testid={testID} data-lines={`${titleLines} ${noteLines}`}>{title} {note} {end}</div>),
   SwitchRow: ({ title, on, onToggle, testID }: Tapped & { on: boolean; onToggle: () => void }) => <button type="button" data-testid={testID} onClick={onToggle}>{title}: {on ? "on" : "off"}</button>,
   SectionTitle: ({ title, action, onAction }: Tapped) => <h2>{title} {action ? <button type="button" onClick={onAction}>{action}</button> : null}</h2>,
   Empty: ({ title, note }: Tapped) => <section>{title} {note}</section>,
@@ -150,6 +151,7 @@ async function open() {
     },
     tapFirst: (id: string) => { fireEvent.click(drawn.getAllByTestId(id)[0]!); },
     off: (id: string) => (drawn.getByTestId(id) as HTMLButtonElement).disabled,
+    lines: (id: string) => drawn.getByTestId(id).dataset.lines,
     type: (value: string) => { fireEvent.input((sheet() ? within(sheet()!) : drawn).getByTestId("search"), { target: { value } }); },
     /** Opened, and long enough there to be tapped. */
     async begin(name: string) { fireEvent.click(drawn.getByTestId(`sent-${name}`)); await pass(1000); },
@@ -371,6 +373,13 @@ describe("who somebody is", () => {
     expect((await pool()).map((x) => x.id)).toEqual(["u1"]);
     expect(state.ds.all("users")).toHaveLength(2);
     expect(p.sheet()).toBeNull();
+  });
+
+  it("can be told by all of it: beside the button, on a narrow phone, two teams of long names take four lines", async () => {
+    await sendIn("Ravi Kumar");
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    expect(p.lines("Ravi Kumar")).toBe("0 0");
   });
 
   it("is asked once more before a second player of a name that is there", async () => {

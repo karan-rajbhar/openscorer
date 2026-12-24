@@ -171,7 +171,7 @@ function Person({ of: { player: p, hint, inList }, above, doing, full, onThem }:
   const button = <Button testID={`them-${p.name}`} size="sm" look="soft" label="It is them" accessibilityHint={p.name} busy={doing === p.id} disabled={doing !== null || (full && !inList)} onPress={() => { if (!tooSoon()) onThem(p.id); }} />;
   return (
     <View>
-      <Row title={p.name} note={hint} noteLines={3} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />
+      <Row title={p.name} titleLines={0} note={hint} noteLines={0} lead={<Avatar name={p.name} url={p.photo} size={36} />} end={under ? undefined : button} />
       {under ? <View style={{ paddingLeft: 64, paddingBottom: 12 }}>{button}</View> : null}
     </View>
   );
