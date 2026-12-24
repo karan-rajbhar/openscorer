@@ -10,9 +10,14 @@ import { revokeInvite } from "~/app/invitations/actions";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty-state";
-import { InviteShare, inviteMessage } from "~/components/invite-share";
+import { InviteShare } from "~/components/invite-share";
 import { InviteDialog } from "~/components/invite-dialog";
 import { useConfirm } from "~/components/ui/confirm-dialog";
+import {
+  inviteMessage,
+  ownerInviteMessage,
+  streamerInviteMessage,
+} from "~/lib/invite-message";
 
 const STATUS_LABEL: Record<SentInvite["status"], string> = {
   pending: "Pending",
@@ -21,6 +26,21 @@ const STATUS_LABEL: Record<SentInvite["status"], string> = {
 };
 
 const formatDate = (iso: string | null): string => shortDate(iso);
+
+/** The invite once more, with the page it is to: that opens in the phone app. */
+function messageAgain(
+  { email, scorer_matches: [match], stream_match, auction_team }: SentInvite,
+  inviter?: string,
+): string {
+  if (!match && stream_match) {
+    return streamerInviteMessage(inviter, email, stream_match);
+  }
+  if (!match && auction_team) {
+    const { team, tournament } = auction_team;
+    return ownerInviteMessage(inviter, email, team, tournament);
+  }
+  return inviteMessage(inviter, email, match);
+}
 
 function InviteRow({
   invite,
@@ -34,7 +54,6 @@ function InviteRow({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [ask, confirmDialog] = useConfirm();
-  const firstMatch = invite.scorer_matches[0]?.id;
 
   // Asked in the shared dialog, keeping the invite by default: a double
   // tap on Revoke used to land on "Confirm revoke" (N36).
@@ -139,7 +158,7 @@ function InviteRow({
       {invite.status === "pending" && showMessage && (
         <InviteShare
           id={`invite-message-${invite.id}`}
-          text={inviteMessage(inviterName, invite.email, firstMatch)}
+          text={messageAgain(invite, inviterName)}
         />
       )}
     </li>
