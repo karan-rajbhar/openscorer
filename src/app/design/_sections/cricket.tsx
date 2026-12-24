@@ -6,7 +6,6 @@ import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { BallChip, KeypadButton, OverStrip } from "~/components/ds/ball";
 import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
-import { ChartLegend, OverBarsChart, WormChart } from "~/components/ds/charts";
 import { MatchCard } from "~/components/ds/match-card";
 import { PartnershipList } from "~/components/ds/partnership";
 import { PhotoCropper } from "~/components/ds/photo-cropper";
@@ -24,6 +23,8 @@ import { ScreenWash, Sheet } from "~/components/ds/screen";
 import { ShareMenu } from "~/components/ds/share-menu";
 import { PointsTable } from "~/components/ds/standings";
 import { PinnedTabs, Tabs, TabsContent } from "~/components/ds/tabs";
+import { MatchManhattan } from "~/components/matches/match-manhattan";
+import { MatchWormChart } from "~/components/matches/match-worm-chart";
 import { middleCrop } from "~/lib/photo-crop";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import {
@@ -54,6 +55,7 @@ import {
   TEAMS,
   THIS_OVER,
 } from "../_components/sample";
+import { RUNS } from "../_components/sample-overs";
 
 const SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
 
@@ -460,102 +462,15 @@ function Partnerships() {
   );
 }
 
-const WORM = [
-  [6, 0],
-  [14, 0],
-  [21, 1],
-  [33, 1],
-  [41, 1],
-  [49, 2],
-  [58, 2],
-  [64, 2],
-  [72, 3],
-  [85, 3],
-  [93, 3],
-  [101, 4],
-  [109, 4],
-  [118, 4],
-  [126, 5],
-  [131, 5],
-  [140, 5],
-  [151, 6],
-  [160, 6],
-  [168, 6],
-] as const;
-const CHASE = [
-  [8, 0],
-  [15, 0],
-  [27, 0],
-  [34, 1],
-  [40, 1],
-  [52, 1],
-  [60, 2],
-  [69, 2],
-  [75, 2],
-  [82, 3],
-  [91, 3],
-  [100, 3],
-  [108, 3],
-  [117, 4],
-  [124, 4],
-  [133, 4],
-  [142, 4],
-] as const;
-const sideOf = (rows: readonly (readonly [number, number])[]) =>
-  rows.map(([runs, wkts], i) => ({
-    over: i + 1,
-    total: runs,
-    totalWickets: wkts,
-    runs: runs - (rows[i - 1]?.[0] ?? 0),
-    wickets: wkts - (rows[i - 1]?.[1] ?? 0),
-  }));
-
 function Charts() {
-  const sides = [
-    { key: "riv", label: "RIV", series: 1 as const, overs: sideOf(WORM) },
-    { key: "hil", label: "HIL", series: 2 as const, overs: sideOf(CHASE) },
-  ];
   return (
     <Specimen
       title="Charts"
-      usage="The two sides in the validated pair (series-1 / series-2), 2 px lines, bars 2 px apart with rounded tops, quiet gridlines, a legend with the scores and a hover read-out per over."
+      usage="The two sides in the validated pair (series-1 / series-2), 2 px lines, bars 2 px apart with rounded tops, quiet gridlines and a legend with the scores. An over says what happened in it, in a card that points at it: the mouse brings it up and a click keeps it, a finger taps or goes along the chart, the arrow keys go over by over. Without balls to tell of (print, the overlay) the mouse shows the figures."
       bodyClassName="grid gap-4 xl:grid-cols-2"
     >
-      <Card className="space-y-3 p-4">
-        <ChartLegend
-          items={[
-            { label: "RIV", value: "168/6", series: 1, shape: "line" },
-            { label: "HIL", value: "142/4", series: 2, shape: "line" },
-          ]}
-        />
-        <WormChart
-          label="Run progression: RIV 168/6 vs HIL 142/4"
-          maxOvers={20}
-          series={sides.map((s) => ({
-            ...s,
-            points: s.overs.map((o) => ({
-              over: o.over,
-              runs: o.total,
-              wicketsSoFar: o.totalWickets,
-              wickets: o.wickets,
-            })),
-          }))}
-        />
-      </Card>
-      <Card className="space-y-3 p-4">
-        <ChartLegend
-          items={[
-            { label: "RIV", series: 1 },
-            { label: "HIL", series: 2 },
-            { label: "Wicket", swatch: "bg-wicket", shape: "dot" },
-          ]}
-        />
-        <OverBarsChart
-          label="Runs per over: RIV vs HIL"
-          maxOvers={20}
-          series={sides}
-        />
-      </Card>
+      <MatchWormChart {...RUNS} />
+      <MatchManhattan {...RUNS} />
     </Specimen>
   );
 }
