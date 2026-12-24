@@ -819,7 +819,8 @@ export function useCanProduceOverlayQuery(
         p_match_id: matchId,
         p_user_id: userId,
       });
-      if (error) return false;
+      // Unknown, not no: kept for minutes, it would shut a streamer out.
+      if (error) throw new Error(error.message);
       return Boolean(data);
     },
     enabled: Boolean(matchId && userId && enabled),
