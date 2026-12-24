@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { TABLE_COLUMNS } from "~/lib/firebase/schema";
 
 /**
  * What would make a sentence of the privacy policy (`privacy.ts`) untrue. One
@@ -34,4 +35,18 @@ it("scores are kept in Singapore, pictures in the United States", () => {
   const where = read("AGENTS.md");
   expect(where).toMatch(/asia-southeast1/);
   expect(where).toMatch(/us-east1/);
+});
+
+it("no cookie but those it names: two for the sign-in, one for who blocked somebody", () => {
+  const sets = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((file) => /(?<!\.test)\.tsx?$/.test(file) && /document\.cookie = |cookies\.set\(/.test(read(`src/${file}`)));
+  expect(["app/api/auth/session/route.ts", "lib/blocks/on-device.ts"]).toEqual(expect.arrayContaining(sets));
+});
+
+it("nothing is kept of a person that it does not name", () => {
+  expect(TABLE_COLUMNS.users).toEqual([
+    "id", "full_name", "avatar_url", "avatar_source", "location", "playing_role", "batting_hand", "bowling_style", "username",
+    "is_active", "is_placeholder", "name_lower", "search_prefixes", "created_at", "updated_at",
+  ]);
+  expect(TABLE_COLUMNS.users_private).toEqual(["id", "email", "phone", "terms_version", "terms_accepted_at", "created_at", "updated_at"]);
 });

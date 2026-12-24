@@ -89,7 +89,7 @@ export const PRIVACY: LegalText = {
           "Your email address. But somebody who is signed in and already knows it can type it in to add or invite you, and then sees your name.",
           "Invitations. The people who run that match, club, team or auction can see the address that was typed in.",
           "What you follow, and whom you blocked. Nobody is told.",
-          "Who sent us a report.",
+          "Who sent us a report. Whoever looks into it is not shown that either.",
           "What you send in to be in an auction, such as your role and a note. Its organisers read it. Once they take you in, your name, your role and how you play are public there. The note is not.",
         ],
       ],
@@ -105,17 +105,18 @@ export const PRIVACY: LegalText = {
     {
       title: "What stays on your phone or in your browser?",
       body: [
-        "The site uses two cookies, and only once you sign in. They keep you signed in, and each lasts for up to 14 days. There are no cookies for ads or for counting visitors.",
+        "The site uses cookies only once you sign in. Two keep you signed in, each for up to 14 days. A third is there if you blocked somebody. It says that you did, not whom, and lasts for up to a year. There are no cookies for ads or for counting visitors.",
         "So that you stay signed in and can score without a signal, your phone or browser also keeps:",
         [
           "who is signed in",
           "balls that have not been sent yet",
           "the last matches you scored, for a day",
           "players you picked lately, your shortlist for an auction, and your settings",
+          "whom you blocked, so that your lists leave them out",
           "who last accepted our terms here",
           "in the app, what you last opened from the search",
         ],
-        "When you sign out, the matches and the players are cleared. Balls that have not been sent stay until they are sent.",
+        "When you sign out, the matches, the players and whom you blocked are cleared. Balls that have not been sent stay until they are sent.",
       ],
     },
     {
@@ -154,7 +155,7 @@ export const PRIVACY: LegalText = {
         [
           "Change your name, photo and the rest, or take your photo off: tap \"Edit profile\".",
           "Sign out on every phone and computer at once: in Settings in the app, under More on the site.",
-          "Block somebody, so that they cannot add you or ask you anything: tap the three dots on their page. The list is under [People you blocked](/blocked).",
+          "Block somebody: tap the three dots on their page. They can no longer add you to a team, a club or an auction, and what they ask does not reach you. Your lists and searches leave out them and what they made. Only whoever scores a match can still put you in it, so that the game goes on. The list is under [People you blocked](/blocked).",
           "Report what should not be here: tap the three dots on its page.",
           "Leave a club: on its page. To leave a team, ask who runs it, or write to us.",
           `Get a copy of what we have about you, or have something put right: write to ${MAIL}.`,
