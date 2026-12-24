@@ -53,7 +53,7 @@ function show(kind: ToastKind, message: unknown, options: ToastOptions = {}) {
   useToasts.setState(({ toasts }) => ({
     toasts: [...toasts.filter((t) => t.id !== id && t.message !== text), toast].slice(-2),
   }));
-  AccessibilityInfo.announceForAccessibility(text);
+  AccessibilityInfo.announceForAccessibility([text, toast.description].filter(Boolean).join(". "));
   if (kind === "error") play("refused");
   if (kind === "success") playIfQuiet("sent");
   return id;
