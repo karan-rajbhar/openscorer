@@ -63,18 +63,15 @@ export function OverChart({ kind, sides, overs, open, onOpen, label }: {
     chart.current?.measureInWindow((left, top) => setTouch({ y, slides, seen: { left: seen.left - left, right: seen.right - left, top: seen.top - top } }));
     show(next);
   };
-  const follow = {
-    runOnJS: true,
-    maxPointers: 1,
-    onUpdate: (e: { x: number }) => {
-      const at = overAt(e.x);
-      if (at === now.current) return;
-      setTouch((t) => t && { ...t, slides: true });
-      show(at);
-    },
+  const follow = (px: number) => {
+    const at = overAt(px);
+    if (at === now.current) return;
+    setTouch((t) => t && { ...t, slides: true });
+    show(at);
   };
-  const slide = usePanGesture({ ...follow, activeOffsetX: [-SLIDE_PX, SLIDE_PX], failOffsetY: [-DOWN_PX, DOWN_PX], onActivate: (e) => begin(overAt(e.x), e.y, true) });
-  const hold = usePanGesture({ ...follow, activateAfterLongPress: HOLD_MS, onActivate: (e) => begin(overAt(e.x), e.y, false) });
+  // Written out for both: Worklets' Babel plugin takes no spread in what a gesture is given.
+  const slide = usePanGesture({ runOnJS: true, maxPointers: 1, activeOffsetX: [-SLIDE_PX, SLIDE_PX], failOffsetY: [-DOWN_PX, DOWN_PX], onActivate: (e) => begin(overAt(e.x), e.y, true), onUpdate: (e) => follow(e.x) });
+  const hold = usePanGesture({ runOnJS: true, maxPointers: 1, activateAfterLongPress: HOLD_MS, onActivate: (e) => begin(overAt(e.x), e.y, false), onUpdate: (e) => follow(e.x) });
   const tap = useTapGesture({
     runOnJS: true,
     onActivate: (e) => {
