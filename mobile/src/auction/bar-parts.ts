@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
+import { useTextScale } from "@/ui/text";
 
 /** What the owner's and the auctioneer's docked keys have in common. */
 
@@ -19,7 +20,7 @@ export function useReadOut(text: string | null) {
  * more: Android makes a line whole pixels high, and in a box a fraction lower
  * the letters would shrink until they need a line less.
  */
-export const useScale = () => Math.min(Math.max(useWindowDimensions().fontScale, 1), 1.4);
+export const useScale = () => Math.max(useTextScale(), 1);
 
 /** For a key that does nothing now. Not none: taken away under a finger, the key would look held from then on. */
 export const NO_RIPPLE = { android_ripple: { color: "transparent", foreground: true } };
