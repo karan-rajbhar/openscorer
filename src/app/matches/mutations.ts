@@ -2204,16 +2204,15 @@ export async function getMatchScorers(matchId: string): Promise<{
 
     const { data: users, error: userErr } = await db
       .from("users")
-      .select(SCORER_FIELDS)
+      .select(CANDIDATE_FIELDS)
       .in("id", allUserIds);
 
     if (userErr) {
       return { data: null, error: userErr.message };
     }
 
-    const userMap = new Map(
-      (users ?? []).map((u) => [u.id, u as MatchScorerUser]),
-    );
+    // Whoever made it and deleted their account corrects nothing any more.
+    const userMap = new Map(withAccounts(users).map((u) => [u.id, u]));
     const createdBy = userMap.get(match.created_by) ?? null;
     const matchAdmins = (match.match_admins ?? [])
       .filter((id: string) => id !== match.created_by)

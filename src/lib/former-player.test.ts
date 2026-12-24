@@ -10,7 +10,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }
 const state: { client: unknown } = { client: null };
 vi.mock("~/lib/firebase/server", () => ({ createServerClient: async () => state.client }));
 
-import { addMatchScorer, searchScorers } from "~/app/matches/mutations";
+import { addMatchScorer, getMatchScorers, searchScorers } from "~/app/matches/mutations";
 import { addMatchStreamer } from "~/app/matches/streamers";
 import { updateProfile, updateUsername } from "~/app/players/actions";
 import { addPlayerToTeam } from "~/app/teams/actions";
@@ -128,6 +128,12 @@ describe("somebody who deleted their account", () => {
     // The profile of whoever asked, brought up to date.
     after.delete("users_private/b1");
     expect(after).toEqual(before);
+  });
+
+  it("is not among those who can correct a match they made", async () => {
+    const { as } = await gone();
+    as({ id: "b1" });
+    expect((await getMatchScorers("OLD")).data).toEqual({ createdBy: null, matchAdmins: [{ id: "co", full_name: "Mina Holt", avatar_url: null, username: "mina" }] });
   });
 
   it("is nobody to merge a player into, to take over, or to ask", async () => {
