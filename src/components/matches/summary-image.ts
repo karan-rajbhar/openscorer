@@ -334,10 +334,15 @@ function drawHeroCard(
   }
   ctx.fillStyle = s.live ? C.text : C.success;
   ctx.font = `${s.live ? 600 : 700} 19px ${SANS}`;
-  const lines = balancedLines(ctx, s.result, 340);
-  lines.forEach((l, i) => ctx.fillText(l, W / 2, heroY + 84 + i * 26));
+  const lines = [s.result, s.on].flatMap((l) =>
+    l ? balancedLines(ctx, l, 340) : [],
+  );
+  // Three lines above the player of the match: higher, and closer together.
+  const [top, step] =
+    s.playerOfTheMatch && lines.length > 2 ? [72, 23] : [84, 26];
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, heroY + top + i * step));
   if (s.playerOfTheMatch) {
-    const y = heroY + 122 + (lines.length - 1) * 22;
+    const y = heroY + top + 38 + (lines.length - 1) * (step - 4);
     ctx.fillStyle = C.dim;
     ctx.font = `500 14px ${SANS}`;
     ctx.fillText("Player of the match", W / 2, y);
@@ -485,14 +490,21 @@ export function drawSummaryPortrait(
   ctx.fillText(s.live ? "Live" : "Result", f.W / 2, heroY + 40);
   ctx.fillStyle = s.live ? C.text : C.success;
   ctx.font = `${s.live ? 600 : 700} 19px ${SANS}`;
-  ctx.fillText(fit(ctx, s.result, f.W - pad * 2 - 40), f.W / 2, heroY + 196);
+  // Who goes through is a line more: with the player of the match below it,
+  // "Match tied" moves up between the two sides' overs.
+  const three = s.on && s.playerOfTheMatch;
+  [s.result, s.on].forEach((l, i) => {
+    if (!l) return;
+    const y = heroY + (three ? 180 : 196) + i * 23;
+    ctx.fillText(fit(ctx, l, f.W - pad * 2 - 40), f.W / 2, y);
+  });
   if (s.playerOfTheMatch) {
     ctx.fillStyle = C.dim;
     ctx.font = `500 15px ${SANS}`;
     ctx.fillText(
       fit(ctx, `Player of the match: ${s.playerOfTheMatch}`, f.W - pad * 2 - 40),
       f.W / 2,
-      heroY + 224,
+      heroY + (three ? 230 : 224),
     );
   }
   ctx.textAlign = "left";
