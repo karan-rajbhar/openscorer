@@ -1646,15 +1646,16 @@ export function useScoring(
   }, [flushQueue]);
 
   // Opened online with actions still queued (a reload, the app reopened
-  // later): sent once the first state shows, not only on the next tap.
+  // later): sent once the first state shows, not only on the next tap. Or
+  // saved and still not read, which the keys may wait for.
   const sentOnOpenRef = useRef(false);
   useEffect(() => {
     if (loading || sentOnOpenRef.current) return;
     sentOnOpenRef.current = true;
-    if (getPendingCount(matchId) > 0 && !isOfflineNow()) {
+    if (notConfirmed().length > 0 && !isOfflineNow()) {
       void flushQueueRef.current?.();
     }
-  }, [loading, matchId]);
+  }, [loading, notConfirmed]);
 
   // Queued by an action that was sent straight to the server and got no
   // reply: nothing else would send it before the next tap.
@@ -1666,8 +1667,8 @@ export function useScoring(
   /** Sends what waits, now that `maySend` says yes. */
   const sendQueued = useCallback(async (): Promise<void> => {
     // Before the first state shows, that is when it is sent (above).
-    if (sentOnOpenRef.current && getPendingCount(matchId) > 0 && !isOfflineNow()) await flushQueue();
-  }, [matchId, flushQueue]);
+    if (sentOnOpenRef.current && notConfirmed().length > 0 && !isOfflineNow()) await flushQueue();
+  }, [notConfirmed, flushQueue]);
 
   /** The "Sync now" button. */
   const flushOfflineQueue = useCallback(

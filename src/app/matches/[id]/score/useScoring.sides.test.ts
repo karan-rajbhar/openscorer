@@ -819,6 +819,32 @@ describe("Undo of an innings' last ball that is not saved yet", () => {
   });
 });
 
+it.each([
+  ["at once", true],
+  ["as soon as it is known that this scorer may", false],
+])("an innings' last ball, saved and not read back: the page opened again reads it %s", async (_when, known) => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  net.reads = false;
+  await balls(r, 1, { runsScored: 0 });
+  await saved();
+  await settled();
+  cleanup();
+  let may = known;
+  const again = await open({ maySend: () => may });
+  await settled();
+  expect(again.current.isProcessing).toBe(true);
+  net.reads = true;
+  may = true;
+  if (!known) await doing(() => again.current.sendQueued());
+  await waitFor(() => expect(again.current.isProcessing).toBe(false), { timeout: 4_000 });
+  expect(again.current.match!.current_innings).toBe(2);
+});
+
 it("the keys wait for a ball that is sent behind what was kept", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();
