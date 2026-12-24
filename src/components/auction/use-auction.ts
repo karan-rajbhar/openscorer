@@ -134,6 +134,7 @@ export function useAuction(
     offset: serverNow === undefined ? 0 : serverNow - Date.now(),
     givenUp: null,
   }));
+  const rendered = useRef(initial);
   /** Bumped to attach the listeners afresh. */
   const [round, setRound] = useState(0);
   const refresh = useCallback(() => setRound((n) => n + 1), []);
@@ -184,7 +185,8 @@ export function useAuction(
           pauseWhenHiddenMs: keepAwake ? null : HIDDEN_PAUSE_MS,
           staleCheck: key === "live" ? { afterMs: STALE_CHECK_MS } : undefined,
           stored: (copy) => {
-            if (!copy) return null;
+            // Never had here, but the page came with it: that stays.
+            if (!copy) return rendered.current[key] ? undefined : null;
             kept.set(key, () => show(copy, false));
             return undefined;
           },

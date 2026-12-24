@@ -227,6 +227,13 @@ describe("useAuction", () => {
       renderHook(() => useAuction("t1", EMPTY));
       expect(watchOf("auction_live").options.stored!(null)).toBeNull();
     });
+
+    it("but not where the server rendered it: this device only never had it", () => {
+      renderHook(() => useAuction("t1", { ...EMPTY, live: live(5) }));
+      // Undefined: what is on show stays, until the server says otherwise.
+      expect(watchOf("auction_live").options.stored!(null)).toBeUndefined();
+      expect(watchOf("auction_results").options.stored!(null)).toBeNull();
+    });
   });
 
   it("stops listening when the screen goes away", () => {
