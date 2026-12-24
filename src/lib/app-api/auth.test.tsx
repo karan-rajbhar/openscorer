@@ -73,7 +73,7 @@ describe("whose name and photo the app shows", () => {
   it("is the profile's, as everybody else sees it, not what the account on the phone began with", async () => {
     const { me } = await app();
     expect(me()).toMatchObject({ full_name: "Asha Rao", avatar_url: "own.webp", username: "asha" });
-    expect(server).toHaveBeenCalledExactlyOnceWith("/api/app/session", { method: "POST" });
+    expect(server).toHaveBeenCalledExactlyOnceWith("/api/app/session", expect.objectContaining({ method: "POST" }));
     // Kept on the phone with the account: there at the next start before anybody has answered.
     expect(phone.currentUser).toMatchObject({ displayName: "Asha Rao", photoURL: "own.webp" });
     act(() => tell());
@@ -110,6 +110,17 @@ describe("whose name and photo the app shows", () => {
     record.photoURL = "newer.webp";
     server.mockImplementation(async () => says("newer.webp"));
     await act(() => now().refreshUser());
+    await waitFor(() => expect(me()).toMatchObject({ avatar_url: "newer.webp" }));
+  });
+
+  it("is new too when the question from the start of the app was still out: its answer is from before", async () => {
+    let first: (answer: Response) => void = () => undefined;
+    server.mockImplementationOnce(() => new Promise<Response>((answer) => (first = answer)));
+    const { now, me } = await app();
+    record.photoURL = "newer.webp";
+    server.mockImplementation(async () => says("newer.webp"));
+    await act(async () => void now().refreshUser());
+    await act(async () => first(says("own.webp")));
     await waitFor(() => expect(me()).toMatchObject({ avatar_url: "newer.webp" }));
   });
 });

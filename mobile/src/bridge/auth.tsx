@@ -130,7 +130,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await firebaseSignOut(getFirebaseAuth());
   }, []);
 
-  const refreshUser = useCallback(async () => void (await refetch()), [refetch]);
+  const refreshUser = useCallback(async () => {
+    // What the start asked may still be out: that answer is from before the change.
+    await queries.cancelQueries({ queryKey: ["me"] });
+    await refetch();
+  }, [queries, refetch]);
 
   const value = useMemo(
     () => ({ user, loading, signInWithGoogle, signInAsSample, signOut, refreshUser }),
