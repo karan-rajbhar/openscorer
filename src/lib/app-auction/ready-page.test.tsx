@@ -49,7 +49,7 @@ describe("the auctioneer's page before the start", () => {
     const rows = ["step-players", "step-teams", "step-owners", "step-rules", "part-categories", "part-registration"];
     const places = rows.map((id) => p.all().indexOf(p.says(id)!));
     expect(places).toEqual([...places].sort((a, b) => a - b));
-    expect(rows.filter((id) => id.startsWith("step-") && !p.whole(id))).toEqual([]);
+    expect(rows.filter((id) => !p.whole(id))).toEqual([]);
     for (const id of rows) p.tap(id);
     expect(heard.went).toEqual(["players", "teams", "teams", "rules", "categories", "registration"].map((part) => `${RUN}/${part}`));
   });

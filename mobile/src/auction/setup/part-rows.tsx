@@ -10,6 +10,6 @@ const ICON: Record<Part, LucideIcon> = { rules: ScrollText, teams: Shield, playe
 /** The ways to the parts of the set-up. */
 export const PartRows = ({ now, parts }: { now: LiveAuction; parts: readonly Part[] }) => (
   <List>
-    {parts.map((part) => <Row key={part} testID={`part-${part}`} icon={ICON[part]} title={PART_TITLE[part]} note={partNote(part, now.auction, now.pool)} onPress={() => go(partPath(now.id, part))} />)}
+    {parts.map((part) => <Row key={part} testID={`part-${part}`} icon={ICON[part]} title={PART_TITLE[part]} note={partNote(part, now.auction, now.pool)} noteLines={0} onPress={() => go(partPath(now.id, part))} />)}
   </List>
 );
