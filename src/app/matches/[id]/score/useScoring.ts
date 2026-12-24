@@ -898,7 +898,9 @@ export function useScoring(
       snapshotRef.current = data;
       baseRef.current = base;
       setFromDevice(false);
-      const own = savedRef.current.some((a) => LOG_ENTRY_TYPES.has(a.type));
+      // Saved with a correction, a pick or an Undo, `prev` is not the state before it.
+      const since = savedRef.current.filter((a) => !isSquadAddition(a));
+      const own = since.length === 1 && LOG_ENTRY_TYPES.has(since[0]!.type);
       // Every caller's `data` is from after these were saved.
       setSaved([]);
       // Another phone has scored since: put back now, the ball would count

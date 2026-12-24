@@ -1603,6 +1603,46 @@ it("one's own ball that ended the innings goes without a signal too, in a match 
   expect((side.ds.all("innings") as unknown as InningsRow[])[0]!.total_runs).toBe(4);
 });
 
+it.each<[string, number, (r: Screen) => Promise<unknown>]>([
+  [
+    "a correction",
+    4,
+    (r) =>
+      doing(() =>
+        r.current.handleUpdateBall({
+          ballId: r.current.rawDeliveries[0]!.id,
+          runsScored: 4,
+          extras: 0,
+          extraType: null,
+          isWicket: false,
+          dismissalType: null,
+        }),
+      ),
+  ],
+  ["another bowler", 0, (r) => bowl(r, "b2")],
+])("one's own ball that ended the innings, saved together with %s: Undo does not show the score without that", async (_what, total, before) => {
+  seed({ overs_per_innings: 1, max_balls_per_over: 8 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  signal(false);
+  await before(r);
+  const bowler = r.current.currentBowlerId;
+  await balls(r, 1, { runsScored: 0 });
+  await signalBack(r);
+  net.answers = 0;
+  await doing(() => r.current.handleUndo());
+  expect(r.current.match!.innings![0]!.total_runs).toBe(total);
+  expect([bowler, null]).toContain(r.current.currentBowlerId);
+  net.answers = Infinity;
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(r.current.match!.innings![0]).toMatchObject({ total_balls: 5, total_runs: total });
+  expect(r.current.currentBowlerId).toBe(bowler);
+});
+
 /** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
 describe("a ball on its way in a match with a limit of balls an over", () => {
   /** A four. Its request is answered, or not, once `end` says so; `online` takes all others. */
