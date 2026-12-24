@@ -747,7 +747,8 @@ describe("a correction", () => {
     expect(stored()).toEqual([3, 4, { a1: 4, a2: 0 }]);
   });
 
-  it("of an over long ago stays on the screen, and the keys on, when the page is opened on a weak line", async () => {
+  /** The first ball, a six, was a four: put right overs later without a signal, and more scored. */
+  async function putRightOversLater(...more: object[]) {
     const r = await bowled(6, 0, 0, 0, 0, 0);
     const first = idOf(r, 1);
     for (const bowler of ["b2", "b1", "b2"]) {
@@ -758,14 +759,23 @@ describe("a correction", () => {
     signal(false);
     await correct(r, first, { runsScored: 4 });
     await bowl(r, "b1");
-    await balls(r, 1, { runsScored: 2 });
-    expect(total(r)).toBe(6);
+    for (const event of more) await balls(r, 1, event);
+    return r;
+  }
+  /** The page opened again: read, but nothing that is sent gets an answer. */
+  async function openOnAWeakLine() {
     cleanup();
-    // Read, but nothing that is sent gets an answer.
     net.answers = 0;
     signal(true);
-    const again = await open();
+    const r = await open();
     await settled();
+    return r;
+  }
+
+  it("of an over long ago stays on the screen, and the keys on, when the page is opened on a weak line", async () => {
+    const r = await putRightOversLater({ runsScored: 2 });
+    expect(total(r)).toBe(6);
+    const again = await openOnAWeakLine();
     expect(total(again)).toBe(6);
     expect(again.current.isProcessing).toBe(false);
     await balls(again, 1, { runsScored: 1 });
@@ -773,6 +783,25 @@ describe("a correction", () => {
     await signalBack(again);
     expect(notSaved()).toEqual([]);
     expect(stored()).toEqual([26, 7, { a1: 7, a2: 0 }]);
+  });
+
+  it("of an over long ago, and the page opened on a weak line: every Undo shows, and can be taken back", async () => {
+    const twos = Array.from({ length: 5 }, () => ({ runsScored: 2 }));
+    await putRightOversLater(...twos, ...twos.map(() => WIDE));
+    // The other scorer picks the bowler too: what is read is not what the phone had.
+    await byTheOther("setBowler", { bowlerId: "b3" });
+    const r = await openOnAWeakLine();
+    signal(false);
+    const over = r.current.lastBalls;
+    await doing(() => r.current.handleUndo());
+    await doing(() => r.current.handleUndo());
+    expect(r.current.lastBalls).toEqual(over.slice(0, -2));
+    expect(r.current.undoNotice).toMatchObject({ canRedo: true });
+    await doing(() => r.current.handleRedo());
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()).toEqual([29, 18, { a1: 14, a2: 0 }]);
   });
 });
 

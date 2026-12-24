@@ -2671,18 +2671,17 @@ export function useScoring(
     if (INSTANT_SCORING && pending.every((a) => a.instant)) {
       // A delivery the server has not seen yet: just take it back. One
       // that was sent (on its way, or with no reply) may be on the server:
-      // it stays queued, with the undo behind it.
-      if (last?.type === "recordBall" && !last.sentAt) {
-        const shown = shownNow();
-        const { entry, stack } = shown
-          ? takeUndo(undoStackRef.current, shown)
-          : { entry: null, stack: undoStackRef.current };
+      // it stays queued, with the undo behind it. And where the screen
+      // could not follow (`shownNow` is null), the ball would go unseen.
+      const shown = shownNow();
+      if (shown && last?.type === "recordBall" && !last.sentAt) {
+        const { entry, stack } = takeUndo(undoStackRef.current, shown);
         undoStackRef.current = stack;
         removeAction(matchId, last.queueId);
         setPendingCount(getPendingCount(matchId));
         noteUndone(
           entry?.ball ??
-            (shown?.base?.innings.last_ball
+            (shown.base?.innings.last_ball
               ? undoneBallOf(shown.base.innings.last_ball)
               : null),
         );
