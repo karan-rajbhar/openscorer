@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultRules } from "./rules";
 import {
+  affordText,
   outbidBy,
   setupSteps,
   playerFigures,
@@ -424,6 +425,15 @@ describe("ruleLines", () => {
     );
   });
 
+  it("says one size where every squad has it, as the setup does", () => {
+    const twelve = { ...rules, purse: 20_000, min_squad: 12, max_squad: 12 };
+    expect(ruleLines(twelve)[0]).toBe(
+      "Each team has 20,000 pts for a squad of 12",
+    );
+    const { items } = setupSteps({ rules: twelve, teams: [] }, null);
+    expect(items[0]!.detail).toBe("20,000 pts a team, squads of 12");
+  });
+
   it("says the rules in the organiser's own figures", () => {
     expect(
       ruleLines({
@@ -465,6 +475,23 @@ describe("ruleLines", () => {
     expect(lines).toContain("Unsold players do not come back");
     expect(lines).toContain(
       "Owners bid from their own phones, 20 seconds a bid",
+    );
+  });
+});
+
+describe("affordText", () => {
+  it("says what the purse means for a team's first player", () => {
+    expect(affordText(rules)).toBe(
+      "Each team has 10,000 pts for 3 to 5 players. The most it can bid for its first player is 9,600 pts: it keeps 200 pts for each of the 2 others it still needs.",
+    );
+    expect(affordText({ ...rules, min_squad: 2, max_squad: 2 })).toBe(
+      "Each team has 10,000 pts for 2 players. The most it can bid for its first player is 9,800 pts: it keeps 200 pts for the other one it still needs.",
+    );
+    expect(affordText({ ...rules, min_squad: 1 })).toBe(
+      "Each team has 10,000 pts for 1 to 5 players. It can spend all of it on one player.",
+    );
+    expect(affordText({ ...rules, min_squad: 1, max_squad: 1 })).toBe(
+      "Each team has 10,000 pts for 1 player. It can spend all of it on one player.",
     );
   });
 });

@@ -16,7 +16,7 @@ import {
   type PoolPlayer,
   type ResultsDoc,
 } from "./types";
-import { formatAmount } from "./format";
+import { formatAmount, playersText } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
@@ -70,7 +70,14 @@ function need(
   field: string,
 ): number {
   const n = wholeIn(value, min, max);
-  if (n === null) throw wrong(message, field);
+  if (n === null) {
+    // "Above 0" is no answer to an amount that is too large.
+    const most = max === MAX_AMOUNT && Number(value) > max;
+    throw wrong(
+      most ? `The most is ${max.toLocaleString("en-IN")}` : message,
+      field,
+    );
+  }
   return n;
 }
 
@@ -183,7 +190,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
               limit,
               1,
               MAX_SQUAD,
-              "A category's limit is a whole number of players",
+              `A category's limit is between 1 and ${MAX_SQUAD} players`,
               at("max_per_team"),
             ),
     };
@@ -265,7 +272,7 @@ export function cleanRules(raw: unknown): AuctionRules {
   const least = rules.min_squad * floor;
   if (rules.purse < least) {
     throw wrong(
-      `Teams cannot fill their squads: ${rules.min_squad} players at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
+      `Teams cannot fill their squads: ${playersText(rules.min_squad)} at ${formatAmount(floor, rules)} each is ${formatAmount(least, rules)}, more than the purse. Raise the purse or lower the base price`,
       "purse",
     );
   }
