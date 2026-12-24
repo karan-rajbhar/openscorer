@@ -273,15 +273,17 @@ export function mergeActionIds(
   return out.reverse().slice(-CLIENT_ACTION_MEMORY);
 }
 
-/** Client action ids a match has applied: its own and its current innings'. */
+/**
+ * Client action ids a match has applied: its own and its current innings',
+ * each at its first place. An innings opened again by an undo has older ones
+ * than the match, that undo among them.
+ */
 export function appliedActionIdsOf(
   match: Pick<MatchesRow, "recent_client_actions"> | null,
   current: Pick<InningsRow, "recent_client_actions"> | null,
 ): string[] {
-  return mergeActionIds(
-    match?.recent_client_actions,
-    current?.recent_client_actions,
-  );
+  const ids = [match, current].flatMap((doc) => doc?.recent_client_actions ?? []);
+  return [...new Set(ids)];
 }
 
 /**
@@ -352,10 +354,9 @@ function stageClientActions(
   if (matchWrite?.kind === "delete") return;
   const own = id ? [id] : [];
   if (matchWrite) {
-    const next = mergeActionIds(
-      match.recent_client_actions,
-      innings?.recent_client_actions,
-      own,
+    // Room for all of the innings' and as many of the match's own.
+    const next = [...new Set([...appliedActionIdsOf(match, innings), ...own])].slice(
+      -2 * CLIENT_ACTION_MEMORY,
     );
     if (!sameIds(next, match.recent_client_actions ?? [])) {
       t.patch("matches", match.id, { recent_client_actions: next });

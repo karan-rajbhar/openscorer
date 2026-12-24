@@ -338,6 +338,26 @@ describe("offline queue replay through /api/scoring/replay", () => {
     ]);
   });
 
+  it("undoes the last ball of a long innings once, when the answer is lost", async () => {
+    const started = await startedMatch();
+    side = started.side;
+    const { striker, nonStriker, bowler } = started;
+    await side.ds.update("matches", M, { overs_per_innings: 1 });
+    // As many actions as an innings remembers.
+    for (let i = 0; i < 20; i += 1) {
+      await setCurrentBowler({ ...side.ctx, clientActionId: `w${i}` }, M, bowler);
+    }
+    wireFetchToRoute((n) => n === 2);
+    for (const runs of [0, 0, 4]) enqueuePendingBall(ball(bowler, striker, nonStriker, runs));
+    expect(await flushPendingActions(M)).toMatchObject({ synced: 3 });
+    enqueueAction(M, "undoLastBall", {} as Record<string, never>);
+    enqueuePendingBall(ball(bowler, striker, nonStriker, 1));
+    expect(await flushPendingActions(M)).toMatchObject({ synced: 0 });
+    expect(await flushPendingActions(M)).toMatchObject({ synced: 2 });
+    expect(getDeadLetterCount(M)).toBe(0);
+    expect(ballLog(side).map((d) => d.runs_scored)).toEqual([1, 1, 0, 0, 0, 1]);
+  });
+
   it("keeps the queue when the session has expired", async () => {
     const started = await startedMatch();
     side = started.side;
