@@ -1468,6 +1468,11 @@ describe("without a signal the app is killed just after a tap", () => {
   it.each<[string, (r: Screen) => Promise<unknown>]>([
     ["End innings", ends],
     ["End innings, and a ball of the next one", async (r) => { await ends(r); await opened(r, "b", "a11"); }],
+    ["a ball, End innings, and a ball of the next one", async (r) => {
+      await balls(r, 1, { runsScored: 3 });
+      await ends(r);
+      await opened(r, "b", "a11");
+    }],
   ])("%s: the next innings is open", async (_what, tap) => {
     seed({ overs_per_innings: 5 });
     const r = await open();
