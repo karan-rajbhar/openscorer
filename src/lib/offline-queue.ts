@@ -447,6 +447,11 @@ export function noteSent(ids: readonly string[]): void {
   while (sent.size > SENT_KEPT) sent.delete(sent.values().next().value!);
 }
 
+/** Taken back here though the server may have it: then its change is news. */
+export function forgetSent(id: string): void {
+  sent.delete(id);
+}
+
 /** Whether this page sent the action `id`: the change it made is not news here. */
 export function sentFromHere(id: string): boolean {
   return sent.has(id);

@@ -178,7 +178,7 @@ export function withoutUndone(actions: readonly QueuedAction[]): QueuedAction[] 
 }
 
 /** A local context with what its last delivery left to do (over, crease, innings). */
-type ReplayedContext = LocalScoringContext & Partial<DeliveryResult>;
+export type ReplayedContext = LocalScoringContext & Partial<DeliveryResult>;
 
 /** What a delivery left to do, settled by what came after it. */
 const SETTLED: Partial<DeliveryResult> = {
@@ -285,6 +285,25 @@ export function replayOnDevice(
     if (step) ctx = step(ctx, action, match);
   }
   return ctx;
+}
+
+/**
+ * Whether `action` changed something that was there `before` it. Sent
+ * without an answer, it cannot be taken back here: the server may have it,
+ * and would refuse what is scored without. After an End innings or a first
+ * pick nothing is lost: the next choice comes to the same.
+ */
+export function changesWhatWas(action: QueuedAction, before: ReplayedContext): boolean {
+  switch (action.type) {
+    case "setBatsmen":
+      return Boolean(before.strikerId && before.nonStrikerId && !before.needsBatsman);
+    case "setBowler":
+      return Boolean(before.bowlerId && !before.needsBowler);
+    case "endInnings":
+      return false;
+    default:
+      return !LOG_ENTRY_TYPES.has(action.type);
+  }
 }
 
 /** The queued action an undo took back on this device, for the keypad's note. */

@@ -11,6 +11,7 @@ import {
   enqueuePendingBall,
   enqueueAction,
   flushPendingActions,
+  forgetSent,
   getPendingCount,
   removeAction,
   getPendingActions,
@@ -134,6 +135,8 @@ import {
 import { changesBalls, isCorrection, withCorrections } from "./saving/corrections";
 import { eventNotice, type UndoNotice } from "./saving/undo-notice";
 import {
+  type ReplayedContext,
+  changesWhatWas,
   inOfflineMode,
   retireLocally,
   penaltyLocally,
@@ -2537,14 +2540,14 @@ export function useScoring(
   };
 
   /**
-   * The screen after `undone` was taken back on this device: rebuilt from
-   * the state the server last confirmed plus what it does not hold yet, as
-   * far as that can be predicted (corrections are), then by the offline
-   * engine.
+   * The score without `last`, the last action queued: the state the server
+   * last confirmed plus the rest it does not hold yet, as far as that can be
+   * predicted (corrections are), then by the offline engine.
    */
-  const showUndoneOnDevice = (undone: QueuedAction, confirmed: Snapshot) => {
-    refreshQueueState();
-    const waiting = withoutUndone(notConfirmed());
+  const scoreWithout = (last: QueuedAction, confirmed: Snapshot): ReplayedContext => {
+    const waiting = withoutUndone(
+      notConfirmed().filter((a) => a.queueId !== last.queueId),
+    );
     const {
       applied,
       state: { snapshot },
@@ -2555,7 +2558,7 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
-    const ctx = replayOnDevice(
+    return replayOnDevice(
       buildContextFromMatch(
         snapshot.match,
         snapshot.strikerId,
@@ -2569,6 +2572,11 @@ export function useScoring(
       waiting.slice(applied),
       match,
     );
+  };
+
+  /** The screen after `undone` was taken back on this device: the score `ctx`. */
+  const showUndoneOnDevice = (undone: QueuedAction, ctx: ReplayedContext) => {
+    refreshQueueState();
     localCtxRef.current = ctx;
     if (undone.type === "recordBall") {
       setRawDeliveries((prev) => prev.slice(0, -1));
@@ -2592,7 +2600,7 @@ export function useScoring(
    * Undo while actions are queued (offline, or the queue could not be
    * sent): the last queued action is taken back on this device. One sent
    * with no reply may be on the server: a ball or logged event stays queued
-   * with an undo behind it, and anything else stays as it is.
+   * with an undo behind it, and a change of what was there stays as it is.
    */
   const undoOnDevice = () => {
     // A player put in the squad is not what Undo takes back: the last
@@ -2602,15 +2610,16 @@ export function useScoring(
       .at(-1);
     const confirmed =
       snapshotRef.current ?? deviceConfirmedRef.current;
+    const before = queuedLast && confirmed ? scoreWithout(queuedLast, confirmed) : null;
     // An undo waiting to be sent: taking that back would bring its ball
-    // back. Or sent, and no ball: the server may have it. Or all is saved
-    // and the score still to be read: what comes before it, this device
-    // cannot show.
+    // back. Or sent, and the server may have changed what was there. Or all
+    // is saved and the score still to be read: what comes before it, this
+    // device cannot show.
     const saving = queuedLast
       ? queuedLast.type === "undoLastBall" ||
-        Boolean(queuedLast.sentAt && !LOG_ENTRY_TYPES.has(queuedLast.type))
+        Boolean(queuedLast.sentAt && before && changesWhatWas(queuedLast, before))
       : savedRef.current.length > 0;
-    if (saving || !queuedLast || !confirmed) {
+    if (saving || !queuedLast || !before) {
       // Or the ball is on the server, and what was before it not known here.
       toast.error(
         saving && !isOfflineNow()
@@ -2620,7 +2629,8 @@ export function useScoring(
       setUndoNotice(null);
       return;
     }
-    if (queuedLast.sentAt) {
+    const entrySent = queuedLast.sentAt && LOG_ENTRY_TYPES.has(queuedLast.type);
+    if (entrySent) {
       if (!queueAction(matchId, "undoLastBall", {}, undefined, { basis: basisNow(true) })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setUndoNotice(null);
@@ -2628,8 +2638,11 @@ export function useScoring(
       }
     } else {
       removeAction(matchId, queuedLast.queueId);
+      forgetSent(queuedLast.queueId);
     }
-    showUndoneOnDevice(queuedLast, confirmed);
+    showUndoneOnDevice(queuedLast, before);
+    // The server has it after all, perhaps: then that is the score.
+    if (queuedLast.sentAt && !entrySent) void syncFromDb();
   };
 
   const handleUndo = async () => {

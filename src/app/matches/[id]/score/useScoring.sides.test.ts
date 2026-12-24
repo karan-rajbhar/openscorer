@@ -703,27 +703,83 @@ it("the keys wait for a ball that is sent behind what was kept", async () => {
   expect(ballsStored()).toEqual([2]);
 });
 
-it("Undo leaves an End innings that was sent: the server may have it", async () => {
-  seed({ overs_per_innings: 5 });
-  const r = await open();
-  await bat(r, "a1", "a2");
-  await bowl(r, "b1");
-  await balls(r, 2, { runsScored: 1 });
-  await saved();
-  net.lost = true;
-  await doing(() => r.current.handleEndInnings());
-  await doing(() => r.current.handleUndo());
-  expect(lists(r)).toEqual([2, "b1", "a1"]);
-  expect(toast.error).toHaveBeenLastCalledWith(
-    "Still saving the last change. Try again in a moment.",
-  );
-  net.lost = false;
-  await signalBack(r);
-  expect(lists(r)).toEqual([2, "b1", "a1"]);
-  // Saved now: Undo opens the innings again.
-  await doing(() => r.current.handleUndo());
-  expect(lists(r)[0]).toBe(1);
-  expect(ballsStored()).toEqual([1]);
+describe("Undo on a line without answers", () => {
+  const SAVING = "Still saving the last change. Try again in a moment.";
+  const undo = (r: Screen) => doing(() => r.current.handleUndo());
+
+  /** Two singles, saved, in a match the phone does not predict; then nothing is answered. */
+  async function noAnswers() {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 2, { runsScored: 1 });
+    await saved();
+    await settled();
+    net.answers = 0;
+    return r;
+  }
+  async function answersAgain(r: Screen) {
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+  }
+
+  it("takes back an End innings tapped by mistake, and scoring goes on", async () => {
+    const r = await noAnswers();
+    await doing(() => r.current.handleEndInnings());
+    expect(lists(r)).toEqual([2, "b1", "a1"]);
+    await undo(r);
+    expect(lists(r)).toEqual([1, "a1", "b1"]);
+    await balls(r, 2, { runsScored: 1 });
+    await answersAgain(r);
+    expect(ballsStored()).toEqual([4]);
+  });
+
+  it("shows an End innings that the server has after all", async () => {
+    const r = await noAnswers();
+    Object.assign(net, { answers: Infinity, lost: true });
+    await doing(() => r.current.handleEndInnings());
+    await undo(r);
+    await settled();
+    expect(lists(r)).toEqual([2, "b1", "a1"]);
+    net.lost = false;
+    // Undo opens the innings again, as after any End innings.
+    await undo(r);
+    expect(lists(r)[0]).toBe(1);
+    expect(ballsStored()).toEqual([1]);
+  });
+
+  it("takes back a wrong ball after the next bowler was picked", async () => {
+    const r = await noAnswers();
+    await balls(r, 4, { runsScored: 4 });
+    await bowl(r, "b2");
+    await undo(r);
+    expect(r.current.currentBowlerId).toBeNull();
+    await undo(r);
+    expect(r.current.currentBowlerId).toBe("b1");
+    await balls(r, 1, { runsScored: 0 });
+    await answersAgain(r);
+    const [inn] = r.current.match!.innings!;
+    expect([inn!.total_balls, inn!.total_runs]).toEqual([6, 14]);
+  });
+
+  it.each<[string, (r: Screen) => Promise<unknown>]>([
+    ["another bowler in the over", (r) => bowl(r, "b2")],
+    ["the two batters the other way round", (r) => bat(r, "a2", "a1")],
+    ["another batter for one who is in", (r) => doing(() => r.current.handleReplaceBatter({ fromId: "a1", toId: "a5" }))],
+  ])("leaves what the server may have changed: %s", async (_what, change) => {
+    const r = await noAnswers();
+    await balls(r, 1, { runsScored: 2 });
+    await change(r);
+    const { strikerId, nonStrikerId, currentBowlerId } = r.current;
+    await undo(r);
+    expect(toast.error).toHaveBeenLastCalledWith(SAVING);
+    expect(r.current).toMatchObject({ strikerId, nonStrikerId, currentBowlerId });
+    await balls(r, 1, { runsScored: 1 });
+    await answersAgain(r);
+    expect(ballsStored()).toEqual([4]);
+  });
 });
 
 it("a super over sent without an answer opens here, and is not there to start again", async () => {
