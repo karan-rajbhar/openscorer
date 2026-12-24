@@ -284,8 +284,8 @@ export function replayOnDevice(
 /**
  * Whether `action` changed something that was there `before` it. Sent
  * without an answer, it cannot be taken back here: the server may have it,
- * and would refuse what is scored without. After an End innings or a first
- * pick nothing is lost: the next choice comes to the same.
+ * and would refuse what is scored without: every ball after an End innings.
+ * After a first pick nothing is lost: the next choice comes to the same.
  */
 export function changesWhatWas(action: QueuedAction, before: ReplayedContext): boolean {
   switch (action.type) {
@@ -293,8 +293,6 @@ export function changesWhatWas(action: QueuedAction, before: ReplayedContext): b
       return Boolean(before.strikerId && before.nonStrikerId && !before.needsBatsman);
     case "setBowler":
       return Boolean(before.bowlerId && !before.needsBowler);
-    case "endInnings":
-      return false;
     default:
       return !LOG_ENTRY_TYPES.has(action.type);
   }

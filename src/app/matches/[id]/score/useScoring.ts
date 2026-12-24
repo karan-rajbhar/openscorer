@@ -220,6 +220,9 @@ function awaitsUndo(pending: readonly QueuedAction[]): boolean {
 /** An End innings sent with no reply: queued, and said so. */
 const END_NOT_CONFIRMED =
   "No connection: the end of the innings is not confirmed yet. It is sent again.";
+/** Undo of that one. */
+const END_MAY_BE_SAVED =
+  "The innings may be over already. Undo works again once there is a signal.";
 
 /**
  * Single-responsibility hook: all scoring state + data fetching.
@@ -2654,9 +2657,11 @@ export function useScoring(
     if (saving || !queuedLast || !before) {
       // Or the ball is on the server, and what was before it not known here.
       toast.error(
-        saving && !isOfflineNow()
-          ? "Still saving the last change. Try again in a moment."
-          : "Undo needs a connection for this one. Try again when you have signal.",
+        saving && queuedLast?.type === "endInnings"
+          ? END_MAY_BE_SAVED
+          : saving && !isOfflineNow()
+            ? "Still saving the last change. Try again in a moment."
+            : "Undo needs a connection for this one. Try again when you have signal.",
       );
       setUndoNotice(null);
       return;

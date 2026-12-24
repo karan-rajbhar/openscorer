@@ -871,8 +871,9 @@ describe("Undo on a line without answers", () => {
     expect(notSaved()).toEqual([]);
   }
 
-  it("takes back an End innings tapped by mistake, and scoring goes on", async () => {
+  it("takes back an End innings tapped by mistake that was not sent, and scoring goes on", async () => {
     const r = await noAnswers();
+    signal(false);
     await doing(() => r.current.handleEndInnings());
     expect(lists(r)).toEqual([2, "b1", "a1"]);
     await undo(r);
@@ -882,14 +883,20 @@ describe("Undo on a line without answers", () => {
     expect(ballsStored()).toEqual([4]);
   });
 
-  it("shows an End innings that the server has after all", async () => {
+  it.each([
+    ["has it", { answers: Infinity, lost: true }],
+    ["does not have it yet", {}],
+  ])("leaves an End innings that was sent, and says why: the server %s", async (_what, line) => {
     const r = await noAnswers();
-    Object.assign(net, { answers: Infinity, lost: true });
+    Object.assign(net, line);
     await doing(() => r.current.handleEndInnings());
     await undo(r);
     await settled();
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "The innings may be over already. Undo works again once there is a signal.",
+    );
     expect(lists(r)).toEqual([2, "b1", "a1"]);
-    net.lost = false;
+    Object.assign(net, { answers: Infinity, lost: false });
     // Undo opens the innings again, as after any End innings.
     await undo(r);
     expect(lists(r)[0]).toBe(1);
