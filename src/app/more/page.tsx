@@ -9,6 +9,7 @@ import {
   SettingsSection,
 } from "~/components/layout/account-sections";
 import { PageContainer, PageHeader } from "~/components/layout/page";
+import { ReportsRow } from "~/components/reports/reports-row";
 import { useAuth } from "~/lib/auth";
 import { cn } from "~/lib/utils";
 
@@ -32,6 +33,7 @@ export default function MorePage() {
       >
         <div className="space-y-6 sm:space-y-8">
           <AccountCard />
+          <ReportsRow />
           <PlacesSection />
           {user && <CreateSection />}
         </div>

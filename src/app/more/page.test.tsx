@@ -15,6 +15,7 @@ vi.mock("~/components/follow/push-settings", () => ({
   NotificationSettings: () => null,
 }));
 vi.mock("~/components/invite-dialog", () => ({ InviteDialog: () => null }));
+vi.mock("~/components/reports/reports-row", () => ({ ReportsRow: () => null }));
 
 import MorePage from "./page";
 

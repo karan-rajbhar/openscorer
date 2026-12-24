@@ -115,6 +115,7 @@ export const PRIVACY: LegalText = {
           "whom you blocked, so that your lists leave them out",
           "who last accepted our terms here",
           "in the app, what you last opened from the search",
+          "what you reported without being signed in, for a week",
         ],
         "When you sign out, the matches, the players and whom you blocked are cleared. Balls that have not been sent stay until they are sent.",
       ],

@@ -45,7 +45,7 @@ const linksIn = (texts: string[]) => texts.flatMap(piecesOf).flatMap((p) => (typ
 const ALL = [...wordsOf(PRIVACY), ...wordsOf(TERMS), BY_CONTINUING, PRIVACY.lead, TERMS.lead];
 
 /** Built beside this one. Each goes from here once it is there. */
-const COMING = ["/account/delete", "/blocked"];
+const COMING = ["/account/delete"];
 
 const AppTerms = PAGES[3]![2];
 

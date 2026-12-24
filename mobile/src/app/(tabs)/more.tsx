@@ -3,6 +3,7 @@ import { LogIn, Search, Settings, Share2, Users, UserRound, UsersRound } from "l
 import { useRef, type ComponentRef } from "react";
 import { ScrollView, Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
+import { ReportsRow } from "@/reports/reports-row";
 import { Avatar } from "@/ui/avatar";
 import { EntityCard } from "@/ui/entity";
 import { go } from "@/ui/go";
@@ -25,6 +26,7 @@ export default function More() {
     <ScrollView ref={page} style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
       <ScreenTitle title="More" />
       {user && <EntityCard title={name} note="Your player page" lead={<Avatar name={name} url={user.user_metadata.avatar_url} size={52} />} onPress={() => go(`/players/${user.id}`)} />}
+      <ReportsRow />
       <List>
         <Row icon={UsersRound} title="Teams" onPress={() => go("/teams")} />
         <Row icon={Users} title="Players" onPress={() => go("/players")} />
