@@ -26,6 +26,17 @@ describe("a rule", () => {
     expect((await p.rules()).purse).toBe(25_000);
   });
 
+  it("stands there at once also where somebody else changed another one before", async () => {
+    const p = await open();
+    await p.other({ base_price: 300 });
+    net.news = 2_000;
+    p.tap("rule-purse");
+    p.type("purse", "25000");
+    p.tap("save-rule");
+    await p.pass(300);
+    expect([p.says("rule-purse"), p.says("rule-base_price")]).toEqual([expect.stringContaining("25,000 pts"), expect.stringContaining("300 pts")]);
+  });
+
   it("goes nowhere while something is wrong with it, which is said at its field", async () => {
     const p = await open();
     p.tap("rule-purse");
@@ -62,6 +73,20 @@ describe("a rule", () => {
     p.tap("save-rule");
     await p.pass(300);
     expect(p.says("rule-purse")).toContain("25,000 pts");
+  });
+
+  it("is saved with the keyboard's own key too, once", async () => {
+    const p = await open();
+    p.tap("rule-purse");
+    p.type("purse", "0");
+    p.enter("purse");
+    expect(p.says("sheet")).toContain("The purse is a whole amount above 0");
+    p.type("purse", "25000");
+    p.enter("purse");
+    p.enter("purse");
+    await p.pass(600);
+    expect(sent).toEqual([{ purse: 25_000 }]);
+    expect(p.says("sheet")).toBeNull();
   });
 
   it("begins with what is there each time its sheet is opened", async () => {
@@ -133,6 +158,16 @@ describe("with a player on the block", () => {
     expect(p.says("rule-squads")).toContain("3 to 6 players");
   });
 
+  it("the keyboard's own key saves nothing either", async () => {
+    const p = await open({ players: 3, done: [{ type: "start" }] });
+    p.tap("rule-purse");
+    p.type("purse", "25000");
+    await p.command({ type: "next", player_id: "p1" });
+    p.enter("purse");
+    await p.pass(300);
+    expect([sent, heard.toasts, p.value("purse")]).toEqual([[], [], "25000"]);
+  });
+
   it("the way there is a tap away", async () => {
     const p = await open({ players: 3, done: [{ type: "start" }, { type: "next", player_id: "p1" }] });
     p.tap("why-not");
@@ -152,6 +187,8 @@ describe("a switch", () => {
     await p.pass(1_500, turned);
     expect(sent).toEqual([{ reoffer_unsold: false }, { owner_bidding: true }]);
     expect(await p.rules()).toMatchObject({ reoffer_unsold: false, owner_bidding: true });
+    // At which part of their price nobody comes up again now.
+    expect(p.says("rule-reoffer_percent")).toBeNull();
   });
 
   it("turns back when it did not arrive, and it is said why", async () => {
@@ -191,7 +228,7 @@ describe("a switch", () => {
 describe("bids from phones", () => {
   it("ask for what they need: an owner for each team, the seconds, and only then whether it sells by itself", async () => {
     const p = await open();
-    expect(p.says("rule-timer_seconds")).toBeNull();
+    expect([p.says("name-owners"), p.says("rule-timer_seconds")]).toEqual([null, null]);
     p.tap("rule-owner_bidding");
     expect(p.says("name-owners")).toContain("0 of 2 teams have an owner signed in");
     p.tap("name-owners");
@@ -273,8 +310,12 @@ describe("how much a bid adds", () => {
     p.tap("steps-bigger");
     expect(p.value("from-1")).toBe("1000");
     p.type("from-2", "900");
+    // What was chosen before is chosen: nothing begins again.
+    p.tap("steps-bigger");
+    expect(p.value("from-2")).toBe("900");
     p.tap("save-rule");
     expect(p.says("sheet")).toContain("Must be more than 1,000, where the level before starts");
+    expect(p.field()).toBe("from-2");
     p.tap("Remove the step from 900");
     p.tap("Add a step");
     expect([p.value("from-2"), p.value("adds-2")]).toEqual(["2000", "400"]);
@@ -287,6 +328,14 @@ describe("how much a bid adds", () => {
     p.tap("save-rule");
     await p.pass(300);
     expect(p.says("rule-increments")).toContain("How much a bid adds 100 pts");
+  });
+
+  it("has six steps at most", async () => {
+    const p = await open();
+    p.tap("rule-increments");
+    p.tap("steps-bigger");
+    for (let n = 3; n < 6; n++) p.tap("Add a step");
+    expect([p.value("from-5"), p.says("Add a step")]).toEqual([expect.any(String), null]);
   });
 });
 
@@ -306,6 +355,7 @@ describe("who comes next", () => {
     const p = await open({ rules: { categories: THREE } });
     p.tap("rule-order");
     p.tap("order-category");
+    expect(["Move Captains up", "Move Captains down", "Move Keepers up", "Move Keepers down"].map(p.takes)).toEqual([false, true, true, false]);
     p.tap("Move Keepers up");
     p.tap("Move Captains down");
     expect(heard.spoken).toEqual(["Keepers is number 2 of 3", "Captains is number 2 of 3"]);
@@ -330,8 +380,12 @@ describe("the other rules", () => {
   it("each have a sheet with their own field", async () => {
     const p = await open();
     p.tap("rule-unit");
+    expect(p.value("currency")).toBeUndefined();
     p.tap("unit-money");
     expect(p.value("currency")).toBe("₹");
+    p.type("currency", "Rs");
+    expect(p.says("unit-money")).toContain("The purse is Rs10,000");
+    p.type("currency", "₹");
     p.tap("save-rule");
     await p.pass(600);
     p.tap("rule-reoffer_percent");
@@ -347,6 +401,12 @@ describe("the other rules", () => {
     await p.pass(600);
     expect(sent).toEqual([{ unit: "money", currency: "₹" }, { reoffer_percent: 75 }, { min_squad: 6, max_squad: 6 }]);
     expect(p.says("rule-squads")).toContain("6 players");
+  });
+
+  it("have the categories below them, on a page of their own", async () => {
+    const p = await open();
+    p.tap("part-categories");
+    expect(heard.went).toEqual(["/tournaments/t1/auction/categories"]);
   });
 
   it("say at once when the purse no longer fills the squads", async () => {

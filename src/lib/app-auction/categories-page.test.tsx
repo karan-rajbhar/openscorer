@@ -21,7 +21,10 @@ describe("the categories", () => {
     p.tap("add-category");
     p.tap("save-category");
     expect(p.says("sheet")).toContain("Give each category a name");
+    expect(p.field()).toBe("category-name");
     p.type("category-name", "Keepers");
+    p.enter("category-name");
+    expect(p.field()).toBe("category-base_price");
     p.type("category-base_price", "300");
     // A second tap makes no second one.
     p.twice("save-category");
@@ -135,6 +138,19 @@ describe("one category", () => {
     expect(p.says("category-rules")).not.toContain("at most");
   });
 
+  it("without which no team could fill its squad can neither be as dear as the others nor go, and it is said why", async () => {
+    const p = await one("b", { rules: { base_price: 4_000, categories: [category("b", "Juniors")] } });
+    p.tap("category-rules");
+    p.type("category-base_price", "4000");
+    p.tap("save-category");
+    expect(p.says("sheet")).toContain("Teams cannot fill their squads: 3 players at 4,000 pts each is 12,000 pts");
+    p.tap("close-sheet");
+    p.tap("delete-category");
+    expect(p.says("sheet")).toContain("Teams cannot fill their squads: 3 players at 4,000 pts each is 12,000 pts");
+    expect(p.takes("delete-it")).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
   it("left as it was is closed, and nothing is sent", async () => {
     const p = await one("a");
     p.tap("category-rules");
@@ -160,6 +176,8 @@ describe("one category", () => {
   });
 
   it("lets go of a player with a tap, two of them one after the other", async () => {
+    // The documents come much later than the yes: nobody is back in between.
+    net.news = 1_000;
     const p = await one("a");
     await p.put(["p1", "p2", "p3"], "a");
     p.twice("Take Player p1 out of Captains");
@@ -174,12 +192,23 @@ describe("one category", () => {
     heard.back!();
     await p.pass(600);
     expect(p.says("in-Player p3")).toBe("Player p3");
+    expect(p.takes("Take Player p3 out of Captains")).toBe(true);
+  });
+
+  it("lets go of who somebody else took out at the same moment as well", async () => {
+    const p = await one("a");
+    await p.put(["p1", "p2"], "a");
+    await p.put(["p1", "p2"], null, false);
+    p.tap("Take Player p1 out of Captains");
+    await p.pass(600);
+    expect([p.says("in-Player p1"), p.says("in-Player p2")]).toEqual([null, null]);
   });
 
   it("keeps the search while something is typed in it, also when no more than eight are left", async () => {
     const p = await one("a", { players: 9 });
     await p.put(Array.from({ length: 9 }, (_, i) => `p${i + 1}`), "a");
-    p.type("search", "p7");
+    // A keyboard puts a space after a word it knows.
+    p.type("search", "p7 ");
     p.tap("Take Player p7 out of Captains");
     await p.pass(600);
     expect(p.all()).toContain("Nobody of this name is in it");
@@ -221,6 +250,7 @@ describe("one category", () => {
     expect(p.says("in-Player p2")).toContain("On the block");
     expect(p.says("Take Player p1 out of Captains")).toBeNull();
     // Its rules wait for the player on the block, its players do not.
+    expect(p.says("why-not")).toContain("Its players can be moved all the same");
     expect(p.takes("category-rules")).toBe(false);
     expect(p.takes("delete-category")).toBe(false);
     p.tap("put-players");
@@ -239,6 +269,15 @@ describe("one category", () => {
     expect(heard.went).toEqual(["back"]);
     expect(heard.toasts).toEqual(["Captains is deleted"]);
     expect((await p.pool()).every((player) => player.category_id === null)).toBe(true);
+  });
+
+  it("cannot be deleted once a player is up, which is said in the question itself", async () => {
+    const p = await one("a", { done: [{ type: "start" }] });
+    p.tap("delete-category");
+    expect(p.takes("delete-it")).toBe(true);
+    await p.command({ type: "next", player_id: "p1" });
+    expect(p.says("sheet")).toContain("Sell or pass the player on the block, then change the categories");
+    expect(p.takes("delete-it")).toBe(false);
   });
 
   it("being deleted stays there until the server's yes, also where the news of it comes first", async () => {
@@ -299,7 +338,7 @@ describe("the players for a category", () => {
     const p = await choose();
     await p.put(["p9"], "a");
     expect(p.takes("put-ticked")).toBe(false);
-    p.type("search", "p7");
+    p.type("search", "p7 ");
     expect(p.says("tick-Player p1")).toBeNull();
     p.tap("tick-Player p7");
     // On to the next name.
@@ -317,6 +356,23 @@ describe("the players for a category", () => {
     expect(heard.went).toEqual(["back"]);
     // Not how many are in it: it had one.
     expect(heard.toasts).toEqual(["2 players put in Captains"]);
+  });
+
+  it("can be all four hundred", async () => {
+    const p = await choose({ players: 400 });
+    p.tap("Tick all: In no category");
+    expect(p.says("put-ticked")).toBe("Put 400 players in Captains");
+    p.tap("put-ticked");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["400 players put in Captains"]);
+    expect((await p.pool()).filter((player) => player.category_id === "a")).toHaveLength(400);
+  });
+
+  it("have to be put up first", async () => {
+    const p = await choose({ players: 0 });
+    expect(p.all()).toContain("No players are put up yet");
+    p.tap("Add players");
+    expect(heard.went).toEqual(["/tournaments/t1/auction/players"]);
   });
 
   it("can still be looked for when the list becomes a short one under what is typed", async () => {
@@ -396,6 +452,7 @@ describe("the players for a category", () => {
     expect(heard.toasts).toEqual(["Not moved: Player p1 (on the block)"]);
     expect(heard.went).toEqual([]);
     expect(p.says("put-ticked")).toBe("Tick who goes in Captains");
+    expect(p.says("tick-Player p1")).toBe("Player p1 On the block");
   });
 
   it("stay ticked when there is no network", async () => {

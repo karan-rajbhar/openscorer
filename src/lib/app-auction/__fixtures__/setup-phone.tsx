@@ -1,4 +1,4 @@
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { useEffect, type ComponentType, type ReactNode, type Ref } from "react";
 import { vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import type { RulesChange } from "~/lib/auction/rules";
@@ -59,7 +59,12 @@ const OWN: Record<string, unknown> = {
   Tiles: ({ items, value, onChange }: { items: { value: string; label: string }[]; value: string | null; onChange: (value: string) => void }) =>
     items.map((i) => <button key={i.value} type="button" data-testid={`tile-${i.value}`} aria-pressed={i.value === value} onClick={() => onChange(i.value)}>{i.label}</button>),
   // The name a screen reader says: its own, else the one over it.
-  Field: ({ accessibilityLabel, ...of }: Of & { accessibilityLabel?: string }) => <div data-testid={`name-${of.testID}`} title={accessibilityLabel ?? of.label}><PlainField {...of} /></div>,
+  Field: ({ accessibilityLabel, ref, onSubmitEditing, ...of }: Of & { accessibilityLabel?: string; ref?: Ref<HTMLDivElement>; onSubmitEditing?: () => void }) => (
+    <div ref={ref} tabIndex={-1} data-testid={`name-${of.testID}`} title={accessibilityLabel ?? of.label}>
+      <PlainField {...of} />
+      <button type="button" data-testid={`enter-${of.testID}`} onClick={onSubmitEditing} />
+    </div>
+  ),
   Sheet: ({ open, title, note, children, footer, onClose }: Of) => (open ? <section data-testid="sheet">{title} {note} {children} {footer} <button type="button" data-testid="close-sheet" onClick={onClose} /></section> : null),
   Dock: ({ problem, children }: Of) => <footer>{problem} {children}</footer>,
   Empty: ({ title, note, action, onAction }: Of) => <div>{title} {note} <button type="button" data-testid={action} onClick={onAction}>{action}</button></div>,
@@ -161,8 +166,9 @@ async function hall({ rules = {}, players = 0, done = [] }: Hall) {
   });
   await store.createAuction(ds, "org", "t1");
   await store.saveRules(ds, "org", "t1", { purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 3, max_squad: 5, ...rules });
-  // Not put up in the order of their names.
-  if (ids.length) await store.addPoolPlayers(ds, "org", "t1", [...ids].reverse(), { trusted: true });
+  // Not put up in the order of their names; a hundred at a time, as the server takes them.
+  const turned = [...ids].reverse();
+  for (let i = 0; i < ids.length; i += 100) await store.addPoolPlayers(ds, "org", "t1", turned.slice(i, i + 100), { trusted: true });
 }
 
 let commands = 0;
@@ -192,6 +198,10 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     twice: (id: string) => { const key = page.getByTestId(id); act(() => { key.click(); key.click(); }); },
     type: (id: string, value: string) => { fireEvent.input(page.getByTestId(id), { target: { value } }); },
     value: (id: string) => (at_(id) as HTMLInputElement | null)?.value,
+    /** The key at the end of the keyboard: "Done", or on to the next field. */
+    enter: (id: string) => { fireEvent.click(page.getByTestId(`enter-${id}`)); },
+    /** The field that is typed in. */
+    field: () => (document.activeElement as HTMLElement | null)?.dataset.testid?.replace("name-", ""),
     /** What a screen reader calls a field. */
     called: (id: string) => at_(`name-${id}`)?.title,
     /** What it says; null: it is not there. */
@@ -218,7 +228,7 @@ export async function phone(name: string, { at = {}, ...of }: Hall & { at?: Reco
     },
     pool: async () => ((await ds.getById(AUCTION_POOL, "t1"))!.players as { id: string; category_id: string | null }[]),
     /** Players go into a category, or out of it, on another phone. */
-    put: async (ids: string[], category: string | null) => { await store.setPlayersCategory(ds, "org", "t1", ids, category); await hear(); },
+    put: async (ids: string[], category: string | null, news = true) => { await store.setPlayersCategory(ds, "org", "t1", ids, category); if (news) await hear(); },
     /** Another organiser takes a player off the list. */
     drop: async (id: string) => { await store.removePoolPlayer(ds, "org", "t1", id); await hear(); },
   };
