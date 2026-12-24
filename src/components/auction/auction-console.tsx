@@ -599,11 +599,11 @@ function Block({
   const again = aim.missed ? `Now ${now}. Tap again` : null;
 
   // Keys do what the buttons do, under the same conditions: a key for a
-  // greyed-out button does nothing.
+  // greyed-out button does nothing, nor one for the docked ones at rest.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const key = consoleKeyOf(event);
-      if (!key || !idle) return;
+      if (!key || !idle || (settling && key.kind !== "bid")) return;
       onPressIn();
       if (key.kind === "undo") tap({ type: "undo" });
       else if (key.kind === "sell" && leader) tap({ type: "sell" });
@@ -629,6 +629,7 @@ function Block({
     onPressIn,
     paused,
     rules,
+    settling,
     tap,
   ]);
 
@@ -1243,11 +1244,13 @@ export function AuctionConsole({
     snap.refresh,
   );
   const lot = live?.lot ?? null;
+  const cameUp = useJustChanged(`${lot?.seq ?? ""}`, SETTLE_MS);
   // An owner's bid from their phone changes what the buttons do: a tap
   // meant for what stood there before is not sent.
   const aim = useAim(lot ? `${lot.seq}:${lot.team_id}:${lot.amount}` : "", {
     rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS,
-    own: own === "bid" || own === "undo",
+    // A sale undone brings its player back up: other keys lie there now.
+    own: own === "bid" || (own === "undo" && !cameUp),
     busy,
   });
   const seconds = useCountdown(lot?.deadline, snap.offset);
