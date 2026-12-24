@@ -99,6 +99,12 @@ export async function isAccountBlocked(
   return (await accountStatus(uid, maxAgeMs)).blocked;
 }
 
+/** Blocks an account, as "Disable account" in the console does: out everywhere, and not let in again. */
+export async function blockAccount(uid: string): Promise<void> {
+  await getAdminAuth().updateUser(uid, { disabled: true });
+  await signOutEverywhere(uid);
+}
+
 /** Whether a sign-in no longer counts (`auth_time`: when it was made, s). */
 export async function isSessionOver(session: {
   uid: string;

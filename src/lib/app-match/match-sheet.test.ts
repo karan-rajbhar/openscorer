@@ -13,11 +13,12 @@ vi.doMock("@/bridge/haptics", () => ({ play: vi.fn() }));
 // The app has its own copies: its hooks are run by the one React here.
 for (const name of ["react", "zustand/esm/index.mjs"]) vi.doMock(`../../../mobile/node_modules/${name}`, () => vi.importActual(name.split("/")[0]!));
 // `as string`: the site's type check does not know the app's own modules.
-const { leaveMatchSheet, openClub, openMore, openScorers, showStep, useMatchSheet, useScorersOpen } = (await import("../../../mobile/src/matches/match-sheet-store" as string)) as {
+const { leaveMatchSheet, openClub, openMore, openScorers, showBlock, showStep, useMatchSheet, useScorersOpen } = (await import("../../../mobile/src/matches/match-sheet-store" as string)) as {
   leaveMatchSheet: () => void;
   openClub: (match: Match, club: string) => void;
   openMore: (match: Match) => void;
   openScorers: (match: Match) => void;
+  showBlock: (whom: { id: string; name: string }) => void;
   showStep: (step: string) => void;
   useMatchSheet: { getState: () => unknown };
   useScorersOpen: (match: string) => boolean;
@@ -49,6 +50,14 @@ it("goes back from a step to \"⋯\", but away when the question about its club 
   leaveMatchSheet();
   expect(useMatchSheet.getState()).toMatchObject({ open: true, view: "more" });
   openClub(first, "c1");
+  leaveMatchSheet();
+  expect(useMatchSheet.getState()).toMatchObject({ open: false });
+});
+
+it("goes away from the question whether to block who made it: the report before that is sent", () => {
+  openMore(first);
+  showStep("flag");
+  showBlock({ id: "u1", name: "Ravi Sen" });
   leaveMatchSheet();
   expect(useMatchSheet.getState()).toMatchObject({ open: false });
 });

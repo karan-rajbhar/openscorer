@@ -100,5 +100,11 @@ service cloud.firestore {
     match /player_claims/{id}            { allow read, write: if false; }
     match /player_links/{id}             { allow read, write: if false; }
     match /player_merges/{id}            { allow read, write: if false; }
+
+    // What was reported and by whom, who may read that (put there by hand,
+    // in the console), and whom each person blocked: Admin SDK only.
+    match /reports/{id}                  { allow read, write: if false; }
+    match /moderators/{id}               { allow read, write: if false; }
+    match /blocks/{id}                   { allow read, write: if false; }
   }
 }

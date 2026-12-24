@@ -14,6 +14,12 @@
  */
 
 import { createHash } from "node:crypto";
+import {
+  blockersOf,
+  CANNOT_BE_ADDED,
+  hasBlocked,
+  renameInBlocks,
+} from "~/lib/blocks/store";
 import { chunk, type DataSource, type Doc } from "~/lib/firebase/datasource";
 import { canonicalJson } from "~/lib/firebase/derive.mjs";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
@@ -486,6 +492,10 @@ export async function inviteOwner(
     throw new AuctionError(OWNERS_FULL);
   }
   if (memberId) {
+    const owns = team.owners.some((owner) => owner.id === memberId);
+    if (!owns && (await hasBlocked(ds, memberId, by))) {
+      throw new AuctionError(CANNOT_BE_ADDED);
+    }
     const result = await addOwner(ds, id, teamId, memberId);
     if (result !== "missing") {
       const member = (await ds.getById(
@@ -808,10 +818,21 @@ export async function addPoolPlayers(
     unsigned.length > 0
       ? await poolablePlaceholders(ds, by, unsigned, teamIds)
       : new Set<string>();
+  // Not of those who sent in their name themselves.
+  const blockedBy =
+    trusted || sentIn || unsigned.length === users.length
+      ? new Set<string>()
+      : await blockersOf(ds, by);
   for (const user of users) {
     const allowed =
       trusted || user.is_placeholder !== true || poolable.has(user.id);
-    if (allowed) {
+    if (blockedBy.has(user.id)) {
+      skipped.push({
+        id: user.id,
+        name: user.full_name || "Player",
+        reason: CANNOT_BE_ADDED,
+      });
+    } else if (allowed) {
       const card = poolPlayerOf(user, statsOf.get(user.id));
       // A profile the auction has just made may later be merged into the
       // player it turns out to be (`mergePoolPlayer`).
@@ -1062,6 +1083,9 @@ export async function mergePoolPlayer(
     const may = await poolablePlaceholders(ds, by, [to], teamIds);
     if (!may.has(to)) throw new AuctionError(OTHER_TEAMS_PLAYER);
   }
+  if (!keeperIn && (await hasBlocked(ds, to, by))) {
+    throw new AuctionError(CANNOT_BE_ADDED);
+  }
   const [leftover, squads, pools, registrations, career] = await Promise.all([
     playerLeftover(ds, from),
     ds.query("team_players", [{ field: "user_id", op: "==", value: from }], {
@@ -1215,6 +1239,7 @@ export async function mergePoolPlayer(
     followKey("player", from),
     followKey("player", to),
   );
+  await renameInBlocks(ds, from, to);
   return { name: card.name };
 }
 

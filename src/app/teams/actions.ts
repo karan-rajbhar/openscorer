@@ -722,6 +722,16 @@ export async function addExistingPlayerQuick(
   userId: string,
   matchId?: string | null,
 ) {
+  return addExisting(teamId, userId, matchId, false);
+}
+
+/** `queued`: from {@link addSquadPlayerQueued}, which is not refused over a block. */
+async function addExisting(
+  teamId: string,
+  userId: string,
+  matchId: string | null | undefined,
+  queued: boolean,
+) {
   try {
     const db = await createServerClient();
     const {
@@ -735,6 +745,7 @@ export async function addExistingPlayerQuick(
       p_team_id: teamId,
       p_user_id: userId,
       ...(matchId ? { p_match_id: matchId } : {}),
+      ...(queued ? { p_queued: true } : {}),
     });
     if (error) {
       console.error("Error adding player:", error);
@@ -862,7 +873,7 @@ export async function addSquadPlayerQueued(
         matchId,
         actionId,
       )
-    : await addExistingPlayerQuick(payload.teamId, payload.userId, matchId);
+    : await addExisting(payload.teamId, payload.userId, matchId, true);
   if (result.error || !result.data) {
     const error = result.error ?? "Could not add player";
     return {
@@ -957,6 +968,14 @@ async function setSquadRole(
   return error?.message ?? null;
 }
 
+/** Refused when they blocked whoever adds them; who is in the squad already is told so instead. */
+async function mayAdd(db: ServerClient, teamId: string, userId: string): Promise<{ id: string } | { error: string }> {
+  const { error } = await db.rpc("assert_may_add", { p_user_id: userId });
+  if (!error) return { id: userId };
+  const { data: inSquad } = await db.from("team_players").select("id").eq("team_id", teamId).eq("user_id", userId).limit(1);
+  return inSquad?.length ? { id: userId } : { error: error.message };
+}
+
 /** Who joins the squad with `role` when `userId` is picked, or why they may not. */
 async function whoToAdd(
   db: ServerClient,
@@ -976,7 +995,7 @@ async function whoToAdd(
     const now = data?.[userId];
     return now ? whoToAdd(db, teamId, now, role) : { error: "That player no longer exists" };
   }
-  if (player.is_placeholder !== true) return { id: userId };
+  if (player.is_placeholder !== true) return mayAdd(db, teamId, userId);
   const refused = await placeholderRefusal(db, teamId, userId, false);
   return refused ? { error: addPlayerError(refused) } : { id: userId };
 }

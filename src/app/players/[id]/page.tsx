@@ -41,6 +41,8 @@ import { ShareProfileButton } from "~/components/players/share-profile-button";
 import { playerDetailLine, playingRoleLabel } from "~/lib/player-profile";
 import { EditUsernameDialog } from "~/components/players/edit-username-dialog";
 import { InviteDialog } from "~/components/invite-dialog";
+import { BlockButton } from "~/components/blocks/block-dialog";
+import { ReportButton } from "~/components/reports/report-dialog";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { PinnedTitle } from "~/components/ds/pinned-title";
 import { ContentSheet, pinnedPage, ScreenBar } from "~/components/ds/screen";
@@ -449,6 +451,13 @@ export default async function PlayerPage({
     </>
   );
 
+  const aboutThem = !isSelf && (
+    <ActionsSheet title={user.full_name} label="More about this player">
+      <ReportButton kind="player" id={user.id} />
+      <BlockButton whom={{ id: user.id, name: user.full_name }} />
+    </ActionsSheet>
+  );
+
   return (
     <PageContainer stack={false} className={pinnedPage}>
       {/* Phones: the screen's own bar instead of the header. */}
@@ -471,6 +480,7 @@ export default async function PlayerPage({
                 {ownTools}
               </ActionsSheet>
             )}
+            {aboutThem}
           </>
         }
       />
@@ -495,6 +505,7 @@ export default async function PlayerPage({
             )}
             <ShareProfileButton name={user.full_name} />
             {ownTools}
+            {aboutThem}
           </>
         }
       >

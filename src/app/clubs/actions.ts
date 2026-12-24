@@ -340,6 +340,8 @@ export async function inductHallOfFame(
       revalidatePath(`/clubs/${clubId}`);
       return { error: "This player already has this honour" };
     }
+    const { error: refused } = await db.rpc("assert_may_add", { p_user_id: data.playerId });
+    if (refused) return { error: refused.message };
 
     const refusal = await allowanceRefusal(db, "entry");
     if (refusal) return { error: refusal };
@@ -575,6 +577,8 @@ export async function inviteClubMember(
         shareEmail: null,
       };
     }
+    const { error: refused } = await db.rpc("assert_may_add", { p_user_id: existingUser.id });
+    if (refused) return { error: refused.message };
     const now = new Date().toISOString();
     const { error } = existingMember
       ? await db

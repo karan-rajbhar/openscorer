@@ -25,6 +25,7 @@ import { CouldNotLoad, Empty, MatchCardBone } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { useShownMatches } from "~/lib/blocks/use-blocks";
 import { runsTeam } from "~/lib/claims/on-device";
 import type { Match } from "~/lib/match-types";
 
@@ -62,8 +63,10 @@ export default function Home() {
   ]);
   const pull = usePull(refresh);
 
+  const shown = useShownMatches(who?.teamIds);
   const parts = homeParts({
-    live: live.data ?? [], mine: mine.matches, soon: soon.data ?? [], latest: latest.data ?? [], ofTeams: ofTeams.data ?? [], who, feed: feed.data ?? null,
+    live: shown(live.data ?? []), mine: mine.matches, soon: shown(soon.data ?? []), latest: shown(latest.data ?? []), ofTeams: shown(ofTeams.data ?? []), who,
+    feed: feed.data ? { ...feed.data, upcoming: shown(feed.data.upcoming as unknown as Match[]) as unknown as typeof feed.data.upcoming } : null,
   }, now);
   const act = actOf(user?.id, scoring, parts.live, mine.matches, now);
   const make = () => go(user ? "/matches/create" : "/sign-in");

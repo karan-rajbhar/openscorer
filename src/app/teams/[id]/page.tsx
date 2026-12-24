@@ -51,6 +51,7 @@ import { TeamStatsView } from "~/components/teams/team-stats-view";
 import { teamStatsOf } from "~/lib/team-stats";
 import { PageTrail } from "~/components/ds/page-trail";
 import { backLabelOf, parentOf, teamTrail } from "~/lib/navigation";
+import { ReportButton } from "~/components/reports/report-dialog";
 import { ActionsSheet } from "~/components/ds/actions-sheet";
 import { PinnedTitle } from "~/components/ds/pinned-title";
 import { PinnedTabs } from "~/components/ds/tabs";
@@ -389,6 +390,7 @@ export default async function TeamDetailsPage({
                 only="calendar"
               />
               {editTeam}
+              <ReportButton kind="team" id={team.id} />
             </ActionsSheet>
           </>
         }
@@ -410,6 +412,9 @@ export default async function TeamDetailsPage({
           <>
             <EntityActions kind="team" id={team.id} name={team.name} />
             {editTeam}
+            <ActionsSheet title={team.name}>
+              <ReportButton kind="team" id={team.id} />
+            </ActionsSheet>
           </>
         }
         labels={

@@ -25,6 +25,8 @@ describe("navSectionOf", () => {
     ["/players/@rahul", "more"],
     ["/more", "more"],
     ["/invitations", "more"],
+    ["/blocked", "more"],
+    ["/reports", "more"],
   ])("puts %s under %s", (path, section) => {
     expect(navSectionOf(path)).toBe(section);
   });

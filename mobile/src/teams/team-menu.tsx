@@ -1,4 +1,4 @@
-import { CalendarPlus, ListOrdered, LogOut, Pencil, Share2, Shield, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, Flag, ListOrdered, LogOut, Pencil, Share2, Shield, UserPlus, type LucideIcon } from "lucide-react-native";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { useAct } from "@/data/use-act";
@@ -10,6 +10,7 @@ import { List, Row } from "@/ui/list";
 import { setTeamClub } from "~/app/clubs/club-teams";
 import { useAuth } from "~/lib/auth";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
+import { reportTitle } from "~/lib/reports/words";
 import { squadText, teamLinkText } from "./team";
 import type { ViewProps } from "./team-sheet";
 
@@ -41,6 +42,7 @@ export function TeamMenu({ d: { team, squad }, viewer, onView, onClose }: ViewPr
         {row(Share2, "Share the team", share(teamLinkText(team, SITE_URL)))}
         {squad.length ? row(ListOrdered, "Send the squad", share(squadText(team, squad, SITE_URL)), "The names as a message") : null}
         {CALENDAR_FOLLOWS ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("team", team.id)), "Its matches, kept up to date") : null}
+        {row(Flag, reportTitle("team"), () => onView({ at: "report" }))}
       </List>
     </>
   );

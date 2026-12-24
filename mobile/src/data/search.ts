@@ -21,9 +21,9 @@ export function useNames(words: string) {
     queryFn: async () => {
       const [players, teams, clubs, tournaments] = await Promise.all([
         find<PlayerFound>("users", words, "id, full_name, username, avatar_url"),
-        find<TeamFound>("teams", words, "id, name, short_name, logo_url"),
-        find<ClubFound & { is_public: boolean | null }>("clubs", words, "id, name, short_name, location, logo_url, is_public"),
-        find<TournamentFound>("tournaments", words, "id, name, status, start_date, end_date"),
+        find<TeamFound>("teams", words, "id, name, short_name, logo_url, created_by"),
+        find<ClubFound & { is_public: boolean | null }>("clubs", words, "id, name, short_name, location, logo_url, is_public, owner_id"),
+        find<TournamentFound>("tournaments", words, "id, name, status, start_date, end_date, created_by"),
       ]);
       // A private club is for its members, who have it under Clubs.
       const open = clubs.filter((c) => c.is_public !== false);

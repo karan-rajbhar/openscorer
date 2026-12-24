@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, STEPS, whenOf } from "../../../mobile/src/matches/more";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, pagesOnTop, STEPS, whenOf } from "../../../mobile/src/matches/more";
 import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -8,14 +8,15 @@ const all = { scorer: true, streamer: true, organiser: true, club: true };
 const innings = [makeInnings({ total_balls: 120 })];
 
 describe("what \"⋯\" on a match's page offers", () => {
-  const keys = (match: Match, rights = nobody) => moreOf(match, rights).map((group) => group.map((i) => i.key));
+  /** All but the last of the first group, which is there for everybody ("flag"). */
+  const keys = (match: Match, rights = nobody) => moreOf(match, rights).map((group) => group.map((i) => i.key).filter((key) => key !== "flag"));
 
   it("has a report of a match that is over, and a way to say that it is wrong", () => {
     expect(keys(makeMatch({ status: "completed", innings }))).toEqual([["report", "wrong"]]);
     expect(keys(makeMatch({ status: "abandoned", innings }))).toEqual([["report"]]);
     // Won without a ball: there is nothing in it.
     expect(keys(makeMatch({ status: "completed" }))).toEqual([["wrong"]]);
-    expect(keys(makeMatch({ status: "abandoned", innings: [makeInnings()] }))).toEqual([]);
+    expect(keys(makeMatch({ status: "abandoned", innings: [makeInnings()] }))).toEqual([[]]);
   });
 
   it("has the report as a step of its own, with no browser", () => {
@@ -75,12 +76,10 @@ describe("what \"⋯\" on a match's page offers", () => {
     expect(titles(makeMatch({ club_id: "c1" }))).toContain("Change its club");
   });
 
-  it("is not there for a follower who would find nothing", () => {
-    expect(offersMore(makeMatch({ status: "cancelled" }), false)).toBe(false);
-    expect(offersMore(makeMatch({ status: "abandoned" }), false)).toBe(false);
-    expect(offersMore(makeMatch({ status: "scheduled" }), false)).toBe(true);
-    expect(offersMore(makeMatch({ status: "completed", innings }), false)).toBe(true);
-    expect(offersMore(makeMatch({ status: "live", innings }), true)).toBe(true);
+  it("can say of every match that it should not be here", () => {
+    for (const status of ["scheduled", "live", "completed", "abandoned", "cancelled"] as const) {
+      expect(moreOf(makeMatch({ status }), nobody)[0]!.at(-1)).toEqual({ key: "flag", title: "Report this match" });
+    }
   });
 });
 

@@ -222,6 +222,8 @@ describe("addSquadPlayerQueued (a player added on the scoring screen, sent with 
       p_team_id: "team-1",
       p_user_id: "u-ravi",
       p_match_id: "match-1",
+      // Whom they blocked is not asked: the balls behind this one name them.
+      p_queued: true,
     });
 
     mockRpc.mockResolvedValueOnce({

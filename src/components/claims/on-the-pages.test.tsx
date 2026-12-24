@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { cloneElement, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -43,6 +43,7 @@ import { ME, PLAYER, world } from "~/lib/firebase/rpc/__fixtures__/claims";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { clearMetadataCache } from "~/lib/metadata-cache";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
+import { readPage } from "~/test/read-page";
 
 const SITE = "https://openscorer.test";
 /** The squad's page wants an id as they are made. */
@@ -61,24 +62,6 @@ function be(id: string | null, here = id) {
     getUser: async () => (id ? ({ id, email: null, phone: null, user_metadata: {} } as never) : null),
     isBlocked: async () => false,
   });
-}
-
-/** What the server sends of a page: its async parts have been read. */
-async function read(node: unknown): Promise<unknown> {
-  if (Array.isArray(node)) return Promise.all(node.map(read));
-  if (!isValidElement(node)) return node;
-  const { type, props } = node as ReactElement<Record<string, unknown>>;
-  if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
-    return read(await (type as (p: unknown) => Promise<unknown>)(props));
-  }
-  const changed: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(props)) {
-    if (isValidElement(value) || Array.isArray(value)) changed[name] = await read(value);
-  }
-  const { children = props.children, ...rest } = changed;
-  return Array.isArray(children)
-    ? cloneElement(node, rest, ...(children as ReactNode[]))
-    : cloneElement(node, rest, children as ReactNode);
 }
 
 let show: (page: ReactNode) => void = () => {};
@@ -102,7 +85,7 @@ async function open(address: string) {
   const [, kind, id] = url.pathname.split("/");
   const Page = kind === "teams" ? TeamPage : PlayerPage;
   const load = async () =>
-    (await read(
+    (await readPage(
       await Page({ params: Promise.resolve({ id: id! }), searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) }),
     )) as ReactNode;
   window.history.replaceState(null, "", url.pathname + url.search);

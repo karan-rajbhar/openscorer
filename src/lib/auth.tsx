@@ -24,6 +24,8 @@ import { clearScorerData } from "~/lib/offline-match-cache";
 import { clearMyPlayers } from "~/lib/my-players";
 import { clearRecentPlayers } from "~/lib/recent-players";
 import { clearShortlists } from "~/lib/auction/shortlist";
+import { forgetBlocks } from "~/lib/blocks/on-device";
+import { forgetWaiting } from "~/lib/reports/on-device";
 import { noteNewAccount } from "~/lib/claims/on-device";
 import { accept } from "~/lib/legal/accepted";
 import { matchesWithPendingActions } from "~/lib/offline-queue";
@@ -456,6 +458,8 @@ export function AuthProvider({
     clearRecentPlayers();
     clearShortlists();
     clearMyPlayers();
+    forgetBlocks();
+    forgetWaiting();
     router.push("/");
     router.refresh();
   }, [router]);

@@ -28,6 +28,7 @@ export default function robots(): MetadataRoute.Robots {
         "/tournaments/*/auction",
         "/dashboard",
         "/invitations",
+        "/blocked",
         "/more",
         "/search",
         "/design",

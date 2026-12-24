@@ -191,6 +191,16 @@ describe("POST /api/app/{area}/{name}", () => {
     expect((await call("teams", "getTeams", long)).status).toBe(413);
   });
 
+  it("has all it takes to report something and to block somebody", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of ["sendReport", "addToReport", "reportsWaiting", "readReports", "actOnReport"]) {
+      expect(APP_ACTIONS).toHaveProperty(["reports", name]);
+    }
+    for (const name of ["getMyBlocks", "getBlockedPeople", "setBlocked"]) {
+      expect(APP_ACTIONS).toHaveProperty(["blocked", name]);
+    }
+  });
+
   it("is of no use to another site with somebody's cookie", async () => {
     const res = await call("teams", "getTeams", { args: [] }, { cookie: "a=b" });
     expect(res.status).toBe(403);

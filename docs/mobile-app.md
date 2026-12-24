@@ -24,6 +24,7 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
 - **Which version of the terms somebody accepted**, until the next person does: `localStorage`. It counts there at once, and the server hears of it when it can be reached.
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
+- **Whom they blocked**, so that the lists leave them out without waiting; what was reported from here without an account, for a week, so that it goes only once; and how many reports wait, for who reads them (below): `localStorage`. Signing out clears the first and the last.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -124,7 +125,7 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 
 **Behind "⋯"** (`matches/more-sheet.tsx`; what is offered to whom, and in which words: `more.ts`). It is shown in the `<MatchSheet />` that a held card opens too. A row leads to a step inside that sheet: the cross, back and a pull down go one step back, and none of them while a change is being sent.
 
-- Who may do what is asked once the sheet is open, with the site's own questions. A follower has no "⋯" until the match is over.
+- Who may do what is asked once the sheet is open, with the site's own questions. "Report this match" is there for everybody, so "⋯" always is.
 - "Scorers", until the match is over, is the scoring page's own sheet (`scoring/scorers-sheet.tsx`). Before the match that page asks for the toss first.
 - Day and time are by the phone's clock, as on the site. A tournament's page has the same form for each of its matches (`matches/move-form.tsx`). All of it is sent each time: the server takes off the ground and the umpires who are not.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
@@ -293,6 +294,14 @@ Before Android 16 all of it is off, by a resource with a value for each version 
 - **The season rules every tab**, and a tab is there if any season has something for it, so tabs do not come and go. The seasons stand above the tabs and not in one: a row that slides sideways and `Swipe` would want the same finger.
 - **An innings being played** is in no record yet. A live match of one of their teams is on the Overview, with their figures from its scorecard.
 - **The list** is one query by its words: none is everybody by name, a page at a time; from two letters it is the site's `prefixSearch` over all names, a quarter of a second after the last one typed. What was shown stays until the answer is there. `/players?q=` opens it with a search.
+
+## Reporting and blocking
+
+Google wants both inside the app: `mobile/src/reports`, `mobile/src/blocks`, the pages `/reports` and `/blocked`. The rules, the words and the questions to the server are the site's (`src/lib/reports`, `src/lib/blocks`). Tests: `src/lib/app-reports` draws the sheets and pages over the server's own actions.
+
+- **"Report this ..."** is the last row for everybody behind the "⋯" of a player, a team, a club, a tournament and a match. The tap on a reason sends it. Then come the thanks, a line of text if they like, and "Block whoever made this too". A page's one sheet gets these steps from `reportShown` (`reports/report-view.tsx`), and so should a new page with a "⋯".
+- **Blocking** says first what it does. Lists leave out whom one blocked and what they made (`useBlocked`, `useShownMatches`): a new list or search in the app has to ask one of them. The pages, squads and scorecards stay whole. `/blocked` unblocks, and brings a phone up to what was blocked on another one.
+- **Reading the reports** is for who is in `moderators`. For everybody else `/reports` is a page that does not exist, and `<ReportsRow />` on More draws nothing: it asks once a day at most.
 
 ## "This is me"
 

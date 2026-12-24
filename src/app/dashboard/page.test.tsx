@@ -4,6 +4,9 @@ import * as actions from "~/app/players/claims";
 import { nils, toAnswer } from "~/components/claims/examples";
 import { noteNewAccount } from "~/lib/claims/on-device";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
+import { keepBlocks } from "~/lib/blocks/on-device";
+import type { Match } from "~/lib/match-types";
+import { makeMatch } from "~/test/factories";
 import { getStartedKey, type OnboardingProgress } from "./onboarding";
 import Dashboard from "./page";
 
@@ -17,18 +20,29 @@ vi.mock("~/app/players/claims", () => ({
   moveClaim: vi.fn(),
   myClaims: vi.fn(),
 }));
+vi.mock("server-only", () => ({}));
+vi.mock("~/app/blocked/actions", () => ({ getMyBlocks: async () => ({ data: [], error: null }) }));
 const auth = vi.hoisted(() => ({ user: null as { id: string; user_metadata: object } | null }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => auth }));
-const home = vi.hoisted(() => ({ clubs: new Set<string>(), inSquad: false, progress: vi.fn() }));
+const home = vi.hoisted(() => ({ clubs: new Set<string>(), inSquad: false, progress: vi.fn(), matches: [] as Match[], mine: [] as Match[] }));
 vi.mock("./actions", () => ({
-  getMyUpcomingMatches: async () => ({ matches: [], inSquad: home.inSquad }),
+  getMyUpcomingMatches: async () => ({ matches: home.mine, inSquad: home.inSquad }),
   getOnboardingProgress: home.progress,
 }));
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
-  useMatchesQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useMatchesQuery: ({ status }: { status: string }) => ({ data: home.matches.filter((m) => m.status === status), isLoading: false, isError: false, refetch: vi.fn() }),
   useUserAdminClubIdsQuery: () => ({ data: home.clubs }),
 }));
 vi.mock("~/components/follow/following-matches", () => ({ FollowingMatches: () => null }));
+vi.mock("~/components/matches/live-hero-card", () => ({ LiveHeroCard: ({ match }: { match: Match }) => <p>{match.id}</p> }));
+vi.mock("~/components/matches/match-card", async (original) => ({
+  ...(await original<object>()),
+  MatchCard: ({ match }: { match: Match }) => <p>{match.id}</p>,
+}));
+vi.mock("~/components/ds/match-card", async (original) => ({
+  ...(await original<object>()),
+  FixtureCard: ({ href }: { href: string }) => <p>{href.slice("/matches/".length)}</p>,
+}));
 
 const nothing: OnboardingProgress = { teamId: null, hasPlayers: false, matchId: null, hasCoScorer: false };
 let n = 0;
@@ -52,9 +66,27 @@ beforeEach(() => {
   auth.user = { id: `user${++n}`, user_metadata: { full_name: "Nils Holm" } };
   home.clubs = new Set();
   home.inSquad = false;
+  home.matches = [];
+  home.mine = [];
   home.progress.mockResolvedValue(nothing);
   vi.mocked(actions.claimsToAnswer).mockResolvedValue({ data: [toAnswer], error: null });
   vi.mocked(actions.findMyself).mockResolvedValue({ data: [nils], error: null });
+});
+
+describe("Home of somebody who blocked a person", () => {
+  it("shows nothing they made, but one's own matches", async () => {
+    keepBlocks(auth.user!.id, ["x"]);
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+    const made = (id: string, status: string, created_by: string) => makeMatch({ id, status, created_by, scheduled_at: soon } as Partial<Match>);
+    home.matches = ["live", "scheduled", "completed"].flatMap((s) => [made(`${s}-x`, s, "x"), made(`${s}-y`, s, "y")]);
+    home.mine = [made("mine", "scheduled", "x")];
+    await open();
+    expect(await screen.findByText("mine")).toBeInTheDocument();
+    for (const id of ["live", "scheduled", "completed"]) {
+      expect(screen.getByText(`${id}-y`)).toBeInTheDocument();
+      expect(screen.queryByText(`${id}-x`)).toBeNull();
+    }
+  });
 });
 
 describe("Home and 'This is me'", () => {

@@ -105,6 +105,8 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
               <Stack.Screen name="sign-in" options={{ presentation: "modal", title: "Sign in", ...(ANDROID && !still && { animation: "fade_from_bottom" }) }} />
               <Stack.Screen name="search" options={{ title: "Search" }} />
+              <Stack.Screen name="blocked" options={{ title: "People you blocked" }} />
+              <Stack.Screen name="reports" options={{ title: "Reports" }} />
               <Stack.Screen name="matches/create" options={{ title: "New match" }} />
               <Stack.Screen name="matches/[id]/index" options={{ title: "Match", ...EDGE_BACK }} />
               <Stack.Screen name="matches/[id]/score" options={{ title: "Scoring", gestureEnabled: false }} />
