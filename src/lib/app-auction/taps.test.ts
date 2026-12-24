@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuctionCommands } from "~/components/auction/use-auction";
-import { emptyResults, needsOf, RECENT_BIDS, step } from "~/lib/auction/engine";
-import { defaultRules } from "~/lib/auction/rules";
-import { AuctionRefusal, type Actor, type AuctionAction, type AuctionCommand, type AuctionDoc, type AuctionRules, type LiveDoc, type LotDoc, type ResultsDoc } from "~/lib/auction/types";
+import { RECENT_BIDS } from "~/lib/auction/engine";
+import type { Actor, AuctionAction, AuctionCommand, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
+import { owner, server, type Team } from "./__fixtures__/hall";
 
 // The app has its own copy of React: its hooks run in the one that draws here.
 vi.mock("../../../mobile/node_modules/react", () => vi.importActual("react"));
@@ -12,44 +12,8 @@ vi.mock("~/lib/firebase/realtime", () => ({ watchDoc: () => () => undefined }));
 
 import { add, answered, emptyHand, KEEP_MS, missing, MOST, useTaps, type Hand, type PadAction } from "../../../mobile/src/auction/taps";
 
-const ORGANISER: Actor = { uid: "org", organiser: true };
-const NAMES = { lions: "Lions", tigers: "Tigers", bears: "Bears", hawks: "Hawks" };
-type Team = keyof typeof NAMES;
 const bid = (team_id: Team, amount: number): PadAction => ({ type: "bid", team_id, amount });
 const [UNDO, SELL, UNSOLD]: PadAction[] = [{ type: "undo" }, { type: "sell" }, { type: "unsold" }];
-
-/** The server: the site's own engine, its documents in memory. Bids open at 200 and go up by 100. */
-function server(rules: Partial<AuctionRules>) {
-  const player = (id: string) => ({ id, name: `Player ${id}`, username: null, avatar_url: null, role: null, batting_hand: null, bowling_style: null, category_id: null, base_price: null, stats: null });
-  let auction: AuctionDoc = {
-    id: "t1", tournament_id: "t1", name: "Harvest Cup", status: "setup",
-    rules: { ...defaultRules(), purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 1, max_squad: 5, order: "manual", owner_bidding: true, ...rules },
-    teams: Object.entries(NAMES).map(([id, name]) => ({ id, name, short_name: null, logo_url: null, primary_color: null, owners: [{ id: `owner of ${id}`, name: "Asha" }] })),
-    registration_open: false, squads_synced_at: null, run: 1, created_by: "org", created_at: null, updated_at: null, version: 1,
-  };
-  const pool = { id: "t1", players: ["p1", "p2", "p3"].map(player), version: 1, updated_at: null };
-  let results: ResultsDoc = emptyResults("t1");
-  let live: LiveDoc | null = null;
-  const lots = new Map<number, LotDoc>();
-  let n = 0;
-  const run = (command: AuctionCommand, actor = ORGANISER) => {
-    const needs = needsOf(command, live);
-    const done = step(
-      { auction, live, results: needs.results ? results : null, pool: needs.pool ? pool : null, lot: needs.lot === null ? null : (lots.get(needs.lot) ?? null) },
-      command, actor, { now: new Date().toISOString(), random: () => 0 },
-    );
-    if (done.status !== "applied") return;
-    live = done.writes.live;
-    auction = done.writes.auction ?? auction;
-    results = done.writes.results ?? results;
-    if (done.writes.lot) lots.set(done.writes.lot.seq, done.writes.lot);
-  };
-  /** Somebody else, on another screen. */
-  const other = (action: AuctionAction, actor?: Actor) => run({ ...action, id: `other-${++n}`, rev: live?.rev ?? 0 }, actor);
-  other({ type: "start" });
-  other({ type: "next", player_id: "p1" });
-  return { auction, run, other, live: () => live! };
-}
 
 /** The pad's taps on a phone. The network answers when the test says so. */
 function phone(rules: Partial<AuctionRules> = {}) {
@@ -60,7 +24,7 @@ function phone(rules: Partial<AuctionRules> = {}) {
   const out: string[] = [];
   const page = renderHook(({ live, line }) => {
     const commands = useAuctionCommands("t1", live, undefined, { inline: true });
-    return { ...useTaps({ auction: hall.auction, live, line, ...commands }), send: commands.send };
+    return { ...useTaps({ auction: hall.auction(), live, line, ...commands }), send: commands.send };
   }, { initialProps: { live: hall.live(), line: line as "good" | "none" } });
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   /** What the server has by now reaches the page. */
@@ -109,7 +73,6 @@ function phone(rules: Partial<AuctionRules> = {}) {
     other: async (action: AuctionAction, actor?: Actor) => { hall.other(action, actor); await hear(); },
     /** The same, but the news is still on its way. */
     behind: (action: AuctionAction, actor?: Actor) => hall.other(action, actor),
-    owner: (team: Team): Actor => ({ uid: `owner of ${team}`, organiser: false }),
     signal: async (to: "good" | "none") => { line = to; await hear(); },
     /** What the page shows: who holds the bid, at what, and how many taps are not through. */
     shows: () => { const { stand, taps } = now(); return [stand.up ? stand.team_id : "gone", stand.amount, taps.length]; },
@@ -203,7 +166,7 @@ describe("something came between", () => {
   it("drops what waits when an owner's bid from a phone has passed it, and names it", async () => {
     const p = phone();
     await p.tap(bid("lions", 200), bid("tigers", 300), bid("lions", 400));
-    p.behind(bid("bears", 200), p.owner("bears"));
+    p.behind(bid("bears", 200), owner("bears"));
     await p.answer();
     expect(p.lost()).toEqual(["stale", "lions 200", "tigers 300", "lions 400"]);
     expect(p.shows()).toEqual(["bears", 200, 0]);
@@ -216,7 +179,7 @@ describe("something came between", () => {
     // The first counts, and a bid from a phone is on top before the page hears of either.
     const { command, reply } = p.asked.shift()!;
     p.behind({ type: "bid", team_id: "lions", amount: 200 });
-    p.behind(bid("bears", 300), p.owner("bears"));
+    p.behind(bid("bears", 300), owner("bears"));
     expect(command.type).toBe("bid");
     reply(200, { ok: true, status: "applied" });
     await p.hear();
@@ -234,7 +197,7 @@ describe("something came between", () => {
     await p.tap(bid("tigers", 900));
     const { reply } = p.asked.shift()!;
     p.behind({ type: "bid", team_id: "lions", amount: 200 });
-    p.behind(bid("bears", 300), p.owner("bears"));
+    p.behind(bid("bears", 300), owner("bears"));
     reply(200, { ok: true, status: "applied" });
     await p.hear();
     expect(p.out).toEqual(["bid lions 200", "bid tigers 900"]);
@@ -290,12 +253,12 @@ describe("something came between", () => {
   it("forgets what was lost with the next tap, and once somebody else is up", async () => {
     const p = phone();
     await p.tap(bid("lions", 200));
-    p.behind(bid("bears", 200), p.owner("bears"));
+    p.behind(bid("bears", 200), owner("bears"));
     await p.answer();
     expect(p.lost()).toEqual(["stale", "lions 200"]);
     await p.tap(bid("lions", 300));
     expect(p.lost()).toBeNull();
-    p.behind(bid("hawks", 300), p.owner("hawks"));
+    p.behind(bid("hawks", 300), owner("hawks"));
     await p.answer();
     await p.other({ type: "sell" });
     expect(p.lost()).toEqual(["stale", "lions 300"]);
@@ -325,7 +288,7 @@ describe("Sold and Unsold", () => {
     await p.tap(bid("lions", 200));
     await p.answer();
     await p.tap(SELL!);
-    p.behind(bid("bears", 300), p.owner("bears"));
+    p.behind(bid("bears", 300), owner("bears"));
     await p.answer();
     expect(p.has()).toEqual(["bears", 300]);
     expect(p.lost()).toEqual(["stale", "sell lions 200"]);
@@ -334,7 +297,7 @@ describe("Sold and Unsold", () => {
     await q.tap(bid("lions", 200), SELL!);
     const { reply } = q.asked.shift()!;
     q.behind({ type: "bid", team_id: "lions", amount: 200 });
-    q.behind(bid("bears", 300), q.owner("bears"));
+    q.behind(bid("bears", 300), owner("bears"));
     reply(200, { ok: true, status: "applied" });
     await q.hear();
     expect(q.out).toEqual(["bid lions 200"]);
@@ -350,7 +313,7 @@ describe("Sold and Unsold", () => {
 
     const q = phone();
     await q.tap(UNSOLD!);
-    q.behind(bid("bears", 200), q.owner("bears"));
+    q.behind(bid("bears", 200), owner("bears"));
     await q.answer();
     expect(q.has()).toEqual(["bears", 200]);
     expect(q.lost()).toEqual(["stale", "unsold null null"]);
@@ -409,7 +372,7 @@ describe("Undo", () => {
     await p.tap(bid("lions", 200));
     await p.answer();
     await p.tap(UNDO!);
-    p.behind(bid("bears", 300), p.owner("bears"));
+    p.behind(bid("bears", 300), owner("bears"));
     await p.answer();
     expect(p.has()).toEqual(["bears", 300]);
     expect(p.lost()).toEqual(["stale", "undo lions 200"]);
@@ -418,7 +381,7 @@ describe("Undo", () => {
   it("of a bid that was refused has nothing left to do, and nothing is named", async () => {
     const p = phone();
     await p.tap(bid("lions", 200), UNDO!);
-    p.behind(bid("bears", 200), p.owner("bears"));
+    p.behind(bid("bears", 200), owner("bears"));
     await p.answer();
     expect(p.out).toEqual(["bid lions 200"]);
     expect(p.lost()).toEqual(["stale"]);
@@ -481,7 +444,7 @@ describe("the jump somebody called", () => {
   it("goes when a phone has bid: the next one is not to pay it by mistake", async () => {
     const p = phone();
     p.raise(900);
-    await p.other(bid("bears", 200), p.owner("bears"));
+    await p.other(bid("bears", 200), owner("bears"));
     expect(p.now().asks).toBe(300);
     expect(p.now().own).toBe(false);
   });
@@ -505,7 +468,7 @@ describe("a phone that is put away, or has no line", () => {
     const p = phone();
     await p.tap(bid("lions", 200), bid("tigers", 300));
     leaveApp(true);
-    p.behind(bid("bears", 200), p.owner("bears"));
+    p.behind(bid("bears", 200), owner("bears"));
     await p.answer();
     expect(p.lost()).toEqual(["stale", "lions 200", "tigers 300"]);
   });
@@ -584,8 +547,8 @@ describe("what else the page sends", () => {
   });
 
   it("may get in just before it: then nothing went out, and nothing is lost", () => {
-    const { auction, live } = server({});
-    const hand = add(auction.rules, live(), emptyHand(live()), bid("lions", 200), 0) as Hand;
+    const { auction, live } = server();
+    const hand = add(auction().rules, live(), emptyHand(live()), bid("lions", 200), 0) as Hand;
     expect(answered(live(), { ...hand, sent: live().rev }, "busy")).toEqual(hand);
   });
 });
@@ -593,7 +556,7 @@ describe("what else the page sends", () => {
 describe("felt without looking", () => {
   it("tells a bid from a phone, and what the clock or another screen did with the player", async () => {
     const p = phone();
-    await p.other(bid("bears", 200), p.owner("bears"));
+    await p.other(bid("bears", 200), owner("bears"));
     expect(p.felt()).toBe("two");
     await p.other({ type: "sell" });
     expect(p.felt()).toBe("sold");
