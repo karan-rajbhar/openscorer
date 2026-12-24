@@ -53,19 +53,29 @@ describe("what \"⋯\" on a match's page offers", () => {
   });
 
   it("lets its organisers move it, but only before it begins", () => {
-    expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["stream"], ["scorers", "when", "club", "delete"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), all)).toEqual([["stream"], ["scorers", "when", "noShow", "club", "delete"]]);
     expect(keys(makeMatch({ status: "live", innings }), all)).toEqual([["stream"], ["scorers", "club", "delete"]]);
     expect(keys(makeMatch({ status: "completed", innings }), all)).toEqual([["report", "fix", "stream"], ["club", "delete"]]);
-    expect(keys(makeMatch({ status: "scheduled" }), { ...all, club: false })).toEqual([["stream"], ["scorers", "when", "delete"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), { ...all, club: false })).toEqual([["stream"], ["scorers", "when", "noShow", "delete"]]);
   });
 
   it("does not let a co-scorer change what is the organisers'", () => {
-    expect(keys(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })).toEqual([["stream"], ["scorers"]]);
+    expect(keys(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })).toEqual([["stream"], ["scorers", "noShow"]]);
+  });
+
+  // Once it has begun it is ended from the scoring page, as after rain.
+  it("lets a scorer say that a side did not turn up, until somebody begins to score", () => {
+    const scorer = { ...nobody, scorer: true };
+    expect(moreOf(makeMatch({ status: "scheduled" }), scorer).flat()).toContainEqual({ key: "noShow", title: "A side did not turn up" });
+    expect(keys(makeMatch({ status: "scheduled" })).flat()).not.toContain("noShow");
+    for (const status of ["live", "completed", "abandoned", "cancelled"] as const) {
+      expect(keys(makeMatch({ status }), all).flat()).not.toContain("noShow");
+    }
   });
 
   // From before the match on: no need to open the scoring page for it.
   it("has who scores it for a scorer, until it is over", () => {
-    expect(moreOf(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })[1]).toEqual([{ key: "scorers", title: "Scorers", note: "Who may score this match" }]);
+    expect(moreOf(makeMatch({ status: "scheduled" }), { ...nobody, scorer: true })[1]![0]).toEqual({ key: "scorers", title: "Scorers", note: "Who may score this match" });
     expect(keys(makeMatch({ status: "scheduled" })).flat()).not.toContain("scorers");
     expect(keys(makeMatch({ status: "abandoned" }), { ...nobody, scorer: true }).flat()).not.toContain("scorers");
   });

@@ -5,6 +5,7 @@ import { toast } from "@/bridge/toast";
 import { useFoundPeople, useStreamers } from "@/data/streams";
 import { useAct } from "@/data/use-act";
 import { Ask } from "@/scoring/ask";
+import { InvitedStreamers } from "@/scoring/invited-scorers";
 import { typedIs } from "@/scoring/people";
 import { Avatar } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
@@ -92,6 +93,7 @@ export function Streamers({ matchId }: { matchId: string }) {
       ) : (
         <T v="small" c="muted" center>Type the whole email.</T>
       )}
+      {is === "nothing" && (who.data || !who.isError) ? <InvitedStreamers matchId={matchId} from={user?.user_metadata.full_name} /> : null}
     </>
   );
 }

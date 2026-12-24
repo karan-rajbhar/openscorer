@@ -63,6 +63,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   no_open_innings: "No open innings found.",
   draw_needs_two_innings:
     "Only a two-innings match (a Test) can be drawn. End a limited-overs match early instead.",
+  par_moved:
+    "The score has changed since. Look at who wins now before you end the match.",
+  no_par_score:
+    "This match cannot end by the par score now. Open it again and look at the score.",
   follow_on_unavailable:
     "The follow-on can be decided only before the third innings' first ball, when the side batting first leads by enough.",
   nothing_to_undo: "Nothing to undo.",

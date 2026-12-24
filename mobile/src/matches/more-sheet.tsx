@@ -1,10 +1,9 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, Flag, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, Video, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, Flag, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, UserX, Video, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
-import { toast } from "@/bridge/toast";
 import { useOnline } from "@/bridge/use-online";
 import { useFileWaits } from "@/data/unsent";
 import { matchReport } from "@/files/app-files";
@@ -33,15 +32,16 @@ import type { ClubSide } from "~/lib/firebase/types";
 import { useCanDeleteMatchQuery, useCanProduceOverlayQuery, useClubRecordsQuery, useMatchAdminQuery, useMatchClubChoices, useMyClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { afterDeleteHref, deleteConfirmName } from "~/lib/match-delete";
 import type { Match, MatchTeam } from "~/lib/match-types";
-import { whyNotDone } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { ballFile } from "./ball-file";
 import { clubAnswered } from "./club-asked";
-import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showBlock, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
+import { closeMatchSheet, openMore, openScorers, openShare, showBlock, showStep, useMatchSheet, useScorersOpen } from "./match-sheet-store";
 import { clubChangeOf, hasEnded, lostWith, mistakeMessage, moreOf, NO_CLUB, pagesOnTop, type MoreItem, type Step } from "./more";
 import { MoveForm } from "./move-form";
+import { NoShow } from "./no-show";
 import { replacePath } from "./replace";
+import { Back, useSend } from "./step";
 
 /** On top of a match's page: the star while it is not over, Share, and "⋯". */
 export function MatchButtons({ match }: { match: Match }) {
@@ -62,7 +62,7 @@ export function MatchScorers({ match }: { match: Match }) {
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, flag: Flag, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, club: Shield, delete: Trash2 };
+const ICON = { report: FileText, wrong: MessageCircle, flag: Flag, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, noShow: UserX, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -114,6 +114,7 @@ export function StepView({ step, match }: { step: Step; match: Match }) {
     case "wrong": return <Wrong match={match} />;
     case "flag": return <ReportView kind="match" id={match.id} onBlock={showBlock} onClose={closeMatchSheet} />;
     case "when": return <Move match={match} />;
+    case "noShow": return <NoShow match={match} />;
     case "club": return <Club match={match} />;
     case "delete": return <Delete match={match} />;
   }
@@ -130,31 +131,6 @@ function Files({ match }: { match: Match }) {
       <Back />
     </>
   );
-}
-
-function Back({ label = "Back" }: { label?: string }) {
-  const busy = useMatchSheet((s) => s.busy);
-  return <Button wide look="ghost" label={label} disabled={busy} onPress={leaveMatchSheet} />;
-}
-
-/** Sends one change with the sheet open. Once it is made, every list and page is asked again. */
-function useSend() {
-  const queries = useQueryClient();
-  const busy = useMatchSheet((s) => s.busy);
-  const send = async (work: () => Promise<{ error: string | null }>, done: string, then: () => void = () => void queries.invalidateQueries()) => {
-    if (useMatchSheet.getState().busy) return;
-    useMatchSheet.setState({ busy: true });
-    const { error } = await work().catch((e) => ({ error: whyNotDone(e) }));
-    useMatchSheet.setState({ busy: false });
-    if (error) {
-      toast.error(error);
-      return;
-    }
-    closeMatchSheet();
-    toast.success(done);
-    then();
-  };
-  return { busy, send };
 }
 
 /** For who cannot correct a finished match: who can, and what to send them. The phone's own sheet picks the chat: we show nobody's number. */

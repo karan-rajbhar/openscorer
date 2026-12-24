@@ -136,7 +136,8 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
     const batting = Boolean(
       live && last && latest && last.id === latest.id && !last.is_completed,
     );
-    const finished = match.status === "completed";
+    const finished =
+      match.status === "completed" || match.status === "abandoned";
     return {
       name: snap?.name?.trim() || fallback,
       shortName: snap?.short_name ?? null,

@@ -15,10 +15,12 @@ import { EditBallSheet, WicketSheet } from "@/scoring/ball-sheets";
 import { FixSheet } from "@/scoring/fix-sheets";
 import { useLockScreenScore } from "@/live/use-lock-screen";
 import { Keypad } from "@/scoring/keypad";
+import { RainSheet, type Stopped } from "@/scoring/rain-sheet";
 import { useOtherScorer } from "@/scoring/other-scorer";
 import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
+import { chaseOf } from "@/scoring/settings";
 import { SettingsSheet } from "@/scoring/settings-sheet";
 import { SquadSheet } from "@/scoring/squad-sheet";
 import { openShare } from "@/matches/match-sheet-store";
@@ -63,12 +65,15 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const inset = useSafeAreaInsets();
   const [tools, setTools] = useState(false);
   const [scorers, setScorers] = useState(false);
+  const [rain, setRain] = useState<Stopped | null>(null);
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
   const { match } = s;
   const live = match.status === "live";
   const keypad = live && s.isScorer;
   const over = match.status === "completed" || match.status === "abandoned";
+  // The chase is over, from here or from another phone: an undo does not bring the sheet back.
+  if (rain && !chaseOf(match)) setRain(null);
   const swap = () => {
     if (s.strikerId && s.nonStrikerId) {
       void s.handleConfirmBatsmen(s.nonStrikerId, s.strikerId).then((r) => r.error && toast.error(r.error));
@@ -135,8 +140,9 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <EndInningsSheet s={s} />
       <RetireSheet s={s} />
       <PenaltySheet s={s} />
-      <TargetSheet s={s} />
-      <AbandonSheet s={s} />
+      <TargetSheet s={s} onRain={setRain} />
+      {rain ? <RainSheet s={s} {...rain} onClose={() => setRain(null)} /> : null}
+      <AbandonSheet s={s} onRain={setRain} />
       <UnsavedSheet s={s} />
       <SuperOverSheet s={s} />
       <BreakSheet s={s} />
@@ -145,7 +151,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <SettingsSheet s={s} />
       <SquadSheet s={s} />
       <ScorersSheet s={s} open={scorers} onClose={() => setScorers(false)} />
-      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onShare={() => openShare(match)} onScorers={() => setScorers(true)} />
+      <ToolsSheet s={s} open={tools} onClose={() => setTools(false)} onRain={() => setRain({})} onShare={() => openShare(match)} onScorers={() => setScorers(true)} />
     </View>
   );
 }

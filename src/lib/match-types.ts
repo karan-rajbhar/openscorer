@@ -248,6 +248,8 @@ export interface Match {
   /** The side(s) whose players count for the club; null or absent: both. */
   club_side?: ClubSide | null;
   tournament_id?: string | null;
+  /** In a tournament with groups or a knockout: "group" or "knockout". */
+  stage?: string | null;
   season_id?: string | null;
   team1: MatchTeam;
   team2: MatchTeam;

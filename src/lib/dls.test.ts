@@ -57,26 +57,47 @@ describe("DLS Standard Edition", () => {
       [25, 3, 4, 50.5],
       [17, 1, 5, 35.9],
       [12, 4, 3, 35.8],
+      [10, 4, 3, 31.4],
       [7, 4, 6, 19.4],
+      [5, 4, 3, 18.5],
       [4, 2, 7, 11.3],
       [2, 5, 8, 6.9],
+      [0, 3, 9, 1.5],
       [0, 1, 0, 0.6],
     ];
     it.each(ballPoints)(
-      "interpolates %i.%i overs left, %i down to within 0.1 of %f%%",
+      "%i.%i overs left, %i down: %f%%",
       (overs, balls, wickets, expected) => {
-        expect(
-          Math.abs(
-            getDlsResourcePercentage(ov(overs, balls), wickets) - expected,
-          ),
-        ).toBeLessThanOrEqual(0.1 + 1e-9);
+        expect(getDlsResourcePercentage(ov(overs, balls), wickets)).toBe(
+          expected,
+        );
       },
     );
 
-    it("stays within 0.3 of the sheets with under an over left and 9 down", () => {
+    it("has every part-over of the ICC's sheets", () => {
+      // Their 250 rows added up, by wickets lost.
+      const sums = [
+        15270.1, 14570.1, 13672.4, 12510.1, 11036.2, 9217.5, 7110.3, 4839.6,
+        2785.0, 1145.0,
+      ];
+      const rows = Array.from({ length: 300 }, (_, b) => b).filter((b) => b % 6);
       expect(
-        Math.abs(getDlsResourcePercentage(ov(0, 3), 9) - 1.5),
-      ).toBeLessThanOrEqual(0.3 + 1e-9);
+        sums.map((_, w) => {
+          const tenths = rows.map((b) =>
+            Math.round(getDlsResourcePercentage(b / 6, w) * 10),
+          );
+          return tenths.reduce((a, b) => a + b) / 10;
+        }),
+      ).toEqual(sums);
+    });
+
+    it("comes to the table at a whole over", () => {
+      for (let w = 0; w < 10; w++) {
+        for (let overs = 1; overs <= 50; overs++) {
+          const whole = getDlsResourcePercentage(overs, w);
+          expect(getDlsResourcePercentage(overs - 1e-9, w)).toBe(whole);
+        }
+      }
     });
 
     it("never rises as balls are used or wickets fall", () => {
@@ -162,10 +183,10 @@ describe("DLS Standard Edition", () => {
     it("4: reads the resources the second stoppage and the abandonment use", () => {
       expect(getDlsResourcePercentage(18, 3)).toBe(45.9);
       expect(getDlsResourcePercentage(16, 3)).toBe(42.3);
-      // 7.4 overs left, 6 down: 19.4 on the ball-by-ball sheet.
+      // 7.4 overs left, 6 down.
       const left = getDlsResourcePercentage(ov(7, 4), 6);
-      expect(Math.abs(left - 19.4)).toBeLessThanOrEqual(0.1);
-      // R2 = 86.8 - 3.6 - 19.4 (19.3 here): par 159 either way.
+      expect(left).toBe(19.4);
+      // R2 = 86.8 - 3.6 - 19.4
       expect(Math.floor((250 * (86.8 - 3.6 - left)) / 100)).toBe(159);
     });
 

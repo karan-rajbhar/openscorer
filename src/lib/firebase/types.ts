@@ -270,6 +270,12 @@ export interface DlsRevision {
    * shown as a revised target, never as DLS. Absent: DLS.
    */
   by_hand?: boolean;
+  /**
+   * Rain ended the chase for good (`~/lib/end-by-par`): `target_runs` is the
+   * par score of that moment and one more, `overs` the next whole number above
+   * the overs bowled.
+   */
+  no_more_play?: boolean;
 }
 
 /**

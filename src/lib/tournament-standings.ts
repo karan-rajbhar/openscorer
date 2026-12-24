@@ -58,7 +58,8 @@ function revisedTargetOf(
  * quota when the side was all out (the revised overs for a chase cut
  * short); when the chase's target was revised (DLS, or set by hand), the
  * side batting first is credited with the target minus 1 off the overs the
- * chase was allotted.
+ * chase was allotted, or off those it faced when rain ended it by the par
+ * score (ICC 16.10.2).
  */
 export function nrrFigures(
   match: NrrMatch,
@@ -75,7 +76,10 @@ export function nrrFigures(
     if (!inn.team_id || isSuperOverInnings(match, n)) return [];
     const { maxBalls, wicketsCap, ballsPerOver } = limits(n);
     if (revisedTarget !== null && n === 1) {
-      const overs = limits(2).maxBalls / ballsPerOver;
+      const faced = match.dls_revision?.no_more_play
+        ? innings.find((i) => i.innings_number === 2)?.total_balls
+        : null;
+      const overs = (faced ?? limits(2).maxBalls) / ballsPerOver;
       return [{ teamId: inn.team_id, runs: revisedTarget - 1, overs }];
     }
     const allOut = (inn.total_wickets ?? 0) >= wicketsCap;

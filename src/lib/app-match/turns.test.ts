@@ -103,6 +103,14 @@ describe("the details of a match", () => {
     expect(detailsOf(makeMatch()).links).toEqual([]);
   });
 
+  it("has the par score of a match that rain ended, not a target nobody chased", () => {
+    const { facts } = detailsOf(makeMatch({
+      dls_revision: { innings_number: 2, overs: 10, target_runs: 66, by_hand: false, no_more_play: true },
+      innings: [makeInnings({ innings_number: 2, total_balls: 56 })],
+    }));
+    expect(facts).toEqual([["Format", "T20 · 20 overs"], ["Par score", "65 after 9.2 overs, by DLS"]]);
+  });
+
   it("leads to the tournament, else to the club", () => {
     expect(competitionOf(makeMatch({ tournament_id: "c1", club_id: "k1", tournament_snapshot: { name: "Harbour League" } }))).toEqual({ name: "Harbour League", path: "/tournaments/c1" });
     expect(competitionOf(makeMatch({ club: { id: "k1", name: "Harbour Club" } }))).toEqual({ name: "Harbour Club", path: "/clubs/k1" });

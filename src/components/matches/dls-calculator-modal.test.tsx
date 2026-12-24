@@ -1,10 +1,15 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { updateDlsTarget } from "~/app/matches/mutations";
+import { toast } from "sonner";
+import { endMatchByPar, updateDlsTarget } from "~/app/matches/mutations";
+import { getPendingCount } from "~/lib/offline-queue";
 
 vi.mock("~/app/matches/mutations", () => ({
   updateDlsTarget: vi.fn(),
+  endMatchByPar: vi.fn(),
 }));
+vi.mock("~/lib/offline-queue", () => ({ getPendingCount: vi.fn(() => 0) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { DlsCalculatorModal } from "./dls-calculator-modal";
 import type { Match } from "~/lib/match-types";
@@ -173,5 +178,110 @@ describe("DlsCalculatorModal", () => {
     expect(
       screen.getByText(/already has a revised target/),
     ).toBeInTheDocument();
+    // The par of one stop is a wrong one for the second.
+    expect(screen.queryByText(/Par score/)).toBeNull();
+  });
+
+  describe("when nobody plays on", () => {
+    /** 160 in all 20 overs. */
+    const full: Match = {
+      ...chase,
+      innings: [
+        { ...chase.innings![0]!, total_balls: 120, total_wickets: 6 },
+        chase.innings![1]!,
+      ],
+    };
+    const onOpenChange = vi.fn();
+    beforeEach(() => vi.clearAllMocks());
+    const open = (match = full, canEdit = true) =>
+      render(
+        <DlsCalculatorModal
+          match={match}
+          canEdit={canEdit}
+          open
+          onOpenChange={onOpenChange}
+        />,
+      );
+    const tap = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+
+    it("says who has won, asks once, and ends the match by it", async () => {
+      vi.mocked(endMatchByPar).mockResolvedValue({ data: null, error: null });
+      open();
+      // 12.5% of 56.6% used: 160 x 12.5 / 56.6 = 35.3.
+      expect(screen.getByText("Team 1 win by 5 runs")).toBeInTheDocument();
+      expect(
+        screen.getByText("Team 2 had to be at 35 by now. They are at 30."),
+      ).toBeInTheDocument();
+      tap("End the match");
+      expect(await screen.findByText("End it now?")).toBeInTheDocument();
+      tap("Not now");
+      await waitFor(() => expect(screen.queryByText("End it now?")).toBeNull());
+      expect(endMatchByPar).not.toHaveBeenCalled();
+
+      tap("End the match");
+      tap("End it");
+      await waitFor(() =>
+        expect(endMatchByPar).toHaveBeenCalledWith("m-1", 35, {
+          innings: 2,
+          balls: 30,
+          runs: 30,
+          wickets: 1,
+        }),
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        "Match ended: Team 1 win by 5 runs",
+      );
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("stays, and says why, when it was not ended", async () => {
+      vi.mocked(endMatchByPar).mockResolvedValueOnce({
+        data: null,
+        error: "The score has changed since.",
+      });
+      open();
+      tap("End the match");
+      tap("End it");
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("The score has changed since."),
+      );
+      // Its answer lost, the match may be over all the same.
+      vi.mocked(endMatchByPar).mockRejectedValueOnce(new Error("fetch failed"));
+      tap("End the match");
+      tap("End it");
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "No answer came. Look whether the match is over, and try again if not.",
+        ),
+      );
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("waits for the balls this browser has not sent", async () => {
+      vi.mocked(getPendingCount).mockReturnValueOnce(2);
+      open();
+      tap("End the match");
+      tap("End it");
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "The last balls are not sent yet. Try again when there is a signal.",
+        ),
+      );
+      expect(endMatchByPar).not.toHaveBeenCalled();
+    });
+
+    it("goes by the score alone, and is for scorers", () => {
+      const { unmount } = open();
+      // Tried out with other numbers, the par is not this match's.
+      fireEvent.change(screen.getByLabelText("Wickets down"), {
+        target: { value: "5" },
+      });
+      expect(screen.queryByRole("button", { name: "End the match" })).toBeNull();
+      expect(screen.queryByText("Team 1 win by 5 runs")).toBeNull();
+      unmount();
+      open(full, false);
+      expect(screen.queryByRole("button", { name: "End the match" })).toBeNull();
+    });
   });
 });

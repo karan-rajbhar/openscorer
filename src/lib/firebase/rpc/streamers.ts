@@ -65,6 +65,40 @@ export async function changeMatchStreamer(
   });
 }
 
+/** The matches of an invite: those to score, or those whose graphics to run. */
+export type InviteList = "scorer_match_ids" | "streamer_match_ids";
+
+/**
+ * Whether an email has a pending invite; with `matchId`, that match is in it
+ * now. As the invite is then, like a match's scorers: a match taken out of it
+ * meanwhile came back, or this one went into an invite that had just ended.
+ */
+export async function addToPendingInvite(
+  ds: DataSource,
+  email: string,
+  list: InviteList,
+  matchId?: string | null,
+): Promise<boolean> {
+  const pending = (
+    (await ds.query("invitations", [
+      { field: "email", op: "==", value: email },
+    ])) as unknown as InvitationsRow[]
+  ).find((i) => i.status === "pending");
+  if (!pending) return false;
+  return runScoringTransaction({ ds }, async (t) => {
+    const invite = await t.doc<InvitationsRow>("invitations", pending.id);
+    if (invite?.status !== "pending") return false;
+    const matchIds = invite[list] ?? [];
+    if (matchId && !matchIds.includes(matchId)) {
+      t.patch("invitations", invite.id, {
+        [list]: [...matchIds, matchId],
+        updated_at: new Date().toISOString(),
+      });
+    }
+    return true;
+  });
+}
+
 /**
  * Invites an email to stream a match. The caller must be an admin of the
  * match. An existing user becomes a streamer at once; anyone else gets a
@@ -107,23 +141,11 @@ export async function inviteStreamerEmail(
     };
   }
 
-  const now = new Date().toISOString();
-  const pending = (
-    (await ds.query("invitations", [
-      { field: "email", op: "==", value: email },
-    ])) as unknown as InvitationsRow[]
-  ).find((i) => i.status === "pending");
-  if (pending) {
-    const matchIds = pending.streamer_match_ids ?? [];
-    if (!matchIds.includes(matchId)) {
-      await ds.update("invitations", pending.id, {
-        streamer_match_ids: [...matchIds, matchId],
-        updated_at: now,
-      });
-    }
+  if (await addToPendingInvite(ds, email, "streamer_match_ids", matchId)) {
     return { status: "already_invited" };
   }
 
+  const now = new Date().toISOString();
   await ds.insert("invitations", [
     {
       id: newId(),

@@ -1,9 +1,13 @@
 import { oversFromBalls } from "~/lib/cricket";
 import { targetAfterStop } from "~/lib/dls";
+import { MOST_OVERS, NOT_ENDED } from "~/lib/end-by-par";
 import type { Match } from "~/lib/match-types";
 import { chaseOf } from "./settings";
 
-/** The target after rain, by the site's own sums. No phone code: tested with the site. */
+/** The target after rain, or the end of the match, by the site's own sums. No phone code: tested with the site. */
+
+/** A chase, of no more overs than the table of the sums has. */
+export const sumsReach = (match: Match): boolean => chaseOf(match) !== null && (match.overs_per_innings ?? 20) <= MOST_OVERS;
 
 /** What it is worked out from, as it stands in the fields. */
 export interface Rain {
@@ -55,4 +59,19 @@ export function afterRain(match: Match, { runs, overs, bowled, down, chase }: Ra
     /** They have the runs already: with this target the match is over. */
     reached: (now?.total_runs ?? 0) >= stop.targetRuns,
   };
+}
+
+/** Ends the match, each step only when the one before is answered: a ball that still waits may change who wins. Null when it is over, else why not. */
+export async function endAfterRain({ sendBalls, end, read }: {
+  sendBalls: () => Promise<"sent" | "waiting" | "refused">;
+  end: () => Promise<{ error: string | null }>;
+  /** Has the page read the match again. */
+  read: () => Promise<unknown>;
+}): Promise<string | null> {
+  const sent = await sendBalls();
+  if (sent !== "sent") return NOT_ENDED[sent];
+  const why = await end().then(({ error }) => error, () => NOT_ENDED.lost);
+  // After a no as well: the score is another one, and with it who wins.
+  await read();
+  return why;
 }

@@ -20,7 +20,11 @@ import { normaliseEmail, userIdsByEmail } from "../user-private";
 import { acceptOwnerInvite } from "~/lib/auction/owner-invites";
 import { assertMayAdd } from "~/lib/blocks/store";
 import { isMatchAdmin, isTournamentOrganiser } from "./auth-helpers";
-import { changeMatchStreamer } from "./streamers";
+import {
+  addToPendingInvite,
+  changeMatchStreamer,
+  type InviteList,
+} from "./streamers";
 
 export { canSignIn } from "../can-sign-in";
 
@@ -186,7 +190,6 @@ export async function inviteEmail(
     );
   }
 
-  const byEmail = [{ field: "email", op: "==" as const, value: email }];
   const [memberId] = await userIdsByEmail(ds, email);
   const member = memberId
     ? ((await ds.getById("users", memberId)) as unknown as UsersRow | null)
@@ -209,28 +212,11 @@ export async function inviteEmail(
     };
   }
 
-  const now = new Date().toISOString();
-  const pending = (
-    (await ds.query("invitations", byEmail)) as unknown as InvitationsRow[]
-  ).find((i) => i.status === "pending");
-  // As it is then, like a match's scorers: a match taken out of it meanwhile
-  // came back, or this one went into an invite that had just ended.
-  const added =
-    pending &&
-    (await runScoringTransaction({ ds }, async (t) => {
-      const invite = await t.doc<InvitationsRow>("invitations", pending.id);
-      if (invite?.status !== "pending") return false;
-      const matchIds = invite.scorer_match_ids ?? [];
-      if (matchId && !matchIds.includes(matchId)) {
-        t.patch("invitations", invite.id, {
-          scorer_match_ids: [...matchIds, matchId],
-          updated_at: now,
-        });
-      }
-      return true;
-    }));
-  if (added) return { status: "already_invited" };
+  if (await addToPendingInvite(ds, email, "scorer_match_ids", matchId)) {
+    return { status: "already_invited" };
+  }
 
+  const now = new Date().toISOString();
   await ds.insert("invitations", [
     {
       id: newId(),
@@ -309,20 +295,27 @@ export async function revokeInvitation(
   return { status: "revoked" };
 }
 
-/** Somebody invited to score a match who has not signed in yet. */
-export type InvitedScorer = Pick<InvitationsRow, "id" | "email" | "created_at">;
+/** Somebody invited to a match who has not signed in yet. */
+export type InvitedToMatch = Pick<
+  InvitationsRow,
+  "id" | "email" | "created_at"
+>;
 
-/** The match's own scorers see them all, whoever sent the invite. */
-export async function invitedScorers(
+/**
+ * Who is invited to score a match, or to run its stream's graphics, and not
+ * here yet. The match's own scorers see them all, whoever sent the invite.
+ */
+export async function invitedToMatch(
   ds: DataSource,
   callerId: string | null,
   matchId: string,
-): Promise<InvitedScorer[]> {
+  list: InviteList,
+): Promise<InvitedToMatch[]> {
   if (!(await isMatchAdmin(ds, matchId, callerId))) {
     throw new DbQueryError("not_authorized", "42501");
   }
   const invites = (await ds.query("invitations", [
-    { field: "scorer_match_ids", op: "array-contains", value: matchId },
+    { field: list, op: "array-contains", value: matchId },
   ])) as unknown as InvitationsRow[];
   return invites
     .filter((i) => i.status === "pending")
@@ -332,37 +325,44 @@ export async function invitedScorers(
 
 /**
  * Takes a match out of a pending invite, so signing in no longer makes them
- * its scorer. What else the invite holds (other matches, a stream, a team in
- * an auction) stays theirs; one that holds nothing more is withdrawn. Any
- * scorer of the match may, unlike `revokeInvitation`, which ends all of it.
+ * its scorer, or no longer lets them run its graphics. What else the invite
+ * holds (the other of the two, other matches, a team in an auction) stays
+ * theirs; one that holds nothing more is withdrawn. Any scorer of the match
+ * may, unlike `revokeInvitation`, which ends all of it.
  */
-export async function takeScorerInviteBack(
+export async function takeInviteBack(
   ds: DataSource,
   callerId: string | null,
   inviteId: string,
   matchId: string,
+  list: InviteList,
 ): Promise<void> {
   await runScoringTransaction({ ds }, async (t) => {
     if (!(await isMatchAdmin(ds, matchId, callerId))) {
       throw new DbQueryError("not_authorized", "42501");
     }
     const invite = await t.doc<InvitationsRow>("invitations", inviteId);
-    const matchIds = invite?.scorer_match_ids ?? [];
+    const matchIds = invite?.[list] ?? [];
     if (!invite || !matchIds.includes(matchId)) return;
     if (invite.status === "accepted") {
+      const can =
+        list === "scorer_match_ids" ? "score this match" : "run the graphics";
       throw new DbQueryError(
-        "They have signed in meanwhile and can score this match.",
+        `They have signed in meanwhile and can ${can}.`,
         "22023",
       );
     }
-    const left = matchIds.filter((id) => id !== matchId);
+    const left = {
+      ...invite,
+      [list]: matchIds.filter((id) => id !== matchId),
+    };
     const more = [
-      ...left,
-      ...(invite.streamer_match_ids ?? []),
-      ...(invite.auction_owner_keys ?? []),
+      ...(left.scorer_match_ids ?? []),
+      ...(left.streamer_match_ids ?? []),
+      ...(left.auction_owner_keys ?? []),
     ];
     t.patch("invitations", inviteId, {
-      scorer_match_ids: left,
+      [list]: left[list],
       status: more.length > 0 ? invite.status : "revoked",
       updated_at: new Date().toISOString(),
     });

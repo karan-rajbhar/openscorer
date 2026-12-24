@@ -6,6 +6,7 @@ import { PlayerLink } from "~/components/ds/player-link";
 import { fullDateTime, timeOfDay } from "~/lib/dates";
 import { namedFormat, tossSentence } from "~/lib/cricket";
 import { clubStatsFact } from "~/lib/club-side-text";
+import { endedByParText } from "~/lib/end-by-par";
 import type { MatchCreator } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
 import { playerHref } from "~/lib/player-href";
@@ -33,6 +34,7 @@ export function MatchDetails({
         ? match.team2.name
         : null;
   const format = namedFormat(match);
+  const parAtTheEnd = endedByParText(match);
   const clubStats = clubStatsFact(
     match.club_side,
     match.team1.name,
@@ -57,10 +59,12 @@ export function MatchDetails({
     ],
     format && ["Format", format],
     ["Overs", `${match.overs_per_innings} overs per innings`],
-    match.dls_revision && [
-      match.dls_revision.by_hand ? "Revised target" : "Revised target (DLS)",
-      `${match.dls_revision.target_runs} runs in ${match.dls_revision.overs} overs`,
-    ],
+    parAtTheEnd
+      ? ["Par score (DLS)", parAtTheEnd]
+      : match.dls_revision && [
+          match.dls_revision.by_hand ? "Revised target" : "Revised target (DLS)",
+          `${match.dls_revision.target_runs} runs in ${match.dls_revision.overs} overs`,
+        ],
     match.ball_type && [
       "Ball",
       <span key="b" className="capitalize">
