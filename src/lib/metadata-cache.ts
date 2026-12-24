@@ -65,7 +65,7 @@ export function cachedBriefly<T>(
   return cachedForMetadata(key, load, LIVE_METADATA_TTL_MS);
 }
 
-/** Empties the cache (tests). */
+/** Empties the cache of this server: once somebody deleted their account, and in tests. */
 export function clearMetadataCache(): void {
   store.invalidate();
 }

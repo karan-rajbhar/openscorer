@@ -168,6 +168,13 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has all it takes to delete one's account", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of ["getRunAlone", "deleteOwnAccount"]) {
+      expect(APP_ACTIONS).toHaveProperty(["account", name]);
+    }
+  });
+
   it("does not tell what went wrong inside", async () => {
     const res = await call("teams", "createTeamQuick", { args: ["x"] });
     expect(res.status).toBe(500);

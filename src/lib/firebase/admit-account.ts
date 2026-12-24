@@ -17,6 +17,8 @@ import { derivedFieldsDataSource } from "./derived-fields";
 import { acceptInvitations, canSignIn } from "./rpc/access";
 import { ensureOwnProfile } from "./rpc/profiles";
 import { decodedTokenToUser } from "./session";
+import { finishDeletionOf, finishOldDeletions } from "~/lib/account-deletion";
+import { isHere } from "~/lib/former-player";
 import { removeAllSubscriptions } from "~/lib/push/subscriptions";
 import type { UsersRow } from "./types";
 
@@ -36,15 +38,21 @@ export async function admitAccount(
   decoded: DecodedIdToken,
 ): Promise<{ user: AppUser; fresh?: true } | { refused: SignInRefusal }> {
   const user = decodedTokenToUser(decoded);
-  // An ID token outlives a block by up to an hour.
-  if (await isAccountBlocked(user.id)) return { refused: "account_blocked" };
-  if (await isSessionOver(decoded)) return { refused: "signed_out_everywhere" };
   // Derived copies (team rosters, membership snapshots, search keys) follow
   // the profile sync: re-mapping a claimed squad player's profile onto this
   // account rewrites the rosters that name it.
   const ds = derivedFieldsDataSource(new AdminDataSource(getAdminFirestore()));
-  // Read once for both checks below (this runs on every full page load).
+  // Read once for the checks below (this runs on every full page load).
   const profile = await ds.getById("users", user.id);
+  // They deleted the account, on another device perhaps: this sign-in is from
+  // before. Not a block, and nothing of them may come back.
+  if (profile && !isHere(profile)) {
+    finishDeletionOf(user.id);
+    return { refused: "signed_out_everywhere" };
+  }
+  // An ID token outlives a block by up to an hour.
+  if (await isAccountBlocked(user.id)) return { refused: "account_blocked" };
+  if (await isSessionOver(decoded)) return { refused: "signed_out_everywhere" };
   if (!canSignIn(user, decoded.email_verified === true, profile !== null)) {
     await getAdminAuth()
       .deleteUser(user.id)
@@ -59,6 +67,7 @@ export async function admitAccount(
   } catch (err) {
     console.error("ensureOwnProfile failed during session creation:", err);
   }
+  finishOldDeletions();
   return fresh ? { user, fresh } : { user };
 }
 

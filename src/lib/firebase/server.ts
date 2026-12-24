@@ -18,6 +18,8 @@ import {
   getUserFromIdToken,
   getUserFromSessionCookie,
   sessionCookieValue,
+  verifyIdToken,
+  verifySessionCookie,
 } from "./session";
 import { storage } from "./storage";
 import type { AppUser } from "./auth-types";
@@ -56,4 +58,17 @@ export async function createServerClient(): Promise<ServerClient> {
   const store = await cookies();
   const cookie = sessionCookieValue((name) => store.get(name)?.value);
   return buildServerClient(() => getUserFromSessionCookie(cookie));
+}
+
+/**
+ * Whose sign-in the request carries, also when it does not count any more
+ * (blocked, signed out everywhere, deleted). It allows nothing: only to tell
+ * somebody what has become of their own account.
+ */
+export async function whoseSignIn(): Promise<string | null> {
+  const token = bearerToken((await headers()).get("authorization"));
+  if (token) return (await verifyIdToken(token).catch(() => null))?.uid ?? null;
+  const store = await cookies();
+  const cookie = sessionCookieValue((name) => store.get(name)?.value);
+  return (await verifySessionCookie(cookie))?.uid ?? null;
 }

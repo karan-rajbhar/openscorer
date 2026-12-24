@@ -1,3 +1,4 @@
+import * as account from "~/app/account/actions";
 import * as clubs from "~/app/clubs/actions";
 import { getClubMembers } from "~/app/clubs/club-members";
 import * as clubTeams from "~/app/clubs/club-teams";
@@ -33,6 +34,7 @@ import * as tournamentViewer from "~/app/tournaments/viewer";
  * or change what it takes, while such an app is in use.
  */
 export const APP_ACTIONS = {
+  account,
   clubs: { ...clubs, ...clubTeams, ...clubViewer, getClubMembers },
   dashboard,
   follows,
