@@ -22,6 +22,8 @@ export function RainView({ match, rain, onChange }: { match: Match; rain: Rain; 
   const [typed, setTyped] = useState(false);
   const set = (part: Partial<Rain>) => onChange({ ...rain, ...part });
   const now = afterRain(match, rain);
+  /** The second stop: these sums, and their par score, are for one. */
+  const second = dlsRevisionFor(match, 2) !== null;
   return (
     <>
       {typed ? (
@@ -49,11 +51,11 @@ export function RainView({ match, rain, onChange }: { match: Match; rain: Rain; 
           <List><Stepper testID="rain-overs" title="Overs" one="over" value={now.overs} min={now.min} max={now.max} onChange={(chase) => set({ chase })} /></List>
           <T v="title" figures center accessibilityLiveRegion="polite">{`${now.target} in ${oversSaid(String(now.overs))}`}</T>
           {now.reached ? <T c="warning" center>They have these runs already: this target ends the match.</T>
-            : now.par === null ? null : <T c="muted" figures center>{`If play does not go on, more than ${now.par} wins and ${now.par} is a tie.`}</T>}
+            : now.par === null || second ? null : <T c="muted" figures center>{`If play does not go on, more than ${now.par} wins and ${now.par} is a tie.`}</T>}
         </>
       ) : null}
       <T v="small" c="muted" center>
-        {dlsRevisionFor(match, 2) ? "This chase has a new target already. For a second stop, work it out by hand: this is for one stop only."
+        {second ? "This chase has a new target already. For a second stop, work it out by hand: this is for one stop only."
           : "By the published DLS table, for one stop. After a second one, change the target by hand."}
       </T>
     </>

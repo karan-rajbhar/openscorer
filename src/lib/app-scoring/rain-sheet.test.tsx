@@ -29,7 +29,6 @@ const own: Record<string, unknown> = {
   toast: { success: (words: string) => void said.push(words), error: (words: string) => void said.push(words) },
   Segmented: ({ items, onChange }: { items: { value: string; label: string }[]; onChange: (v: string) => void }) => items.map((i) => <button type="button" key={i.value} onClick={() => onChange(i.value)}>{i.label}</button>),
   oversSaid: (overs: string) => `${overs} overs`,
-  dlsRevisionFor: () => null,
   sendBallsFirst: async () => balls,
   endMatchByPar: async (_id: string, par: number, basis: Basis) => {
     const answer = await end(par, basis).then(() => ({ error: null }), (err: Error) => ({ error: friendlyError(err.message) }));
@@ -81,7 +80,7 @@ afterEach(cleanup);
 describe("rain stops the chase for good, in the app", () => {
   it("says who has won, asks once, and ends the match as it said", async () => {
     const { tap, text, read, closed } = await rainedOff();
-    expect(text()).toContain("Set ");
+    expect(text()).toContain("If play does not go on, more than 15 wins and 15 is a tie.");
     await tap("No more play today");
     expect(text()).toContain("Alpha made 40. Bravo are 12/0 after 2.0 overs.");
     expect(text()).toContain("Alpha win by 3 runs");
@@ -151,6 +150,9 @@ describe("rain stops the chase for good, in the app", () => {
 
   it("leads to the target by hand when the chase was changed before", async () => {
     const { tap, text, target, closed } = await rainedOff({ dls_revision: { innings_number: 2, target_runs: 30, overs: 4 } });
+    // The par of one stop is a wrong one for the second.
+    expect(text()).toContain("For a second stop, work it out by hand");
+    expect(text()).not.toContain("is a tie");
     await tap("No more play today");
     expect(text()).toContain("The target or the overs were changed already, and this sum is for one stop only.");
     await tap("by-hand");

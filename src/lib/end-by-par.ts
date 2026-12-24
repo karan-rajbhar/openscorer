@@ -97,6 +97,15 @@ export const ASK_END = {
   yes: "End it",
 };
 
+/** Why it did not. */
+export const NOT_ENDED = {
+  waiting: "The last balls are not sent yet. Try again when there is a signal.",
+  refused:
+    "Something you scored was not saved. Look at that first: the match is not over yet.",
+  // It may be over all the same. Sent again, it is done once.
+  lost: "No answer came. Look whether the match is over, and try again if not.",
+};
+
 export interface ParWords {
   par: number;
   /** The score it goes by. It is sent along: a ball from another phone meanwhile changes who wins. */

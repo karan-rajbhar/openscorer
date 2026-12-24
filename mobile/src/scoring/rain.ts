@@ -1,6 +1,6 @@
 import { oversFromBalls } from "~/lib/cricket";
 import { targetAfterStop } from "~/lib/dls";
-import { MOST_OVERS } from "~/lib/end-by-par";
+import { MOST_OVERS, NOT_ENDED } from "~/lib/end-by-par";
 import type { Match } from "~/lib/match-types";
 import { chaseOf } from "./settings";
 
@@ -60,13 +60,6 @@ export function afterRain(match: Match, { runs, overs, bowled, down, chase }: Ra
     reached: (now?.total_runs ?? 0) >= stop.targetRuns,
   };
 }
-
-const NOT_ENDED = {
-  waiting: "The last balls are not sent yet. Try again when there is a signal.",
-  refused: "Something you scored was not saved. Look at that first: the match is not over yet.",
-  // It may be over all the same. Sent again, it is done once.
-  lost: "No answer came. Look whether the match is over, and try again if not.",
-};
 
 /** Ends the match, each step only when the one before is answered: a ball that still waits may change who wins. Null when it is over, else why not. */
 export async function endAfterRain({ sendBalls, end, read }: {
