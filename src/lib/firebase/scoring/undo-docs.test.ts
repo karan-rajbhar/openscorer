@@ -1,0 +1,399 @@
+/**
+ * The undo the phone works out itself (`entryFromDocs`) against the server's.
+ *
+ * Random matches go through the real engine. After every step the undo is
+ * worked out from exactly what the scoring screen gets when it is opened
+ * (`getScoringState`), and compared with the documents, and with the screen,
+ * after the engine's own `undoLastBall`; then once more on top of itself.
+ * Left out of the comparison: `updated_at` (when a document was written) and
+ * the engine's own fields, which the screen never gets.
+ */
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+const server: { client: unknown } = { client: null };
+vi.mock("~/lib/firebase/server", () => ({
+  createServerClient: async () => server.client,
+}));
+
+import { getScoringState } from "~/app/matches/queries";
+import type { ScreenState } from "~/lib/scoring-prediction";
+import { entryFromDocs } from "~/lib/scoring-undo";
+import { MemoryDataSource } from "../datasource";
+import { DbQueryError } from "../query-builder";
+import {
+  awardPenaltyRuns,
+  correctOverBowler,
+  reassignOverBowler,
+  recordBall,
+  replaceBatter,
+  retireBatter,
+  setCurrentBatsmen,
+  setCurrentBowler,
+  startSuperOver,
+  swapBatters,
+  undoLastBall,
+  updateBall,
+} from "../rpc/scoring";
+import {
+  ballLogOf,
+  INNINGS_INTERNAL_FIELDS,
+  replaceDeep,
+  type LastBall,
+  type OversRow,
+} from "../scorecard";
+import { serverClientFor } from "../server-client";
+import type { InningsRow, MatchesRow } from "../types";
+import { A, B, syntheticTables, type Seed } from "./__fixtures__/golden";
+import { stage2Driver } from "./__fixtures__/stage2";
+import { docsBeforeLast } from "./undo-docs";
+
+/** The screen asks for its match by a UUID. */
+const M = "11111111-1111-4111-8111-111111111111";
+const NAMES = new Map(
+  [...A, ...B].map((id) => [id, { id, full_name: `Player ${id.toUpperCase()}` }]),
+);
+
+type Innings = InningsRow & { id: string };
+type Screen = ScreenState<
+  { id: string; status: string; innings?: Array<{ id: string; innings_number: number }> },
+  { id: string }
+>;
+
+const matchOf = (ds: MemoryDataSource) =>
+  ds.all("matches")[0] as unknown as MatchesRow;
+const inningsOf = (ds: MemoryDataSource) =>
+  (ds.all("innings") as unknown as Innings[]).find(
+    (i) => i.innings_number === matchOf(ds).current_innings,
+  )!;
+const oversOf = (ds: MemoryDataSource) =>
+  (ds.all("overs") as unknown as OversRow[])
+    .filter((o) => o.innings_id === inningsOf(ds).id)
+    .sort((a, b) => a.over_number - b.over_number);
+
+/** What the scoring screen gets when it is opened on `ds`. */
+async function screenOf(ds: MemoryDataSource): Promise<Screen> {
+  server.client = serverClientFor({ ds, db: null, getUser: async () => null });
+  const state = (await getScoringState(M)) as unknown as {
+    data: Screen["snapshot"];
+    base: Screen["base"];
+  };
+  return { snapshot: state.data, base: state.base };
+}
+
+const LEFT_OUT = new Set<string>(["updated_at", ...INNINGS_INTERNAL_FIELDS]);
+const compared = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value, (k, v) => (LEFT_OUT.has(k) ? undefined : v)));
+
+const copyOf = (ds: MemoryDataSource) =>
+  new MemoryDataSource(
+    Object.fromEntries(
+      ["users", "teams", "team_players", "matches", "innings", "overs"].map(
+        (table) => [table, ds.all(table)],
+      ),
+    ),
+  );
+
+/** What the undo takes back. */
+function kindOf(screen: Screen, last: LastBall | null | undefined): string {
+  if (screen.snapshot.match.status !== "live") return "the match's last ball";
+  if (!last) return "the last innings' last ball";
+  if (last.penalty_team_id) return "runs to the fielding side";
+  if (last.extra_type === "penalty" || last.extra_type === "bonus") {
+    return last.batsman_id && last.non_striker_id
+      ? "runs to the batting side"
+      : "runs with an end empty";
+  }
+  if (!last.bowler_id) {
+    return last.non_striker_id ? "retirement" : "retirement with an end empty";
+  }
+  return last.is_wicket ? "wicket" : (last.extra_type ?? "runs");
+}
+
+/** Random numbers that repeat (mulberry32), so a failure can be run again. */
+function random(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One random match, `each` called after every step. */
+async function play(
+  seed: number,
+  each: (ds: MemoryDataSource, ctx: ReturnType<typeof stage2Driver>["ctx"], what: string) => Promise<void>,
+) {
+  const next = random(seed);
+  const chance = (p: number) => next() < p;
+  const any = <T,>(list: readonly T[]) => list[Math.floor(next() * list.length)]!;
+  // Tied at 0 and played on: a super over.
+  const tied = chance(0.2);
+  const rules: Partial<MatchesRow> = {
+    overs_per_innings: tied ? 1 : any([2, 3, 4]),
+    balls_per_over: any([6, 6, 8]),
+    wickets_per_innings: any([4, 10]),
+    wide_runs_to_batsman: chance(0.3),
+    noball_extras_to_batsman: chance(0.3),
+    wide_counts_as_ball_faced: chance(0.3),
+    noball_counts_as_ball_faced: chance(0.7),
+  };
+  const { ds, ctx } = stage2Driver(
+    replaceDeep(syntheticTables(rules), "M", M) as Seed,
+  );
+
+  /** A delivery as the pad or Edit ball can enter it. */
+  const event = (striker: string, nonStriker: string, fielders: string[]) => {
+    const extra = any([null, null, null, null, "wide", "no_ball", "bye", "leg_bye"]);
+    const byes = extra === "no_ball" && chance(0.4) ? any(["bye", "leg_bye"]) : null;
+    const out = chance(0.15)
+      ? extra
+        ? "run_out"
+        : any(["bowled", "caught", "lbw", "stumped", "run_out", "run_out", "hit_wicket", "obstructing", "retired_hurt"])
+      : null;
+    const ran = any([0, 0, 0, 1, 1, 2, 3, 4, 6]);
+    return {
+      p_runs_scored: extra === null || (extra === "no_ball" && !byes) ? ran : 0,
+      p_extras:
+        extra === null ? 0
+          : extra === "wide" ? 1 + any([0, 0, 1, 2, 4])
+            : extra === "no_ball" ? 1 + (byes ? any([1, 2, 4]) : 0)
+              : any([1, 2, 3, 4]),
+      p_extra_type: extra,
+      p_no_ball_runs: byes,
+      p_is_wicket: out !== null,
+      p_dismissal_type: out,
+      p_fielder_id: out ? any(fielders) : null,
+      p_dismissed_player_id:
+        out === "run_out" || out === "obstructing" || out === "retired_hurt"
+          ? any([striker, nonStriker])
+          : out ? striker : null,
+    };
+  };
+
+  const step = async (): Promise<string> => {
+    const inn = inningsOf(ds);
+    const [bats, bowls] = inn.team_id === "TA" ? [A, B] : [B, A];
+    const crease = inn.batting!.filter((b) => b.is_current_batsman);
+    const striker = crease.find((b) => b.is_striker)?.user_id;
+    const nonStriker = crease.find((b) => !b.is_striker)?.user_id;
+    const bowler = inn.bowling!.find((b) => b.is_current_bowler)?.user_id;
+    const free = bats.filter(
+      (id) => !inn.batting!.some((b) => b.user_id === id && (b.is_out || b.is_current_batsman)),
+    );
+    const log = ballLogOf(oversOf(ds));
+    const deciding = tied && inn.innings_number <= 2;
+
+    if (!deciding && log.length && chance(0.17)) {
+      const ball = any(log.slice(-12));
+      const to = { p_match_id: M, p_innings_id: inn.id };
+      const rare: Record<string, () => Promise<unknown>> = {
+        undo: () => undoLastBall(ctx, M),
+        "undo again": () => undoLastBall(ctx, M),
+        retire: () =>
+          retireBatter(ctx, {
+            p_match_id: M,
+            p_player_id: any([striker, nonStriker].filter((id) => id !== undefined)),
+            p_type: any(["retired_hurt", "retired_out"]),
+          }),
+        "runs to the batting side": () =>
+          awardPenaltyRuns(ctx, { p_match_id: M, p_runs: 5, p_type: any(["penalty", "bonus"]) }),
+        "runs to the fielding side": () =>
+          awardPenaltyRuns(ctx, {
+            p_match_id: M,
+            p_runs: 5,
+            p_type: "penalty",
+            p_team_id: inn.team_id === "TA" ? "TB" : "TA",
+          }),
+        "edit a ball": () =>
+          updateBall(ctx, {
+            p_match_id: M,
+            p_ball_id: ball.id!,
+            ...event(ball.batsman_id!, ball.non_striker_id!, bowls),
+            p_bowler_id: chance(0.3) ? any(bowls) : null,
+            p_later_batter_id: any(free) ?? null,
+          }),
+        "swap the batters": () => swapBatters(ctx, { ...to, p_from_ball_id: ball.id! }),
+        "the over's bowler": () =>
+          correctOverBowler(ctx, { ...to, p_over_number: ball.over_number, p_bowler_id: any(bowls) }),
+        "this over's bowler": () => reassignOverBowler(ctx, { p_match_id: M, p_bowler_id: any(bowls) }),
+        "another batter": () =>
+          replaceBatter(ctx, { p_match_id: M, p_from_id: ball.batsman_id!, p_to_id: any(free) }),
+        "the other end": () => setCurrentBatsmen(ctx, M, nonStriker!, striker!),
+        "another bowler": () => setCurrentBowler(ctx, M, any(bowls)),
+      };
+      const what = any(Object.keys(rare));
+      await rare[what]!();
+      return what;
+    }
+    if (!striker || !nonStriker) {
+      await setCurrentBatsmen(ctx, M, striker ?? any(free), nonStriker ?? any(free));
+      return "batters";
+    }
+    if (!bowler) {
+      await setCurrentBowler(ctx, M, any(bowls));
+      return "bowler";
+    }
+    await recordBall(ctx, {
+      p_match_id: M,
+      p_bowler_id: bowler,
+      p_batsman_id: striker,
+      p_non_striker_id: nonStriker,
+      ...(deciding ? {} : event(striker, nonStriker, bowls)),
+    });
+    return "ball";
+  };
+
+  for (let n = 0; n < 150; n += 1) {
+    if (matchOf(ds).status !== "live") {
+      if (!tied || inningsOf(ds).innings_number > 2) break;
+      await startSuperOver(ctx, M);
+    }
+    let what: string;
+    try {
+      what = await step();
+    } catch (err) {
+      // Refused by the engine (somebody out, the bowler of the over before).
+      if (!(err instanceof DbQueryError)) throw err;
+      continue;
+    }
+    await each(ds, ctx, `match ${seed}, step ${n}: ${what}`);
+  }
+}
+
+/** Matches of every length, super overs too; in 40 a retired batter comes back overs later. */
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 40];
+/** Those the phone takes in. */
+const TAKEN_IN = [
+  "runs",
+  "wide",
+  "no_ball",
+  "bye",
+  "leg_bye",
+  "wicket",
+  "retirement",
+  "runs to the batting side",
+];
+
+describe("the undo the phone works out", () => {
+  it("leaves what the server's leaves, after every step of random matches", async () => {
+    /** By what is undone: how often it was worked out, and how often not. */
+    const tally: Record<string, { worked: number; waits: number }> = {};
+    for (const seed of SEEDS) {
+      await play(seed, async (ds, ctx, what) => {
+        const copy = copyOf(ds);
+        let shown = await screenOf(ds);
+        for (let again = 0; again < 3; again += 1) {
+          const last = shown.base?.innings.last_ball;
+          const undo = entryFromDocs(shown, NAMES);
+          if (again === 0) {
+            const count = (tally[kindOf(shown, last)] ??= { worked: 0, waits: 0 });
+            count[undo ? "worked" : "waits"] += 1;
+          }
+          if (!undo) return;
+          await undoLastBall({ ...ctx, ds: copy }, M);
+          const at = `${what}, undo ${again + 1} of ${JSON.stringify(last)}`;
+          const { innings, overs } = undo.before.base!;
+          expect(compared(innings), at).toEqual(compared(inningsOf(copy)));
+          const seen = new Set(shown.base!.overs.map((o) => o.id));
+          expect(compared(overs), at).toEqual(
+            compared(oversOf(copy).filter((o) => seen.has(o.id))),
+          );
+          expect(compared(undo.before.snapshot), at).toEqual(
+            compared((await screenOf(copy)).snapshot),
+          );
+          // From the ball's own over alone: the same, or not at all.
+          const own = shown.base!.overs.filter((o) => o.over_number === last!.over_number);
+          const alone = docsBeforeLast(matchOf(ds) as never, shown.base!.innings, own);
+          if (alone) expect(alone.innings, at).toEqual(innings);
+          shown = undo.before;
+        }
+      });
+    }
+
+    for (const kind of TAKEN_IN) expect(tally[kind]!.worked, kind).toBeGreaterThanOrEqual(5);
+    const of = (what: "worked" | "waits", taken: boolean) =>
+      Object.entries(tally).reduce(
+        (sum, [kind, n]) => sum + (TAKEN_IN.includes(kind) === taken ? n[what] : 0),
+        0,
+      );
+    // A correction overs ago, runs awarded in the innings before.
+    expect(of("waits", true) / of("worked", true)).toBeLessThan(0.05);
+    expect(of("worked", false)).toBe(0);
+  }, 30_000);
+
+  /** An innings of `balls`, a run each, a bowler an over; `first` comes before them. */
+  async function innings(
+    balls: number,
+    first: (ctx: ReturnType<typeof stage2Driver>["ctx"], bowls: string[]) => Promise<unknown> = async () => {},
+  ) {
+    const { ds, ctx } = stage2Driver(
+      replaceDeep(syntheticTables({ overs_per_innings: 4 }), "M", M) as Seed,
+    );
+    await setCurrentBatsmen(ctx, M, A[0]!, A[1]!);
+    await first(ctx, B);
+    for (let n = 0; n < balls; n += 1) {
+      const bowler = B[Math.floor(n / 6)]!;
+      if (n % 6 === 0) await setCurrentBowler(ctx, M, bowler);
+      const crease = inningsOf(ds).batting!.filter((b) => b.is_current_batsman);
+      await recordBall(ctx, {
+        p_match_id: M,
+        p_bowler_id: bowler,
+        p_batsman_id: crease.find((b) => b.is_striker)!.user_id,
+        p_non_striker_id: crease.find((b) => !b.is_striker)!.user_id,
+        p_runs_scored: 1,
+      });
+    }
+    return { ds, ctx };
+  }
+
+  it("waits when the two overs at hand do not say enough", async () => {
+    const { ds, ctx } = await innings(13);
+    expect(entryFromDocs(await screenOf(ds), NAMES)).not.toBeNull();
+    // The over before is two balls short now, so it is not over any more:
+    // the last one that is lies before the two.
+    for (const n of [8, 9]) {
+      await updateBall(ctx, {
+        p_match_id: M,
+        p_ball_id: ballLogOf(oversOf(ds))[n]!.id!,
+        p_runs_scored: 0,
+        p_extras: 1,
+        p_extra_type: "wide",
+      });
+    }
+    expect(entryFromDocs(await screenOf(ds), NAMES)).toBeNull();
+
+    // A bowler who never bowled, but was on when runs were awarded: the log
+    // names them, two overs ago.
+    const awarded = await innings(13, async (to, bowls) => {
+      await setCurrentBowler(to, M, bowls[5]!);
+      await awardPenaltyRuns(to, { p_match_id: M, p_runs: 5, p_type: "penalty" });
+    });
+    expect(entryFromDocs(await screenOf(awarded.ds), NAMES)).toBeNull();
+  });
+
+  it("waits when the innings' figures do not add up to its log", async () => {
+    const { ds } = await innings(9);
+    const { snapshot, base } = await screenOf(ds);
+    const stored = base!.innings;
+    const undo = (changed: Partial<Innings>, overs = base!.overs) =>
+      entryFromDocs({ snapshot, base: { innings: { ...stored, ...changed }, overs } }, NAMES);
+    expect(undo({})).not.toBeNull();
+    // From before there were stands, or the two batters' shares of one.
+    expect(undo({ partnerships: [] })).toBeNull();
+    const [stand] = stored.partnerships!;
+    expect(undo({ partnerships: [{ ...stand!, batsman1_runs: null }] })).toBeNull();
+    // Old corrections: out earlier, and batting; or out, and at neither end.
+    const out = { batsman_out_id: stored.last_ball!.batsman_id, wicket_number: 1 };
+    expect(undo({ fall_of_wickets: [out as never] })).toBeNull();
+    const wicket = { is_wicket: true, dismissal_type: "run_out", dismissed_player_id: A[8]! };
+    const overs = base!.overs.map((o) => ({
+      ...o,
+      balls: o.balls.map((b) => (b.id === stored.last_ball!.id ? { ...b, ...wicket } : b)),
+    }));
+    expect(undo({}, overs)).toBeNull();
+  });
+});

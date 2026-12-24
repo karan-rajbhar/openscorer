@@ -2,6 +2,9 @@
 
 import { type UndoneBall } from "~/lib/scoring-undo";
 
+/** On the pad, its keys shut, while only the server can take the ball back. */
+export const TAKING_BACK = "Taking the last ball back…";
+
 /** An undone event (a retirement, penalty or bonus runs) in words. */
 export function eventNotice(
   ball: UndoneBall,

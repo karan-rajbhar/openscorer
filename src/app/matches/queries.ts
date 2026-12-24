@@ -354,8 +354,9 @@ export async function getScoringState(
     }> = [];
     let lastOverBowlerId: string | null = null;
     /**
-     * The over on the screen and the one before it: with both, the screen
-     * can tell who may bowl now, also in the middle of an over.
+     * The over of the last ball and the one before it: with both, the screen
+     * can tell who may bowl now, also in the middle of an over, and take the
+     * last ball back itself (`entryFromDocs` in `~/lib/scoring-undo`).
      */
     let oversAtHand: OversRow[] = [];
     if (current) {
@@ -366,32 +367,33 @@ export async function getScoringState(
       // If a bowler is currently assigned, we are in/starting the new over (ongoingOver) awaiting deliveries.
       // Only when NO bowler is assigned yet (at over boundary, awaiting bowler selection) do we show the completed over for review.
       const displayOver = isOverBoundary && !bowler ? ongoingOver - 1 : ongoingOver;
+      const overBefore = ongoingOver - 1;
+      // An over after the last ball's has nothing to read.
+      const lastBall = storedCurrent?.last_ball;
+      const newest = lastBall === undefined ? displayOver : (lastBall?.over_number ?? -1);
 
       // Whole rows: the over documents are rebuilt from them for the base.
-      const ballsOf = async (over: number) => {
-        const { data: balls } = await db
-          .from("ball_by_ball")
-          .select("*")
-          .eq("innings_id", current.id)
-          .eq("over_number", over)
-          .order("seq");
-        return (balls ?? []) as unknown as BallByBallRow[];
-      };
-      const overBefore = ongoingOver - 1;
-      const [rows, rowsBefore] = await Promise.all([
-        ballsOf(displayOver),
-        overBefore >= 0 && overBefore !== displayOver ? ballsOf(overBefore) : [],
-      ]);
-      thisOverDeliveries = rows.map((b) => {
+      const read = await Promise.all(
+        [...new Set([newest - 1, newest, overBefore, displayOver])]
+          .filter((over) => over >= 0 && over <= newest)
+          .map(async (over) => {
+            const { data: balls } = await db
+              .from("ball_by_ball")
+              .select("*")
+              .eq("innings_id", current.id)
+              .eq("over_number", over)
+              .order("seq");
+            return { over, balls: (balls ?? []) as unknown as BallByBallRow[] };
+          }),
+      );
+      const ballsOf = (over: number) => read.find((r) => r.over === over)?.balls ?? [];
+      thisOverDeliveries = ballsOf(displayOver).map((b) => {
         const out: Record<string, unknown> = {};
         for (const f of OVER_DELIVERY_FIELDS)
           out[f] = (b as unknown as Record<string, unknown>)[f] ?? null;
         return out as unknown as (typeof thisOverDeliveries)[number];
       });
-      oversAtHand = [
-        { over: overBefore, balls: rowsBefore },
-        { over: displayOver, balls: rows },
-      ]
+      oversAtHand = read
         .filter(({ balls }) => balls.length > 0)
         .map(({ over, balls }) => ({
           id: overDocId(current.id, over),
@@ -401,9 +403,7 @@ export async function getScoringState(
           balls: balls.map(toBallEntry),
           updated_at: null,
         }));
-      lastOverBowlerId =
-        (overBefore === displayOver ? rows : rowsBefore).at(-1)?.bowler_id ??
-        null;
+      lastOverBowlerId = ballsOf(overBefore).at(-1)?.bowler_id ?? null;
     }
     return {
       data: {

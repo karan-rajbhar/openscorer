@@ -16,6 +16,7 @@ import {
 import { offersSuperOver } from "../after-match";
 import { ballBehind } from "../fix-mistake";
 import { inningsOverNotice } from "../innings-notice";
+import { TAKING_BACK } from "../saving/undo-notice";
 import { cn } from "~/lib/utils";
 import { Lock, Clock } from "lucide-react";
 import { deliveryKind, deliveryLabel, oversFromBalls } from "~/lib/cricket";
@@ -324,19 +325,22 @@ export function Console({ s }: { s: LoadedScreen }) {
     showShortcuts,
     setShowShortcuts,
     awaitingServer,
+    takingBack,
     isInningsComplete,
     isChase,
     setShowFixMistake,
   } = s;
-  // Waiting for the server's answer (a ball that ends the innings, a
-  // correction): say why the keypad does not respond.
-  const waitingNote = awaitingServer
-    ? isInningsComplete
-      ? isChase
-        ? "Saving the last ball. The result follows."
-        : "Saving the last ball. The next innings opens after it."
-      : "Saving. Scoring goes on once the server answers."
-    : null;
+  // Waiting for the server's answer (an undo, a ball that ends the innings,
+  // a correction): say why the keypad does not respond.
+  const waitingNote = takingBack
+    ? TAKING_BACK
+    : awaitingServer
+      ? isInningsComplete
+        ? isChase
+          ? "Saving the last ball. The result follows."
+          : "Saving the last ball. The next innings opens after it."
+        : "Saving. Scoring goes on once the server answers."
+      : null;
   return (
     <>
       {!isScorer ? (

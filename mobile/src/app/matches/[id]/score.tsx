@@ -27,6 +27,7 @@ import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
 import { SunlightColors, useColors } from "@/ui/theme";
+import { TAKING_BACK } from "~/app/matches/[id]/score/saving/undo-notice";
 import { useScoringScreen, type LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { freeHitsOn } from "~/lib/free-hit";
 
@@ -73,7 +74,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
     }
   };
   // One reason at a time, and none the banner above already gives.
-  const waiting = s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
+  const waiting = s.takingBack ? TAKING_BACK : s.awaitingServer && s.isScoringDisabled ? "Saving the last ball…" : null;
   useLockScreenScore(s);
   useOtherScorer(s);
   return (

@@ -1415,7 +1415,9 @@ describe("useScoring offline reload", () => {
     await act(async () => {
       await result.current.handleUndo();
     });
-    expect(toast.error).toHaveBeenCalledWith("No offline deliveries in queue to undo");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Undo needs a connection for this one. Try again when you have signal.",
+    );
     expect(result.current.undoBusy).toBe(false);
     expect(result.current.undoNotice).toBeNull();
   });
