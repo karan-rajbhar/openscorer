@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Platform, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring } from "react-native-reanimated";
@@ -6,6 +6,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { triggerHaptic } from "~/lib/haptics";
 import { REST } from "./pull-down";
 import { followed, START_PX, turnedTo } from "./swipe-to";
+import { ToTop } from "./to-top";
 
 /** So near the side of an Android phone a finger means "back". */
 const EDGE = Platform.OS === "android" ? 24 : 0;
@@ -87,8 +88,10 @@ export function useSwipe<V extends string>({ items, value, onChange }: SwipeOf<V
 }
 
 /** The page under a row of tabs. */
-export function Swipe<V extends string>({ children, style, ...of }: SwipeOf<V> & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const swipe = useSwipe(of);
+export function Swipe<V extends string>({ children, style, onChange, ...of }: SwipeOf<V> & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const toTop = useContext(ToTop);
+  // Opened from far down, the next one starts at its top, under the name of what it is.
+  const swipe = useSwipe({ ...of, onChange: (to) => { onChange(to); toTop(); } });
   const { height } = useWindowDimensions();
   return (
     <GestureDetector gesture={swipe.hands}>

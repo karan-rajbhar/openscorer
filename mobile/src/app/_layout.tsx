@@ -135,7 +135,7 @@ export default function RootLayout() {
               <Stack.Screen name="tournaments/[id]/auction/trade" options={{ title: "Trade players" }} />
               <Stack.Screen name="tournaments/create" options={{ title: "New tournament" }} />
               <Stack.Screen name="tournaments/edit" options={{ title: "Edit tournament" }} />
-              <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats" }} />
+              <Stack.Screen name="leaders/[scope]/[id]" options={{ title: "Stats", ...EDGE_BACK }} />
               <Stack.Screen name="sponsors/[scope]/[id]" options={{ title: "Sponsors" }} />
               <Stack.Screen name="join/[token]" options={{ title: "This is me" }} />
               <Stack.Screen name="join/index" options={{ title: "This is me" }} />
