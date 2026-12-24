@@ -35,6 +35,18 @@ describe("matchShareSummary", () => {
     );
   });
 
+  it("counts the balls an innings really has: one over of a super over, fewer after rain", () => {
+    const match = byStatus("live");
+    const [first, chase] = match.innings_summary!;
+    const said = (more: Partial<ShareMatch>) => matchShareSummary({ ...match, ...more }).footer;
+    const extra = [
+      { ...first!, innings_number: 3 },
+      { ...chase!, innings_number: 4, total_runs: 4, total_balls: 2, total_overs: 0.2, target_runs: 12 },
+    ];
+    expect(said({ innings_summary: [first!, { ...chase!, is_completed: true }, ...extra] })).toBe("Metropolitan Strikers need 8 runs from 4 balls");
+    expect(said({ dls_revision: { innings_number: 2, target_runs: 147, overs: 15 } })).toBe("Metropolitan Strikers need 39 runs from 8 balls (DLS target 147)");
+  });
+
   it("uses the result for a finished match", () => {
     const s = matchShareSummary(byStatus("completed"));
     expect(s.title).toBe(

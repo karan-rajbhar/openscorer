@@ -11,7 +11,7 @@ import { daysOf, playBreakName } from "~/lib/multi-innings";
 import { go } from "@/ui/go";
 import { AskDiscard } from "./ask";
 import { FollowOn } from "./break-sheet";
-import { refusedWords } from "./words";
+import { nextInningsWords, refusedWords } from "./words";
 
 function Banner({ title, text, action, onAction, busy, second, onSecond, testID }: {
   title: string; text?: string | null; action?: string | null; onAction?: () => void; busy?: boolean; second?: string; onSecond?: () => void; testID?: string;
@@ -81,15 +81,16 @@ export function Banners({ s }: { s: LoadedScreen }) {
     const n = inningsOverNotice({ isChase: s.isChase, isOffline: s.isOffline, awaitingServer: s.awaitingServer });
     return <Banner testID="innings-over" title={n.title} text={n.text} action={n.action && isScorer ? (n.action === "finish" ? "Finish the match" : "End innings") : null} busy={s.isProcessing} onAction={() => void s.handleEndInnings()} />;
   }
-  if (s.atInningsBreak) {
-    const closed = (match.innings ?? []).find((i) => i.innings_number === (inn?.innings_number ?? 1) - 1);
+  if (s.atInningsBreak && inn) {
+    const closed = (match.innings ?? []).find((i) => i.innings_number === inn.innings_number - 1);
+    const next = nextInningsWords(match, inn, sideOf(inn.team_id));
     return (
       <>
         <Banner
           testID="next-innings"
           title={closed ? `${sideOf(closed.team_id)} ${closed.total_runs ?? 0}/${closed.total_wickets ?? 0} (${oversFromBalls(closed.total_balls ?? 0, bpo)} ov)` : "Innings break"}
-          text={inn?.target_runs ? `${sideOf(inn.team_id)} need ${inn.target_runs} to win.` : `${sideOf(inn?.team_id)} bat next.`}
-          action={isScorer ? (s.isChase ? "Start the chase" : "Start the next innings") : null}
+          text={next.text}
+          action={isScorer ? next.start : null}
           busy={s.isProcessing}
           onAction={s.startNextInnings}
           second="Check the scorecard"

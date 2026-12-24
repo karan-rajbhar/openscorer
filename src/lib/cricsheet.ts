@@ -574,12 +574,10 @@ function oversAndPenaltiesOf(
   return { overs, penalties: log.penalties };
 }
 
-/** The chase's target: a super over has one over, a DLS revision its own. */
+/** The chase's target, and the overs it had. */
 function targetOf(match: Match, inn: Innings): CricsheetInnings["target"] {
   if (!inn.target_runs) return undefined;
-  const overs = isSuperOverInnings(match, inn.innings_number)
-    ? 1
-    : inningsOvers(match, inn.innings_number);
+  const overs = inningsOvers(match, inn.innings_number);
   return { runs: inn.target_runs, ...(overs > 0 ? { overs } : {}) };
 }
 

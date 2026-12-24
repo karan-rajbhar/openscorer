@@ -6,6 +6,7 @@
  */
 
 import {
+  chaseLine,
   formatMatchResult,
   goingOn,
   matchFormatLabel,
@@ -30,6 +31,8 @@ export type ShareMatch = Pick<
   | "venue"
   | "match_format"
   | "overs_per_innings"
+  | "innings_per_side"
+  | "dls_revision"
   | "created_by"
 >;
 
@@ -72,42 +75,39 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
+const ballsOf = (inn: Entry, bpo: number): number =>
+  inn.total_balls ??
+  (inn.total_overs != null
+    ? Math.floor(inn.total_overs) * bpo +
+      Math.round((inn.total_overs % 1) * 10)
+    : 0);
+
 function scoreOf(inn: Entry, bpo: number) {
   const runs = inn.total_runs ?? 0;
   const wickets = inn.total_wickets ?? 0;
-  const balls =
-    inn.total_balls ??
-    (inn.total_overs != null
-      ? Math.floor(inn.total_overs) * bpo +
-        Math.round((inn.total_overs % 1) * 10)
-      : 0);
   return {
     score: `${runs}/${wickets}`,
-    overs: oversFromBalls(balls, bpo),
+    overs: oversFromBalls(ballsOf(inn, bpo), bpo),
   };
 }
 
 /** "Strikers need 39 runs from 38 balls" while a chase is on. */
-function chaseLine(
+function chaseOf(
   match: ShareMatch,
   latest: Entry,
   bpo: number,
   sides: [ShareSide, ShareSide],
 ): string | null {
-  if (latest.is_completed || !latest.target_runs) return null;
-  const need = latest.target_runs - (latest.total_runs ?? 0);
-  if (need <= 0) return null;
+  if (latest.is_completed) return null;
   const name =
     latest.team_id === match.team1_id
       ? sides[0].name
       : latest.team_id === match.team2_id
         ? sides[1].name
         : "They";
-  const runs = `${need} ${need === 1 ? "run" : "runs"}`;
-  if (!match.overs_per_innings) return `${name} need ${runs}`;
-  const left = match.overs_per_innings * bpo - (latest.total_balls ?? 0);
-  if (left <= 0) return `${name} need ${runs}`;
-  return `${name} need ${runs} from ${left} ${left === 1 ? "ball" : "balls"}`;
+  const { total_runs: runs, total_overs: overs } = latest;
+  const inn = { ...latest, total_runs: runs ?? 0, total_overs: overs ?? 0, total_balls: ballsOf(latest, bpo) };
+  return chaseLine(match, inn, name, bpo);
 }
 
 export function matchShareSummary(match: ShareMatch): MatchShareSummary {
@@ -176,7 +176,7 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
     .filter(Boolean)
     .join(" · ");
   const status = STATUS_LABEL[match.status ?? ""] ?? "Match";
-  const chase = live && latest ? chaseLine(match, latest, bpo, sides) : null;
+  const chase = live && latest ? chaseOf(match, latest, bpo, sides) : null;
   const descriptionParts = [
     lines.join(", "),
     result || chase || (live ? "Live on OpenScorer" : format),

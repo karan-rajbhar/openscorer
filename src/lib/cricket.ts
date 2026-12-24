@@ -119,11 +119,12 @@ export function dlsRevisionFor(
   return d && d.innings_number === inningsNumber && d.overs > 0 ? d : null;
 }
 
-/** The overs an innings has: a DLS revision's, else the match's. */
+/** The overs an innings has: a super over's one, a DLS revision's, else the match's. */
 export function inningsOvers(
-  match: Pick<Match, "overs_per_innings" | "dls_revision">,
+  match: Pick<Match, "overs_per_innings" | "dls_revision" | "innings_per_side">,
   inningsNumber: number,
 ): number {
+  if (inningsNumber > lastMainInningsOf(match)) return 1;
   return (
     dlsRevisionFor(match, inningsNumber)?.overs ?? match.overs_per_innings ?? 0
   );
@@ -136,7 +137,7 @@ export function inningsOvers(
  * once it is reached.
  */
 export function chaseLine(
-  match: Pick<Match, "overs_per_innings" | "dls_revision">,
+  match: Pick<Match, "overs_per_innings" | "dls_revision" | "innings_per_side">,
   inn: Pick<
     Innings,
     "innings_number" | "target_runs" | "total_runs" | "total_balls" | "total_overs"
