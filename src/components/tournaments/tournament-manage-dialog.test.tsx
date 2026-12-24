@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { TournamentManageDialog } from "./tournament-manage-dialog";
 import { updateTournament, deleteTournament } from "~/app/tournaments/actions";
 import { toast } from "sonner";
@@ -23,6 +23,10 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// The list of a select asks for both; jsdom has neither.
+Element.prototype.scrollIntoView ??= vi.fn();
+Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+
 describe("TournamentManageDialog Component", () => {
   const dummyTournament = {
     id: "tourn-1",
@@ -44,6 +48,28 @@ describe("TournamentManageDialog Component", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("shows how it stands by its days, and closes nothing by itself", async () => {
+    vi.useFakeTimers({ now: new Date("2026-06-10T06:00:00Z"), toFake: ["Date"] });
+    vi.mocked(updateTournament).mockResolvedValueOnce({ success: true } as never);
+    // Made as "upcoming", which nobody changes on the first day.
+    render(
+      <TournamentManageDialog tournament={{ ...dummyTournament, status: "upcoming" }} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /manage tournament settings/i }),
+    );
+    expect(screen.getByLabelText("Status")).toHaveTextContent("Ongoing");
+    fireEvent.change(screen.getByLabelText("End date"), {
+      target: { value: "2026-06-09" },
+    });
+    expect(screen.getByLabelText("Status")).toHaveTextContent("Ended");
+
+    fireEvent.submit(screen.getByTestId("tournament-manage-form"));
+    await waitFor(() => expect(updateTournament).toHaveBeenCalled());
+    expect(vi.mocked(updateTournament).mock.calls[0]![1].has("status")).toBe(false);
   });
 
   it("renders manage trigger button and opens dialog", () => {
@@ -184,7 +210,9 @@ describe("TournamentManageDialog Component", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /manage tournament settings/i }),
     );
-    expect(screen.getByLabelText("Status")).toHaveTextContent("Ongoing");
+    fireEvent.keyDown(screen.getByLabelText("Status"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Completed" }));
+    expect(screen.getByLabelText("Status")).toHaveTextContent("Completed");
     fireEvent.change(screen.getByLabelText("Overs per innings"), {
       target: { value: "10" },
     });
@@ -192,7 +220,7 @@ describe("TournamentManageDialog Component", () => {
 
     await waitFor(() => expect(updateTournament).toHaveBeenCalled());
     const fd = vi.mocked(updateTournament).mock.calls[0]![1];
-    expect(fd.get("status")).toBe("ongoing");
+    expect(fd.get("status")).toBe("completed");
     expect(fd.get("overs_per_innings")).toBe("10");
     expect(fd.get("match_format")).toBe("T10");
     expect(fd.get("wickets_per_innings")).toBe("8");

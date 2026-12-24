@@ -35,12 +35,14 @@ import {
   deleteTournament,
 } from "~/app/tournaments/actions";
 import { toast } from "sonner";
+import { formatStatus } from "~/lib/cricket";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import {
   FORMAT_PRESETS,
   formatForOvers,
   TEST_DAYS_DEFAULT,
 } from "~/app/matches/create/match-setup";
+import { tournamentStage } from "~/app/tournaments/rules";
 
 const STATUSES = [
   { value: "upcoming", label: "Upcoming" },
@@ -112,7 +114,8 @@ export function TournamentManageDialog({
   const [wickets, setWickets] = useState(
     String(tournament.wickets_per_innings ?? 10),
   );
-  const [status, setStatus] = useState(tournament.status ?? "upcoming");
+  // Only what they choose: saving something else must not close it.
+  const [status, setStatus] = useState("");
   const [venue, setVenue] = useState(tournament.venue ?? "");
   const [startDate, setStartDate] = useState(tournament.start_date ?? "");
   const [endDate, setEndDate] = useState(tournament.end_date ?? "");
@@ -133,7 +136,7 @@ export function TournamentManageDialog({
       setOvers(String(oversOf(tournament)));
       setMatchDays(String(tournament.match_days ?? TEST_DAYS_DEFAULT));
       setWickets(String(tournament.wickets_per_innings ?? 10));
-      setStatus(tournament.status ?? "upcoming");
+      setStatus("");
       setVenue(tournament.venue ?? "");
       setStartDate(tournament.start_date ?? "");
       setEndDate(tournament.end_date ?? "");
@@ -160,7 +163,7 @@ export function TournamentManageDialog({
     if (matchFormat === "Test") formData.set("match_days", matchDays);
     else formData.set("overs_per_innings", overs);
     formData.set("wickets_per_innings", wickets);
-    formData.set("status", status);
+    if (status) formData.set("status", status);
     formData.set("venue", venue.trim());
     if (startDate) formData.set("start_date", startDate);
     if (endDate) formData.set("end_date", endDate);
@@ -214,6 +217,15 @@ export function TournamentManageDialog({
       }
     });
   };
+
+  // Until then it says how it stands by its days, as the lists do.
+  const stage =
+    status ||
+    tournamentStage({
+      status: tournament.status,
+      start_date: startDate,
+      end_date: endDate,
+    });
 
   return (
     <Dialog open={open} onOpenChange={handleOpen}>
@@ -396,9 +408,10 @@ export function TournamentManageDialog({
                   <Label htmlFor="tourn-status" className="text-xs font-semibold">
                     Status
                   </Label>
-                  <Select value={status} onValueChange={setStatus}>
+                  <Select value={stage} onValueChange={setStatus}>
                     <SelectTrigger id="tourn-status">
-                      <SelectValue />
+                      {/* "Ended" is no choice: its days are past. */}
+                      <SelectValue>{formatStatus(stage)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {STATUSES.map((st) => (
