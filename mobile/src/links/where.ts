@@ -10,6 +10,8 @@ const SITE = "https://openscorer.in";
 /** The site's pages that the app has too, at the same path. All others open in the in-app browser. */
 const APP_PAGES = [
   "/",
+  "/blocked",
+  "/reports",
   "/matches",
   "/matches/create",
   "/matches/[id]",

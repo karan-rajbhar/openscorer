@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { getMyBlocks, setBlocked } from "~/app/blocked/actions";
 import { useAuth } from "~/lib/auth";
 import { followKey } from "~/lib/follows/store";
@@ -40,6 +40,14 @@ export function useBlocked(): ReadonlySet<string> {
     retry: false,
   });
   return useMemo(() => (data?.length ? new Set(data) : NOBODY), [data]);
+}
+
+/** The same, asked again now, for the page that lists them: they may have blocked somebody on another device. */
+export function useBlockedAnew(): void {
+  const uid = useAuth().user?.id;
+  const queries = useQueryClient();
+  useBlocked();
+  useEffect(() => void queries.invalidateQueries({ queryKey: blocksQueryKey(uid) }), [queries, uid]);
 }
 
 /**

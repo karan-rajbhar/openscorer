@@ -8,6 +8,7 @@ import { Button } from "~/components/ds/button";
 import { EmptyState } from "~/components/ds/empty-state";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { PlayerLink } from "~/components/ds/player-link";
+import { useBlockedAnew } from "~/lib/blocks/use-blocks";
 import { NOBODY_BLOCKED, NOBODY_BLOCKED_NOTE } from "~/lib/blocks/words";
 import { playerPath } from "~/lib/player-ref";
 import { useBlocking } from "./block-dialog";
@@ -44,6 +45,7 @@ function Person({ person }: { person: BlockedPerson }) {
 
 /** Whom somebody blocked, each with the way back. */
 export function BlockedList({ people }: { people: BlockedPerson[] }) {
+  useBlockedAnew();
   if (people.length === 0) {
     return (
       <EmptyState

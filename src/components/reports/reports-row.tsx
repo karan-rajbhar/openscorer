@@ -2,6 +2,7 @@
 
 import { Flag } from "lucide-react";
 import { ListCard, ListRow } from "~/components/ds/list";
+import { waitingLine } from "~/lib/reports/shown";
 import { useReportsWaiting } from "~/lib/reports/use-reading";
 
 /** On More: the way to the reports for who reads them, with how many wait. Nothing for everybody else. */
@@ -19,7 +20,7 @@ export function ReportsRow() {
           />
         }
         title="Reports"
-        subtitle={waiting ? `${waiting} to look at` : "Nothing to look at"}
+        subtitle={waitingLine(waiting)}
       />
     </ListCard>
   );

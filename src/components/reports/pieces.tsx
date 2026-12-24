@@ -19,6 +19,7 @@ import {
   reasonsOf,
   titleOf,
 } from "~/lib/reports/shown";
+import type { UnderWay } from "~/lib/reports/use-reading";
 import type { useReport } from "~/lib/reports/use-report";
 import {
   ACT_WORDS,
@@ -136,12 +137,6 @@ function Thing({ report }: { report: ShownReport }) {
       />
     </Link>
   );
-}
-
-/** What is being done, and about which report. */
-export interface UnderWay {
-  id: string;
-  what: ReportAct;
 }
 
 /** One report as a moderator sees it. `busy`: one thing is done at a time, about one of them. */

@@ -19,6 +19,9 @@ export const titleOf = ({ kind, name, nameNow }: ShownReport): string => nameNow
 export const factsOf = ({ kind, times }: ShownReport): string =>
   `${KIND[kind]}, reported ${times === 1 ? "once" : `${times} times`}`;
 
+/** Under "Reports", where that leads there. */
+export const waitingLine = (waiting: number) => (waiting ? `${waiting} to look at` : "Nothing to look at");
+
 /** Why, the most frequent first: "Not real, or spam (3)". */
 export function reasonsOf({ said }: ShownReport): string[] {
   const often = new Map<ReportReason, number>();

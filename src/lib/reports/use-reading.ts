@@ -1,13 +1,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { actOnReport, readReports, reportsWaiting } from "~/app/reports/actions";
 import { useAuth } from "~/lib/auth";
 import { whyNotDone } from "~/lib/network-error";
 import type { ShownReport } from "./moderate";
 import { keepWaiting, keptWaiting } from "./on-device";
-import type { ReportAct } from "./words";
+import { ACT_WORDS, type ReportAct } from "./words";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** For who reads them. */
@@ -40,6 +41,8 @@ export function useReportsWaiting(on = true) {
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: false,
+    // Not again and again by itself, as the app has a page do: nobody waits for it.
+    refetchInterval: false,
   });
   return { query, waiting: query.data ?? null, freshMs: freshFor(query.data) };
 }
@@ -47,6 +50,12 @@ export function useReportsWaiting(on = true) {
 export interface Reports {
   open: ShownReport[];
   closed: ShownReport[];
+}
+
+/** What is being done, and about which report. */
+export interface UnderWay {
+  id: string;
+  what: ReportAct;
 }
 
 /** The reports, and what is done about them. `given`: read with the page already. Null data: they are not theirs to read. */
@@ -77,19 +86,25 @@ export function useReports(given?: Reports) {
     queries.setQueryData(waitingKey(uid), waiting);
   }, [uid, data, queries]);
 
-  /** Answers with what went wrong, or null. */
-  const act = async (id: string, what: ReportAct): Promise<string | null> => {
-    try {
-      const { data: now, error } = await actOnReport(id, what);
-      if (now) {
-        queries.setQueryData<Reports | null>(readKey(uid), (was) => was && { ...was, open: was.open.map((r) => (r.id === id ? now : r)) });
-      } else {
-        void queries.invalidateQueries({ queryKey: readKey(uid) });
-      }
-      return error;
-    } catch (thrown) {
-      return whyNotDone(thrown);
+  const [busy, setBusy] = useState<UnderWay | null>(null);
+  const underWay = useRef(false);
+  /** Does one thing at a time, and says how it went. */
+  const act = async (id: string, what: ReportAct): Promise<void> => {
+    // Not told from what is drawn: a second tap can come before that.
+    if (underWay.current) return;
+    underWay.current = true;
+    setBusy({ id, what });
+    const { data: now, error } = await actOnReport(id, what).catch((thrown: unknown) => ({ data: null, error: whyNotDone(thrown) }));
+    underWay.current = false;
+    setBusy(null);
+    if (now) {
+      queries.setQueryData<Reports | null>(readKey(uid), (was) => was && { ...was, open: was.open.map((r) => (r.id === id ? now : r)) });
+      toast.success(ACT_WORDS[what].done);
+    } else {
+      // It may be done all the same, or no longer be possible.
+      void queries.invalidateQueries({ queryKey: readKey(uid) });
+      toast.error(error);
     }
   };
-  return { query, act };
+  return { query, act, busy };
 }

@@ -3,7 +3,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { reportsWaiting, readReports, actOnReport, auth } = vi.hoisted(() => ({
+const { reportsWaiting, readReports, actOnReport, auth, told } = vi.hoisted(() => ({
+  told: { success: vi.fn(), error: vi.fn() },
   reportsWaiting: vi.fn(),
   readReports: vi.fn(),
   actOnReport: vi.fn(),
@@ -11,6 +12,7 @@ const { reportsWaiting, readReports, actOnReport, auth } = vi.hoisted(() => ({
 }));
 vi.mock("~/app/reports/actions", () => ({ reportsWaiting, readReports, actOnReport }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => auth }));
+vi.mock("sonner", () => ({ toast: told }));
 
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import type { ShownReport } from "./moderate";
@@ -41,6 +43,8 @@ beforeEach(() => {
   reportsWaiting.mockReset().mockResolvedValue({ data: null, error: null });
   readReports.mockReset();
   actOnReport.mockReset();
+  told.success.mockReset();
+  told.error.mockReset();
 });
 
 describe("how many reports wait", () => {
@@ -123,21 +127,33 @@ describe("the reports", () => {
 
   it("stay in their place once something was done, as they are now", async () => {
     const { result } = renderHook(() => useReports({ open: [report("a"), report("b")], closed: [] }), { wrapper });
-    actOnReport.mockResolvedValue({ data: { ...report("a", false), can: ["name"] }, error: null });
-    await act(async () => expect(await result.current.act("a", "picture")).toBeNull());
+    let answer!: (of: object) => void;
+    actOnReport.mockReturnValue(new Promise((r) => (answer = r)));
+    act(() => {
+      void result.current.act("a", "picture");
+      void result.current.act("a", "picture");
+      void result.current.act("b", "fine");
+    });
+    expect(result.current.busy).toEqual({ id: "a", what: "picture" });
+    await act(async () => answer({ data: { ...report("a", false), can: ["name"] }, error: null }));
     await waitFor(() => expect(result.current.query.data?.open).toMatchObject([{ id: "a", open: false, can: ["name"] }, { id: "b" }]));
+    // One thing at a time, however often it is tapped.
     expect(actOnReport.mock.calls).toEqual([["a", "picture"]]);
+    expect(told.success.mock.calls).toEqual([["Picture taken off"]]);
+    expect(result.current.busy).toBeNull();
     expect(await waiting()).toBe(1);
   });
 
-  it("are read again when it could not be done, and say why", async () => {
+  it("are read again when it could not be done, and it says why", async () => {
     const { result } = renderHook(() => useReports({ open: [report("a")], closed: [] }), { wrapper });
-    actOnReport.mockRejectedValue(new TypeError("Failed to fetch"));
-    await act(async () => expect(await result.current.act("a", "name")).toBe(NETWORK_ERROR_MESSAGE));
-    expect(readReports).not.toHaveBeenCalled();
-    actOnReport.mockResolvedValue({ data: null, error: "That can no longer be done. Look at it again." });
     readReports.mockResolvedValue({ data: { open: [], closed: [report("a", false)] }, error: null });
-    await act(async () => expect(await result.current.act("a", "name")).toMatch(/no longer/));
+    // Its answer was lost: it may be done all the same.
+    actOnReport.mockRejectedValue(new TypeError("Failed to fetch"));
+    await act(() => result.current.act("a", "name"));
+    expect(told.error.mock.calls).toEqual([[NETWORK_ERROR_MESSAGE]]);
     await waitFor(() => expect(result.current.query.data?.open).toEqual([]));
+    actOnReport.mockResolvedValue({ data: null, error: "That can no longer be done. Look at it again." });
+    await act(() => result.current.act("a", "name"));
+    expect(told.error.mock.lastCall![0]).toMatch(/no longer/);
   });
 });
