@@ -18,8 +18,9 @@ const AT_THE_END = new RegExp(
 );
 /** A heading between the names, also in a chat's bold: "Bowlers:". */
 const HEADING = /:[\s*_~-]*$/;
-/** At the end of a line. As part of a name it would stand on a public page. */
-const PHONE = /[\s(+]*\d(?:[\s()-]*\d){6,}[^\p{L}]*$/u;
+/** Wherever it stands: as part of a name it would be on a public page. What follows it is said of the player, as after a dash. */
+const PHONE =
+  /[^\p{L}\p{M}\p{N}.)]*\d(?:[\s()./-]*\d){6,}[^\p{L}(]*/gu;
 /** Numbering, bullets, ticks, the stars of bold text: whatever is before the first letter, and after the name. */
 const BEFORE = /^[^\p{L}]+/u;
 const AFTER = /[^\p{L}\p{M}\p{N}.)]+$/u;
@@ -34,7 +35,7 @@ function countNames(text: string): Map<string, { name: string; times: number }> 
   for (const piece of list.split(BETWEEN).map(cleanName)) {
     if (HEADING.test(piece)) continue;
     const name = piece
-      .replace(PHONE, "")
+      .replace(PHONE, " - ")
       .replace(BEFORE, "")
       .replace(AFTER, "")
       .replace(AT_THE_END, "");

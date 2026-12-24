@@ -74,6 +74,20 @@ describe("what stands around a name in a chat", () => {
     ]);
   });
 
+  it("is never carried there either when more is said after the phone number", () => {
+    expect(
+      namesFrom(
+        "Asha Rao 98765 43210 - Bowler\nDev Patel - 9876543210 - paid\nBala Iyer 98765.43210\n4\tOla Reed\t+91 98765-43210\tBatsman\nRavi | 9876543210 | Pune",
+      ),
+    ).toEqual([
+      "Asha Rao",
+      "Dev Patel",
+      "Bala Iyer",
+      "Ola Reed",
+      "Ravi - Pune",
+    ]);
+  });
+
   it("falls away: the time and the sender of several messages copied together", () => {
     expect(
       namesFrom(
