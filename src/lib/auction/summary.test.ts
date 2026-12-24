@@ -425,6 +425,15 @@ describe("ruleLines", () => {
     );
   });
 
+  it("says one size where every squad has it, as the setup does", () => {
+    const twelve = { ...rules, purse: 20_000, min_squad: 12, max_squad: 12 };
+    expect(ruleLines(twelve)[0]).toBe(
+      "Each team has 20,000 pts for a squad of 12",
+    );
+    const { items } = setupSteps({ rules: twelve, teams: [] }, null);
+    expect(items[0]!.detail).toBe("20,000 pts a team, squads of 12");
+  });
+
   it("says the rules in the organiser's own figures", () => {
     expect(
       ruleLines({

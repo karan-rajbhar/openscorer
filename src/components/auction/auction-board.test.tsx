@@ -156,6 +156,11 @@ describe("for everyone", () => {
     ).toBeTruthy();
   });
 
+  it("says one size of squad where every team has the same", () => {
+    show({ status: "setup", rules: { min_squad: 4 } });
+    expect(screen.getByText(/each for squads of 4\.$/)).toBeTruthy();
+  });
+
   it("names the last outcome between players", () => {
     show({
       unsold: ["p2"],

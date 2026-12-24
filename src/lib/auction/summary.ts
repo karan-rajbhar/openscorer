@@ -451,7 +451,7 @@ export function setupSteps(
     {
       key: "rules",
       label: "Rules",
-      detail: `${formatAmount(rules.purse, rules)} a team, squads of ${rules.min_squad} to ${rules.max_squad}`,
+      detail: `${formatAmount(rules.purse, rules)} a team, squads of ${squadSize(rules)}`,
       done: true,
     },
     {
@@ -585,6 +585,14 @@ export function shortSquads(
   return `${who} have ${what}.`;
 }
 
+/** "11 to 15", or "12" where every squad is of that size. */
+export function squadSize({
+  min_squad: min,
+  max_squad: max,
+}: AuctionRules): string {
+  return min === max ? String(max) : `${min} to ${max}`;
+}
+
 /**
  * What the purse and the squad sizes mean for a team, for whoever sets them:
  * the most it can bid for its first player, keeping the lowest base price
@@ -605,7 +613,7 @@ export function ruleLines(rules: AuctionRules): string[] {
   const opening = standingOf(rules, { spent: 0, count: 0 });
   const others = Math.max(0, rules.min_squad - 1);
   const lines = [
-    `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${rules.min_squad} to ${rules.max_squad}`,
+    `Each team has ${formatAmount(rules.purse, rules)} for a squad of ${squadSize(rules)}`,
     `Bidding starts at ${formatAmount(rules.base_price, rules)}. ${stepsText(rules)}`,
   ];
   if (others > 0) {

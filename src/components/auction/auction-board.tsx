@@ -26,6 +26,7 @@ import {
   categoryOf,
   outbidBy,
   squadMix,
+  squadSize,
   startingPrice,
   summarise,
   type AuctionSummary,
@@ -846,7 +847,7 @@ export function AuctionBoard({
             >
               The auction has not started. {auction.teams.length} teams will
               have {formatAmount(rules.purse, rules)} each for squads of{" "}
-              {rules.min_squad} to {rules.max_squad} players.
+              {squadSize(rules)}.
             </p>
           )}
 
