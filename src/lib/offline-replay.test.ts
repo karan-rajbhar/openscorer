@@ -486,6 +486,28 @@ describe("the scoring engine recognises replayed client actions", () => {
     expect(ballLog(s)).toHaveLength(4);
   });
 
+  it("keeps few on a finished match, which every list brings whole, and its last ball among them", async () => {
+    const s = stage2Driver(syntheticTables({ overs_per_innings: 1 }), true);
+    const replay = new GoldenReplay(s, M, SYNTHETIC_ROSTERS);
+    for (let n = 0; n < 11; n += 1) {
+      await replay.step({ kind: "ball", ball: { runs: n < 6 ? 1 : 0 } });
+    }
+    const ids = (of: string) => Array.from({ length: 60 }, (_, n) => `${of}-${n}`);
+    const second = s.ds.all("innings").find((i) => i.innings_number === 2)!;
+    await s.ds.update("matches", M, { recent_client_actions: ids("first") });
+    await s.ds.update("innings", second.id, { recent_client_actions: ids("second") });
+
+    s.ctx.clientActionId = "last";
+    await replay.step({ kind: "ball", ball: { runs: 0 } });
+    expect(matchOf(s).status).toBe("completed");
+    expect(matchOf(s).recent_client_actions).toHaveLength(20);
+
+    // Corrected since: the last ball is still known, and those of its innings.
+    s.ctx.clientActionId = "fix";
+    await replay.step({ kind: "update", update: { innings: 2, index: 0, runs: 1 } });
+    expect(memoryOf(s)).toEqual(expect.arrayContaining(["last", "fix", "second-1"]));
+  });
+
   it("answers a ball that came twice at one moment with nothing the lost try had made", async () => {
     const { side: s, striker, nonStriker, bowler } = await startedMatch();
     const store = serializableFirestore(s.ds);
