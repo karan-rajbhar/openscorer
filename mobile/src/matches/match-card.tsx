@@ -83,7 +83,7 @@ export const MatchCard = memo(function MatchCard({ match: stored, stage }: { mat
       </View>
       {sides.map((side) => <SideLine key={side.team.id} side={side} match={match} />)}
       {note ? (
-        <T v="label" numberOfLines={2} style={{ color: live ? colors.danger : colors.mutedText }}>{note}</T>
+        <T v="label" numberOfLines={3} style={{ color: live ? colors.danger : colors.mutedText }}>{note}</T>
       ) : null}
     </Card>
   );

@@ -183,7 +183,7 @@ export default async function PlayerPage({
   ) as string[];
   const matchColumns = `
         id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, balls_per_over, status, venue, scheduled_at,
-        result_type, win_margin, win_margin_type, result_description, winning_team_id,
+        result_type, win_margin, win_margin_type, result_description, winning_team_id, through,
         tournament_id,
         tournament:tournaments(id, name),
         ${MATCH_TEAM_COLUMNS},

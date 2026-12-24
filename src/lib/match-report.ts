@@ -34,6 +34,7 @@ import {
   formatBowlerOvers,
   formatDecimalOvers,
   formatFowOvers,
+  formatMatchResult,
   inningsBalls,
   isWicketFall,
   oversFromBalls,
@@ -204,7 +205,7 @@ const isLive = (match: Pick<Match, "status">) =>
 export function matchSituation(match: Match): string {
   if (!isLive(match)) {
     return (
-      match.result_description?.trim() ||
+      formatMatchResult(match) ||
       (match.status === "abandoned" ? "Match abandoned" : "Match completed")
     );
   }

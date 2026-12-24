@@ -57,6 +57,10 @@ describe("the points table", () => {
     expect(told(by("Team a awarded the match"))).toEqual(["Won", "Lost"]);
     const even = (result_type: string, status = "completed") => resultFor("a", match("a", "b", { status, result_type }));
     expect([even("tie"), even("draw"), even("no_result"), even("abandoned", "abandoned")]).toEqual(["Tied", "Drawn", "No result", "No result"]);
+    // Nobody won, and the organisers said who goes on.
+    const on = (team_ids: string[], cup = false) => told(match("a", "b", { status: "completed", result_type: "tie", through: { team_ids, cup } }));
+    expect(on(["b"])).toEqual(["Tied", "Tied, went through"]);
+    expect([on(["a"], true), on(["a", "b"], true)]).toEqual([["Tied, got the cup", "Tied"], ["Tied, shared the cup", "Tied, shared the cup"]]);
   });
 
   it("is one for each group, without what was won in the knockout", () => {

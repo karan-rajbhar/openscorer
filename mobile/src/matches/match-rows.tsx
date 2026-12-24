@@ -9,7 +9,7 @@ import { Press } from "@/ui/press";
 import { Bone } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
-import { sidesInBattingOrder } from "~/lib/cricket";
+import { goingOn, sidesInBattingOrder } from "~/lib/cricket";
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
 import type { MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
@@ -62,6 +62,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
   const sides = sidesInBattingOrder(match) as MatchSide[];
   const live = isLive(match);
   const where = dated ? whereOf(match) : "";
+  const on = goingOn(match);
   // Too narrow for a whole name beside the score: the short one.
   const tight = width / Math.min(fontScale, 1.4) < 340;
   const grown = Math.min(fontScale, 1.2);
@@ -92,6 +93,7 @@ const MatchRow = memo(function MatchRow({ match: stored, listen, dated, end, onO
                 </View>
               );
             })}
+            {on ? <T v="tiny" c="muted" style={{ marginLeft: 30 }}>{on}</T> : null}
             {where ? <T v="tiny" c="muted" numberOfLines={1} style={{ marginLeft: 30 }}>{where}</T> : null}
           </View>
           {/* As wide in every row, so that the scores stand under each other. */}
