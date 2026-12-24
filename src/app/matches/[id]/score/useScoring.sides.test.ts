@@ -633,6 +633,26 @@ describe("a correction", () => {
     expect(stored()).toEqual([2, 5, { a1: 1, a2: 4 }]);
   });
 
+  const WIDE = { runsScored: 0, extras: 1, extraType: "wide" };
+  it.each([
+    ["a dot was a wide", null, { runsScored: 0 }, WIDE, 2],
+    ["a dot was a wide", 8, { runsScored: 0 }, WIDE, 2],
+    ["a wide was a dot", null, WIDE, { runsScored: 0 }, 3],
+    ["a wide was a dot", 8, WIDE, { runsScored: 0 }, 3],
+  ])("and two more balls without a signal: %s (balls an over at most: %s)", async (_what, limit, was, is, now) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: limit });
+    const r = await bowled();
+    await balls(r, 1, was);
+    await saved();
+    await settled();
+    signal(false);
+    await correct(r, idOf(r, 1), is);
+    await balls(r, 2, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([now]);
+  });
+
   it.each([
     ["swapped them too: once", "swapBatters", null, { a1: 0, a2: 1 }],
     ["said it was a5, not a1: still swapped", "replaceBatter", { fromId: "a1", toId: "a5" }, { a2: 1, a5: 0 }],
