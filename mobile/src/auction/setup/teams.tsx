@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Plus, Send, UserMinus, UsersRound } from "lucide-react-native";
+import { Mail, Plus, Send, UserMinus, UserPlus, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { Keyboard, Share, View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -31,14 +31,14 @@ import { textHas } from "~/lib/utils";
 import { useUnderWay } from "../../data/under-way";
 import { useAsked } from "../../links/use-asked";
 import { typedIs } from "../../scoring/people";
-import { squadOf, teamsIn } from "../../tournaments/page";
+import { squadOf, teamsIn, waitingIn } from "../../tournaments/page";
 import { ToTournament, toRun } from "../entry";
 import { partPath } from "../links";
 import { Tick } from "../tick";
 import type { LiveAuction } from "../use-live-auction";
 import { useWhen } from "../use-when";
 import { purseSaid } from "../words";
-import { askedFor, fixedSaid, goneSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
+import { askedFor, askingSaid, fixedSaid, goneSaid, lostSaid, ownersOffSaid, ownersSaid, tickedOf, withTeams, type SavedTeam, type Tapped } from "./teams-words";
 import { useTournamentTeams } from "./tournament-teams";
 
 type Page = ReturnType<typeof useTournamentPage>;
@@ -160,6 +160,7 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
   const there = page.data ? teamsIn(page.data.entries).map((e) => ({ id: e.team_id, name: e.team?.name ?? "A team", team: e.team, squad: squadOf(e) })).sort((a, b) => a.name.localeCompare(b.name)) : [];
   const ids = there.map((t) => t.id);
   const ticked = tickedOf(ids, teams.map((t) => t.id), choosing);
+  const asking = page.data ? askingSaid(waitingIn(page.data.entries).map((e) => e.team?.name ?? "A team")) : null;
   const gone = teams.filter((t) => !ids.includes(t.id)).map((t) => t.name);
   const lost = [goneSaid(gone), lostSaid(sum.teams.filter((t) => !ticked.includes(t.team.id)))].filter(Boolean).join(" ");
   // The auction keeps its own copy of a team: the same ones saved again bring it the name they go by now.
@@ -206,6 +207,7 @@ function ChooseSheet({ now, page, choosing, onChange, onSaved }: { now: LiveAuct
                 })}
               </List>
             ) : <T c="muted" center style={{ padding: 16 }}>{there.length > 0 ? "No team of this name" : "No team is in the tournament yet"}</T>}
+            {asking ? <List><Row testID="asking" icon={UserPlus} {...asking} noteLines={0} onPress={() => { close(); go(`/tournaments/${id}?tab=teams`); }} /></List> : null}
             {few ? <T v="small" c="muted">An auction takes at least two. Add a new one, or one you run. It joins the tournament too.</T>
               : <List><Row testID="add-team" icon={Plus} title="Add a team" note="A new one, or one you run. It joins the tournament too" noteLines={0} onPress={add} /></List>}
           </>

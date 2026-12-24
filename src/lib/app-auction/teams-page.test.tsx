@@ -23,9 +23,10 @@ const line = { answers: true };
 /** How the tournament is read again, and who was invited: as it was when it was asked, however late the answer comes. */
 const reads = { fail: false, ms: 0, invited: true, invitedMs: 0 };
 
-/** The server: the auction's documents, the tournament's confirmed teams, who was asked by email. */
+/** The server: the auction's documents, the tournament's confirmed teams and those that want to play, who was asked by email. */
 let docs: AuctionData;
 let confirmed: string[];
+let waiting: string[];
 let asked: { invite_id: string; team_id: string; email: string }[];
 const MORE = ["Falcons", "Kites", "Otters", "Pumas", "Ravens", "Stags", "Water Rats"];
 const NAMES: Record<string, string> = { ta: "Lions", tb: "Tigers", tc: "Bears", td: "Hawks", te: "Hawk", ...Object.fromEntries(MORE.map((name, i) => [`m${i}`, name])) };
@@ -35,7 +36,7 @@ const MEMBERS: Record<string, AuctionOwner> = { "asha@example.com": { id: "asha"
 const teams = () => docs.auction!.teams;
 const putTeams = (next: ReturnType<typeof teams>) => { docs = { ...docs, auction: { ...docs.auction!, teams: next } }; };
 const own = (id: string, change: (owners: AuctionOwner[]) => AuctionOwner[]) => putTeams(teams().map((t) => (t.id === id ? { ...t, owners: change(t.owners) } : t)));
-const entries = () => confirmed.map((id) => ({ id: `e-${id}`, team_id: id, status: "confirmed", team: team(id, NAMES[id]!) }));
+const entries = () => [...confirmed, ...waiting].map((id) => ({ id: `e-${id}`, team_id: id, status: confirmed.includes(id) ? "confirmed" : "pending", team: team(id, NAMES[id]!) }));
 
 const asks = async <A,>(what: string, then: () => A) => {
   sent.push(what);
@@ -142,6 +143,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   docs = auctionData({ status: "setup" });
   confirmed = ["ta", "tb"];
+  waiting = [];
   asked = [];
   address = {};
   line.answers = true;
@@ -442,6 +444,22 @@ describe("the teams, by the large key alone", () => {
     await p.hear();
     expect(sent).toEqual(["teams te td"]);
     expect(p.says("teams-done")).toBe("Done");
+  });
+
+  it("are not said to be none where some wait for the organiser's yes: that is the way to them", async () => {
+    putTeams([]);
+    confirmed = [];
+    waiting = ["tc", "td"];
+    const p = await phone();
+    await p.tap("choose-teams");
+    expect(p.says("asking")).toBe("2 teams want to play Bears and Hawks. Accept them in the tournament first ");
+    await p.tap("asking");
+    expect(went).toEqual(["/tournaments/t1?tab=teams"]);
+    expect(p.says("sheet")).toBeNull();
+    [confirmed, waiting] = [waiting, []];
+    await p.tap("choose-teams");
+    await p.pass(50);
+    expect([p.says("asking"), p.says("save-teams")]).toEqual([null, "Save 2 teams"]);
   });
 
   it("one of two may stay out: with two in, they are ticked as the auction has them", async () => {
