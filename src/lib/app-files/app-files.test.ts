@@ -53,8 +53,9 @@ describe("where a file is made", () => {
   it("a report has its dates by the phone's clock", () => {
     zone("Asia/Kolkata");
     expect(matchReport(makeMatch({ innings: [makeInnings({ total_balls: 1 })] }))?.from).toBe("/matches/m1/report.pdf?tz=Asia%2FKolkata");
-    expect(clubFiles({ id: "c1", name: "Harbour CC" }).map((f) => f.from)).toEqual(["/clubs/c1/stats-report.pdf?tz=Asia%2FKolkata", "/clubs/c1/stats.csv"]);
-    expect(clubFiles({ id: "c1", name: "Harbour CC" }, "bowling").map((f) => f.from)).toEqual(["/clubs/c1/stats-report.pdf?tab=bowling&tz=Asia%2FKolkata", "/clubs/c1/stats.csv?tab=bowling"]);
+    // The day is in the name of both.
+    expect(clubFiles({ id: "c1", name: "Harbour CC" }).map((f) => f.from)).toEqual(["/clubs/c1/stats-report.pdf?tz=Asia%2FKolkata", "/clubs/c1/stats.csv?tz=Asia%2FKolkata"]);
+    expect(clubFiles({ id: "c1", name: "Harbour CC" }, "bowling").map((f) => f.from)).toEqual(["/clubs/c1/stats-report.pdf?tab=bowling&tz=Asia%2FKolkata", "/clubs/c1/stats.csv?tab=bowling&tz=Asia%2FKolkata"]);
   });
 
   it("asks without one where the phone does not know its own", () => {
@@ -119,7 +120,7 @@ describe("the files of an auction", () => {
 
 describe("what a list offers for a file", () => {
   it("sharing and downloading, where the phone has a Downloads we may use", () => {
-    expect(rowsOf({ ...report, note: "PDF with every over" }, true)).toEqual([
+    expect(rowsOf({ ...report, note: "PDF with every over" }, "downloads")).toEqual([
       { how: "share", title: "Share the report", note: "PDF with every over" },
       { how: "save", title: "Download the report", note: "Into your phone's Downloads" },
     ]);
@@ -127,6 +128,11 @@ describe("what a list offers for a file", () => {
 
   // The phone's own share sheet has "Save to Files" there: two rows would do the same.
   it("one row where both are the same", () => {
-    expect(rowsOf({ ...report, note: "PDF with every over" }, false)).toEqual([{ how: "share", title: "Share or save the report", note: "PDF with every over" }]);
+    expect(rowsOf({ ...report, note: "PDF with every over" }, "share sheet")).toEqual([{ how: "share", title: "Share or save the report", note: "PDF with every over" }]);
+  });
+
+  // Android before 10: its share sheet only sends.
+  it("sharing alone where there is no place to save it", () => {
+    expect(rowsOf({ ...report, note: "PDF with every over" }, null)).toEqual([{ how: "share", title: "Share the report", note: "PDF with every over" }]);
   });
 });

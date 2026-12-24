@@ -6,6 +6,7 @@ import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { toast } from "@/bridge/toast";
 import { useOnline } from "@/bridge/use-online";
+import { useFileWaits } from "@/data/unsent";
 import { matchReport } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { FollowButton } from "@/follow/follow-button";
@@ -123,10 +124,11 @@ export function StepView({ step, match }: { step: Step; match: Match }) {
 /** The report, and once the match is over its balls for whoever works with them. */
 function Files({ match }: { match: Match }) {
   const balls = ballFile(match);
+  const waits = useFileWaits(match.id);
   return (
     <>
-      <FileList file={matchReport(match)} onDone={closeMatchSheet} />
-      {balls ? <FileList file={balls} onDone={closeMatchSheet} /> : null}
+      <FileList file={matchReport(match)} waits={waits} onDone={closeMatchSheet} />
+      {balls ? <FileList file={balls} waits={waits} onDone={closeMatchSheet} /> : null}
       <Back />
     </>
   );

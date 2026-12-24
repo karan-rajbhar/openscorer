@@ -7,7 +7,7 @@ import { useLeaders, useTeamsOfPlayers, type LeadersPage, type Scope } from "@/d
 import { clubFiles } from "@/files/app-files";
 import { FileList } from "@/files/file-list";
 import { PlayerLine } from "@/leaders/player-line";
-import { answered, QUESTIONS, rankingOf, readRow, type By, type Ranked } from "@/leaders/rankings";
+import { answered, QUESTIONS, rankingOf, readRow, TABLE, type By, type Ranked } from "@/leaders/rankings";
 import { IconButton } from "@/ui/button";
 import { Card, Divider } from "@/ui/card";
 import { Detail } from "@/ui/detail";
@@ -34,8 +34,6 @@ export default function LeadersScreen() {
 
 /** Fewer than this are seen at a glance. */
 const SEARCH_FROM = 12;
-/** The club's tables, each as a file of its own. */
-const TABLE = { batting: "Batting", bowling: "Bowling", fielding: "Fielding", mvp: "Points" };
 
 function Lists({ name, board, scope, id, asked, refresh }: LeadersPage & { scope: Scope; id: string; asked?: string; refresh: () => Promise<unknown> }) {
   const colors = useColors();

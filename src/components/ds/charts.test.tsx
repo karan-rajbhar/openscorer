@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storiesOf } from "~/lib/ball-feed";
 import { buildOverTable } from "~/lib/match-charts";
@@ -147,8 +147,12 @@ describe("an over of a chart", () => {
     expect(card()).toBeNull();
 
     click(X.one);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const cross = screen.getByRole("button", { name: "Close" });
+    act(() => cross.focus());
+    fireEvent.click(cross);
     expect(card()).toBeNull();
+    // A screen reader goes on at the chart, not at the top of the page.
+    expect(chart()).toHaveFocus();
 
     click(X.one);
     fireEvent.pointerUp(card()!);
@@ -248,6 +252,32 @@ describe("an over of a chart", () => {
     finger.up(X.one, 320);
     expect(card()!.style.top).toBe("-92px");
     expect(parseFloat(card()!.style.left)).toBeLessThan(X.one);
+  });
+
+  it("stays on the screen when the phone is turned", () => {
+    let turned = (_: number): void => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(tell: (entries: object[]) => void) {
+          turned = (width) => tell([{ contentRect: { width } }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    worm();
+    act(() => turned(640));
+    // Over 20 of 20, at the far end.
+    finger.down(620);
+    finger.up(620);
+    fireEvent.keyDown(chart(), { key: "End" });
+    const ends = () =>
+      parseFloat(card()!.style.left) + parseFloat(card()!.style.width);
+    expect(ends()).toBeLessThanOrEqual(640 + 8);
+    act(() => turned(256));
+    expect(ends()).toBeLessThanOrEqual(256 + 8);
+    vi.unstubAllGlobals();
   });
 
   it("tells the same in the chart of the runs in each over", () => {

@@ -14,7 +14,7 @@ describe("the balls of an innings", () => {
     expect(second).toMatchObject({ over: 2, sum: "2 runs", score: "13/0", bowlers: "R Wood 0/2 (0.1)" });
     expect(first!.balls.map((b) => [b.place, b.label])).toEqual([["0.6", "6"], ["0.5", "0"], ["0.4", "0"], ["0.3", "0"], ["0.2", "4"], ["0.1", "1"]]);
     expect(second!.balls[0]).toMatchObject({ who: "R Wood to A Mehta", said: "2 runs", score: "13/0", spoken: "Ball 1.1. Rob Wood to Arjun Mehta. 2 runs" });
-    expect(first!.spoken).toBe("Over 1. 11 runs. 11 for 0. M Stone 0 for 11 in 1 overs");
+    expect(first!.spoken).toBe("Over 1. 11 runs. 11 for 0. M Stone 0 for 11 in 1 over");
   });
 
   it("counts wides and no-balls to the over, not to its balls", () => {
@@ -154,8 +154,11 @@ describe("what an over is remembered for", () => {
   it("is all read out, for every side that batted in it", () => {
     const [one, two] = [log(...dots(5), out("bowled"), { batsman_id: "brook", runs_scored: 4 }), log({ runs_scored: 1 })].map((balls) => new Map(feed(balls).map((o) => [o.over, o])));
     const sides = [{ name: "Royal Tigers", stories: one! }, { name: "Coastal Kings", stories: two! }];
-    expect(spokenOver(1, sides)).toBe("Over 1. Royal Tigers: Maiden, 1 wicket. 0 for 1. A Mehta 0 off 6, bowled. M Stone 1 for 0 in 1 overs. Balls: 0, 0, 0, 0, 0, W. Coastal Kings: 1 run. 1 for 0. M Stone 0 for 1 in 0.1 overs. Balls: 1");
+    expect(spokenOver(1, sides)).toBe("Over 1. Royal Tigers: Maiden, 1 wicket. 0 for 1. A Mehta 0 off 6, bowled. M Stone 1 for 0 in 1 over. Balls: 0, 0, 0, 0, 0, W. Coastal Kings: 1 run. 1 for 0. M Stone 0 for 1 in 0.1 overs. Balls: 1");
     expect(spokenOver(2, sides)).toBe("Over 2. Royal Tigers: 4 runs. 4 for 1. M Stone 1 for 4 in 1.1 overs. Balls: 4");
+    // What is in brackets in a name stays the name's.
+    const named = log({ runs_scored: 1 }).map((b) => ({ ...b, bowler: { id: "stone", full_name: "Max Stone (C)" } }));
+    expect(spokenOver(1, [{ name: "Royal Tigers", stories: new Map(feed(named).map((o) => [o.over, o])) }])).toContain("M Stone (C) 0 for 1 in 0.1 overs.");
   });
 });
 

@@ -45,7 +45,8 @@ interface Open {
   moves: boolean;
   /** How low in the chart the finger is, which must not cover it. */
   y: number;
-  seen: Seen;
+  /** Where the page is seen from, counted from the chart's top. */
+  top: number;
   /** By how much text is drawn larger than usual. */
   large: number;
 }
@@ -60,14 +61,11 @@ const STEPS: Record<string, 1 | -1> = {
 };
 
 /** Asked at every step, as the page may have been scrolled since. The card keeps to the one the chart is on. */
-function lieOf(chart: Element): Pick<Open, "seen" | "large"> {
-  const { top, width } = chart.getBoundingClientRect();
+function lieOf(chart: Element): Pick<Open, "top" | "large"> {
+  const { top } = chart.getBoundingClientRect();
   const pinned = parseFloat(getComputedStyle(chart).scrollMarginTop) || 0;
   const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return {
-    seen: { left: -16, right: width + 16, top: pinned - top },
-    large: root / 16 || 1,
-  };
+  return { top: pinned - top, large: root / 16 || 1 };
 }
 
 /** `scroll-mt`: what is pinned over the page ends there, for `lieOf` and for who comes by keys. */
@@ -102,11 +100,14 @@ function useAway(
 /** What the chart's frame and drawing need for it; null when no ball is known. */
 export function useOverStory({
   frame,
+  wide,
   sides,
   overAt,
   x,
 }: {
   frame: React.RefObject<HTMLElement | null>;
+  /** On the screen: another one once the phone is turned. */
+  wide: number;
   sides: readonly ToldSide[];
   /** The over under the pointer, and a part of it. */
   overAt: (e: React.MouseEvent<SVGSVGElement>) => number;
@@ -223,12 +224,19 @@ export function useOverStory({
     card: open && (
       <OverStory
         // Somewhere else on the screen it finds its place anew.
-        key={`${open.seen.top} ${open.y}`}
+        key={`${open.top} ${open.y} ${wide}`}
         open={open}
+        wideAs={wide}
         full={open.moves ? fullestOver(told, known) : null}
         sides={known}
         x={x(open.over)}
-        onClose={close}
+        onClose={() => {
+          close();
+          // The cross goes with the card, and with it where a screen reader is.
+          frame.current
+            ?.querySelector<SVGElement>('[role="slider"]')
+            ?.focus({ preventScroll: true });
+        }}
       />
     ),
   };
@@ -240,13 +248,16 @@ type Known = Omit<ToldSide, "stories"> & { stories: OverStories };
 const TIP = Math.floor(TIP_PX * Math.SQRT2);
 
 function OverStory({
-  open: { over, kept, seen, y, large },
+  open: { over, kept, top: from, y, large },
+  wideAs,
   full,
   sides,
   x,
   onClose,
 }: {
   open: Open;
+  /** The chart. */
+  wideAs: number;
   /** The over with most to tell, for a card that goes from over to over. */
   full: number | null;
   sides: readonly Known[];
@@ -256,6 +267,10 @@ function OverStory({
   const card = React.useRef<HTMLDivElement>(null);
   const [tall, setTall] = React.useState(0);
   const [aside, setAside] = React.useState(false);
+  const seen = React.useMemo<Seen>(
+    () => ({ left: -16, right: wideAs + 16, top: from }),
+    [wideAs, from],
+  );
   // Before it is painted, so that it is never seen to move to its place.
   React.useLayoutEffect(() => {
     const high = card.current?.offsetHeight ?? 0;

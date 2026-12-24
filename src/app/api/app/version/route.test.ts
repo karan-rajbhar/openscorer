@@ -47,7 +47,8 @@ describe("GET /api/app/version", () => {
     ["no release yet", () => Promise.resolve(leadsTo(RELEASES))],
     ["too many questions", () => Promise.resolve(new Response(null, { status: 429 }))],
     ["a name that is no version", () => Promise.resolve(leadsTo(`${RELEASES}/tag/v1.0.21-beta`))],
-  ])("says that it does not know, and asks again the next time: %s", async (_, answer) => {
+  ])("says that it does not know, and asks again a minute later: %s", async (_, answer) => {
+    vi.useFakeTimers();
     github.mockImplementation(answer);
     const GET = await server();
     const res = await GET();
@@ -56,6 +57,11 @@ describe("GET /api/app/version", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
 
     github.mockResolvedValue(leadsTo(`${RELEASES}/tag/v1.0.21`));
+    // Many phones ask, and it may be that we asked too much.
+    vi.advanceTimersByTime(59_000);
+    expect(await (await GET()).json()).toEqual({ android: null });
+    expect(github).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2_000);
     expect(await (await GET()).json()).toMatchObject({ android: { version: "1.0.21" } });
   });
 

@@ -115,14 +115,14 @@ export class Paper {
       up = Math.max(up, reach.up * run.size);
       down = Math.max(down, reach.down * run.size);
       this.fonts.use(run.font, run.size);
-      this.doc.fillColor(run.colour).text(run.text, x + at, base, { lineBreak: false, baseline: "alphabetic", ...features(run.font) });
+      this.doc.fillColor(run.colour).text(run.text, x + at, base, { lineBreak: false, baseline: "alphabetic" });
     }
     this.pieces.push({ page: this.page, words: line.words, size: Math.min(...line.runs.map(({ run }) => run.size)), x, y: base - up, w: line.w, h: up + down, room });
   }
 
   private measure(run: Run, text = run.text): number {
     this.fonts.use(run.font, run.size);
-    return this.doc.widthOfString(text, features(run.font));
+    return this.doc.widthOfString(text);
   }
 
   private wordsOf(spans: readonly (Style & { text: string })[]): Word[] {
@@ -130,8 +130,7 @@ export class Paper {
     // Whether what comes next belongs to the word before it: "178" and "/5".
     let open = false;
     for (const { text, ...style } of spans) {
-      // The dot between two facts ends a line, and does not begin one.
-      text.replace(/ ·/g, "\u00a0·").split(/[^\S\u00a0]/).forEach((part, i) => {
+      text.split(/[^\S\u00a0]/).forEach((part, i) => {
         if (i > 0) open = false;
         const runs = part ? this.fonts.runsOf(part, style.weight).map((r) => ({ ...style, ...r })) : [];
         if (runs.length === 0) return;
@@ -165,7 +164,9 @@ export class Paper {
   private linesOf(spans: readonly (Style & { text: string })[], width: number): Line[] {
     const lines: Word[][] = [];
     let used = 0;
-    for (const word of this.wordsOf(spans).flatMap((w) => this.fitted(w, width))) {
+    // The dot between two facts ends a line, and does not begin one. Tied only here: `fitted` unties what is too long for that.
+    const tied = spans.map((s) => ({ ...s, text: s.text.replace(/ ·/g, "\u00a0·") }));
+    for (const word of this.wordsOf(tied).flatMap((w) => this.fitted(w, width))) {
       const before = lines.at(-1)?.at(-1)?.runs.at(-1);
       const space = before && !word.tight ? this.measure(before, " ") : 0;
       if (!before || used + space + word.w > width + 0.01) {
@@ -245,6 +246,3 @@ export class Paper {
     this.doc.link(x, y, w, h, url);
   }
 }
-
-/** Letters that join each other are shaped as a whole; Urbanist's word by word, which pdfkit remembers. */
-const features = (font: string) => (isUrbanist(font) ? {} : { features: [] });

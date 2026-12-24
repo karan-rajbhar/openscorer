@@ -31,6 +31,8 @@ describe("which over a touch means", () => {
     expect(
       [-3, 0.2, 1.4, 1.6, 2.9, 3.1, 4.4, 20].map((at) => overNear(told, at)),
     ).toEqual([1, 1, 1, 2, 2, 4, 4, 5]);
+    // Both sides gave up an innings before a ball.
+    expect(overNear([], 3)).toBeNull();
   });
 
   it("goes on and back one at a time, and before the first is none", () => {

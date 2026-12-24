@@ -2,6 +2,8 @@ Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gujarati)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
+Copyright 2014-2019 Google Inc. (Noto Naskh Arabic, Noto Sans Bengali, Gurmukhi, Kannada, Malayalam, Oriya and Sinhala, as Android has them)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
