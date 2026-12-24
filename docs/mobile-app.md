@@ -285,6 +285,10 @@ Our own module, `mobile/modules/back-preview`, with `plugins/with-back-preview.j
 
 Before Android 16 all of it is off, by a resource with a value for each version (`values-v36/bools.xml`) and `BackGate.SINCE`: React Native does not answer Android's new "back" there, and it would close the app. Change both together, and try "back" everywhere on that version first.
 
+### Nothing is taken off the screen while Android draws it
+
+A sheet is a window of its own, and Reanimated 4.7 knows only of the app's first one when the phone is drawing. What scrolled in a sheet at that moment made it change the views at once, and the app died (`NullPointerException` in `ViewGroup.dispatchDraw`; seen after "Save the change" in **Correct a ball**, about one time in eight). `plugins/with-safe-drawing.js` changes that one file of theirs before each build: an event writes only what moves nothing else, the next frame does the rest, as Reanimated itself does since 4.8.1. That version needs newer packages than Expo 58 has. With another Reanimated the build stops and says so: from 4.8.1 on take the plugin out.
+
 ## A player's page, and the list of players
 
 `mobile/src/players`; what it reads is in `data/player.ts`, its sums and words in `players/figures.ts` (tests: `src/lib/app-players`).

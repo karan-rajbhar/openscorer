@@ -121,7 +121,8 @@
       "expo-quick-actions",
       "./plugins/with-shortcuts",
       "./plugins/with-back-preview",
-      "./plugins/with-any-phone"
+      "./plugins/with-any-phone",
+      "./plugins/with-safe-drawing"
     ],
     "experiments": {
       "typedRoutes": true,
