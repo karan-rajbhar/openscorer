@@ -473,26 +473,59 @@ function throughFrom(rows: GroupStanding[], places: number): GroupStanding[] {
   return inIt.filter((row) => first.includes(row));
 }
 
+/** Who goes through: the group winners in group order, then the runners-up, ... */
+function throughByRank(
+  standings: Map<string, GroupStanding[]>,
+  perGroup: number,
+): GroupStanding[][] {
+  const groups = [...standings.keys()]
+    .sort()
+    .map((name) => throughFrom(standings.get(name) ?? [], perGroup));
+  return Array.from({ length: perGroup }, (_, rank) =>
+    groups.flatMap((group) => group[rank] ?? []),
+  );
+}
+
+const idsOf = (ranks: GroupStanding[][]) =>
+  ranks.flat().map((row) => row.teamId);
+
+/** `ranks` with two teams of one rank changed over, each way to do so; the lowest first. */
+function changedOver(ranks: GroupStanding[][]): GroupStanding[][][] {
+  return ranks
+    .flatMap((rows, rank) =>
+      rows.flatMap((_, i) =>
+        rows.slice(0, i).map((_, j) => {
+          const changed = [...rows];
+          [changed[i], changed[j]] = [changed[j]!, changed[i]!];
+          return ranks.map((r, k) => (k === rank ? changed : r));
+        }),
+      ),
+    )
+    .reverse();
+}
+
 /**
  * Knockout seeds from group standings: group winners in group order, then
- * runners-up, ... so best-against-worst keeps teams of a group apart
- * (A1 v B2, B1 v A2).
+ * runners-up, ... Best against worst keeps teams of a group apart (A1 v B2,
+ * B1 v A2), but not with every number of groups (three: C1 v C2). Then two of
+ * one rank change places.
  */
 export function qualifiersFromGroups(
   standings: Map<string, GroupStanding[]>,
   perGroup: number,
 ): string[] {
-  const seeds: string[] = [];
-  const groups = [...standings.keys()]
-    .sort()
-    .map((name) => throughFrom(standings.get(name) ?? [], perGroup));
-  for (let rank = 0; rank < perGroup; rank += 1) {
-    for (const group of groups) {
-      const row = group[rank];
-      if (row) seeds.push(row.teamId);
-    }
+  let ranks = throughByRank(standings, perGroup);
+  const groupOf = new Map(ranks.flat().map((row) => [row.teamId, row.group]));
+  const clashes = (of: GroupStanding[][]) =>
+    knockoutFirstRound(idsOf(of)).fixtures.filter(
+      (f) => groupOf.get(f.homeTeamId) === groupOf.get(f.awayTeamId),
+    ).length;
+  for (let left = clashes(ranks); left > 0; left = clashes(ranks)) {
+    const better = changedOver(ranks).find((next) => clashes(next) < left);
+    if (!better) break;
+    ranks = better;
   }
-  return seeds;
+  return idsOf(ranks);
 }
 
 /**
@@ -788,8 +821,12 @@ function guessOf(
           const groups = groupsOfMatches(played);
           const standings = groupStandings(groups, played);
           const smallest = Math.min(...groups.map((g) => g.teamIds.length));
-          return Array.from({ length: smallest }, (_, i) =>
-            qualifiersFromGroups(standings, i + 1),
+          // Before the teams were kept, two of one group could meet at once.
+          return Array.from({ length: smallest }, (_, i) => i + 1).flatMap(
+            (n) => [
+              idsOf(throughByRank(standings, n)),
+              qualifiersFromGroups(standings, n),
+            ],
           );
         });
   const likely = fields.filter((f) => matchesFirstRound(f, knockout));

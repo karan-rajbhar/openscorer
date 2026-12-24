@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bracketMatches,
   generateGroupFixtures,
+  knockoutFirstRound,
   planNextRound,
   splitIntoGroups,
   type KnockoutFixture,
@@ -41,7 +42,7 @@ interface Round {
 }
 
 interface Way {
-  /** Its teams were kept with its first round. If not, what the organisers had set did not count for it either. */
+  /** Its teams were kept with its first round. If not, what the organisers had set did not count for it either, and two of one group could meet at once. */
   kept: boolean;
   /** Before the knockout the organisers put one team out, one through, and take points from a third. */
   marks?: boolean;
@@ -102,10 +103,17 @@ function begin({ teams, groups, through }: Cup, { kept, marks, wet, again, title
     if (kept && plan.seeds) [knockoutSeeds, knockoutMadeAt] = [plan.seeds, now()];
     return plan.fixtures.map((f) => play(f.homeTeamId, f.awayTeamId, { stage: "knockout", round: f.round, title: titled(`${f.label}: ${f.homeTeamId} vs ${f.awayTeamId}`, f.slot - 1) }));
   };
+  /** Those who go through as the groups' tables have them, the winners first. */
+  const asTheyStood = (those: string[]) => {
+    const groupOf = (t: string) => drawn.findIndex((g) => g.teamIds.includes(t));
+    const ranks = Array.from({ length: those.length / groups }, (_, rank) => those.slice(rank * groups, (rank + 1) * groups));
+    return ranks.flatMap((rank) => rank.sort((a, b) => groupOf(a) - groupOf(b)));
+  };
   /** The next round, made and played. */
   const playRound = (): Round | null => {
-    const plan = next();
-    if (plan.kind !== "knockout") return null;
+    const now = next();
+    if (now.kind !== "knockout") return null;
+    const plan = now.seeds && !kept ? { ...now, ...knockoutFirstRound(asTheyStood(now.seeds)) } : now;
     // 32 teams need five: one that never ends is to fail, not to hang.
     expect(++rounds, nameOf({ teams, groups, through })).toBeLessThan(6);
     const { label, round, fixtures, byes } = plan;

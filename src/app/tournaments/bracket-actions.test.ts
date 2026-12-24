@@ -337,7 +337,8 @@ describe("the rounds after the first", () => {
     await createNextRound(MIXED);
     await wonBy(await newMatch("t1", "t4"), "t4");
     for (const m of await knockoutMatches(MIXED)) await wonBy(m.id, [m.team1_id, m.team2_id].includes("t1") ? "t1" : "t4");
-    expect(await next()).toMatchObject({ label: "Final", matches: [{ label: "Final", home: "T1", away: "T4" }] });
+    // The two are level in their group: either can be the better seed.
+    expect((await next())?.matches.map((m) => [m.home, m.away].sort())).toEqual([["T1", "T4"]]);
     expect((await createNextRound(MIXED)).data).toEqual({ count: 1, label: "Final" });
   });
 

@@ -364,20 +364,21 @@ describe("bracketMatches", () => {
 });
 
 describe("qualifiersFromGroups", () => {
+  const row = (teamId: string, group: string) => ({
+    teamId,
+    group,
+    played: 0,
+    wins: 0,
+    losses: 0,
+    ties: 0,
+    draws: 0,
+    noResults: 0,
+    points: 0,
+    netRunRate: 0,
+    status: null,
+  });
+
   it("lists winners first, then runners-up, so groups stay apart", () => {
-    const row = (teamId: string, group: string) => ({
-      teamId,
-      group,
-      played: 0,
-      wins: 0,
-      losses: 0,
-      ties: 0,
-      draws: 0,
-      noResults: 0,
-      points: 0,
-      netRunRate: 0,
-      status: null,
-    });
     const seeds = qualifiersFromGroups(
       new Map([
         ["B", [row("b1", "B"), row("b2", "B"), row("b3", "B")]],
@@ -387,6 +388,29 @@ describe("qualifiersFromGroups", () => {
     );
     expect(seeds).toEqual(["a1", "b1", "a2", "b2"]);
     expect(pairs(knockoutFirstRound(seeds).fixtures)).toEqual(["a1-b2", "b1-a2"]);
+  });
+
+  it("puts no two of one group against each other at once, however many groups there are", () => {
+    const standings = (groups: number) =>
+      new Map(
+        Array.from({ length: groups }, (_, g) => String.fromCharCode(65 + g)).map((group) => [
+          group,
+          [1, 2, 3, 4].map((place) => row(`${group}${place}`, group)),
+        ]),
+      );
+    // A2 v B2 and C1 v C2, had they stayed as they stand in the tables.
+    expect(qualifiersFromGroups(standings(3), 2)).toEqual(["A1", "B1", "C1", "A2", "C2", "B2"]);
+    for (const groups of [2, 3, 4, 5, 6, 7, 8]) {
+      for (const through of [1, 2, 3, 4]) {
+        const seeds = qualifiersFromGroups(standings(groups), through);
+        const places = seeds.map((t) => t[1]);
+        // The winners first, then the runners-up, each once.
+        expect(places).toEqual([...places].sort());
+        expect(new Set(seeds).size).toBe(groups * through);
+        const its = knockoutFirstRound(seeds).fixtures.filter((f) => f.homeTeamId[0] === f.awayTeamId[0]);
+        expect(its, `${groups} groups, ${through} through`).toEqual([]);
+      }
+    }
   });
 });
 
