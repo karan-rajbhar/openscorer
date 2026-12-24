@@ -152,6 +152,7 @@ import {
   deliveriesThisOver,
   matchWithEnded,
   matchWithInningsEnded,
+  matchWithSuperOver,
   isSameScore,
   leavesOpen,
   missingFrom,
@@ -2712,6 +2713,25 @@ export function useScoring(
     if (confirmed) showOnDevice(scoreOnDevice(notConfirmed(), confirmed));
   };
 
+  /** `at` with another innings in play, on the screen too: its sides, and nothing bowled in it yet. */
+  const turnTo = (at: Match, turn: (m: Match) => Match): Match => {
+    const now = turn(at);
+    setMatch((prev) => prev && turn(prev));
+    if (now.current_innings === at.current_innings) return now;
+    setLastBalls([]);
+    setRawDeliveries([]);
+    const { batting, bowling } = playersRef.current;
+    const isIn = (squad: Player[], teamId: string | null) =>
+      !squad[0] || squad[0].team_id === teamId;
+    const teams = resolveSquadTeamIds(now);
+    if (isIn(batting, teams.bowling) && isIn(bowling, teams.batting)) {
+      playersRef.current = { batting: bowling, bowling: batting };
+      setBattingTeamPlayers(bowling);
+      setBowlingTeamPlayers(batting);
+    }
+    return now;
+  };
+
   // A ball that was on its way when scoring was closed, that is saved and not
   // read back, or that was tapped just before the app was killed: missing on
   // the screen, it would be entered once more.
@@ -2725,23 +2745,31 @@ export function useScoring(
       const at = copied ?? match ?? confirmed.match;
       const { counts, start, rest } = countOnDevice(waiting, confirmed);
       const all = replayOnDevice(start, rest, at);
-      if (all.currentInnings !== shown.currentInnings) return;
       const missing = missingFrom(shown, start, rest, at);
       if (missing?.length) {
         let ctx: ReplayedContext = shown;
+        let now = at;
         for (const action of missing) {
           const ball = action.type === "recordBall" ? action.payload.event : undefined;
           if (ball && !ctx.deliveriesInOver) setLastBalls([]);
-          ctx = replayOnDevice(ctx, [action], at);
+          const { totalRuns } = ctx;
+          ctx = replayOnDevice(ctx, [action], now);
+          if (action.type === "endInnings") {
+            now = turnTo(now, (m) => matchWithInningsEnded(m, totalRuns));
+          } else if (action.type === "startSuperOver") now = turnTo(now, matchWithSuperOver);
           showOnDevice(ctx, ball);
         }
         setLastOverBowlerId(all.lastOverBowlerId ?? null);
         return;
       }
+      if (all.currentInnings > shown.currentInnings) return;
       // The copy has something else (a ball taken back just before the app was
       // killed): what waits is what will be sent, when all of it counts here.
       const counted = !rest.some((a) => isCorrection(a) && !counts.includes(a));
       if (missing ? last.unseen && last.type !== "recordBall" : last.unseen || (copied && counted)) {
+        if (all.currentInnings < shown.currentInnings) {
+          turnTo(at, (m) => matchWithInningsReopened(m, all.currentInnings));
+        }
         showOnDevice(all);
         if (!all.overCompleted) setLastBalls((was) => was.slice(0, all.deliveriesInOver));
       }
@@ -3264,44 +3292,7 @@ export function useScoring(
       const inn2 = match?.innings?.find((i) => i.innings_number === 2);
       const superOverBattingTeamId = inn2?.team_id ?? match?.team2_id;
 
-      setMatch((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          status: "live",
-          current_innings: newInningsNum,
-          current_over: 0,
-          current_ball: 0,
-          winning_team_id: null,
-          result_type: null,
-          result_description: "Super Over in progress",
-          innings: [
-            ...(prev.innings ?? []).map((i) =>
-              i.is_completed ? i : { ...i, is_completed: true },
-            ),
-            {
-              id: `local-super-over-${newInningsNum}`,
-              match_id: prev.id,
-              innings_number: newInningsNum,
-              team_id: superOverBattingTeamId ?? prev.team2_id,
-              total_runs: 0,
-              total_wickets: 0,
-              total_balls: 0,
-              total_overs: 0,
-              is_completed: false,
-              target_runs: null,
-              extras_total: 0,
-              extras_byes: 0,
-              extras_leg_byes: 0,
-              extras_wides: 0,
-              extras_no_balls: 0,
-              extras_penalties: 0,
-              batting_performances: [],
-              bowling_performances: [],
-            },
-          ],
-        };
-      });
+      setMatch((prev) => prev && matchWithSuperOver(prev));
 
       setStrikerId(null);
       setNonStrikerId(null);

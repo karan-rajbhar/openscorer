@@ -151,6 +151,46 @@ export function matchWithInningsEnded(prev: Match, runs: number): Match {
   };
 }
 
+/** The match with a super over begun on this device: who batted second bats first. */
+export function matchWithSuperOver(prev: Match): Match {
+  const innings = prev.innings ?? [];
+  const number =
+    Math.max(prev.current_innings ?? 2, ...innings.map((i) => i.innings_number)) + 1;
+  return {
+    ...prev,
+    status: "live",
+    current_innings: number,
+    current_over: 0,
+    current_ball: 0,
+    winning_team_id: null,
+    result_type: null,
+    result_description: "Super Over in progress",
+    innings: [
+      ...innings.map((i) => (i.is_completed ? i : { ...i, is_completed: true })),
+      {
+        id: `local-super-over-${number}`,
+        match_id: prev.id,
+        innings_number: number,
+        team_id: innings.find((i) => i.innings_number === 2)?.team_id ?? prev.team2_id,
+        total_runs: 0,
+        total_wickets: 0,
+        total_balls: 0,
+        total_overs: 0,
+        is_completed: false,
+        target_runs: null,
+        extras_total: 0,
+        extras_byes: 0,
+        extras_leg_byes: 0,
+        extras_wides: 0,
+        extras_no_balls: 0,
+        extras_penalties: 0,
+        batting_performances: [],
+        bowling_performances: [],
+      },
+    ],
+  };
+}
+
 /** Shown by the offline engine alone: neither predicted nor a correction of balls. */
 export const inOfflineMode = (a: QueuedAction): boolean =>
   !a.instant && !isCorrection(a) && !isSquadAddition(a);
