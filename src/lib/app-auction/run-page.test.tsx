@@ -111,6 +111,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("from the set-up to the first bid the large keys alone lead", async () => {
+  const p = await phone({}, []);
+  expect(p.says("start")).toBe("Start the auction");
+  p.tap("start");
+  expect(p.says("sheet")).toContain("The teams are fixed from then on.");
+  p.tap("do-start");
+  await p.pass(1_500);
+  expect([p.says("sheet"), p.says("draw")]).toEqual([null, "Draw the next player"]);
+  p.tap("draw");
+  await p.pass(1_500);
+  expect(p.all()).toContain("Who bids 200 pts?");
+  p.tap("team-Lions");
+  await p.pass(1_000);
+  expect(p.out).toEqual(["start", "next", "bid lions 200"]);
+  expect(p.hall.live().lot).toMatchObject({ team_id: "lions", amount: 200 });
+});
+
 describe("another amount than the next step", () => {
   it("is still there, as it was typed, when the line has been away for a moment", async () => {
     const p = await phone();
