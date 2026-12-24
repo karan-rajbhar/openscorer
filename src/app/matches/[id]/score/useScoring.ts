@@ -1886,11 +1886,13 @@ export function useScoring(
   /**
    * `refresh`: how to catch up with the server afterwards: the reply's
    * committed documents (`delta`), a re-read (default), or nothing when the
-   * caller re-reads itself (`false`).
+   * caller re-reads itself (`false`). `asks`: whether who comes in, or who
+   * bowls, is asked for; not when more follows at once.
    */
   const applyState = (
     state: ScoringState,
     refresh: { delta: ScoringDelta | null | undefined } | boolean = true,
+    asks = true,
   ) => {
     const catchUp = () =>
       refresh === false
@@ -2129,7 +2131,7 @@ export function useScoring(
       return;
     }
 
-    if (!state.innings_completed && !state.match_completed) {
+    if (asks && !state.innings_completed && !state.match_completed) {
       promptForNeeds(
         {
           status: state.status,
@@ -2699,8 +2701,8 @@ export function useScoring(
     return replayOnDevice(start, rest, match);
   };
 
-  /** The score `ctx`, worked out on this device, on the screen. `ball`: its last one, when that is new there. */
-  const showOnDevice = (ctx: ReplayedContext, ball?: BallEvent) => {
+  /** The score `ctx`, worked out on this device, on the screen. `ball`: its last one, when that is new there. `asks`: as in `applyState`. */
+  const showOnDevice = (ctx: ReplayedContext, ball?: BallEvent, asks?: boolean) => {
     localCtxRef.current = ctx;
     const { batting, bowling } = playersRef.current;
     const state = deliveryResultToScoringState(ctx, ctx.bowlerId, batting, bowling, ball);
@@ -2710,7 +2712,7 @@ export function useScoring(
       ? { innings_completed: true, striker_id: null, non_striker_id: null, bowler_id: null }
       : {};
     // Nothing is decided on the device: no result, no innings break.
-    applyState({ ...state, ...ended, match_completed: false, innings_break: false }, false);
+    applyState({ ...state, ...ended, match_completed: false, innings_break: false }, false, asks);
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
 
@@ -2758,7 +2760,7 @@ export function useScoring(
       // The copy is from before the last balls that count on the confirmed
       // state, and the innings has ended since: those come first.
       if (!missing && counted && start.currentInnings === shown.currentInnings && all.currentInnings > start.currentInnings) {
-        showOnDevice(start);
+        showOnDevice(start, undefined, false);
         ctx = start;
         missing = rest;
       }
@@ -2772,7 +2774,7 @@ export function useScoring(
           if (action.type === "endInnings") {
             now = turnTo(now, (m) => matchWithInningsEnded(m, totalRuns));
           } else if (action.type === "startSuperOver") now = turnTo(now, matchWithSuperOver);
-          showOnDevice(ctx, ball);
+          showOnDevice(ctx, ball, action === missing.at(-1));
         }
         setLastOverBowlerId(all.lastOverBowlerId ?? null);
         return;
