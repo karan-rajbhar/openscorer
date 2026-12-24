@@ -33,6 +33,7 @@ const APP_PAGES = [
   "/tournaments/[id]/auction/setup",
   ...PARTS.map((part) => partPath("[id]", part)),
   "/join/[id]",
+  "/account/delete",
 ].map((page) => page.split("/").filter(Boolean));
 
 /** What the site makes as a file, the app hands out itself: on the page above, with what opens the sheet for it there (`useAsked`). A club's `?tab=` is one of its tables. */
