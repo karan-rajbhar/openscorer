@@ -1,4 +1,4 @@
-import { initialsOf } from "~/lib/utils";
+import { initialsOf } from "./utils";
 
 /**
  * What stands in the mark of a team or club without a logo: its code if that

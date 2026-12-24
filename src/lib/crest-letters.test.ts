@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crestLetters } from "../../../mobile/src/ui/crest-letters";
+import { crestLetters } from "./crest-letters";
 
 describe("the letters in the mark of a team without a logo", () => {
   it("tell two teams apart whose codes begin alike", () => {
