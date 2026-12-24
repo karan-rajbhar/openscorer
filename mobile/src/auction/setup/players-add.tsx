@@ -15,6 +15,7 @@ import { Bone, CouldNotLoad, Empty } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { addAuctionPlayers, addNewAuctionPlayer, getAuctionPoolCandidates } from "~/app/tournaments/auction-actions";
+import { useAim } from "~/components/auction/use-aim";
 import { withoutContact } from "~/lib/auction/names";
 import type { PoolSource } from "~/lib/auction/store";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
@@ -165,6 +166,7 @@ const NONE: ReadonlySet<string> = new Set();
 /** Everybody of a club or a squad: all are ticked, and whoever stays out is taken off before anybody goes in. */
 function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Dispatch<SetStateAction<Way>>): Shown {
   const from = way.at === "many" ? way.from : null;
+  const source = JSON.stringify(from);
   const query = useQuery({
     queryKey: [...entryKey(now.id), "candidates", from],
     queryFn: async () => {
@@ -175,10 +177,13 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
     enabled: from !== null,
     staleTime: 0,
   });
+  /** Whoever stays out of these. Kept while the page is open: a sheet is soon pulled down by mistake. */
+  const [picked, setPicked] = useState({ of: source, out: NONE });
+  const out = picked.of === source ? picked.out : NONE;
+  const pick = (ids: ReadonlySet<string>) => setPicked({ of: source, out: ids });
   /** Of this way in: another one begins anew. */
-  const [picked, setPicked] = useState({ of: way, out: NONE, typed: "" });
-  const { out, typed } = picked.of === way ? picked : { out: NONE, typed: "" };
-  const pick = (change: { out?: ReadonlySet<string>; typed?: string }) => setPicked({ of: way, out, typed, ...change });
+  const [search, setSearch] = useState({ of: way, typed: "" });
+  const typed = search.of === way ? search.typed : "";
   /** Whom it set out to put in, also when it has to go on after a failure. */
   const [set, setGoal] = useState<{ of: Way; ids: string[] } | null>(null);
   const goal = set?.of === way ? set.ids : null;
@@ -197,6 +202,7 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
       went(players.map((p) => p.name), skipped);
     }), () => {
       if (done) toast.success(`${playersSaid(done)} added`);
+      pick(NONE);
       onWay((is) => (is === way ? FIND : is));
     }, true);
   };
@@ -204,21 +210,23 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
   const shown = all.filter((p) => textHas(p.name, typed.trim()));
 
   const state = loadState(query);
+  // They come up where the way to them was tapped: a second tap of a hasty finger takes nobody off.
+  const aim = useAim(`${source} ${state}`);
   const body =
     state === "loading" ? <><Bone height={24} width="40%" />{[1, 2, 3, 4].map((n) => <Bone key={n} height={56} />)}</>
     : state === "failed" ? <CouldNotLoad what="the players" error={query.error} onRetry={() => void query.refetch()} />
     : all.length === 0 ? <Empty icon={UsersRound} title="Nobody to add" note="They are all in the auction, or nobody has joined yet." />
     : (
       <>
-        {all.length > FEW ? <SearchField value={typed} onChange={(text) => pick({ typed: text })} placeholder="Find a player" /> : null}
+        {all.length > FEW ? <SearchField value={typed} onChange={(text) => setSearch({ of: way, typed: text })} placeholder="Find a player" /> : null}
         {/* Not in a search: it would turn those it hides as well. */}
-        <SectionTitle title={`${coming.length} of ${all.length}`} action={typed.trim() ? undefined : coming.length ? "Untick all" : "Tick all"} onAction={() => pick({ out: coming.length ? new Set(all.map((p) => p.id)) : NONE })} />
+        <SectionTitle title={`${coming.length} of ${all.length}`} action={typed.trim() ? undefined : coming.length ? "Untick all" : "Tick all"} onAction={() => pick(coming.length ? new Set(all.map((p) => p.id)) : NONE)} />
         {shown.length ? (
           <Rows
             of={shown}
             row={(p) => {
               const on = !out.has(p.id);
-              const turn = () => pick({ out: new Set(on ? [...out, p.id] : [...out].filter((id) => id !== p.id)) });
+              const turn = () => { if (aim.mayGo() === "go") pick(new Set(on ? [...out, p.id] : [...out].filter((id) => id !== p.id))); };
               return <Row key={p.id} testID={`pick-${p.name}`} title={p.name} lead={<Avatar name={p.name} size={36} />} end={<Tick on={on} />} chosen={on} disabled={busy !== null} onPress={turn} />;
             }}
           />

@@ -387,6 +387,37 @@ describe("some of the club", () => {
   });
 });
 
+describe("whoever of the club stays out", () => {
+  it("is still taken off when the sheet was pulled down by mistake, and is no longer once the others are in", async () => {
+    const p = await phone({ members: ["m1", "m2", "m3"] });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    await p.tap("pick-Member m2");
+    await p.tap("close");
+    await p.tap("add-players");
+    await p.tap("way-Lions");
+    await p.tap("back");
+    await p.tap("way-club");
+    expect(p.says("add-many")).toBe("Add 2 players");
+    await p.tap("add-many");
+    await p.tap("way-club");
+    expect(p.says("add-many")).toBe("Add 1 player");
+  });
+
+  it("is not chosen by the second tap of a hasty finger on the club itself", async () => {
+    const p = await phone({ members: ["m1", "m2", "m3"] });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    await p.tap("back");
+    // They were read a moment ago, so they are there at once.
+    await p.tap("way-club", 200);
+    await p.tap("pick-Member m2");
+    expect(p.says("add-many")).toBe("Add 3 players");
+    await p.tap("pick-Member m2");
+    expect(p.says("add-many")).toBe("Add 2 players");
+  });
+});
+
 describe("everybody of the club, with the sheet closed meanwhile", () => {
   it("names who was left out, and why, when it is opened again", async () => {
     const p = await phone({ members: ["m1", "m2", "m3"] });
