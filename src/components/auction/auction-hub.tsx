@@ -196,7 +196,7 @@ function AfterBidding({
     const ok = await ask({
       title: "Start the bidding over?",
       description:
-        "Everything bid, sold and passed is removed. The rules, teams, pool and players placed before the start stay. Squads already copied to the teams are not changed.",
+        "Everything bid, sold and passed is removed. The rules, teams, pool and players placed before the start stay; those placed after it go back to the pool. Squads already copied to the teams are not changed.",
       confirmLabel: "Start over",
       destructive: true,
     });
