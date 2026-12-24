@@ -3,6 +3,7 @@ import { LATE_AFTER_MS } from "~/lib/dates";
 import { createClient } from "~/lib/firebase/client";
 import { prefixSearch } from "~/lib/firebase/search";
 import type { PlayerMatchesRow } from "~/lib/firebase/types";
+import { isHere } from "~/lib/former-player";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
 import type { Match } from "~/lib/match-types";
 import { legacyHandleOf, parsePlayerRef, playerLookup } from "~/lib/player-ref";
@@ -54,11 +55,13 @@ async function readUser(raw: string): Promise<PlayerPage["user"] | null> {
   const ref = parsePlayerRef(raw);
   if (!ref) return null;
   const by = (column: "id" | "username", value: string) =>
-    read<PlayerPage["user"]>(createClient().from("users").select("id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder").eq(column, value).maybeSingle());
+    read<PlayerPage["user"]>(createClient().from("users").select("id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder, is_former").eq(column, value).maybeSingle());
   const { column, value } = playerLookup(ref);
   // An old link has the handle without its "@".
   const legacy = legacyHandleOf(ref);
-  return (await by(column, value)) ?? (legacy ? by("username", legacy) : null);
+  const user = (await by(column, value)) ?? (legacy ? await by("username", legacy) : null);
+  // Whoever deleted their account has no page.
+  return isHere(user) ? user : null;
 }
 
 export function usePlayerPage(raw: string) {

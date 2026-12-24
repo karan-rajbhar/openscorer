@@ -26,6 +26,7 @@ import type {
   NamedTeam,
   OpenedLink,
 } from "~/lib/claims/types";
+import { isHere } from "~/lib/former-player";
 import { nameSoundKey } from "~/lib/player-search";
 import type { DataSource, Doc } from "../datasource";
 import {
@@ -163,7 +164,7 @@ const whoCanAnswer = (ds: DataSource, teams: Doc[], claimer: string): Promise<Wa
       const users = new Map((await ds.getByIds("users", [...ids])).map((u) => [u.id, u]));
       const people = [...ids].flatMap((id) => {
         const user = users.get(id);
-        return user && user.is_placeholder !== true ? [{ id, name: nameOf(user) }] : [];
+        return isHere(user) && user.is_placeholder !== true ? [{ id, name: nameOf(user) }] : [];
       });
       return { team: named(team), people };
     }),

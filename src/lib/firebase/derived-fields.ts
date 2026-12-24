@@ -110,11 +110,12 @@ export class DerivedFieldsDataSource implements DataSource {
   ): Promise<void> {
     const spec = SEARCH_FIELDS[table];
     const needsSearch = !!spec && touches(patch, spec.sources);
-    const watchIdentity = table === "users" && touches(patch, IDENTITY_FIELDS);
     const before =
-      needsSearch || watchIdentity || table === "team_players"
+      needsSearch || table === "users" || table === "team_players"
         ? await this.inner.getById(table, id)
         : null;
+    // Whoever deleted their account is not made anybody again.
+    if (table === "users" && before?.is_former === true) return;
     let data = patch;
     if (needsSearch) {
       const merged = { ...(before ?? {}), ...patch };
@@ -136,7 +137,7 @@ export class DerivedFieldsDataSource implements DataSource {
         ),
       );
       for (const teamId of teams) await refreshRoster(this.inner, teamId);
-    } else if (watchIdentity) {
+    } else if (table === "users") {
       await this.followIdentity(id, before, patch);
     } else if (table === "teams" && "logo_url" in patch) {
       try {

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { FORMER_PLAYER } from "~/lib/former-player";
 import { PlayerLink } from "./player-link";
 
 const linkProps = vi.fn();
@@ -27,5 +28,11 @@ describe("PlayerLink", () => {
     render(<PlayerLink name="Guest" />);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByText("Guest")).toBeInTheDocument();
+  });
+
+  it("is plain text for somebody who deleted their account", () => {
+    render(<PlayerLink name={FORMER_PLAYER} href="/players/1" />);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText(FORMER_PLAYER)).toBeInTheDocument();
   });
 });

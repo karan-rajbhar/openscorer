@@ -21,6 +21,7 @@
  * (`player_merges`).
  */
 
+import { isHere } from "~/lib/former-player";
 import { DbQueryError } from "../query-builder";
 import { USER_REFERENCES } from "../schema";
 import { CAREER_COLLECTION } from "../stats.mjs";
@@ -135,7 +136,7 @@ async function checkMerge(
     known: teamId,
   });
   const keeper = await ds.getById("users", to);
-  if (!keeper) throw new DbQueryError("player_not_found", "22000");
+  if (!isHere(keeper)) throw new DbQueryError("player_not_found", "22000");
   const [fromMatches, toMatches] = await Promise.all([
     recordedMatches(ds, from),
     recordedMatches(ds, to),

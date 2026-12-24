@@ -52,6 +52,7 @@ import { MyClaims } from "~/components/claims/my-claims";
 import { IsThisYou, TheirLink } from "~/components/claims/no-account";
 import type { NamedPlayer } from "~/lib/claims/types";
 import { adminDataSource } from "~/lib/admin-data-source";
+import { isHere } from "~/lib/former-player";
 import { becameWhom } from "~/lib/firebase/rpc/claim-docs";
 import { leadsTeam } from "~/lib/firebase/who-may";
 import { seasonFigures, type SeasonFigures } from "~/lib/season-stats";
@@ -80,14 +81,15 @@ const loadPlayer = cache(async (rawId: string) => {
   if (!ref) return null;
   const db = await createServerClient();
   const select =
-    "id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder, updated_at";
+    "id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder, is_former, updated_at";
   const { column, value } = playerLookup(ref);
   const { data } = await db
     .from("users")
     .select(select)
     .eq(column, value)
     .maybeSingle();
-  if (data) return { user: data, redirectTo: null };
+  // Whoever deleted their account has no page.
+  if (data) return isHere(data) ? { user: data, redirectTo: null } : null;
   const legacy = legacyHandleOf(ref);
   if (!legacy) return null;
   const { data: byHandle } = await db
