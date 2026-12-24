@@ -653,6 +653,28 @@ describe("a correction", () => {
     expect(ballsStored()).toEqual([now]);
   });
 
+  it("of a wide to a ball, saved before the rest: what is scored on is taken", async () => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 20 });
+    const r = await bowled();
+    await balls(r, 1, WIDE);
+    await saved();
+    await settled();
+    signal(false);
+    await correct(r, idOf(r, 1), { runsScored: 0 });
+    await balls(r, 3, { runsScored: 0 });
+    await balls(r, 8, WIDE);
+    // Ten go, the correction with them; the others get no answer yet.
+    net.answers = 1;
+    signal(true);
+    await waitFor(() => expect(getPendingActions(M).length).toBeLessThan(10));
+    await settled();
+    await balls(r, 1, { runsScored: 0 });
+    net.answers = Infinity;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([5]);
+  });
+
   it.each([
     ["swapped them too: once", "swapBatters", null, { a1: 0, a2: 1 }],
     ["said it was a5, not a1: still swapped", "replaceBatter", { fromId: "a1", toId: "a5" }, { a2: 1, a5: 0 }],

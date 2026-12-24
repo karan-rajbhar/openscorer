@@ -2066,8 +2066,9 @@ export function useScoring(
     if (counts && rest.every((a) => LEAVES_THE_SCORE.has(a.type))) {
       return basisOf(shown.state.snapshot);
     }
-    const counted = localCtxRef.current;
-    // Not known: a correction can add a ball.
+    // From what the server holds: a correction that is saved by now can have
+    // added a ball. One that waits still can: not known.
+    const counted = localCtxRef.current && scoreOnDevice(pending, confirmed);
     const unknown =
       !counted ||
       (!undo && isInningsOver(counted)) ||
@@ -2540,14 +2541,11 @@ export function useScoring(
   };
 
   /**
-   * The score without `last`, the last action queued: the state the server
-   * last confirmed plus the rest it does not hold yet, as far as that can be
-   * predicted (corrections are), then by the offline engine.
+   * The score with `actions` on the state the server last confirmed, as far
+   * as that can be predicted (corrections are), then by the offline engine.
    */
-  const scoreWithout = (last: QueuedAction, confirmed: Snapshot): ReplayedContext => {
-    const waiting = withoutUndone(
-      notConfirmed().filter((a) => a.queueId !== last.queueId),
-    );
+  const scoreOnDevice = (actions: QueuedAction[], confirmed: Snapshot): ReplayedContext => {
+    const waiting = withoutUndone(actions);
     const {
       applied,
       state: { snapshot },
@@ -2610,7 +2608,8 @@ export function useScoring(
       .at(-1);
     const confirmed =
       snapshotRef.current ?? deviceConfirmedRef.current;
-    const before = queuedLast && confirmed ? scoreWithout(queuedLast, confirmed) : null;
+    const rest = notConfirmed().filter((a) => a.queueId !== queuedLast?.queueId);
+    const before = queuedLast && confirmed ? scoreOnDevice(rest, confirmed) : null;
     // An undo waiting to be sent: taking that back would bring its ball
     // back. Or sent, and the server may have changed what was there. Or all
     // is saved and the score still to be read: what comes before it, this
