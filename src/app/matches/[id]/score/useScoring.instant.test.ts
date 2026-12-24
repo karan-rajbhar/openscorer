@@ -1923,6 +1923,22 @@ describe("useScoring: instant scoring", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("does not say that an undo on its way is not saved", async () => {
+    const { result } = await open();
+    await act(async () => void (await result.current.handleScore("b1", "p1", "p2", { runsScored: 4 })));
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    server.hold = true;
+    // The page is drawn before the tap's own work goes on, as on a phone.
+    let undone: Promise<unknown>;
+    act(() => void (undone = result.current.handleUndo()));
+    expect(getPendingActions(M).map((a) => a.type)).toEqual(["undoLastBall"]);
+    expect(result.current.syncStuck).toBe(false);
+    await act(async () => void (await undone));
+    expect(result.current.syncStuck).toBe(false);
+    await act(async () => server.release());
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+  });
+
   it("reports an undo the server answers differently, and shows the server's", async () => {
     const { result } = await open();
     await act(async () => {
@@ -2000,6 +2016,30 @@ describe("useScoring: instant scoring", () => {
       await result.current.handleScore("b1", "p1", "p2", { runsScored: 1 });
     });
     expect(result.current.undoNotice).toBeNull();
+  });
+
+  it("no longer offers to put a ball back once another phone has scored after its undo", async () => {
+    const { result } = await open();
+    const reads = async () => {
+      await act(async () => void (await result.current.syncFromDb()));
+      return result.current.undoNotice?.canRedo ?? false;
+    };
+    for (const runsScored of [4, 1]) await act(async () => void (await result.current.handleScore("b1", "p1", "p2", { runsScored })));
+    await act(async () => void (await result.current.handleUndo()));
+    await act(async () => void (await result.current.handleUndo()));
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    // Nobody has: both can be put back, one after the other.
+    expect(await reads()).toBe(true);
+    await act(async () => void (await result.current.handleRedo()));
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(await reads()).toBe(true);
+    elsewhere(6);
+    expect(await reads()).toBe(false);
+    expect(currentInnings(result.current.match)).toMatchObject({ total_runs: 10, total_balls: 2 });
+    // Tapped all the same, just as it goes: nothing is scored twice.
+    await act(async () => void (await result.current.handleRedo()));
+    expect(getPendingActions(M)).toHaveLength(0);
+    expect(server.innings.total_runs).toBe(10);
   });
 
   it("undoes at once after a reload, from the history kept on the device", async () => {

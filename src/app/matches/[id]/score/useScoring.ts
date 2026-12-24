@@ -860,11 +860,15 @@ export function useScoring(
       const prev = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
+      const offered = redoToSave(redoRef.current, shownForSaveRef.current());
       snapshotRef.current = data;
       baseRef.current = base;
       setFromDevice(false);
       // Every caller's `data` is from after these were saved.
       setSaved([]);
+      // Another phone has scored since: put back now, the ball would count
+      // after theirs.
+      if (offered && !restoredRedo(offered, shownForSaveRef.current()).length) clearUndone();
       cacheConfirmedState<ShownState>(matchId, { snapshot: data, base });
       // One ball-log entry since the last confirmed state (a ball on the
       // waiting path, a co-scorer's, a retirement): the state before it is
@@ -886,7 +890,7 @@ export function useScoring(
       const shown = await renderShown();
       if (shown) promptForNeeds(needsOf(shown), false);
     },
-    [matchId, setSaved, renderShown, scheduleUndoSave, promptForNeeds],
+    [matchId, setSaved, clearUndone, renderShown, scheduleUndoSave, promptForNeeds],
   );
 
   /**
@@ -2516,8 +2520,10 @@ export function useScoring(
     refreshQueueState();
     noteUndone(entry.ball, sideEffectsOf(shown, entry.before));
     scheduleUndoSave();
-    await renderShown();
+    const drawn = renderShown();
+    // Before the wait: what is queued with no pass under way counts as stuck.
     if (!isOfflineNow()) void flushQueue();
+    await drawn;
     return true;
   };
 
