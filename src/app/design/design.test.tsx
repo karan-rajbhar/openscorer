@@ -40,6 +40,7 @@ describe("/design", () => {
       "Screens",
       "Detail pages",
       "States and edge cases",
+      "This is me",
     ]) {
       expect(
         screen.getByRole("heading", { level: 2, name }),

@@ -1,7 +1,8 @@
 import { Mail, Send, UserMinus, Users } from "lucide-react-native";
 import { useState } from "react";
-import { Share } from "react-native";
+import { ActivityIndicator, Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
+import { useSendLink } from "@/claims/use-send-link";
 import type { SquadPlayer } from "@/data/team";
 import { useAct } from "@/data/use-act";
 import { Button } from "@/ui/button";
@@ -9,6 +10,7 @@ import { Choices } from "@/ui/choices";
 import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
+import { useColors } from "@/ui/theme";
 import { removePlayerFromTeam, setPlayerClaimEmail, updatePlayerRole } from "~/app/teams/actions";
 import { useAuth } from "~/lib/auth";
 import { formatPlayerRole } from "~/lib/cricket";
@@ -21,7 +23,9 @@ export const nameOf = (p: SquadPlayer) => p.user?.full_name ?? "Player";
 
 /** What may be done about somebody in the squad. */
 export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfPlayer) {
+  const colors = useColors();
   const { act, busy } = useAct();
+  const { sending, note, send } = useSendLink(player.user_id);
   const name = nameOf(player);
   const claim = viewer.claims[player.user_id];
   const now = player.role_in_team || "player";
@@ -31,7 +35,8 @@ export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfP
       {/* A tap on the role they have takes it back. */}
       <Choices label="Role" items={SQUAD_ROLES} value={now} onChange={(role) => { if (!busy && (role || "player") !== now) void make(role || "player"); }} />
       <List>
-        {claim ? <Row testID="claim" icon={Mail} title={claim.state === "invited" ? "Change or take back the invitation" : "Invite them to OpenScorer"} note={claim.state === "invited" ? claim.maskedEmail : "This profile and its matches become theirs"} onPress={() => onView({ at: "claim", player })} /> : null}
+        {claim ? <Row testID="send-link" icon={Send} title={note ? "Send it" : "Send their link"} note={note ?? `Whoever opens it and signs in is ${name}`} noteLines={5} disabled={sending} end={sending ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void send(team.id).then((sent) => sent && onClose())} /> : null}
+        {claim ? <Row testID="claim" icon={Mail} title={claim.state === "invited" ? "Change or take back the invitation" : "Invite them by email"} note={claim.state === "invited" ? claim.maskedEmail : "If you know the Google email they sign in with"} onPress={() => onView({ at: "claim", player })} /> : null}
         {claim?.state === "placeholder" ? <Row testID="merge" icon={Users} title="Same person as someone else" note="Puts their two profiles together" onPress={() => onView({ at: "merge", from: { id: player.user_id, name } })} /> : null}
         <Row testID="remove-player" icon={UserMinus} danger title="Remove from the squad" onPress={() => onView({ at: "drop-player", player })} />
       </List>

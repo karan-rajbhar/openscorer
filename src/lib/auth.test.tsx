@@ -40,6 +40,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
+import { isNewAccount } from "~/lib/claims/on-device";
 import {
   AuthProvider,
   shouldFallbackToRedirect,
@@ -134,6 +135,33 @@ describe("shouldFallbackToRedirect", () => {
     ).toBe(false);
     expect(shouldFallbackToRedirect({ code: "app/email-not-verified" })).toBe(false);
     expect(shouldFallbackToRedirect(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("an account's first time here", () => {
+  const signInAnswered = async (body: BodyInit | null) => {
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+    firebaseAuth.signInWithPopup.mockResolvedValue({ user: googleUser });
+    renderProvider();
+    let result: Awaited<ReturnType<typeof ctx.signInWithGoogle>> | undefined;
+    await act(async () => {
+      result = await ctx.signInWithGoogle();
+    });
+    return result;
+  };
+  beforeEach(() => localStorage.clear());
+
+  it("is remembered, for 'Is one of these you?'", async () => {
+    await signInAnswered(JSON.stringify({ ok: true, fresh: true }));
+    expect(isNewAccount("u1")).toBe(true);
+  });
+
+  it.each([
+    ["one that was here before", JSON.stringify({ ok: true })],
+    ["an answer that cannot be read", "<html>"],
+  ])("is not noted for %s, and signing in works", async (_, body) => {
+    expect(await signInAnswered(body)).toEqual({ error: null });
+    expect(isNewAccount("u1")).toBe(false);
   });
 });
 

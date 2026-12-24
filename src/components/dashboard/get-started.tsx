@@ -36,7 +36,14 @@ function writeFlag(key: string, value: string): void {
  * once the required steps are done (remembered per user in localStorage,
  * so returning users pay no reads).
  */
-export function GetStarted({ userId }: { userId: string }) {
+export function GetStarted({
+  userId,
+  onProgress,
+}: {
+  userId: string;
+  /** Tells the page what was read: who has nothing yet, who runs a team. */
+  onProgress?: (progress: OnboardingProgress) => void;
+}) {
   const key = getStartedKey(userId);
   const [progress, setProgress] = useState<OnboardingProgress | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -48,6 +55,7 @@ export function GetStarted({ userId }: { userId: string }) {
     getOnboardingProgress()
       .then((p) => {
         if (!active || !p) return;
+        onProgress?.(p);
         if (onboardingComplete(p)) {
           writeFlag(key, "done");
           setHidden(true);
@@ -61,7 +69,7 @@ export function GetStarted({ userId }: { userId: string }) {
     return () => {
       active = false;
     };
-  }, [key]);
+  }, [key, onProgress]);
 
   if (hidden || !progress) return null;
 

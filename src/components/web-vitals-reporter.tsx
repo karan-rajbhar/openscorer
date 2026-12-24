@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
+import { withoutToken } from "~/lib/claims/without-token";
 
 const REPORTED = new Set(["LCP", "INP", "CLS", "FCP", "TTFB"]);
 /** Most metrics one request carries (`/api/vitals` accepts up to 10). */
@@ -49,7 +50,7 @@ export function WebVitalsReporter() {
       name: metric.name,
       value: metric.value,
       rating: metric.rating,
-      path: window.location.pathname,
+      path: withoutToken(window.location.pathname),
       navigationType: metric.navigationType,
     });
     if (pending.length >= MAX_BATCH) flush();

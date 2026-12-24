@@ -982,7 +982,8 @@ const BOUNDS = {
    */
   perBallViewerReads: 1,
   matchWrites: 1_290,
-  matchScorerReads: 2_170,
+  /** One of them at its end: does a player wait for it ("This is me")? */
+  matchScorerReads: 2_171,
   /** 640 with a live_state listener next to the scorecard's. */
   matchViewerReads: 335,
   matchOverlayReads: 315,

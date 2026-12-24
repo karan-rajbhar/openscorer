@@ -20,7 +20,7 @@ export function EntityCard({ title, note, lead, end, onPress }: { title: string;
 }
 
 /** Such a name stands smaller: it takes many lines, or a word of it would be cut in two. */
-const isLong = (name: string) => name.length > 40 || /\S{14}/.test(name);
+export const isLong = (name: string) => name.length > 40 || /\S{14}/.test(name);
 
 interface HeadProps {
   title: string;

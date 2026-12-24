@@ -30,6 +30,7 @@ export function navSectionOf(pathname: string): NavSection | null {
     under(pathname, "/teams") ||
     under(pathname, "/players") ||
     under(pathname, "/search") ||
+    under(pathname, "/join") ||
     under(pathname, "/auth")
   ) {
     return "more";

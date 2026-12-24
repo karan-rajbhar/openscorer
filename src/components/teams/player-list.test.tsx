@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makePlayerLink } from "~/app/players/claims";
 import { setPlayerClaimEmail } from "~/app/teams/actions";
+import { getQueryClient, QueryProvider } from "~/providers/query-provider";
 import { PlayerList } from "./player-list";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("~/app/players/claims", () => ({ makePlayerLink: vi.fn() }));
 vi.mock("~/app/teams/actions", () => ({
   removePlayerFromTeam: vi.fn(),
   updatePlayerRole: vi.fn(),
@@ -44,7 +47,7 @@ describe("PlayerList claims", () => {
     expect(screen.getAllByText("Not on OpenScorer")).toHaveLength(1);
   });
 
-  it("invites a placeholder to claim the profile and gives the message", async () => {
+  it("invites a player by email and gives the message", async () => {
     vi.mocked(setPlayerClaimEmail).mockResolvedValue({
       error: null,
       maskedEmail: "r…@gmail.com",
@@ -55,7 +58,7 @@ describe("PlayerList claims", () => {
     );
     openMenu("Ravi Kumar");
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Invite to claim profile" }),
+      await screen.findByRole("menuitem", { name: "Invite by email" }),
     );
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Their Google email"), {
@@ -72,7 +75,7 @@ describe("PlayerList claims", () => {
     )) as HTMLTextAreaElement;
     expect(message.value).toContain("Asha K added you to Lions on OpenScorer");
     expect(message.value).toContain("/auth/login?invite=ravi@gmail.com");
-    expect(message.value).toContain("using ravi@gmail.com");
+    expect(message.value).toContain("using ravi@gmail.com: your matches here become yours.");
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -87,7 +90,7 @@ describe("PlayerList claims", () => {
     );
     openMenu("Kiran Shah");
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Change or remove invite" }),
+      await screen.findByRole("menuitem", { name: "Change or remove the email" }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Invite sent to k…@gmail.com");
@@ -96,7 +99,7 @@ describe("PlayerList claims", () => {
       expect(setPlayerClaimEmail).toHaveBeenCalledWith("t1", "p2", null),
     );
     expect(await within(dialog).findByRole("status")).toHaveTextContent(
-      "Email removed",
+      "Email removed.",
     );
   });
 
@@ -109,7 +112,7 @@ describe("PlayerList claims", () => {
     );
     openMenu("Ravi Kumar");
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Invite to claim profile" }),
+      await screen.findByRole("menuitem", { name: "Invite by email" }),
     );
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Their Google email"), {
@@ -127,6 +130,73 @@ describe("PlayerList claims", () => {
   it("shows no marks to people who cannot manage the team", () => {
     render(<PlayerList teamId="t1" players={players} />);
     expect(screen.queryByText("Not on OpenScorer")).toBeNull();
+    expect(screen.queryByText(/not on OpenScorer yet/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send the link to your group" })).toBeNull();
+  });
+});
+
+describe("PlayerList: getting players onto OpenScorer", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getQueryClient().clear();
+  });
+  const list = () => (
+    <QueryProvider>
+      <PlayerList teamId="t1" teamName="Mill Owls" players={players} claims={claims} allowEdit />
+    </QueryProvider>
+  );
+
+  it("offers the player's own link first, then the email, then who else they are", async () => {
+    render(list());
+    openMenu("Ravi Kumar");
+    await screen.findByRole("menu");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Send their link",
+      "Invite by email",
+      "Same person as someone else",
+      "Remove from squad",
+    ]);
+  });
+
+  it("makes the link when it is opened, and shows the same one again", async () => {
+    vi.mocked(makePlayerLink).mockResolvedValue({
+      data: {
+        url: "https://site.example/join/abc",
+        text: "Ravi Kumar, your 12 matches are on OpenScorer:\nhttps://site.example/join/abc",
+        until: "2027-01-22T10:00:00.000Z",
+      },
+      error: null,
+    });
+    render(list());
+    for (let times = 0; times < 2; times += 1) {
+      openMenu("Ravi Kumar");
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Send their link" }));
+      const dialog = await screen.findByRole("dialog", { name: "Send this to Ravi Kumar" });
+      const message = await within(dialog).findByLabelText("Message");
+      expect((message as HTMLTextAreaElement).value).toContain("https://site.example/join/abc");
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    // A second one would have ended the first, which may be sent by now.
+    expect(makePlayerLink).toHaveBeenCalledTimes(1);
+    expect(makePlayerLink).toHaveBeenCalledWith("t1", "p1");
+  });
+
+  it("counts who is missing, and has one link for the team's group", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...window.navigator, share });
+    try {
+      render(list());
+      // The one invited by email has no account either.
+      expect(screen.getByText("2 of 3 players are not on OpenScorer yet.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Send the link to your group" }));
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect(share.mock.calls[0]![0]).toEqual({
+        text: expect.stringContaining(`${window.location.origin}/teams/t1?tab=squad&me=1`),
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

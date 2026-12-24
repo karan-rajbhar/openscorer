@@ -43,6 +43,16 @@ describe("GetStarted", () => {
     ).toBeNull();
   });
 
+  it("tells the page what it read, once", async () => {
+    const progress = { ...empty, teamId: "t1" };
+    getOnboardingProgress.mockResolvedValue(progress);
+    const onProgress = vi.fn();
+    render(<GetStarted userId="u1" onProgress={onProgress} />);
+    await waitFor(() => expect(onProgress).toHaveBeenCalledWith(progress));
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    expect(getOnboardingProgress).toHaveBeenCalledTimes(1);
+  });
+
   it("remembers dismissal and then skips the request", async () => {
     getOnboardingProgress.mockResolvedValue(empty);
     const user = userEvent.setup();

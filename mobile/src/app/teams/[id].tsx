@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Ellipsis, UsersRound } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { noteRuns } from "@/claims/kept";
 import { MatchList } from "@/clubs/match-list";
+import { useToAnswer } from "@/data/claims";
 import { readAgain, useMatchPages } from "@/data/match-pages";
 import { useTeam, useTeamViewer, VISITOR, type TeamPage } from "@/data/team";
 import { FollowButton } from "@/follow/follow-button";
@@ -15,24 +17,29 @@ import { TeamStats } from "@/teams/team-stats";
 import { IconButton } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { TabbedPage } from "@/ui/tabbed-page";
+import { useAuth } from "~/lib/auth";
 
 export default function Team() {
-  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  /** `me`: by the link sent to the team's group. `yes`: by a player's reminder. */
+  const { id, tab, me, yes } = useLocalSearchParams<{ id: string; tab?: string; me?: string; yes?: string }>();
   // The tab a link asked for, until another is tapped or asked for.
   const [picked, setPicked] = useState<{ asked?: string; tab: string }>();
   // Together with the team, not after it: a manager without players is led to the squad.
   useTeamViewer(id);
   return (
     <Detail whole query={useTeam(id)} what="team" icon={UsersRound}>
-      {(d) => <Page d={d} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}
+      {(d) => <Page d={d} byGroupLink={Boolean(me)} byReminder={Boolean(yes)} asked={picked && picked.asked === tab ? picked.tab : tab} onTab={(next) => setPicked({ asked: tab, tab: next })} />}
     </Detail>
   );
 }
 
-function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: TeamTab) => void }) {
+function Page({ d, byGroupLink, byReminder, asked, onTab }: { d: TeamPage; byGroupLink: boolean; byReminder: boolean; asked?: string; onTab: (tab: TeamTab) => void }) {
   const { team, squad } = d;
   const queries = useQueryClient();
+  const uid = useAuth().user?.id;
   const viewer = useTeamViewer(team.id) ?? VISITOR;
+  useEffect(() => { if (uid && viewer.manages) noteRuns(uid); }, [uid, viewer.manages]);
+  const asks = useToAnswer(viewer.manages, team.id).data ?? [];
   const { matches, all } = useMatchPages("team", team.id);
   const [sheet, setSheet] = useState<{ open: boolean; view: TeamView }>({ open: false, view: { at: "menu" } });
   const onView = (view: TeamView) => setSheet({ open: true, view });
@@ -49,9 +56,9 @@ function Page({ d, asked, onTab }: { d: TeamPage; asked?: string; onTab: (tab: T
         tabs={tabs}
         value={tab}
         onChange={onTab}
-        refresh={() => readAgain(queries, "team", team.id)}
+        refresh={() => Promise.all([readAgain(queries, "team", team.id), queries.invalidateQueries({ queryKey: ["my-claims"] })])}
       >
-        {tab === "squad" ? <Squad {...parts} />
+        {tab === "squad" ? <Squad {...parts} asks={asks} byGroupLink={byGroupLink} byReminder={byReminder} />
           : tab === "stats" ? <TeamStats id={team.id} />
           : <><TeamRecord id={team.id} matches={matches} all={all} /><MatchList of="team" id={team.id} /></>}
       </TabbedPage>

@@ -37,6 +37,7 @@ describe("navSectionOf", () => {
   it("files Search and sign-in under More, where phones reach them (N24)", () => {
     expect(navSectionOf("/search")).toBe("more");
     expect(navSectionOf("/auth/login")).toBe("more");
+    expect(navSectionOf("/join/abc")).toBe("more");
   });
 });
 

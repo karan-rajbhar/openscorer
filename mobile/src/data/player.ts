@@ -14,11 +14,12 @@ export interface PlayerTeam {
   id: string;
   role_in_team: string | null;
   jersey_number: number | null;
-  team: { id: string; name: string; short_name: string | null; logo_url: string | null; club: { id: string; name: string } | null };
+  team: { id: string; name: string; short_name: string | null; logo_url: string | null; created_by: string | null; captain_id: string | null; vice_captain_id: string | null; club: { id: string; name: string; owner_id: string | null } | null };
 }
 
 export interface PlayerPage {
-  user: { id: string; full_name: string; avatar_url: string | null; username: string | null; location: string | null; playing_role: string | null; batting_hand: string | null; bowling_style: string | null };
+  /** `is_placeholder`: added by name, without an account. */
+  user: { id: string; full_name: string; avatar_url: string | null; username: string | null; location: string | null; playing_role: string | null; batting_hand: string | null; bowling_style: string | null; is_placeholder?: boolean | null };
   /** One a team, the latest first. */
   teams: PlayerTeam[];
   /** What they did in each match, newest first. Against whom, and who won, only the match knows (`usePlayed`). */
@@ -53,7 +54,7 @@ async function readUser(raw: string): Promise<PlayerPage["user"] | null> {
   const ref = parsePlayerRef(raw);
   if (!ref) return null;
   const by = (column: "id" | "username", value: string) =>
-    read<PlayerPage["user"]>(createClient().from("users").select("id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style").eq(column, value).maybeSingle());
+    read<PlayerPage["user"]>(createClient().from("users").select("id, full_name, avatar_url, username, location, playing_role, batting_hand, bowling_style, is_placeholder").eq(column, value).maybeSingle());
   const { column, value } = playerLookup(ref);
   // An old link has the handle without its "@".
   const legacy = legacyHandleOf(ref);
@@ -68,7 +69,7 @@ export function usePlayerPage(raw: string) {
       const user = await readUser(raw);
       if (!user) return null;
       const memberships = read<PlayerTeam[]>(
-        db.from("team_players").select("id, role_in_team, jersey_number, created_at, team:teams(id, name, short_name, logo_url, club:clubs(id, name))").eq("user_id", user.id).order("created_at", { ascending: false }),
+        db.from("team_players").select("id, role_in_team, jersey_number, created_at, team:teams(id, name, short_name, logo_url, created_by, captain_id, vice_captain_id, club:clubs(id, name, owner_id))").eq("user_id", user.id).order("created_at", { ascending: false }),
       ).then((rows) => [...new Map((rows ?? []).filter((r) => r.team).map((r) => [r.team.id, r])).values()]);
       const [teams, stored, fixtures] = await Promise.all([
         memberships,

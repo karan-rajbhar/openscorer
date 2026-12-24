@@ -8,6 +8,7 @@ import { CricketSection } from "./_sections/cricket";
 import { DetailPagesSection } from "./_sections/detail-pages";
 import { ScreensSection } from "./_sections/screens";
 import { StatesSection } from "./_sections/states";
+import { ThisIsMeSection } from "./_sections/this-is-me";
 
 const SECTIONS = [
   ["principles", "Principles"],
@@ -19,6 +20,7 @@ const SECTIONS = [
   ["screens", "Screens"],
   ["detail-pages", "Detail pages"],
   ["states", "States"],
+  ["this-is-me", "This is me"],
 ] as const;
 
 export default function DesignSystemPage() {
@@ -67,6 +69,7 @@ export default function DesignSystemPage() {
       <ScreensSection />
       <DetailPagesSection />
       <StatesSection />
+      <ThisIsMeSection />
     </PageContainer>
   );
 }

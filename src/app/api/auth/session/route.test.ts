@@ -40,8 +40,9 @@ vi.mock("~/lib/firebase/rpc/access", () => ({
   canSignIn: async () => true,
   acceptInvitations: async () => undefined,
 }));
+const ensureOwnProfile = vi.fn(async (): Promise<unknown> => undefined);
 vi.mock("~/lib/firebase/rpc/profiles", () => ({
-  ensureOwnProfile: async () => undefined,
+  ensureOwnProfile: () => ensureOwnProfile(),
 }));
 
 import { streamedRequest } from "~/test/streamed-request";
@@ -75,6 +76,25 @@ describe("POST /api/auth/session", () => {
     expect(res.status).toBe(200);
     expect(verifyIdToken).toHaveBeenCalledWith("token");
     expect(res.cookies.get("cric_session")?.value).toBe("session-cookie");
+  });
+
+  it("says that the account is new, only when it was made just now", async () => {
+    const user = expect.objectContaining({ id: "u1" }) as unknown;
+    for (const [action, more] of [
+      ["created", { fresh: true }],
+      // Back again, or an invited player who has their matches with that.
+      ["updated", {}],
+      ["remapped", {}],
+    ] as const) {
+      ensureOwnProfile.mockResolvedValueOnce({ ok: true, action });
+      const res = await post(JSON.stringify({ idToken: "token" }));
+      expect(await res.json()).toEqual({ ok: true, user, ...more });
+    }
+    // The profile could not be made: signed in all the same.
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    ensureOwnProfile.mockRejectedValueOnce(new Error("down"));
+    const res = await post(JSON.stringify({ idToken: "token" }));
+    expect(await res.json()).toEqual({ ok: true, user });
   });
 
   it("gives a blocked account no session, though its token still verifies", async () => {
