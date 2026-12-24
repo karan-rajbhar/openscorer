@@ -54,6 +54,10 @@ describe.each(Object.entries(MATCHES))("the report of %s", (_, play) => {
     const wanted = innings.flatMap((i) => [i.score, ...[...i.batters, ...i.bowlers].map((p) => p.name), ...i.didNotBat]);
     expect(wanted.filter((w) => !said.some((s) => s.includes(close(w.replace("🏏", "")))))).toEqual([]);
   });
+
+  it("ends no line on a number whose word is on the next", async () => {
+    expect((await made).pieces.map((p) => p.words).filter((line) => /· \d+$/.test(line))).toEqual([]);
+  });
 });
 
 async function said(match: Match, zone?: string) {

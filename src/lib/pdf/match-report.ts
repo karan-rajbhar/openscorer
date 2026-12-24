@@ -123,7 +123,7 @@ function impact(paper: Paper, leaders: MatchReportModel["impact"]): Strip {
   const tr = grid(paper, [{ w: 7, size: 7, colour: INK.mutedText }, { share: 9, weight: "semibold" }, { share: 13, size: 7, colour: INK.mutedText }, { w: 26, align: "right", weight: "bold", size: 8.5 }]);
   return {
     head: tr([{ cell: strong("Match impact"), over: 3 }, quiet("Points")], HEAD),
-    rows: leaders.map((l, i) => tr([`${i + 1}`, l.name, `${l.teamTag} · ${l.highlight}`, `${l.points}`], { pad: 1.5 })),
+    rows: leaders.map((l, i) => tr([`${i + 1}`, l.name, [l.teamTag, ...l.highlight.split(" · ").map(tied)].join(" · "), `${l.points}`], { pad: 1.5 })),
   };
 }
 
