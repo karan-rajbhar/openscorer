@@ -69,6 +69,7 @@ import {
   processDeliveryLocally,
   buildContextFromMatch,
   deliveryResultToScoringState,
+  isInningsOver,
 } from "~/lib/offline-scoring-engine";
 import type { LocalScoringContext } from "~/lib/offline-scoring-engine";
 import {
@@ -2037,10 +2038,9 @@ export function useScoring(
 
   /**
    * The score on the screen, when it is known for sure (all that waits is
-   * predicted, or leaves the score alone). An action the screen cannot
-   * predict is kept with it too:
-   * without it the server could not tell that another phone scored
-   * meanwhile, and the same delivery would be on the card twice.
+   * predicted, or leaves the score alone); else the innings and the balls
+   * counted here. Without it the server could not tell that another phone
+   * scored meanwhile, and the same delivery would be on the card twice.
    */
   const basisNow = (): ScoreBasis | null => {
     const confirmed = snapshotRef.current;
@@ -2053,12 +2053,15 @@ export function useScoring(
       undefined,
       undoTargetsRef.current,
     );
-    // After the ball that ends an innings the next one counts, and that is
-    // the server's to open.
-    if (shown.endsInnings) return null;
-    return pending.slice(shown.applied).every((a) => LEAVES_THE_SCORE.has(a.type))
-      ? basisOf(shown.state.snapshot)
-      : null;
+    const rest = pending.slice(shown.applied);
+    if (!shown.endsInnings && rest.every((a) => LEAVES_THE_SCORE.has(a.type))) {
+      return basisOf(shown.state.snapshot);
+    }
+    const counted = localCtxRef.current;
+    // Not known: a correction can add a ball. After the one that ends an
+    // innings the next one counts, and that is the server's to open.
+    const unknown = !counted || isInningsOver(counted) || rest.some((a) => a.type === "updateBall");
+    return unknown ? null : { innings: counted.currentInnings, balls: counted.totalBalls };
   };
 
   /**
@@ -2213,16 +2216,7 @@ export function useScoring(
         : null);
 
     if (currentCtx) {
-      const isAllOut = currentCtx.totalWickets >= currentCtx.wicketsPerInnings;
-      const isOversExhausted =
-        currentCtx.oversPerInnings > 0 &&
-        (currentCtx.totalBalls >= currentCtx.oversPerInnings * currentCtx.ballsPerOver ||
-          (currentCtx.currentOver >= currentCtx.oversPerInnings && currentCtx.currentBall === 0));
-      const isTargetChased =
-        currentCtx.targetRuns !== null &&
-        currentCtx.totalRuns >= currentCtx.targetRuns;
-
-      if (isAllOut || isOversExhausted || isTargetChased) {
+      if (isInningsOver(currentCtx)) {
         // Offline nothing finishes the match: the server decides the
         // result once the queue reaches it.
         toast.error(

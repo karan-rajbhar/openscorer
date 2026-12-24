@@ -15,6 +15,10 @@
  * no-ball at least a run), so a ball scored elsewhere always shows; an
  * undo there moves it back. A change of the crease or the bowler leaves it
  * as it was: the engine's own crease / bowler checks catch those.
+ *
+ * Behind something the phone cannot work out (runs to the fielding side, an
+ * innings ended by hand) it knows the innings and its balls only, and those
+ * are checked alone.
  */
 
 export interface ScoreBasis {
@@ -22,8 +26,9 @@ export interface ScoreBasis {
   innings: number;
   /** Its legal balls (`total_balls`). */
   balls: number;
-  runs: number;
-  wickets: number;
+  /** Absent, with `wickets`: the phone counts its own balls, no more. */
+  runs?: number;
+  wickets?: number;
 }
 
 /** What an innings document (or a screen's copy of one) holds of it. */
@@ -56,6 +61,17 @@ export function sameScoreBasis(a: ScoreBasis, b: ScoreBasis): boolean {
   );
 }
 
+/**
+ * Whether an action entered against `basis` may be taken at the score `now`.
+ * With the balls alone: unless there are more of them by now, from another
+ * phone. Fewer are the phone's own, one refused before this action.
+ */
+export function fitsScore(basis: ScoreBasis, now: ScoreBasis): boolean {
+  return basis.runs === undefined
+    ? basis.innings === now.innings && basis.balls >= now.balls
+    : sameScoreBasis(basis, now);
+}
+
 const count = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0;
 
@@ -63,8 +79,9 @@ const count = (v: unknown): v is number =>
 export function parseScoreBasis(value: unknown): ScoreBasis | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (!count(v.innings) || !count(v.balls) || !count(v.runs) || !count(v.wickets)) {
-    return null;
-  }
-  return { innings: v.innings, balls: v.balls, runs: v.runs, wickets: v.wickets };
+  if (!count(v.innings) || !count(v.balls)) return null;
+  const counted = { innings: v.innings, balls: v.balls };
+  if (v.runs === undefined && v.wickets === undefined) return counted;
+  if (!count(v.runs) || !count(v.wickets)) return null;
+  return { ...counted, runs: v.runs, wickets: v.wickets };
 }

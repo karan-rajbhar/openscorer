@@ -785,3 +785,71 @@ it("back on the first of two open pages of a match, what was scored on the secon
   expect(notSaved()).toEqual([]);
   expect(ballsStored()).toEqual([4]);
 });
+
+describe("both scorers enter the same two balls, one of them without a signal", () => {
+  /** To the fielding side: the phone does not work it out. */
+  const PENALTY = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
+
+  async function oneBall(match: object = {}) {
+    seed({ overs_per_innings: 5, ...match });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 1, { runsScored: 6 });
+    await saved();
+    await settled();
+    signal(false);
+    return r;
+  }
+
+  it.each<[string, object, (r: Screen) => Promise<unknown>]>([
+    [
+      "behind runs to the fielding side",
+      {},
+      (r) => doing(() => r.current.handleAwardPenalty(PENALTY)),
+    ],
+    ["in a match with a limit of balls an over", { max_balls_per_over: 8 }, async () => {}],
+  ])("they count once: %s", async (_where, match, first) => {
+    const r = await oneBall(match);
+    await first(r);
+    for (const runsScored of [0, 4]) {
+      await balls(r, 1, { runsScored });
+      const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+      await byTheOther("recordBall", { ...at, event: { runsScored } });
+    }
+    await signalBack(r);
+    expect(ballsStored()).toEqual([3]);
+    expect(notSaved().slice(-2)).toEqual(["recordBall", "recordBall"]);
+  });
+
+  it("they count once: in the innings after End innings", async () => {
+    const r = await oneBall();
+    await doing(() => r.current.handleEndInnings());
+    await byTheOther("endInnings", { inningsNumber: 1 });
+    const [strikerId, nonStrikerId, bowlerId] = ["b1", "b2", "a11"] as const;
+    await bat(r, strikerId, nonStrikerId);
+    await bowl(r, bowlerId);
+    await byTheOther("setBatsmen", { strikerId, nonStrikerId });
+    await byTheOther("setBowler", { bowlerId });
+    for (const runsScored of [0, 4]) {
+      await balls(r, 1, { runsScored });
+      const at = { bowlerId, batsmanId: strikerId, nonStrikerId };
+      await byTheOther("recordBall", { ...at, event: { runsScored } });
+    }
+    await signalBack(r);
+    expect(ballsStored()).toEqual([1, 2]);
+    expect(notSaved()).toEqual(["setBatsmen", "setBowler", "recordBall", "recordBall"]);
+  });
+
+  it("one of them alone, all of it is taken", async () => {
+    const r = await oneBall();
+    await doing(() => r.current.handleAwardPenalty(PENALTY));
+    await balls(r, 5, { runsScored: 0 });
+    await bowl(r, "b2");
+    await balls(r, 1, { runsScored: 0, extras: 1, extraType: "wide" });
+    await balls(r, 2, { runsScored: 4 });
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([8]);
+  });
+});

@@ -455,6 +455,13 @@ describe("POST /api/scoring/replay", () => {
     expect(mutations.recordBall).toHaveBeenCalledWith(
       expect.objectContaining({ clientActionId: "s2", basis: null }),
     );
+
+    // The balls alone, from a phone that cannot tell the runs.
+    const counted = { innings: 1, balls: 14 };
+    await POST(request(batch([{ ...ballAction("s3"), basis: counted }])));
+    expect(mutations.recordBall).toHaveBeenCalledWith(
+      expect.objectContaining({ clientActionId: "s3", basis: counted }),
+    );
   });
 
   it("reports a thrown server error as that action's failure", async () => {

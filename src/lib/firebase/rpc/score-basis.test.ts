@@ -115,6 +115,25 @@ describe.each([true, false])(
       expect(balls()).toBe(n - 1);
     });
 
+    it("goes by the innings and its balls alone when the phone knows no more", async () => {
+      const { side, replay, current, crease, balls } = await setup();
+      const { innings, balls: seen } = scoreBasisOf(await current())!;
+      const enter = async (id: string, basis: { innings: number; balls: number }) =>
+        recordBall(
+          { ...side.ctx, clientActionId: id, basis },
+          { ...(await crease()), p_runs_scored: 0 },
+        );
+      await replay.step({ kind: "ball", ball: { runs: 2 } });
+      const n = balls();
+      await expect(enter("a-1", { innings, balls: seen })).rejects.toThrow(/scored_elsewhere/);
+      await expect(enter("a-2", { innings: 2, balls: seen + 1 })).rejects.toThrow(/scored_elsewhere/);
+      expect(balls()).toBe(n);
+      await enter("a-3", { innings, balls: seen + 1 });
+      // One of the phone's own was refused before it: nobody else has scored.
+      await enter("a-4", { innings, balls: seen + 3 });
+      expect(balls()).toBe(n + 2);
+    });
+
     it("refuses a bowler change made before the other phone's balls", async () => {
       const { side, replay, current } = await setup();
       const seen = scoreBasisOf(await current())!;

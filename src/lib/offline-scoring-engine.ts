@@ -161,6 +161,18 @@ function endAtCap(ctx: LocalScoringContext, ball: BallInput): void {
   ctx.currentBall = ctx.ballsPerOver;
 }
 
+/** Whether the innings is over: all out, its overs bowled, or the target reached. */
+export function isInningsOver(ctx: LocalScoringContext): boolean {
+  const isAllOut = ctx.totalWickets >= ctx.wicketsPerInnings;
+  const isOversExhausted =
+    ctx.oversPerInnings > 0 &&
+    (ctx.totalBalls >= ctx.oversPerInnings * ctx.ballsPerOver ||
+      (ctx.currentOver >= ctx.oversPerInnings && ctx.currentBall === 0));
+  const isTargetChased =
+    ctx.targetRuns !== null && ctx.totalRuns >= ctx.targetRuns;
+  return isAllOut || isOversExhausted || isTargetChased;
+}
+
 /**
  * Processes a single cricket delivery and returns the next scoring context state.
  * 
@@ -170,15 +182,7 @@ function endAtCap(ctx: LocalScoringContext, ball: BallInput): void {
  */
 export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput): DeliveryResult {
   // Guard: If innings or match is already completed, do not allow further deliveries
-  const isAllOut = ctx.totalWickets >= ctx.wicketsPerInnings;
-  const isOversExhausted =
-    ctx.oversPerInnings > 0 &&
-    (ctx.totalBalls >= ctx.oversPerInnings * ctx.ballsPerOver ||
-      (ctx.currentOver >= ctx.oversPerInnings && ctx.currentBall === 0));
-  const isTargetChased =
-    ctx.targetRuns !== null && ctx.totalRuns >= ctx.targetRuns;
-
-  if (isAllOut || isOversExhausted || isTargetChased) {
+  if (isInningsOver(ctx)) {
     const inningsCompleted = true;
     const matchCompleted = decidesMatch(ctx);
     let resultDescription = null;

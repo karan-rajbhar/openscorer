@@ -74,7 +74,7 @@ import {
 import { SQUAD_LEAVERS, squadLeaverId, type SquadLeaver } from "../squad-leavers";
 import { DbQueryError, newId } from "../query-builder";
 import { matchPositionOf, positionOf } from "~/lib/match-position";
-import { sameScoreBasis, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
+import { fitsScore, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
 import {
   ballLogOf,
   ballRowsOf,
@@ -328,13 +328,13 @@ async function guardClientAction(
   t.beforeCommit(() => stageClientActions(t, match, innings, id));
 }
 
-/** Refuses an action entered against a score `innings` no longer has. */
+/** Refuses an action entered against a score that `innings` has left (`fitsScore`). */
 function assertScoreBasis(
   basis: ScoreBasis | null | undefined,
   innings: InningsRow | null,
 ): void {
   const now = scoreBasisOf(innings);
-  if (basis && now && !sameScoreBasis(basis, now)) {
+  if (basis && now && !fitsScore(basis, now)) {
     throw new DbQueryError("scored_elsewhere", "22000");
   }
 }
