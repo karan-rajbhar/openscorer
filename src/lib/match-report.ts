@@ -89,6 +89,8 @@ export interface ExportTeamStats {
   bowlers: ExportBowler[];
   /** The side `bowlers` play for. */
   bowlingSide: string;
+  /** The other side won: two sides of one club may have the same name. */
+  lost: boolean;
 }
 
 export interface MatchExportSummary {
@@ -165,6 +167,7 @@ export function buildExportSummary(
       econ: bowlerEconomy(b, bpo),
     })),
     bowlingSide: bowling.team.name,
+    lost: Boolean(match.winning_team_id) && match.winning_team_id !== team.id,
     };
   };
 

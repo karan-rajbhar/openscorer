@@ -243,6 +243,16 @@ describe("match-report export helpers", () => {
       expect(summary.team2.batters[0]?.name).toBe("Steve Smith");
     });
 
+    it("says which side lost, by who won and not by its name", () => {
+      const lost = (more: Partial<Match>) => {
+        const { team1, team2 } = buildExportSummary({ ...sampleMatch, ...more }, "");
+        return [team1.lost, team2.lost];
+      };
+      expect(lost({ winning_team_id: "t1" })).toEqual([false, true]);
+      expect(lost({ winning_team_id: "t2" })).toEqual([true, false]);
+      expect(lost({ winning_team_id: null })).toEqual([false, false]);
+    });
+
     it("has who goes through apart from the result, which a picture may cut", () => {
       const rained: Match = {
         ...sampleMatch,
