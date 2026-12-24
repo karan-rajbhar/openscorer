@@ -90,6 +90,10 @@ describe("what a replacement does", () => {
     expect(said(match(), "lee")[1]).toEqual(["moves", "Asif bowls on from here", null]);
     // A catch, and nothing now.
     expect(said(match(), "ben").map((r) => r[0])).toEqual(["moves", "stays", "stays"]);
+    // Between the innings, the last two are still down as batting.
+    const ended = match();
+    ended.innings![0]!.is_completed = true;
+    expect(said(ended, "ravi").map((r) => r[0])).toEqual(["moves", "stays", "stays"]);
   });
 
   it("does not speak of no runs for who has just come in", () => {

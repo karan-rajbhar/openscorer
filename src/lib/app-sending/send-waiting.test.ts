@@ -459,6 +459,7 @@ describe("what is sent before a change that must come after it", () => {
   });
 
   it("leaves it to the scoring page that lies below", async () => {
+    hidden = false;
     ball("M1", "a1");
     const flush = vi.fn(async () => localStorage.clear());
     const close = ownQueue("M1", flush);
@@ -482,5 +483,14 @@ describe("what is sent before a change that must come after it", () => {
     expect(notSaved("M1")).toEqual(["a1"]);
     // Seen to, or left there: that is an old story the next time.
     expect(await first()).toBe("sent");
+  });
+
+  // A better signal would not help it.
+  it("says so of one that is kept to be sent again, too", async () => {
+    rememberScorer("M1", "ann");
+    enqueueAction("M1", "setBowler", { matchId: "M1", inningsId: "i1", bowlerId: "b" }, "a1");
+    refusals.set("a1", { code: "action_failed", error: "Try again later" });
+    expect(await first()).toBe("refused");
+    expect(waiting("M1")).toEqual(["a1"]);
   });
 });

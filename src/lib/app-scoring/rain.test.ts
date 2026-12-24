@@ -19,6 +19,8 @@ describe("what the target after rain is worked out from", () => {
   it("is filled in from the score", () => {
     expect(rainOf(chasing, "20")).toEqual({ runs: "160", overs: "20", bowled: "5.0", down: "1", chase: 15 });
     expect(stopWords(rainOf(chasing, "20"))).toBe("After 5.0 overs, 1 down");
+    // The keys of a phone may have a comma.
+    expect(stopWords({ ...rainOf(chasing, "20"), bowled: "7,3", down: "" })).toBe("After 7,3 overs, 0 down");
   });
 
   it("says when the chase had not begun", () => {
