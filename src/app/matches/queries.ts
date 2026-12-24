@@ -354,9 +354,10 @@ export async function getScoringState(
     }> = [];
     let lastOverBowlerId: string | null = null;
     /**
-     * The over of the last ball and the one before it: with both, the screen
-     * can tell who may bowl now, also in the middle of an over, and take the
-     * last ball back itself (`entryFromDocs` in `~/lib/scoring-undo`).
+     * The over on the screen and the one before it: with both, the screen
+     * can tell who may bowl now, also in the middle of an over. And the last
+     * ball's with the one before it, to take that ball back itself
+     * (`entryFromDocs` in `~/lib/scoring-undo`): one more between two overs.
      */
     let oversAtHand: OversRow[] = [];
     if (current) {
@@ -368,14 +369,12 @@ export async function getScoringState(
       // Only when NO bowler is assigned yet (at over boundary, awaiting bowler selection) do we show the completed over for review.
       const displayOver = isOverBoundary && !bowler ? ongoingOver - 1 : ongoingOver;
       const overBefore = ongoingOver - 1;
-      // An over after the last ball's has nothing to read.
-      const lastBall = storedCurrent?.last_ball;
-      const newest = lastBall === undefined ? displayOver : (lastBall?.over_number ?? -1);
+      const lastOver = storedCurrent?.last_ball?.over_number ?? displayOver;
 
       // Whole rows: the over documents are rebuilt from them for the base.
       const read = await Promise.all(
-        [...new Set([newest - 1, newest, overBefore, displayOver])]
-          .filter((over) => over >= 0 && over <= newest)
+        [...new Set([lastOver - 1, lastOver, overBefore, displayOver])]
+          .filter((over) => over >= 0)
           .map(async (over) => {
             const { data: balls } = await db
               .from("ball_by_ball")

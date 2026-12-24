@@ -361,7 +361,7 @@ function safeSetItem(key: string, value: string): boolean {
       const own = matchIdOfKey(key);
       if (own) queued.add(own);
       // Gentlest first: other matches' copies; then every undo history
-      // (undo then waits for the server); then every copy (a match then
+      // (undo then goes by the documents); then every copy (a match then
       // reopens without signal only once it has been read again).
       const passes: Array<() => number> = [
         () => pruneScorerData(queued, { all: true }),

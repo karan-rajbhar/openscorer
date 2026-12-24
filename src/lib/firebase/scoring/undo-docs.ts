@@ -68,6 +68,10 @@ export function docsBeforeLast(
   // Full overs before these: a replay may start here.
   const legal = log.filter(isLegalDelivery).length;
   if (legal !== (innings.total_balls ?? 0) - first * bpo) return null;
+  // With this many balls its over may have been full before a correction, and
+  // the next one, not at hand, begun by then: a number is missing in that case.
+  const inOver = rest.filter((b) => b.over_number === last.over_number).length;
+  if (inOver >= bpo && rest.at(-1)!.seq !== ball.seq! - 1) return null;
 
   const { batsman_id: striker, non_striker_id: nonStriker } = ball;
   if (!striker || !nonStriker) return null;
