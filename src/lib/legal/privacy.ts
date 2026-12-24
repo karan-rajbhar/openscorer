@@ -125,7 +125,7 @@ export const PRIVACY: LegalText = {
           "Google runs the computers we use: for signing in, for scores and names, for pictures, and for our server and its notes.",
           "Cloudflare looks after our web address and passes on the mail you send us.",
         ],
-        "If your picture is the one from your Google account, everybody who looks at it loads it from Google.",
+        "If your picture is the one from your Google account, the site and the app load it straight from Google. Google then sees that a phone or a computer asked for it.",
         "WhatsApp, maps, calendars and a club's own links open only when you tap them. From there on, their rules count, not ours.",
         "If the law makes us give something to a court or to the police, we do.",
       ],
