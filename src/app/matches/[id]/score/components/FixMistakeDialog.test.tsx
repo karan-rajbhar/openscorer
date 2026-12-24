@@ -154,6 +154,16 @@ describe("FixMistakeDialog", () => {
     });
   });
 
+  it("asks nothing when there is one end only, as from the last ball", async () => {
+    const { onSwapBatters } = open();
+    fireEvent.click(await screen.findByRole("button", { name: /Ball 1\.2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /The batters were at the wrong ends/ }));
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: /The end of the innings/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Swap them" }));
+    expect(onSwapBatters).toHaveBeenCalledWith({ inningsId: "i2", fromBallId: "b1.2", toBallId: null, strikerId: "a" });
+  });
+
   it("gives a wicket to the other batter, showing the figures that change", async () => {
     const { onSwapBatters, onOpenChange } = open({
       start: { inningsId: "i2", ballId: "b0.3", mode: "wrong_batter_out" },
