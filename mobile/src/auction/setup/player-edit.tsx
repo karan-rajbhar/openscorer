@@ -75,7 +75,8 @@ export function PlayerEdit({ now, club, id, onClose }: EditOf) {
   }, [gone, id, name, onClose]);
 
   const player = there ?? last;
-  if (!player) return null;
+  // There from the start, and closed: one that is mounted open does not slide up on Android.
+  if (!player) return <Sheet open={false} onClose={() => undefined} title="">{null}</Sheet>;
   const may = mayOf(now, player);
   // The auction may start, or bring them up, while this is asked: then it is no longer a question.
   const can = { player: true, price: may.price, place: may.place || busy === "place", find: may.merge, merge: may.merge || busy === "merge", out: may.out || busy === "out" };

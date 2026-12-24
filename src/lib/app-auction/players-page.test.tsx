@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { createElement, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { auctionOf, liveOf, poolOf, resultsOf } from "~/lib/auction/parse";
@@ -24,11 +24,17 @@ const ORG = "org";
 const said: { kind: string; text: string; action?: { label: string; onClick: () => void } }[] = [];
 const say = (kind: string) => (text: string, of?: { action?: { label: string; onClick: () => void } }) => void said.push({ kind, text: text.replace(/\u00a0/g, " "), action: of?.action });
 
+interface SheetOf { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void }
+/** One that is mounted already open fades in on Android, and slides up otherwise. */
+function Sheet({ open, title, note, children, footer, onClose }: SheetOf) {
+  const [fades] = useState(open);
+  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /></section> : null;
+}
+
 const own: Record<string, unknown> = {
   toast: Object.assign(say("plain"), { success: say("success"), error: say("error") }),
   Dock: ({ children }: { children: ReactNode }) => children,
-  Sheet: ({ open, title, note, children, footer, onClose }: { open: boolean; title: string; note?: string; children: ReactNode; footer?: ReactNode; onClose: () => void }) =>
-    open ? <section data-testid="sheet">{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /></section> : null,
+  Sheet,
   Chip: ({ label }: { label: string }) => label,
   Empty: ({ title, note }: { title: string; note?: string }) => `${title} ${note ?? ""}`,
   CouldNotLoad: ({ what, onRetry }: { what: string; onRetry: () => void }) => <button type="button" data-testid="retry" onClick={onRetry}>{what}</button>,
@@ -167,6 +173,7 @@ async function phone({ rules = {}, inside = ["asha", "amit"], members = [] }: { 
     type: async (id: string, value: string, wait = 600) => { fireEvent.input(page.getByTestId(id), { target: { value } }); await pass(wait); },
     value: (id: string) => (page.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value,
     has: (id: string) => page.queryByTestId(id) !== null,
+    fades: () => page.getByTestId("sheet").dataset.fades === "true",
     says: (id: string) => page.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ").trim() ?? null,
     all: () => page.container.textContent!.replace(/\u00a0/g, " "),
     names: async () => (await hall.docs()).pool.players.map((p) => p.name),
@@ -376,6 +383,15 @@ describe("the page of players", () => {
     await p.tap("figures");
     useUnderWay.setState({ [ID]: undefined });
     expect(said).toEqual([{ kind: "success", text: "2 players up to date", action: undefined }]);
+  });
+
+  it("has its sheets slide up, the first time too", async () => {
+    const p = await phone();
+    await p.tap("add-players");
+    expect(p.fades()).toBe(false);
+    await p.tap("close");
+    await p.tap("player-Asha Rao");
+    expect(p.fades()).toBe(false);
   });
 
   it("puts nobody in once the auction is over, and says so to who was about to", async () => {
