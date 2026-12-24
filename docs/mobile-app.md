@@ -59,7 +59,7 @@ One sheet at a time: a second question takes the place of the first, and closing
 
 ## Who is asking
 
-The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
+The app signs in with Firebase and sends its ID token with every request (`Authorization: Bearer`). The server never looks at a cookie on that door, and a request with a cookie and no token is refused. What it sends names the site as its `Origin`, as a browser does: a route that asks nobody to sign in (a name for an auction) knows the site's own pages by nothing else. A phone reads public data straight from Firestore, under `firestore.rules`; what the rules keep from it (a club's members) comes from an action in `src/app/api/app/actions.ts`.
 
 ## The score on the lock screen
 
@@ -277,7 +277,9 @@ Two pages, at the site's own addresses: `app/tournaments/[id]/auction/index.tsx`
 - **The auctioneer's taps** (`taps.ts`) show at once, grey, and up to three wait behind the one on its way, as a hall calls faster than any answer comes. Each keeps its team and its amount, and goes out only if that still fits what has come back. If one does not count, those behind it go with it, and the page names them.
 - **What went wrong with a tap** (`now.notice`) is said beside the keys, never in a toast, and never sends anything again by itself.
 - **The auctioneer's ⋯** (`run-sheet.tsx`) is one sheet, as the tournament's is. What changes a squad by hand, or ends the auction, waits until nobody is up. A page of it closes once the server has said yes.
-- **On the website**: rules, teams, owners, the list of players, names sent in, and what comes after the end. `useAuctionSite` opens a part of it by the sign-in page, as the app's sign-in does not count there and the site shows a stranger no auction before the start. When they are back the tournament is read again: an iPhone's app was in front all the while and would not know (`openSitePage` says when, on both).
+- **Names sent in** (`setup/registration*`): an organiser decides about one after the other in one sheet. Who it may be comes first from what the phone has (the list of players, their own teams), then from the search, which is made ahead for the next one; so nobody moves from under the thumb. Each has a button of its own, and for half a second after the sheet has changed no tap counts. The names are not live: a decision is marked on the phone (`useDecide`), and the list is read again when it is old, on coming back, by pulling down and after a refusal. "Already decided" after a lost answer is a yes.
+- **A player's own form** (`app/tournaments/[id]/auction/register.tsx`) opens from the link in a chat, for who is not signed in too. What it sends and why it is refused are the site's (`components/auction/send-registration.ts`).
+- **On the website**: rules, teams, owners, the list of players, and what comes after the end. `useAuctionSite` opens a part of it by the sign-in page, as the app's sign-in does not count there and the site shows a stranger no auction before the start. When they are back the tournament is read again: an iPhone's app was in front all the while and would not know (`openSitePage` says when, on both).
 - **Links**: `?tab=auction` opens the page. With `&part=` the site's part opens over it.
 
 ## Where an iPhone differs from Android
