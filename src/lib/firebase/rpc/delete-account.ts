@@ -185,14 +185,28 @@ async function forgetContact(ctx: DeletionContext, uid: string, own: UsersPrivat
   }
 }
 
-/** Their clubs go on, but not under an address or a number of theirs. */
+/** The admin with an account who has been in the club longest, other than them. */
+async function nextOwner(ds: DataSource, uid: string, clubId: string): Promise<Doc | null> {
+  const admins = (await where(ds, "club_memberships", "club_id", clubId)).filter((m) => m.user_id !== uid && runsClub(m));
+  const accounts = idsIn((await ds.getByIds("users", idsIn(admins, "user_id"))).filter(hasAccount), "id");
+  const since = (m: Doc) => String(m.joined_at ?? "");
+  return admins.filter((m) => accounts.includes(m.user_id as string)).sort((a, b) => since(a).localeCompare(since(b)))[0] ?? null;
+}
+
+/**
+ * Their clubs go on, but not under an address or a number of theirs. One they
+ * own goes to its next admin: only an owner says who the admins are.
+ */
 async function leaveClubs(ctx: DeletionContext, uid: string, own: UsersPrivateRow | null): Promise<void> {
   const { ds } = ctx;
   const [owned, rows] = await Promise.all([where(ds, "clubs", "owner_id", uid), where(ds, "club_memberships", "user_id", uid)]);
   const plain = (typed: unknown) => String(typed ?? "").toLowerCase().replace(/\s/g, "");
   const same = (typed: unknown, value?: string | null) => !!value && plain(typed) === plain(value);
   for (const id of new Set([...idsIn(owned, "id"), ...idsIn(rows, "club_id")])) {
+    const next = idsIn(owned, "id").includes(id) ? await nextOwner(ds, uid, id) : null;
+    if (next) await change(ctx, "club_memberships", next.id, () => ({ role: "owner" }));
     await change(ctx, "clubs", id, (club) => ({
+      ...(next && club.owner_id === uid ? { owner_id: next.user_id } : {}),
       ...(same(club.contact_email, own?.email) ? { contact_email: null } : {}),
       ...(same(club.contact_phone, own?.phone) ? { contact_phone: null } : {}),
     }));

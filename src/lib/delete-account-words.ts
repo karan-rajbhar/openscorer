@@ -21,7 +21,7 @@ export const DELETE_ACCOUNT = {
     ["Who you follow, and who follows you", "Your notifications too, and invites nobody has answered"],
   ],
   stays: [
-    ["Matches with their scores", `Teams, clubs, tournaments and auctions too: they belong to the others as well. Where your name was, it says "${FORMER_PLAYER}", without a photo or a page.`],
+    ["Matches with their scores", `Teams, clubs, tournaments and auctions too: they belong to the others as well, and a club you own goes to its next admin. Where your name was, it says "${FORMER_PLAYER}", without a photo or a page.`],
     ["What others typed themselves", "Such as a team named after you"],
     ["Safety copies", "For up to 14 days"],
   ],

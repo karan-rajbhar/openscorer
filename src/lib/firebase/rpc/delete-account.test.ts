@@ -117,6 +117,11 @@ const says = (doc: unknown, words = Object.values(WHO)) => {
 const traces = (docs: Map<string, Doc>) => [...docs].flatMap(([at, doc]) => says(doc).map((what) => `${at}: ${what}`));
 const mentions = (doc: unknown) => says(doc).length > 0 || JSON.stringify(doc).includes(`"${UID}"`) || JSON.stringify(doc).includes(`:${UID}"`);
 const tableOf = (at: string) => at.slice(0, at.indexOf("/"));
+/** What changes though it names them nowhere: their address with a player who never signed in, and who owns their club now. */
+const ALSO: Record<string, object> = {
+  "users_private/named": { email: null, phone: null },
+  "club_memberships/m2": { role: "owner" },
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: AT });
@@ -222,11 +227,31 @@ describe("an account deleted", () => {
       `users_private/${UID}`,
     ]);
     expect([...after.keys()].filter((at) => !before.has(at))).toEqual(["squad_leavers/TA_a1", `${ACCOUNT_DELETIONS}/${UID}`]);
-    // Their address stands with somebody who was never them: that one stays, without it.
-    const others = [...before].filter(([at, doc]) => !mentions(doc) && at !== "users_private/named");
+    const others = [...before].filter(([at, doc]) => !mentions(doc) && !(at in ALSO));
     expect(others.length).toBeGreaterThan(60);
     for (const [at, doc] of others) expect([at, after.get(at)]).toEqual([at, doc]);
-    expect(after.get("users_private/named")).toMatchObject({ email: null, phone: null });
+    for (const [at, now] of Object.entries(ALSO)) expect([at, after.get(at)]).toEqual([at, { ...before.get(at), ...now }]);
+  });
+
+  it("hands their club on to the admin who has been there longest: only an owner says who its admins are", async () => {
+    const its = await world();
+    await its.raw.update("club_memberships", "m2", { joined_at: "2026-05-01T00:00:00Z" });
+    await its.raw.insert("club_memberships", [
+      // Nobody signs in as this one, and that one runs nothing.
+      { id: "m5", club_id: "C1", user_id: "named", role: "admin", status: "active", joined_at: "2026-01-01T00:00:00Z" },
+      { id: "m6", club_id: "C1", user_id: "a4", role: "member", status: "active", joined_at: "2026-02-01T00:00:00Z" },
+      { id: "m7", club_id: "C1", user_id: "a3", role: "admin", status: "active", joined_at: "2026-03-01T00:00:00Z" },
+    ]);
+    await goes(its);
+    expect(its.all().get("clubs/C1")).toMatchObject({ owner_id: "a3" });
+    expect(["m2", "m5", "m6", "m7"].map((id) => its.all().get(`club_memberships/${id}`)!.role)).toEqual(["admin", "admin", "member", "owner"]);
+  });
+
+  it("leaves a club nobody else runs as it is, without them", async () => {
+    const its = await world();
+    await its.raw.delete("club_memberships", "m2");
+    await goes(its);
+    expect(its.all().get("clubs/C1")).toMatchObject({ name: "Harbour CC", owner_id: UID });
   });
 
   it("leaves a player who only waited to become them as they are, with what was reported of them", async () => {
@@ -255,7 +280,7 @@ describe("an account deleted", () => {
     const squad = (before.get("teams/TA")!.roster as { user_id: string }[]).filter((r) => r.user_id !== UID);
     expect(at("teams/TA").roster).toEqual(squad);
     expect(squad).toHaveLength(10);
-    expect(at("clubs/C1")).toMatchObject({ name: "Harbour CC", contact_email: null, contact_phone: null });
+    expect(at("clubs/C1")).toMatchObject({ name: "Harbour CC", owner_id: "a2", contact_email: null, contact_phone: null });
     expect(at("clubs/C2")).toEqual(before.get("clubs/C2"));
 
     // The match somebody else runs still waits for whom they invited, and so do the club and the auction.
@@ -426,7 +451,7 @@ describe("a deletion that is held up", () => {
     expect([...fire.photos]).toEqual(["a2/a2.jpg", "a11/a11.jpg"]);
     for (const [at, doc] of before()) {
       const untouched = !mentions(doc) || ["innings", "overs", "player_matches", "player_career_stats", "ball_logs"].includes(tableOf(at));
-      if (untouched && at !== "users_private/named") expect([at, after.get(at)]).toEqual([at, doc]);
+      if (untouched) expect([at, after.get(at)]).toEqual([at, { ...doc, ...ALSO[at] }]);
     }
     expect((after.get("teams/TA")!.roster as unknown[]).length).toBe(10);
     expect(after.get("invitations/i2")).toMatchObject({ status: "pending", scorer_match_ids: ["OTHER"], auction_ids: ["a"] });

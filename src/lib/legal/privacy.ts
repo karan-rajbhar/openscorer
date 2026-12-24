@@ -175,7 +175,7 @@ export const PRIVACY: LegalText = {
           "your place in teams and clubs, and your say over matches, streams and auctions",
           "invitations to your email address, and unanswered ones you sent, unless others run that match, club or auction too",
         ],
-        "This stays: matches with their scores, and teams, clubs, tournaments and auctions. They belong to the others in them too. Your name is taken out: \"Former player\" stands there instead, with no photo and no page. The numbers of a match do not change.",
+        "This stays: matches with their scores, and teams, clubs, tournaments and auctions. They belong to the others in them too. A club you own goes to the admin who has been there longest. Your name is taken out: \"Former player\" stands there instead, with no photo and no page. The numbers of a match do not change.",
         "We keep the code of the account: where it stood, without your name, and in a note with the day it was deleted.",
         "If you sign in again later, you start with an empty profile.",
       ],
