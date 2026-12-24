@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { play } from "@/bridge/haptics";
 import { toast } from "@/bridge/toast";
+import { readNamesAgain } from "@/data/list-query";
 import { usePlayerPage, type PlayerPage } from "@/data/player";
 import { MyPhoto } from "@/photo/my-photo";
 import { Button } from "@/ui/button";
@@ -79,7 +80,7 @@ function Form({ user }: { user: PlayerPage["user"] }) {
     play("sent");
     toast.success("Profile saved");
     void refreshUser();
-    void queries.invalidateQueries({ queryKey: ["app"] });
+    void readNamesAgain(queries);
   };
   useBackOnce(saved);
 
