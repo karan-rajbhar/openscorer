@@ -725,6 +725,18 @@ describe("starting over and deleting", () => {
     expect((await live()).lots).toBe(0);
   });
 
+  it("does not go on saying that the squads are in the teams", async () => {
+    await ready();
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await send({ type: "start" });
+    await syncSquads(ds, ORG, T);
+    const copied = async () =>
+      auctionOf(await ds.getById(AUCTIONS, T))!.squads_synced_at;
+    expect(await copied()).not.toBeNull();
+    await resetAuction(ds, ORG, T);
+    expect(await copied()).toBeNull();
+  });
+
   it("puts a player placed early back in that team, though traded since", async () => {
     await ready();
     await placePlayer(ds, ORG, T, "p1", "ta", 500);

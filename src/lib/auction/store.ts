@@ -1986,9 +1986,15 @@ export async function resetAuction(
     await stageTournamentStatus(t, id, "setup");
     // A new run: its lots take ids of their own, so the old log can be
     // cleared afterwards without meeting a lot of the run that follows.
+    // The squads in the teams stay, but they are not this run's.
     return putAuction(
       t,
-      { ...current, status: "setup", run: current.run + 1 },
+      {
+        ...current,
+        status: "setup",
+        run: current.run + 1,
+        squads_synced_at: null,
+      },
       now,
     );
   });
