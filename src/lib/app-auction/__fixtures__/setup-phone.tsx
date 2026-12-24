@@ -85,6 +85,7 @@ const OWN: Record<string, unknown> = {
   useBackOnce: (saved: boolean) => useEffect(() => { if (saved) heard.went.push("back"); }, [saved]),
   useLocalSearchParams: () => params,
   useIsFocused: () => true,
+  useNavigation: () => ({ isFocused: () => true }),
   useTournamentPage: () => ({
     data: tournament.page.isError ? undefined : { entries: (tournament.of ?? TEAMS).map((id) => ({ id: `r-${id}`, team_id: id, status: "confirmed", team: { id, name: NAMES[id] } })) },
     isSuccess: !tournament.page.isError, isFetchedAfterMount: false, isFetching: false, refetch: async () => { tournament.reads += 1; }, ...tournament.page,
@@ -153,11 +154,14 @@ const later = <Done,>(work: () => Promise<Done>) =>
     setTimeout(() => (lost ? fail(new TypeError("Failed to fetch")) : ok(answer)), net.answer);
   }, 0));
 vi.doMock("~/app/tournaments/auction-actions", () => ({
+  setUpAuction: (id: string) => { sent.push("hold one"); return later(async () => { await store.createAuction(ds, "org", id); return true as const; }); },
   saveAuctionRules: (id: string, change: RulesChange) => { sent.push(change); return later(async () => { await store.saveRules(ds, "org", id, wire(change)); return true as const; }); },
   setAuctionPlayersCategory: (id: string, ids: string[], category: string | null) => { sent.push([ids, category]); return later(() => store.setPlayersCategory(ds, "org", id, wire(ids), category)); },
 }));
 
 interface Hall {
+  /** The tournament has no auction yet. */
+  none?: boolean;
   rules?: RulesChange;
   /** Those that take part, where it is not all of them. */
   teams?: string[];
@@ -170,7 +174,7 @@ interface Hall {
 const people = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 
 /** An auction of two teams, as the server's own functions make it. */
-async function hall({ rules = {}, teams: part, players = 0 }: Hall) {
+async function hall({ none = false, rules = {}, teams: part, players = 0 }: Hall) {
   const ids = people(players);
   const person = (id: string, name: string, over: Partial<Doc> = {}): Doc => ({ id, full_name: name, username: id, avatar_url: null, is_active: true, is_placeholder: false, ...over });
   const teams = TEAMS.map((id) => [id, NAMES[id]!] as const);
@@ -182,6 +186,7 @@ async function hall({ rules = {}, teams: part, players = 0 }: Hall) {
     teams: teams.map(([id, name]) => ({ id, name, short_name: null, logo_url: null, primary_color: null, club_id: null, created_by: "org", roster: [] })),
     tournament_registrations: teams.map(([id]) => ({ id: `r-${id}`, tournament_id: cup, team_id: id, status: "confirmed" })),
   });
+  if (none) return;
   await store.createAuction(ds, "org", cup);
   if (part) await store.setTeams(ds, "org", cup, part);
   await store.saveRules(ds, "org", cup, { purse: 10_000, base_price: 200, increments: [{ from: 0, step: 100 }], min_squad: 3, max_squad: 5, ...rules });

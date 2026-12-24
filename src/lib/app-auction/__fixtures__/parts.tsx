@@ -27,6 +27,7 @@ interface Of {
   disabled?: boolean;
   open?: boolean;
   feel?: string | null;
+  look?: string;
   pointerEvents?: string;
   collapsable?: boolean;
   accessibilityState?: { disabled?: boolean; expanded?: boolean };
@@ -43,17 +44,17 @@ function Box({ children, testID, pointerEvents, collapsable, onLayout }: Of) {
   return <div data-testid={testID} data-rest={pointerEvents === "none" || undefined} data-there={collapsable === false || undefined}>{children}</div>;
 }
 
-function Press({ children, testID, disabled, accessibilityState, feel = "tap", onPressIn, onPress }: Of) {
+function Press({ children, testID, disabled, accessibilityState, feel = "tap", look, onPressIn, onPress }: Of) {
   const press = () => {
     const before = feels.length;
     onPress?.();
     // As `felt` has it: its own, unless what it did has one.
     if (feel && feels.length === before) play(feel);
   };
-  return <button type="button" data-testid={testID} data-off={accessibilityState?.disabled || undefined} aria-expanded={accessibilityState?.expanded} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
+  return <button type="button" data-testid={testID} data-look={look} data-off={accessibilityState?.disabled || undefined} aria-expanded={accessibilityState?.expanded} disabled={disabled} onPointerDown={onPressIn} onClick={press}>{children}</button>;
 }
 
-const Button = ({ label, testID = label, busy, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" onPress={onPress}>{label}</Press>;
+const Button = ({ label, testID = label, busy, disabled, look = "primary", onPress }: Of) => <Press testID={testID} disabled={disabled || busy} feel="press" look={look} onPress={onPress}>{label}</Press>;
 
 const Row = ({ title, note, end, testID = title, disabled, onPress }: Of) => <Press testID={testID} disabled={disabled} onPress={onPress}>{title} {note} {end}</Press>;
 

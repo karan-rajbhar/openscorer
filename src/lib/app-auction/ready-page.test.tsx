@@ -62,6 +62,41 @@ describe("the auctioneer's page before the start", () => {
   });
 });
 
+describe("before there is an auction", () => {
+  const NONE = "This tournament has no player auction";
+  const HOLD = "Hold a player auction";
+
+  it("whoever runs the tournament holds one where a link to it led, and is at its first step", async () => {
+    const p = await phone("run", { none: true });
+    expect(p.all()).toContain(NONE);
+    p.twice(HOLD);
+    // At once, and not when the server has answered.
+    expect(p.all()).not.toContain(NONE);
+    await p.pass(1_000);
+    expect(p.says("next-players")).toBe("Add the players");
+    expect([sent, heard.went]).toEqual([["hold one"], []]);
+  });
+
+  it("the page of one of its parts makes way for the one that says what comes next", async () => {
+    const p = await phone("rules", { none: true });
+    p.tap(HOLD);
+    await p.pass(1_000);
+    expect(heard.went).toEqual([`${RUN}/run`]);
+  });
+
+  it("without a line it says so, and can be asked for again", async () => {
+    const p = await phone("run", { none: true });
+    net.down = true;
+    p.tap(HOLD);
+    await p.pass(1_000);
+    expect(heard.toasts).toEqual([NETWORK_ERROR_MESSAGE]);
+    net.down = false;
+    p.tap(HOLD);
+    await p.pass(1_000);
+    expect(p.says("next-players")).toBe("Add the players");
+  });
+});
+
 describe("a team of the tournament that is not in the auction", () => {
   const LEFT = "Tigers is in the tournament and does not take part.";
 
