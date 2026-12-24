@@ -4,6 +4,7 @@
  */
 
 import "server-only";
+import { forgetAuctionUser } from "~/lib/auction/remap";
 import { blockAccount } from "~/lib/firebase/account-status";
 import { getAdminAuth } from "~/lib/firebase/admin";
 import type { DataSource, Doc } from "~/lib/firebase/datasource";
@@ -206,13 +207,17 @@ async function takePictureOff(it: Case): Promise<void> {
 }
 
 async function takeNameOff(it: Case): Promise<void> {
+  if (it.kind === "player") {
+    // Before the name: while that is there, what failed half way can be done again.
+    // A sale and an owner keep the name of that day, whatever they are called now.
+    await forgetAuctionUser(it.ds, it.thing.id, NAME_REMOVED);
+    // The handle was made from the name, and stands on the same pages.
+    const ds = derivedFieldsDataSource(it.ds);
+    const handle = await generateUniqueUsername(ds, NAME_REMOVED, it.thing.id);
+    const { ok, error } = await updateOwnUsername(ds, it.thing.id, handle);
+    if (!ok) throw new Error(error);
+  }
   await write(it, { ...WRITTEN[it.kind], [REPORT_TABLE[it.kind].name]: NAME_REMOVED });
-  if (it.kind !== "player") return;
-  // The handle was made from the name, and stands on the same pages.
-  const ds = derivedFieldsDataSource(it.ds);
-  const handle = await generateUniqueUsername(ds, NAME_REMOVED, it.thing.id);
-  const { ok, error } = await updateOwnUsername(ds, it.thing.id, handle);
-  if (!ok) throw new Error(error);
   await mirror(it, { displayName: NAME_REMOVED });
 }
 
