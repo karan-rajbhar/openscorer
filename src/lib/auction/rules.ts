@@ -189,7 +189,7 @@ function cleanCategories(raw: unknown): AuctionCategory[] {
               limit,
               1,
               MAX_SQUAD,
-              "A category's limit is a whole number of players",
+              `A category's limit is between 1 and ${MAX_SQUAD} players`,
               at("max_per_team"),
             ),
     };
