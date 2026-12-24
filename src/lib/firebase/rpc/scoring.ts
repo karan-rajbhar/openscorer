@@ -469,6 +469,7 @@ function runRecompute(
     match: bundle.match,
     innings: bundle.innings,
     balls: sortBySeq(balls),
+    before: bundle.balls,
     existingBatting: bundle.batting,
     existingBowling: bundle.bowling,
     now,
@@ -2692,6 +2693,7 @@ async function editCurrentInnings(
     balls: BallByBallRow[];
     /** The seq assigned to an appended event (the new counter). */
     seq?: number;
+    crease?: CreaseOverride;
   }>,
 ): Promise<null> {
   const now = new Date().toISOString();
@@ -2706,8 +2708,8 @@ async function editCurrentInnings(
     await guardClientAction(t, ctx, match, innings);
     if (!innings) throw new DbQueryError("no_open_innings", "22000");
     const bundle = await loadInningsBundle(t, match, innings);
-    const { balls, seq } = await edit({ t, match, innings, bundle, now });
-    const out = runRecompute(bundle, balls, now);
+    const { balls, seq, crease } = await edit({ t, match, innings, bundle, now });
+    const out = runRecompute(bundle, balls, now, crease);
     const after = writeRecompute(
       t,
       bundle,
@@ -2959,6 +2961,8 @@ export async function reassignOverBowler(
             ? { ...b, bowler_id: args.p_bowler_id }
             : b,
         ),
+        // They bowl on, whoever was brought on since.
+        ...(from ? { crease: { striker: null, nonStriker: null, bowler: args.p_bowler_id } } : {}),
       };
     },
   );

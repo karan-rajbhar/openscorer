@@ -35,9 +35,14 @@ export interface RecomputeInput {
     | "noball_counts_as_ball_faced"
   >;
   innings: Pick<InningsRow, "id" | "match_id"> &
-    Partial<Pick<InningsRow, "team_id">>;
+    Partial<Pick<InningsRow, "team_id" | "total_balls">>;
   /** Ball log for this innings in `seq` order. */
   balls: BallInput[];
+  /**
+   * The log before the change (`innings.total_balls`: its balls), to tell a
+   * bowler brought on since from the one who bowled its last ball.
+   */
+  before?: BallInput[];
   existingBatting: BattingPerformancesRow[];
   existingBowling: BowlingPerformancesRow[];
   now: string;
@@ -896,23 +901,36 @@ function setCrease(
 }
 
 /**
- * Marks the crease and the current bowler: `override` when given (and
- * on the card), else the over's. With no bowler in the over yet, the one
- * the scorer chose since the last ball stays (`set_current_bowler`),
- * unless they bowled the over just ended.
+ * Whether `bowler` was brought on since the last ball there was, for the
+ * over that is still in play (not for the next, when the change has a ball
+ * of this one still to come).
  */
-function markCurrent(
-  r: Replay,
-  existing: BowlingPerformancesRow[],
-  override: string | null = null,
-): void {
+function cameOnSince(r: Replay, { before, innings }: RecomputeInput, bowler: string): boolean {
+  const last = before?.filter((b) => b.bowler_id).at(-1);
+  const overs = (balls: number) => Math.floor(balls / r.bpo);
+  return (
+    last !== undefined &&
+    last.bowler_id !== bowler &&
+    overs(innings.total_balls ?? 0) === overs(r.legal)
+  );
+}
+
+/**
+ * Marks the crease and the current bowler: the `crease` override's when given
+ * (and on the card), else the over's. The one the scorer chose since the last
+ * ball (`set_current_bowler`) stays, with no bowler in the over yet or in the
+ * middle of it, unless they bowled the over just ended.
+ */
+function markCurrent(r: Replay, input: RecomputeInput): void {
+  const override = input.crease?.bowler;
+  const on = input.existingBowling.find(
+    (b) => b.is_current_bowler && b.user_id !== r.endedOverBowler,
+  )?.user_id;
   const chosenBowler =
     override && r.bowling.has(override)
       ? override
-      : r.lastBowler === null
-        ? (existing.find(
-            (b) => b.is_current_bowler && b.user_id !== r.endedOverBowler,
-          )?.user_id ?? null)
+      : on && (r.lastBowler === null || cameOnSince(r, input, on))
+        ? on
         : null;
 
   const striker = r.ends.striker ? r.batting.get(r.ends.striker) : undefined;
@@ -960,7 +978,7 @@ export function recomputeInnings(input: RecomputeInput): RecomputeOutput {
   const r = startReplay(input);
   for (const ball of input.balls) replayEntry(r, ball);
   if (!setCrease(r, input.crease)) keepChosenCrease(r, input.existingBatting);
-  markCurrent(r, input.existingBowling, input.crease?.bowler ?? null);
+  markCurrent(r, input);
 
   // A batter or bowler the log does not name, with nothing recorded and
   // no longer at the crease or bowling (brought in after a ball since

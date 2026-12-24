@@ -155,8 +155,9 @@ function docsWith(
   const replay = (balls: Log) =>
     recomputeInnings({
       match,
-      innings,
+      innings: { ...innings, total_balls: legal },
       balls,
+      before: log,
       existingBatting: battingRowsOf(innings),
       existingBowling: bowlingRowsOf(innings),
       now: innings.updated_at ?? "",
