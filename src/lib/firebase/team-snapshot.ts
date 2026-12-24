@@ -91,9 +91,13 @@ export async function matchTeamSnapshots(
 function retitled(match: MatchesRow, side: "team1" | "team2", name: string): { title?: string } {
   const was = { team1: match.team1_snapshot?.name, team2: match.team2_snapshot?.name };
   const names = `${was.team1} vs ${was.team2}`;
-  if (was[side] === name || !match.title?.includes(names)) return {};
+  const title = match.title ?? "";
+  // As a new match, a round and a group are titled. Anywhere else the names
+  // may be a part of others: "Riverside Lions vs Tigers Blue".
+  const made = title === names || title.endsWith(`: ${names}`) || title.startsWith(`${names} (`);
+  if (was[side] === name || !made) return {};
   const now = { ...was, [side]: name };
-  return { title: match.title.replace(names, () => `${now.team1} vs ${now.team2}`) };
+  return { title: title.replace(names, () => `${now.team1} vs ${now.team2}`) };
 }
 
 /**

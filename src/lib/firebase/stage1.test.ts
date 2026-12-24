@@ -258,22 +258,24 @@ describe("syncTeamSnapshots", () => {
         { id: "m2", title: "Quarter-final 1: Kings vs Tigers", ...away },
         { id: "m3", title: "Kings vs Tigers (Round 2)", ...away },
         { id: "m4", title: "Diwali Cup, Tigers at home", team1_id: "t1", team2_id: "t2", ...was },
+        { id: "m5", title: "Harbour Tigers vs Kings Blue", team1_id: "t1", team2_id: "t2", ...was },
       ],
     });
     const byId = vi.spyOn(inner, "getById");
     const after = { ...team, name: "Harbour $& Tigers" };
     await syncTeamSnapshots(derivedFieldsDataSource(inner), { table: "teams", op: "update", before: team, after });
     expect(byId).not.toHaveBeenCalled();
-    const matches = await inner.getByIds("matches", ["m1", "m2", "m3", "m4"]);
+    const matches = await inner.getByIds("matches", ["m1", "m2", "m3", "m4", "m5"]);
     expect(matches.map((m) => m.title)).toEqual([
       "Harbour $& Tigers vs Kings",
       "Quarter-final 1: Kings vs Harbour $& Tigers",
       "Kings vs Harbour $& Tigers (Round 2)",
-      // Typed by somebody: theirs.
+      // Typed by somebody: theirs, also when both names are in it as a part of others.
       "Diwali Cup, Tigers at home",
+      "Harbour Tigers vs Kings Blue",
     ]);
     // The search finds them by the new name.
-    expect(matches.map((m) => (m.search_prefixes as string[] | undefined)?.includes("harbour") ?? false)).toEqual([true, true, true, false]);
+    expect(matches.map((m) => (m.search_prefixes as string[] | undefined)?.includes("harbour") ?? false)).toEqual([true, true, true, false, false]);
   });
 
   it("ignores team writes that do not touch display fields", async () => {
