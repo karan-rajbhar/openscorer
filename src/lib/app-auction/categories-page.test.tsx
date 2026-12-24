@@ -195,6 +195,22 @@ describe("one category", () => {
     expect(p.takes("Take Player p3 out of Captains")).toBe(true);
   });
 
+  it("shows at once what somebody else does, also after \"Put back\" was tapped twice for two players", async () => {
+    const p = await one("a");
+    await p.put(["p1", "p2"], "a");
+    for (const id of ["p1", "p2"]) {
+      p.tap(`Take Player ${id} out of Captains`);
+      await p.pass(600);
+      const back = heard.back!;
+      back();
+      back();
+      await p.pass(900);
+      expect(p.says(`in-Player ${id}`)).toBe(`Player ${id}`);
+    }
+    await p.put(["p3"], "a");
+    expect(p.says("in-Player p3")).toBe("Player p3");
+  });
+
   it("lets go of who somebody else took out at the same moment as well", async () => {
     const p = await one("a");
     await p.put(["p1", "p2"], "a");

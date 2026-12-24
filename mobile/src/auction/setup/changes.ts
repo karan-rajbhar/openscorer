@@ -20,11 +20,11 @@ function newer({ auction, pool }: Docs, made: Docs | undefined): Docs {
   };
 }
 
-/** The players in another category, as the server has it. */
+/** The players in another category, as the server has it. Where all of them are in it already it counts nothing up: nor may this, or it would hide what somebody else does next. */
 function withPlayers(docs: Docs, ids: readonly string[], category_id: string | null): Docs {
   const { pool } = docs;
   const go = new Set(ids);
-  return pool && go.size > 0 ? { ...docs, pool: { ...pool, version: pool.version + 1, players: pool.players.map((p) => (go.has(p.id) ? { ...p, category_id } : p)) } } : docs;
+  return pool?.players.some((p) => go.has(p.id) && p.category_id !== category_id) ? { ...docs, pool: { ...pool, version: pool.version + 1, players: pool.players.map((p) => (go.has(p.id) ? { ...p, category_id } : p)) } } : docs;
 }
 
 /** The rules with a change in them. Who was in a category that is gone is in none. */
