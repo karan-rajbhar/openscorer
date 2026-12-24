@@ -611,7 +611,7 @@ function closed<M extends SnapshotMatch, D>(
 /**
  * `confirmed` with the queued `actions` applied in order, up to the first
  * that cannot be predicted (or that follows the innings' end, unless it is a
- * correction or an undo).
+ * correction or an undo). `known`: what the first of them come to already.
  */
 export function foldPending<M extends SnapshotMatch, D>(
   confirmed: ScreenState<M, D>,
@@ -619,10 +619,12 @@ export function foldPending<M extends SnapshotMatch, D>(
   names: Names,
   now: string = new Date().toISOString(),
   undoTargets?: UndoTargets<M, D>,
+  known?: Folded<M, D>,
 ): Folded<M, D> {
-  let state = confirmed;
-  let over = false;
+  let state = known?.state ?? confirmed;
+  let over = known?.endsInnings ?? false;
   for (const [i, action] of actions.entries()) {
+    if (known && i < known.applied) continue;
     const p: Prediction<M, D> =
       over && !isCorrection(action)
         ? fail("after_innings_end")

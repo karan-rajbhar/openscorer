@@ -2233,6 +2233,7 @@ export function useScoring(
       names,
       undefined,
       undoTargetsRef.current,
+      before,
     );
     if (folded.applied === pending.length && folded.reason === "same_bowler_next_over") {
       const error = "This bowler bowled the last over. Choose someone else.";
