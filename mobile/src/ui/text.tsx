@@ -40,6 +40,9 @@ const asked = () => Dimensions.get("window").fontScale;
  */
 export const useTextScale = (most = MOST): number => Math.min(useSyncExternalStore(watch, asked), most);
 
+/** What to ask for where the phone itself enlarges a text and knows no limit, as in the bar at the top. */
+export const useSizeInBar = (size: number): number => size * Math.min(1, MOST / useSyncExternalStore(watch, asked));
+
 /** Letters and line of a text, both `by` as large. */
 function grown(v: keyof typeof VARIANT, style: TProps["style"], by: number): TextStyle {
   const { fontSize = VARIANT[v].fontSize, lineHeight = VARIANT[v].lineHeight }: TextStyle = StyleSheet.flatten(style) ?? {};
