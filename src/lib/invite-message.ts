@@ -72,6 +72,22 @@ export function clubInviteMessage(
   );
 }
 
+/**
+ * For somebody who runs the graphics of a match's stream and does not score:
+ * they land on its stream page.
+ */
+export function streamerInviteMessage(
+  inviter: string | undefined,
+  email: string,
+  matchId: string,
+): string {
+  const who = inviter?.trim() || "Someone";
+  return (
+    `${who} invited you to run the graphics for a match's live stream on OpenScorer\n` +
+    `Open ${inviteLink(email, `/matches/${matchId}/stream`)} and sign in with Google using ${email}.`
+  );
+}
+
 /** The scoring link with what it is for: the match, when and where. */
 export function scoringLinkMessage(match: InviteMatch): string {
   const title = match.title?.trim();

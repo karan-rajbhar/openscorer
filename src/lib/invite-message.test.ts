@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inviteMessage, scoringLinkMessage } from "./invite-message";
+import { inviteMessage, scoringLinkMessage, streamerInviteMessage } from "./invite-message";
 
 describe("inviteMessage", () => {
   it("names the match a scorer is invited to: title, day, time and ground", () => {
@@ -21,6 +21,12 @@ describe("inviteMessage", () => {
       "Someone invited you to help score a match on OpenScorer",
     );
   });
+});
+
+it("streamerInviteMessage leads to the match's stream page, which the site and the app have", () => {
+  const [first, second] = streamerInviteMessage("Asha", "ravi@example.com", "m1").split("\n");
+  expect(first).toBe("Asha invited you to run the graphics for a match's live stream on OpenScorer");
+  expect(second).toMatch(/invite=ravi@example\.com&next=%2Fmatches%2Fm1%2Fstream and sign in with Google using ravi@example\.com\.$/);
 });
 
 describe("scoringLinkMessage", () => {
