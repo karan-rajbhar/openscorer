@@ -147,6 +147,27 @@ describe("one category", () => {
     expect((await p.pool()).every((player) => player.category_id === null)).toBe(true);
   });
 
+  it("being deleted stays there until the server's yes, also where the news of it comes first", async () => {
+    Object.assign(net, { news: 25, answer: 1_000 });
+    const p = await one("a");
+    p.tap("delete-category");
+    p.tap("delete-it");
+    await p.pass(1_500, () => expect(p.all()).not.toContain("has been removed"));
+    expect(heard.toasts).toEqual(["Captains is deleted"]);
+    expect(heard.went).toEqual(["back"]);
+  });
+
+  it("deleted, but the answer to it lost, is gone all the same", async () => {
+    Object.assign(net, { news: 25, lost: true });
+    const p = await one("a");
+    p.tap("delete-category");
+    p.tap("delete-it");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
+    expect(p.all()).toContain("This category has been removed");
+    expect(heard.went).toEqual([]);
+  });
+
   it("is still there when there was no network to delete it", async () => {
     const p = await one("a");
     p.tap("delete-category");

@@ -112,8 +112,8 @@ const store = await import("~/lib/auction/store");
 
 /** What a phone sends goes as JSON: what is no number arrives as null. */
 const wire = <V,>(value: V): V => JSON.parse(JSON.stringify(value)) as V;
-/** The line to the server, and how long an answer and the news of a change take on it. */
-export const net = { down: false, answer: 150, news: 150 };
+/** The line to the server, and how long an answer and the news of a change take on it. `lost`: the server does it, and its answer never comes. */
+export const net = { down: false, lost: false, answer: 150, news: 150 };
 
 let ds: InstanceType<typeof MemoryDataSource>;
 /** Every change that left the phone, in order. */
@@ -134,7 +134,8 @@ const later = <Done,>(work: () => Promise<Done>) =>
       answer = { data: null, error: err instanceof AuctionError ? err.message : `Something went wrong: ${String(err)}` };
     }
     setTimeout(() => void hear(), net.news);
-    setTimeout(() => ok(answer), net.answer);
+    const { lost } = net;
+    setTimeout(() => (lost ? fail(new TypeError("Failed to fetch")) : ok(answer)), net.answer);
   }, 0));
 vi.doMock("~/app/tournaments/auction-actions", () => ({
   saveAuctionRules: (id: string, change: RulesChange) => { sent.push(change); return later(async () => { await store.saveRules(ds, "org", id, wire(change)); return true as const; }); },
@@ -227,7 +228,7 @@ export function fresh() {
   vi.useFakeTimers();
   // Another auction in each test: they are told apart by when they were set up.
   vi.setSystemTime(day += 86_400_000);
-  Object.assign(net, { down: false, answer: 150, news: 150 });
+  Object.assign(net, { down: false, lost: false, answer: 150, news: 150 });
   for (const list of [feels, sent, heard.toasts, heard.spoken, heard.went]) list.length = 0;
   guard.held = false;
   tapped = "";

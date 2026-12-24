@@ -37,12 +37,15 @@ export const NoCategory = ({ id }: { id: string }) => (
 /** One category: what it is, who is in it, and the way to put more in. */
 export function Category({ now, category: id }: { now: LiveAuction; category: string }) {
   const changes = useChanges(now);
-  /** As it was when this phone deleted it: the page still shows it on its way back. */
-  const [deleted, setDeleted] = useState<AuctionCategory | null>(null);
-  useBackOnce(deleted !== null);
-  const category = categoryOf(changes.auction.rules, id) ?? deleted;
+  const there = categoryOf(changes.auction.rules, id);
+  /** As it was last. Deleted by this phone it is still shown, until the server's yes and on the way back. */
+  const [last, setLast] = useState(there);
+  if (there && there !== last) setLast(there);
+  const [deleted, setDeleted] = useState(false);
+  useBackOnce(deleted);
+  const category = there ?? (deleted || changes.busy !== null ? last : null);
   if (!category) return <NoCategory id={now.id} />;
-  return <There now={now} changes={changes} category={category} onDeleted={() => setDeleted(category)} />;
+  return <There now={now} changes={changes} category={category} onDeleted={() => setDeleted(true)} />;
 }
 
 function There({ now, changes, category, onDeleted }: { now: LiveAuction; changes: ReturnType<typeof useChanges>; category: AuctionCategory; onDeleted: () => void }) {
