@@ -56,9 +56,9 @@ export function UnsavedActionsDialog({
             {count === 1 ? "1 action not saved" : `${count} actions not saved`}
           </DialogTitle>
           <DialogDescription>
-            The server refused these, or they came after one it refused. The
-            score shows only what was saved. Send them again in order, or
-            discard them.
+            The server refused these, or they came after one it refused. Look
+            at the score first: some of this may be on it already. Discard
+            that, and send the rest again.
           </DialogDescription>
         </DialogHeader>
         {count === 0 ? (

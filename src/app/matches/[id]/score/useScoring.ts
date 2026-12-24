@@ -31,6 +31,7 @@ import {
   newActionId,
   postReplayBatch,
   toReplayBatch,
+  LOG_ENTRY_TYPES,
   type AwardPenaltyPayload,
   type DeadLetterItem,
   type FlushResult,
@@ -149,7 +150,6 @@ import {
   deliveriesThisOver,
   matchWithInningsEnded,
   leavesOpen,
-  LOG_ENTRY_TYPES,
   replayOnDevice,
   undoneOnDevice,
   withoutUndone,
@@ -226,6 +226,9 @@ function awaitsUndo(pending: readonly QueuedAction[]): boolean {
 /** An End innings sent with no reply: queued, and said so. */
 const END_NOT_CONFIRMED =
   "No connection: the end of the innings is not confirmed yet. It is sent again.";
+/** Undo of that one. */
+const END_MAY_BE_SAVED =
+  "The innings may be over already. Undo works again once there is a signal.";
 
 /**
  * Single-responsibility hook: all scoring state + data fetching.
@@ -551,6 +554,8 @@ export function useScoring(
     () => getPendingActions(matchId).some((a) => a.sentAt && !a.refused),
     [matchId],
   );
+  /** The answer to a ball sent on its own (`sendNow`): a flush waits for it, and does not send that ball too. */
+  const ballOnItsWayRef = useRef<Promise<unknown> | null>(null);
   /** The flush in progress, and how many there have been. */
   const flushRef = useRef<Promise<FlushResult> | null>(null);
   const flushQueueRef = useRef<((how?: { read: boolean }) => Promise<FlushResult>) | null>(null);
@@ -572,16 +577,14 @@ export function useScoring(
     closedRef.current = false;
     return () => void (closedRef.current = true);
   }, []);
+  /** How `~/lib/queue-owner` has this page send, and knows it from another. */
+  const sendHere = useCallback((how?: { read: boolean }) => flushQueueRef.current?.(how), []);
   // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    return ownQueue(
-      matchId,
-      (how) => flushQueueRef.current?.(how),
-      () => setUncovered((times) => times + 1),
-    );
-  }, [matchId, refreshQueueState]);
+    return ownQueue(matchId, sendHere, () => setUncovered((times) => times + 1));
+  }, [matchId, refreshQueueState, sendHere]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
@@ -632,10 +635,12 @@ export function useScoring(
   }, [saveUndoHistory]);
   /** Clear the undo note and the redo list (a new scoring action). */
   const clearUndone = useCallback(() => {
-    if (redoRef.current.length) scheduleUndoSave();
+    const offered = redoRef.current.length > 0;
     redoRef.current = [];
     setUndoNotice(null);
-  }, [scheduleUndoSave]);
+    // At once: the page under this one, or opened next, offers what is kept.
+    if (offered) saveUndoHistory();
+  }, [saveUndoHistory]);
   useEffect(() => {
     const flush = () => {
       if (isPageHidden()) saveUndoHistory();
@@ -890,6 +895,7 @@ export function useScoring(
       snapshotRef.current = data;
       baseRef.current = base;
       setFromDevice(false);
+      const own = savedRef.current.some((a) => LOG_ENTRY_TYPES.has(a.type));
       // Every caller's `data` is from after these were saved.
       setSaved([]);
       // Another phone has scored since: put back now, the ball would count
@@ -900,7 +906,7 @@ export function useScoring(
       // waiting path, a co-scorer's, a retirement): the state before it is
       // that last state, when it holds the crease the ball was bowled with.
       // A ball this screen predicted already has its entry.
-      const entry = prev ? entryForChange(prev, { snapshot: data, base }) : null;
+      const entry = prev ? entryForChange(prev, { snapshot: data, base }, own) : null;
       if (
         entry &&
         !undoStackRef.current.some((e) => e.ballSeq === entry.ballSeq) &&
@@ -1168,19 +1174,27 @@ export function useScoring(
       setCurrentBowlerId(cached.bowlerId);
       setLastOverBowlerId(cached.lastOverBowlerId);
       setLastBalls(cached.lastBalls ?? []);
-      localCtxRef.current = buildContextFromMatch(
+      const before = localCtxRef.current;
+      const now = buildContextFromMatch(
         cached.match,
         cached.strikerId,
         cached.nonStrikerId,
         cached.bowlerId,
         cached.deliveriesInOver ?? 0,
       );
+      localCtxRef.current = now;
+      // Scored on the page that was over this one: put back now, the ball
+      // would count after that.
+      const score = ["currentInnings", "totalBalls", "totalRuns", "totalWickets"] as const;
+      if (before && score.some((figure) => before[figure] !== now[figure])) clearUndone();
       setPendingCount(getPendingCount(matchId));
       loadedSquadTeamsRef.current = resolveSquadTeamIds(cached.match);
       // The confirmed state and its documents: predicting from them shows
       // what is queued exactly as online, and keeps instant scoring and
-      // undo working offline (when everything queued was scored that way).
-      if (!asking && confirmed?.base && notConfirmed().every((a) => a.instant)) {
+      // undo working offline. Also behind what was scored in offline mode
+      // (the copy shows that): without them the next ball goes with no
+      // score to it, and what the other scorer entered too counts twice.
+      if (!asking && confirmed?.base) {
         snapshotRef.current = confirmed.snapshot;
         baseRef.current = confirmed.base;
         void renderShown();
@@ -1257,7 +1271,7 @@ export function useScoring(
     return () => {
       cancelled = true;
     };
-  }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut]);
+  }, [readFromServer, matchId, uncovered, restoreUndoHistory, notConfirmed, noteCorrections, renderShown, resolveSquadTeamIds, takeOut, clearUndone]);
 
   useEffect(() => {
     if (!match) return;
@@ -1510,9 +1524,13 @@ export function useScoring(
           }
         }
         const refused = givenUp.find((d) => !isSquadAddition(d.action));
-        if (refused && !res.rejected) {
+        // Refused, and taken back here already: gone, with nothing to say.
+        // But the score is not the one it was entered on.
+        const gone =
+          res.failed > 0 && res.synced === 0 && !givenUp.length && !getPendingCount(matchId);
+        if ((refused || gone) && !res.rejected) {
           // On its own (offline mode): what was queued after it went on.
-          toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
+          if (refused) toast.error(`Not saved: ${refused.error.replace(/\.?\s*$/, ".")}`);
           accessAnsweredAtRef.current = null;
           if (!(await readBack())) await renderShown();
         }
@@ -1619,8 +1637,21 @@ export function useScoring(
       if (isRelieved() || optionsRef.current?.maySend?.() === false) {
         return Promise.resolve({ synced: 0, failed: getPendingCount(matchId) });
       }
+      // Another page of the match lies over this one: that one sends, or it
+      // would not hear what is saved, and have the next ball refused. This one
+      // goes on if it closes before it could.
+      const onTop = ownerOf(matchId);
+      if (onTop && onTop !== sendHere) {
+        return Promise.resolve(onTop()).then(() => {
+          refreshQueueState();
+          const failed = getPendingCount(matchId);
+          retryIfStuck(failed > 0, true);
+          return { synced: 0, failed };
+        });
+      }
       flushesRef.current += 1;
       const run = (async () => {
+        await ballOnItsWayRef.current;
         let res = await flushPass(options?.manual ?? false, options?.read);
         // Actions queued while the reply was being applied (a pass that
         // failed is retried later, not straight away).
@@ -1648,22 +1679,23 @@ export function useScoring(
       flushRef.current = run;
       return run;
     },
-    [matchId, flushPass, isRelieved, retryIfStuck],
+    [matchId, flushPass, isRelieved, retryIfStuck, refreshQueueState, sendHere],
   );
   useEffect(() => {
     flushQueueRef.current = flushQueue;
   }, [flushQueue]);
 
   // Opened online with actions still queued (a reload, the app reopened
-  // later): sent once the first state shows, not only on the next tap.
+  // later): sent once the first state shows, not only on the next tap. Or
+  // saved and still not read, which the keys may wait for.
   const sentOnOpenRef = useRef(false);
   useEffect(() => {
     if (loading || sentOnOpenRef.current) return;
     sentOnOpenRef.current = true;
-    if (getPendingCount(matchId) > 0 && !isOfflineNow()) {
+    if (notConfirmed().length > 0 && !isOfflineNow()) {
       void flushQueueRef.current?.();
     }
-  }, [loading, matchId]);
+  }, [loading, notConfirmed]);
 
   // Queued by an action that was sent straight to the server and got no
   // reply: nothing else would send it before the next tap.
@@ -1675,8 +1707,8 @@ export function useScoring(
   /** Sends what waits, now that `maySend` says yes. */
   const sendQueued = useCallback(async (): Promise<void> => {
     // Before the first state shows, that is when it is sent (above).
-    if (sentOnOpenRef.current && getPendingCount(matchId) > 0 && !isOfflineNow()) await flushQueue();
-  }, [matchId, flushQueue]);
+    if (sentOnOpenRef.current && notConfirmed().length > 0 && !isOfflineNow()) await flushQueue();
+  }, [notConfirmed, flushQueue]);
 
   /** The "Sync now" button. */
   const flushOfflineQueue = useCallback(
@@ -1744,8 +1776,16 @@ export function useScoring(
         : // Sent once the queue is empty: the screen shows the confirmed
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
+      // A ball is in the queue while it is on its way: closed meanwhile, the
+      // app sends it again under its id.
+      const waits = LOG_ENTRY_TYPES.has(type);
+      if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, basis: action.basis });
       try {
-        const out = await postReplayBatch(toReplayBatch(matchId, [action]));
+        const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
+          if (waits) removeAction(matchId, queueId);
+        });
+        if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
+        const out = await answer;
         if (!out.ok) {
           return {
             error:
@@ -2566,7 +2606,8 @@ export function useScoring(
     undoTargetsRef.current.set(queueId, entry.before);
     refreshQueueState();
     noteUndone(entry.ball, sideEffectsOf(shown, entry.before));
-    scheduleUndoSave();
+    // At once: opened again without it, the screen shows the ball once more.
+    saveUndoHistory();
     const drawn = renderShown();
     // Before the wait: what is queued with no pass under way counts as stuck.
     if (!isOfflineNow()) void flushQueue();
@@ -2696,9 +2737,11 @@ export function useScoring(
     if (saving || !queuedLast || !before) {
       // Or the ball is on the server, and what was before it not known here.
       toast.error(
-        saving && !isOfflineNow()
-          ? "Still saving the last change. Try again in a moment."
-          : "Undo needs a connection for this one. Try again when you have signal.",
+        saving && queuedLast?.type === "endInnings"
+          ? END_MAY_BE_SAVED
+          : saving && !isOfflineNow()
+            ? "Still saving the last change. Try again in a moment."
+            : "Undo needs a connection for this one. Try again when you have signal.",
       );
       setUndoNotice(null);
       return;

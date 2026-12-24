@@ -5,6 +5,7 @@
  */
 
 import {
+  LOG_ENTRY_TYPES,
   type AwardPenaltyPayload,
   type QueuedAction,
   type QueuedSwapBatters,
@@ -150,13 +151,6 @@ export function matchWithInningsEnded(prev: Match, runs: number): Match {
 /** Shown by the offline engine alone: neither predicted nor a correction of balls. */
 export const inOfflineMode = (a: QueuedAction): boolean =>
   !a.instant && !isCorrection(a) && !isSquadAddition(a);
-
-/** Queued actions that add an entry to the ball log (what an undo removes). */
-export const LOG_ENTRY_TYPES: ReadonlySet<QueuedAction["type"]> = new Set([
-  "recordBall",
-  "retireBatter",
-  "awardPenalty",
-]);
 
 /**
  * The queued actions as the device replays them: a queued undo takes back
@@ -324,8 +318,8 @@ export function leavesOpen(
 /**
  * Whether `action` changed something that was there `before` it. Sent
  * without an answer, it cannot be taken back here: the server may have it,
- * and would refuse what is scored without. After an End innings or a first
- * pick nothing is lost: the next choice comes to the same.
+ * and would refuse what is scored without: every ball after an End innings.
+ * After a first pick nothing is lost: the next choice comes to the same.
  */
 export function changesWhatWas(action: QueuedAction, before: ReplayedContext): boolean {
   switch (action.type) {
@@ -333,8 +327,6 @@ export function changesWhatWas(action: QueuedAction, before: ReplayedContext): b
       return Boolean(before.strikerId && before.nonStrikerId && !before.needsBatsman);
     case "setBowler":
       return Boolean(before.bowlerId && !before.needsBowler);
-    case "endInnings":
-      return false;
     default:
       return !LOG_ENTRY_TYPES.has(action.type);
   }

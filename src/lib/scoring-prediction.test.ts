@@ -467,6 +467,10 @@ describe("instant undo history", () => {
       sameInnings: false,
     });
     expect(takeUndo([entry], nextInnings).entry).toBe(entry);
+    // Read from the server, a correction may have come with it. Not with the
+    // answer to one's own ball.
+    expect(entryForChange(five, nextInnings)).toBeNull();
+    expect(entryForChange(five, nextInnings, true)).toMatchObject({ ballSeq: entry.ballSeq, inningsId: INN });
   });
 
   it("keeps the newest entries, one per ball", () => {

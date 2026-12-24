@@ -413,7 +413,7 @@ it("End innings is saved, and no read after it gets an answer: the next innings 
   const r = await open();
   await bat(r, "a1", "a2");
   await bowl(r, "b1");
-  await balls(r, 1, { runsScored: 1 });
+  await balls(r, 1, { runsScored: 6 });
   await saved();
   await settled();
   net.reads = false;
@@ -422,7 +422,7 @@ it("End innings is saved, and no read after it gets an answer: the next innings 
   expect(toast.info).toHaveBeenLastCalledWith("Innings break: choose the openers and the bowler for the next innings.");
   await bat(r, "b1", "b2");
   await bowl(r, "a11");
-  await balls(r, 1, { runsScored: 4 });
+  await balls(r, 1, { runsScored: 1 });
   net.reads = true;
   await signalBack(r);
   expect(notSaved()).toEqual([]);
@@ -1104,6 +1104,32 @@ describe("Undo of an innings' last ball that is not saved yet", () => {
   });
 });
 
+it.each([
+  ["at once", true],
+  ["as soon as it is known that this scorer may", false],
+])("an innings' last ball, saved and not read back: the page opened again reads it %s", async (_when, known) => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  net.reads = false;
+  await balls(r, 1, { runsScored: 0 });
+  await saved();
+  await settled();
+  cleanup();
+  let may = known;
+  const again = await open({ maySend: () => may });
+  await settled();
+  expect(again.current.isProcessing).toBe(true);
+  net.reads = true;
+  may = true;
+  if (!known) await doing(() => again.current.sendQueued());
+  await waitFor(() => expect(again.current.isProcessing).toBe(false), { timeout: 4_000 });
+  expect(again.current.match!.current_innings).toBe(2);
+});
+
 it("the keys wait for a ball that is sent behind what was kept", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();
@@ -1156,8 +1182,9 @@ describe("Undo on a line without answers", () => {
     expect(notSaved()).toEqual([]);
   }
 
-  it("takes back an End innings tapped by mistake, and scoring goes on", async () => {
+  it("takes back an End innings tapped by mistake that was not sent, and scoring goes on", async () => {
     const r = await noAnswers();
+    signal(false);
     await doing(() => r.current.handleEndInnings());
     expect(lists(r)).toEqual([2, "b1", "a1"]);
     await undo(r);
@@ -1167,14 +1194,20 @@ describe("Undo on a line without answers", () => {
     expect(ballsStored()).toEqual([4]);
   });
 
-  it("shows an End innings that the server has after all", async () => {
+  it.each([
+    ["has it", { answers: Infinity, lost: true }],
+    ["does not have it yet", {}],
+  ])("leaves an End innings that was sent, and says why: the server %s", async (_what, line) => {
     const r = await noAnswers();
-    Object.assign(net, { answers: Infinity, lost: true });
+    Object.assign(net, line);
     await doing(() => r.current.handleEndInnings());
     await undo(r);
     await settled();
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "The innings may be over already. Undo works again once there is a signal.",
+    );
     expect(lists(r)).toEqual([2, "b1", "a1"]);
-    net.lost = false;
+    Object.assign(net, { answers: Infinity, lost: false });
     // Undo opens the innings again, as after any End innings.
     await undo(r);
     expect(lists(r)[0]).toBe(1);
@@ -1193,6 +1226,18 @@ describe("Undo on a line without answers", () => {
     await answersAgain(r);
     const [inn] = r.current.match!.innings!;
     expect([inn!.total_balls, inn!.total_runs]).toEqual([6, 14]);
+  });
+
+  it("takes back nothing of the other scorer's when the server refuses the ball it was for", async () => {
+    const r = await noAnswers();
+    await balls(r, 1, { runsScored: 2 });
+    const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+    await byTheOther("recordBall", { ...at, event: { runsScored: 4 } });
+    await undo(r);
+    await answersAgain(r);
+    expect(ballsStored()).toEqual([3]);
+    const [inn] = r.current.match!.innings!;
+    expect([inn!.total_balls, inn!.total_runs]).toEqual([3, 6]);
   });
 
   it.each<[string, (r: Screen) => Promise<unknown>]>([
@@ -1257,6 +1302,27 @@ it("a ball put back without a signal brings back who came in and who bowled", as
   await signalBack(r);
   expect(notSaved()).toEqual([]);
   expect(ballsStored()).toEqual([8]);
+});
+
+it("runs to the side that has not batted yet are taken back without a signal", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 2 });
+  await doing(() =>
+    r.current.handleAwardPenalty({ teamId: "TB", type: "penalty", runs: 5, reason: "Time wasting" }),
+  );
+  await saved();
+  await settled();
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  expect(toast.error).not.toHaveBeenCalled();
+  await balls(r, 1, { runsScored: 4 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  const log = (side.ds.all("overs") as unknown as OversRow[]).flatMap((o) => o.balls);
+  expect(log.map((b) => b.extra_type ?? b.runs_scored)).toEqual([2, 4]);
 });
 
 it.each([null, 8])("nobody who bowled in the last over is taken for the next one, without a signal (balls an over at most: %s)", async (max) => {
@@ -1325,8 +1391,8 @@ describe.each([null, 8])("bowled the whole over, without a signal (balls an over
   });
 });
 
-it("back on the first of two open pages of a match, what was scored on the second is there", async () => {
-  seed({ overs_per_innings: 5 });
+it.each([null, 8])("back on the first of two open pages of a match, what was scored on the second is there (balls an over at most: %s)", async (limit) => {
+  seed({ overs_per_innings: 5, max_balls_per_over: limit });
   const first = await open();
   await bat(first, "a1", "a2");
   await bowl(first, "b1");
@@ -1349,6 +1415,180 @@ it("back on the first of two open pages of a match, what was scored on the secon
   expect(ballsStored()).toEqual([4]);
 });
 
+/** The match's scoring page once more, over the one that is open. */
+async function openOver() {
+  const { result, unmount } = renderHook(() => useScoring(M));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  return { over: result, close: unmount };
+}
+
+it.each([
+  [null, "with", true],
+  [null, "without", false],
+  [8, "with", true],
+  [8, "without", false],
+])("a ball taken back on the first of two open pages and scored on the second is not put back too (balls an over at most: %s, %s a signal)", async (limit, _what, on) => {
+  seed({ overs_per_innings: 5, max_balls_per_over: limit });
+  const first = await open();
+  await bat(first, "a1", "a2");
+  await bowl(first, "b1");
+  await balls(first, 2, { runsScored: 4 });
+  await doing(() => first.current.handleUndo());
+  await saved();
+  // By then the phone has kept it, and the second page offers it as well.
+  await doing(() => new Promise((done) => setTimeout(done, 500)));
+  const { over, close } = await openOver();
+  expect(over.current.undoNotice?.canRedo).toBe(true);
+  if (!on) signal(false);
+  await balls(over, 1, { runsScored: 4 });
+  await settled();
+  close();
+  await settled();
+  expect(first.current.undoNotice).toBeNull();
+  await doing(() => first.current.handleRedo());
+  await signalBack(first);
+  expect(ballsStored()).toEqual([2]);
+});
+
+it("of two open pages the one on top sends, and the first goes on once that is closed", async () => {
+  seed({ overs_per_innings: 5 });
+  const first = await open();
+  await bat(first, "a1", "a2");
+  await bowl(first, "b1");
+  await saved();
+  const { over, close } = await openOver();
+  net.lost = true;
+  await balls(over, 1, { runsScored: 4 });
+  await settled();
+  net.lost = false;
+  // The first page is the one whose turn it is to try again.
+  await doing(() => first.current.flushOfflineQueue());
+  expect(over.current.pendingCount).toBe(0);
+  await balls(over, 1, { runsScored: 2 });
+  await saved();
+  await settled();
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([2]);
+  net.answers = 0;
+  await balls(over, 1, { runsScored: 1 });
+  close();
+  net.answers = Infinity;
+  await waitFor(() => expect(getPendingActions(M)).toEqual([]), { timeout: 4_000 });
+  expect(ballsStored()).toEqual([3]);
+});
+
+it("a ball taken back without a signal stays away when scoring is closed at once and opened again", async () => {
+  seed({ overs_per_innings: 5 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 1, { runsScored: 4 });
+  await saved();
+  await settled();
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  cleanup();
+  const again = await open();
+  expect(again.current.match!.innings![0]!.total_runs).toBe(0);
+  expect(again.current.strikerId).toBe("a1");
+});
+
+it("Undo of the other scorer's ball that ended the innings, read with a correction of theirs: the correction stays", async () => {
+  seed({ overs_per_innings: 1 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 5, { runsScored: 0 });
+  await saved();
+  await settled();
+  const [first] = r.current.rawDeliveries;
+  await byTheOther("updateBall", {
+    ballId: first!.id,
+    runsScored: 6,
+    extras: 0,
+    extraType: null,
+    isWicket: false,
+    dismissalType: null,
+  });
+  await byTheOther("recordBall", { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2", event: { runsScored: 0 } });
+  await doing(() => r.current.syncFromDb());
+  net.answers = 0;
+  await doing(() => r.current.handleUndo());
+  const total = () => r.current.match!.innings![0]!.total_runs;
+  expect(total()).toBe(6);
+  net.answers = Infinity;
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect([r.current.match!.current_innings, total()]).toEqual([1, 6]);
+  expect(ballsStored()[0]).toBe(5);
+});
+
+it("one's own ball that ended the innings goes without a signal too, in a match with a limit of balls an over", async () => {
+  seed({ overs_per_innings: 1, max_balls_per_over: 8 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await balls(r, 6, { runsScored: 0 });
+  await saved();
+  await settled();
+  expect(r.current.match!.current_innings).toBe(2);
+  signal(false);
+  await doing(() => r.current.handleUndo());
+  expect([r.current.match!.current_innings, r.current.match!.innings![0]!.total_balls]).toEqual([1, 5]);
+  await balls(r, 1, { runsScored: 4 });
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()[0]).toBe(6);
+  expect((side.ds.all("innings") as unknown as InningsRow[])[0]!.total_runs).toBe(4);
+});
+
+/** Sent on its own before it is shown, as nearly everything is in a match with a limit. */
+describe("a ball on its way in a match with a limit of balls an over", () => {
+  async function onItsWay() {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await saved();
+    const sent = vi.fn();
+    const online = fetch;
+    let go!: () => void;
+    const waits = new Promise<void>((done) => (go = done));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent();
+      await waits;
+      return online(url, init);
+    });
+    act(() => void r.current.handleScore("b1", "a1", "a2", { runsScored: 4 } as never));
+    await settled();
+    return { r, sent, go, online };
+  }
+
+  it("is sent when scoring is opened again, if the app was killed then", async () => {
+    const { online } = await onItsWay();
+    cleanup();
+    vi.stubGlobal("fetch", online);
+    await open();
+    await saved();
+    expect(ballsStored()).toEqual([1]);
+  });
+
+  it("is sent once, also when the queue is sent meanwhile", async () => {
+    const { r, sent, go } = await onItsWay();
+    act(() => void r.current.flushOfflineQueue());
+    await settled();
+    expect(sent).toHaveBeenCalledTimes(1);
+    go();
+    await saved();
+    await settled();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(r.current.pendingCount).toBe(0);
+    expect(r.current.match!.innings![0]!.total_balls).toBe(1);
+    expect(ballsStored()).toEqual([1]);
+  });
+});
+
 describe("both scorers enter the same two balls, one of them without a signal", () => {
   /** To the fielding side: the phone does not work it out. */
   const PENALTY = { teamId: "TB", type: "penalty" as const, runs: 5, reason: "Time wasting" };
@@ -1365,18 +1605,35 @@ describe("both scorers enter the same two balls, one of them without a signal", 
     return r;
   }
 
-  it.each<[string, object, (r: Screen) => Promise<unknown>]>([
+  const NOT_PREDICTED: Array<[string, object, (r: Screen) => Promise<unknown>]> = [
     [
       "behind runs to the fielding side",
       {},
       (r) => doing(() => r.current.handleAwardPenalty(PENALTY)),
     ],
     ["in a match with a limit of balls an over", { max_balls_per_over: 8 }, async () => {}],
-  ])("they count once: %s", async (_where, match, first) => {
+  ];
+  it.each(NOT_PREDICTED)("they count once: %s", async (_where, match, first) => {
     const r = await oneBall(match);
     await first(r);
     for (const runsScored of [0, 4]) {
       await balls(r, 1, { runsScored });
+      const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
+      await byTheOther("recordBall", { ...at, event: { runsScored } });
+    }
+    await signalBack(r);
+    expect(ballsStored()).toEqual([3]);
+    expect(notSaved().slice(-2)).toEqual(["recordBall", "recordBall"]);
+  });
+
+  it.each(NOT_PREDICTED)("they count once, the page opened again between them: %s", async (_where, match, first) => {
+    const before = await oneBall(match);
+    await first(before);
+    await balls(before, 1, { runsScored: 0 });
+    cleanup();
+    const r = await open();
+    await balls(r, 1, { runsScored: 4 });
+    for (const runsScored of [0, 4]) {
       const at = { bowlerId: "b1", batsmanId: "a1", nonStrikerId: "a2" };
       await byTheOther("recordBall", { ...at, event: { runsScored } });
     }
