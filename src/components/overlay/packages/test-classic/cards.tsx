@@ -14,7 +14,7 @@ import type { Innings, Match, TeamPlayer } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { eyebrowOf } from "../../overlay-kit";
 import { playingXi, tossWinnerName } from "../../presentation-card-views";
-import { inningsTeamName } from "../../scorecard-cards";
+import { extrasParts, inningsTeamName } from "../../scorecard-cards";
 import type { LiveMatchState } from "../../types";
 import {
   ballsPerOverOf,
@@ -53,7 +53,6 @@ import {
 import {
   battingRows,
   bowlingFigures,
-  extrasParts,
   fallOfWickets,
   howOut,
   inningsTitle,

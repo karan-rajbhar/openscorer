@@ -327,7 +327,14 @@ function ExtrasFooter({ innings }: { innings: Innings }) {
         <Fig value={innings.extras_total ?? 0} size={30} roll={false} />
       </span>
       <Caption color="var(--hb-ink-muted)">
-        {`Wides ${innings.extras_wides ?? 0} · No-balls ${innings.extras_no_balls ?? 0} · Byes ${innings.extras_byes ?? 0} · Leg byes ${innings.extras_leg_byes ?? 0}`}
+        {[
+          `Wides ${innings.extras_wides ?? 0}`,
+          `No-balls ${innings.extras_no_balls ?? 0}`,
+          `Byes ${innings.extras_byes ?? 0}`,
+          `Leg byes ${innings.extras_leg_byes ?? 0}`,
+          innings.extras_penalties ? `Penalties ${innings.extras_penalties}` : null,
+          innings.extras_bonuses ? `Bonus ${innings.extras_bonuses}` : null,
+        ].filter(Boolean).join(" · ")}
       </Caption>
     </Footer>
   );

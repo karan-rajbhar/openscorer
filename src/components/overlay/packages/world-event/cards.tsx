@@ -14,7 +14,7 @@ import type { BattingPerformance, Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { ballsPerOverOf, economyText, overTokens, oversText, strikeRateText } from "../../overlay-kit";
 import { tossWinnerName } from "../../presentation-card-views";
-import { inningsLabel } from "../../scorecard-cards";
+import { extrasParts, inningsLabel } from "../../scorecard-cards";
 import type { LiveMatchState } from "../../types";
 import type { OverlayElementProps } from "../types";
 import {
@@ -152,7 +152,7 @@ function BowlingRows({ innings, start = 300, bpo }: { innings: Innings; start?: 
 }
 
 function extrasLine(innings: Innings): string {
-  return `Extras ${innings.extras_total ?? 0}  (b ${innings.extras_byes ?? 0}, lb ${innings.extras_leg_byes ?? 0}, w ${innings.extras_wides ?? 0}, nb ${innings.extras_no_balls ?? 0})`;
+  return `Extras ${innings.extras_total ?? 0}  (${extrasParts(innings)})`;
 }
 
 /** Playing XI members of the batting side who have not batted. */
