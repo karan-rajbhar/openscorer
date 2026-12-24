@@ -37,6 +37,7 @@ const own: Record<string, unknown> = {
   Sheet,
   Chip: ({ label }: { label: string }) => label,
   Empty: ({ title, note }: { title: string; note?: string }) => `${title} ${note ?? ""}`,
+  SectionTitle: ({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) => <>{title} {action ? <button type="button" data-testid={action} onClick={onAction} /> : null}</>,
   CouldNotLoad: ({ what, onRetry }: { what: string; onRetry: () => void }) => <button type="button" data-testid="retry" onClick={onRetry}>{what}</button>,
   Tabs: ({ items, onChange }: { items: { value: string; label: string }[]; onChange: (value: string) => void }) => items.map((i) => <button type="button" key={i.value} onClick={() => onChange(i.value)}>{i.label}</button>),
   // An input of one line loses the line breaks.
@@ -363,6 +364,26 @@ describe("everybody of the club", () => {
     expect(await p.names()).toHaveLength(152);
     expect(await p.of("m100")).toBeUndefined();
     expect(said.at(-1)).toMatchObject({ kind: "success", text: "150 players added" });
+  });
+});
+
+describe("some of the club", () => {
+  it("are found by a search, which says when there is nobody, and does not untick those it hides", async () => {
+    const p = await phone({ members: Array.from({ length: 12 }, (_, i) => `m${i + 10}`) });
+    await p.tap("add-players");
+    await p.tap("way-club");
+    expect(p.says("sheet")).toContain("Tap whoever stays out");
+    await p.tap("Untick all");
+    expect(p.says("sheet")).toContain("0 of 12");
+    await p.type("search", "m11");
+    expect([p.has("pick-Member m11"), p.has("pick-Member m12"), p.has("Tick all")]).toEqual([true, false, false]);
+    await p.type("search", "Zoe");
+    expect(p.says("sheet")).toContain("Nobody of this name");
+    // Where there is nobody, nobody can stay out.
+    await p.tap("back");
+    await p.tap("way-Lions");
+    expect(p.says("sheet")).toContain("Nobody to add");
+    expect(p.says("sheet")).not.toContain("Tap whoever stays out");
   });
 });
 

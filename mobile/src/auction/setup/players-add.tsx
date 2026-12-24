@@ -197,6 +197,8 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
     }, true);
   };
 
+  const shown = all.filter((p) => textHas(p.name, typed.trim()));
+
   const state = loadState(query);
   const body =
     state === "loading" ? <><Bone height={24} width="40%" />{[1, 2, 3, 4].map((n) => <Bone key={n} height={56} />)}</>
@@ -205,15 +207,18 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
     : (
       <>
         {all.length > FEW ? <SearchField value={typed} onChange={(text) => pick({ typed: text })} placeholder="Find a player" /> : null}
-        <SectionTitle title={`${coming.length} of ${all.length}`} action={coming.length ? "Untick all" : "Tick all"} onAction={() => pick({ out: coming.length ? new Set(all.map((p) => p.id)) : NONE })} />
-        <Rows
-          of={all.filter((p) => textHas(p.name, typed.trim()))}
-          row={(p) => {
-            const on = !out.has(p.id);
-            const turn = () => pick({ out: new Set(on ? [...out, p.id] : [...out].filter((id) => id !== p.id)) });
-            return <Row key={p.id} testID={`pick-${p.name}`} title={p.name} lead={<Avatar name={p.name} size={36} />} end={<Tick on={on} />} chosen={on} disabled={busy !== null} onPress={turn} />;
-          }}
-        />
+        {/* Not in a search: it would turn those it hides as well. */}
+        <SectionTitle title={`${coming.length} of ${all.length}`} action={typed.trim() ? undefined : coming.length ? "Untick all" : "Tick all"} onAction={() => pick({ out: coming.length ? new Set(all.map((p) => p.id)) : NONE })} />
+        {shown.length ? (
+          <Rows
+            of={shown}
+            row={(p) => {
+              const on = !out.has(p.id);
+              const turn = () => pick({ out: new Set(on ? [...out, p.id] : [...out].filter((id) => id !== p.id)) });
+              return <Row key={p.id} testID={`pick-${p.name}`} title={p.name} lead={<Avatar name={p.name} size={36} />} end={<Tick on={on} />} chosen={on} disabled={busy !== null} onPress={turn} />;
+            }}
+          />
+        ) : <T c="muted" center style={{ padding: 16 }}>Nobody of this name</T>}
       </>
     );
   const footer = (
@@ -223,5 +228,5 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
       <Button testID="back" wide look="ghost" label="Back" onPress={() => onWay(FIND)} />
     </>
   );
-  return { title: way.at === "many" ? way.name : "", note: "Tap whoever stays out", body, footer };
+  return { title: way.at === "many" ? way.name : "", note: all.length ? "Tap whoever stays out" : undefined, body, footer };
 }
