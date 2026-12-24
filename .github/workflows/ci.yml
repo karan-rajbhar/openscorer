@@ -66,7 +66,8 @@ jobs:
           - { name: Typecheck, run: npm run typecheck }
           - { name: Test (1/2), run: npx vitest run --shard=1/2 }
           - { name: Test (2/2), run: npx vitest run --shard=2/2 }
-          - { name: Build, run: SKIP_ENV_VALIDATION=1 npm run build }
+          # The reports' letters are read as a report is drawn: without them nothing else would fail.
+          - { name: Build, run: SKIP_ENV_VALIDATION=1 npm run build && test -s .next/standalone/src/lib/pdf/fonts/Urbanist_600SemiBold.ttf }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
