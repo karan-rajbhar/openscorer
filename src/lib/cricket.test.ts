@@ -1619,6 +1619,26 @@ describe("cricket math & formatting utilities", () => {
       expect(result).toBe("Royal Tigers won by 18 runs");
     });
 
+    it("says the name the winner has now: the text is from when the match ended", () => {
+      const said = (result_description: string, winning_team_id: string | null = "t1") =>
+        formatMatchResult({
+          result_description,
+          winning_team_id,
+          team1: { id: "t1", name: "Harbour Tigers" },
+          team2: { id: "t2", name: "Coastal Kings" },
+        });
+      expect(said("Royal Tigers won by 18 runs")).toBe("Harbour Tigers won by 18 runs");
+      expect(said("Royal Tigers won by an innings and 1 run")).toBe("Harbour Tigers won by an innings and 1 run");
+      expect(said("Royal Tigers won by 3 wickets (Super Over)")).toBe("Harbour Tigers won by 3 wickets (Super Over)");
+      expect(said("Match awarded to Royal Tigers: Walkover. They had won by 3 runs before")).toBe("Match awarded to Harbour Tigers: Walkover. They had won by 3 runs before");
+      expect(said("Royal Tigers won by 18 runs. The Kings won by 2 runs in the replay")).toBe("Harbour Tigers won by 18 runs. The Kings won by 2 runs in the replay");
+      expect(said("The Kings won by 2 runs", "t2")).toBe("Coastal Kings won by 2 runs");
+      // Nobody won, or nobody knows who.
+      expect(said("Match abandoned: Rain", null)).toBe("Match abandoned: Rain");
+      expect(said("Royal Tigers won by 18 runs", null)).toBe("Royal Tigers won by 18 runs");
+      expect(said("Royal Tigers won by 18 runs", "t3")).toBe("Royal Tigers won by 18 runs");
+    });
+
     it("preserves non-win result descriptions like ties and super overs", () => {
       expect(formatMatchResult({ result_description: "Match tied" })).toBe("Match tied");
       expect(formatMatchResult({ result_description: "Super Over in progress" })).toBe(

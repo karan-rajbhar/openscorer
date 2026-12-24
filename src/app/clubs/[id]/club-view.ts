@@ -53,6 +53,7 @@ export interface MatchRow {
   win_margin: number | null;
   win_margin_type: string | null;
   result_description: string | null;
+  winning_team_id: string | null;
   season_id: string | null;
   team1: { id: string; name: string; short_name: string | null } | null;
   team2: { id: string; name: string; short_name: string | null } | null;
