@@ -5,6 +5,7 @@ import { unstable_doesMiddlewareMatch as isAsked } from "next/experimental/testi
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE_NAME } from "~/lib/firebase/session-cookie";
+import { invitedTo } from "~/lib/invited";
 import { config, proxy } from "./proxy";
 
 const SITE = "https://openscorer.example.com";
@@ -74,11 +75,26 @@ describe("an invitation to a page (`?invite=`)", () => {
       ["/matches/m1/score?invite=new%2B1@example.com", "/matches/m1/score"],
       ["/clubs/c1?invite=new%2B1@example.com", "/clubs/c1"],
       ["/teams/t1?tab=squad&invite=new%2B1@example.com", "/teams/t1?tab=squad"],
+      ["/tournaments/t1/auction?invite=new%2B1@example.com", "/tournaments/t1/auction"],
+      ["/matches/m1/stream?invite=new%2B1@example.com", "/matches/m1/stream"],
+      ["/overlay/m1/control?invite=new%2B1@example.com", "/overlay/m1/control"],
     ] as const) {
       const to = new URL(sentTo(link, false)!, SITE);
       expect(to.pathname).toBe("/auth/login");
       expect(to.searchParams.get("invite")).toBe("new+1@example.com");
       expect(to.searchParams.get("next")).toBe(back);
+    }
+  });
+
+  // One that is missing here would open signed out, and say nothing of the email.
+  it("is known for every page a message leads to", () => {
+    const pages = sources("src")
+      .flatMap((file) => [...file.matchAll(/inviteLink\(\w+, `([^`]+)`\)/g)])
+      .map(([, page]) => page!.replace(/\$\{[^}]+\}/g, "x1"));
+    expect(pages).toEqual(expect.arrayContaining(["/clubs/x1", "/teams/x1?tab=squad", "/tournaments/x1/auction"]));
+    for (const page of pages) {
+      const to = new URL(sentTo(invitedTo(page, "ravi@example.com"), false)!, SITE);
+      expect(to.searchParams.get("next")).toBe(page);
     }
   });
 

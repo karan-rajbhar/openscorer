@@ -4,6 +4,7 @@ const TO = {
   match: { title: "You are invited to score this match", then: "." },
   club: { title: "You are invited to join this club", then: "." },
   team: { title: "You were added to this team", then: ", and your matches here become yours." },
+  auction: { title: "You are invited to bid in this auction", then: "." },
 } as const;
 
 export type InvitedTo = keyof typeof TO;

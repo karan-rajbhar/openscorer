@@ -7,16 +7,11 @@ import { cardDate, timeOfDay } from "~/lib/dates";
 import { invitedTo } from "~/lib/invited";
 
 /**
- * Sign-in link for an invite to nothing in particular, or (`next`) to a page
- * that is on the site only or has no word for an invite in the phone app.
+ * The link of an invite: the page it is to, which opens in the phone app, or
+ * for an invite to nothing in particular the sign-in page. `proxy.ts` has to
+ * know the page: there whoever is signed out is asked for this email first.
  */
-export function inviteLink(email: string, next?: string): string {
-  const after = next ? `&next=${encodeURIComponent(next)}` : "";
-  return `${window.location.origin}${invitedTo("/auth/login", email)}${after}`;
-}
-
-/** The match, club or team they are invited to: opens in the phone app. */
-export const invitedLink = (email: string, page: string): string =>
+export const inviteLink = (email: string, page = "/auth/login"): string =>
   window.location.origin + invitedTo(page, email);
 
 /** The match a scorer is invited to, as the message names it. */
@@ -55,13 +50,11 @@ export function inviteMessage(
       : "to help score a match on OpenScorer"
     : "to OpenScorer";
   const when = match ? inviteMatchWhen(match) : "";
-  const link = match
-    ? invitedLink(email, `/matches/${match.id}/score`)
-    : inviteLink(email);
+  const page = match ? `/matches/${match.id}/score` : undefined;
   return (
     `${who} invited you ${what}\n` +
     (when ? `${when}\n` : "") +
-    `Open ${link} and sign in with Google using ${email}.`
+    `Open ${inviteLink(email, page)} and sign in with Google using ${email}.`
   );
 }
 
@@ -74,7 +67,7 @@ export function clubInviteMessage(
   const who = inviter?.trim() || "Someone";
   return (
     `${who} invited you to join ${club.name} on OpenScorer\n` +
-    `Open ${invitedLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
+    `Open ${inviteLink(email, `/clubs/${club.id}`)} and sign in with Google using ${email}.`
   );
 }
 

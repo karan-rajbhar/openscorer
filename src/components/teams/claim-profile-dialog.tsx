@@ -13,10 +13,9 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { InviteShare } from "~/components/invite-share";
+import { InviteShare, inviteLink } from "~/components/invite-share";
 import { setPlayerClaimEmail } from "~/app/teams/actions";
 import { useAuth } from "~/lib/auth";
-import { invitedLink } from "~/lib/invite-message";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /** The sign-in message for a player who has no account yet. */
@@ -28,7 +27,7 @@ export function claimMessage(
   const who = inviter?.trim() || "Someone";
   return (
     `${who} added you to ${team.name} on OpenScorer\n` +
-    `Open ${invitedLink(email, `/teams/${team.id}?tab=squad`)} and sign in with Google using ${email}: your matches here become yours.`
+    `Open ${inviteLink(email, `/teams/${team.id}?tab=squad`)} and sign in with Google using ${email}: your matches here become yours.`
   );
 }
 

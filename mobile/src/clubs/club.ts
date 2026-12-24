@@ -125,9 +125,6 @@ export function memberActs(viewer: Pick<ClubViewerInfo, "isOwner" | "isAdmin"> |
   return isAdmin ? [] : ["remove"];
 }
 
-/** Signs in the one who was asked by this email, and goes on to `next`. */
-export const signInLink = (site: string, email: string, next: string) => `${site}/auth/login?invite=${encodeURIComponent(email).replace("%40", "@")}&next=${encodeURIComponent(next)}`;
-
 /** For someone whose email has no account yet: signing in with it makes them a member. */
 export const inviteText = (inviter: string | null | undefined, club: { id: string; name: string }, email: string, site: string) =>
   `${inviter?.trim() || "Someone"} invited you to join ${club.name} on OpenScorer\n` +

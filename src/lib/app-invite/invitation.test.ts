@@ -7,6 +7,7 @@ describe("a page of the app that was opened by an invitation", () => {
   it("says signed out what it is for, and which account to sign in with", () => {
     expect(invitationSaid("match", RAVI, null)).toEqual({ title: "You are invited to score this match", note: "Sign in with ravi@example.com.", action: "Sign in" });
     expect(invitationSaid("club", RAVI, null)).toEqual({ title: "You are invited to join this club", note: "Sign in with ravi@example.com.", action: "Sign in" });
+    expect(invitationSaid("auction", RAVI, null)).toEqual({ title: "You are invited to bid in this auction", note: "Sign in with ravi@example.com.", action: "Sign in" });
     expect(invitationSaid("team", RAVI, null)).toEqual({ title: "You were added to this team", note: "Sign in with ravi@example.com, and your matches here become yours.", action: "Sign in" });
   });
 

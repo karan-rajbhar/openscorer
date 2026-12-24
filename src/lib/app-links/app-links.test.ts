@@ -115,7 +115,7 @@ describe("a link to the site, tapped on a phone with the app", () => {
 
   // The message's own link: the page then says whom it is for.
   it("opens an invitation on the page it is to, and keeps the email", () => {
-    for (const page of ["/matches/abc123/score", "/clubs/abc123", "/teams/abc123?tab=squad"]) {
+    for (const page of ["/matches/abc123/score", "/clubs/abc123", "/teams/abc123?tab=squad", "/tournaments/abc123/auction"]) {
       const link = invitedTo(page, "new+1@example.com");
       expect(landingOf(SITE + link)).toEqual({ page: link, site: null });
       expect(taken(page.replace("abc123", "[id]").replace(/\?.*/, ""))).toBe(true);
