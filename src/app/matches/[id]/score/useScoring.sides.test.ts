@@ -1330,6 +1330,41 @@ it("a ball put back without a signal brings back who came in and who bowled", as
   expect(ballsStored()).toEqual([8]);
 });
 
+it.each<[string, (r: Screen) => Promise<{ error: string | null }>, number[]]>([
+  [
+    "runs to the batting side",
+    (r) => r.current.handleAwardPenalty({ teamId: "TA", type: "penalty", runs: 5, reason: "Time wasting" }),
+    [5, 0],
+  ],
+  [
+    "a batter who retires out",
+    (r) => r.current.handleRetireBatter({ playerId: "a1", type: "retired_out" }),
+    [0, 1],
+  ],
+])("%s: in the score at once, without a signal in a match with a limit of balls an over", async (_what, enter, [runs, wickets]) => {
+  seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+  const r = await open();
+  await bat(r, "a1", "a2");
+  await bowl(r, "b1");
+  await saved();
+  signal(false);
+  const score = () => {
+    const { total_balls, total_runs, total_wickets } = r.current.match!.innings![0]!;
+    return [total_balls, total_runs, total_wickets];
+  };
+  await balls(r, 1, { runsScored: 0 });
+  expect((await doing(() => enter(r))).error).toBeNull();
+  expect(score()).toEqual([1, runs, wickets]);
+  await doing(() => r.current.handleUndo());
+  expect(score()).toEqual([1, 0, 0]);
+  expect([r.current.strikerId, r.current.nonStrikerId]).toEqual(["a1", "a2"]);
+  expect((await doing(() => enter(r))).error).toBeNull();
+  if (wickets) await bat(r, "a3", "a2");
+  await signalBack(r);
+  expect(notSaved()).toEqual([]);
+  expect(score()).toEqual([1, runs, wickets]);
+});
+
 it("runs to the side that has not batted yet are taken back without a signal", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();

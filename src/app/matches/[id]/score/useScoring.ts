@@ -2707,6 +2707,12 @@ export function useScoring(
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
 
+  /** The score with all that waits, worked out on this device, on the screen. */
+  const showWaiting = () => {
+    const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
+    if (confirmed) showOnDevice(scoreOnDevice(notConfirmed(), confirmed));
+  };
+
   // Such a ball was on no screen yet: missing there, it would be entered once
   // more. What was scored after it was scored on a screen that had it.
   useEffect(() => {
@@ -3070,6 +3076,7 @@ export function useScoring(
         }
         setStrikerId((id) => (id === payload.playerId ? null : id));
         setNonStrikerId((id) => (id === payload.playerId ? null : id));
+        showWaiting();
         return true;
       },
     );
@@ -3097,6 +3104,8 @@ export function useScoring(
             match,
           );
         }
+        // Not on the score, they would be entered once more.
+        showWaiting();
         return true;
       },
     );
