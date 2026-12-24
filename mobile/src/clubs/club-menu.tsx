@@ -1,7 +1,9 @@
-import { CalendarPlus, CalendarRange, FileText, LogOut, Pencil, Plus, Share2, Table2, Trophy, UserPlus, UsersRound, Video, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CalendarRange, FileText, LogOut, Pencil, Plus, Share2, Trophy, UserPlus, UsersRound, Video, type LucideIcon } from "lucide-react-native";
 import { Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { useAct } from "@/data/use-act";
+import { clubFiles } from "@/files/app-files";
+import { FileList } from "@/files/file-list";
 import { addToCalendar, CALENDAR_FOLLOWS } from "@/links/calendar";
 import { openSitePage } from "@/links/site-page";
 import { Button } from "@/ui/button";
@@ -17,8 +19,6 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
   // What an iPhone shows over the app stands on this sheet, and would go with it: the sheet closes after.
   const over = (work: () => Promise<unknown>) => () => void work().then(onClose, onClose);
   const row = (icon: LucideIcon, title: string, onPress: () => void, note?: string | null) => <Row key={title} icon={icon} title={title} note={note} onPress={onPress} />;
-  // Neither the browser over the app nor a calendar is signed in: a private club is not shown to them.
-  const open = club.is_public !== false;
   return (
     <>
       {viewer?.isAdmin ? (
@@ -38,8 +38,9 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
       ) : null}
       <List>
         {row(Share2, "Share the club", over(() => Share.share({ message: clubLinkText(club, SITE_URL) })))}
-        {CALENDAR_FOLLOWS && open && matches > 0 ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("club", club.id)), "Its matches, kept up to date") : null}
-        {open && live.length + last.length > 0 ? row(FileText, "All statistics as a file", () => onView({ at: "files" })) : null}
+        {/* A calendar is not signed in: a private club is not shown to it. */}
+        {CALENDAR_FOLLOWS && club.is_public !== false && matches > 0 ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("club", club.id)), "Its matches, kept up to date") : null}
+        {live.length + last.length > 0 ? row(FileText, "All statistics as a file", () => onView({ at: "files" })) : null}
         {/* Its owner cannot leave it (`leaveClub`). */}
         {viewer?.isMember && !viewer.isOwner ? <Row icon={LogOut} danger title="Leave the club" onPress={() => onView({ at: "leave" })} /> : null}
       </List>
@@ -47,15 +48,7 @@ export function ClubMenu({ d: { club, seasons, matches, live, last }, viewer, on
   );
 }
 
-export function StatsFiles({ d: { club }, onClose }: ViewProps) {
-  const open = (file: string) => () => void openSitePage(`${SITE_URL}/clubs/${club.id}/${file}`).then(onClose);
-  return (
-    <List>
-      <Row icon={FileText} title="To print or send" note="PDF, with every table" onPress={open("stats-report")} />
-      <Row icon={Table2} title="For a spreadsheet" note="CSV" onPress={open("stats.csv")} />
-    </List>
-  );
-}
+export const StatsFiles = ({ d: { club }, onClose }: ViewProps) => clubFiles(club).map((file) => <FileList key={file.kind} file={file} onDone={onClose} />);
 
 export function LeaveClub({ d: { club }, onClose }: ViewProps) {
   const { act, busy } = useAct();
