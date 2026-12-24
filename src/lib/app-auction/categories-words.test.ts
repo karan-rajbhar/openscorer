@@ -33,7 +33,7 @@ describe("a category as it is typed", () => {
   });
 
   it("goes out whole, and as the one that is there where it is changed", () => {
-    expect(typed({ name: "Keepers", max_per_team: "1" })).toEqual({ change: { category: { id: "", name: "Keepers", base_price: 200, max_per_team: 1 } }, wrong: null });
+    expect(typed({ name: "Keepers", max_per_team: "1" })).toEqual({ change: { category: { id: "", name: "Keepers", base_price: 200, max_per_team: 1 } }, there: false, wrong: null });
     expect(typed({ name: "Under 19" }, "b").change).toEqual({ category: { id: "b", name: "Under 19", base_price: 200, max_per_team: null } });
   });
 
@@ -46,6 +46,16 @@ describe("a category as it is typed", () => {
     // Never sent as "none": that would lift the limit.
     expect(typed({ name: "Keepers", max_per_team: "0" }).wrong).toEqual({ field: "max_per_team", message: "A category's limit is a whole number of players" });
     expect(typed({ name: "Keepers", max_per_team: "x" }).wrong?.field).toBe("max_per_team");
+  });
+
+  it("is there already where all of it is the same: that is no mistake, and nothing to send", () => {
+    const same = { name: "Captains ", base_price: "5,000", max_per_team: "2" };
+    expect(typed(same)).toMatchObject({ there: true, wrong: null });
+    expect(typed(same, "a")).toMatchObject({ there: true, wrong: null });
+    expect(typed(same, "b")).toMatchObject({ there: false, wrong: { field: "name" } });
+    expect(typed({ ...same, base_price: "4,000" })).toMatchObject({ there: false, wrong: { field: "name" } });
+    // What is no number is not "none".
+    expect(typed({ name: "Juniors", max_per_team: "x" }, "b")).toMatchObject({ there: false, wrong: { field: "max_per_team" } });
   });
 
   it("that is gone by now cannot be changed", () => {

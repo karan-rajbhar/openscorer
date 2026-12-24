@@ -24,11 +24,12 @@ interface CategorySheetOf {
 export function CategorySheet({ now, rules, category, open, busy, onSave, onClose }: CategorySheetOf) {
   const { typed: form, tried, set, refuse, goTo, hold } = useSheetForm(open, formOf(category, rules));
   const why = whyNotNow(now, "categories");
-  const { change, wrong } = checkCategory(rules, category?.id ?? null, form);
+  const { change, there, wrong } = checkCategory(rules, category?.id ?? null, form);
   const said = tried ? wrong : null;
   const save = () => {
     if (busy || why) return;
-    if (wrong) refuse(wrong);
+    if (there) onClose();
+    else if (wrong) refuse(wrong);
     else onSave(change);
   };
   const field = (name: keyof typeof form) => ({

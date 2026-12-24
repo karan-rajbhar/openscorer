@@ -34,10 +34,12 @@ export const formOf = (category: AuctionCategory | null, rules: AuctionRules): F
 });
 
 /** What a save sends, and what is wrong with it by the check that the server runs: at a field of the form, or (null) at none of them. */
-export function checkCategory(rules: AuctionRules, id: string | null, { name, base_price, max_per_team }: Form): { change: RulesChange; wrong: Mistake | null } {
-  const change = { category: { id: id ?? "", name: name.trim(), base_price: figure(base_price), max_per_team: max_per_team.trim() ? figure(max_per_team) : null } };
-  const { wrong } = tryOut(rules, change);
-  return { change, wrong: wrong && { ...wrong, field: /^categories\.\d+\.(\w+)$/.exec(wrong.field ?? "")?.[1] ?? null } };
+export function checkCategory(rules: AuctionRules, id: string | null, { name, base_price, max_per_team }: Form): { change: RulesChange; there: boolean; wrong: Mistake | null } {
+  const category = { id: id ?? "", name: name.trim(), base_price: figure(base_price), max_per_team: max_per_team.trim() ? figure(max_per_team) : null };
+  // Nothing was changed, or it was added and only the answer got lost: its name is no second one then.
+  const there = rules.categories.some((c) => (id === null || c.id === id) && c.name === category.name && c.base_price === category.base_price && c.max_per_team === category.max_per_team);
+  const wrong = there ? null : tryOut(rules, { category }).wrong;
+  return { change: { category }, there, wrong: wrong && { ...wrong, field: /^categories\.\d+\.(\w+)$/.exec(wrong.field ?? "")?.[1] ?? null } };
 }
 
 /** Who cannot move to another category, and why: they were bought in theirs, or are up in it. */

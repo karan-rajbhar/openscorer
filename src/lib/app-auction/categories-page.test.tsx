@@ -54,6 +54,43 @@ describe("the categories", () => {
     expect(p.says("sheet")).toBeNull();
   });
 
+  it("hold one whose answer was lost: saved again it is there, and no second one of its name", async () => {
+    net.lost = true;
+    const p = await list();
+    p.tap("add-category");
+    p.type("category-name", "Keepers");
+    p.type("category-base_price", "300");
+    p.tap("save-category");
+    await p.pass(600);
+    expect(heard.toasts).toEqual(["Could not reach the server. Try again."]);
+    expect(p.says("category-Keepers")).toContain("from 300 pts");
+    // What is typed is still there, and nothing is wrong with it.
+    expect(p.value("category-name")).toBe("Keepers");
+    net.lost = false;
+    p.tap("save-category");
+    expect(p.says("sheet")).toBeNull();
+    await p.pass(600);
+    expect(sent).toHaveLength(1);
+    // Of the same name but not the same: that is a mistake.
+    p.tap("add-category");
+    p.type("category-name", "keepers");
+    p.type("category-base_price", "400");
+    p.tap("save-category");
+    expect(p.says("sheet")).toContain("Use each category name once");
+  });
+
+  it("find nothing wrong with one that is just being added, also where the news of it comes first", async () => {
+    Object.assign(net, { news: 25, answer: 500 });
+    const p = await list();
+    p.tap("add-category");
+    p.tap("save-category");
+    expect(p.says("sheet")).toContain("Give each category a name");
+    p.type("category-name", "Keepers");
+    p.tap("save-category");
+    await p.pass(1_000, () => expect(p.says("sheet") ?? "").not.toContain("Use each category name once"));
+    expect(p.says("sheet")).toBeNull();
+  });
+
   it("can be as many as there may be", async () => {
     const p = await list({ rules: { categories: Array.from({ length: 8 }, (_, i) => category(`c${i}`, `Group ${i}`)) } });
     expect(p.says("add-category")).toBeNull();
@@ -96,6 +133,16 @@ describe("one category", () => {
     expect(sent).toEqual([{ category: { id: "a", name: "Icons", base_price: 700, max_per_team: null } }]);
     expect(p.says("category-rules")).toContain("Icons from 700 pts");
     expect(p.says("category-rules")).not.toContain("at most");
+  });
+
+  it("left as it was is closed, and nothing is sent", async () => {
+    const p = await one("a");
+    p.tap("category-rules");
+    p.type("category-name", " Captains ");
+    p.tap("save-category");
+    expect(p.says("sheet")).toBeNull();
+    await p.pass(300);
+    expect(sent).toEqual([]);
   });
 
   it("changed again while the last change is on its way keeps what is typed", async () => {
