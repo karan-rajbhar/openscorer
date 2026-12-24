@@ -212,7 +212,7 @@ export interface ScoringContext {
    * {@link scoringDeltaOf}), so the scoring screen can update itself from
    * the reply instead of re-reading its state.
    */
-  delta?: { matchId: string; value: ScoringDelta | null };
+  delta?: { matchId: string; corrects?: boolean; value: ScoringDelta | null };
 }
 
 /**
@@ -220,10 +220,16 @@ export interface ScoringContext {
  * match, and every innings / over document it writes, as stored after the
  * commit. Null when one of them cannot be known without a read (deleted,
  * or merged into a document the transaction never read).
+ *
+ * `corrects`: a correction, taken though another phone has scored since the
+ * screen was read. All it needs then: the innings in play, with the over of
+ * the last ball. Null when that is not what was corrected, or the match is
+ * over (what follows from its result is written after).
  */
 export function scoringDeltaOf(
   t: ScoringTx,
   matchId: string,
+  corrects = false,
 ): ScoringDelta | null {
   const stored = t.docAfter("matches", matchId);
   if (!stored) return null;
@@ -239,6 +245,18 @@ export function scoringDeltaOf(
     if (w.table === "innings") innings.push(doc as unknown as WithId<InningsRow>);
     else overs.push(doc as unknown as OversRow);
   }
+  if (corrects) {
+    const inPlay = innings.find((i) => i.innings_number === stored.current_innings);
+    if (stored.status !== "live" || !inPlay || overs.some((o) => o.innings_id !== inPlay.id)) {
+      return null;
+    }
+    const last = inPlay.last_ball && overDocId(inPlay.id, inPlay.last_ball.over_number);
+    if (last && !overs.some((o) => o.id === last)) {
+      const over = t.docAfter(OVERS_COLLECTION, last);
+      if (!over) return null;
+      overs.push(over as unknown as OversRow);
+    }
+  }
   return { match: match as unknown as WithId<MatchesRow>, innings, overs };
 }
 
@@ -248,7 +266,7 @@ function captureDelta(ctx: ScoringContext) {
   if (!sink) return undefined;
   sink.value = null;
   return (t: ScoringTx) => {
-    sink.value = scoringDeltaOf(t, sink.matchId);
+    sink.value = scoringDeltaOf(t, sink.matchId, sink.corrects);
   };
 }
 

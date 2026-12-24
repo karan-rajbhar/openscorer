@@ -498,6 +498,61 @@ describe("a correction", () => {
     expect(reportClientError).not.toHaveBeenCalled();
   });
 
+  it.each<[string, object, (r: Screen) => Promise<unknown>, (string | null)[]]>([
+    [
+      "another batter for one who is in",
+      {},
+      (r) => doing(() => r.current.handleReplaceBatter({ fromId: "a1", toId: "a5" })),
+      ["a2", "a5", "b2"],
+    ],
+    [
+      "the over's last balls by another bowler",
+      {},
+      (r) => doing(() => r.current.handleReassignOverBowler("b3")),
+      ["a2", "a1", "b3"],
+    ],
+    [
+      "the runs, in a match with a limit of balls an over",
+      { max_balls_per_over: 8 },
+      (r) => correct(r, idOf(r, 2), { runsScored: 0 }),
+      ["a1", "a2", "b2"],
+    ],
+  ])("the server works out is on the screen with its answer: %s", async (_what, match, change, now) => {
+    seed({ overs_per_innings: 5, ...match });
+    const r = await bowled(0);
+    await bowl(r, "b2");
+    await balls(r, 1, { runsScored: 1 });
+    await saved();
+    await settled();
+    // The signal goes once it is saved: nothing more is read.
+    net.reads = false;
+    await change(r);
+    expect([...atTheCrease(r), r.current.currentBowlerId]).toEqual(now);
+    signal(false);
+    await balls(r, 2, { runsScored: 1 });
+    net.reads = true;
+    await signalBack(r);
+    expect(notSaved()).toEqual([]);
+    expect(stored()[0]).toBe(4);
+  });
+
+  it("of the over before, and the other scorer has scored since: that ball is shown too", async () => {
+    const r = await bowled(1, 0, 0, 0, 0, 0);
+    const first = idOf(r, 1);
+    await bowl(r, "b2");
+    await balls(r, 1, { runsScored: 0 });
+    await saved();
+    await settled();
+    const { strikerId, nonStrikerId } = r.current;
+    const at = { bowlerId: "b2", batsmanId: strikerId, nonStrikerId };
+    await byTheOther("recordBall", { ...at, event: { runsScored: 4 } });
+    await correct(r, first, { runsScored: 3 });
+    await saved();
+    await settled();
+    expect(total(r)).toBe(7);
+    expect(r.current.rawDeliveries.map((d) => d.runs_scored)).toEqual([0, 4]);
+  });
+
   it("on its way does not hold the next ball up", async () => {
     const r = await bowled(0);
     const go = held();

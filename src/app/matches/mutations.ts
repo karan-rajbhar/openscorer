@@ -1089,6 +1089,14 @@ export async function updateDlsTarget(
   );
 }
 
+/** What a correction of the ball log answers with. */
+interface Corrected {
+  data: ScoringState | null;
+  error: string | null;
+  /** The committed documents (null when they do not tell all: re-read). */
+  delta?: ScoringDelta | null;
+}
+
 export async function updateBall(params: {
   matchId: string;
   ballId: string;
@@ -1107,7 +1115,7 @@ export async function updateBall(params: {
   laterBatterId?: string | null;
   /** Idempotency key (offline queue id): a replay is not applied twice. */
   clientActionId?: string | null;
-}): Promise<{ data: ScoringState | null; error: string | null }> {
+}): Promise<Corrected> {
   try {
     const db = await createServerClient();
     const {
@@ -1131,7 +1139,11 @@ export async function updateBall(params: {
       };
     }
 
-    const { data, error } = await db.rpc<ScoringState>("update_ball", {
+    const { data: reply, error } = await db.rpc<{
+      result: ScoringState;
+      delta: ScoringDelta | null;
+    }>("update_ball", {
+      p_with_delta: true,
       p_match_id: params.matchId,
       p_ball_id: params.ballId,
       p_batsman_id: params.batsmanId ?? null,
@@ -1153,12 +1165,13 @@ export async function updateBall(params: {
       return { data: null, error: friendlyError(error.message) };
     }
 
+    const data = reply?.result ?? null;
     // An edit can finish the match or close the innings.
     await settleProgress(db, params.matchId, before, data);
     invalidateMatchCache(params.matchId);
     revalidatePath(`/matches/${params.matchId}`);
     revalidatePath(`/matches/${params.matchId}/score`);
-    return { data, error: null };
+    return { data, error: null, delta: reply?.delta ?? null };
   } catch (err) {
     console.error("Unexpected error in updateBall:", err);
     return {
@@ -1179,7 +1192,7 @@ async function runBallCorrection(
   matchId: string,
   rpcName: "swap_batters" | "correct_over_bowler",
   args: Record<string, unknown>,
-): Promise<{ data: ScoringState | null; error: string | null }> {
+): Promise<Corrected> {
   try {
     const db = await createServerClient();
     const {
@@ -1199,7 +1212,11 @@ async function runBallCorrection(
         error: "Only match administrators or designated scorers can correct balls",
       };
     }
-    const { data, error } = await db.rpc<ScoringState>(rpcName, {
+    const { data: reply, error } = await db.rpc<{
+      result: ScoringState;
+      delta: ScoringDelta | null;
+    }>(rpcName, {
+      p_with_delta: true,
       p_match_id: matchId,
       ...args,
     });
@@ -1207,11 +1224,12 @@ async function runBallCorrection(
       console.error(`${rpcName} failed:`, error);
       return { data: null, error: friendlyError(error.message) };
     }
+    const data = reply?.result ?? null;
     await settleProgress(db, matchId, before, data);
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
-    return { data, error: null };
+    return { data, error: null, delta: reply?.delta ?? null };
   } catch (err) {
     console.error(`Unexpected error in ${rpcName}:`, err);
     return {
@@ -1234,7 +1252,7 @@ export async function swapBatters(params: {
   toBallId?: string | null;
   /** Idempotency key (offline queue id): a replay is not applied twice. */
   clientActionId?: string | null;
-}): Promise<{ data: ScoringState | null; error: string | null }> {
+}): Promise<Corrected> {
   return runBallCorrection(params.matchId, "swap_batters", {
     p_innings_id: params.inningsId,
     p_from_ball_id: params.fromBallId,
@@ -1251,7 +1269,7 @@ export async function correctOverBowler(params: {
   bowlerId: string;
   /** Idempotency key (offline queue id): a replay is not applied twice. */
   clientActionId?: string | null;
-}): Promise<{ data: ScoringState | null; error: string | null }> {
+}): Promise<Corrected> {
   return runBallCorrection(params.matchId, "correct_over_bowler", {
     p_innings_id: params.inningsId,
     p_over_number: params.overNumber,
@@ -1804,7 +1822,11 @@ export async function reassignCurrentOverBowler(
   matchId: string,
   newBowlerId: string,
   clientActionId?: string | null,
-): Promise<{ success: boolean; error: string | null }> {
+): Promise<{
+  success: boolean;
+  error: string | null;
+  delta?: ScoringDelta | null;
+}> {
   try {
     const db = await createServerClient();
     const {
@@ -1838,7 +1860,10 @@ export async function reassignCurrentOverBowler(
 
     // Credits the over's latest bowler's deliveries to the new bowler and
     // recomputes the innings.
-    const { error: reassignErr } = await db.rpc("reassign_over_bowler", {
+    const { data: reply, error: reassignErr } = await db.rpc<{
+      delta: ScoringDelta | null;
+    }>("reassign_over_bowler", {
+      p_with_delta: true,
       p_match_id: matchId,
       p_bowler_id: newBowlerId,
       p_client_action_id: clientActionId ?? null,
@@ -1857,7 +1882,7 @@ export async function reassignCurrentOverBowler(
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
-    return { success: true, error: null };
+    return { success: true, error: null, delta: reply?.delta ?? null };
   } catch (err) {
     console.error("Unexpected error in reassignCurrentOverBowler:", err);
     return {
@@ -1880,7 +1905,11 @@ export async function replaceBatter(
   fromId: string,
   toId: string,
   clientActionId?: string | null,
-): Promise<{ success: boolean; error: string | null }> {
+): Promise<{
+  success: boolean;
+  error: string | null;
+  delta?: ScoringDelta | null;
+}> {
   try {
     const db = await createServerClient();
     const {
@@ -1897,7 +1926,10 @@ export async function replaceBatter(
         error: "Only match administrators or designated scorers can change a batter",
       };
     }
-    const { error } = await db.rpc("replace_batter", {
+    const { data: reply, error } = await db.rpc<{
+      delta: ScoringDelta | null;
+    }>("replace_batter", {
+      p_with_delta: true,
       p_match_id: matchId,
       p_from_id: fromId,
       p_to_id: toId,
@@ -1907,7 +1939,7 @@ export async function replaceBatter(
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/matches/${matchId}/score`);
-    return { success: true, error: null };
+    return { success: true, error: null, delta: reply?.delta ?? null };
   } catch (err) {
     console.error("Unexpected error in replaceBatter:", err);
     return {

@@ -1447,8 +1447,8 @@ export function useScoring(
               baseWithDelta(before!.base, next, res.delta),
             );
           } else {
-            // An undo or a correction answers without its documents: re-read,
-            // then compare with what the screen showed for it.
+            // The answer's documents do not tell all (an undo's mostly):
+            // re-read, then compare with what the screen showed for it.
             const read = await readBack();
             if (
               read &&
