@@ -80,6 +80,7 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 // Not for the type checker: what the page is made of is the app's, and has its own types there.
 const { Remote } = (await import("../../../mobile/src/streams/remote" as string)) as { Remote: ComponentType<{ match: unknown; live: unknown }> };
+const { Held } = (await import("../../../mobile/src/streams/held" as string)) as { Held: ComponentType<{ matchId: string }> };
 
 function remote() {
   const Page = () => {
@@ -279,5 +280,24 @@ describe("the remote for a stream's graphics", () => {
     await hear({ loaded: true, status: "connected" });
     expect(page.getByTestId("take-off")).toBeTruthy();
     expect(pocket).toBe(60_000);
+  });
+});
+
+describe("on the scorer's page", () => {
+  it("nothing is said of a stream that goes on", () => {
+    expect(render(<Held matchId="m1" />).container.textContent).toBe("");
+  });
+
+  it("a held one is, until somebody lets it go on", async () => {
+    const page = render(<Held matchId="m1" />);
+    await store({ type: "SET_HOLD", hold: "card", timestamp: 0 });
+    expect(page.container.textContent).toContain("The stream holds the score");
+    await act(async () => { fireEvent.click(page.getByTestId("let-go")); });
+    expect(out.map((o) => o.command)).toMatchObject([{ type: "SET_HOLD", hold: null }]);
+    // Still held, as long as the server has not let it go.
+    expect(page.container.textContent).toContain("The stream holds the score");
+    expect((page.getByTestId("let-go") as HTMLButtonElement).disabled).toBe(true);
+    await arrives();
+    expect(page.container.textContent).toBe("");
   });
 });

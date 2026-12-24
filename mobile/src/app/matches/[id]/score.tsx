@@ -23,6 +23,7 @@ import { SettingsSheet } from "@/scoring/settings-sheet";
 import { SquadSheet } from "@/scoring/squad-sheet";
 import { openShare } from "@/matches/match-sheet-store";
 import { useRememberScoring } from "@/shortcuts/scoring-now";
+import { Held } from "@/streams/held";
 import { Button, IconButton } from "@/ui/button";
 import { go } from "@/ui/go";
 import { Bone, Empty } from "@/ui/states";
@@ -96,6 +97,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: keypad ? 12 : inset.bottom + 12, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" }}>
         <Board s={s} />
         <Refused s={s} />
+        {s.isScorer ? <Held matchId={match.id} /> : null}
         {over ? (
           <AfterMatch s={s} onShare={() => openShare(match)} />
         ) : match.status === "scheduled" ? (
