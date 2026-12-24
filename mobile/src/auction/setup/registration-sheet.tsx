@@ -46,7 +46,9 @@ export function useTurns(rows: AuctionRegistration[] | undefined, uid: string, o
   const first = over ? undefined : queue[0];
   if (turn?.open && first?.id !== turn.at.id) {
     const said = cameOf(turn.at, rows, uid);
-    if (first) setTurn({ ...turn, at: first, view: "who", said });
+    // Two of one name in a row look like one the tap did nothing for.
+    const again = first?.name.toLowerCase() === turn.at.name.toLowerCase();
+    if (first) setTurn({ ...turn, at: first, view: "who", said: again ? { ...said, text: `${said.text}. This is another one` } : said });
     else {
       setTurn({ ...turn, open: false });
       setEnd(over ? { text: "The auction is over", good: false, description: "Nobody can be added now" } : { ...said, description: "Nobody else is waiting" });

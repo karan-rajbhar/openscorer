@@ -307,10 +307,22 @@ describe("deciding, one after the other", () => {
     expect(heard).toEqual([
       "Binod Rai is not told. They can send in their name again.",
       "Binod Rai is not added. Next: Ravi Kumar",
-      "Ravi Kumar is in the player list. Next: Ravi Kumar",
-      "Ravi Kumar is in the player list. Next: Ravi Kumar",
+      "Ravi Kumar is in the player list. This is another one. Next: Ravi Kumar",
+      "Ravi Kumar is in the player list. This is another one. Next: Ravi Kumar",
       "Ravi Kumar is in the player list already. The same person twice splits their runs and wickets. Is this somebody else?",
     ]);
+  });
+
+  it("says so when the next one has the same name: the sheet looks as it did", async () => {
+    await sendIn("Asha Rao", "ravi kumar", { name: "Ravi Kumar", note: "Sundays only" });
+    const p = await open();
+    await p.begin("Ravi Kumar");
+    p.tap("them-Ravi Kumar");
+    await p.pass(700);
+    expect(p.sheet()).toMatch(/^ravi kumar 1 more after this .* Ravi Kumar is in the player list\. This is another one /);
+    p.tap("them-Ravi Kumar");
+    await p.pass(700);
+    expect(p.sheet()).toMatch(/^Asha Rao .* ravi kumar is in the player list /);
   });
 
   it("goes on below the one who was tapped, and then above", async () => {
