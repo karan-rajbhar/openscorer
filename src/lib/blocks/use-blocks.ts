@@ -3,7 +3,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { getMyBlocks, setBlocked } from "~/app/blocked/actions";
+import { fetchMyTeamIds } from "~/app/matches/match-list";
 import { useAuth } from "~/lib/auth";
+import { createClient } from "~/lib/firebase/client";
 import { followKey } from "~/lib/follows/store";
 import { followingFeedQueryKey, followsQueryKey } from "~/lib/follows/use-follows";
 import { isMine } from "~/lib/listed-match";
@@ -52,12 +54,21 @@ export function useBlockedAnew(): void {
 
 /**
  * Matches without those that blocked people made. One's own stay, whoever
- * made them; `teamIds`: the teams they are in, where a page knows those.
+ * made them. `teamIds`: the teams they are in, where a page knows those; else
+ * who blocked somebody asks here (one query, the same as the app's `useWho`).
  */
-export function useShownMatches(teamIds: string[] = []): (matches: Match[]) => Match[] {
+export function useShownMatches(teamIds?: string[]): (matches: Match[]) => Match[] {
   const { user } = useAuth();
+  const id = user?.id ?? "";
   const blocked = useBlocked();
-  const who = { id: user?.id ?? "", teamIds };
+  const { data: theirs } = useQuery({
+    queryKey: ["app", "my-teams", id],
+    queryFn: () => fetchMyTeamIds(createClient(), id),
+    enabled: Boolean(id) && blocked.size > 0 && !teamIds,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const who = { id, teamIds: teamIds ?? theirs ?? [] };
   return (matches) => withoutTheirs(matches, blocked, (m) => isMine(m, who));
 }
 

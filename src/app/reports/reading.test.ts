@@ -34,7 +34,9 @@ vi.mock("~/lib/firebase/server", async () => {
   };
 });
 
+import { AUCTION_LIVE, AUCTION_LOTS, AUCTION_POOL, AUCTION_RESULTS, AUCTIONS, type ResultsDoc } from "~/lib/auction/types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { UID, WHO, wholeAccount } from "~/lib/firebase/rpc/__fixtures__/whole-account";
 import { MODERATORS, REPORTS, addReport, type ReportDoc } from "~/lib/reports/store";
 import type { ReportAct, ReportKind } from "~/lib/reports/words";
 import { actOnReport, readReports, reportsWaiting } from "./actions";
@@ -205,6 +207,35 @@ describe("taking the name off", () => {
     expect(await doc("matches", "m1")).toMatchObject({ title: "Name removed", venue: null, umpire1_name: null });
     // Searches find them by it no more.
     expect(JSON.stringify([ds.all("users")[3], ds.all("teams")[0], ds.all("clubs")[0]])).not.toMatch(/rude/i);
+  });
+
+  it("takes it out of auctions too, where they stay: bought for what they were, and an owner", async () => {
+    state.ds = ds = (await wholeAccount()).raw;
+    // They read the reports themselves in there.
+    await ds.delete(MODERATORS, UID);
+    await ds.insert(MODERATORS, [{ id: "mod" }]);
+    const sales = () => (ds.all(AUCTION_RESULTS)[0] as unknown as ResultsDoc).sales;
+    const before = sales();
+    await reported("player", UID, UID);
+    expect((await actOnReport(`player_${UID}`, "name")).error).toBeNull();
+    const auctions = [AUCTIONS, AUCTION_POOL, AUCTION_RESULTS, AUCTION_LIVE, AUCTION_LOTS].flatMap((table) => ds.all(table));
+    expect(JSON.stringify(auctions)).not.toMatch(new RegExp(`${WHO.name}|${WHO.handle}`));
+    expect(sales()).toEqual(before.map((sale) => (sale.player_id === UID ? { ...sale, name: "Name removed" } : sale)));
+    expect(ds.all(AUCTIONS)[0]).toMatchObject({ owner_ids: expect.arrayContaining([UID]) });
+    expect(ds.all(AUCTION_POOL)[0]).toMatchObject({ players: expect.arrayContaining([expect.objectContaining({ id: UID, name: "Name removed", role: "all_rounder" })]) });
+  });
+
+  it("can be done again when it got half way", async () => {
+    await reported("player", "maker", "maker");
+    const getById = ds.getById.bind(ds);
+    const down = vi.spyOn(ds, "getById").mockImplementation(async (table, id) => {
+      if (table === "usernames") throw new Error("unavailable");
+      return getById(table, id);
+    });
+    expect((await actOnReport("player_maker", "name")).error).toMatch(/try again/i);
+    down.mockRestore();
+    expect(await actOnReport("player_maker", "name")).toMatchObject({ error: null, data: { open: false } });
+    expect(await doc("users", "maker")).toMatchObject({ full_name: "Name removed", username: "name_removed" });
   });
 });
 

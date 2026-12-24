@@ -55,7 +55,9 @@ beforeEach(() => {
       match("mx", "Harbour Game X", { created_by: "x", match_admins: [] }),
       match("my", "Harbour Game Y", { created_by: "y", match_admins: [] }),
       match("mm", "Harbour Game Mine", { created_by: "x", match_admins: ["me"] }),
+      match("mt", "Harbour Game Ours", { created_by: "x", match_admins: [], team2_id: "tm" }),
     ],
+    team_players: [{ id: "1", team_id: "tm", user_id: "me" }],
     [BLOCKS]: [{ id: "me", user_id: "me", ids: ["x"] }],
   });
   state.ds = ds;
@@ -91,7 +93,7 @@ describe("somebody who blocked a person", () => {
     for (const gone of ["Harbour Blocked", "Harbour Theirs", "Harbour Club X", "Harbour Cup X", "Harbour Game X"]) {
       expect(screen.queryByText(gone)).toBeNull();
     }
-    for (const there of ["Harbour Friend", "Harbour Ours", "Harbour Club Y", "Harbour Cup Y", "Harbour Game Y", "Harbour Game Mine"]) {
+    for (const there of ["Harbour Friend", "Harbour Ours", "Harbour Club Y", "Harbour Cup Y", "Harbour Game Y", "Harbour Game Mine", "Harbour Game Ours"]) {
       expect(screen.getByText(there)).toBeInTheDocument();
     }
   });

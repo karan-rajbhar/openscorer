@@ -3,8 +3,9 @@
  * a player without an account who signs in for the first time takes their
  * profile over under their account's id (`remapUserId`), and a duplicate
  * is merged into the real player (`merge_player`). Both go through
- * `rewriteUserReferences`, which calls this. Whoever deletes their account
- * keeps their id there and loses their name (`forgetAuctionUser`).
+ * `rewriteUserReferences`, which calls this. Whoever deletes their account,
+ * or had their name taken off, keeps their id there and loses their name
+ * (`forgetAuctionUser`).
  *
  * The pool and the auction keep the ids of their players and owners in
  * `player_ids` / `owner_ids`, so the auctions naming someone are found
@@ -184,21 +185,24 @@ export async function remapAuctionUser(
 
 /**
  * Who bought them and for how much stays: only what says who they were goes.
- * Whoever has not come up yet leaves the pool, as nobody could play them.
+ * Whoever deleted their account and has not come up yet leaves the pool, as
+ * nobody could play them.
  */
 async function forgetPlayer(
   ds: DataSource,
   id: string,
   uid: string,
+  name: string,
 ): Promise<void> {
+  const gone = name === FORMER_PLAYER;
   const now = new Date().toISOString();
-  const former = <T extends { player_id: string; name: string }>(it: T): T =>
-    it.player_id === uid ? { ...it, name: FORMER_PLAYER } : it;
+  const renamed = <T extends { player_id: string; name: string }>(it: T): T =>
+    it.player_id === uid ? { ...it, name } : it;
   await runScoringTransaction({ ds }, async (t) => {
     const pool = poolOf(await t.getById(AUCTION_POOL, id));
     const player = pool?.players.find((p) => p.id === uid);
     // All of it is one write: the pool says whether it was made.
-    if (!pool || !player || (player.name === FORMER_PLAYER && !player.avatar_url)) return;
+    if (!pool || !player || (gone && player.name === name && !player.avatar_url)) return;
     const results = resultsOf(await t.getById(AUCTION_RESULTS, id));
     const live = liveOf(await t.getById(AUCTION_LIVE, id));
     const lots = await t.query(AUCTION_LOTS, [
@@ -212,19 +216,18 @@ async function forgetPlayer(
       ...(results?.unsold ?? []),
     ].some((it) => it?.player_id === uid);
     const nobody = {
-      name: FORMER_PLAYER,
+      name,
       username: null,
-      avatar_url: null,
-      role: null,
-      batting_hand: null,
-      bowling_style: null,
+      ...(gone
+        ? { avatar_url: null, role: null, batting_hand: null, bowling_style: null }
+        : {}),
     };
     t.put(
       AUCTION_POOL,
       id,
       poolRow({
         ...pool,
-        players: came
+        players: came || !gone
           ? pool.players.map((p) => (p.id === uid ? { ...p, ...nobody } : p))
           : pool.players.filter((p) => p.id !== uid),
         version: pool.version + 1,
@@ -233,8 +236,8 @@ async function forgetPlayer(
     );
     const after = results && {
       ...results,
-      sales: results.sales.map(former),
-      unsold: results.unsold.map(former),
+      sales: results.sales.map(renamed),
+      unsold: results.unsold.map(renamed),
       version: results.version + 1,
       updated_at: now,
     };
@@ -242,8 +245,8 @@ async function forgetPlayer(
     if (live) {
       t.put(AUCTION_LIVE, id, {
         ...live,
-        lot: live.lot && former(live.lot),
-        last: live.last && former(live.last),
+        lot: live.lot && renamed(live.lot),
+        last: live.last && renamed(live.last),
         results_version: after?.version ?? live.results_version,
         version: live.version + 1,
         updated_at: now,
@@ -252,17 +255,21 @@ async function forgetPlayer(
     for (const lot of lots) {
       const was = lot.was_unsold as Doc | null | undefined;
       t.patch(AUCTION_LOTS, lot.id, {
-        name: FORMER_PLAYER,
-        ...(was ? { was_unsold: { ...was, name: FORMER_PLAYER } } : {}),
+        name,
+        ...(was ? { was_unsold: { ...was, name } } : {}),
       });
     }
   });
 }
 
-/** Their account is deleted: nobody bids as them, and no auction names them. */
+/**
+ * No auction names them. Their account is deleted, and nobody bids as them;
+ * or only their name was taken off, and `name` stands there instead.
+ */
 export async function forgetAuctionUser(
   ds: DataSource,
   uid: string,
+  name = FORMER_PLAYER,
 ): Promise<void> {
   const owned = await ds.query(AUCTIONS, [
     { field: "owner_ids", op: "array-contains", value: uid },
@@ -273,7 +280,10 @@ export async function forgetAuctionUser(
       if (!auction) return;
       const teams = auction.teams.map((team) => ({
         ...team,
-        owners: team.owners.filter((o) => o.id !== uid),
+        owners:
+          name === FORMER_PLAYER
+            ? team.owners.filter((o) => o.id !== uid)
+            : team.owners.map((o) => (o.id === uid ? { ...o, name } : o)),
       }));
       t.put(
         AUCTIONS,
@@ -290,5 +300,5 @@ export async function forgetAuctionUser(
   const pools = await ds.query(AUCTION_POOL, [
     { field: "player_ids", op: "array-contains", value: uid },
   ]);
-  for (const pool of pools) await forgetPlayer(ds, pool.id, uid);
+  for (const pool of pools) await forgetPlayer(ds, pool.id, uid, name);
 }
