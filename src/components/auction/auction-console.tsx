@@ -53,7 +53,6 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   CommandNote,
   AuctionStatusLine,
-  LineNote,
   LotCard,
   PlayerRow,
   TeamList,
@@ -580,8 +579,6 @@ function Block({
   const paused = live.status === "paused";
   const leader = auction.teams.find((t) => t.id === lot.team_id) ?? null;
   const idle = busy === null;
-  const bid = (team_id: string, amount: number) =>
-    send({ type: "bid", team_id, amount });
   // What Undo takes back, said on the button: "Undo LIO 300 pts".
   const last = lot.bids > 0 ? lot.recent[lot.recent.length - 1] : undefined;
   const lastTeam = auction.teams.find((t) => t.id === last?.team_id);
@@ -671,7 +668,7 @@ function Block({
             bid back; with none, pass the player or take them off. */}
         <div
           className={cn(
-            "space-y-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
+            "flex flex-col gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-background/95 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:pt-3 max-lg:backdrop-blur-sm",
             // The bar still takes the tap: let through, it would land on a
             // team's button behind the bar and be a bid.
             settling && "[&_button]:pointer-events-none",
@@ -679,7 +676,13 @@ function Block({
             "lg:mx-0 lg:px-0",
           )}
         >
-          <CommandNote notice={notice} again={again} />
+          {/* Undo and Sold stay where they are for it: the docked bar grows
+              upwards, on a laptop it comes in under them. */}
+          <CommandNote
+            notice={notice}
+            again={again}
+            className="lg:order-last"
+          />
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
             <Button
               variant="outline"
@@ -738,7 +741,8 @@ function Block({
           rules={rules}
           teams={auction.teams}
           totals={live.teams}
-          onBid={bid}
+          // Answered in a toast: the bar is behind the window.
+          onBid={(team_id, amount) => sendAny({ type: "bid", team_id, amount })}
         />
       )}
     </div>
@@ -1244,6 +1248,7 @@ export function AuctionConsole({
   const aim = useAim(lot ? `${lot.seq}:${lot.team_id}:${lot.amount}` : "", {
     rest: lot?.bids === 0 ? AIM_NEW_PLAYER_MS : AIM_MS,
     own: own === "bid" || own === "undo",
+    busy,
   });
   const seconds = useCountdown(lot?.deadline, snap.offset);
   useWakeLock(live?.status === "live");
@@ -1379,9 +1384,9 @@ export function AuctionConsole({
         <AuctionStatusLine
           status={live?.status ?? auction.status}
           summary={summary}
+          line={snap.status}
         />
       </div>
-      <LineNote status={snap.status} />
 
       {!live || auction.status === "setup" ? (
         <StartCard

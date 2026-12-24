@@ -1,6 +1,6 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Watch {
   table: string;
@@ -47,7 +47,7 @@ vi.mock("./send-command", () => ({
   sendAuctionCommand: (...args: unknown[]) => sendAuctionCommand(...args),
 }));
 
-import type { AuctionData, LiveDoc } from "~/lib/auction/types";
+import type { AuctionData, LiveDoc, LiveLot } from "~/lib/auction/types";
 import {
   useAuction,
   SLOW_SEND_MS,
@@ -82,6 +82,22 @@ function live(rev: number): LiveDoc {
     updated_at: null,
   };
 }
+
+/** Who is on the block, before the first bid. */
+const LOT: LiveLot = {
+  seq: 1,
+  player_id: "p1",
+  name: "Player",
+  category_id: null,
+  base: 200,
+  reoffer: false,
+  bids: 0,
+  amount: null,
+  team_id: null,
+  deadline: null,
+  opened_at: "2026-12-17T10:00:00.000Z",
+  recent: [],
+};
 
 const watchOf = (table: string) => watches.find((w) => w.table === table)!;
 
@@ -211,6 +227,13 @@ describe("useAuction", () => {
       renderHook(() => useAuction("t1", EMPTY));
       expect(watchOf("auction_live").options.stored!(null)).toBeNull();
     });
+
+    it("but not where the server rendered it: this device only never had it", () => {
+      renderHook(() => useAuction("t1", { ...EMPTY, live: live(5) }));
+      // Undefined: what is on show stays, until the server says otherwise.
+      expect(watchOf("auction_live").options.stored!(null)).toBeUndefined();
+      expect(watchOf("auction_results").options.stored!(null)).toBeNull();
+    });
   });
 
   it("stops listening when the screen goes away", () => {
@@ -327,6 +350,97 @@ describe("useAuctionCommands, for a screen with taps waiting", () => {
   });
 });
 
+describe("useAuctionCommands, when the auction moves on before the answer", () => {
+  const onBlock = (rev: number, seq = 1): LiveDoc => ({
+    ...live(rev),
+    lot: { ...LOT, seq, player_id: `p${seq}` },
+  });
+  const bid = (amount: number) =>
+    ({ type: "bid", team_id: "ta", amount }) as const;
+  const STALE = {
+    ok: false,
+    code: "stale",
+    message: "The auction moved on before this arrived",
+  };
+  const APPLIED = { ok: true, status: "applied" };
+  const refresh = vi.fn();
+  /** Answers the nth command sent. */
+  let answer: Array<(result: unknown) => void> = [];
+
+  const screen = () =>
+    renderHook(
+      ({ doc }) => useAuctionCommands("t1", doc, refresh, { inline: true }),
+      { initialProps: { doc: onBlock(5) } },
+    );
+
+  beforeEach(() => {
+    answer = [];
+    refresh.mockReset();
+    sendAuctionCommand.mockImplementation(
+      () => new Promise((resolve) => answer.push(resolve)),
+    );
+  });
+
+  it("holds nothing up: the server can only refuse what is still out", async () => {
+    const { result, rerender } = screen();
+    act(() => void result.current.send(bid(300)));
+    expect(result.current.busy).toBe("bid");
+    // Another owner was quicker.
+    rerender({ doc: onBlock(6) });
+    expect(result.current.busy).toBeNull();
+    act(() => void result.current.send(bid(400)));
+    expect(sendAuctionCommand.mock.calls.map((call) => call[2])).toEqual([5, 6]);
+    expect(result.current.busy).toBe("bid");
+    // What becomes of the first says nothing about the second, and there is
+    // nothing to read again: the screen has moved since.
+    await act(async () => answer[0]!(STALE));
+    expect(result.current).toMatchObject({ busy: "bid", notice: null });
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => answer[1]!(STALE));
+    expect(result.current).toMatchObject({
+      busy: null,
+      notice: { code: "stale" },
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing under the next player of a bid for the last one", async () => {
+    const { result, rerender } = screen();
+    const refused = vi.fn();
+    act(() => void result.current.send(bid(300), { refused }));
+    rerender({ doc: onBlock(7, 2) });
+    await act(async () => answer[0]!(STALE));
+    expect(refused).toHaveBeenCalledWith("stale");
+    expect(result.current.notice).toBeNull();
+  });
+
+  it("does not go on saying that it is sending", async () => {
+    vi.useFakeTimers();
+    try {
+      const { result, rerender } = screen();
+      act(() => void result.current.send(bid(300)));
+      act(() => void vi.advanceTimersByTime(SLOW_SEND_MS));
+      expect(result.current.notice?.tone).toBe("slow");
+      rerender({ doc: onBlock(6) });
+      expect(result.current.notice).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still knows its own last change when an earlier one is answered late", async () => {
+    const { result, rerender } = screen();
+    act(() => void result.current.send(bid(300)));
+    rerender({ doc: onBlock(6) });
+    act(() => void result.current.send({ type: "undo" }));
+    rerender({ doc: onBlock(7) });
+    await act(async () => answer[1]!(APPLIED));
+    expect(result.current.own).toBe("undo");
+    await act(async () => answer[0]!(APPLIED));
+    expect(result.current.own).toBe("undo");
+  });
+});
+
 describe("useAuctionCommands, whose change is on show", () => {
   const at = (rev: number) =>
     renderHook(({ doc }) => useAuctionCommands("t1", doc), {
@@ -427,20 +541,7 @@ describe("useAuctionCommands, said in place", () => {
 describe("useAuctionCommands, said in place, for this player only", () => {
   const onBlock = (rev: number, seq: number): LiveDoc => ({
     ...live(rev),
-    lot: {
-      seq,
-      player_id: `p${seq}`,
-      name: `Player ${seq}`,
-      category_id: null,
-      base: 200,
-      reoffer: false,
-      bids: 0,
-      amount: null,
-      team_id: null,
-      deadline: null,
-      opened_at: "2026-12-17T10:00:00.000Z",
-      recent: [],
-    },
+    lot: { ...LOT, seq, player_id: `p${seq}` },
   });
 
   it("drops a refusal once the next player is up", async () => {
@@ -638,6 +739,67 @@ describe("the server's clock", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the server's clock, of a page made a while ago", () => {
+  const now = Date.parse("2026-12-24T18:00:00.000Z");
+  const withClock = (timer_seconds: number | null) => ({
+    ...EMPTY,
+    auction: { rules: { timer_seconds } } as never,
+  });
+  const health = vi.fn();
+  const settled = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    health.mockReset();
+    vi.stubGlobal("fetch", health);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is asked for once, or the clock would start with too many seconds", async () => {
+    health.mockResolvedValue(
+      Response.json({ timestamp: new Date(now - 300).toISOString() }),
+    );
+    // Slow to get here, or given again by the router: made 50 seconds ago.
+    const { result, rerender } = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 50_000 }),
+    );
+    expect(result.current.offset).toBe(-50_000);
+    await settled();
+    expect(health.mock.calls.map(([url]) => url)).toEqual(["/api/health"]);
+    expect(result.current.offset).toBe(-300);
+    rerender();
+    expect(health).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not set back by an answer that took long, nor by none", async () => {
+    health.mockResolvedValueOnce(
+      Response.json({ timestamp: new Date(now - 6_000).toISOString() }),
+    );
+    const first = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 100 }),
+    );
+    await settled();
+    expect(first.result.current.offset).toBe(-100);
+    health.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const second = renderHook(() =>
+      useAuction("t1", withClock(30), { serverNow: now - 100 }),
+    );
+    await settled();
+    expect(second.result.current.offset).toBe(-100);
+  });
+
+  it("is not asked for where no clock runs, nor in the app, which asks itself", async () => {
+    renderHook(() => useAuction("t1", withClock(null), { serverNow: now }));
+    renderHook(() => useAuction("t1", withClock(30)));
+    await settled();
+    expect(health).not.toHaveBeenCalled();
   });
 });
 

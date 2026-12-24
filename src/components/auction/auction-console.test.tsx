@@ -45,6 +45,7 @@ import {
   team,
   type FixtureOptions,
 } from "./__fixtures__/auction";
+import { toast } from "sonner";
 import { saveAuctionRules } from "~/app/tournaments/auction-actions";
 import { AuctionConsole, consoleKeyOf } from "./auction-console";
 
@@ -516,6 +517,57 @@ describe("a tap while bids come in from the owners' phones", () => {
     expect(sent()).toMatchObject({ action: { type: "sell" }, rev: 8 });
   });
 
+  it("held back, says so under Sold on a laptop, or Sold would move for it", () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    const note = screen.getByRole("alert");
+    expect(note).toHaveClass("lg:order-last");
+    // Which counts in such a box alone.
+    expect(note.parentElement).toHaveClass("flex", "flex-col");
+  });
+
+  it("held back, does not hide why the next thing sent failed", async () => {
+    show(options);
+    phoneBids();
+    fireEvent.click(key(/^Tigers/));
+    expect(screen.getByText(/Tap again/)).toBeTruthy();
+    const { live } = auctionData({
+      ...options,
+      status: "paused",
+      lot: lot({ amount: 400, bids: 3, team_id: "tc" }),
+    });
+    act(() => watching.get("auction_live")!({ ...live!, rev: 9 }));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "no_connection",
+      message: "No answer from the server",
+    });
+    fireEvent.click(key(/^Resume/));
+    await later(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No answer from the server",
+    );
+  });
+
+  it("on another amount is answered over its window, where it is looked at", async () => {
+    show({ ...options, teams: [team("ta", "Lions")], lot: lot() });
+    fireEvent.click(key(/^Other amount/));
+    sendAuctionCommand.mockResolvedValue({
+      ok: false,
+      code: "stale",
+      message: "The auction moved on before this arrived",
+    });
+    fireEvent.click(key(/^Bid 200 pts/));
+    await later(0);
+    expect(toast.error).toHaveBeenCalledWith(
+      "The auction moved on before this arrived",
+    );
+    // Not behind it, and it stays for another try.
+    expect(screen.queryByText(/^The auction moved on/)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("goes at once after the auctioneer's own", async () => {
     show(options);
     fireEvent.pointerDown(key(/^Bears/));
@@ -557,14 +609,20 @@ describe("the end", () => {
 });
 
 describe("the line to the server", () => {
-  it("is said to be down, as what stands there may be old by then", () => {
-    show({ lot: lot() });
-    const note = () => screen.queryByText(/^Reconnecting to the auction/);
-    expect(note()).toBeNull();
+  it("is said to be down in the place of 'Auction live', and no key moves for it", () => {
+    const { container } = show({
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    /** The page but for what is said there. */
+    const rest = (said: string) =>
+      container.innerHTML.replace(screen.getByText(said).outerHTML, "");
+    const before = rest("Auction live");
     act(() => line("connecting"));
-    expect(note()).toBeTruthy();
+    expect(screen.getByText("Reconnecting")).toHaveAttribute("role", "status");
+    expect(screen.queryByText("Auction live")).toBeNull();
+    expect(rest("Reconnecting")).toBe(before);
     act(() => line("connected"));
-    expect(note()).toBeNull();
+    expect(rest("Auction live")).toBe(before);
   });
 
   it("is kept in use while the auction runs: the tap after a long talk does not wait", async () => {

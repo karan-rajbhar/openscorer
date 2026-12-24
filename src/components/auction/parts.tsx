@@ -66,20 +66,33 @@ function Item({ children }: { children: React.ReactNode }) {
   return <div role="listitem">{children}</div>;
 }
 
-/** Where the auction stands and its counts, the same on every screen. */
+/** The server does not answer: an old price must not look live. */
+export const lineDown = (status: AuctionSnapshot["status"]) =>
+  status === "connecting" || status === "error";
+
+/**
+ * Where the auction stands and its counts, the same on every screen. `line`,
+ * for the auctioneer: that it is down is said in the place of "Auction live",
+ * as a note that comes and goes would move the keys below it under a finger.
+ */
 export function AuctionStatusLine({
   status,
   summary,
+  line = "connected",
 }: {
   status: AuctionStatus;
   summary: Pick<AuctionSummary, "sold" | "unsold" | "waiting">;
+  line?: AuctionSnapshot["status"];
 }) {
+  // What has finished does not get old.
+  const said = lineDown(line) && status !== "finished" ? "down" : status;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {status === "live" && <LiveChip label="Auction live" />}
-      {status === "paused" && <Chip tone="warning">Paused</Chip>}
-      {status === "finished" && <Chip>Finished</Chip>}
-      {status === "setup" && <Chip tone="primary">Not started</Chip>}
+      {said === "down" && <Chip role="status">Reconnecting</Chip>}
+      {said === "live" && <LiveChip label="Auction live" />}
+      {said === "paused" && <Chip tone="warning">Paused</Chip>}
+      {said === "finished" && <Chip>Finished</Chip>}
+      {said === "setup" && <Chip tone="primary">Not started</Chip>}
       <span className="text-sm text-muted-foreground">
         {status === "setup"
           ? [
@@ -381,9 +394,9 @@ function MoreFigures({ player }: { player: PoolPlayer | null }) {
   );
 }
 
-/** While the line to the server is down: an old price must not look live. */
+/** While the line to the server is down, over what may be old by then. */
 export function LineNote({ status }: { status: AuctionSnapshot["status"] }) {
-  if (status !== "connecting" && status !== "error") return null;
+  if (!lineDown(status)) return null;
   return (
     <Alert role="status" className="rounded-xl">
       <WifiOff className="h-4 w-4" aria-hidden="true" />
@@ -402,9 +415,11 @@ export function LineNote({ status }: { status: AuctionSnapshot["status"] }) {
 export function CommandNote({
   notice,
   again = null,
+  className,
 }: {
   notice: CommandNotice | null;
   again?: string | null;
+  className?: string;
 }) {
   const text = again ?? notice?.text;
   if (!text) return null;
@@ -417,6 +432,7 @@ export function CommandNote({
         refused
           ? "bg-destructive/10 text-destructive"
           : "bg-warning/10 text-warning",
+        className,
       )}
     >
       {text}
@@ -426,12 +442,13 @@ export function CommandNote({
 
 /**
  * For the part around the buttons that `useAim` guards, as a greyed-out one
- * is told of no finger. A key held down repeats, but it came down once.
+ * is told of no finger. A key held down repeats, but it came down once; any
+ * other key than these two presses no button.
  */
 export const fingerDown = ({ onPressIn }: Pick<Aimed, "onPressIn">) => ({
   onPointerDown: onPressIn,
-  onKeyDown: (event: React.KeyboardEvent) => {
-    if (!event.repeat) onPressIn();
+  onKeyDown: ({ key, repeat }: React.KeyboardEvent) => {
+    if (!repeat && (key === "Enter" || key === " ")) onPressIn();
   },
 });
 
