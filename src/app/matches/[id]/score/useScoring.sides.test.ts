@@ -602,23 +602,47 @@ describe("a correction", () => {
   });
 });
 
-it("Undo of an innings' last ball while it is being saved: the right one takes its place", async () => {
-  seed({ overs_per_innings: 1 });
-  const r = await open();
-  await bat(r, "a1", "a2");
-  await bowl(r, "b1");
-  await balls(r, 5, { runsScored: 0 });
-  await saved();
-  const go = held();
-  await balls(r, 1, { runsScored: 4 });
-  await doing(() => r.current.handleUndo());
-  await balls(r, 1, { runsScored: 1 });
-  go();
-  await saved();
-  await settled();
-  expect(notSaved()).toEqual([]);
-  expect(ballsStored()).toEqual([6, 0]);
-  expect(r.current.match!.innings![0]!.total_runs).toBe(1);
+describe("Undo of an innings' last ball that is not saved yet", () => {
+  async function fiveBalls(match: object = {}) {
+    seed({ overs_per_innings: 1, ...match });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 5, { runsScored: 0 });
+    await saved();
+    await settled();
+    return r;
+  }
+
+  it("the right one takes its place", async () => {
+    const r = await fiveBalls();
+    const go = held();
+    await balls(r, 1, { runsScored: 4 });
+    await doing(() => r.current.handleUndo());
+    await balls(r, 1, { runsScored: 1 });
+    go();
+    await saved();
+    await settled();
+    expect(notSaved()).toEqual([]);
+    expect(ballsStored()).toEqual([6, 0]);
+    expect(r.current.match!.innings![0]!.total_runs).toBe(1);
+  });
+
+  it.each([null, 8])("leaves what the other scorer has scored since (balls an over at most: %s)", async (limit) => {
+    const r = await fiveBalls({ max_balls_per_over: limit });
+    net.lost = true;
+    await balls(r, 1, { runsScored: 4 });
+    net.down = true;
+    const at = { bowlerId: "a11", batsmanId: "b1", nonStrikerId: "b2" };
+    await byTheOther("setBatsmen", { strikerId: "b1", nonStrikerId: "b2" });
+    await byTheOther("setBowler", { bowlerId: "a11" });
+    await byTheOther("recordBall", { ...at, event: { runsScored: 6 } });
+    await doing(() => r.current.handleUndo());
+    net.lost = false;
+    await signalBack(r);
+    expect(ballsStored()).toEqual([6, 1]);
+    expect(notSaved()).toEqual(["undoLastBall"]);
+  });
 });
 
 it("the keys wait for a ball that is sent behind what was kept", async () => {

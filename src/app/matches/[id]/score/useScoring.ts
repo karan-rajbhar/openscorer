@@ -2041,8 +2041,10 @@ export function useScoring(
    * predicted, or leaves the score alone); else the innings and the balls
    * counted here. Without it the server could not tell that another phone
    * scored meanwhile, and the same delivery would be on the card twice.
+   * `undo`: what it takes back may have ended the innings; it is compared
+   * with that one too.
    */
-  const basisNow = (): ScoreBasis | null => {
+  const basisNow = (undo = false): ScoreBasis | null => {
     const confirmed = snapshotRef.current;
     if (!confirmed) return null;
     const pending = notConfirmed();
@@ -2054,13 +2056,18 @@ export function useScoring(
       undoTargetsRef.current,
     );
     const rest = pending.slice(shown.applied);
-    if (!shown.endsInnings && rest.every((a) => LEAVES_THE_SCORE.has(a.type))) {
+    // After the ball that ends an innings the next one counts, and that is
+    // the server's to open.
+    const counts = undo || !shown.endsInnings;
+    if (counts && rest.every((a) => LEAVES_THE_SCORE.has(a.type))) {
       return basisOf(shown.state.snapshot);
     }
     const counted = localCtxRef.current;
-    // Not known: a correction can add a ball. After the one that ends an
-    // innings the next one counts, and that is the server's to open.
-    const unknown = !counted || isInningsOver(counted) || rest.some((a) => a.type === "updateBall");
+    // Not known: a correction can add a ball.
+    const unknown =
+      !counted ||
+      (!undo && isInningsOver(counted)) ||
+      rest.some((a) => a.type === "updateBall");
     return unknown ? null : { innings: counted.currentInnings, balls: counted.totalBalls };
   };
 
@@ -2492,7 +2499,7 @@ export function useScoring(
       "undoLastBall",
       { ballId: shown.base?.innings.last_ball?.id },
       queueId,
-      { instant: true, basis: basisNow() },
+      { instant: true, basis: basisNow(true) },
     );
     // Not kept on the phone (its storage full): shown, it would never be
     // sent. The undo waits for the server instead.
@@ -2600,7 +2607,7 @@ export function useScoring(
       return;
     }
     if (queuedLast.sentAt) {
-      if (!queueAction(matchId, "undoLastBall", {}, undefined, { basis: basisNow() })) {
+      if (!queueAction(matchId, "undoLastBall", {}, undefined, { basis: basisNow(true) })) {
         toast.error(NOT_KEPT_ON_PHONE);
         setUndoNotice(null);
         return;
@@ -2650,7 +2657,7 @@ export function useScoring(
         ? (shownBefore.base?.innings.last_ball ?? null)
         : null;
     const undoneBall = lastBall ? undoneBallOf(lastBall) : null;
-    const entered = basisNow();
+    const entered = basisNow(true);
     setUndoNotice(noticeFor(undoneBall, true));
     setUndoing(true);
     setIsProcessing(true);

@@ -52,12 +52,13 @@ export function scoreBasisOf(
   };
 }
 
-export function sameScoreBasis(a: ScoreBasis, b: ScoreBasis): boolean {
+/** Whether `now` is the score `basis` names, as far as it names it. */
+export function sameScoreBasis(basis: ScoreBasis, now: ScoreBasis): boolean {
   return (
-    a.innings === b.innings &&
-    a.balls === b.balls &&
-    a.runs === b.runs &&
-    a.wickets === b.wickets
+    basis.innings === now.innings &&
+    basis.balls === now.balls &&
+    (basis.runs === undefined ||
+      (basis.runs === now.runs && basis.wickets === now.wickets))
   );
 }
 

@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { scoreBasisOf } from "~/lib/score-basis";
+import { scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
 import {
   GoldenReplay,
   SYNTHETIC_ROSTERS,
@@ -19,7 +19,13 @@ import {
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import { ballLogOf, type OversRow } from "../scorecard";
 import type { InningsRow } from "../types";
-import { recordBall, setCurrentBowler, undoLastBall } from "./scoring";
+import {
+  endInnings,
+  recordBall,
+  setCurrentBatsmen,
+  setCurrentBowler,
+  undoLastBall,
+} from "./scoring";
 
 describe.each([true, false])(
   "a scoring action entered against an old score (incremental: %s)",
@@ -132,6 +138,30 @@ describe.each([true, false])(
       // One of the phone's own was refused before it: nobody else has scored.
       await enter("a-4", { innings, balls: seen + 3 });
       expect(balls()).toBe(n + 2);
+    });
+
+    it("compares an undo with the innings of the ball it takes back too", async () => {
+      const { side, replay, crease, balls } = await setup();
+      const scoreOf = (n: number) =>
+        scoreBasisOf((side.ds.all("innings") as unknown as InningsRow[]).find((i) => i.innings_number === n))!;
+      const undo = (id: string, basis: ScoreBasis) =>
+        undoLastBall({ ...side.ctx, clientActionId: id, basis }, "M");
+      await endInnings(side.ctx, "M");
+      const seen = scoreOf(1);
+      const n = balls();
+      // The other scorer goes on in the next innings: their ball stays.
+      await setCurrentBatsmen(side.ctx, "M", "b1", "b2");
+      await setCurrentBowler(side.ctx, "M", "a11");
+      await recordBall(side.ctx, { ...(await crease()), p_runs_scored: 6 });
+      await expect(undo("u-1", seen)).rejects.toThrow(/scored_elsewhere/);
+      // The balls alone name one that is not there: it was refused.
+      await expect(undo("u-2", { innings: 2, balls: 2 })).rejects.toThrow(/scored_elsewhere/);
+      expect(balls()).toBe(n + 1);
+      await undo("u-3", { innings: 2, balls: 1 });
+      // Nothing scored in it: the innings before opens again.
+      await undo("u-4", seen);
+      expect(balls()).toBe(n - 1);
+      expect((await replay.currentInnings())!.innings_number).toBe(1);
     });
 
     it("refuses a bowler change made before the other phone's balls", async () => {

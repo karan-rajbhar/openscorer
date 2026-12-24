@@ -74,7 +74,12 @@ import {
 import { SQUAD_LEAVERS, squadLeaverId, type SquadLeaver } from "../squad-leavers";
 import { DbQueryError, newId } from "../query-builder";
 import { matchPositionOf, positionOf } from "~/lib/match-position";
-import { fitsScore, scoreBasisOf, type ScoreBasis } from "~/lib/score-basis";
+import {
+  fitsScore,
+  sameScoreBasis,
+  scoreBasisOf,
+  type ScoreBasis,
+} from "~/lib/score-basis";
 import {
   ballLogOf,
   ballRowsOf,
@@ -1646,7 +1651,8 @@ async function undoInTransaction(
   const match = await t.doc<MatchesRow>("matches", matchId);
   if (!match) throw new DbQueryError("match_not_found", "22000");
   const { all, current } = await currentInningsOf(t, match);
-  await guardClientAction(t, ctx, match, current);
+  // Its score is compared once the ball it takes back is known.
+  await guardClientAction(t, { ...ctx, basis: null }, match, current);
 
   // The match's last ball: the highest `seq` across its innings. A penalty
   // event carried into the next innings keeps its original `seq`; on a
@@ -1672,6 +1678,12 @@ async function undoInTransaction(
     throw new DbQueryError("nothing_to_undo", "22000");
   const target = all.find((i) => i.id === last.innings_id);
   if (!target) throw new DbQueryError("nothing_to_undo", "22000");
+  // The ball that ended an innings is undone against that innings' score: the
+  // next one is open by then. Whatever was scored in it since is not taken.
+  const { basis } = ctx;
+  if (basis && ![current, target].some((i) => i && sameScoreBasis(basis, scoreBasisOf(i)!))) {
+    throw new DbQueryError("scored_elsewhere", "22000");
+  }
 
   // Penalty runs awarded to the fielding side after their own innings
   // (Law 41.17) live in that earlier innings: undoing them removes the
