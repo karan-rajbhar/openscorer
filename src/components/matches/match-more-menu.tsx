@@ -175,7 +175,7 @@ export function MatchMoreMenu({
                 icon: Tv,
                 href: `/matches/${match.id}/stream`,
               },
-              event && {
+              event !== null && {
                 key: "calendar",
                 label: "Add to Google Calendar",
                 icon: CalendarPlus,
