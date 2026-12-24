@@ -16,6 +16,7 @@ import { type UndoneBall } from "~/lib/scoring-undo";
 import {
   processDeliveryLocally,
   deliveriesIn,
+  withPlayersIn,
 } from "~/lib/offline-scoring-engine";
 import type {
   DeliveryResult,
@@ -37,9 +38,10 @@ export function retireLocally(
   p: RetireBatterPayload,
 ): LocalScoringContext {
   return {
-    ...ctx,
-    strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
-    nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
+    ...withPlayersIn(ctx, {
+      strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
+      nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
+    }),
     // Retired hurt is not out; retired out is a wicket.
     totalWickets: ctx.totalWickets + (p.type === "retired_out" ? 1 : 0),
   };
@@ -93,6 +95,7 @@ export function endInningsLocally(
     bowlerWickets: 0,
     targetRuns: next.target,
     deliveriesInOver: 0,
+    figures: undefined,
   };
 }
 
@@ -210,25 +213,21 @@ const REPLAY_STEPS: {
 } = {
   recordBall: (ctx, { payload: p }) => {
     const after = processDeliveryLocally(
-      {
-        ...ctx,
+      withPlayersIn(ctx, {
         strikerId: p.batsmanId || ctx.strikerId,
         nonStrikerId: p.nonStrikerId || ctx.nonStrikerId,
         bowlerId: p.bowlerId || ctx.bowlerId,
-      },
+      }),
       p.event,
     );
     return { ...after, lastOverBowlerId: after.overCompleted ? p.bowlerId : ctx.lastOverBowlerId };
   },
   setBatsmen: (ctx, { payload: p }) => ({
-    ...ctx,
-    strikerId: p.strikerId,
-    nonStrikerId: p.nonStrikerId,
+    ...withPlayersIn(ctx, { strikerId: p.strikerId, nonStrikerId: p.nonStrikerId }),
     needsBatsman: false,
   }),
   setBowler: (ctx, { payload: p }) => ({
-    ...ctx,
-    bowlerId: p.bowlerId,
+    ...withPlayersIn(ctx, { bowlerId: p.bowlerId }),
     needsBowler: false,
   }),
   reassignOverBowler: (ctx, { payload: p }) => ({ ...ctx, bowlerId: p.bowlerId }),
@@ -284,6 +283,7 @@ const REPLAY_STEPS: {
     oversPerInnings: 1,
     wicketsPerInnings: 2,
     deliveriesInOver: 0,
+    figures: undefined,
   }),
 };
 

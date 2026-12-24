@@ -76,6 +76,7 @@ import {
   processDeliveryLocally,
   buildContextFromMatch,
   deliveryResultToScoringState,
+  withPlayersIn,
   isInningsOver,
 } from "~/lib/offline-scoring-engine";
 import type { LocalScoringContext } from "~/lib/offline-scoring-engine";
@@ -1901,6 +1902,9 @@ export function useScoring(
       setLastOverBowlerId(state.last_bowler_id);
     }
 
+    // The state has the bowler's overs only; what is bowled next is counted in balls.
+    const bowlerBalls = localCtxRef.current?.bowlerBallsBowled;
+
     // Optimistically update match state so UI components reflect scores immediately
     setMatch((prev) => {
       if (!prev) return prev;
@@ -2025,6 +2029,7 @@ export function useScoring(
                   is_current_bowler:
                     !state.needs_bowler && bp.user_id === state.bowler_id,
                   overs_bowled: effectiveOvers ?? bp.overs_bowled,
+                  balls_bowled: bowlerBalls ?? bp.balls_bowled,
                   maidens: effectiveMaidens ?? bp.maidens,
                   runs_conceded: effectiveRuns ?? bp.runs_conceded,
                   wickets_taken: effectiveWickets ?? bp.wickets_taken,
@@ -2048,7 +2053,7 @@ export function useScoring(
                 innings_id: inn.id,
                 user_id: effectiveBowlerId,
                 overs_bowled: effectiveOvers ?? 0,
-                balls_bowled: 0,
+                balls_bowled: bowlerBalls ?? 0,
                 maidens: effectiveMaidens ?? 0,
                 runs_conceded: effectiveRuns ?? 0,
                 wickets_taken: effectiveWickets ?? 0,
@@ -2346,12 +2351,11 @@ export function useScoring(
         return { data: null, error: "Innings is complete" };
       }
 
-      const ctxToProcess = {
-        ...currentCtx,
+      const ctxToProcess = withPlayersIn(currentCtx, {
         strikerId: batsmanId,
         nonStrikerId: nonStriker,
-        bowlerId: bowlerId,
-      };
+        bowlerId,
+      });
 
       const queuedBall = enqueuePendingBall(
         {
@@ -3337,6 +3341,7 @@ export function useScoring(
           oversPerInnings: 1,
           wicketsPerInnings: 2,
           deliveriesInOver: 0,
+          figures: undefined,
         };
       }
 
@@ -3429,8 +3434,7 @@ export function useScoring(
       setStrikerId(sId);
       setNonStrikerId(nsId);
       if (localCtxRef.current) {
-        localCtxRef.current.strikerId = sId;
-        localCtxRef.current.nonStrikerId = nsId;
+        localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
       }
       setMatch((prev) => {
         if (!prev) return prev;
@@ -3505,8 +3509,7 @@ export function useScoring(
         setStrikerId(sId);
         setNonStrikerId(nsId);
         if (localCtxRef.current) {
-          localCtxRef.current.strikerId = sId;
-          localCtxRef.current.nonStrikerId = nsId;
+          localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
         }
       }
       setPendingCount(getPendingCount(matchId));
@@ -3550,24 +3553,8 @@ export function useScoring(
         setRawDeliveries([]);
       }
 
-      // Lookup new bowler's existing performance in current innings or default to 0
-      const currentInn = match?.innings?.find(
-        (i) => i.innings_number === match?.current_innings,
-      );
-      const existingPerf = currentInn?.bowling_performances?.find(
-        (bp) => bp.user_id === bowlerId,
-      );
-
-      const bowlerRuns = existingPerf?.runs_conceded ?? 0;
-      const bowlerBalls = existingPerf?.balls_bowled ?? 0;
-      const bowlerWickets = existingPerf?.wickets_taken ?? 0;
-
-      // Update local scoring engine context with new bowler's stats
       if (localCtxRef.current) {
-        localCtxRef.current.bowlerId = bowlerId;
-        localCtxRef.current.bowlerRunsConceded = bowlerRuns;
-        localCtxRef.current.bowlerBallsBowled = bowlerBalls;
-        localCtxRef.current.bowlerWickets = bowlerWickets;
+        localCtxRef.current = withPlayersIn(localCtxRef.current, { bowlerId });
       }
 
       setCurrentBowlerId(bowlerId);

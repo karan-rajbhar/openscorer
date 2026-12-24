@@ -1424,6 +1424,93 @@ describe("without a signal the app is killed just after a tap", () => {
   });
 });
 
+describe("without a signal, in a match with a limit of balls an over", () => {
+  /** What each batter and each bowler has in the innings in play. */
+  const figures = ({ current: { match } }: Screen) => {
+    const inn = match!.innings![match!.current_innings - 1]!;
+    return [
+      ...inn.batting_performances!.map((b) => [b.user_id, b.runs_scored, b.balls_faced]),
+      ...inn.bowling_performances!.map((b) => [b.user_id, b.overs_bowled, b.runs_conceded, b.wickets_taken]),
+    ].sort();
+  };
+  const retired = (r: Screen, playerId: string) =>
+    doing(() => r.current.handleRetireBatter({ playerId, type: "retired_hurt" }));
+  const aTwo = (r: Screen) => balls(r, 1, { runsScored: 2 });
+
+  it.each<[string, (r: Screen) => Promise<Screen | void>]>([
+    [
+      "a bowler's second over",
+      async (r) => {
+        await balls(r, 4, { runsScored: 2 });
+        await bowl(r, "b2");
+        await balls(r, 6, { runsScored: 0 });
+        await bowl(r, "b1");
+        await aTwo(r);
+      },
+    ],
+    [
+      "the page opened again in an over",
+      async () => {
+        await settled();
+        cleanup();
+        const again = await open();
+        await aTwo(again);
+        return again;
+      },
+    ],
+    [
+      "Undo in the second bowler's over",
+      async (r) => {
+        await balls(r, 4, { runsScored: 2 });
+        await bowl(r, "b2");
+        await balls(r, 2, { runsScored: 0 });
+        await doing(() => r.current.handleUndo());
+      },
+    ],
+    [
+      "the batters changed round by hand",
+      async (r) => {
+        await bat(r, "a2", "a1");
+        await aTwo(r);
+      },
+    ],
+    [
+      "one retired, and another in",
+      async (r) => {
+        await retired(r, "a1");
+        await bat(r, "a3", "a2");
+        await aTwo(r);
+      },
+    ],
+    [
+      "one retired who comes back",
+      async (r) => {
+        await retired(r, "a1");
+        await bat(r, "a3", "a2");
+        await aTwo(r);
+        await retired(r, "a3");
+        await bat(r, "a1", "a2");
+        await aTwo(r);
+      },
+    ],
+  ])("everybody has their own runs, balls and overs: %s", async (_what, scored) => {
+    seed({ overs_per_innings: 5, max_balls_per_over: 8 });
+    const r = await open();
+    await bat(r, "a1", "a2");
+    await bowl(r, "b1");
+    await balls(r, 1, { runsScored: 4 });
+    await saved();
+    await settled();
+    signal(false);
+    await aTwo(r);
+    const last = (await scored(r)) ?? r;
+    const shown = figures(last);
+    await signalBack(last);
+    expect(notSaved()).toEqual([]);
+    expect(shown).toEqual(figures(last));
+  });
+});
+
 it("a ball put back without a signal brings back who came in and who bowled", async () => {
   seed({ overs_per_innings: 5 });
   const r = await open();
