@@ -15,7 +15,7 @@ export type Step = (typeof STEPS)[number];
 export function stepName(step: Step, match: Match): string {
   switch (step) {
     case "wrong": return "Something wrong?";
-    case "when": return "Another day, time or ground";
+    case "when": return "Day, time, ground or umpires";
     case "club": return match.club_id ? "Change its club" : "Add it to a club";
     case "delete": return "Delete the match";
   }
@@ -51,20 +51,20 @@ export const offersMore = (match: Match, scorer: boolean): boolean =>
 export const mistakeMessage = (match: Match, site: string): string =>
   `Something looks wrong in the scorecard of ${match.team1.name} v ${match.team2.name}:\n${site}/matches/${match.id}?tab=scorecard\nWhat is wrong: `;
 
-export interface When { day: string; time: string; venue: string }
+export interface When { day: string; time: string; venue: string; umpire1: string; umpire2: string }
 
-/** When and where it is to be, by this phone's clock, as the site has it. */
+/** When and where it is to be, by this phone's clock, as the site has it, and who umpires. */
 export function whenOf(match: Match): When {
   const [day = "", time = "10:00"] = toLocalDateTimeInput(match.scheduled_at).split("T");
-  return { day, time, venue: match.venue ?? "" };
+  return { day, time, venue: match.venue ?? "", umpire1: match.umpire1_name ?? "", umpire2: match.umpire2_name ?? "" };
 }
 
-/** What the server is sent; null as long as there is no day, or nothing new. The umpires go along: who is not sent is taken off the match. */
-export function moveOf(match: Match, { day, time, venue }: When): RescheduleInput | null {
+/** What the server is sent; null as long as there is no day, or nothing new. All of it, as what is not sent is taken off the match. */
+export function moveOf(match: Match, when: When): RescheduleInput | null {
   const was = whenOf(match);
-  const scheduledAt = localDateTimeToIso(day, time);
-  if (!scheduledAt || (day === was.day && time === was.time && venue.trim() === was.venue.trim())) return null;
-  return { scheduledAt, venue: venue.trim() || null, umpire1Name: match.umpire1_name ?? null, umpire2Name: match.umpire2_name ?? null };
+  const scheduledAt = localDateTimeToIso(when.day, when.time);
+  if (!scheduledAt || (Object.keys(was) as (keyof When)[]).every((part) => when[part].trim() === was[part].trim())) return null;
+  return { scheduledAt, venue: when.venue.trim() || null, umpire1Name: when.umpire1.trim() || null, umpire2Name: when.umpire2.trim() || null };
 }
 
 /** Chosen to take a match out of its club. */

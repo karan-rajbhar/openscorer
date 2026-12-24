@@ -14,8 +14,6 @@ import { forgetScoring } from "@/shortcuts/scoring-now";
 import { Avatar } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
 import { Choices } from "@/ui/choices";
-import { DateField, TimeField } from "@/ui/date-field";
-import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { loadState } from "@/ui/load-state";
@@ -36,7 +34,8 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { clearMatchCache } from "~/lib/offline-match-cache";
 import { clearAllPending } from "~/lib/offline-queue";
 import { closeMatchSheet, leaveMatchSheet, openMore, openScorers, openShare, showStep, useMatchSheet } from "./match-sheet-store";
-import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, offersMore, pagesOnTop, whenOf, type MoreItem, type Step } from "./more";
+import { clubChangeOf, lostWith, mistakeMessage, moreOf, NO_CLUB, offersMore, pagesOnTop, type MoreItem, type Step } from "./more";
+import { MoveForm } from "./move-form";
 import { replacePath } from "./replace";
 
 /** On top of a match's page: the star while it is not over, Share, and "⋯" for who finds something there. */
@@ -166,14 +165,9 @@ function Wrong({ match }: { match: Match }) {
 
 function Move({ match }: { match: Match }) {
   const { busy, send } = useSend();
-  const [when, setWhen] = useState(() => whenOf(match));
-  const move = moveOf(match, when);
   return (
     <>
-      <DateField label="Day" value={when.day} onChange={(day) => setWhen((w) => ({ ...w, day }))} />
-      <TimeField label="Starts at" value={when.time} onChange={(time) => setWhen((w) => ({ ...w, time }))} />
-      <Field label="Ground" value={when.venue} onChangeText={(venue) => setWhen((w) => ({ ...w, venue }))} placeholder="Where they play" maxLength={300} autoCapitalize="words" returnKeyType="done" />
-      <Button testID="move-match" wide label={when.day ? "Save" : "Choose a day"} disabled={!move} busy={busy} onPress={() => move && void send(() => rescheduleMatch(match.id, move), "The match is moved")} />
+      <MoveForm match={match} busy={busy} onSave={(move) => void send(() => rescheduleMatch(match.id, move), "Saved")} />
       <Back />
     </>
   );

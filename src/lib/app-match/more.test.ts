@@ -69,31 +69,38 @@ it("a message to a scorer ends where they say what is wrong", () => {
   );
 });
 
-describe("another day, time or ground", () => {
+describe("another day, time, ground or umpire", () => {
   // By this computer's clock, as the phone has its own.
   const at = (local: string) => new Date(local).toISOString();
   const match = makeMatch({ status: "scheduled", scheduled_at: at("2026-11-01T15:30"), venue: "Park ground", umpire1_name: "Lee Brook" });
 
   it("starts from what is planned", () => {
-    expect(whenOf(match)).toEqual({ day: "2026-11-01", time: "15:30", venue: "Park ground" });
-    expect(whenOf(makeMatch())).toEqual({ day: "", time: "10:00", venue: "" });
+    expect(whenOf(match)).toEqual({ day: "2026-11-01", time: "15:30", venue: "Park ground", umpire1: "Lee Brook", umpire2: "" });
+    expect(whenOf(makeMatch())).toEqual({ day: "", time: "10:00", venue: "", umpire1: "", umpire2: "" });
   });
 
   it("has nothing to send while nothing is changed", () => {
     expect(moveOf(match, whenOf(match))).toBeNull();
-    expect(moveOf(match, { ...whenOf(match), venue: " Park ground " })).toBeNull();
+    expect(moveOf(match, { ...whenOf(match), venue: " Park ground ", umpire1: "Lee Brook ", umpire2: " " })).toBeNull();
   });
 
   it("asks for a day where there is none", () => {
-    expect(moveOf(makeMatch(), { day: "", time: "10:00", venue: "Park ground" })).toBeNull();
-    expect(moveOf(makeMatch(), { day: "2026-11-02", time: "10:00", venue: "" })).toMatchObject({ scheduledAt: at("2026-11-02T10:00"), venue: null });
+    expect(moveOf(makeMatch(), { ...whenOf(makeMatch()), umpire1: "Lee Brook" })).toBeNull();
+    expect(moveOf(makeMatch(), { ...whenOf(makeMatch()), day: "2026-11-02" })).toMatchObject({ scheduledAt: at("2026-11-02T10:00"), venue: null });
   });
 
   it("keeps the umpires, whom the server would take off", () => {
-    expect(moveOf(match, { day: "2026-11-08", time: "09:00", venue: "Hill ground " })).toEqual({
+    expect(moveOf(match, { ...whenOf(match), day: "2026-11-08", time: "09:00", venue: "Hill ground " })).toEqual({
       scheduledAt: at("2026-11-08T09:00"), venue: "Hill ground", umpire1Name: "Lee Brook", umpire2Name: null,
     });
     expect(moveOf(match, { ...whenOf(match), venue: "" })).toMatchObject({ scheduledAt: match.scheduled_at, venue: null, umpire1Name: "Lee Brook" });
+  });
+
+  it("saves another umpire alone, and takes one off", () => {
+    expect(moveOf(match, { ...whenOf(match), umpire2: "Sam Reed " })).toEqual({
+      scheduledAt: match.scheduled_at, venue: "Park ground", umpire1Name: "Lee Brook", umpire2Name: "Sam Reed",
+    });
+    expect(moveOf(match, { ...whenOf(match), umpire1: "" })).toMatchObject({ umpire1Name: null, umpire2Name: null });
   });
 });
 
