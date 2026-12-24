@@ -299,18 +299,19 @@ async function main() {
     45_000,
   );
   // A list as it comes in a chat. Two are new; the third is already in
-  // the pool, so it is held back with the reason instead of made twice.
+  // the pool. All of it is shown before anybody goes in.
   await organiser.click("Paste a list of names");
   await organiser.fill(
-    "New players, one name on each line",
+    "One name on each line",
     "1. Kabir Vohra\n2. Zoya Farooqui\n3. Aaron Green",
   );
-  await organiser.click("Add 3 new players");
-  await organiser.waitForText("2 new players added to the pool", 60_000);
-  await organiser.waitForText("1 name not added", 30_000);
-  await organiser.waitForText("Aaron Green is already in the pool");
+  await look();
+  await organiser.click("Check 3 names");
+  await organiser.waitForText("Already in the auction: Aaron Green", 60_000);
   await shot(organiser, "02a-pasted-names");
-  await organiser.click("Leave Aaron Green out");
+  await look();
+  await organiser.click("Add 2 players");
+  await organiser.waitForText("2 players added to the pool", 60_000);
   await organiser.click("Done", { exact: true });
   await organiser.waitFor(
     `/Players\\s*33/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,

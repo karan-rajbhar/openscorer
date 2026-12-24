@@ -286,7 +286,7 @@ async function main() {
   await part(organiser, "Rules");
   await organiser.waitForText(CATEGORY, 30_000);
 
-  // The pool: four squads, long names typed, a pasted list with one held.
+  // The pool: four squads, long names typed, and a pasted list.
   for (const team of [STRIKERS, THUNDER, TITANS, WARRIORS]) {
     await part(organiser, "Players");
     await organiser.click("Add players", { exact: true });
@@ -313,15 +313,22 @@ async function main() {
     45_000,
     "the second new player added",
   );
+  // One new, two who are in the pool, and one who may be one of them.
   await organiser.click("Paste a list of names");
   await organiser.fill(
-    "New players, one name on each line",
-    `1. ${LISTED}\n2. Aaron Green\n3. ${ONE_WORD}`,
+    "One name on each line",
+    `1. ${LISTED}\n2. Aaron Green\n3. ${ONE_WORD}\n4. Aaron`,
   );
   await check(organiser, "add-dialog-paste");
-  await organiser.click("Add 3 new players");
-  await organiser.waitForText("2 names not added", 60_000);
-  await check(organiser, "add-dialog-held");
+  await organiser.click("Check 4 names");
+  await organiser.waitForText("1 to decide", 60_000);
+  await check(organiser, "add-dialog-list");
+  await organiser.click("Decide 1 name");
+  await check(organiser, "add-dialog-who");
+  await organiser.click("Leave them out");
+  await sleep(800);
+  await organiser.click("Add 1 player");
+  await organiser.waitForText("1 player added to the pool", 60_000);
   await organiser.click("Done", { exact: true });
 
   await organiser.click(`${LONG_NAME}: category, price and more`);

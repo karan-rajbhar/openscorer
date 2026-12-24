@@ -1,6 +1,6 @@
 import type * as React from "react";
 import Link from "next/link";
-import { ChevronRight, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 
 /**
@@ -104,7 +104,7 @@ export function ListRow({
   selected?: boolean;
   /**
    * For a row that is ticked and unticked (`onClick`): whether it is now.
-   * Say it with `selected` too, and a tick in `leading`.
+   * Say it with `selected` too, and a `RowTick` in `leading`.
    */
   pressed?: boolean;
   /**
@@ -170,6 +170,23 @@ export function ListRow({
     );
   }
   return <div className={classes}>{body}</div>;
+}
+
+/** The tick in front of a row that a tap takes in or leaves out. */
+export function RowTick({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
+        on
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-background",
+      )}
+    >
+      {on && <Check className="h-3.5 w-3.5" />}
+    </span>
+  );
 }
 
 const columnRows =

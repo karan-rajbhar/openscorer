@@ -1,10 +1,8 @@
 "use client";
 
-import { Check } from "lucide-react";
 import { Button } from "~/components/ds/button";
-import { ListCard, ListRow } from "~/components/ds/list";
+import { ListCard, ListRow, RowTick } from "~/components/ds/list";
 import { myPlayerHint, type MyPlayer } from "~/lib/my-players";
-import { cn } from "~/lib/utils";
 
 /**
  * The user's own players as a list to tick, and one button that adds
@@ -53,19 +51,7 @@ export function TickPlayers({
                   selected={on}
                   pressed={on}
                   className="min-h-12 py-1.5"
-                  leading={
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
-                        on
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background",
-                      )}
-                    >
-                      {on && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                  }
+                  leading={<RowTick on={on} />}
                   title={p.name}
                   subtitle={myPlayerHint(p)}
                 />

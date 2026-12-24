@@ -58,7 +58,11 @@ import {
 import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { lookUpPlayers } from "~/lib/player-lookup";
-import { foundPlayerHint, typedHandle } from "~/lib/player-search";
+import {
+  foundPlayerHint,
+  typedHandle,
+  type FoundPlayer,
+} from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
 import { teamCode } from "~/lib/auction/team-code";
@@ -66,6 +70,7 @@ import { MergeDialog } from "./merge-dialog";
 import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
 import { newRequestId } from "./send-command";
+import { usePastedList } from "./use-pasted-list";
 
 /**
  * The pool: the existing players put up for the auction. They are found
@@ -96,23 +101,52 @@ function reportAdded(result: {
   }
 }
 
+/**
+ * Stays on the page while it is closed: a pasted list, and what was said of
+ * its names, are still there when it was closed by mistake.
+ */
 function AddPlayersDialog({
   tournamentId,
   clubId,
   auction,
+  players,
   inPool,
-  poolNames,
+  open,
   onOpenChange,
 }: {
   tournamentId: string;
   clubId: string | null;
   auction: AuctionDoc;
-  inPool: Set<string>;
-  poolNames: ReadonlySet<string>;
+  /** Who is in the pool. */
+  players: readonly PoolPlayer[];
+  inPool: ReadonlySet<string>;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** The pasted list is shown in place of the search. */
+  const [pasting, setPasting] = useState(false);
+  const people = useMemo(
+    () =>
+      players.map(
+        (p): FoundPlayer => ({
+          id: p.id,
+          name: p.name,
+          username: p.username,
+          photo: p.avatar_url,
+          matches: p.stats?.matches,
+        }),
+      ),
+    [players],
+  );
+  const list = usePastedList({
+    tournamentId,
+    clubId,
+    people,
+    onBusy: setBusy,
+    onDone: () => setPasting(false),
+  });
   const trimmed = query.trim();
   const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
   const find = useCallback(
@@ -189,8 +223,33 @@ function AddPlayersDialog({
     setBusy(null);
   };
 
+  // Opened again it starts with the search, unless something is on its way.
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (open && busy === null) {
+      setQuery("");
+      setPasting(false);
+      list.ask(null);
+    }
+  }
+
+  if (pasting) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <PasteNames
+            list={list}
+            busy={busy}
+            inPool={inPool}
+            onBack={() => setPasting(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add players to the pool</DialogTitle>
@@ -313,14 +372,20 @@ function AddPlayersDialog({
               </div>
             </div>
           )}
-          <PasteNames
-            tournamentId={tournamentId}
-            searching={searchable}
-            disabled={busy !== null}
-            poolNames={poolNames}
-            onLookUp={setQuery}
-            onBusy={(on) => setBusy(on ? "list" : null)}
-          />
+          {!searchable && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setPasting(true)}
+            >
+              {list.waiting === 0
+                ? "Paste a list of names"
+                : list.waiting === 1
+                  ? "1 pasted name is waiting"
+                  : `${list.waiting} pasted names are waiting`}
+            </Button>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -512,10 +577,6 @@ export function PoolSection({
     [pool],
   );
   const inPool = useMemo(() => new Set(players.map((p) => p.id)), [players]);
-  const poolNames = useMemo(
-    () => new Set(players.map((p) => p.name.toLowerCase())),
-    [players],
-  );
   const placed = useMemo(
     () => new Set(summary.teams.flatMap((t) => t.players.map((p) => p.id))),
     [summary],
@@ -732,13 +793,14 @@ export function PoolSection({
         </>
       )}
 
-      {adding && (
+      {open && (
         <AddPlayersDialog
           tournamentId={tournamentId}
           clubId={clubId}
           auction={auction}
+          players={players}
           inPool={inPool}
-          poolNames={poolNames}
+          open={adding}
           onOpenChange={setAdding}
         />
       )}
