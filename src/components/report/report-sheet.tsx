@@ -566,7 +566,7 @@ function Phases({
               <td
                 className={cn(FIG, "font-sans text-xs text-muted-foreground")}
               >
-                {r.ahead === null ? "Even" : phases.teams[r.ahead]}
+                {r.ahead === null ? "–" : r.ahead === "even" ? "Even" : phases.teams[r.ahead]}
               </td>
             </tr>
           ))}

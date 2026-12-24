@@ -566,6 +566,8 @@ interface PhaseStat {
   wickets: number;
   balls: number;
   rr: string;
+  /** Batted to its end: its overs are bowled, or the innings ended in it. */
+  through: boolean;
 }
 
 /**
@@ -629,7 +631,8 @@ function getPhaseStatsForInnings(
         }
       }
 
-      const oversDec = pBalls / (ballsPerOver > 0 ? ballsPerOver : 6);
+      const bpo = ballsPerOver > 0 ? ballsPerOver : 6;
+      const oversDec = pBalls / bpo;
       const rr = oversDec > 0 ? (pRuns / oversDec).toFixed(2) : "0.00";
 
       return {
@@ -639,6 +642,10 @@ function getPhaseStatsForInnings(
         wickets: pWkts,
         balls: pBalls,
         rr,
+        through:
+          inn.is_completed ||
+          pBalls >= (ph.end - ph.start + 1) * bpo ||
+          deliveries.some((d) => (d.over_number ?? 0) + 1 > ph.end),
       };
     });
   }
@@ -777,13 +784,18 @@ export interface ReportInnings {
   bowlers: ReportBowler[];
 }
 
+interface PhaseFigures {
+  score: string;
+  runRate: string;
+}
+
 export interface ReportPhaseRow {
   name: string;
   overs: string;
-  /** Each side's runs/wickets and run rate in the phase, batting order. */
-  sides: [{ score: string; runRate: string }, { score: string; runRate: string } | null];
-  /** The side that scored more than 4 runs more (index), else null. */
-  ahead: 0 | 1 | null;
+  /** Each side's runs/wickets and run rate in the phase, batting order; null: not begun. */
+  sides: [PhaseFigures | null, PhaseFigures | null];
+  /** The side that scored more than 4 runs more (index); null until both have batted it. */
+  ahead: 0 | 1 | "even" | null;
 }
 
 export interface ReportChartSide {
@@ -873,6 +885,7 @@ function extrasOf(inn: InningsRow): ReportInnings["extras"] {
       ["wd", inn.extras_wides],
       ["nb", inn.extras_no_balls],
       ["p", inn.extras_penalties],
+      ["bonus", inn.extras_bonuses],
     ] as const
   )
     .filter(([, v]) => Boolean(v))
@@ -1018,27 +1031,23 @@ function phasesOf(match: Match): MatchReportModel["phases"] {
   const p2 = getPhaseStatsForInnings(inn2, maxOvers, bpo);
   if (p1.length === 0) return null;
   const [{ team: first }, { team: second }] = sidesInBattingOrder(match);
-  const fig = (p: PhaseStat) => ({
-    score: `${p.runs}/${p.wickets}`,
-    runRate: p.rr,
-  });
+  const begun = (p: PhaseStat | undefined): p is PhaseStat =>
+    Boolean(p && p.balls + p.runs + p.wickets > 0);
+  const fig = (p: PhaseStat | undefined) =>
+    begun(p) ? { score: `${p.runs}/${p.wickets}`, runRate: p.rr } : null;
+  const aheadOf = (a: PhaseStat, b: PhaseStat | undefined) => {
+    if (!begun(a) || !begun(b) || !a.through || !b.through) return null;
+    if (Math.abs(a.runs - b.runs) <= 4) return "even";
+    return a.runs > b.runs ? 0 : 1;
+  };
   return {
     teams: [tagOf(first), tagOf(second)],
-    rows: p1.map((a, i) => {
-      const b = p2[i];
-      return {
-        name: a.phaseName,
-        overs: a.oversLabel,
-        sides: [fig(a), b ? fig(b) : null],
-        ahead: !b
-          ? null
-          : a.runs > b.runs + 4
-            ? 0
-            : b.runs > a.runs + 4
-              ? 1
-              : null,
-      };
-    }),
+    rows: p1.map((a, i) => ({
+      name: a.phaseName,
+      overs: a.oversLabel,
+      sides: [fig(a), fig(p2[i])],
+      ahead: aheadOf(a, p2[i]),
+    })),
   };
 }
 
@@ -1170,14 +1179,13 @@ function signoffOf(match: Match): MatchReportModel["signoff"] {
   // Names only when the match holds them; otherwise a blank line to write
   // the name on (never the role repeated as a name).
   return [
-    {
-      role: `${match.team1.short_name ?? match.team1.name} captain`,
-      name: match.team1.captain?.full_name ?? null,
-    },
-    {
-      role: `${match.team2.short_name ?? match.team2.name} captain`,
-      name: match.team2.captain?.full_name ?? null,
-    },
+    ...[match.team1, match.team2].map((team) => ({
+      role: `${team.short_name ?? team.name} captain`,
+      name:
+        team.captain?.full_name ??
+        team.team_players?.find((p) => p.role_in_team === "captain")?.user?.full_name ??
+        null,
+    })),
     { role: "Lead match umpire", name: match.umpire1_name ?? null },
     { role: "Official scorer / referee", name: match.scorer_name ?? null },
   ];

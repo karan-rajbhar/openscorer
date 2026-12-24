@@ -7,6 +7,7 @@ import {
 } from "./match-report";
 import { rankPlayersByImpact } from "./cricket";
 import { makeInnings, makeMatch } from "~/test/factories";
+import { playedMatch } from "~/test/played-match";
 import type { Innings, Match } from "./match-types";
 
 describe("overs of another length", () => {
@@ -22,6 +23,13 @@ describe("overs of another length", () => {
     const { team1 } = buildExportSummary(makeMatch({ balls_per_over: 5, innings }), "");
     expect(team1.scoreLine).toBe("90/2 (19.3)");
     expect(team1.bowlers[0]).toMatchObject({ overs: "4.3", econ: "5.00" });
+  });
+});
+
+describe("extras", () => {
+  it("name every kind that the total counts, bonus runs too", () => {
+    const innings = [makeInnings({ extras_total: 13, extras_wides: 5, extras_penalties: 5, extras_bonuses: 3 })];
+    expect(allInnings(makeMatch({ innings }))[0]!.extras).toEqual({ total: 13, detail: "(wd 5, p 5, bonus 3)" });
   });
 });
 
@@ -693,6 +701,11 @@ describe("match-report export helpers", () => {
       expect(withScorer.signoff[3]!.name).toBe("C Scorer");
     });
 
+    it("has a side's captain from its squad, to sign", () => {
+      const captains = buildMatchReport(playedMatch(), URL_).signoff.slice(0, 2);
+      expect(captains.map((s) => s.name)).toEqual(["Home Three", "Away Three"]);
+    });
+
     it("includes super overs and marks a retired batter", () => {
       const r = buildMatchReport(
         {
@@ -732,6 +745,33 @@ describe("match-report export helpers", () => {
   });
 
   describe("phase analysis", () => {
+    const phasesOf = (match: Match) => buildMatchReport(match, "").phases!.rows;
+
+    it("compares what both sides have batted to its end", () => {
+      const rows = phasesOf(playedMatch({ dice: 5 }));
+      expect(rows.map((r) => r.sides.map((s) => s?.score))).toEqual([["59/3", "49/2"], ["74/2", "87/4"], ["29/2", "27/0"]]);
+      expect(rows.map((r) => r.ahead)).toEqual([0, 1, "even"]);
+    });
+
+    it("has nobody ahead in one that is still batted, and no figures for one that has not begun", () => {
+      const [powerplay, middle, death] = phasesOf(playedMatch({ dice: 5, stop: { innings: 1, balls: 47 }, match: { status: "live" } }));
+      expect(powerplay!.ahead).toBe(0);
+      expect(middle).toMatchObject({ sides: [{ score: "74/2" }, { score: "21/1" }], ahead: null });
+      expect(death).toMatchObject({ sides: [{ score: "29/2" }, null], ahead: null });
+      const first = phasesOf(playedMatch({ dice: 5, stop: { innings: 0, balls: 30 }, match: { status: "live" } }));
+      expect(first.map((r) => r.sides.map((s) => s?.score ?? null))).toEqual([["52/2", null], [null, null], [null, null]]);
+    });
+
+    it("counts one an innings ended in, but not those it never came to", () => {
+      const won = playedMatch({ dice: 134 });
+      expect(won.innings![1]!.total_overs).toBe(12.1);
+      const [, middle, death] = phasesOf(won);
+      expect(middle!.sides[1]).not.toBeNull();
+      expect(middle!.ahead).not.toBeNull();
+      expect(death!.sides.map(Boolean)).toEqual([true, false]);
+      expect(death!.ahead).toBeNull();
+    });
+
     it("splits any length into powerplay, middle and death overs", () => {
       expect(phaseBoundaries(20)).toEqual({ ppEnd: 6, midEnd: 15 });
       expect(phaseBoundaries(10)).toEqual({ ppEnd: 3, midEnd: 7 });
