@@ -24,6 +24,8 @@ import {
   failWrites,
 } from "~/lib/firebase/scoring/__fixtures__/failing";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import type { Match } from "~/lib/match-types";
+import { noShowOf } from "~/lib/no-show";
 import { abandonMatch } from "./mutations";
 
 let ds: MemoryDataSource;
@@ -163,6 +165,94 @@ describe("abandonMatch's result", () => {
       });
     }
     expect((await stored())?.status).toBe("live");
+  });
+});
+
+describe("a side that did not turn up", () => {
+  const league = matchDoc({
+    status: "scheduled",
+    tournament_id: "T",
+    result_type: null,
+  });
+  const tigersWin = noShowOf(
+    { ...league, team1: lions, team2: tigers } as unknown as Match,
+    "team1",
+  ).params;
+  const table = () =>
+    Object.fromEntries(
+      ds
+        .all("tournament_standings")
+        .map(
+          ({ team_id, matches_played, wins, losses, points, net_run_rate }) => [
+            team_id,
+            { matches_played, wins, losses, points, net_run_rate },
+          ],
+        ),
+    );
+  beforeEach(async () => {
+    await ds.insert(
+      "tournament_registrations",
+      ["t1", "t2"].map((team_id) => ({
+        id: `r-${team_id}`,
+        tournament_id: "T",
+        team_id,
+        status: "confirmed",
+      })),
+    );
+    await ds.insert("matches", [league]);
+  });
+
+  it("leaves the win to the other, in the table too, and is done when sent again", async () => {
+    expect(await abandonMatch("m1", tigersWin)).toEqual({
+      success: true,
+      error: null,
+    });
+    const ended = await stored();
+    expect(ended).toMatchObject({
+      status: "abandoned",
+      result_type: "win",
+      winning_team_id: "t2",
+      result_description: "Match awarded to Tigers: A side did not turn up",
+    });
+    const counted = {
+      t1: { matches_played: 1, wins: 0, losses: 1, points: 0, net_run_rate: 0 },
+      t2: { matches_played: 1, wins: 1, losses: 0, points: 2, net_run_rate: 0 },
+    };
+    expect(table()).toEqual(counted);
+    // What an open match page follows.
+    expect((await ds.getById("live_state", "m1"))?.status).toBe("abandoned");
+
+    // The answer was lost on a weak signal.
+    expect((await abandonMatch("m1", tigersWin)).error).toBeNull();
+    expect(await stored()).toEqual(ended);
+    expect(table()).toEqual(counted);
+  });
+
+  it("shares the points when neither came", async () => {
+    const { params } = noShowOf(
+      { ...league, team1: lions, team2: tigers } as unknown as Match,
+      "both",
+    );
+    expect((await abandonMatch("m1", params)).error).toBeNull();
+    expect(await stored()).toMatchObject({
+      status: "abandoned",
+      result_type: "no_result",
+      winning_team_id: null,
+      result_description: "Match abandoned: Neither side turned up",
+    });
+    expect(table()).toMatchObject({ t1: { points: 1 }, t2: { points: 1 } });
+  });
+
+  it("is refused once the match has begun, whatever the phone still shows", async () => {
+    await ds.update("matches", "m1", { status: "live" });
+    expect(await abandonMatch("m1", tigersWin)).toEqual({
+      success: false,
+      error: "This match has begun",
+    });
+    expect((await stored())?.status).toBe("live");
+    // Ended early from Match tools, a match in play still is.
+    const { beforeStart: _, ...early } = tigersWin;
+    expect((await abandonMatch("m1", early)).error).toBeNull();
   });
 });
 

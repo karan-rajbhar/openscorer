@@ -128,6 +128,7 @@ The app gives them out itself, never by way of a browser: `mobile/src/files`. Wh
 - Who may do what is asked once the sheet is open, with the site's own questions. "Report this match" is there for everybody, so "⋯" always is.
 - "Scorers", until the match is over, is the scoring page's own sheet (`scoring/scorers-sheet.tsx`). Before the match that page asks for the toss first.
 - Day and time are by the phone's clock, as on the site. A tournament's page has the same form for each of its matches (`matches/move-form.tsx`). All of it is sent each time: the server takes off the ground and the umpires who are not.
+- "A side did not turn up" (`matches/no-show.tsx`) is there for the scorers until the match begins: which side, then a button that names the winner, because nothing opens the match again. The words are the site's too (`src/lib/no-show.ts`). Points or the next round are promised only where that is certain. Once it has begun, "Abandon the match" on the scoring page does the same.
 - After a delete the app goes back past every page of the match, the one for scoring too, and asks every list again. A second later it drops what it kept of the match: before that, the page would lose what it shows while it slides away.
 - The ball-by-ball file is still given out on the site only. What it holds and what is said of it is there (`matches/ball-file.ts`), without a row yet.
 
