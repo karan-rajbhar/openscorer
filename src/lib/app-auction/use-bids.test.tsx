@@ -199,6 +199,19 @@ describe("what comes by itself", () => {
     expect(felt).toEqual([]);
   });
 
+  it("calls them from what they type for somebody new and for a bid gone past theirs, not for the line", () => {
+    const passed = nowOf({ lot: bidding(by("tb", 2_000), by("ta", 2_100), by("tb", 2_200)) });
+    const page = open(theirs);
+    const after = (...news: LiveAuction[]) => news.map((now) => { page.hear(now); return page.bids.look; });
+    // A bid that the auctioneer took for them is nothing to stop typing for.
+    const [before, held, outbid] = after(theirs, mine, passed);
+    expect(held).toBe(before);
+    expect(outbid).not.toBe(held);
+    const same = after({ ...passed, line: "old" }, { ...passed, line: "none" }, passed, nowOf({ status: "paused", lot: passed.live!.lot }));
+    expect(new Set(same)).toEqual(new Set([outbid]));
+    expect(after(nowOf({ lot: lot({ seq: 2 }) }))).not.toContain(outbid);
+  });
+
   it("says on the key when nobody more comes up", () => {
     const sales = ["p1", "p2", "p3"].map((id) => sale(id, id, "tb", 200));
     const last = (reoffer_unsold: boolean) => nowOf({ sales, unsold: ["p4"], rules: { reoffer_unsold } });

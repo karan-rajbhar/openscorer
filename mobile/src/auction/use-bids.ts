@@ -4,7 +4,7 @@ import { useAutoClose } from "~/components/auction/use-auction";
 import { AIM_MS, AIM_NEW_PLAYER_MS } from "~/lib/auction/aim";
 import { nextBidOf, standingOf } from "~/lib/auction/rules";
 import type { LiveDoc } from "~/lib/auction/types";
-import { barOf, counted, feltOf, stillChosen, tapSaid, type Bar, type BidKey, type Chosen, type Sent } from "./bid-words";
+import { barOf, counted, feltOf, standsOf, stillChosen, tapSaid, type Bar, type BidKey, type Chosen, type Sent } from "./bid-words";
 import { doneSaid } from "./board-words";
 import type { LiveAuction } from "./use-live-auction";
 
@@ -24,6 +24,8 @@ export interface Bids {
   press: (key: BidKey) => void;
   /** Who is up is on their list. */
   wanted: boolean;
+  /** Another one once there is something they have to see at once: somebody new, or a bid gone past theirs. */
+  look: string | null;
 }
 
 interface With {
@@ -125,5 +127,7 @@ export function useBids(now: LiveAuction, { list, up, play }: With): Bids | null
     most: Math.max(...(live?.teams ?? []).filter((team) => mine.includes(team.id)).map((team) => standingOf(rules, team).max_bid)),
     onPressIn: aim.onPressIn,
     wanted: lot !== null && list.has(lot.player_id),
+    // Not by the bar's colour: that goes and comes with the line.
+    look: lot && `${lot.seq} ${standsOf(lot, { rules, teams, mine }).tone === "warn"}`,
   };
 }
