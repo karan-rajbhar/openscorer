@@ -580,14 +580,20 @@ describe("the end", () => {
 });
 
 describe("the line to the server", () => {
-  it("is said to be down, as what stands there may be old by then", () => {
-    show({ lot: lot() });
-    const note = () => screen.queryByText(/^Reconnecting to the auction/);
-    expect(note()).toBeNull();
+  it("is said to be down in the place of 'Auction live', and no key moves for it", () => {
+    const { container } = show({
+      lot: lot({ amount: 300, bids: 2, team_id: "tb" }),
+    });
+    /** The page but for what is said there. */
+    const rest = (said: string) =>
+      container.innerHTML.replace(screen.getByText(said).outerHTML, "");
+    const before = rest("Auction live");
     act(() => line("connecting"));
-    expect(note()).toBeTruthy();
+    expect(screen.getByText("Reconnecting")).toHaveAttribute("role", "status");
+    expect(screen.queryByText("Auction live")).toBeNull();
+    expect(rest("Reconnecting")).toBe(before);
     act(() => line("connected"));
-    expect(note()).toBeNull();
+    expect(rest("Auction live")).toBe(before);
   });
 
   it("is kept in use while the auction runs: the tap after a long talk does not wait", async () => {

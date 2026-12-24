@@ -53,7 +53,6 @@ import { CustomBidDialog } from "./custom-bid-dialog";
 import {
   CommandNote,
   AuctionStatusLine,
-  LineNote,
   LotCard,
   PlayerRow,
   TeamList,
@@ -1380,9 +1379,9 @@ export function AuctionConsole({
         <AuctionStatusLine
           status={live?.status ?? auction.status}
           summary={summary}
+          line={snap.status}
         />
       </div>
-      <LineNote status={snap.status} />
 
       {!live || auction.status === "setup" ? (
         <StartCard
