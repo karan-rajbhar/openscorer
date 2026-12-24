@@ -25,7 +25,7 @@ let docs: AuctionData;
 /** As `recordTrade` has it: one id is one trade. */
 const store = (input: TradeInput, id: string) => {
   if (docs.results!.trades.some((t) => t.id === id)) return;
-  docs = { ...docs, results: applyTrade(docs.auction!.rules, docs.auction!.teams.map((t) => t.id), docs.results!, input, { id, by: "org", at: "2026-12-24T18:00:00.000Z" }) };
+  docs = { ...docs, results: applyTrade(docs.auction!, docs.results!, input, { id, by: "org", at: "2026-12-24T18:00:00.000Z" }) };
 };
 const asks = async <A,>(what: string, then: () => A) => {
   sent.push(what);

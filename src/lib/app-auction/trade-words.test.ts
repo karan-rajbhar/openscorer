@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { dealKey, dealOf, tradesSoFar, tradeWaits, type Trading } from "../../../mobile/src/auction/trade-words";
 import { auctionData, lot, player, sale, type FixtureOptions } from "~/components/auction/__fixtures__/auction";
+import { auctionMessage } from "~/lib/auction/errors";
 import { teamTotals } from "~/lib/auction/rules";
 import { summarise } from "~/lib/auction/summary";
 import { applyTrade } from "~/lib/auction/trade";
-import type { AuctionRefusal, Sale } from "~/lib/auction/types";
+import { AuctionRefusal, type Sale } from "~/lib/auction/types";
 
 const SALES = [sale("p1", "Asha Rao", "ta", 4_000), sale("p4", "Dev Patel", "ta", 200), sale("p2", "Bala Iyer", "tb", 3_000)];
 const of = (more: FixtureOptions = {}) => {
@@ -16,12 +17,11 @@ const plain = (lines: string[]) => lines.map((l) => l.replace(/\u00a0/g, " "));
 
 /** The server's own word on the same trade: its refusal, or what each team then has. */
 const server = (now: ReturnType<typeof of>, input: ReturnType<typeof dealOf>["input"]) => {
-  const ids = now.auction.teams.map((t) => t.id);
   try {
-    const next = applyTrade(now.auction.rules, ids, now.results, input, { id: "request-1", by: "org", at: "" });
-    return teamTotals(next, ids).map((t) => [t.id, now.auction.rules.purse - t.spent, t.count]);
+    const next = applyTrade(now.auction, now.results, input, { id: "request-1", by: "org", at: "" });
+    return teamTotals(next, now.auction.teams.map((t) => t.id)).map((t) => [t.id, now.auction.rules.purse - t.spent, t.count]);
   } catch (err) {
-    return (err as AuctionRefusal).code;
+    return err instanceof AuctionRefusal ? auctionMessage(err.code) : (err as Error).message;
   }
 };
 const totals = (deal: ReturnType<typeof dealOf>) => deal.after!.teams.map(({ team, standing }) => [team.id, standing.left, standing.count]);
@@ -78,8 +78,8 @@ describe("a trade between two teams", () => {
 describe("a trade that the rules refuse", () => {
   const refused = (now: ReturnType<typeof of>, more: Partial<Trading>) => {
     const deal = dealOf(now, trading(more));
-    // Never said of one that the server would take.
-    expect(server(now, deal.input)).toMatch(/_/);
+    // Never said of one that the server would take, and in the same words.
+    expect([deal.no.join(". "), "Move fewer players in one trade"]).toContain(server(now, deal.input));
     return plain(deal.no);
   };
 

@@ -587,6 +587,68 @@ describe("owners", () => {
       inviteOwner(ds, "stranger", T, "ta", "x@example.org"),
     ).rejects.toThrow(/organisers/);
   });
+
+  it("are five a team at most, with those who were asked", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "asha@example.org");
+    for (const n of [1, 2, 3, 4]) {
+      await inviteOwner(ds, ORG, T, "ta", `new${n}@example.org`);
+    }
+    // A sixth would sign in and own nothing, without a word.
+    const full = /5 owners at most, with those who were asked/;
+    await expect(
+      inviteOwner(ds, ORG, T, "ta", "new5@example.org"),
+    ).rejects.toThrow(full);
+    // One with an account would take the place of somebody who was asked.
+    await ds.insert("users_private", [
+      { id: "member", email: "member@example.org" },
+    ]);
+    await expect(
+      inviteOwner(ds, ORG, T, "ta", "member@example.org"),
+    ).rejects.toThrow(full);
+    // Whoever has a place already keeps it, and another team has its own.
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "new4@example.org")).status,
+    ).toBe("already_invited");
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "asha@example.org")).status,
+    ).toBe("already_owner");
+    expect(
+      (await inviteOwner(ds, ORG, T, "tb", "new5@example.org")).status,
+    ).toBe("invited");
+
+    // They come in no order: one of this team, and not of the other.
+    const asked = await pendingOwners(ds, ORG, T);
+    const { invite_id } = asked.find((o) => o.team_id === "ta")!;
+    await cancelOwnerInvite(ds, ORG, T, invite_id, "ta");
+    expect(
+      (await inviteOwner(ds, ORG, T, "ta", "member@example.org")).status,
+    ).toBe("added_owner");
+  });
+
+  it("are asked once, whichever organiser does it", async () => {
+    await ds.insert("clubs", [{ id: "club", owner_id: "stranger" }]);
+    await ds.update("tournaments", T, { club_id: "club" });
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    expect(
+      (await inviteOwner(ds, "stranger", T, "ta", "new@example.org")).status,
+    ).toBe("already_invited");
+    expect(await pendingOwners(ds, ORG, T)).toHaveLength(1);
+    expect(ds.all("invitations")).toHaveLength(1);
+  });
+
+  it("are asked by the address alone, and only by a whole one", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "tb", "New Owner <New@example.org>,");
+    expect(await pendingOwners(ds, ORG, T)).toEqual([
+      expect.objectContaining({ email: "new@example.org" }),
+    ]);
+    // An invitation to it would never find its person.
+    await expect(
+      inviteOwner(ds, ORG, T, "tb", "asha@example"),
+    ).rejects.toThrow("This is not a whole email address");
+  });
 });
 
 /** A finished auction: p1 and p2 with the Lions, p4 with the Tigers. */
@@ -665,6 +727,18 @@ describe("trades", () => {
         b: { team_id: "tb", player_ids: [] },
       }),
     ).rejects.toThrow(/not in that team/);
+  });
+
+  it("say which team could not hold it, and by how much", async () => {
+    await finished();
+    await expect(
+      recordTrade(ds, ORG, T, {
+        a: { team_id: "ta", player_ids: ["p1"] },
+        b: { team_id: "tb", player_ids: ["p4"] },
+        a_pays_b: 10_000,
+      }),
+    ).rejects.toThrow(/^Lions would be 800\spts short$/);
+    expect((await results()).trades).toEqual([]);
   });
 });
 
@@ -1100,6 +1174,20 @@ describe("two organisers changing the rules at once", () => {
     await expect(
       saveRules(ds, ORG, T, { category: CATEGORIES[1] }),
     ).rejects.toThrow(/removed/);
+  });
+
+  it("keeps both changes to one category, as a save may carry only its own", async () => {
+    await ready({ categories: CATEGORIES });
+    await saveRules(ds, ORG, T, { category: { id: "a", base_price: 900 } });
+    await saveRules(ds, ORG, T, { category: { id: "a", name: "Openers" } });
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: 2 } });
+    expect((await rulesNow()).categories).toEqual([
+      { id: "a", name: "Openers", base_price: 900, max_per_team: 2 },
+      CATEGORIES[1],
+    ]);
+    // Emptied, the limit goes.
+    await saveRules(ds, ORG, T, { category: { id: "a", max_per_team: null } });
+    expect((await rulesNow()).categories[0]!.max_per_team).toBeNull();
   });
 
   it("forgets the category chosen on the day when the order changes", async () => {

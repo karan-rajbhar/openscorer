@@ -299,18 +299,19 @@ async function main() {
     45_000,
   );
   // A list as it comes in a chat. Two are new; the third is already in
-  // the pool, so it is held back with the reason instead of made twice.
+  // the pool. All of it is shown before anybody goes in.
   await organiser.click("Paste a list of names");
   await organiser.fill(
-    "New players, one name on each line",
+    "One name on each line",
     "1. Kabir Vohra\n2. Zoya Farooqui\n3. Aaron Green",
   );
-  await organiser.click("Add 3 new players");
-  await organiser.waitForText("2 new players added to the pool", 60_000);
-  await organiser.waitForText("1 name not added", 30_000);
-  await organiser.waitForText("Aaron Green is already in the pool");
+  await look();
+  await organiser.click("Check 3 names");
+  await organiser.waitForText("Already in the auction: Aaron Green", 60_000);
   await shot(organiser, "02a-pasted-names");
-  await organiser.click("Leave Aaron Green out");
+  await look();
+  await organiser.click("Add 2 players");
+  await organiser.waitForText("2 players added to the pool", 60_000);
   await organiser.click("Done", { exact: true });
   await organiser.waitFor(
     `/Players\\s*33/.test(document.querySelector("#auction-pool")?.innerText ?? "")`,
@@ -326,12 +327,11 @@ async function main() {
   await organiser.click("Marquee", { role: "summary" });
   await organiser.click("Add players to Marquee");
   await organiser.fill("Find a player to put in Marquee", "Aaron");
-  await organiser.click("Put Aaron Green in Marquee");
-  await organiser.waitForText("Aaron Green is in Marquee", 20_000);
-  await organiser.click("Done", {
-    exact: true,
+  await organiser.click("Aaron Green", {
     within: "section[aria-labelledby=auction-categories]",
   });
+  await organiser.click("Put 1 player in Marquee");
+  await organiser.waitForText("1 player put in Marquee", 20_000);
   await part(organiser, "Players");
   await organiser.click("Alex Davis: category, price and more");
   await organiser.click("Place in a team");
@@ -621,8 +621,9 @@ async function main() {
     "runs the other club's teams and copies their squads herself",
   );
   await owner.goto(TAB);
-  await owner.waitForText("Copy my team's squad", 120_000);
-  await owner.click("Copy my team's squad");
+  // One team or both of hers, by who got a player.
+  await owner.waitForText("Copy my team", 120_000);
+  await owner.click("Copy my team");
   await owner.waitFor(
     `/added to squads|already match/.test(document.body.innerText)`,
     90_000,

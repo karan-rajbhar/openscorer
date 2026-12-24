@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Loader2, UserPlus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addAuctionPlayers,
@@ -32,6 +32,7 @@ import {
   PlayerSearchNote,
   SameNameNote,
 } from "~/components/players/player-search-note";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -47,6 +48,7 @@ import {
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
+import { byFirstName } from "~/lib/auction/pasted";
 import type { PoolSource } from "~/lib/auction/store";
 import {
   categoryOf,
@@ -57,8 +59,13 @@ import {
 } from "~/lib/auction/summary";
 import type { AuctionDoc, PoolDoc, PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
-import { foundPlayerHint, typedHandle } from "~/lib/player-search";
+import {
+  foundPlayerHint,
+  typedHandle,
+  type FoundPlayer,
+} from "~/lib/player-search";
 import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
 import { teamCode } from "~/lib/auction/team-code";
@@ -66,6 +73,7 @@ import { MergeDialog } from "./merge-dialog";
 import { PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
 import { newRequestId } from "./send-command";
+import { usePastedList } from "./use-pasted-list";
 
 /**
  * The pool: the existing players put up for the auction. They are found
@@ -96,23 +104,52 @@ function reportAdded(result: {
   }
 }
 
+/**
+ * Stays on the page while it is closed: a pasted list, and what was said of
+ * its names, are still there when it was closed by mistake.
+ */
 function AddPlayersDialog({
   tournamentId,
   clubId,
   auction,
+  players,
   inPool,
-  poolNames,
+  open,
   onOpenChange,
 }: {
   tournamentId: string;
   clubId: string | null;
   auction: AuctionDoc;
-  inPool: Set<string>;
-  poolNames: ReadonlySet<string>;
+  /** Who is in the pool. */
+  players: readonly PoolPlayer[];
+  inPool: ReadonlySet<string>;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** The pasted list is shown in place of the search. */
+  const [pasting, setPasting] = useState(false);
+  const people = useMemo(
+    () =>
+      players.map(
+        (p): FoundPlayer => ({
+          id: p.id,
+          name: p.name,
+          username: p.username,
+          photo: p.avatar_url,
+          matches: p.stats?.matches,
+        }),
+      ),
+    [players],
+  );
+  const list = usePastedList({
+    tournamentId,
+    clubId,
+    people,
+    onBusy: setBusy,
+    onDone: () => setPasting(false),
+  });
   const trimmed = query.trim();
   const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
   const find = useCallback(
@@ -121,8 +158,11 @@ function AddPlayersDialog({
   );
   const search = usePlayerSearch(searchable ? trimmed : "", find);
   // A name that is already someone's takes a second, deliberate tap: a
-  // regular made twice would have their records split.
-  const sameName = useSameNameCheck(trimmed, search.players);
+  // regular made twice would have their records split. For those in the pool
+  // the first name is enough: "Amit" is likely the Amit who is there.
+  const here = useMemo(() => byFirstName(people), [people]);
+  const sameName = useSameNameCheck(trimmed, search.players, here.of(trimmed));
+  const twin = sameName.asking ? sameName.twin : null;
   // One id per name typed: the same addition sent twice is one player.
   const request = useRef({ name: "", id: "" });
 
@@ -165,22 +205,57 @@ function AddPlayersDialog({
         added: 0,
         skipped: [] as Array<{ name: string; reason: string }>,
       };
-      for (let i = 0; i < people.length; i += 100) {
-        const batch = people.slice(i, i + 100).map((p) => p.id);
+      let sent = 0;
+      while (sent < people.length) {
+        const batch = people.slice(sent, sent + 100).map((p) => p.id);
         const result = await attempt(() =>
           addAuctionPlayers(tournamentId, batch),
         );
         if (!result) break;
+        sent += batch.length;
         total.added += result.added;
         total.skipped.push(...result.skipped);
       }
-      reportAdded(total);
+      if (sent >= people.length) {
+        reportAdded(total);
+      } else if (total.added > 0) {
+        // Why it stopped has been said. The same tap goes on from there: who
+        // is in the pool is left out then.
+        toast.message(
+          `${total.added} of ${people.length} are in the pool. Tap the same button again for the rest`,
+        );
+      }
     }
     setBusy(null);
   };
 
+  // Opened again it starts with the search, unless something is on its way.
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (open && busy === null) {
+      setQuery("");
+      setPasting(false);
+      list.ask(null);
+    }
+  }
+
+  if (pasting) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <PasteNames
+            list={list}
+            busy={busy}
+            inPool={inPool}
+            onBack={() => setPasting(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add players to the pool</DialogTitle>
@@ -249,8 +324,14 @@ function AddPlayersDialog({
               />
             </div>
           )}
-          {sameName.asking && sameName.twin && (
-            <SameNameNote twin={sameName.twin} similar={!sameName.exact} />
+          {twin && inPool.has(twin.id) && (
+            <p role="alert" className="px-1 text-xs text-warning">
+              {twin.name} is in the pool already. Add “{trimmed}” only if that
+              is somebody else.
+            </p>
+          )}
+          {twin && !inPool.has(twin.id) && (
+            <SameNameNote twin={twin} similar={!sameName.exact} />
           )}
           {searchable && typedHandle(trimmed) === null && (
             <Button
@@ -303,14 +384,20 @@ function AddPlayersDialog({
               </div>
             </div>
           )}
-          <PasteNames
-            tournamentId={tournamentId}
-            searching={searchable}
-            disabled={busy !== null}
-            poolNames={poolNames}
-            onLookUp={setQuery}
-            onBusy={(on) => setBusy(on ? "list" : null)}
-          />
+          {!searchable && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setPasting(true)}
+            >
+              {list.waiting === 0
+                ? "Paste a list of names"
+                : list.waiting === 1
+                  ? "1 pasted name is waiting"
+                  : `${list.waiting} pasted names are waiting`}
+            </Button>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -328,26 +415,37 @@ function EditPlayerDialog({
   tournamentId,
   auction,
   player,
+  gone,
   fixed,
   more,
   onOpenChange,
 }: {
   tournamentId: string;
   auction: AuctionDoc;
+  /** As they are now: another organiser may change them meanwhile. */
   player: PoolPlayer;
+  /** Somebody else has taken them out of the pool. */
+  gone: boolean;
   /** Why their category cannot be changed (any more). */
   fixed?: string;
   /** What else can be done with the player now, under the fields. */
   more?: React.ReactNode;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { name } = player;
+  useEffect(() => {
+    if (!gone) return;
+    toast.message(`${name} is no longer in the pool`);
+    onOpenChange(false);
+  }, [gone, name, onOpenChange]);
   const { rules } = auction;
-  const current = player.category_id ?? NO_CATEGORY;
-  const [chosen, setChosen] = useState(current);
-  const category = fixed ? current : chosen;
-  const [base, setBase] = useState(
-    player.base_price === null ? "" : String(player.base_price),
-  );
+  // What was changed here; all else is as the pool has it.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
+  const current = categoryOf(rules, player.category_id)?.id ?? NO_CATEGORY;
+  const category = fixed ? current : (chosen ?? current);
+  const base =
+    typed ?? (player.base_price === null ? "" : String(player.base_price));
   const [busy, setBusy] = useState(false);
   const own = base.trim() === "" ? null : typedAmount(base);
   const invalid = base.trim() !== "" && (own === null || own === 0);
@@ -356,12 +454,16 @@ function EditPlayerDialog({
     rules.base_price;
 
   const save = async () => {
+    const change = {
+      ...(category !== current && {
+        category_id: category === NO_CATEGORY ? null : category,
+      }),
+      ...(own !== player.base_price && { base_price: own }),
+    };
+    if (Object.keys(change).length === 0) return onOpenChange(false);
     setBusy(true);
     const done = await attempt(() =>
-      updateAuctionPlayer(tournamentId, player.id, {
-        category_id: category === NO_CATEGORY ? null : category,
-        base_price: own,
-      }),
+      updateAuctionPlayer(tournamentId, player.id, change),
     );
     setBusy(false);
     if (done) onOpenChange(false);
@@ -417,7 +519,7 @@ function EditPlayerDialog({
                 inputMode="numeric"
                 className="font-score tabular-nums"
                 value={base}
-                onChange={(e) => setBase(e.target.value)}
+                onChange={(e) => setTyped(e.target.value)}
               />
             )}
           </Field>
@@ -437,6 +539,28 @@ function EditPlayerDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A player who was taken out, as they were: added again they have no category
+ * and no price of their own. Answers what stood against it, or null.
+ */
+async function putBack(
+  tournamentId: string,
+  { id, name, category_id, base_price }: PoolPlayer,
+): Promise<string | null> {
+  const added = await addAuctionPlayers(tournamentId, [id]);
+  const no = added.error ?? added.data.skipped[0]?.reason;
+  if (no) return no;
+  if (category_id === null && base_price === null) return null;
+  const { error } = await updateAuctionPlayer(tournamentId, id, {
+    category_id,
+    base_price,
+  });
+  return (
+    error &&
+    `${name} is back, but without the category and price they had. ${error}`
   );
 }
 
@@ -495,6 +619,7 @@ export function PoolSection({
   const [merging, setMerging] = useState<PoolPlayer | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
 
   const players = useMemo(
     () =>
@@ -502,10 +627,6 @@ export function PoolSection({
     [pool],
   );
   const inPool = useMemo(() => new Set(players.map((p) => p.id)), [players]);
-  const poolNames = useMemo(
-    () => new Set(players.map((p) => p.name.toLowerCase())),
-    [players],
-  );
   const placed = useMemo(
     () => new Set(summary.teams.flatMap((t) => t.players.map((p) => p.id))),
     [summary],
@@ -517,13 +638,59 @@ export function PoolSection({
   const setup = auction.status === "setup";
   const open = auction.status !== "finished";
 
+  /** The player whose dialog is open, as they are now. */
+  const edited = players.find((p) => p.id === editing?.id) ?? editing;
+
+  /** One thing done with a player: whether it was. */
   const act = async (
-    id: string,
+    what: string,
+    { id }: PoolPlayer,
     work: () => Promise<Result<unknown>>,
-  ): Promise<void> => {
-    setBusy(id);
-    await attempt(work);
+  ) => {
+    setBusy(`${what}-${id}`);
+    const done = (await attempt(work)) !== null;
     setBusy(null);
+    // Theirs alone: another one's dialog may be open by now.
+    if (done) setEditing((now) => (now?.id === id ? null : now));
+    return done;
+  };
+
+  /** Undo on the toast, offered once more when it did not get through. */
+  const undoOf = (player: PoolPlayer) => ({
+    duration: 6_000,
+    action: {
+      label: "Undo",
+      onClick: () =>
+        void putBack(tournamentId, player).then(
+          (no) =>
+            no
+              ? toast.error(no)
+              : toast.success(`${player.name} is back in the pool`),
+          () => toast.error(NETWORK_ERROR_MESSAGE, undoOf(player)),
+        ),
+    },
+  });
+
+  const remove = async (player: PoolPlayer) => {
+    const { id, name, added_new } = player;
+    // The mark that they are new cannot be given back: that is asked first.
+    if (added_new) {
+      setEditing(null);
+      const sure = await ask({
+        title: `Remove ${name} from the pool?`,
+        description:
+          "Their category and price go with them. The page made for them stays on OpenScorer: to have them back, find them there by name.",
+        confirmLabel: "Remove",
+        destructive: true,
+      });
+      if (!sure) return;
+    }
+    const done = await act("remove", player, () =>
+      removeAuctionPlayer(tournamentId, id),
+    );
+    if (!done) return;
+    if (added_new) toast.success(`${name} is out of the pool`);
+    else toast.success(`${name} is out of the pool`, undoOf(player));
   };
 
   const refresh = async () => {
@@ -577,11 +744,11 @@ export function PoolSection({
           <Button
             variant="outline"
             size="sm"
-            loading={busy === player.id}
+            loading={busy === `unplace-${player.id}`}
             onClick={() =>
-              void act(player.id, () =>
+              void act("unplace", player, () =>
                 unplaceAuctionPlayer(tournamentId, player.id),
-              ).then(() => setEditing(null))
+              )
             }
           >
             Take out of the team
@@ -592,11 +759,7 @@ export function PoolSection({
             variant="outline"
             size="sm"
             loading={busy === `remove-${player.id}`}
-            onClick={() =>
-              void act(`remove-${player.id}`, () =>
-                removeAuctionPlayer(tournamentId, player.id),
-              ).then(() => setEditing(null))
-            }
+            onClick={() => void remove(player)}
           >
             Remove from the pool
           </Button>
@@ -723,32 +886,36 @@ export function PoolSection({
         </>
       )}
 
-      {adding && (
+      {open && (
         <AddPlayersDialog
           tournamentId={tournamentId}
           clubId={clubId}
           auction={auction}
+          players={players}
           inPool={inPool}
-          poolNames={poolNames}
+          open={adding}
           onOpenChange={setAdding}
         />
       )}
-      {editing && (
+      {edited && (
         <EditPlayerDialog
           tournamentId={tournamentId}
           auction={auction}
-          player={editing}
+          player={edited}
+          // What was done here says so itself.
+          gone={!inPool.has(edited.id) && busy !== `remove-${edited.id}`}
           fixed={
-            placed.has(editing.id)
+            placed.has(edited.id)
               ? "Already in a team"
-              : summary.on_block?.id === editing.id
+              : summary.on_block?.id === edited.id
                 ? "On the block"
                 : undefined
           }
-          more={moreFor(editing)}
+          more={moreFor(edited)}
           onOpenChange={(next) => !next && setEditing(null)}
         />
       )}
+      {confirmDialog}
       {merging && (
         <MergeDialog
           tournamentId={tournamentId}
@@ -761,7 +928,7 @@ export function PoolSection({
         <PlaceDialog
           open
           onOpenChange={(next) => !next && setPlacing(null)}
-          player={placing}
+          player={players.find((p) => p.id === placing.id) ?? placing}
           players={[]}
           summary={summary}
           rules={auction.rules}

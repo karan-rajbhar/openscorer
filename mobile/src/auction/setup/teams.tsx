@@ -27,10 +27,10 @@ import type { PendingOwner } from "~/lib/auction/store";
 import type { AuctionTeam } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { ownerInviteMessage } from "~/lib/invite-message";
+import { typedEmail } from "~/lib/typed-email";
 import { textHas } from "~/lib/utils";
 import { useUnderWay } from "../../data/under-way";
 import { useAsked } from "../../links/use-asked";
-import { typedIs } from "../../scoring/people";
 import { squadOf, teamsIn, waitingIn } from "../../tournaments/page";
 import { ToTournament, toRun } from "../entry";
 import { partPath } from "../links";
@@ -253,8 +253,8 @@ function Owners({ now: { id, auction, status }, team, invites }: { now: LiveAuct
   const full = owners.length + waiting.length >= MAX_OWNERS;
 
   const add = () => {
-    const email = typed.trim().toLowerCase();
-    if (typedIs(email) !== "an email") return setWrong(true);
+    const email = typedEmail(typed);
+    if (!email) return setWrong(true);
     Keyboard.dismiss();
     // Asked before, perhaps by another organiser: all they need is the message.
     if (waiting.some((i) => i.email === email)) {

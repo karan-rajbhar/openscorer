@@ -49,15 +49,16 @@ export function playedAuction({ auction, rules: own, teams = ["Lions", "Tigers"]
     });
   });
   const passed = pool.slice(sales.length, sales.length + unsold).map((p, i) => ({ player_id: p.id, name: p.name, lot: i, rounds: roll() < 0.3 ? 2 : 1, at: AT }));
+  const sides = teams.map((name, t) => ({ id: `t${t}`, name, short_name: null, logo_url: null, primary_color: null, owners: [] }));
   let results: ResultsDoc = { id: "a", sales, unsold: passed, trades: [], adjustments: {}, version: 1, updated_at: AT };
   for (let n = 0; n < trades; n++) {
     const [a, b] = ["t0", "t1"].map((team_id) => ({ team_id, player_ids: [results.sales.filter((s) => s.team_id === team_id).sort((x, y) => x.price - y.price)[n]!.player_id] }));
-    results = applyTrade(rules, ["t0", "t1"], results, { a: a!, b: b!, a_pays_b: n % 2 ? 0 : step, note: n % 2 ? null : "Agreed by both captains" }, { id: `tr${n}`, by: null, at: AT });
+    results = applyTrade({ rules, teams: sides }, results, { a: a!, b: b!, a_pays_b: n % 2 ? 0 : step, note: n % 2 ? null : "Agreed by both captains" }, { id: `tr${n}`, by: null, at: AT });
   }
   return {
     auction: {
       id: "a", tournament_id: "a", name: "Winter Cup", status: waiting > 0 ? "live" : "finished", rules,
-      teams: teams.map((name, t) => ({ id: `t${t}`, name, short_name: null, logo_url: null, primary_color: null, owners: [] })),
+      teams: sides,
       registration_open: false, squads_synced_at: null, run: 1, created_by: null, created_at: AT, updated_at: AT, version: 1, ...auction,
     },
     pool: { id: "a", players: pool, version: 1, updated_at: AT },

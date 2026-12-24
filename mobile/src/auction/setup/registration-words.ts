@@ -1,10 +1,12 @@
 import { registrationDetailLine } from "~/components/auction/registration-message";
-import type { AuctionRegistration, PoolPlayer } from "~/lib/auction/types";
+import { MAX_LISTED_WAITING, type AuctionRegistration, type PoolPlayer } from "~/lib/auction/types";
 import { cardDate, timeOfDay } from "~/lib/dates";
 import { myPlayerHint, type MyPlayer } from "~/lib/my-players";
 import { foundPlayerHint, nameSoundKey, playerMatches, sameNamePlayer, similarNamePlayer, typedHandle, type FoundPlayer } from "~/lib/player-search";
 
 /** The names sent in for an auction, and what becomes of them, in words. No phone code: tested in `src/lib/app-auction`. */
+
+export { cameOf } from "~/lib/auction/setup-words";
 
 /** "Today 14:20", "Sun 20 Dec 18:05". */
 export function sentAt(value: string, now: Date): string {
@@ -17,10 +19,7 @@ export function sentAt(value: string, now: Date): string {
 export const sentNote = (r: AuctionRegistration, now: Date): string =>
   [registrationDetailLine(r), r.note && `"${r.note}"`, sentAt(r.created_at, now)].filter(Boolean).join("\n");
 
-/** As many as the server gives at once: of those who wait (`MAX_LISTED_WAITING`), and of those decided (`MAX_LISTED_DECIDED`). */
-export const LISTED = 200;
-export const LISTED_DECIDED = 50;
-export const waitingSaid = (n: number): string => (n < LISTED ? `${n} waiting` : `${n} or more waiting`);
+export const waitingSaid = (n: number): string => (n < MAX_LISTED_WAITING ? `${n} waiting` : `${n} or more waiting`);
 export const moreSaid = (n: number): string => (n ? `${n} more after this` : "The last one waiting");
 
 /** As many players as an auction takes (`MAX_POOL`): asked for one more, the server says no, and only after the tap. */
@@ -100,15 +99,6 @@ export function twinOf(name: string, shown: readonly Likely[]): Likely | null {
 /** Said before that second one is made. */
 export const twinSaid = ({ player: { name }, hint, inList }: Likely): string =>
   `${name} is ${inList ? "in the player list already" : `on OpenScorer already (${hint})`}. The same person twice splits their runs and wickets. Is this somebody else?`;
-
-/** What came of who was on the sheet, by a tap here or by another organiser. `rows`: as they are by now. */
-export function cameOf({ id, name }: AuctionRegistration, rows: readonly AuctionRegistration[] | undefined, uid: string): { text: string; good: boolean } {
-  const row = rows?.find((r) => r.id === id);
-  const added = row?.status === "approved";
-  if (!row) return { text: `${name} is decided already`, good: false };
-  if (row.decided_by !== uid) return { text: added ? `Another organiser added ${name}` : `Another organiser left ${name} out`, good: false };
-  return { text: added ? `${name} is in the player list` : `${name} is not added`, good: added };
-}
 
 /** Of who is decided about. Which days they can play matters after it as well. */
 export function decidedNote(r: AuctionRegistration, pool: readonly PoolPlayer[], now: Date): string {

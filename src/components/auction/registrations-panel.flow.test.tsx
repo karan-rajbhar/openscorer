@@ -9,7 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: { id: "org" } }) }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
 
 import { MemoryDataSource } from "~/lib/firebase/datasource";
@@ -159,10 +162,33 @@ describe("the organiser's registrations, down to the documents", () => {
     renderPanel();
     const row = await review("Ravi Kumar");
     fireEvent.click(row.getByRole("button", { name: "Reject" }));
+    const question = within(await screen.findByRole("dialog"));
+    fireEvent.click(question.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(statusOf("Ravi Kumar")).toBe("rejected"));
     expect(await pool()).toEqual([]);
     expect(state.ds.all("users")).toHaveLength(2);
     expect(await screen.findByText("Rejected")).toBeInTheDocument();
+  });
+
+  it("lets another organiser's decision stand, and says whose it was", async () => {
+    renderPanel();
+    const row = await review("Ravi Kumar");
+    await row.findByText("Nobody on OpenScorer matches “Ravi Kumar”.");
+    // As the other one's screen leaves it.
+    const { id } = state.ds.all(AUCTION_REGISTRATIONS)[0]!;
+    await state.ds.update(AUCTION_REGISTRATIONS, id, {
+      status: "rejected",
+      decided_by: "other",
+    });
+    fireEvent.click(row.getByRole("button", { name: "Add as a new player" }));
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "Another organiser left Ravi Kumar out",
+      ),
+    );
+    expect(await pool()).toEqual([]);
+    expect(state.ds.all("users")).toHaveLength(2);
+    expect(await screen.findByText("Nobody is waiting.")).toBeInTheDocument();
   });
 
   it("closes and opens the link on the auction itself", async () => {

@@ -62,6 +62,10 @@ export function formatAmount(
   return `${sign}${style.currency}${inWords(n, !compact) ?? FULL.format(n)}`;
 }
 
+/** The same within a sentence: a line never ends in the middle of it. */
+export const amountOf = (value: number, style: AmountStyle): string =>
+  formatAmount(value, style).replace(/ /g, NBSP);
+
 /**
  * How to say `amounts` where they stand under each other: in words when the
  * words say every one of them whole, else all in digits. "₹81.5 L" under
