@@ -81,6 +81,13 @@ describe("the match a scorer goes on to in a tournament", () => {
     expect((await next("org", [open])).id).toBe("open");
   });
 
+  it("is today's, however many were never played", async () => {
+    const old = Array.from({ length: 30 }, (_, i) => match(`old${i}`, `2026-11-${String(i + 1).padStart(2, "0")}T06:00:00.000Z`));
+    expect((await next("org", [...old, match("today", at("07:00"))])).id).toBe("today");
+    expect((await next("org", old)).id).toBe("old0");
+    expect((await next("me", [{ ...old[7]!, ...mine }, match("theirs", at("07:00"))])).id).toBe("old7");
+  });
+
   it("is none when nothing is left for them", async () => {
     expect((await next("org", [])).found).toBeNull();
     expect((await next("me", [match("theirs", at("07:00"))])).found).toBeNull();
