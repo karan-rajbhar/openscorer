@@ -46,6 +46,18 @@ describe("long", () => {
     expect(texts([state, match, snapshots]).join("\n")).not.toMatch(/Riverside Rangers|Harbour Hawks|Ravi Iyer/);
   });
 
+  it("has cards as full as they get: nobody waits to bat, eight have bowled", () => {
+    for (const inn of galleryMatch("live", "long").match.innings!) {
+      const nine = Array.from({ length: 9 }, (_, i) => i + 1);
+      expect(inn.batting_performances!.map((b) => [b.batting_position, b.is_out])).toEqual([...nine.map((n) => [n, true]), [10, false], [11, false]]);
+      expect(new Set(inn.batting_performances!.map((b) => b.user?.full_name)).size).toBe(11);
+      expect(inn.fall_of_wickets!.map((f) => f.wicket_number)).toEqual(nine);
+      expect(inn.partnerships!.filter((p) => p.wicket_number)).toHaveLength(9);
+      expect(new Set(inn.bowling_performances!.map((b) => b.user?.full_name)).size).toBe(8);
+      expect(inn.total_wickets).toBe(9);
+    }
+  });
+
   it("has figures of three digits, an over of ten balls and two pale sides", () => {
     const { state } = galleryMatch("live", "long");
     for (const n of [state.total_runs, state.striker_runs, state.non_striker_runs, state.bowler_runs, state.partnership_runs]) {
