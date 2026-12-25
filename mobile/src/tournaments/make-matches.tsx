@@ -45,8 +45,8 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const [when, setWhen] = useState(() => firstDay(d));
   const [every, setEvery] = useState<"day" | "week">("day");
   const teams = teamsIn(d.entries);
-  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches);
-  const left = stillToMeet(teams, d.matches);
+  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches, d.tournament);
+  const left = stillToMeet(teams, d.matches, d.tournament);
   const at = localDateTimeToIso(when.day, when.time);
   const make = () => {
     if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });

@@ -108,4 +108,16 @@ describe("a points table that missed a result", () => {
     expect(await catchUpTable(OPEN)).toBe(false);
     expect(await catchUpTable("nothing")).toBe(false);
   });
+
+  it("has not missed a league's final, which it does not count", async () => {
+    look(null);
+    await catchUpTable(OPEN);
+    await ds.update("tournaments", OPEN, { tournament_format: "league" });
+    await ds.insert("matches", [{
+      id: "final", title: "Final: Lions vs Tigers", tournament_id: OPEN, status: "completed", stage: "knockout", round: 1, team1_id: "lions", team2_id: "tigers",
+      winning_team_id: "tigers", result_type: "win", actual_end_time: "2099-05-03T12:00:00.000Z",
+    }]);
+    expect(await catchUpTable(OPEN)).toBe(false);
+    expect(await points()).toEqual({ lions: 2, tigers: 0 });
+  });
 });

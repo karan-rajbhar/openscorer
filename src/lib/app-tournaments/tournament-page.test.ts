@@ -244,6 +244,13 @@ describe("matches to be made", () => {
     expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
   });
 
+  it("does not take a final that was made early for the match its two still lack", () => {
+    const teams = ["a", "b", "c"].map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
+    const matches = [match("a", "c"), match("b", "c"), match("a", "b", { id: "final", stage: "knockout", round: 1 })];
+    expect(fixturesToMake(["a", "b", "c"], matches)).toEqual({ matches: 1, rounds: 1 });
+    expect(stillToMeet(teams, matches)).toMatch(/^No match yet: Team (A v Team B|B v Team A)$/);
+  });
+
   it("begins on the first day, or the day after the last match, never in the past", () => {
     expect(firstDay(cup({ tournament: { start_date: "2026-08-02" } }), NOW)).toEqual({ day: "2026-08-02", time: "10:00" });
     expect(firstDay(cup(), NOW)).toEqual({ day: "2026-07-21", time: "10:00" });

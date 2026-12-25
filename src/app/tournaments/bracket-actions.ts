@@ -7,6 +7,7 @@ import type {
   MatchChangeReply,
   MatchChangeRequest,
 } from "~/lib/firebase/rpc/match-changes";
+import { refreshLiveState } from "~/lib/firebase/live-sync";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { mayOrganise } from "~/lib/firebase/who-may";
@@ -18,8 +19,10 @@ import { NOTHING_TO_CHOOSE } from "~/lib/match-changes";
 import {
   bracketMatches,
   byEntry,
+  finalByHand,
   groupsOfMatches,
   planNextRound,
+  ROUND_NAME,
   usualThrough,
   type BracketMatch,
   type NextRound,
@@ -602,4 +605,93 @@ function madeSince(
   if (teamIds.join() === on.join()) return null;
   const what = next.title?.startsWith("Final: ") ? "The final" : "The next match";
   return `${what} is made with ${nameOf(loaded, on[0]!)}. Delete it first.`;
+}
+
+/**
+ * The organisers say that a match of a league, made with New match, is its
+ * final (`finalByHand`): the table leaves it out from then on, and the
+ * tournament has its winner. Or they take that back. Also once the tournament
+ * is over, as its table is still there to be seen.
+ */
+export async function markFinal(
+  tournamentId: string,
+  matchId: string,
+  isFinal: boolean,
+): Promise<{ error: string | null }> {
+  try {
+    const { data: its, error } = await open(tournamentId);
+    if (!its) return { error };
+    return await inTurn(its.db, `matches-${tournamentId}`, () =>
+      mark(its, matchId, isFinal),
+    );
+  } catch (err) {
+    console.error("markFinal failed:", err);
+    return { error: "Could not save that. Try again" };
+  }
+}
+
+/** What `markFinal` does when it is its turn. */
+async function mark(
+  { db, tournament }: Opened,
+  matchId: string,
+  isFinal: boolean,
+): Promise<{ error: string | null }> {
+  const { data: rows, error } = await db
+    .from("matches")
+    .select(
+      "id, title, stage, team1_id, team2_id, team1_snapshot, team2_snapshot, result_type, scheduled_at, created_at",
+    )
+    .eq("tournament_id", tournament.id);
+  if (error) return { error: error.message };
+  const found = finalByHand(tournament, rows ?? []);
+  if (!found || found.match.id !== matchId) {
+    return { error: "This match cannot be the final" };
+  }
+  // Said before: the answer was lost.
+  if (found.marked === isFinal) return { error: null };
+
+  const { title, team1_id, team2_id, team1_snapshot, team2_snapshot } =
+    found.match;
+  const saveTournament = () =>
+    db
+      .from("tournaments")
+      .update(
+        isFinal
+          ? {
+              knockout_seeds: [team1_id, team2_id],
+              knockout_made_at: new Date().toISOString(),
+            }
+          : { knockout_seeds: null, knockout_made_at: null },
+      )
+      .eq("id", tournament.id);
+  // A round is read from the title (`ROUND_NAME`).
+  const named = /final/i.test(title)
+    ? `${team1_snapshot?.name} vs ${team2_snapshot?.name}`
+    : title;
+  const saveMatch = () =>
+    db
+      .from("matches")
+      .update(
+        isFinal
+          ? {
+              stage: "knockout",
+              round: 1,
+              title: ROUND_NAME.test(title) ? title : `Final: ${named}`,
+            }
+          : { stage: null, round: null, title: title.replace(ROUND_NAME, "") },
+      )
+      .eq("id", matchId);
+  // In this order, so that a second try goes on from a first that broke off:
+  // what is marked is told from both.
+  for (const save of isFinal
+    ? [saveTournament, saveMatch]
+    : [saveMatch, saveTournament]) {
+    const { error: failed } = await save();
+    if (failed) return { error: failed.message };
+  }
+  await refreshLiveState(db, matchId);
+  invalidateMatchCache(matchId);
+  revalidatePath(`/matches/${matchId}`);
+  revalidatePath(`/tournaments/${tournament.id}`);
+  return { error: null };
 }

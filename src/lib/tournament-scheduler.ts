@@ -4,6 +4,7 @@
  * Guarantees each pair of teams meets exactly once.
  */
 
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import type { PutThrough } from "./firebase/types";
 import { resultsOf } from "./table-check";
 import {
@@ -325,6 +326,85 @@ export function withGroups<
     if (begun && made(m) > begun && settled(m)) return m;
     return { ...m, stage: "group", group_name: group };
   });
+}
+
+/** What tells of a tournament which of its matches are the league's. */
+export interface LeagueOf {
+  tournament_format?: string | null;
+  knockout_made_at?: string | null;
+}
+
+interface CountedMatch {
+  stage?: string | null;
+  team1_id?: string | null;
+  team2_id?: string | null;
+  result_type?: string | null;
+  scheduled_at?: string | null;
+  created_at?: string | null;
+  actual_end_time?: string | null;
+}
+
+const createdAt = (m: CountedMatch) => m.created_at ?? "";
+const twoOf = (m: CountedMatch) =>
+  pairKey(String(m.team1_id), String(m.team2_id));
+
+/**
+ * The matches that a tournament's one table counts: all of a cup's, and of a
+ * league's only its own, not the final or the semi-finals after it. New match
+ * asks for no stage. Made since the first of those, one is the league's only
+ * when the league lacks it, and until one of those was played: else it is the
+ * final once more, or for the third place.
+ */
+export function tableMatches<M extends CountedMatch>(
+  { tournament_format, knockout_made_at }: LeagueOf,
+  matches: readonly M[],
+): M[] {
+  if (isBracketFormat(tournament_format)) return [...matches];
+  const after = matches.filter((m) => m.stage === "knockout");
+  const own = matches.filter((m) => m.stage !== "knockout");
+  const begun = knockout_made_at ?? after.map(createdAt).sort()[0];
+  if (!begun) return own;
+  const played = after.flatMap((m) => m.actual_end_time ?? []).sort()[0] ?? "~";
+  const lacked = (m: M) =>
+    own.filter(
+      (o) =>
+        createdAt(o) < createdAt(m) &&
+        twoOf(o) === twoOf(m) &&
+        HAS_RESULT.has(o.result_type),
+    ).length < meetingsOf(tournament_format);
+  return own.filter(
+    (m) =>
+      createdAt(m) <= begun || (createdAt(m) < played && lacked(m)),
+  );
+}
+
+/**
+ * The match of a league that may be its final, made with New match: the last
+ * between two who meet more often than a league has it. That it is one, only
+ * its organisers can say (`markFinal`). `marked`: they have, which was after it
+ * was made. Null where none can be, or the final was made as one.
+ */
+export function finalByHand<M extends CountedMatch>(
+  { tournament_format, knockout_made_at }: LeagueOf,
+  matches: readonly M[],
+): { match: M; marked: boolean } | null {
+  if (isBracketFormat(tournament_format)) return null;
+  const [final, ...others] = matches.filter((m) => m.stage === "knockout");
+  if (final) {
+    const marked = createdAt(final) < (knockout_made_at ?? "");
+    return marked && !others.length ? { match: final, marked } : null;
+  }
+  const met = (m: M) => matches.filter((o) => twoOf(o) === twoOf(m)).length;
+  const playedAt = (m: M) => m.scheduled_at ?? createdAt(m);
+  const match = matches
+    .filter((m) => met(m) > meetingsOf(tournament_format))
+    .sort(
+      (a, b) =>
+        playedAt(a).localeCompare(playedAt(b)) ||
+        createdAt(a).localeCompare(createdAt(b)),
+    )
+    .at(-1);
+  return match ? { match, marked: false } : null;
 }
 
 /** The matches as the planner takes them. */

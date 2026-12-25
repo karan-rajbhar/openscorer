@@ -1,6 +1,7 @@
 import "server-only";
 import { teamsRunBy, type TeamChoice } from "~/lib/firebase/permissions";
 import { hasMissedResult } from "~/lib/table-check";
+import { tableMatches } from "~/lib/tournament-scheduler";
 import { isTournamentId, loadTournamentViewer } from "./[id]/tournament-view";
 
 export interface TournamentViewer {
@@ -43,15 +44,15 @@ export async function getTournamentViewer(
  */
 export async function catchUpTable(tournamentId: string): Promise<boolean> {
   if (typeof tournamentId !== "string" || !isTournamentId(tournamentId)) return false;
-  const { db } = await loadTournamentViewer(tournamentId);
+  const { db, tournament } = await loadTournamentViewer(tournamentId);
   const [{ data: rows, error }, { data: matches }] = await Promise.all([
     db.from("tournament_standings").select("*").eq("tournament_id", tournamentId),
     db
       .from("matches")
-      .select("id, status, team1_id, team2_id, winning_team_id, result_type, actual_end_time")
+      .select("id, status, team1_id, team2_id, winning_team_id, result_type, actual_end_time, stage, created_at")
       .eq("tournament_id", tournamentId),
   ]);
-  if (error || !hasMissedResult(rows ?? [], matches ?? [])) return false;
+  if (error || !hasMissedResult(rows ?? [], tableMatches(tournament ?? {}, matches ?? []))) return false;
   const { error: failed } = await db.rpc("recalculate_tournament_standings", {
     p_tournament_id: tournamentId,
   });

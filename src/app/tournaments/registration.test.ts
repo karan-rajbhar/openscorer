@@ -377,6 +377,24 @@ describe("tournament rules", () => {
     });
   });
 
+  it("works the table out again when the format changes, as a league does not count its final", async () => {
+    signIn("org");
+    await ds.update("tournaments", "tour", { tournament_format: "mixed" });
+    const match = { tournament_id: "tour", team1_id: "tigers", team2_id: "lions", status: "completed", result_type: "win", winning_team_id: "tigers" };
+    await ds.insert("matches", [
+      { id: "m", ...match, stage: "group", group_name: "A", created_at: "2026-07-01T10:00:00.000Z" },
+      { id: "f", ...match, stage: "knockout", round: 1, created_at: "2026-07-02T10:00:00.000Z" },
+    ]);
+    const fd = new FormData();
+    fd.set("name", "Summer Cup");
+    fd.set("tournament_format", "league");
+    expect(await updateTournament("tour", fd)).toEqual({ success: true });
+    expect(await standingOf("tigers")).toMatchObject({ matches_played: 1, points: 2 });
+    fd.set("tournament_format", "mixed");
+    await updateTournament("tour", fd);
+    expect(await standingOf("tigers")).toMatchObject({ matches_played: 2, points: 4 });
+  });
+
   it("refuses an end date before the start and an unknown format", async () => {
     signIn("org");
     const fd = new FormData();

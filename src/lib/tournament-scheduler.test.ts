@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bracketMatches,
+  finalByHand,
   generateGroupFixtures,
   generateRoundRobinFixtures,
   groupStandings,
@@ -10,6 +11,7 @@ import {
   qualifiersFromGroups,
   remainingMatchesByTeam,
   splitIntoGroups,
+  tableMatches,
   type BracketMatch,
   type KnockoutFixture,
   type NextRound,
@@ -360,6 +362,67 @@ describe("bracketMatches", () => {
       "6 teams, before the knockout: complete": 12, "8 teams, before the knockout: complete": 24,
       "12 teams, before the knockout: complete": 36, "8 teams, after the knockout: complete": 24,
     });
+  });
+});
+
+describe("tableMatches", () => {
+  const on = (day: number) => ({ created_at: new Date(Date.UTC(2026, 6, day, 10)).toISOString() });
+  const league = [row("a", "b", on(1)), row("a", "c", on(1)), row("b", "c", on(1))];
+  const final = row("b", "a", { id: "final", stage: "knockout", round: 1, ...on(20) });
+  const counted = (tournament_format: string, matches: TournamentMatch[], knockout_made_at?: string) =>
+    tableMatches({ tournament_format, knockout_made_at }, matches).map((m) => m.id);
+
+  it("are a league's without its final, and all of a cup's", () => {
+    for (const format of ["league", "round_robin"]) expect(counted(format, [...league, final])).toEqual(["ab", "ac", "bc"]);
+    for (const format of ["mixed", "knockout"]) expect(counted(format, [...league, final])).toEqual(["ab", "ac", "bc", "final"]);
+    // No final was made: whoever meets again does so in the league.
+    expect(counted("league", [...league, row("b", "a", on(2))])).toEqual(["ab", "ac", "bc", "ba"]);
+  });
+
+  it("leave out what was made by hand after the final: that one again, or a match for the third place", () => {
+    const third = row("c", "b", { id: "third", ...on(21) });
+    expect(counted("league", [...league, final, third])).toEqual(["ab", "ac", "bc"]);
+    // The final itself was deleted, and made again with New match.
+    expect(counted("league", [...league, row("b", "a", on(21)), third], on(20).created_at)).toEqual(["ab", "ac", "bc"]);
+  });
+
+  it("still have what the league lacked when its final was made", () => {
+    const rained = row("b", "c", { ...on(1), status: "abandoned", result_type: "abandoned", winning_team_id: null });
+    expect(counted("league", [row("a", "b", on(1)), rained, final, row("a", "c", on(21)), row("c", "b", on(22))])).toEqual(["ab", "bc", "ac", "cb"]);
+    // Twice each: the second meeting is the league's, a third is not.
+    expect(counted("round_robin", [...league, final, row("c", "b", on(21)), row("b", "c", { id: "again", ...on(22) })])).toEqual(["ab", "ac", "bc", "cb"]);
+    // Rain in the league, and in the final: once that was over, the next is no match of the league.
+    const wet = { status: "abandoned", result_type: "abandoned", winning_team_id: null };
+    const over = { ...final, ...wet, actual_end_time: "2026-07-20T14:00:00.000Z" };
+    expect(counted("league", [row("a", "b", { ...on(1), ...wet }), ...league.slice(1), over, row("b", "a", on(21))])).toEqual(["ab", "ac", "bc"]);
+  });
+});
+
+describe("finalByHand", () => {
+  const on = (day: number) => ({ created_at: new Date(Date.UTC(2026, 6, day, 10)).toISOString(), scheduled_at: new Date(Date.UTC(2026, 6, day + 1, 10)).toISOString() });
+  const once = [row("a", "b", on(1)), row("a", "c", on(2)), row("b", "c", on(3))];
+  const final = row("b", "a", { id: "final", ...on(9) });
+  const found = (tournament_format: string, matches: TournamentMatch[], knockout_made_at?: string) => {
+    const it = finalByHand({ tournament_format, knockout_made_at }, matches);
+    return it && [it.match.id, it.marked];
+  };
+
+  it("is the last match of a league between two who had met as often as they do", () => {
+    expect(found("league", once)).toBeNull();
+    expect(found("league", [final, ...once])).toEqual(["final", false]);
+    const twice = [...once, ...once.map((m) => row(m.team2_id, m.team1_id, on(5)))];
+    expect(found("round_robin", twice)).toBeNull();
+    expect(found("round_robin", [...twice, final])).toEqual(["final", false]);
+    // A match that was put off until after it, and one for the third place before it.
+    expect(found("league", [row("a", "b", on(1)), row("a", "c", on(12)), row("b", "c", on(3)), row("c", "b", { id: "third", ...on(8) }), final])).toEqual(["final", false]);
+    expect(found("mixed", [...once, final])).toBeNull();
+  });
+
+  it("can be taken back when somebody said so of it, and not when it was made as the final", () => {
+    const marked = { ...final, stage: "knockout", round: 1 };
+    expect(found("league", [...once, marked], "2026-07-11T10:00:00.000Z")).toEqual(["final", true]);
+    expect(found("league", [...once, marked], "2026-07-09T09:59:59.000Z")).toBeNull();
+    expect(found("league", [...once, marked, { ...marked, id: "again" }], "2026-07-11T10:00:00.000Z")).toBeNull();
   });
 });
 

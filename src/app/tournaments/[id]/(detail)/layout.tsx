@@ -46,6 +46,7 @@ import {
   PointsOverrideButton,
   QualificationCalculatorButton,
   GenerateFixturesButton,
+  MarkFinalButton,
   RegistrationApprovalActions,
 } from "~/components/tournaments/tournament-admin-actions";
 import { formatStatus, formatTournamentFormat } from "~/lib/cricket";
@@ -68,7 +69,11 @@ import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
-import { remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import {
+  finalByHand,
+  remainingMatchesByTeam,
+  tableMatches,
+} from "~/lib/tournament-scheduler";
 import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
@@ -109,6 +114,8 @@ interface MatchRow {
   win_margin_type: string | null;
   result_description: string | null;
   winning_team_id: string | null;
+  /** "knockout": the final, or what else comes after a league or the groups. */
+  stage?: string | null;
   team1_id: string | null;
   team2_id: string | null;
   team1: { id: string; name: string; short_name: string | null } | null;
@@ -186,13 +193,14 @@ export default async function TournamentLayout({
 
   if (!tournament) notFound();
   await attachMatchTeams(db, matches ?? []);
+  const typedMatches = (matches ?? []) as unknown as MatchRow[];
 
   // A result the stored table missed (its update failed after the match was
   // saved) is put in before anyone reads the table.
   let standingRows = storedTable.data;
   if (
     !storedTable.error &&
-    hasMissedResult(standingRows ?? [], matches ?? [])
+    hasMissedResult(standingRows ?? [], tableMatches(tournament, typedMatches))
   ) {
     const { error } = await db.rpc("recalculate_tournament_standings", {
       p_tournament_id: id,
@@ -293,14 +301,17 @@ export default async function TournamentLayout({
   const over = isTournamentOver(tournament.status);
 
   // Those still to be made count too, but no more are made once it is over.
-  // Null: nobody can tell how many, or (a cup) points do not decide.
-  const remainingMatches = isBracketFormat(tournament.tournament_format)
-    ? null
-    : remainingMatchesByTeam(
-        over ? [] : confirmedRegistrations.map((r) => r.team_id),
-        (matches ?? []) as unknown as MatchRow[],
-        over ? Infinity : meetingsOf(tournament.tournament_format),
-      );
+  // Null: nobody can tell how many, or points do not decide (a cup, or a
+  // league whose final is made).
+  const remainingMatches =
+    isBracketFormat(tournament.tournament_format) ||
+    typedMatches.some((m) => m.stage === "knockout")
+      ? null
+      : remainingMatchesByTeam(
+          over ? [] : confirmedRegistrations.map((r) => r.team_id),
+          tableMatches(tournament, typedMatches),
+          over ? Infinity : meetingsOf(tournament.tournament_format),
+        );
   const teamsForCalculator = (standings ?? []).map((s) => {
     const teamObj = s.team as { name: string } | null;
     return {
@@ -335,7 +346,6 @@ export default async function TournamentLayout({
     };
   });
 
-  const typedMatches = (matches ?? []) as unknown as MatchRow[];
   const {
     live: liveMatches,
     upcoming: upcomingMatches,
@@ -402,6 +412,18 @@ export default async function TournamentLayout({
     />
   );
 
+  const byHand = isTournamentAdmin
+    ? finalByHand(tournament, typedMatches)
+    : null;
+  const markFinalAction = byHand && (
+    <MarkFinalButton
+      tournamentId={tournament.id}
+      matchId={byHand.match.id}
+      teams={`${byHand.match.team1?.name} vs ${byHand.match.team2?.name}`}
+      marked={byHand.marked}
+    />
+  );
+
   // Most tournaments never hold an auction. Its tab is there once there is
   // one: for the organisers from the first, for everyone once it has started.
   // Until then an organiser opens it from the tournament's own actions.
@@ -465,6 +487,7 @@ export default async function TournamentLayout({
                 name={tournament.name}
                 only="calendar"
               />
+              {markFinalAction}
               {sponsors}
               {manage}
               <ReportButton kind="tournament" id={tournament.id} />
@@ -541,6 +564,7 @@ export default async function TournamentLayout({
             <ActionsSheet title={tournament.name} label="Tournament tools">
               {hasTeams && maySchedule && registerTeamWith("outline")}
               {auctionAction()}
+              {markFinalAction}
               {sponsors}
               {manage}
               <ReportButton kind="tournament" id={tournament.id} />

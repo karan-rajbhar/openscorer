@@ -1,7 +1,7 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
 import { isBracketFormat } from "~/app/tournaments/rules";
 import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
-import { bracketMatches, missingFixtures, planNextRound, type NextRound } from "~/lib/tournament-scheduler";
+import { bracketMatches, missingFixtures, planNextRound, tableMatches, type LeagueOf, type NextRound } from "~/lib/tournament-scheduler";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
 
@@ -26,15 +26,15 @@ export function nextRoundOf({ tournament, entries, matches, table }: TournamentP
   return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
-/** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */
-export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): { matches: number; rounds: number } {
-  const left = missingFixtures(teamIds, matches);
+/** Every pair of teams without a match of the league yet, as the server will make them: how many, over how many rounds. */
+export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): { matches: number; rounds: number } {
+  const left = missingFixtures(teamIds, tableMatches(league, matches));
   return { matches: left.length, rounds: left.at(-1)?.turn ?? 0 };
 }
 
 /** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". */
-export function stillToMeet(teams: { team_id: string; team: { name: string } | null }[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): string | null {
-  const left = missingFixtures(teams.map((t) => t.team_id), matches);
+export function stillToMeet(teams: { team_id: string; team: { name: string } | null }[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): string | null {
+  const left = missingFixtures(teams.map((t) => t.team_id), tableMatches(league, matches));
   if (!matches.length || !left.length) return null;
   const name = (id: string) => teams.find((t) => t.team_id === id)?.team?.name ?? "A team";
   return `No match yet: ${left.length > 3 ? `${left.length} pairs of teams` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;

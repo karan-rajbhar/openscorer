@@ -31,7 +31,7 @@ import type { Match } from "~/lib/match-types";
 import { noShowOf } from "~/lib/no-show";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { overridePointsTableEntry } from "./actions";
-import { createNextRound, previewNextRound, putThrough } from "./bracket-actions";
+import { createNextRound, markFinal, previewNextRound, putThrough } from "./bracket-actions";
 
 const seed = JSON.parse(
   readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8"),
@@ -106,6 +106,10 @@ describe("bracket actions", () => {
     expect((await previewNextRound(KNOCKOUT)).error).toBe(
       "Only tournament organisers can create rounds",
     );
+    // Nor says anybody else which match of a league was its final.
+    state.userId = ORGANISER;
+    const [match] = seed.matches!.filter((m) => m.tournament_id === "850e8400-e29b-41d4-a716-446655440001");
+    expect((await markFinal(String(match!.tournament_id), match!.id, true)).error).toBe("Only tournament organisers can create rounds");
     state.userId = null;
     expect((await createNextRound(KNOCKOUT)).error).toBe("You must be logged in");
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "~/components/ui/button";
 import {
@@ -34,6 +34,7 @@ import {
   generateTournamentFixtures,
   updateRegistrationStatus,
 } from "~/app/tournaments/actions";
+import { markFinal } from "~/app/tournaments/bracket-actions";
 import { toast } from "sonner";
 
 interface PointsOverrideButtonProps {
@@ -247,6 +248,61 @@ export function GenerateFixturesButton({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A league's final that was made with Schedule match counts in the points
+ * table until its organiser says what it is: in one tap, and back again.
+ */
+export function MarkFinalButton({
+  tournamentId,
+  matchId,
+  teams,
+  marked,
+}: {
+  tournamentId: string;
+  matchId: string;
+  /** "Lions vs Tigers". */
+  teams: string;
+  /** It is out of the table. */
+  marked: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const save = () =>
+    startTransition(async () => {
+      try {
+        const { error } = await markFinal(tournamentId, matchId, !marked);
+        if (error) {
+          toast.error(error);
+          return;
+        }
+        toast.success(
+          marked
+            ? "The match counts in the table again"
+            : "The table leaves the final out",
+        );
+        router.refresh();
+      } catch {
+        toast.error(NETWORK_ERROR_MESSAGE);
+      }
+    });
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={save}
+      className="h-auto whitespace-normal py-2 wrap-anywhere"
+    >
+      {pending
+        ? "Saving…"
+        : marked
+          ? `${teams} is not the final: count it in the table`
+          : `${teams} is the final: leave it out of the table`}
+    </Button>
   );
 }
 
