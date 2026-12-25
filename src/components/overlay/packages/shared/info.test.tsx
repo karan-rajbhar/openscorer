@@ -63,6 +63,17 @@ describe("what takes turns", () => {
     expect(said(infoTurns(state, match)).stand).toEqual(["Last wicket Leo Fernandes 31 (34)"]);
   });
 
+  it("says that a super over is one, and what the other side made in it", () => {
+    const { state, match } = galleryMatch("live", "normal");
+    const over = { ...match.innings![0]!, id: "super", innings_number: 3, total_runs: 11, total_wickets: 1, total_balls: 6 };
+    const both = { ...match, innings: [...match.innings!, over] };
+    const first: LiveMatchState = { ...state, innings_number: 3, total_runs: 7, total_balls: 3, target_runs: null, runs_needed: null, balls_remaining: null, required_run_rate: null };
+    expect(infoPill(first, both)).toBe("Super over");
+    const chase: LiveMatchState = { ...first, innings_number: 4, target_runs: 12, runs_needed: 5, balls_remaining: 3, required_run_rate: 10 };
+    expect(infoPill(chase, both)).toBe("Need 5 from 3 balls");
+    expect(said(infoTurns(chase, both))).toMatchObject({ super: ["Super over"], first: ["HAW 11/1 (1)"] });
+  });
+
   it("tells a Test's day and who leads, and projects nothing", () => {
     const { state, match } = galleryMatch("live", "normal");
     const test: LiveMatchState = {
