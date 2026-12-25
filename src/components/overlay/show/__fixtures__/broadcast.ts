@@ -13,7 +13,7 @@ import {
   type AutoRules,
   type OverlayCommandInput,
 } from "~/lib/overlay-state";
-import type { OverlaySnapshots } from "../../types";
+import type { ActiveLowerThirdStrap, OverlaySnapshots } from "../../types";
 import { announcedAt, hasData, isThird } from "../by-hand";
 import { showPhaseOf } from "../phase";
 import type { Put } from "../types";
@@ -54,6 +54,8 @@ const putsOf = ({ card, view, strap }: Stream["onAir"]): Put[] => [
   ...(strap ? [{ kind: "strap" as const, strap }] : []),
 ];
 
+const nameOf = (put: Put) => (put.kind === "strap" ? put.strap.id : JSON.stringify(put));
+
 /** Watches one page: called whenever something is decided there. */
 export class Terms {
   /** What was on air after every step, and only where that changed. */
@@ -61,6 +63,11 @@ export class Terms {
   readonly changes: string[] = [];
   private words = "";
   private seen: string[] = [];
+  /** When the last event card went, what was there by itself, and what of that such a card ended. */
+  private clear = -Infinity;
+  private stung = false;
+  private shown: { what: string; until: number } | null = null;
+  private ended: { what: string; until: number } | null = null;
   private up: Partial<Record<string, { what: string; since: number; own: boolean }>> = {};
   runs = 0;
 
@@ -85,7 +92,11 @@ export class Terms {
     this.log.push(`${at} ${byTime ? "" : "(told) "}${s.words}`);
     if (s.words !== this.words) this.changes.push(`${at} ${s.words}`);
     this.words = s.words;
-    const scene = sceneAt(sceneOf({}, input.doc?.scene), now);
+    // What an event card leaves less than three seconds of is over.
+    if (!onAir.sting && this.stung) this.clear = now;
+    this.stung = !!onAir.sting;
+    const then = Math.max(now, this.clear + 3 * S);
+    const scene = sceneAt(sceneOf({}, input.doc?.scene), then);
     const puts = putsOf(onAir);
     const { third, full } = Object.fromEntries(onAir.automatic.map((a) => [a.lane, a]));
 
@@ -94,7 +105,9 @@ export class Terms {
     const rules = autoRulesIn(input.doc);
     this.must(onAir.automatic.every((a) => rules[a.rule]!.on && a.until > now), "what a rule says is off never shows");
     this.must(!scene.hold || (!onAir.automatic.length && !onAir.sting), "nothing plays while the score is held");
-    this.byHandWins(s, scene, puts, !!third, !!full);
+    if (onAir.sting) this.must(!puts.length && !third && !full, "an event card has the picture to itself");
+    else this.byHandWins(s, scene, strapOnAir(input.doc, then), puts, !!third, !!full);
+    this.nothingComesBack(s, puts, third ?? full);
 
     const announced = announcedAt(input) !== null;
     if (full && showPhaseOf(state, announced) === "play") {
@@ -107,8 +120,7 @@ export class Terms {
     this.nothingFlickers(s, byTime);
   };
 
-  private byHandWins({ onAir, input, now }: Stream, scene: ReturnType<typeof sceneAt>, puts: Put[], third: boolean, full: boolean) {
-    const stored = strapOnAir(input.doc, now);
+  private byHandWins({ onAir, input }: Stream, scene: ReturnType<typeof sceneAt>, stored: ActiveLowerThirdStrap | null, puts: Put[], third: boolean, full: boolean) {
     const strap = stored && hasData({ kind: "strap", strap: stored }, input) ? stored : null;
     const card: Put | null =
       scene.card !== "none" ? { kind: "card", card: scene.card } : scene.view ? { kind: "view", view: scene.view } : null;
@@ -119,7 +131,16 @@ export class Terms {
       this.must(!third, "the producer's lower third stays");
       this.must(!full || announcedAt(input) !== null, "no card over the producer's lower third");
       this.must(full || !strap || onAir.strap?.id === strap.id, "the producer's lower third is seen");
+    } else {
+      this.must(!puts.length || third || full, "what is over stays away");
     }
+  }
+
+  private nothingComesBack({ onAir, now }: Stream, puts: Put[], up: { until: number } | undefined) {
+    if (onAir.sting) this.ended = this.shown ?? this.ended;
+    this.shown = up ? { what: puts.map(nameOf).join(), until: up.until } : null;
+    const { shown, ended } = this;
+    this.must(!shown || shown.what !== ended?.what || now >= ended.until, "what an event card ended does not come back");
   }
 
   private nothingOld({ onAir, input, now }: Stream) {
@@ -140,7 +161,7 @@ export class Terms {
     const places = {
       sting: { what: onAir.sting?.id ?? "", own: !lanes.includes("sting") },
       picture: {
-        what: putsOf(onAir).map((put) => (put.kind === "strap" ? put.strap.id : JSON.stringify(put))).join(),
+        what: putsOf(onAir).map(nameOf).join(),
         own: !lanes.includes("third") && !lanes.includes("full"),
       },
     };

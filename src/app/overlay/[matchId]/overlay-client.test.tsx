@@ -345,18 +345,20 @@ describe("OverlayClient", () => {
 
   it("answers two keys: Escape takes off what goes by itself, G shows the guides", () => {
     renderOverlay();
-    act(() =>
-      watchOf("overlay_state").next({
-        version: 1,
-        at: NOW,
-        scene: {},
-        strap: { id: "s1", type: "custom", title: "Tea", durationMs: 8000, at: NOW },
-        cue: { id: "c1", kind: "six", at: NOW },
-      }),
-    );
+    const line = {
+      version: 1,
+      at: NOW,
+      scene: {},
+      strap: { id: "s1", type: "custom", title: "Tea", durationMs: 8000, at: NOW },
+    };
+    act(() => watchOf("overlay_state").next(line));
     wait(0);
     expect(element("message")).toBeInTheDocument();
+    const cue = { id: "c1", kind: "six", at: NOW };
+    act(() => watchOf("overlay_state").next({ ...line, version: 2, cue }));
+    wait(0);
     expect(element("sting")).toBeInTheDocument();
+    // The line under it goes too.
     fireEvent.keyDown(window, { key: "Escape" });
     wait(0);
     expect(element("message")).toBeNull();
