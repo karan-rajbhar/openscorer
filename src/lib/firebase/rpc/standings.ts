@@ -254,6 +254,7 @@ const STANDINGS_INPUTS = [
   "stage",
   "balls_per_over",
   "wickets_per_innings",
+  "last_man_stands",
   "overs_per_innings",
   "dls_revision",
   "innings_summary",

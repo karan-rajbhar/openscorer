@@ -39,6 +39,7 @@ import {
 } from "~/app/matches/[id]/score/scoring-views";
 import { cn } from "~/lib/utils";
 import {
+  ALONE,
   BALL_LOG,
   BOWLER,
   CHASE,
@@ -62,8 +63,8 @@ import {
 const noop = () => {};
 const emptySubscribe = () => () => {};
 
-/** The keypad states worth checking. */
-type Mode = "normal" | "free-hit" | "undone" | "sunlight";
+/** The states of the score card and the keypad worth checking. */
+type Mode = "normal" | "free-hit" | "undone" | "sunlight" | "alone";
 /** What the score card's top right says about saving. */
 type Status = "saved" | "saving" | "unsaved" | "offline" | "other";
 
@@ -72,6 +73,7 @@ export default function ScoringDesignPage() {
   const [mode, setMode] = useState<Mode>("normal");
   const [status, setStatus] = useState<Status>("saved");
   const [openers, setOpeners] = useState(false);
+  const [nobodyLeft, setNobodyLeft] = useState(false);
   const [options, setOptions] = useState(true);
   // Into <body>, above the app shell, like the real console (no shell).
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -101,6 +103,7 @@ export default function ScoringDesignPage() {
                 { value: "free-hit", label: "Free hit" },
                 { value: "undone", label: "After undo" },
                 { value: "sunlight", label: "Sunlight" },
+                { value: "alone", label: "Bats on alone" },
               ]}
             />
             <Segmented
@@ -117,6 +120,9 @@ export default function ScoringDesignPage() {
             />
             <Button size="sm" variant="outline" onClick={() => setOpeners(true)}>
               Opening batters
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setNobodyLeft(true)}>
+              Nobody left to come in
             </Button>
           </div>
         </div>
@@ -181,6 +187,20 @@ export default function ScoringDesignPage() {
         strikerId={null}
         nonStrikerId={null}
         onConfirm={() => setOpeners(false)}
+        isProcessing={false}
+      />
+      {/* The last wicket of a short side, where its last batter bats on. */}
+      <BatsmenDialog
+        open={nobodyLeft}
+        onOpenChange={setNobodyLeft}
+        battingTeamPlayers={HILLTOP_SQUAD.filter((p) => p.user_id === STRIKER.id)}
+        battingTeamName="Hilltop Hawks"
+        battingPerformances={CHASE.batting_performances}
+        strikerId={STRIKER.id}
+        nonStrikerId={null}
+        lastBatsOn
+        onEndInnings={() => setNobodyLeft(false)}
+        onConfirm={() => setNobodyLeft(false)}
         isProcessing={false}
       />
     </div>,
@@ -265,19 +285,20 @@ function Console({
   keysOff: boolean;
 }) {
   const sunlight = mode === "sunlight";
+  const alone = mode === "alone";
   return (
     <>
       <LiveMatchHUD
         match={MATCH}
-        currentInnings={CHASE}
+        currentInnings={alone ? ALONE : CHASE}
         striker={STRIKER}
-        nonStriker={NON_STRIKER}
+        nonStriker={alone ? null : NON_STRIKER}
         bowler={BOWLER}
         lastBalls={LAST_BALLS}
         battingTeamName="Hilltop Hawks"
         sideOnPhones
         status={<StatusNote status={status} sunlight={sunlight} />}
-        onSwapStriker={noop}
+        onSwapStriker={alone ? undefined : noop}
         onChangeStriker={noop}
         onChangeNonStriker={noop}
         onChangeBowler={noop}
@@ -288,7 +309,7 @@ function Console({
         onWicket={noop}
         onUndo={noop}
         onRedo={noop}
-        onSwapStriker={noop}
+        onSwapStriker={alone ? undefined : noop}
         onEditBalls={noop}
         currentOver={16}
         currentBall={3}

@@ -11,6 +11,7 @@ import { radius, useColors } from "@/ui/theme";
 import { buildBatterRows, buildBowlerRows } from "~/app/matches/[id]/score/components/player-rows";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { oversFromBalls } from "~/lib/cricket";
+import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { hapticUndo } from "~/lib/haptics";
 import { useDropMissing } from "~/lib/hooks/useDropMissing";
 import { joining, PlayerPicker } from "./player-picker";
@@ -82,8 +83,12 @@ export function BattersSheet({ s }: { s: LoadedScreen }) {
 function Batters({ s }: { s: LoadedScreen }) {
   const { strikerId, nonStrikerId, battingTeamPlayers } = s;
   const both = Boolean(strikerId && nonStrikerId);
+  /** Whoever bats on alone is changed like one of two; from the row under them somebody comes in. */
+  const changing = both || (s.batsAlone && s.batsmenFocus === "striker");
   /** After a wicket: the batter who stays in. */
-  const stays = Boolean(strikerId) !== Boolean(nonStrikerId) ? (strikerId ?? nonStrikerId) : null;
+  const stays = changing ? null : (strikerId ?? nonStrikerId);
+  /** Nobody is in, long after the start: whoever batted alone went off hurt. */
+  const begun = (s.currentInnings?.total_balls ?? 0) > 0;
   const [first, setFirst] = useState<string | null>(null);
   useDropMissing(battingTeamPlayers.map((p) => p.user_id), first, () => setFirst(null));
   const [correcting, setCorrecting] = useState(false);
@@ -102,12 +107,13 @@ function Batters({ s }: { s: LoadedScreen }) {
         bowlerId: s.currentBowlerId,
         strikerId,
         nonStrikerId,
-      }).rows,
+        // Whoever is in is not somebody to tap.
+      }).rows.map((r) => (r.tag ? { ...r, disabledReason: "Batting now" } : r)),
     [s.battingSide, battingTeamPlayers, s.currentInnings, s.dismissedPlayerIds, s.bowlingOnlyIds, s.currentBowlerId, strikerId, nonStrikerId],
   );
 
-  const send = async (striker: string, nonStriker: string) => {
-    const res = await s.handleConfirmBatsmen(striker, nonStriker);
+  const send = async (striker: string, nonStriker: string | null) => {
+    const res = await (nonStriker ? s.handleConfirmBatsmen(striker, nonStriker) : s.handleBatsAlone(striker));
     if (res.error) {
       toast.error(res.error);
       return;
@@ -115,7 +121,7 @@ function Batters({ s }: { s: LoadedScreen }) {
     close();
     if (!s.currentBowlerId && !res.bowlerId) s.setShowSelectBowler(true);
   };
-  const leavingId = both ? (s.batsmenFocus === "nonStriker" ? nonStrikerId : strikerId) : null;
+  const leavingId = changing ? (both && s.batsmenFocus === "nonStriker" ? nonStrikerId : strikerId) : null;
   const leaving = leavingId ? nameIn(battingTeamPlayers, leavingId) : null;
   const perf = s.currentInnings?.batting_performances?.find((p) => p.user_id === leavingId);
   // Once they have batted, their figures must go somewhere: they retire, or
@@ -126,8 +132,7 @@ function Batters({ s }: { s: LoadedScreen }) {
 
   const pick = (id: string, name: string) => {
     if (s.isProcessing) return;
-    if (both && leavingId) {
-      if (id === leavingId) return;
+    if (leavingId) {
       if (correcting) {
         void s.handleReplaceBatter({ fromId: leavingId, toId: id }).then((res) => {
           if (res.error) {
@@ -139,30 +144,47 @@ function Batters({ s }: { s: LoadedScreen }) {
         });
         return;
       }
-      void send(leavingId === strikerId ? id : (strikerId as string), leavingId === nonStrikerId ? id : (nonStrikerId as string));
+      void send(leavingId === strikerId ? id : (strikerId as string), leavingId === nonStrikerId ? id : nonStrikerId);
       return;
     }
     if (stays) {
-      if (id !== stays) void send(strikerId ?? id, nonStrikerId ?? id);
+      void send(strikerId ?? id, nonStrikerId ?? id);
       return;
     }
     if (!first) setFirst(id);
     else if (id !== first) void send(first, id);
   };
 
-  const title = both
+  const title = changing
     ? correcting ? `Who was it, not ${leaving}?` : `Change ${leaving}`
-    : stays ? "Who comes in?" : first ? "Who is at the other end?" : "Who faces the first ball?";
-  const note = both
+    : stays ? "Who comes in?" : first ? "Who is at the other end?" : `Who faces the ${begun ? "next" : "first"} ball?`;
+  const note = changing
     ? correcting ? "Everything scored so far moves to the player you choose." : batted ? "They have batted already." : "They have not faced a ball yet, so you can choose someone else."
-    : stays ? `${nameIn(battingTeamPlayers, stays)} is not out${strikerId ? " and faces the next ball" : ""}` : first ? `${nameIn(battingTeamPlayers, first)} faces first` : s.battingTeam?.name;
-  const listOpen = !both || !batted || correcting;
+    : stays ? (s.batsAlone ? `${nameIn(battingTeamPlayers, stays)} bats alone until somebody does` : `${nameIn(battingTeamPlayers, stays)} is not out${strikerId ? " and faces the next ball" : ""}`) : first ? `${nameIn(battingTeamPlayers, first)} faces first` : s.battingTeam?.name;
+  const listOpen = !changing || !batted || correcting;
+
+  /** Who would bat on alone: whoever is left. */
+  const last = changing || s.batsAlone ? null : (stays ?? (begun ? first : null));
+  const nobody = rows.every((r) => r.disabledReason || r.id === last);
+  const byRule = Boolean(s.match.last_man_stands);
+  // The rule and nobody left: this is what comes next. Without it whoever is missing is added first, as ever.
+  const isNext = byRule && nobody;
+  const alone = last && (byRule || nobody) && !isSuperOverInnings(s.match, s.match.current_innings ?? 1)
+    ? <Button testID="bats-alone" wide look={isNext ? "primary" : "outline"} label={`${nameIn(battingTeamPlayers, last)} bats on alone`} disabled={s.isProcessing} onPress={() => void send(last, null)} />
+    : null;
+  const keys = s.isScorer && !changing && !s.batsAlone && (stays || begun) ? (
+    <View style={{ gap: 10 }}>
+      {byRule ? alone : null}
+      {first ? null : <Button wide look="outline" label="Nobody is left: end the innings" onPress={() => { close(); void s.handleEndInnings(); }} />}
+      {!byRule && alone ? <>{alone}<T v="small" c="muted" center>If your rules allow it. It then goes for both sides.</T></> : null}
+    </View>
+  ) : null;
   return (
     <Sheet open tall={listOpen} onClose={close} title={title} note={note}>
-      <MatchState s={s} onUndo={stays && s.isScorer ? () => { hapticUndo(); close(); void s.handleUndo(); } : undefined} />
-      {both && (
+      <MatchState s={s} onUndo={stays && !s.batsAlone && s.isScorer ? () => { hapticUndo(); close(); void s.handleUndo(); } : undefined} />
+      {changing && (
         <View style={{ gap: 10 }}>
-          {!correcting && <Button wide look="soft" icon={ArrowLeftRight} label="Swap ends" onPress={() => void send(nonStrikerId as string, strikerId as string)} />}
+          {both && !correcting && <Button wide look="soft" icon={ArrowLeftRight} label="Swap ends" onPress={() => void send(nonStrikerId as string, strikerId as string)} />}
           {!correcting && batted && <Button wide look="soft" label="Wrong batter: it was someone else" onPress={() => setCorrecting(true)} />}
           {!correcting && s.match.status === "live" && (
             <Button
@@ -178,18 +200,17 @@ function Batters({ s }: { s: LoadedScreen }) {
         </View>
       )}
       {first && <Button look="soft" label={`Not ${nameIn(battingTeamPlayers, first)}? Choose again`} onPress={() => setFirst(null)} />}
+      {isNext ? keys : null}
       {listOpen && (
         <PlayerPicker
           key={first ?? "first"}
-          keyboard={!both && !stays}
-          rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: "Faces the first ball" } : r))}
+          keyboard={!changing && !stays}
+          rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: `Faces the ${begun ? "next" : "first"} ball` } : r))}
           onPick={pick}
           joins={joining(s, "batting")}
         />
       )}
-      {stays && s.isScorer && (
-        <Button wide look="outline" label="Nobody is left: end the innings" onPress={() => { close(); void s.handleEndInnings(); }} />
-      )}
+      {isNext ? null : keys}
     </Sheet>
   );
 }

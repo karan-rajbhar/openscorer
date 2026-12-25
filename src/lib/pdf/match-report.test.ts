@@ -171,6 +171,11 @@ describe("in a match report", () => {
     expect(seven.innings![0]!.total_wickets).toBe(6);
     expect(totals((await said(seven)).texts)[0]).toMatch(/^Total all out, /);
     expect(totals((await said(t20())).texts)).toEqual(["Total 7 wkts, 20.0 ov", "Total 6 wkts, 19.4 ov"]);
+    // The overs ran out on the last batter, who had batted on alone.
+    const [first, ...rest] = seven.innings!;
+    const lone = first!.batting_performances!.find((b) => !b.is_out)!.user_id;
+    const alone = { ...seven, last_man_stands: true, innings: [{ ...first!, lone_batter_id: lone }, ...rest] };
+    expect(totals((await said(alone)).texts)[0]).toMatch(/^Total 6 wkts, /);
   });
 
   it("the match's number stands once", async () => {

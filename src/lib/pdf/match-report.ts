@@ -1,5 +1,5 @@
 import "server-only";
-import { limitsOfInnings } from "~/app/matches/[id]/score/innings-notice";
+import { wicketsOfInnings } from "~/app/matches/[id]/score/innings-notice";
 import { roleMark, sidesInBattingOrder } from "~/lib/cricket";
 import { shortDate, timeOfDay } from "~/lib/dates";
 import { fileName } from "~/lib/file-name";
@@ -68,14 +68,14 @@ function inningsOf(paper: Paper, match: Match, report: MatchReportModel, sides: 
   const short = shortNames(report);
   const batted = sidesInBattingOrder(match).map(({ team }) => team);
   return report.innings.filter(hasPlay).map((inn) => {
-    const { innings_number, team_id } = match.innings!.find((i) => i.id === inn.id)!;
-    const own = team_id === batted[0]?.id ? 0 : 1;
+    const played = match.innings!.find((i) => i.id === inn.id)!;
+    const own = played.team_id === batted[0]?.id ? 0 : 1;
     return {
       items: scorecard(paper, {
         inn,
         side: sides[own],
         bowling: sides[1 - own]!.name,
-        allOut: !inn.declared && inn.wickets >= limitsOfInnings(match, innings_number).wicketsCap,
+        allOut: !inn.declared && wicketsOfInnings(match, played).allOut,
         short,
         mark: marksOf(batted[own]!),
       }),

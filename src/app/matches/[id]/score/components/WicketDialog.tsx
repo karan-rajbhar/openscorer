@@ -297,8 +297,8 @@ export function WicketDialog({
                   {dismissalType === "retired_hurt"
                     ? "Not out: they can bat again later in the innings."
                     : "Out: counts as a wicket, not the bowler's."}{" "}
-                  The over and the bowler's figures stay as they are. Next,
-                  choose who comes in.
+                  The over and the bowler's figures stay as they are.
+                  {nonStrikerId ? " Next, choose who comes in." : ""}
                 </p>
               )}
             </div>

@@ -499,6 +499,32 @@ describe("New match form", () => {
     expect(screen.getByLabelText("Wickets per side")).toHaveValue(8);
   });
 
+  it("has the last batter bat on alone where that is ticked, in a match of its own", async () => {
+    vi.mocked(createMatch).mockResolvedValue({ data: { id: "m1" }, error: null } as never);
+    render(<CreateMatchPage />);
+    chooseTeam(/your team/i, "Lions");
+    chooseTeam(/opponent/i, "Tigers");
+    fireEvent.click(screen.getByRole("button", { name: /more options/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "The last batter bats on alone" }));
+    expect(screen.getByText(/10 wickets, the last batter bats on/)).toBeInTheDocument();
+    fireEvent.click(startButton());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(vi.mocked(createMatch).mock.calls[0]![0]).toMatchObject({ lastManStands: true });
+    // The next one begins as this one was.
+    expect(JSON.parse(window.localStorage.getItem(SETUP_STORAGE_KEY)!)).toMatchObject({ lastManStands: true });
+  });
+
+  it("leaves that to the tournament in one of its matches", () => {
+    wizard.tournaments = [
+      { id: "tour", name: "Box Cup", match_format: "T10", last_man_stands: true, created_by: "u1" },
+    ];
+    search = new URLSearchParams("tournamentId=tour");
+    render(<CreateMatchPage />);
+    expect(screen.getByText(/10 wickets, the last batter bats on/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /more options/i }));
+    expect(screen.queryByRole("checkbox", { name: "The last batter bats on alone" })).toBeNull();
+  });
+
   it("lets the organiser make a tournament's team in place, entered at once", async () => {
     wizard.tournaments = [
       { id: "tour", name: "Sixteen Cup", match_format: "T20", created_by: "u1" },

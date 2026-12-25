@@ -64,7 +64,8 @@ export const replayPayloadSchemasV1 = {
     matchId: id.optional(),
     bowlerId: id,
     batsmanId: id,
-    nonStrikerId: id,
+    // Null (v1 still): the last batter bats on alone.
+    nonStrikerId: id.nullable(),
     event: ballEvent,
   }),
   undoLastBall: empty,
@@ -75,7 +76,8 @@ export const replayPayloadSchemasV1 = {
     declared: opt(z.boolean()),
   }),
   startSuperOver: empty,
-  setBatsmen: z.object({ strikerId: id, nonStrikerId: id }),
+  // `nonStrikerId` null (v1 still): the striker bats on alone.
+  setBatsmen: z.object({ strikerId: id, nonStrikerId: id.nullable() }),
   setBowler: z.object({ bowlerId: id }),
   retireBatter: z.object({
     playerId: id,

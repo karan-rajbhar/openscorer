@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import { wicketsOfInnings } from "~/app/matches/[id]/score/innings-notice";
 import { Card } from "~/components/ds/card";
 import { Columns } from "~/components/ds/columns";
 import { OverStrip, type BallKind } from "~/components/ds/ball";
@@ -173,7 +174,7 @@ export function MatchLivePanel({
   const estimate = live
     ? winPredictorFromLive(live, {
         ballsPerOver: bpo,
-        wicketsPerInnings: match.wickets_per_innings ?? undefined,
+        wicketsPerInnings: inn.total_wickets + wicketsOfInnings(match, inn).inHand,
       })
     : null;
   const estimateLine = !estimate

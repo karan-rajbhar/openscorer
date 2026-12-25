@@ -92,6 +92,9 @@ describe("what a scorer reads before the match ends by it", () => {
     // All out they had all they could get.
     expect(parWords(rained({}, {}, { total_balls: 72, total_wickets: 10 }))?.notes).toEqual([]);
     expect(parWords(rained({}, { wickets_per_innings: 7 }, { total_balls: 72, total_wickets: 7 }))?.notes).toEqual([]);
+    // A short side, out when whoever batted on alone was.
+    const alone = { total_balls: 72, total_wickets: 5, lone_batter_id: "a", batting_performances: [{ user_id: "a", is_out: true }] as never };
+    expect(parWords(rained({}, { last_man_stands: true }, alone))?.notes).toEqual([]);
   });
 
   it("is silent when there is no par", () => {

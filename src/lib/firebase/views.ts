@@ -10,6 +10,7 @@
  * viewers can subscribe to one document instead.
  */
 
+import { isAlone } from "~/lib/crease-order";
 import { deliveryLabel, isWicketFall } from "~/lib/cricket";
 import { freeHitsOn, nextIsFreeHit } from "~/lib/free-hit";
 import { matchPositionOf } from "~/lib/match-position";
@@ -473,6 +474,7 @@ export function composeLiveMatchState(
         powerplay: powerplayOf(parts, ci),
         free_hit: nextIsFreeHit(parts.thisOver, freeHitsOn(parts.match)),
         ...(dlsOvers !== null ? { dls_overs: dlsOvers } : {}),
+        ...(!parts.nonStriker && isAlone(ci, parts.striker?.user_id) ? { bats_alone: true } : {}),
       }
     : base;
   return { ...row, events: eventsOf(parts, row) };

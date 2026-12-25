@@ -440,10 +440,10 @@ function MatchSettingsForm({
                 htmlFor="last-man-stands"
                 className="cursor-pointer text-sm font-medium"
               >
-                Last man stands
+                The last batter bats on alone
               </Label>
               <p className="text-xs text-muted-foreground">
-                The last batter can bat on alone.
+                The innings goes on until they are out too.
               </p>
             </div>
             <input

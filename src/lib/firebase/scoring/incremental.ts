@@ -63,7 +63,8 @@ export interface IncrementalInput {
   /** The new delivery (over/ball numbers already assigned). */
   ball: BallInput;
   striker: BattingPerformancesRow;
-  nonStriker: BattingPerformancesRow;
+  /** Null for a batter alone. */
+  nonStriker: BattingPerformancesRow | null;
   /** Null for a retirement, which is logged without a bowler. */
   bowler: BowlingPerformancesRow | null;
   /** The partnership with `is_current = true`, if any. */
@@ -91,7 +92,7 @@ export const RETIREMENT_TYPES = new Set(["retired_hurt", "retired_out"]);
 
 /**
  * Whether `ball` is a retirement as logged at a full crease: who retired
- * (`dismissed_player_id`) and both batters, no bowler.
+ * (`dismissed_player_id`) and both batters, no bowler. Or of somebody alone.
  */
 export function isRetirementAtCrease(
   ball: Pick<
@@ -101,11 +102,12 @@ export function isRetirementAtCrease(
     | "non_striker_id"
     | "is_wicket"
     | "dismissal_type"
+    | "alone"
   >,
 ): boolean {
   return (
     !ball.bowler_id &&
-    Boolean(ball.batsman_id && ball.non_striker_id) &&
+    Boolean(ball.batsman_id && (ball.non_striker_id || ball.alone)) &&
     Boolean(ball.is_wicket) &&
     RETIREMENT_TYPES.has(ball.dismissal_type ?? "")
   );
@@ -113,19 +115,19 @@ export function isRetirementAtCrease(
 
 /**
  * Whether the rows given are the ones `ball` was recorded with: both
- * batters, and its bowler (a retirement has none: the recompute leaves
- * every bowler as it is).
+ * batters (one, alone), and its bowler (a retirement has none: the recompute
+ * leaves every bowler as it is).
  */
 function rowsMatch(input: IncrementalInput): boolean {
   const { ball } = input;
-  if (!ball.batsman_id || !ball.non_striker_id) return false;
+  if (!ball.batsman_id || !(ball.non_striker_id || ball.alone)) return false;
   const bowlerMatches = isRetirementAtCrease(ball)
     ? !input.bowler
     : Boolean(ball.bowler_id) && input.bowler?.user_id === ball.bowler_id;
   return (
     bowlerMatches &&
     input.striker.user_id === ball.batsman_id &&
-    input.nonStriker.user_id === ball.non_striker_id
+    (input.nonStriker?.user_id ?? null) === ball.non_striker_id
   );
 }
 
@@ -161,8 +163,8 @@ function totalsOf(innings: IncrementalInput["innings"]): InningsTotals {
 
 /**
  * The stands `ball` writes: the previous one, closed when the pair at the
- * crease changes, and the one it adds to (last). Null when a new stand's
- * number is not known.
+ * crease changes, and the one it adds to (last). None for a batter alone.
+ * Null when a new stand's number is not known.
  */
 function standsAfter(
   input: IncrementalInput,
@@ -170,6 +172,7 @@ function standsAfter(
   credit: BatterCredit,
 ): PartnershipsRow[] | null {
   const { match, innings, ball, now } = input;
+  if (ball.alone) return input.partnership ? null : [];
   const bpo = ballsPerOver(match);
   const stands: PartnershipsRow[] = [];
   let current = input.partnership ? { ...input.partnership } : null;
@@ -206,7 +209,8 @@ function applyWicket(
   state: {
     rowOf: (id: string | null) => BattingPerformancesRow | null;
     totals: InningsTotals;
-    stand: PartnershipsRow;
+    /** None for a batter alone. */
+    stand: PartnershipsRow | undefined;
     legal: number;
   },
 ): { dismissedId: string; fallOfWickets: FallOfWicketsRow[] } | null {
@@ -233,30 +237,32 @@ function applyWicket(
     );
   }
   dismissBatter(bp, ball);
-  stand.is_current = false;
-  stand.end_over = oversFromBalls(legal, bpo);
-  stand.wicket_number = totals.wickets;
+  if (stand) {
+    stand.is_current = false;
+    stand.end_over = oversFromBalls(legal, bpo);
+    stand.wicket_number = totals.wickets;
+  }
   return { dismissedId, fallOfWickets };
 }
 
-/** Marks who is at each end after `ball` (swapped when it ended the over). */
+/** Marks who is at each end after `ball` (swapped when it ended the over, but for one alone). */
 function markCrease(
   input: IncrementalInput,
   rows: {
-    striker: BattingPerformancesRow;
-    nonStriker: BattingPerformancesRow;
+    batters: BattingPerformancesRow[];
     rowOf: (id: string | null) => BattingPerformancesRow | null;
   },
   dismissedId: string | null,
   overJustEnded: boolean,
 ): void {
   const after = endsAfterBall(input.ball, dismissedId);
-  const ends = overJustEnded
-    ? { striker: after.nonStriker, nonStriker: after.striker }
-    : after;
+  const ends =
+    overJustEnded && !input.ball.alone
+      ? { striker: after.nonStriker, nonStriker: after.striker }
+      : after;
   const atStrike = rows.rowOf(ends.striker);
   const atOtherEnd = rows.rowOf(ends.nonStriker);
-  for (const bp of [rows.striker, rows.nonStriker]) {
+  for (const bp of rows.batters) {
     bp.is_current_batsman = bp === atStrike || bp === atOtherEnd;
     bp.is_striker = bp === atStrike;
   }
@@ -299,21 +305,17 @@ export function applyBallIncrementally(
   const legal = legalBefore + (legalBall ? 1 : 0);
 
   const striker: BattingPerformancesRow = { ...input.striker, updated_at: now };
-  const nonStriker: BattingPerformancesRow = {
+  const nonStriker: BattingPerformancesRow | null = input.nonStriker && {
     ...input.nonStriker,
     updated_at: now,
   };
+  const batters = nonStriker ? [striker, nonStriker] : [striker];
   const bowler: BowlingPerformancesRow | null = input.bowler
     ? { ...input.bowler, updated_at: now }
     : null;
   const rowOf = (id: string | null) =>
-    id === striker.user_id
-      ? striker
-      : id === nonStriker.user_id
-        ? nonStriker
-        : null;
-  resumeIfRetiredHurt(striker);
-  resumeIfRetiredHurt(nonStriker);
+    batters.find((b) => b.user_id === id) ?? null;
+  batters.forEach(resumeIfRetiredHurt);
 
   const credit = batterCreditOf(match, ball);
   creditBatter(striker, ball, credit);
@@ -326,7 +328,7 @@ export function applyBallIncrementally(
     credit,
   );
   if (!partnerships) return null;
-  const stand = partnerships.at(-1)!;
+  const stand = partnerships.at(-1);
 
   // ---- wickets (retired hurt is not out and not a wicket) ----
   const wicket = ball.is_wicket
@@ -336,12 +338,12 @@ export function applyBallIncrementally(
   const { dismissedId, fallOfWickets } = wicket;
 
   const overJustEnded = legalBall && legal % bpo === 0;
-  markCrease(input, { striker, nonStriker, rowOf }, dismissedId, overJustEnded);
+  markCrease(input, { batters, rowOf }, dismissedId, overJustEnded);
   if (bowler) finishBowler(input, bowler, overJustEnded);
 
   return {
     ...totalsPatches(totals, legal, bpo, now),
-    batting: [striker, nonStriker],
+    batting: batters,
     bowling: bowler ? [bowler] : [],
     fallOfWickets,
     partnerships,

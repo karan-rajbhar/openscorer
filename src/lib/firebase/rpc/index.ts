@@ -328,7 +328,8 @@ export async function callRpc(
         scoring,
         str(args, "p_match_id"),
         str(args, "p_striker_id"),
-        str(args, "p_non_striker_id"),
+        // Null: the striker bats on alone.
+        args.p_non_striker_id === null ? null : str(args, "p_non_striker_id"),
       );
     case "set_current_bowler":
       return setCurrentBowler(

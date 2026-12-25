@@ -85,7 +85,7 @@ function ScoreFigures({
   return (
     <Fig className={cn("inline-flex items-baseline", className)}>
       <AnimatedNumber value={runs} variant="flip" durationMs={460} />
-      {wkts < 10 && (
+      {(wkts < 10 || state.bats_alone) && (
         <>
           <span className="px-[0.04em]">-</span>
           <AnimatedNumber value={wkts} variant="flip" durationMs={460} />
@@ -559,12 +559,16 @@ function TopInPlay({ state, match, bpo, sponsor }: PlayProps) {
             <BatterRow name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker size="md" />
           </div>
         </div>
-        <Divider />
-        <div className="flex w-88 min-w-0 items-center px-5">
-          <div className="w-full">
-            <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size="md" />
-          </div>
-        </div>
+        {!state.bats_alone && (
+          <>
+            <Divider />
+            <div className="flex w-88 min-w-0 items-center px-5">
+              <div className="w-full">
+                <BatterRow name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size="md" />
+              </div>
+            </div>
+          </>
+        )}
         {state.current_bowler_name && (
           <>
             <Divider />

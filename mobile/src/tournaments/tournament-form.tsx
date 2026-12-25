@@ -1,4 +1,4 @@
-import { CalendarRange, ChevronDown } from "lucide-react-native";
+import { CalendarRange, ChevronDown, UserRound } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Button } from "@/ui/button";
@@ -52,7 +52,10 @@ export function TournamentFields({ form, onChange, problem, clubs = [], seasons 
           {seasons.length > 0 ? <Choices label="Season of the club" items={choices(seasons)} value={form.seasonId} onChange={(seasonId) => onChange({ seasonId })} /> : null}
           <Field label="Ground" value={form.venue} onChangeText={(venue) => onChange({ venue })} placeholder="Where you play" maxLength={120} autoCapitalize="words" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => wickets.current?.focus()} />
           <Field ref={wickets} label="Wickets a side" value={form.wickets} onChangeText={(text) => onChange({ wickets: digits(text) })} error={wrong("wickets")} keyboardType="number-pad" maxLength={2} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => about.current?.focus()} />
-          <List><SwitchRow icon={CalendarRange} title="Test matches" note="Two innings a side over days, without a limit of overs" on={form.test} onToggle={() => onChange({ test: !form.test })} /></List>
+          <List>
+            <SwitchRow testID="last-batter" icon={UserRound} title="The last batter bats on alone" on={form.alone} onToggle={() => onChange({ alone: !form.alone })} />
+            <SwitchRow icon={CalendarRange} title="Test matches" note="Two innings a side over days, without a limit of overs" on={form.test} onToggle={() => onChange({ test: !form.test })} />
+          </List>
           {form.test ? <><T v="label">Days a match</T><Tiles across={5} items={DAYS} value={form.days} onChange={(days) => onChange({ days })} /></> : null}
           <Field ref={about} label="About" value={form.about} onChangeText={(text) => onChange({ about: text })} placeholder="Prizes, rules, whom to call" maxLength={2000} multiline style={{ minHeight: 96, textAlignVertical: "top" }} />
         </>

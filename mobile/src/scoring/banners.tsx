@@ -57,7 +57,7 @@ export function Refused({ s }: { s: LoadedScreen }) {
 
 /** What the match waits for, one thing at a time, with the button that does it. */
 export function Banners({ s }: { s: LoadedScreen }) {
-  const { match, currentInnings: inn, isScorer, strikerId, nonStrikerId } = s;
+  const { match, currentInnings: inn, isScorer } = s;
   const bpo = match.balls_per_over ?? 6;
   const sideOf = (id?: string | null) => (id === match.team2_id ? match.team2 : match.team1)?.name ?? "";
   if (match.status === "live" && match.play_break) {
@@ -100,9 +100,9 @@ export function Banners({ s }: { s: LoadedScreen }) {
       </>
     );
   }
-  if (match.status === "live" && (!strikerId || !nonStrikerId)) {
-    const one = Boolean(strikerId) !== Boolean(nonStrikerId);
-    return <Banner testID="choose-batters" title={one ? "A new batter comes in" : "Who opens the batting?"} action={isScorer ? (one ? "Choose the batter" : "Choose the batters") : null} busy={s.isProcessing} onAction={() => s.setShowSelectBatsmen(true)} />;
+  if (match.status === "live" && !s.battersIn) {
+    const one = Boolean(s.strikerId ?? s.nonStrikerId);
+    return <Banner testID="choose-batters" title={one ? "A new batter comes in" : inn?.total_balls ? "Who bats now?" : "Who opens the batting?"} action={isScorer ? (one ? "Choose the batter" : "Choose the batters") : null} busy={s.isProcessing} onAction={() => s.setShowSelectBatsmen(true)} />;
   }
   if (s.isOverComplete) {
     const start = (inn?.total_balls ?? 0) === 0;

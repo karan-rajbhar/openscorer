@@ -169,14 +169,16 @@ function CreaseStrip({ live, height = 60 }: { live: Live; height?: number }) {
           striker
         />
       </Reveal>
-      <Reveal delay={320} className="min-w-0 flex-1">
-        <BatterCell
-          name={state.non_striker_name}
-          runs={state.non_striker_runs}
-          balls={state.non_striker_balls}
-          striker={false}
-        />
-      </Reveal>
+      {!state.bats_alone && (
+        <Reveal delay={320} className="min-w-0 flex-1">
+          <BatterCell
+            name={state.non_striker_name}
+            runs={state.non_striker_runs}
+            balls={state.non_striker_balls}
+            striker={false}
+          />
+        </Reveal>
+      )}
       <Reveal delay={380} className="min-w-0 flex-[1.2]">
         <BowlerCell state={state} tone={sides.bowling.tone} />
       </Reveal>

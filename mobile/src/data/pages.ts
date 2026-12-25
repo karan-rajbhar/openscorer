@@ -12,7 +12,7 @@ export const MATCH_COLUMNS = `
   result_type, win_margin, win_margin_type, result_description, winning_team_id, through, team1_id, team2_id,
   tournament_id, tournament:tournaments(id, name),
   ${MATCH_TEAM_COLUMNS},
-  innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, is_completed, declared, follow_on, target_runs)
+  innings(id, team_id, innings_number, total_runs, total_wickets, total_balls, total_overs, is_completed, declared, follow_on, all_out, target_runs)
 `;
 
 interface Answer<T> {

@@ -133,6 +133,8 @@ export interface BallEvent {
   ball_number: number;
   batsman_id: string;
   non_striker_id?: string | null;
+  /** Its batter was batting on alone (`last_man_stands`): there was no non-striker. */
+  alone?: boolean | null;
   bowler_id?: string | null;
   fielder_id?: string | null;
   runs_scored: number;
@@ -164,6 +166,8 @@ export interface Innings {
   declared?: boolean | null;
   /** The side is following on (a two-innings match's third innings). */
   follow_on?: boolean | null;
+  /** Who bats on alone (`InningsRow.lone_batter_id`); out, they stay named. */
+  lone_batter_id?: string | null;
   extras_total: number;
   extras_byes: number;
   extras_leg_byes: number;

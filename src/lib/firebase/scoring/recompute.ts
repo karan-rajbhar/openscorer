@@ -35,7 +35,7 @@ export interface RecomputeInput {
     | "noball_counts_as_ball_faced"
   >;
   innings: Pick<InningsRow, "id" | "match_id"> &
-    Partial<Pick<InningsRow, "team_id" | "total_balls">>;
+    Partial<Pick<InningsRow, "team_id" | "total_balls" | "lone_batter_id">>;
   /** Ball log for this innings in `seq` order. */
   balls: BallInput[];
   /**
@@ -59,6 +59,8 @@ export interface CreaseOverride {
   striker: string | null;
   nonStriker: string | null;
   bowler: string | null;
+  /** The striker was batting on alone: nobody was at the other end. */
+  alone?: boolean;
 }
 
 export interface RecomputeOutput {
@@ -488,14 +490,20 @@ export function crossingRunsOf(ball: {
 /**
  * The ends after `ball` (by its batter `ball.batsman_id`), before an over's
  * end swaps them; `dismissedId` left the crease (null: that end is empty).
+ * The phone's own engine (`offline-scoring-engine`) goes by it too.
  */
 export function endsAfterBall(
-  ball: BallInput,
+  ball: Parameters<typeof crossingRunsOf>[0] &
+    Pick<BallInput, "batsman_id" | "non_striker_id" | "is_wicket" | "dismissal_type" | "alone">,
   dismissedId: string | null,
 ): Ends {
   const swap = crossingRunsOf(ball) % 2 === 1;
   const batter = ball.batsman_id;
   const partner = ball.non_striker_id ?? null;
+  // Alone they face the next ball too, after any runs.
+  if (ball.alone) {
+    return { striker: dismissedId === batter ? null : batter, nonStriker: null };
+  }
   if (!ball.is_wicket) {
     return swap
       ? { striker: partner, nonStriker: batter }
@@ -794,14 +802,16 @@ function completeCappedOver(r: Replay, ball: BallInput): void {
   bw.balls_bowled = (bw.balls_bowled ?? 0) + rest;
 }
 
-/** An over that `ball` ends: the ends swap, the bowler may get a maiden. */
+/** An over that `ball` ends: the ends swap (not for a batter alone), the bowler may get a maiden. */
 function replayOverEnd(r: Replay, ball: BallInput): void {
   const capped = endsAtCap(r, ball);
   if (capped) completeCappedOver(r, ball);
   r.overJustEnded =
     capped || (isLegalDelivery(ball) && r.legal % r.bpo === 0);
   if (!r.overJustEnded) return;
-  r.ends = { striker: r.ends.nonStriker, nonStriker: r.ends.striker };
+  if (!ball.alone) {
+    r.ends = { striker: r.ends.nonStriker, nonStriker: r.ends.striker };
+  }
   if (ball.bowler_id && (r.overTotals.get(ball.over_number) ?? 0) === 0) {
     const bw = r.bowling.get(ball.bowler_id)!;
     bw.maidens = (bw.maidens ?? 0) + 1;
@@ -867,6 +877,7 @@ function endsAsBefore(r: Replay, input: RecomputeInput): boolean {
  * `set_current_batsmen` choices the log cannot hold yet. Without this,
  * undoing or editing a ball would lose them. So does a strike they turned
  * by hand, unless the change itself moves the batters (a run taken away).
+ * Whoever was sent in to bat on alone is kept the same way.
  */
 function keepChosenCrease(r: Replay, input: RecomputeInput): void {
   const settled = r.ends.striker !== null && r.ends.nonStriker !== null;
@@ -890,12 +901,13 @@ function keepChosenCrease(r: Replay, input: RecomputeInput): void {
   const stillIn = [r.ends.striker, r.ends.nonStriker].filter(
     (id): id is string => id !== null,
   );
+  const alone = !nonStriker && input.innings.lone_batter_id === striker?.user_id;
   if (
     striker &&
-    nonStriker &&
-    stillIn.every((id) => id === striker.user_id || id === nonStriker.user_id)
+    (nonStriker || alone) &&
+    stillIn.every((id) => id === striker.user_id || id === nonStriker?.user_id)
   ) {
-    r.ends = { striker: striker.user_id, nonStriker: nonStriker.user_id };
+    r.ends = { striker: striker.user_id, nonStriker: nonStriker?.user_id ?? null };
   }
 }
 
@@ -911,8 +923,8 @@ function setCrease(
   const nonStriker = crease?.nonStriker;
   const atCrease = (id: string | null | undefined): id is string =>
     Boolean(id && r.batting.has(id) && !r.batting.get(id)!.is_out);
-  if (!atCrease(striker) || !atCrease(nonStriker)) return false;
-  r.ends = { striker, nonStriker };
+  if (!atCrease(striker) || !(crease?.alone || atCrease(nonStriker))) return false;
+  r.ends = { striker, nonStriker: nonStriker ?? null };
   return true;
 }
 

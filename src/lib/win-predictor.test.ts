@@ -152,4 +152,18 @@ describe("excluded innings", () => {
     expect(winPredictorFromLive({ ...row, innings_completed: true })).toBeNull();
     expect(winPredictorFromLive({ ...row, innings_number: 3 })).toBeNull();
   });
+
+  it("counts on one more wicket while the last batter bats on alone", () => {
+    const row = { status: "live", innings_number: 2, overs_per_innings: 8, total_runs: 50, total_wickets: 5, total_balls: 30, target_runs: 60 };
+    const chance = (more: object = {}, wicketsPerInnings?: number) => {
+      const guess = winPredictorFromLive({ ...row, ...more }, { wicketsPerInnings });
+      return guess?.kind === "chase" ? guess.battingPct : null;
+    };
+    expect(chance({}, 5)).toBe(0);
+    expect(chance({ bats_alone: true }, 5)).toBeGreaterThan(0);
+    // The same for a short side, and where nobody says how many a side has.
+    expect(chance({ bats_alone: true }, 10)).toBe(chance({ bats_alone: true }, 5));
+    expect(chance({ bats_alone: true })).toBe(chance({ bats_alone: true }, 5));
+    expect(chance({ bats_alone: true })).toBeLessThan(chance()!);
+  });
 });

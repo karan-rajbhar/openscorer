@@ -94,6 +94,9 @@ export async function createTournament(formData: FormData) {
             ...(rules.wickets_per_innings !== null
               ? { wickets_per_innings: rules.wickets_per_innings }
               : {}),
+            ...(formData.has("last_man_stands")
+              ? { last_man_stands: formData.get("last_man_stands") === "true" }
+              : {}),
             venue: (formData.get("venue") as string) || null,
             club_id: clubId,
             created_by: user.id,
@@ -744,8 +747,8 @@ export async function updateTournament(
   const shape = tournamentShapeFrom(formData);
   if ("error" in shape) return { error: shape.error };
 
-  // A form that does not ask (Manage) leaves these as they are: saving
-  // there used to switch both off.
+  // A form that does not ask leaves these as they are: saving there used
+  // to switch both off.
   const last_man_stands = formData.has("last_man_stands")
     ? formData.get("last_man_stands") === "true"
     : undefined;

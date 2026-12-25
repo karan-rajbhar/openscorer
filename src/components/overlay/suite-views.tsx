@@ -251,6 +251,8 @@ export function PartnershipView({ state, innings }: { state: LiveMatchState; inn
     row(state.striker_id, state.striker_name),
     row(state.non_striker_id, state.non_striker_name),
   ];
+  // One of them is out while it is up.
+  if (rows.some((r) => !r.name)) return null;
   const total = Math.max(1, state.partnership_runs ?? 0);
   return (
     <CardShell

@@ -86,6 +86,10 @@ export interface ScoringState {
   is_completed: boolean;
   striker_id: string | null;
   non_striker_id: string | null;
+  /** Who bats on alone (`InningsRow.lone_batter_id`): worked out on the device only. */
+  lone_batter_id?: string | null;
+  /** All who are out in the innings: worked out on the device only. */
+  out?: { user_id: string; dismissal_type: string | null; runs_scored: number; balls_faced: number }[];
   striker_name: string | null;
   non_striker_name: string | null;
   striker_runs: number | null;

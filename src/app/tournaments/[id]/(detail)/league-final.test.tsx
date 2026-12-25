@@ -32,6 +32,11 @@ vi.mock("~/lib/firebase/server", async () => {
       }),
   };
 });
+// The form asks it for their clubs. The real one opens a store of its own, which outlives the test.
+vi.mock("~/lib/firebase/client", async () => {
+  const { serverClientFor } = await import("~/lib/firebase/server-client");
+  return { createClient: () => serverClientFor({ ds: at.ds as never, db: null, getUser: async () => null }) };
+});
 vi.mock("~/components/follow/entity-actions", () => ({ EntityActions: () => null }));
 
 import { toast } from "sonner";

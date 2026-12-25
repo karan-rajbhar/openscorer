@@ -18,6 +18,12 @@ describe("ScoreBug", () => {
     expect(screen.getByText("on strike")).toBeInTheDocument();
   });
 
+  it("keeps this over's balls clear of the bowler: where room is short the names give way", () => {
+    render(<ScoreBug state={S} />);
+    expect(screen.getByRole("list", { name: "This over" }).parentElement).toHaveClass("min-w-fit");
+    expect(screen.getByLabelText("At the crease")).not.toHaveClass("shrink-0");
+  });
+
   it("keeps the chase on screen, not on a rotating slide", () => {
     render(<ScoreBug state={S} />);
     expect(

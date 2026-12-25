@@ -1,3 +1,4 @@
+import { wicketsOfInnings } from "~/app/matches/[id]/score/innings-notice";
 import { feedOf, type FeedOver } from "~/lib/ball-feed";
 import { creaseOrder } from "~/lib/crease-order";
 import { ballsRemaining, bowlerEconomy, formatBowlerOvers, formatHowOut, inningsBalls, isCaughtAndBowled, isWicketFall, requiredRunRate, runRate, strikeRate, teamName } from "~/lib/cricket";
@@ -90,7 +91,7 @@ function ratesOf(match: Match, inn: Innings): LiveFigures["rates"] {
 
 const estimateOf = (match: Match, inn: Innings) =>
   isTwoInningsMatch(match) ? null : winPredictor({
-    inningsNumber: inn.innings_number, oversPerInnings: oversOf(match, inn), ballsPerOver: bpoOf(match), wicketsPerInnings: match.wickets_per_innings ?? undefined,
+    inningsNumber: inn.innings_number, oversPerInnings: oversOf(match, inn), ballsPerOver: bpoOf(match), wicketsPerInnings: inn.total_wickets + wicketsOfInnings(match, inn).inHand,
     runs: inn.total_runs, wickets: inn.total_wickets, balls: inningsBalls(inn, bpoOf(match)), target: inn.target_runs,
   });
 

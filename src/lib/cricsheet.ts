@@ -14,7 +14,8 @@ import { isForfeited, isTwoInningsMatch } from "./multi-innings";
 export interface CricsheetDelivery {
   batter: string;
   bowler: string;
-  non_striker: string;
+  /** Left out while the last batter bats on alone (`last_man_stands`). */
+  non_striker?: string;
   runs: {
     batter: number;
     extras: number;
@@ -450,7 +451,7 @@ function deliveryOf(
   const delivery: CricsheetDelivery = {
     batter: batterName,
     bowler: bowlerName,
-    non_striker: nonStrikerName,
+    ...(b.alone ? {} : { non_striker: nonStrikerName }),
     runs: { batter: batRuns, extras: extraRuns, total: batRuns + extraRuns },
   };
   const extras = extrasOf(b);

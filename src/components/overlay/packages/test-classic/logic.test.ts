@@ -21,6 +21,7 @@ import {
   scoreText,
   standingOf,
   surname,
+  totalDetail,
   yetToBat,
 } from "./logic";
 import { teamStripe } from "./index";
@@ -71,6 +72,13 @@ describe("figures in the long-form style", () => {
     expect(scoreText(null, null)).toBe("0-0");
     expect(bowlingFigures(112, 3, 42, 2)).toBe("18.4-3-42-2");
     expect(surname("Leo Fernandes")).toBe("Fernandes");
+  });
+
+  it("says all out once nobody bats on", () => {
+    const ten = { total_wickets: 10, total_balls: 110 } as Innings;
+    expect(totalDetail(ten)).toBe("all out, 18.2 ov");
+    expect(totalDetail({ ...ten, lone_batter_id: "u-11" })).toBe("10 wkts, 18.2 ov");
+    expect(totalDetail({ ...ten, total_wickets: 11, lone_batter_id: "u-11" })).toBe("all out, 18.2 ov");
   });
 
   it("knows a multi-innings format and names its innings per side", () => {

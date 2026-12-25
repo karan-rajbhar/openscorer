@@ -131,6 +131,12 @@ function StrikeMark({ on }: { on: boolean }) {
   );
 }
 
+/** A side's code in `room` px: `size` where it fits, else smaller, never under 1rem. */
+export function codeFont(code: string, size: string, room: number): string {
+  const fits = room / (0.56 * 16 * Math.max(1, code.length));
+  return fits >= Number.parseFloat(size) ? size : `${Math.max(1, Math.floor(fits * 100) / 100)}rem`;
+}
+
 /** A team's wedge with its crest and code. */
 function TeamWedge({
   side,
@@ -154,6 +160,8 @@ function TeamWedge({
   /** Without the crest: the code alone (slim bars). */
   crest?: boolean;
 }) {
+  // Its paddings are 52 px, the crest stands 16 px from the code.
+  const room = (width ?? 262) - 52 - (crest ? size + 16 : 0);
   return (
     <div
       className={cn(
@@ -170,7 +178,7 @@ function TeamWedge({
     >
       {crest && <Crest logo={side.logo} code={codeOf(side)} name={side.name} tone={tone} size={size} />}
       <span className={cn("min-w-0 leading-none", align === "right" && "text-right")}>
-        <span className={cn(DISPLAY, "block truncate")} style={{ fontSize: codeSize }}>
+        <span className={cn(DISPLAY, "block truncate")} style={{ fontSize: codeFont(codeOf(side), codeSize, room) }}>
           {codeOf(side)}
         </span>
         {detail && (
@@ -540,7 +548,7 @@ function LiveBar({
         </span>
       </div>
       <Divider />
-      <div aria-label="At the crease" className="flex w-[430px] min-w-0 shrink-0 flex-col justify-center gap-1.5 px-5">
+      <div aria-label="At the crease" className="flex w-[430px] min-w-0 flex-col justify-center gap-1.5 px-5">
         <BatterRow
           name={state.striker_name}
           runs={state.striker_runs}
@@ -555,7 +563,7 @@ function LiveBar({
         />
       </div>
       <Divider />
-      <div className="flex w-[300px] min-w-0 shrink-0 flex-col justify-center gap-1.5 px-5">
+      <div className="flex w-[300px] min-w-0 flex-col justify-center gap-1.5 px-5">
         {state.current_bowler_name && (
           <>
             <span className={cn(DISPLAY, "truncate")} style={{ fontSize: "1.5rem" }}>
@@ -574,7 +582,8 @@ function LiveBar({
         )}
       </div>
       <Divider />
-      <div className="flex min-w-0 flex-1 items-center justify-center px-3">
+      {/* The balls keep their width; the names give way. */}
+      <div className="flex min-w-fit flex-1 items-center justify-center px-3">
         <OverTray tokens={tokens} slots={bpo} size={chip.size} gap={chip.gap} />
       </div>
       <TeamWedge
@@ -858,7 +867,7 @@ function TopBar({
               </div>
             )}
             <Divider />
-            <div className="flex min-w-0 flex-1 items-center justify-center px-3">
+            <div className="flex min-w-fit flex-1 items-center justify-center px-3">
               <OverTray tokens={overTokens(state)} slots={bpo} size={30} gap={5} />
             </div>
             {chasing && (

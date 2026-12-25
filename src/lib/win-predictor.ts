@@ -178,6 +178,8 @@ export interface WinPredictorLiveRow {
   total_wickets?: number | null;
   total_balls?: number | null;
   target_runs?: number | null;
+  /** The last batter bats on alone: one more wicket, whatever a side has. */
+  bats_alone?: boolean | null;
 }
 
 /**
@@ -197,7 +199,7 @@ export function winPredictorFromLive(
     inningsNumber: row.innings_number,
     oversPerInnings: overs,
     ballsPerOver: options.ballsPerOver,
-    wicketsPerInnings: options.wicketsPerInnings,
+    wicketsPerInnings: row.bats_alone ? (row.total_wickets ?? 0) + 1 : options.wicketsPerInnings,
     runs: row.total_runs ?? 0,
     wickets: row.total_wickets ?? 0,
     balls: row.total_balls ?? 0,

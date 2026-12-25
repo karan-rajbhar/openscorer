@@ -371,7 +371,7 @@ function getInningsPartnerships(
           ]),
         };
       }
-    }
+    } else if (d.alone) close(false);
     if (!current) continue;
     const runs = d.runs_scored ?? 0;
     const extras = d.extras ?? 0;
@@ -700,7 +700,7 @@ const counted = (n: number, one: string, many: string) =>
 function impactHighlight({ stats: s, breakdown }: PlayerImpactScore): string {
   const parts: string[] = [];
   if (s.runs > 0 || breakdown.batting > 0) {
-    parts.push(`${s.runs} runs (${s.balls}b)`);
+    parts.push(`${counted(s.runs, "run", "runs")} (${s.balls}b)`);
   }
   if (s.wickets > 0 || breakdown.bowling > 0) {
     parts.push(
@@ -1178,7 +1178,7 @@ function infoOf(match: Match): MatchReportModel["info"] {
     match.wickets_per_innings && match.wickets_per_innings < 10
       ? `${match.wickets_per_innings} wickets a side`
       : null,
-    match.last_man_stands ? "Last man stands" : null,
+    match.last_man_stands ? "The last batter bats on alone" : null,
     match.golden_ball ? "Golden ball tiebreak" : null,
   ].filter(Boolean);
   // Only what the match holds: a missing fact gets no row, not a filler.

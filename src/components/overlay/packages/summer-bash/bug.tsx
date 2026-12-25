@@ -119,6 +119,11 @@ export function codeSize(code: string, base: number): number {
   return Math.round(base * 0.64);
 }
 
+/** The slim bar's score: 250 px hold "99/9" and the overs, each figure more takes 32. */
+export function slimScoreWidth(runs: number | null, wickets: number | null): number {
+  return 250 + 32 * Math.max(0, `${runs ?? 0}/${wickets ?? 0}`.length - 4);
+}
+
 // ---- segments ----------------------------------------------------------------
 
 const K = 24;
@@ -276,15 +281,20 @@ function BatterRow({
 }
 
 /** Ribbon items: the chase or the rate, the stand. */
+function NeedWords({ chase, className }: { chase: NonNullable<ReturnType<typeof chaseOf>>; className?: string }) {
+  return (
+    <span className={className}>
+      Need <Num value={chase.need} /> off <Num value={chase.balls} /> {chase.balls === 1 ? "ball" : "balls"}
+    </span>
+  );
+}
+
 function ribbonItems(state: LiveMatchState, phase: OverlayPhase): ReactNode[] {
   const out: ReactNode[] = [];
   const chase = chaseOf(state);
   if (chase) {
     out.push(
-      <span key="need" className="font-extrabold text-(--sb-yellow)">
-        Need <Num value={chase.need} /> off <Num value={chase.balls} />{" "}
-        {chase.balls === 1 ? "ball" : "balls"}
-      </span>,
+      <NeedWords key="need" chase={chase} className="font-extrabold text-(--sb-yellow)" />,
       <span key="target">Target {chase.target}</span>,
     );
     if (state.required_run_rate !== null && phase === "live") {
@@ -717,22 +727,29 @@ function TopBar({ state, phase, bpo }: BugProps) {
   const { batting } = sidesOf(state);
   const chase = chaseOf(state);
   const height = 68;
+  const code = teamCode(batting.short, batting.name);
   const text =
     phase === "break"
-      ? `${teamCode(batting.short, batting.name)} to bat next${state.target_runs !== null ? ` · Target ${state.target_runs}` : ""}`
+      ? `${code} to bat next${state.target_runs !== null ? ` · Target ${state.target_runs}` : ""}`
       : phase === "done"
         ? (state.result_description ?? "Match finished")
         : null;
   return (
     <div className={cn(s.lift, "flex items-stretch")} style={{ height }}>
-      <Seg cut="start" tone="team" side={side} width={190} index={0} className="gap-3 pl-4 pr-7">
+      <Seg cut="start" tone="team" side={side} width={214} index={0} className="gap-3 pl-4 pr-7">
         <span className={s.sheen} />
-        <Crest name={batting.name} side={side} code={teamCode(batting.short, batting.name)} logo={battingLogo(state)} size={46} />
-        <span className={cn(s.display, "relative z-10 truncate text-[2rem] leading-none")}>
-          {teamCode(batting.short, batting.name)}
+        <Crest name={batting.name} side={side} code={code} logo={battingLogo(state)} size={46} />
+        <span className={cn(s.display, "relative z-10 truncate leading-none")} style={{ fontSize: codeSize(code, 32) }}>
+          {code}
         </span>
       </Seg>
-      <Seg tone="glass" side={side} width={250} index={1} className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}>
+      <Seg
+        tone="glass"
+        side={side}
+        width={slimScoreWidth(state.total_runs, state.total_wickets)}
+        index={1}
+        className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}
+      >
         <Score runs={state.total_runs} wickets={state.total_wickets} size={42} />
         <span className={cn(s.figures, "text-[1.375rem] leading-none text-(--sb-mist)")} style={{ fontWeight: 600 }}>
           <Num value={oversText(state.total_balls, bpo)} />
@@ -814,14 +831,15 @@ function CompactCard({ state, phase, bpo }: BugProps) {
   const { batting } = sidesOf(state);
   const chase = chaseOf(state);
   const items = ribbonItems(state, phase);
+  const code = teamCode(batting.short, batting.name);
   return (
     <div style={{ width: COMPACT_W }}>
       <div className={cn(s.lift, "flex items-stretch")} style={{ height: 76 }}>
-        <Seg cut="start" tone="team" side={side} width={176} index={0} className="gap-3 pl-4 pr-7">
+        <Seg cut="start" tone="team" side={side} width={176} index={0} className="gap-2 pl-4 pr-6">
           <span className={s.sheen} />
-          <Crest name={batting.name} side={side} code={teamCode(batting.short, batting.name)} logo={battingLogo(state)} size={48} />
-          <span className={cn(s.display, "relative z-10 truncate text-[2rem] leading-none")}>
-            {teamCode(batting.short, batting.name)}
+          <Crest name={batting.name} side={side} code={code} logo={battingLogo(state)} size={40} />
+          <span className={cn(s.display, "relative z-10 truncate leading-none")} style={{ fontSize: codeSize(code, 28) }}>
+            {code}
           </span>
         </Seg>
         <Seg cut="end" tone="glass" side={side} grow index={1} className={cn(s.edgeTop, "justify-between gap-3 pl-9 pr-5")}>
@@ -854,7 +872,7 @@ function CompactCard({ state, phase, bpo }: BugProps) {
         ) : (
           <span className={cn(s.display, "block truncate text-[1.25rem] uppercase")}>
             {phase === "break"
-              ? `${teamCode(batting.short, batting.name)} to bat next`
+              ? `${code} to bat next`
               : (state.result_description ?? "Match finished")}
           </span>
         )}
@@ -864,7 +882,8 @@ function CompactCard({ state, phase, bpo }: BugProps) {
           className={cn(s.neon, s.rise, s.semi, "mt-2 flex h-10 items-center gap-3 overflow-hidden rounded-[4px] px-5 text-[1.125rem] font-extrabold")}
           style={{ ...neonStyle(chase ? "yellow" : "cyan"), ...delay(360) }}
         >
-          <span className="relative z-10 truncate">{items[0]}</span>
+          {/* The band is yellow in a chase: its words keep the band's dark ink. */}
+          <span className="relative z-10 truncate">{chase ? <NeedWords chase={chase} /> : items[0]}</span>
         </div>
       )}
     </div>

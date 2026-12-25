@@ -158,6 +158,18 @@ describe("live_scorecard encoding", () => {
     expect(fow.bowler).toEqual({ full_name: nameOf(uuid(204)) });
   });
 
+  it("names who bats on alone, and says so when nobody does any more", () => {
+    const innings = fullT20();
+    const lone = innings[1]!.batting![9]!.user_id;
+    const shown = (all: ScorecardSource[]) => {
+      const doc = buildLiveScorecard({ matchId: uuid(999), innings: all, nameOf, version: 1, now: "x" });
+      return { doc, rows: liveScorecardView(doc).innings.map((i) => i.lone_batter_id) };
+    };
+    expect(shown([innings[0]!, { ...innings[1]!, lone_batter_id: lone }]).rows).toEqual([null, lone]);
+    expect(shown(innings).rows).toEqual([null, null]);
+    expect(shown(innings).doc.innings.every((i) => !("lone" in i))).toBe(true);
+  });
+
   it("compares content regardless of version, time and key order", () => {
     const innings = fullT20();
     const a = buildLiveScorecard({

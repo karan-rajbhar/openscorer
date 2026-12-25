@@ -264,6 +264,16 @@ describe("leaderboard calculation engine", () => {
   });
 
   describe("MVP and Highlights computation", () => {
+    it("says one run and one wicket as one", () => {
+      const one = { match_id: "m1", user_id: "u1", user: { full_name: "Nora Vale" } };
+      const data = buildLeaderboardData({
+        batting: [{ ...one, runs_scored: 1, balls_faced: 2, fours: 0, sixes: 0, is_out: false }],
+        bowling: [{ ...one, overs_bowled: 1, balls_bowled: 6, runs_conceded: 4, wickets_taken: 1, maidens: 0 }],
+        fallOfWickets: [],
+      });
+      expect(data.mvp[0]!.summary).toBe("1 run • 1 wkt");
+    });
+
     it("computes all-round MVP points and highlights", () => {
       const data = buildLeaderboardData({
         batting: [

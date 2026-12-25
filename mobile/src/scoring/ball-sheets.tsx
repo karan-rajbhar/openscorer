@@ -120,7 +120,7 @@ export function WicketSheet({ s }: { s: LoadedScreen }) {
       ) : (
         <Tiles items={items} value={how || null} onChange={(v) => { s.setDismissalType(v); s.setFielderId(""); }} />
       )}
-      {either && how ? (
+      {either && how && s.nonStrikerId ? (
         <>
           <T v="label" c="muted">Who is out?</T>
           <Segmented label="Who is out" value={s.dismissedPlayerId ?? null} onChange={s.setDismissedPlayerId} items={[{ value: s.strikerId ?? "s", label: nameOf(s.strikerId) }, { value: s.nonStrikerId ?? "n", label: nameOf(s.nonStrikerId) }]} />
