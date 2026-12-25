@@ -716,6 +716,7 @@ const ADD_PLAYER_ERRORS: [string, string][] = [
   ],
   ["team_not_found", "Team no longer exists"],
   ["player_not_found", "That player no longer exists"],
+  ["still at squad-", "Another list is being added to this team. Try again in a minute"],
 ];
 
 function addPlayerError(message: string): string {
@@ -808,24 +809,27 @@ export async function createPlayersQuick(
       return { data: null, error: "You must be logged in to add players" };
     }
     await ensureUserProfile(db, user);
-    const data = await createTeamPlayers(
-      derivedFieldsDataSource(serverDataSource()),
-      user.id,
-      teamId,
-      names,
-      requestId,
-      async (name, clubId) => {
-        const found = await searchPlayers(db, name, { clubId });
-        // Could not look is never "nobody of that name".
-        if (!found.data) {
-          throw new Error("Could not check the names. Try again");
-        }
-        return similarNamePlayer(name, found.data.players);
-      },
-      async (count) => {
-        const refusal = await allowanceRefusal(db, "player", count);
-        if (refusal) throw new Error(refusal);
-      },
+    // Two people with the same list: the second finds whom the first has made.
+    const data = await inTurn(db, `squad-${teamId}`, () =>
+      createTeamPlayers(
+        derivedFieldsDataSource(serverDataSource()),
+        user.id,
+        teamId,
+        names,
+        requestId,
+        async (name, clubId) => {
+          const found = await searchPlayers(db, name, { clubId });
+          // Could not look is never "nobody of that name".
+          if (!found.data) {
+            throw new Error("Could not check the names. Try again");
+          }
+          return similarNamePlayer(name, found.data.players);
+        },
+        async (count) => {
+          const refusal = await allowanceRefusal(db, "player", count);
+          if (refusal) throw new Error(refusal);
+        },
+      ),
     );
     if (data.added.length > 0) {
       revalidatePath(`/teams/${teamId}`);
