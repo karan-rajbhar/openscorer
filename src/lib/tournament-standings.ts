@@ -28,6 +28,7 @@ export interface NrrInnings {
   total_wickets?: number | null;
   total_balls?: number | null;
   target_runs?: number | null;
+  all_out?: boolean | null;
 }
 
 /** A side's runs and the overs they count against, from one innings. */
@@ -87,7 +88,8 @@ export function nrrFigures(
     // A chase can be won past the last wicket, by whoever bats on alone.
     const won =
       match.last_man_stands && inn.target_runs != null && runs >= inn.target_runs;
-    const allOut = !won && (inn.total_wickets ?? 0) >= wicketsCap;
+    const allOut =
+      !won && (inn.all_out || (inn.total_wickets ?? 0) >= wicketsCap);
     const balls = allOut ? maxBalls : (inn.total_balls ?? 0);
     return [{ teamId: inn.team_id, runs, overs: balls / ballsPerOver }];
   });

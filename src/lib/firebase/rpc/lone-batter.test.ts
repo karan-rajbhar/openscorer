@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { nrrFigures } from "~/lib/tournament-standings";
 import { syntheticTables } from "../scoring/__fixtures__/golden";
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import { ballLogOf, type OversRow } from "../scorecard";
@@ -114,6 +115,14 @@ describe.each([true, false])("the last batter bats on alone (one ball at a time:
     expect(short.now()).toMatchObject({ striker: "a2", alone: "a2", over: false });
     await short.out();
     expect(short.now(1)).toMatchObject({ score: "0/2 (2)", over: true });
+
+    // Shorter still, with nobody to end it by the number: all out in the points table too, which counts its three overs.
+    const three = match({ ...RULES, wickets_per_innings: 5 });
+    await three.alone();
+    await three.bat("a2", null);
+    await three.out();
+    expect(three.now(1)).toMatchObject({ score: "2/3 (4)", over: true });
+    expect(nrrFigures(three.row(), three.row().innings_summary!)).toMatchObject([{ teamId: "TA", runs: 2, overs: 3 }, { teamId: "TB" }]);
   });
 
   it("changes nothing without the rule", async () => {

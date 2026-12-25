@@ -384,6 +384,19 @@ describe("a cup's group tables, the points table and the next round", () => {
     expect((await previewNextRound(CUP)).data?.matches).toMatchObject([{ label: "Final", home: "Team t2", away: "Team t3" }]);
   });
 
+  it("count the whole overs of a short side that was all out with its last batter alone", async () => {
+    await groupsPlayed();
+    const [m] = await between("t1", "t8");
+    const [first, chase] = won("t1", "t8").innings_summary;
+    const alone = { lone_batter_id: "last", batting: [{ user_id: "last", is_out: true }] };
+    const rate = async (total_balls: number, more: object) => {
+      await ds().update("matches", String(m!.id), { last_man_stands: true, innings_summary: inningsSummaryOf([first!, { ...chase, total_balls, ...more }]) });
+      await now();
+      return (await ds().query("tournament_standings", [])).find((r) => r.team_id === "t8")!.net_run_rate;
+    };
+    expect(await rate(60, alone)).toBe(await rate(120, {}));
+  });
+
   it("say the same of a match of the knockout that was deleted, and take one made with New match for it", async () => {
     const later = () => vi.setSystemTime(Date.now() + 60_000);
     const said = async () => [todosOf(await open()).find((t) => t.key === "round")?.note, (await previewNextRound(CUP)).data!.message];
