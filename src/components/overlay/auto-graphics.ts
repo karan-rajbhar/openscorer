@@ -127,6 +127,7 @@ export const AUTO_RULE_GROUPS: ReadonlyArray<{ title: string; ids: readonly Auto
 /**
  * The rules that came with the show. A producer who had switched everything
  * off, on a page or an app that does not know them, does not get them.
+ * Replays are not counted: those are OBS's.
  */
 const SHOW_RULES: readonly AutoRuleId[] = ["batter_out", "pre_match", "between_overs", "over_cards", "break_cards", "after_match"];
 
@@ -155,8 +156,10 @@ export function resolveAutoRules(
   rules?: Partial<Record<string, Partial<AutoRule>>> | null,
 ): AutoRules {
   const out = { ...DEFAULT_AUTO_RULES };
-  const stored = Object.values(rules ?? {}).filter((r) => typeof r?.on === "boolean");
-  if (stored.length && stored.every((r) => !r!.on)) {
+  const stored = Object.entries(rules ?? {}).flatMap(([id, r]) =>
+    typeof r?.on === "boolean" && !id.startsWith("replay_") ? [r.on] : [],
+  );
+  if (stored.length && !stored.includes(true)) {
     for (const id of SHOW_RULES) out[id] = { ...out[id], on: false };
   }
   const merged: Partial<Record<string, Partial<AutoRule>>> = {};

@@ -19,9 +19,15 @@ import {
 } from "./remote-token";
 import { isRemoteAction, remoteCommandFor } from "./remote-actions";
 
+/** Each match with who may run its graphics. */
+const withMatches = (of: Record<string, string[]>) =>
+  new MemoryDataSource({
+    matches: Object.entries(of).map(([id, match_streamers]) => ({ id, created_by: "owner", match_streamers })),
+  });
+
 describe("remote tokens", () => {
-  it("stores only a hash and verifies the token for its match (1 read)", async () => {
-    const ds = new MemoryDataSource();
+  it("stores only a hash and verifies the token for its match (2 reads)", async () => {
+    const ds = withMatches({ m1: ["u1"] });
     const token = await createRemoteToken(ds, "m1", "u1");
     expect(token).toMatch(/^[\w-]{12}\.[\w-]{43}$/);
 
@@ -37,7 +43,7 @@ describe("remote tokens", () => {
 
     const before = ds.billedReads;
     expect(await verifyRemoteToken(ds, token)).toBe("m1");
-    expect(ds.billedReads - before).toBe(1);
+    expect(ds.billedReads - before).toBe(2); // the token, its match
   });
 
   it("refuses a wrong secret, an unknown id or a malformed token", async () => {
@@ -55,7 +61,7 @@ describe("remote tokens", () => {
   });
 
   it("stops working once whoever made it is blocked", async () => {
-    const ds = new MemoryDataSource();
+    const ds = withMatches({ m1: ["spammer"], m2: ["u1"] });
     const token = await createRemoteToken(ds, "m1", "spammer");
     const other = await createRemoteToken(ds, "m2", "u1");
     blocked.add("spammer");
@@ -64,8 +70,17 @@ describe("remote tokens", () => {
     blocked.clear();
   });
 
+  it("stops working once whoever made it may no longer run the graphics", async () => {
+    const ds = withMatches({ m1: ["streamer"] });
+    const token = await createRemoteToken(ds, "m1", "streamer");
+    expect(await verifyRemoteToken(ds, token)).toBe("m1");
+    await ds.update("matches", "m1", { match_streamers: [] });
+    expect(await verifyRemoteToken(ds, token)).toBeNull();
+    expect((await remoteTokenStatus(ds, "m1")).active).toBe(false);
+  });
+
   it("revokes, and regenerating replaces the old token", async () => {
-    const ds = new MemoryDataSource();
+    const ds = withMatches({ m1: ["u1", "u2"], m2: ["u1"] });
     const first = await createRemoteToken(ds, "m1", "u1");
     const other = await createRemoteToken(ds, "m2", "u1");
     const second = await createRemoteToken(ds, "m1", "u2");

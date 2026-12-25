@@ -165,4 +165,14 @@ describe("resolveAutoRules", () => {
     expect(rules.sting_four).toEqual({ on: false, seconds: DEFAULT_AUTO_RULES.sting_four.seconds });
     expect(Object.keys(rules).sort()).toEqual([...AUTO_RULE_IDS].sort());
   });
+
+  it("has the show for everybody but who had switched all graphics off, with replays or without", () => {
+    const off = { sting_four: { on: false, seconds: 4 }, toss: { on: false, seconds: 15 } };
+    const replay = { replay_six: { on: true, seconds: 20 } };
+    const show = (rules: Parameters<typeof resolveAutoRules>[0]) => resolveAutoRules(rules).pre_match.on;
+    expect(show(off)).toBe(false);
+    expect(show({ ...off, ...replay })).toBe(false);
+    expect(show({ ...off, sting_six: { on: true, seconds: 5 } })).toBe(true);
+    expect(show(replay)).toBe(true);
+  });
 });
