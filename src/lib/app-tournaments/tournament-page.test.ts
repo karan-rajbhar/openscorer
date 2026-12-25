@@ -3,7 +3,7 @@ import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
 import { askedBy, factsOf, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
+import { byStage, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
@@ -235,21 +235,13 @@ describe("matches to be made", () => {
   });
 
   it("counts the pairs without one, as the server makes them", () => {
-    expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
+    expect(fixturesToMake(["a", "b", "c", "d"], [])).toMatchObject({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);
-    expect(fixturesToMake(["a", "b"], [match("b", "a")])).toEqual({ matches: 0, rounds: 0 });
+    expect(fixturesToMake(["a", "b"], [match("b", "a")])).toMatchObject({ matches: 0, rounds: 0 });
     // One of the third round, made again: it is the only round there is.
     const league = generateRoundRobinFixtures(["a", "b", "c", "d"]);
     const last = league.at(-1)!;
-    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
-  });
-
-  it("begins on the first day, or the day after the last match, never in the past", () => {
-    expect(firstDay(cup({ tournament: { start_date: "2026-08-02" } }), NOW)).toEqual({ day: "2026-08-02", time: "10:00" });
-    expect(firstDay(cup(), NOW)).toEqual({ day: "2026-07-21", time: "10:00" });
-    const at = (day: number) => cup({ matches: [match("a", "b", { scheduled_at: new Date(2026, 6, day, 15, 30).toISOString() })] });
-    expect(firstDay(at(25), NOW)).toEqual({ day: "2026-07-26", time: "15:30" });
-    expect(firstDay(at(2), NOW)).toEqual({ day: "2026-07-20", time: "15:30" });
+    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1, toPlan: [{ teams: [last.homeTeamId, last.awayTeamId], round: 1 }] });
   });
 });
 

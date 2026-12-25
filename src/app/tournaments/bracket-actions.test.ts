@@ -29,6 +29,7 @@ import { getMatch, getScoringState } from "~/app/matches/queries";
 import { formatMatchResult, type MatchResultContext } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import { noShowOf } from "~/lib/no-show";
+import { timetable } from "~/lib/timetable";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { overridePointsTableEntry } from "./actions";
 import { createNextRound, previewNextRound, putThrough } from "./bracket-actions";
@@ -281,6 +282,50 @@ describe("who goes through", () => {
     expect((await createNextRound(MIXED)).error).toBeNull();
     await overridePointsTableEntry(MIXED, "t3", 0, null, "eliminated");
     expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "2 matches of the current round still to finish." });
+  });
+});
+
+describe("a round with a timetable", () => {
+  const FIRST = "2026-12-26T04:30:00.000Z"; // 10:00 in India
+  const at = (minutes: number) => new Date(Date.parse(FIRST) + minutes * 60_000).toISOString();
+  const cup = () => ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }]);
+  const whenAndWhere = (matches: Doc[]) => matches.map((m) => `${String(m.scheduled_at)} ${String(m.venue)}`).sort();
+
+  it("plays the groups on one day, on two pitches", async () => {
+    await mixedCupGroups();
+    for (const { id } of await cup()) await ds.delete("matches", id);
+    const { data } = await previewNextRound(MIXED, { groupCount: 2 });
+    // The page works out the same days from what it is shown.
+    const planned = data!.matches.map(({ teams, round }) => ({ teams, round }));
+    const plan = { every: "once", minutes: 30, pitches: 2 } as const;
+    expect((await createNextRound(MIXED, { groupCount: 2 }, FIRST, plan)).data).toMatchObject({ count: 6 });
+    const made = await cup();
+    expect(whenAndWhere(made)).toEqual([0, 30, 60].flatMap((m) => [`${at(m)} Pitch 1`, `${at(m)} Pitch 2`]));
+    const shown = timetable(planned, FIRST, plan);
+    for (const [i, { teams }] of planned.entries()) {
+      const match = made.find((m) => m.team1_id === teams[0] && m.team2_id === teams[1]);
+      expect(match).toMatchObject({ scheduled_at: shown[i]!.scheduled_at, venue: `Pitch ${shown[i]!.pitch}`, round: planned[i]!.round });
+    }
+  });
+
+  it("plays the semi-finals one after the other, or a day apart", async () => {
+    await playedGroups();
+    const semis = async (every: "once" | "day") => {
+      expect((await createNextRound(MIXED, {}, FIRST, { every, minutes: 60, pitches: 1 })).data).toEqual({ count: 2, label: "Semi-final" });
+      const made = await knockoutMatches(MIXED);
+      for (const { id } of made) await ds.delete("matches", id);
+      return whenAndWhere(made);
+    };
+    expect(await semis("once")).toEqual([`${at(0)} null`, `${at(60)} null`]);
+    expect(await semis("day")).toEqual([`${at(0)} null`, `${at(24 * 60)} null`]);
+  });
+
+  it("takes none that cannot be played, and without one all stays as it was", async () => {
+    await playedGroups();
+    expect((await createNextRound(MIXED, {}, FIRST, { every: "once", minutes: -5, pitches: 1 })).error).toMatch(/minutes/);
+    expect(await knockoutMatches(MIXED)).toEqual([]);
+    await createNextRound(MIXED, {}, FIRST);
+    expect(whenAndWhere(await knockoutMatches(MIXED))).toEqual([`${at(0)} null`, `${at(0)} null`]);
   });
 });
 

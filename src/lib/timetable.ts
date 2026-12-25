@@ -30,6 +30,11 @@ export interface MatchTime {
   pitch: number | null;
 }
 
+/** What the page offers and the server takes. */
+export const MATCH_MINUTES = { min: 5, max: 600 };
+export const MOST_PITCHES = 4;
+export const MOST_A_DAY = 100;
+
 const MINUTE = 60_000;
 const DAY = 24 * 60;
 
@@ -211,7 +216,7 @@ export const usualMinutes = (overs: number | null): number =>
   overs === null ? 480 : Math.max(15, Math.round((overs * 9.5 + 2) / 15) * 15);
 
 /** A match that begins so soon after the one before is of the same day of play, also past midnight. */
-const GOES_ON = 4 * 60 * MINUTE;
+export const GOES_ON = 4 * 60 * MINUTE;
 
 /** Matches by the day they are played on, each day in the order of its times. */
 export function daysOfPlay<M extends { scheduled_at?: string | null }>(
@@ -254,6 +259,30 @@ export function dayLines(
         ...lines,
         `Then ${days.length - named} more days, the last on ${cardDate(days.at(-1)![0]!.scheduled_at, now)}`,
       ];
+}
+
+/** Matches about to be made, of these rounds, each at its time and on its pitch. */
+export function withTimes<
+  M extends {
+    team1_id: string;
+    team2_id: string;
+    venue: string | null;
+    scheduled_at: string;
+  },
+>(made: M[], rounds: number[], first: string | Date, plan: TimetablePlan): M[] {
+  const times = timetable(
+    made.map((m, i) => ({
+      teams: [m.team1_id, m.team2_id],
+      round: rounds[i]!,
+    })),
+    first,
+    plan,
+  );
+  return made.map((m, i) => {
+    const { scheduled_at, pitch } = times[i]!;
+    const venue = pitch ? onPitch(m.venue, pitch) : m.venue;
+    return { ...m, scheduled_at, venue };
+  });
 }
 
 const PITCH = /(?:^|, )pitch (\d+)$/i;

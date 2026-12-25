@@ -68,10 +68,16 @@ import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
-import { remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import {
+  byEntry,
+  missingFixtures,
+  remainingMatchesByTeam,
+} from "~/lib/tournament-scheduler";
+import { leagueToPlan, type CupToPlan } from "~/lib/timetable-page";
 import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
+  fixtureRulesOf,
   isBracketFormat,
   isTournamentOver,
   meetingsOf,
@@ -364,6 +370,13 @@ export default async function TournamentLayout({
     />
   );
   const maySchedule = isTournamentAdmin && !over;
+  /** What the timetable of its matches goes by. */
+  const cupToPlan: CupToPlan = {
+    start: tournament.start_date,
+    end: tournament.end_date,
+    overs: fixtureRulesOf(tournament).overs_per_innings,
+    made: typedMatches.map((m) => ({ scheduled_at: m.scheduled_at })),
+  };
   const scheduleMatchWith = (variant: "default" | "outline") => (
     <Button asChild size="sm" variant={variant} className="gap-1.5">
       <Link href={`/matches/create?tournamentId=${tournament.id}`}>
@@ -732,14 +745,21 @@ export default async function TournamentLayout({
                 !isBracketFormat(tournament.tournament_format) && (
                 <GenerateFixturesButton
                   tournamentId={tournament.id}
-                  startDate={tournament.start_date}
+                  toPlan={leagueToPlan(
+                    missingFixtures(
+                      [...confirmedRegistrations]
+                        .sort(byEntry)
+                        .map((r) => r.team_id),
+                      [],
+                    ),
+                  )}
+                  cup={cupToPlan}
                 />
               )}
               {isBracketFormat(tournament.tournament_format) && (
                 <NextRoundDialog
                   tournamentId={tournament.id}
-                  startDate={tournament.start_date}
-                  latestScheduledAt={typedMatches.at(-1)?.scheduled_at}
+                  cup={cupToPlan}
                 />
               )}
               <Button

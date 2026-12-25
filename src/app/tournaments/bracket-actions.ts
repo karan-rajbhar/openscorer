@@ -15,6 +15,7 @@ import type { TeamSnapshot } from "~/lib/firebase/types";
 import { inTurn } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { NOTHING_TO_CHOOSE } from "~/lib/match-changes";
+import { withTimes, type TimetablePlan } from "~/lib/timetable";
 import {
   bracketMatches,
   byEntry,
@@ -27,6 +28,7 @@ import {
   type TournamentMatch,
 } from "~/lib/tournament-scheduler";
 import type { TournamentRulesSource } from "~/app/matches/create/match-setup";
+import { checked, timetablePlanInput } from "~/app/matches/input";
 import { fixtureRulesOf, isTournamentOver } from "./rules";
 
 /**
@@ -65,7 +67,14 @@ export interface NextRoundPreview {
   kind: NextRound["kind"];
   /** "Group stage", "Semi-final". */
   label: string | null;
-  matches: { label: string; home: string; away: string }[];
+  /** `teams`: their ids, with which the page works out the timetable. */
+  matches: {
+    label: string;
+    home: string;
+    away: string;
+    teams: [string, string];
+    round: number;
+  }[];
   byes: string[];
   /** Also those that are answered: that can be changed until the next round is made. */
   undecided: UndecidedMatch[];
@@ -317,6 +326,8 @@ function previewOf(
           label: `Group ${f.group}`,
           home: nameOf(loaded, f.homeTeamId),
           away: nameOf(loaded, f.awayTeamId),
+          teams: [f.homeTeamId, f.awayTeamId],
+          round: f.round,
         })),
       };
     case "knockout":
@@ -327,6 +338,8 @@ function previewOf(
           label: f.label,
           home: nameOf(loaded, f.homeTeamId),
           away: nameOf(loaded, f.awayTeamId),
+          teams: [f.homeTeamId, f.awayTeamId],
+          round: f.round,
         })),
         byes: next.byes.map((t) => nameOf(loaded, t)),
         message: next.again ?? null,
@@ -412,20 +425,24 @@ function commonFields(loaded: Loaded) {
 }
 
 /**
- * Creates the next round's matches, from `firstMatchAt` (see `firstDay`):
+ * Creates the next round's matches, from `firstMatchAt` (see `firstDay`), as
+ * `plan` has them follow each other. Without one (an app that does not ask):
  * group rounds a day apart, a knockout round's matches together.
  */
 export async function createNextRound(
   tournamentId: string,
   options: NextRoundOptions = {},
   firstMatchAt?: string,
+  plan?: TimetablePlan,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   try {
     const { data: its, error } = await open(tournamentId);
     if (!its) return { data: null, error };
+    const asked = plan && checked(timetablePlanInput, plan);
+    if (asked && "error" in asked) return { data: null, error: asked.error };
     // As a league's matches (`generateTournamentFixtures`).
     return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      makeRound(its, options, firstMatchAt),
+      makeRound(its, options, firstMatchAt, asked?.value),
     );
   } catch (err) {
     console.error("createNextRound failed:", err);
@@ -458,6 +475,7 @@ async function makeRound(
   its: Opened,
   options: NextRoundOptions,
   firstMatchAt: string | undefined,
+  timetable: TimetablePlan | undefined,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   const { data: loaded, error } = await load(its);
   if (!loaded) return { data: null, error };
@@ -470,7 +488,7 @@ async function makeRound(
     return { data: null, error: "Pick the first match's day and time" };
   }
   const common = commonFields(loaded);
-  const rows =
+  const all =
     next.kind === "groups"
       ? next.fixtures.map((f) => {
           const home = nameOf(loaded, f.homeTeamId);
@@ -504,6 +522,10 @@ async function makeRound(
             group_name: null,
           };
         });
+  const rounds = all.map((m) => m.round);
+  const rows = timetable
+    ? withTimes(all, rounds, new Date(day0), timetable)
+    : all;
   const refusal =
     (await allowanceRefusal(loaded.db, "fixture", rows.length)) ??
     (await keepSeeds(loaded, next));

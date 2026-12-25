@@ -1,6 +1,7 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
 import { isBracketFormat } from "~/app/tournaments/rules";
-import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
+import type { MatchToPlan } from "~/lib/timetable";
+import { leagueToPlan } from "~/lib/timetable-page";
 import { bracketMatches, missingFixtures, planNextRound, type NextRound } from "~/lib/tournament-scheduler";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
@@ -26,10 +27,10 @@ export function nextRoundOf({ tournament, entries, matches, table }: TournamentP
   return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
-/** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */
-export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): { matches: number; rounds: number } {
+/** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds, and each with its round. */
+export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): { matches: number; rounds: number; toPlan: MatchToPlan[] } {
   const left = missingFixtures(teamIds, matches);
-  return { matches: left.length, rounds: left.at(-1)?.turn ?? 0 };
+  return { matches: left.length, rounds: left.at(-1)?.turn ?? 0, toPlan: leagueToPlan(left) };
 }
 
 /** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". */
@@ -38,21 +39,4 @@ export function stillToMeet(teams: { team_id: string; team: { name: string } | n
   if (!matches.length || !left.length) return null;
   const name = (id: string) => teams.find((t) => t.team_id === id)?.team?.name ?? "A team";
   return `No match yet: ${left.length > 3 ? `${left.length} pairs of teams` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;
-}
-
-const addDays = (day: string, days: number) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return todayLocalDateInput(new Date(y!, m! - 1, d! + days));
-};
-
-/** When new matches may begin: the day after the last one there is, else the first day of the tournament. */
-export function firstDay({ tournament, matches }: Pick<TournamentPage, "tournament" | "matches">, now = new Date()): { day: string; time: string } {
-  const last = matches.map((m) => m.scheduled_at ?? "").sort().at(-1);
-  if (last) {
-    const [day = "", time = "10:00"] = toLocalDateTimeInput(last).split("T");
-    const next = addDays(day, 1);
-    // The round before may have ended a while ago.
-    return { day: firstFixtureDay(next, time, now), time };
-  }
-  return { day: firstFixtureDay(tournament.start_date?.slice(0, 10), "10:00", now), time: "10:00" };
 }

@@ -516,6 +516,64 @@ describe("generateTournamentFixtures", () => {
     });
   });
 
+  describe("with a timetable", () => {
+    const FIRST = "2026-11-01T04:30:00.000Z";
+    const at = (minutes: number) =>
+      new Date(Date.parse(FIRST) + minutes * 60_000).toISOString();
+    const made = async () =>
+      (await ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]))
+        .map((m) => `${String(m.scheduled_at)} ${String(m.venue)}`)
+        .sort();
+    beforeEach(async () => {
+      await ds.insert("teams", ["hawks", "owls"].map((id) => ({ id, name: id, created_by: "org" })));
+      await enter("lions", "tigers", "hawks", "owls");
+    });
+
+    it("plays all of it on one morning, one after the other", async () => {
+      await ds.update("tournaments", "tour", { venue: "Mill Lane" });
+      expect(
+        await generateTournamentFixtures("tour", FIRST, "day", { every: "once", minutes: 45, pitches: 1 }),
+      ).toEqual({ success: true, count: 6 });
+      expect(await made()).toEqual([0, 45, 90, 135, 180, 225].map((m) => `${at(m)} Mill Lane`));
+    });
+
+    it("says on which of the pitches, at the ground or without one", async () => {
+      await ds.update("tournaments", "tour", { venue: "Mill Lane" });
+      const plan = { every: "once", minutes: 60, pitches: 2 } as const;
+      await generateTournamentFixtures("tour", FIRST, "day", plan);
+      expect(await made()).toEqual(
+        [0, 60, 120].flatMap((m) => [`${at(m)} Mill Lane, pitch 1`, `${at(m)} Mill Lane, pitch 2`]),
+      );
+      for (const { id } of await ds.query("matches", [])) await ds.delete("matches", id);
+      await ds.update("tournaments", "tour", { venue: null });
+      await generateTournamentFixtures("tour", FIRST, "day", plan);
+      expect((await made())[0]).toBe(`${at(0)} Pitch 1`);
+    });
+
+    it("plays so many a day, every week", async () => {
+      await generateTournamentFixtures("tour", FIRST, "week", { every: "week", minutes: 60, pitches: 1, perDay: 3 });
+      const week = 7 * 24 * 60;
+      expect(await made()).toEqual([0, 60, 120, week, week + 60, week + 120].map((m) => `${at(m)} null`));
+    });
+
+    it("takes none that cannot be played", async () => {
+      const plan = { every: "once", minutes: 45, pitches: 1 } as const;
+      for (const wrong of [
+        { ...plan, minutes: 0 },
+        { ...plan, minutes: "45" },
+        { ...plan, pitches: 9 },
+        { ...plan, pitches: 1.5 },
+        { ...plan, perDay: 0 },
+        { ...plan, every: "hour" },
+        "soon",
+      ])
+        expect(await generateTournamentFixtures("tour", FIRST, "day", wrong as never)).toEqual({
+          error: expect.any(String),
+        });
+      expect(await made()).toEqual([]);
+    });
+  });
+
   it("makes none for a blocked account, or past the day's limit", async () => {
     await enter("lions", "tigers");
     const first = "2026-11-01T04:30:00.000Z";
