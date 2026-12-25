@@ -2,6 +2,7 @@
 import { formatPlayerRole, roleMark } from "~/lib/cricket";
 import { cardDate } from "~/lib/dates";
 import { invitedTo } from "~/lib/invited";
+import { listedAt } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { inSquadOrder, type SquadOrderRow } from "~/lib/player-order";
 import type { PlayerClaim } from "~/lib/squad-claims";
@@ -44,7 +45,7 @@ export const formOf = (newest: readonly Match[], teamId: string) =>
     .map((m) => {
       const against = m.team1_id === teamId ? m.team2 : m.team1;
       const mark = markOf(m, teamId);
-      return { id: m.id, mark, against, said: [`${RESULT[mark]} against ${against?.name ?? "another team"}`, m.scheduled_at ? cardDate(m.scheduled_at) : null].filter(Boolean).join(", ") };
+      return { id: m.id, mark, against, said: [`${RESULT[mark]} against ${against?.name ?? "another team"}`, cardDate(listedAt(m))].filter(Boolean).join(", ") };
     });
 
 /** Its best and worst, each with the match it was in. */

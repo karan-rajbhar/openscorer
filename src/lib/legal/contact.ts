@@ -10,8 +10,8 @@ export const CONTACT: LegalText = {
     {
       title: "Is something wrong on a page?",
       body: [
-        "Tap the three dots on that page and choose \"Report\". You need no account for it, and nobody is told who did it.",
-        `Or write to ${MAIL}. Say which page it is, best with a link to it, and what is wrong there.`,
+        "Tap the three dots on that page and choose \"Report\". You need no account for it, and nobody is told who did it. So a report gets no answer.",
+        `To hear from us, write to ${MAIL}. Say which page it is, best with a link to it, and what is wrong there.`,
       ],
     },
     {
@@ -24,7 +24,7 @@ export const CONTACT: LegalText = {
     {
       title: "How soon do you hear from us?",
       body: [
-        "Within 24 hours we tell you that your complaint has arrived. Within 7 days we tell you what came of it.",
+        "When you write to us, we tell you within 24 hours that your complaint has arrived. Within 7 days we tell you what came of it.",
         "Pictures of somebody naked, somebody who pretends to be you and whatever can harm a child come first.",
       ],
     },

@@ -57,11 +57,11 @@ vi.doMock(`${APP}/node_modules/react-native-view-shot`, () => ({
   },
 }));
 vi.doMock(`${APP}/node_modules/expo-sharing`, () => ({ shareAsync: async () => { phone.shared++; } }));
-for (const name of ["matches/match-card", "teams/add-players", "teams/merge-player", "teams/player-views"]) vi.doMock(`${APP}/src/${name}`, () => parts);
+for (const name of ["matches/match-card", "teams/add-players", "teams/delete-team", "teams/merge-player", "teams/player-views"]) vi.doMock(`${APP}/src/${name}`, () => parts);
 vi.doMock("~/lib/hooks/useMatchQueries", () => ({ useUserManagedClubsQuery: () => ({}) }));
 vi.doMock("@/ui/sheet", () => ({ Sheet, useSheetUp: () => useContext(Up) }));
 for (const name of ["claims/answer", "data/use-act", "files/file-list", "links/calendar", "reports/report-view", "ui/button", "ui/go", "ui/list"]) vi.doMock(`@/${name}`, () => parts);
-for (const name of ["~/app/clubs/club-teams", "~/lib/auth"]) vi.doMock(name, () => parts);
+for (const name of ["~/app/clubs/club-teams", "~/app/teams/actions", "~/lib/auth"]) vi.doMock(name, () => parts);
 for (const name of ["bridge/env", "data/under-way", "files/app-files", "matches/match-words", "matches/score-picture", "share/picture-view", "share/send-picture", "ui/avatar", "ui/text", "ui/theme"]) vi.doMock(`@/${name}`, () => vi.importActual(`${APP}/src/${name}`));
 
 const load = async <Of,>(file: string) => (await import(/* @vite-ignore */ `${APP}/src/${file}`)) as Of;
