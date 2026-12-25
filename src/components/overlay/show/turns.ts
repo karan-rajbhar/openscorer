@@ -148,11 +148,13 @@ function breakCards(show: Show, innings: number): Slot[] {
 function beforeMatch(show: Show): Turn[] {
   const { state, rules, rowAt, now } = show;
   const teams = [...views("6", "7"), ...tables(show), ...views("46")];
+  const tossed = !!state.toss_winner_team_id;
   // The toss has its card at once when it is made: here it comes round last.
-  const toss: Put[] = rules.toss.on ? [{ kind: "card", card: "toss" }] : [];
-  const puts = state.toss_winner_team_id ? [...teams, ...views("13"), ...toss] : [...views("13"), ...teams];
+  const toss: Put[] = tossed && rules.toss.on ? [{ kind: "card", card: "toss" }] : [];
+  const puts = tossed ? [...teams, ...views("13"), ...toss] : [...views("13"), ...teams];
   const slots = cards(show, "pre_match", puts).flatMap((slot) => [{ ms: PRE_GAP_MS }, slot]);
-  return inRounds(`pre-${rowAt}`, state.striker_id ? rowAt + OPENERS_MS - PRE_GAP_MS : rowAt, slots, now);
+  const wait = state.striker_id ? OPENERS_MS - PRE_GAP_MS : toss.length ? rules.toss.seconds * 1000 : 0;
+  return inRounds(`pre-${rowAt}`, rowAt + wait, slots, now);
 }
 
 function betweenInnings(show: Show): Turn[] {

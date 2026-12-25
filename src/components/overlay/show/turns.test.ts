@@ -86,6 +86,8 @@ describe("before the match", () => {
   it("goes on with the teams once the toss is made: its card has just been seen", () => {
     const tossed = { ...pre, status: "live", innings_number: 1, total_balls: 0, this_over_balls: "", toss_winner_team_id: DEMO_MATCH_DETAILS.team1_id, toss_decision: "bat" };
     expect(names(input(tossed)).slice(0, 7)).toEqual(["6", "7", "20", "43", "47", "13", "toss"]);
+    // The toss' own card first, then the camera.
+    expect(plan(input(tossed))[0]).toBe("35 to 50 6");
     expect(names(input(tossed, { doc: rules({ toss: { on: false, seconds: 15 } }) }))).not.toContain("toss");
   });
 
