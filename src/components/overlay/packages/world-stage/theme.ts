@@ -29,6 +29,8 @@ const OWN = {
   glow: "#5b78ff",
   onLacquer: "#ffffff",
   onLacquerLow: "#c9d4ff",
+  /** Under large letters on it: what sets them off. */
+  under: "#02041c99",
   onLacquer2: "#c6d1fb",
   fold1: "#8fa4ff",
   fold2: "#02041c",
@@ -138,6 +140,7 @@ function fromTwo(primary: string, accent: string): typeof OWN {
     glow: inLight(primary, 0.35),
     onLacquer,
     onLacquerLow: mix(onLacquer, primary, 0.16),
+    under: pale ? "#ffffffb3" : OWN.under,
     onLacquer2,
     fold1: inLight(primary, 0.5),
     fold2: inLight(primary, -0.9),
