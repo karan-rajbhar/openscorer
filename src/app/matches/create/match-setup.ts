@@ -95,6 +95,8 @@ export interface TournamentRulesSource {
   wickets_per_innings?: number | null;
   /** Days of its matches when they are Tests. */
   match_days?: number | null;
+  /** Its matches take this from it, whatever was chosen before. */
+  last_man_stands?: boolean | null;
 }
 
 /**
@@ -420,6 +422,8 @@ export interface StoredSetup {
   /** Days of a two-innings match. */
   days: number;
   wicketsPerInnings: number;
+  /** The last batter bats on alone. */
+  lastManStands: boolean;
   ballsPerOver: number;
   wideCountsAsBallFaced: boolean;
   wideRunsToBatsman: boolean;
@@ -434,6 +438,7 @@ export const DEFAULT_SETUP: StoredSetup = {
   inningsPerSide: 1,
   days: TEST_DAYS_DEFAULT,
   wicketsPerInnings: 10,
+  lastManStands: false,
   ballsPerOver: 6,
   wideCountsAsBallFaced: false,
   wideRunsToBatsman: false,
@@ -469,6 +474,7 @@ export function loadSetup(): StoredSetup {
         LIMITS.wickets,
         DEFAULT_SETUP.wicketsPerInnings,
       ),
+      lastManStands: bool(parsed.lastManStands),
       ballsPerOver: num(
         parsed.ballsPerOver,
         LIMITS.ballsPerOver,

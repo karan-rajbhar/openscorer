@@ -115,6 +115,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
   );
   const [days, setDays] = useState(stored.days);
   const [wickets, setWickets] = useState(String(stored.wicketsPerInnings));
+  const [lastManStands, setLastManStands] = useState(stored.lastManStands);
   const [ballsPerOver, setBallsPerOver] = useState(String(stored.ballsPerOver));
   const [wideCountsAsBallFaced, setWideCountsAsBallFaced] = useState(
     stored.wideCountsAsBallFaced,
@@ -222,6 +223,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
       setOvers(String(rules.overs));
     }
     if (rules.wickets) setWickets(String(rules.wickets));
+    setLastManStands(Boolean(t.last_man_stands));
   };
 
   // A tournament link sets the rules once its list has loaded.
@@ -462,6 +464,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
         inningsPerSide,
         ...(twoInnings ? { days } : {}),
         wicketsPerInnings: wicketsNum,
+        lastManStands,
         ballsPerOver: ballsNum,
         wideCountsAsBallFaced,
         wideRunsToBatsman,
@@ -497,6 +500,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
         inningsPerSide: customInnings,
         days,
         wicketsPerInnings: wicketsNum,
+        lastManStands,
         ballsPerOver: ballsNum,
         wideCountsAsBallFaced,
         wideRunsToBatsman,
@@ -519,7 +523,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
       ? `/clubs/${selectedClub?.id || urlClubId}?tab=matches`
       : "/matches";
   const context = selectedTournament?.name ?? selectedClub?.name;
-  const rulesSummary = `${wicketsNum || "–"} wickets · ${ballsNum || "–"}-ball overs`;
+  const rulesSummary = `${wicketsNum || "–"} wickets${lastManStands ? ", the last batter bats on" : ""} · ${ballsNum || "–"}-ball overs`;
   // In a tournament a new team joins at once only on its organiser's word.
   const mayCreateTeam = !tournamentId || isTournamentOrganizer;
   const opponentEmpty = tournamentId
@@ -884,6 +888,17 @@ function MatchSetupForm({ userId }: { userId: string }) {
                   onChange={setBallsPerOver}
                 />
               </div>
+              {!tournamentId && (
+                <label className="flex min-h-9 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={lastManStands}
+                    onChange={(e) => setLastManStands(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-primary"
+                  />
+                  The last batter bats on alone
+                </label>
+              )}
               <fieldset className="space-y-2">
                 <legend className="mb-1 text-sm font-medium">Extras</legend>
                 {(

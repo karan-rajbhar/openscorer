@@ -109,6 +109,14 @@ describe("what is sent", () => {
     for (const left of ["days", "venue", "umpire1Name", "umpire2Name", "tournamentId", "clubId", "clubSide"] as const) expect(sent[left]).toBeUndefined();
   });
 
+  it("has the last batter bat on alone where the switch is on, and as the tournament has it in one of its matches", () => {
+    const box = rules({ wicketsPerInnings: 7, lastManStands: true });
+    expect(matchToMake(box, details(), lions, tigers, nowhere)).toMatchObject({ wicketsPerInnings: 7, lastManStands: true });
+    expect(detailWords(box, details()).title).toBe("Now · 7 wickets, the last batter bats on");
+    expect(withTournament(box, { match_format: "T20" }).lastManStands).toBe(false);
+    expect(withTournament(rules(), { match_format: "T20", last_man_stands: true }).lastManStands).toBe(true);
+  });
+
   it("is a Test without overs, over its days", () => {
     expect(matchToMake(withLength(rules(), "test", 20, 3), details(), lions, tigers, nowhere)).toMatchObject({ matchFormat: "Test", oversPerInnings: null, inningsPerSide: 2, days: 3 });
     expect(matchToMake(withLength(rules(), "two", 40, 2), details(), lions, tigers, nowhere)).toMatchObject({ matchFormat: "Custom", oversPerInnings: 40, inningsPerSide: 2, days: 2 });

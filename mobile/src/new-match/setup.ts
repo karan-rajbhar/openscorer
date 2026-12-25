@@ -45,7 +45,7 @@ export function withLength(r: Rules, innings: Innings, overs: number, days: numb
 export function withTournament(r: Rules, tournament: TournamentRulesSource): Rules {
   const { format, overs, days, wickets } = tournamentRules(tournament);
   const played = format ? withLength(r, format === "Test" ? "test" : "one", overs ?? r.oversPerInnings, days ?? r.days) : r;
-  return { ...played, wicketsPerInnings: wickets ?? r.wicketsPerInnings };
+  return { ...played, wicketsPerInnings: wickets ?? r.wicketsPerInnings, lastManStands: Boolean(tournament.last_man_stands) };
 }
 
 const oversOf = (r: Rules) => (r.matchFormat === "Test" ? null : r.oversPerInnings);
@@ -117,7 +117,7 @@ export const extrasWords = (r: Rules) => `${some(r.ballsPerOver, "ball")} an ove
 export function detailWords(r: Rules, d: Details): { title: string; note: string } {
   const when = !d.later ? "Now" : startsAt(d) ? `${cardDate(d.day)}, ${d.time}` : "Later";
   return {
-    title: [when, some(r.wicketsPerInnings, "wicket"), r.ballsPerOver !== 6 && `${r.ballsPerOver}-ball overs`, ownExtras(r) && "own rules for extras"].filter(Boolean).join(" · "),
+    title: [when, `${some(r.wicketsPerInnings, "wicket")}${r.lastManStands ? ", the last batter bats on" : ""}`, r.ballsPerOver !== 6 && `${r.ballsPerOver}-ball overs`, ownExtras(r) && "own rules for extras"].filter(Boolean).join(" · "),
     note: [d.title.trim(), d.venue.trim() || "No ground", umpireWords(d)].filter(Boolean).join(", "),
   };
 }
