@@ -1265,6 +1265,60 @@ export async function mergePlayerInto(
   }
 }
 
+const DELETE_TEAM_REFUSED = "Only the team's creator or a club admin can delete it";
+
+/** Why a team cannot be deleted (`stays`, in words; null: nothing needs it). Asked before anybody is asked whether to. */
+export async function previewDeleteTeam(
+  teamId: string,
+): Promise<{ stays: string | null; error: string | null }> {
+  const db = await createServerClient();
+  const { data, error } = await db.rpc<string | null>("preview_delete_team", {
+    p_team_id: teamId,
+  });
+  if (!error) return { stays: data, error: null };
+  if (error.message === "not_authorized") {
+    return { stays: DELETE_TEAM_REFUSED, error: null };
+  }
+  console.error("previewDeleteTeam failed:", error);
+  return { stays: null, error: friendlyError(error.message) };
+}
+
+/**
+ * Deletes a team that nothing needs, with its squad and its photos
+ * (`rpc/delete-team.ts`). In steps: told again, it does what is left to do.
+ */
+export async function deleteTeam(
+  teamId: string,
+): Promise<{ error: string | null }> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { error: "You must be logged in" };
+
+  const { data: stays, error } = await db.rpc<string | null>("delete_team", {
+    p_team_id: teamId,
+  });
+  if (error?.message === "not_authorized") return { error: DELETE_TEAM_REFUSED };
+  if (error) {
+    console.error("deleteTeam failed:", error);
+    return {
+      error:
+        "The server did not get to the end, so this team may be only partly deleted. Delete it again to finish.",
+    };
+  }
+  if (stays) return { error: stays };
+
+  // Structured, so the deletion is traceable in Cloud Logging.
+  console.info(
+    JSON.stringify({ event: "team_deleted", teamId, uid: user.id }),
+  );
+  revalidatePath("/teams");
+  // Its club, and how many teams that has.
+  revalidatePath("/clubs", "layout");
+  return { error: null };
+}
+
 const LOGO_RULES = {
   maxBytes: 2 * 1024 * 1024, // 2 MB
   tooLarge: "Logo must be under 2 MB",
