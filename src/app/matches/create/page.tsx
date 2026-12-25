@@ -168,9 +168,10 @@ function MatchSetupForm({
   const {
     data: wizardData,
     isLoading: wizardLoading,
+    isFetchedAfterMount: readSince,
     error: wizardQueryError,
     refetch,
-  } = useMatchWizardDataQuery(userId);
+  } = useMatchWizardDataQuery(userId, Boolean(before));
   const { data: registeredSet } = useTournamentRegistrationsQuery(tournamentId);
   /** Teams made here for a tournament, by its id: they are in it. */
   const [enteredTeams, setEnteredTeams] = useState<Record<string, string[]>>(
@@ -307,11 +308,19 @@ function MatchSetupForm({
   if (only) setTeam1Id(only);
   const eligible1 = new Set(groups.team1.flatMap((g) => g.teams.map((t) => t.id)));
   const eligible2 = new Set(groups.team2.flatMap((g) => g.teams.map((t) => t.id)));
-  // The match before: both its teams, once it is known which may be chosen,
-  // and its club only for someone who may put a match in it.
   const also = useAlsoScoring(userId, before?.id);
-  if (again && wizardData && !wizardData.error && !scopeLoading) {
-    const sides = sidesAfter(again, eligible1, eligible2);
+  // The match before: both its teams, once it is known which may be chosen,
+  // and its club only for someone who may put a match in it. An opponent made
+  // meanwhile is missing in the list of an earlier page: only one read since
+  // says that a team is not theirs.
+  const sides =
+    again && wizardData && !wizardData.error && !scopeLoading
+      ? sidesAfter(again, eligible1, eligible2)
+      : null;
+  if (
+    sides &&
+    ((sides.team1Id && sides.team2Id) || (readSince && !wizardQueryError))
+  ) {
     const first = teams.find((t) => t.id === sides.team1Id);
     if (clubId && !mayPlayForClub(clubId, first, clubAdminIds)) {
       // Asked once more, now that other teams may be chosen.
@@ -395,8 +404,7 @@ function MatchSetupForm({
   const oversLimit = isTest ? null : oversNum;
   const wicketsNum = Number(wickets);
   const ballsNum = Number(ballsPerOver);
-  const teamsLoading =
-    (wizardLoading && teams.length === 0) || Boolean(again && scopeLoading);
+  const teamsLoading = (wizardLoading && teams.length === 0) || Boolean(again);
   const loadError =
     (wizardQueryError instanceof Error ? wizardQueryError.message : null) ||
     wizardData?.error ||

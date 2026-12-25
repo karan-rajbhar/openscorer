@@ -32,13 +32,18 @@ const wizard = {
 };
 /** False: what is the user's own is still being read. */
 let wizardThere = true;
+/** False: it is what a page before has read, and is being read again. */
+let wizardAnew = true;
+/** How reading it again ended, when that broke off. */
+let wizardBroke: Error | null = null;
 /** What a tournament or a club chosen adds. */
 let scope: object | undefined;
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useMatchWizardDataQuery: () => ({
     data: wizardThere ? wizard : undefined,
     isLoading: !wizardThere,
-    error: null,
+    isFetchedAfterMount: wizardAnew,
+    error: wizardBroke,
     refetch: vi.fn(),
   }),
   useTournamentRegistrationsQuery: () => ({ data: undefined }),
@@ -103,6 +108,8 @@ describe("New match form", () => {
     wizard.clubAdminIds = [];
     wizard.teams = [...TEAMS];
     wizardThere = true;
+    wizardAnew = true;
+    wizardBroke = null;
     scope = undefined;
     before = {};
     scorersOf.mockReset().mockReturnValue({ isLoading: false });
@@ -606,6 +613,36 @@ describe("New match form", () => {
       expect(screen.getByLabelText("Overs per side")).toHaveValue(8);
       chooseTeam(/opponent/i, "Hawks");
       expect(screen.queryByText(/left out/)).toBeNull();
+    });
+
+    it("says so only of a list read since, as the opponent may have been made meanwhile", async () => {
+      wizard.teams = TEAMS.filter((t) => t.id !== "t1");
+      wizardAnew = false;
+      const { rerender } = again();
+      const waits = () => {
+        expect(screen.queryByText(/Filled in/)).toBeNull();
+        expect(startButton()).toBeDisabled();
+      };
+      expect(screen.getByRole("status")).toHaveTextContent("Loading teams");
+      waits();
+      // Read again, but not to its end.
+      wizardAnew = true;
+      wizardBroke = new Error("unavailable");
+      rerender(<CreateMatchPage />);
+      expect(screen.getByRole("alert")).toHaveTextContent("Teams could not be loaded. unavailable");
+      waits();
+      wizardBroke = null;
+      wizard.teams = [...TEAMS];
+      rerender(<CreateMatchPage />);
+      expect(screen.getByText("Filled in from Tigers v Lions.")).toBeInTheDocument();
+      expect(await sent()).toMatchObject({ team1Id: "t2", team2Id: "t1" });
+    });
+
+    it("has both at once when the list of before knows them", () => {
+      wizardAnew = false;
+      again();
+      expect(side(/your team/i)).toHaveTextContent("Tigers");
+      expect(side(/opponent/i)).toHaveTextContent("Lions");
     });
 
     it("stays in its club, with whose stats counted", async () => {

@@ -95,13 +95,15 @@ export type {
 /**
  * The match wizard's own teams, tournaments and clubs (indexed queries
  * from the browser Firestore client, `fetchWizardBase`), cached for 5
- * minutes.
+ * minutes. `anew`: read again behind that in any case, by this page
+ * (`isFetchedAfterMount`).
  */
-export function useMatchWizardDataQuery(userId?: string | null) {
+export function useMatchWizardDataQuery(userId?: string | null, anew = false) {
   return useQuery<MatchWizardData>({
     queryKey: ["matchWizardData", userId ?? "anon"],
     queryFn: () => fetchWizardBase(createClient(), userId),
     staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnMount: anew ? "always" : true,
     gcTime: 10 * 60 * 1000,
   });
 }
