@@ -83,7 +83,8 @@ export function ShotQuestion({ s, covered }: { s: LoadedScreen; covered: boolean
               {row.map(({ id, label }) => (
                 <Press key={id} testID={`shot-${id}`} ink={colors.onSoft} accessibilityLabel={label} onPress={() => sayWhere(matchId, ball.queueId, id)} style={{ flex: 1, height: part, backgroundColor: colors.soft }}>
                   <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 }}>
-                    <T v="label" c="onSoft" center maxFontSizeMultiplier={1.15} numberOfLines={2}>{label}</T>
+                    {/* Android would cut "Mid-wicket" anywhere but at its hyphen. */}
+                    <T v="label" c="onSoft" center maxFontSizeMultiplier={1.15} numberOfLines={2}>{label.replace("-", "-\u200b")}</T>
                   </View>
                 </Press>
               ))}

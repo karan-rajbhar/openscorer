@@ -80,7 +80,7 @@ describe("the question where the shot went", () => {
     hit("one");
     expect(text()).toContain("Where did it go?");
     expect(text()).toContain("4 runs by Asha Rao");
-    expect(all()).toEqual(["Skip", "Point", "Third man", "Fine leg", "Square leg", "Cover", "Long off", "Long on", "Mid-wicket"]);
+    expect(all()).toEqual(["Skip", "Point", "Third man", "Fine leg", "Square leg", "Cover", "Long off", "Long on", "Mid-\u200bwicket"]);
   });
 
   it("names who hit it, though they have run and are at the other end now", () => {
