@@ -1,0 +1,20 @@
+/* A producer's words on one line. */
+.line { position: fixed; display: flex; justify-content: center; }
+.ribbon { position: absolute; left: 0; top: 0; width: 1920px; height: 100%; }
+.stage { position: relative; display: flex; align-items: center; min-width: 760px; color: var(--ws-onLacquer); }
+.petals { position: absolute; left: 0; top: 55px; width: 0; height: 0; }
+.turned { left: 100%; transform: scaleX(-1); }
+.badge { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; max-width: 380px; margin: 14px 0 4px 14px; padding: 0 44px 0 40px; font-weight: 720; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ws-onVivid); }
+.badge > span:last-child { flex: 1 1 auto; line-height: 36px; }
+.words { flex: 1 1 auto; margin: 8px 52px 0; font-weight: 740; line-height: 58px; text-align: center; }
+.badge + .words { margin-left: 28px; }
+
+/* The ribbon opens from the middle, the stage rises, then the words. */
+.ribbon { animation: open 0.4s cubic-bezier(0.3, 0.9, 0.3, 1) backwards; }
+.stage { animation: stand 0.34s cubic-bezier(0.16, 1, 0.3, 1) 0.08s backwards; }
+.badge { animation: wipe 0.24s cubic-bezier(0.3, 0.9, 0.3, 1) 0.3s backwards; }
+.words { animation: wipe 0.34s cubic-bezier(0.3, 0.9, 0.3, 1) 0.36s backwards; }
+
+@keyframes open { from { clip-path: inset(-40px 50%); } to { clip-path: inset(-40px 0); } }
+@keyframes stand { from { transform: translateY(60px); opacity: 0; } }
+@keyframes wipe { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
