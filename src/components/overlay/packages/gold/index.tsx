@@ -6,6 +6,7 @@ import { goldPalette, goldVars } from "./colours";
 import { Sting } from "./events";
 import { GOLD_FONTS } from "./fonts";
 import { MatchIntro } from "./opener";
+import { OWN_MOTION } from "./own-motion";
 import { GOLD_PARTS } from "./parts";
 import { PART_MOTION } from "./parts/motion";
 import { Sponsors, Ticker } from "./sponsor";
@@ -17,6 +18,6 @@ export const GOLD: BroadcastPackage = {
   vars: goldVars,
   fonts: GOLD_FONTS,
   parts: { ...PLAIN_PARTS, ...GOLD_PARTS },
-  motion: pieceMotion(PART_MOTION),
+  motion: { ...pieceMotion(PART_MOTION), ...OWN_MOTION },
   elements: { ...PIECES, scoreBug: ScoreBug, sting: Sting, matchIntro: MatchIntro, sponsors: Sponsors, ticker: Ticker },
 };

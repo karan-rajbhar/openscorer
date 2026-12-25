@@ -6,7 +6,7 @@ import type { ElementMotion, OverlayElementId } from "../types";
  * along the cut.
  */
 const wipe = (durationMs: number): ElementMotion["exit"] => ({
-  keyframes: [{ clipPath: "polygon(504px 0, 2424px 0, 1920px 1080px, 0 1080px)" }, { clipPath: "polygon(2424px 0, 2424px 0, 1920px 1080px, 1920px 1080px)" }],
+  keyframes: [{ clipPath: "polygon(0 0, 2424px 0, 1920px 1080px, -504px 1080px)" }, { clipPath: "polygon(2424px 0, 2424px 0, 1920px 1080px, 1920px 1080px)" }],
   durationMs,
   easing: "cubic-bezier(0.6, 0, 0.8, 0.5)",
 });
