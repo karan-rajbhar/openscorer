@@ -150,6 +150,10 @@ describe("the quiet row", () => {
     expect(detailWords(rules(), details({ later: true, title: "Final", umpire1: "Asha", umpire2: "Ravi" }))).toEqual({ title: "Later · 10 wickets", note: "Final, No ground, 2 umpires" });
     expect(extrasWords(rules())).toBe("6 balls an over, extras as usual");
   });
+
+  it("is there to its end, on a small phone and in large letters too, where the last batter bats on", () => {
+    expect(detailWords(rules({ lastManStands: true }), details())).toEqual({ title: "Now · 10 wickets, the last batter bats on", titleLines: 0, note: "No ground, no umpires" });
+  });
 });
 
 describe("the teams to choose from", () => {

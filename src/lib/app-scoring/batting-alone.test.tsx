@@ -22,7 +22,7 @@ const own: Record<string, unknown> = {
     rows.map((r) => <button key={r.id} type="button" data-testid={`pick-${r.id}`} disabled={Boolean(r.disabledReason)} onClick={() => onPick(r.id, r.name)}>{r.name} {r.disabledReason}</button>),
   Segmented: ({ label, items }: Of) => <p>{label}: {items!.map((i) => i.label).join(", ")}</p>,
   Press: ({ children, testID, accessibilityLabel, disabled, onPress }: Of) => <button type="button" data-testid={testID} aria-label={accessibilityLabel} disabled={disabled} onClick={onPress}>{children}</button>,
-  StrikeMark: ({ children }: Of) => children,
+  StrikeMark: ({ children }: Of) => children, SunlightColors: ({ children }: Of) => children,
 };
 const page = new Proxy(own, { get: (of, name: string) => of[name] ?? (parts as Record<string, unknown>)[name], has: (_of, name) => name !== "then" });
 for (const file of [
@@ -38,6 +38,17 @@ const { WicketSheet } = (await import(`${APP}/src/scoring/ball-sheets` as string
 const { Banners } = (await import(`${APP}/src/scoring/banners` as string)) as { Banners: Part };
 const { Crease } = (await import(`${APP}/src/scoring/board` as string)) as { Crease: Part };
 const { Keypad } = (await import(`${APP}/src/scoring/keypad` as string)) as { Keypad: ComponentType<Record<string, unknown>> };
+
+/** The page itself, around the real rows of who bats. */
+let screen: object;
+for (const file of [
+  ...["expo-navigation-bar", "expo-router", "expo-status-bar", "react-native-safe-area-context"].map((name) => `${APP}/node_modules/${name}`),
+  ...["after-match", "ball-sheets", "banners", "break-sheet", "fix-sheets", "keypad", "other-scorer", "pick-sheets", "rain-sheet", "save-state", "scorers-sheet", "settings", "settings-sheet", "shot-question", "squad-sheet", "tool-sheets"].map((name) => `@/scoring/${name}`),
+  "@/live/use-lock-screen", "@/matches/match-sheet-store", "@/shortcuts/scoring-now", "@/streams/held", "@/ui/states",
+]) vi.doMock(file, () => page);
+vi.doMock("@/scoring/board", () => ({ Board: () => null, Crease }));
+vi.doMock("~/app/matches/[id]/score/screen/use-scoring-screen", () => ({ useScoringScreen: () => screen }));
+const { default: ScorePage } = (await import(`${APP}/src/app/matches/[id]/score` as string)) as { default: ComponentType };
 
 const NAMES: Record<string, string> = { a1: "Asha Rao", a2: "Meera Iyer", a3: "Dev Patel" };
 const squad = (ids: string[]) => ids.map((id) => ({ user_id: id, user: { full_name: NAMES[id] } }));
@@ -80,6 +91,18 @@ describe("Who comes in?", () => {
     render(<BattersSheet s={screenOf(false, ["a1", "a2"])} />);
     expect(keys()).toEqual([`${END} (outline)`, `${KEY} (outline)`]);
     expect(text()).toContain("goes for both sides");
+  });
+
+  it("has the squad, and the field to add somebody, before the way to end the innings unless the match has it so", () => {
+    // Who adds each batter as they walk in has nobody left at every wicket.
+    const endsLast = (rule: boolean) => {
+      cleanup();
+      render(<BattersSheet s={screenOf(rule, ["a1", "a2"])} />);
+      const end = [...document.querySelectorAll("button")].find((b) => b.textContent === END)!;
+      return Boolean(byId("pick-a2").compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
+    expect(endsLast(false)).toBe(true);
+    expect(endsLast(true)).toBe(false);
   });
 
   it("does not push it while others can come in, nor in a match that is played otherwise or a super over", () => {
@@ -148,6 +171,12 @@ describe("while somebody bats alone", () => {
     cleanup();
     render(<WicketSheet s={{ ...s, nonStrikerId: "a1" }} />);
     expect(text()).toContain("Who is out: Meera Iyer, Asha Rao");
+  });
+
+  it("nobody is asked to come in once they are out, though others never batted", () => {
+    const show = (more: object) => { cleanup(); screen = screenOf(true, ["a1", "a2", "a3"], { nonStrikerId: null, ...more }); render(<ScorePage />); return byId("striker")?.textContent; };
+    expect(show({})).toBe("Choose the striker");
+    expect(show({ isInningsComplete: true, nobodyComesIn: true })).toBeUndefined();
   });
 
   it("there are no ends to swap", () => {

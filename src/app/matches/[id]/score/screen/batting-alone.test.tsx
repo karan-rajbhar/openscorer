@@ -195,6 +195,23 @@ describe("the scoring screen when nobody is left to come in", () => {
     expect(asked()).not.toContain("on alone");
   });
 
+  it("has nobody come in once they are out, without a signal too: what is scored after that is refused", async () => {
+    await begun(["a1", "a2", "a3", "a4"], { last_man_stands: true });
+    await bowled();
+    await tap("Player A2 bats on alone");
+    await saved();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    act(() => void window.dispatchEvent(new Event("offline")));
+    await tap("Wicket dismissal");
+    await tap("Bowled");
+    await tap(/^Confirm/);
+    expect(await screen.findByText("Innings over")).toBeInTheDocument();
+    expect(asked()).toBeUndefined();
+    expect(screen.queryByText("Select striker")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+  });
+
   it("takes the wicket back, and brings back whoever left hurt or was the wrong one", async () => {
     await begun(["a1", "a2", "a3"], { last_man_stands: true, wickets_per_innings: 1 });
     await bowled();

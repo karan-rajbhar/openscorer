@@ -167,9 +167,10 @@ function Batters({ s }: { s: LoadedScreen }) {
   const last = changing || s.batsAlone ? null : (stays ?? (begun ? first : null));
   const nobody = rows.every((r) => r.disabledReason || r.id === last);
   const byRule = Boolean(s.match.last_man_stands);
-  // The rule and nobody left: this is what comes next.
+  // The rule and nobody left: this is what comes next. Without it whoever is missing is added first, as ever.
+  const isNext = byRule && nobody;
   const alone = last && (byRule || nobody) && !isSuperOverInnings(s.match, s.match.current_innings ?? 1)
-    ? <Button testID="bats-alone" wide look={byRule && nobody ? "primary" : "outline"} label={`${nameIn(battingTeamPlayers, last)} bats on alone`} disabled={s.isProcessing} onPress={() => void send(last, null)} />
+    ? <Button testID="bats-alone" wide look={isNext ? "primary" : "outline"} label={`${nameIn(battingTeamPlayers, last)} bats on alone`} disabled={s.isProcessing} onPress={() => void send(last, null)} />
     : null;
   const keys = s.isScorer && !changing && !s.batsAlone && (stays || begun) ? (
     <View style={{ gap: 10 }}>
@@ -199,7 +200,7 @@ function Batters({ s }: { s: LoadedScreen }) {
         </View>
       )}
       {first && <Button look="soft" label={`Not ${nameIn(battingTeamPlayers, first)}? Choose again`} onPress={() => setFirst(null)} />}
-      {nobody ? keys : null}
+      {isNext ? keys : null}
       {listOpen && (
         <PlayerPicker
           key={first ?? "first"}
@@ -209,7 +210,7 @@ function Batters({ s }: { s: LoadedScreen }) {
           joins={joining(s, "batting")}
         />
       )}
-      {nobody ? null : keys}
+      {isNext ? null : keys}
     </Sheet>
   );
 }
