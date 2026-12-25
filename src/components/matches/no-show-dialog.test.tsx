@@ -84,6 +84,8 @@ describe("a side that did not turn up, on the site", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Both" }));
     fireEvent.click(button("End the match"));
     expect(await screen.findByRole("alert")).toHaveTextContent(NETWORK_ERROR_MESSAGE);
+    // The words come a moment before the button is free again.
+    await waitFor(() => expect(button("End the match")).toBeEnabled());
     fireEvent.click(button("End the match"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(toast.success).toHaveBeenCalledWith("The match is over: neither side turned up");
