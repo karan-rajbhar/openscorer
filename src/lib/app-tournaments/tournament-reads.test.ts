@@ -17,6 +17,7 @@ import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { finalByHand, roundAt } from "~/lib/tournament-scheduler";
+import { serializableFirestore } from "~/test/serializable-firestore";
 
 const at = vi.hoisted(() => ({ ds: null as unknown }));
 const ds = () => at.ds as MemoryDataSource;
@@ -252,6 +253,21 @@ describe("a league with a final", () => {
     await recalculateTournamentStandings(ds(), CUP);
     expect(await sitePairs()).toEqual(["Team t1 v Team t3"]);
     expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+  });
+
+  it("is made or marked by two organisers at one moment, and the second is told what is so by then", async () => {
+    await played(["t1", "t2", "t3"]);
+    await overridePointsTableEntry(CUP, "t2", 0, "Went home", "eliminated");
+    // As for real: one after the other in the database too.
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    const made = await Promise.all([createNextRound(CUP), createNextRound(CUP)]);
+    expect(made.map((m) => m.error).sort()).toEqual(["1 match of the current round still to finish.", null]);
+    expect(await knockout()).toMatchObject([{ title: "Final: Team t1 vs Team t3" }]);
+
+    const id = await finalAddedByHand();
+    vi.useRealTimers();
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    expect(await Promise.all([markFinal(CUP, id, true), markFinal(CUP, id, true)])).toEqual([{ error: null }, { error: null }]);
   });
 
   it("still has all its matches made after a final that was made early", async () => {
