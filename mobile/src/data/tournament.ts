@@ -108,6 +108,7 @@ export interface TournamentPage {
     custom_overs?: number | null;
     match_days?: number | null;
     wickets_per_innings?: number | null;
+    last_man_stands?: boolean | null;
     season_id?: string | null;
     club_id: string | null;
     auction_status?: "setup" | "live" | "paused" | "finished" | null;

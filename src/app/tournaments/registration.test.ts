@@ -337,6 +337,7 @@ describe("tournament rules", () => {
     fd.set("name", "Ten over cup");
     fd.set("match_format", "T10");
     fd.set("overs_per_innings", "10");
+    fd.set("last_man_stands", "true");
     expect(await createTournament(fd)).toBeUndefined();
     const [created] = await ds.query("tournaments", [
       { field: "name", op: "==", value: "Ten over cup" },
@@ -344,6 +345,7 @@ describe("tournament rules", () => {
     expect(created).toMatchObject({
       match_format: "T10",
       overs_per_innings: 10,
+      last_man_stands: true,
       status: "upcoming",
     });
   });

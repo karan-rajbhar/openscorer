@@ -11,6 +11,8 @@ export interface TournamentForm {
   overs: string;
   days: string;
   wickets: string;
+  /** The last batter bats on alone. */
+  alone: boolean;
   start: string;
   end: string;
   venue: string;
@@ -20,7 +22,7 @@ export interface TournamentForm {
 }
 
 export const newForm = (today: string, clubId = ""): TournamentForm => ({
-  name: "", format: "league", test: false, overs: "20", days: String(TEST_DAYS_DEFAULT), wickets: "10", start: today, end: "", venue: "", about: "", clubId, seasonId: "",
+  name: "", format: "league", test: false, overs: "20", days: String(TEST_DAYS_DEFAULT), wickets: "10", alone: false, start: today, end: "", venue: "", about: "", clubId, seasonId: "",
 });
 
 export function formOfTournament(t: TournamentPage["tournament"]): TournamentForm {
@@ -32,6 +34,7 @@ export function formOfTournament(t: TournamentPage["tournament"]): TournamentFor
     overs: String(rules.overs ?? 20),
     days: String(rules.days ?? TEST_DAYS_DEFAULT),
     wickets: String(rules.wickets ?? 10),
+    alone: Boolean(t.last_man_stands),
     start: t.start_date?.slice(0, 10) ?? "",
     end: t.end_date?.slice(0, 10) ?? "",
     venue: t.venue ?? "",
@@ -62,6 +65,7 @@ export function fieldsOf(f: TournamentForm): Record<string, string> {
     match_format: f.test ? "Test" : formatForOvers(Number(f.overs)),
     ...(f.test ? { match_days: f.days } : { overs_per_innings: f.overs }),
     wickets_per_innings: f.wickets,
+    last_man_stands: String(f.alone),
     start_date: f.start,
     end_date: f.end,
     venue: f.venue.trim(),

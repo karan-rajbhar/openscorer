@@ -386,6 +386,7 @@ export default async function TournamentLayout({
         overs_per_innings: tournament.overs_per_innings,
         match_days: tournament.match_days,
         wickets_per_innings: tournament.wickets_per_innings,
+        last_man_stands: tournament.last_man_stands,
         status: tournament.status,
         venue: tournament.venue,
         start_date: tournament.start_date,

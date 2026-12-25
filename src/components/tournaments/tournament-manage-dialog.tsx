@@ -68,6 +68,7 @@ export interface TournamentManageData {
   overs_per_innings?: number | null;
   match_days?: number | null;
   wickets_per_innings?: number | null;
+  last_man_stands?: boolean | null;
   status?: string | null;
   venue?: string | null;
   start_date?: string | null;
@@ -114,6 +115,9 @@ export function TournamentManageDialog({
   const [wickets, setWickets] = useState(
     String(tournament.wickets_per_innings ?? 10),
   );
+  const [lastManStands, setLastManStands] = useState(
+    Boolean(tournament.last_man_stands),
+  );
   // Only what they choose: saving something else must not close it.
   const [status, setStatus] = useState("");
   const [venue, setVenue] = useState(tournament.venue ?? "");
@@ -136,6 +140,7 @@ export function TournamentManageDialog({
       setOvers(String(oversOf(tournament)));
       setMatchDays(String(tournament.match_days ?? TEST_DAYS_DEFAULT));
       setWickets(String(tournament.wickets_per_innings ?? 10));
+      setLastManStands(Boolean(tournament.last_man_stands));
       setStatus("");
       setVenue(tournament.venue ?? "");
       setStartDate(tournament.start_date ?? "");
@@ -163,6 +168,7 @@ export function TournamentManageDialog({
     if (matchFormat === "Test") formData.set("match_days", matchDays);
     else formData.set("overs_per_innings", overs);
     formData.set("wickets_per_innings", wickets);
+    formData.set("last_man_stands", String(lastManStands));
     if (status) formData.set("status", status);
     formData.set("venue", venue.trim());
     if (startDate) formData.set("start_date", startDate);
@@ -422,6 +428,16 @@ export function TournamentManageDialog({
                     </SelectContent>
                   </Select>
                 </div>
+
+                <label className="col-span-2 flex min-h-9 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={lastManStands}
+                    onChange={(e) => setLastManStands(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-primary"
+                  />
+                  The last batter bats on alone
+                </label>
 
                 <div className="col-span-2 space-y-1.5">
                   <Label htmlFor="tourn-venue" className="text-xs font-semibold">
