@@ -66,9 +66,15 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
     });
     return () => {
       live = false;
-      if (timer.current) clearTimeout(timer.current);
     };
   }, [matchId, changes]);
+  // Apart from the lists: read again, they would end a search under way.
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   const onQueryChange = (value: string) => {
     setQuery(value);
