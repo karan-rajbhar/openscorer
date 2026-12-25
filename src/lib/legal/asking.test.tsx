@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
@@ -22,14 +22,16 @@ vi.doMock("next/navigation", () => ({ usePathname: () => now.path, useRouter: ()
 Object.assign(parts, { useAuth, usePathname: () => now.path, go: (to: string) => went.push(to) });
 const APP = "../../../mobile";
 for (const file of ["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`)) vi.doMock(file, () => parts);
-for (const file of ["@/ui/go", "@/ui/button", "@/ui/list", "@/ui/sheet"]) vi.doMock(file, () => parts);
+for (const file of ["@/ui/go", "@/ui/button", "@/ui/card", "@/ui/list", "@/ui/sheet"]) vi.doMock(file, () => parts);
 vi.doMock("@/ui/text", () => ({ T: ({ children }: { children: ReactNode }) => <p>{children}</p> }));
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 
 const { AcceptTerms } = await import("~/components/legal/accept-terms");
 const { TermsSheet } = (await import(`${APP}/src/legal/terms-sheet`)) as { TermsSheet: ComponentType };
+const { RulesAgain: OnSite } = await import("~/components/legal/rules-again");
+const { RulesAgain: InApp } = (await import(`${APP}/src/legal/rules-again`)) as { RulesAgain: ComponentType<{ uid: string }> };
 const { useAccepted } = await import("./accepted");
-const { ASK } = await import("./words");
+const { ASK, RULES } = await import("./words");
 const { TERMS_VERSION } = await import("./text");
 
 /** What a tap on a text does: the site has a link, the app opens the page. */
@@ -104,6 +106,36 @@ describe.each(BOTH)("the question about the terms, on $on", ({ Ask, home, read, 
     Object.assign(now, { uid: "asha", there: false });
     await page.at(home);
     expect(shown()).toBe(false);
+  });
+});
+
+describe.each([
+  { on: "the site", Card: OnSite, read: () => went.push(screen.getByRole("link", { name: RULES.read }).getAttribute("href")!), home: "src/app/dashboard/page.tsx" },
+  { on: "the app", Card: InApp, read: () => fireEvent.click(screen.getByText(RULES.read)), home: "mobile/src/app/(tabs)/index.tsx" },
+])("the rules, in short, on $on", ({ Card, read, home }) => {
+  const there = () => document.body.textContent!.includes(RULES.title);
+
+  it("are a card with the way to all of them, until OK", async () => {
+    useAccepted.setState({ uid: "asha", version: TERMS_VERSION, told: true, since: Date.now() });
+    const { rerender } = render(<Card uid="asha" />);
+    expect(there()).toBe(false);
+    await act(async () => useAccepted.setState({ since: Date.now() - 91 * 24 * 60 * 60 * 1000 }));
+    expect(document.body.textContent).toContain(RULES.note);
+    read();
+    expect(went).toEqual(["/terms"]);
+    expect(there()).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByText(RULES.ok)); });
+    expect(there()).toBe(false);
+    rerender(<Card uid="asha" />);
+    expect(there()).toBe(false);
+  });
+
+  // Nobody has it before them who scores, watches or bids.
+  it("stand on Home and nowhere else", () => {
+    expect(readFileSync(home, "utf8")).toContain("<RulesAgain ");
+    const root = home.startsWith("src") ? "src/app" : "mobile/src";
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".tsx"));
+    expect(files.filter((file) => readFileSync(`${root}/${file}`, "utf8").includes("<RulesAgain ")).map((file) => `${root}/${file}`)).toEqual([home]);
   });
 });
 

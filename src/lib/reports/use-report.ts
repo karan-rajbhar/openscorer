@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { addToReport, sendReport, type SentReport } from "~/app/reports/actions";
 import { useAuth } from "~/lib/auth";
 import { whyNotDone } from "~/lib/network-error";
-import { reportPath, type ReportKind, type ReportReason } from "./words";
+import { hidesAtOnce, reportPath, type ReportKind, type ReportReason } from "./words";
 
 const KEY = "openscorer-reported";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -37,7 +37,7 @@ function rememberHere(path: string): void {
  */
 export function useReport(kind: ReportKind, id: string) {
   const { user } = useAuth();
-  const [sent, setSent] = useState<SentReport | null>(null);
+  const [sent, setSent] = useState<(SentReport & { why: ReportReason }) | null>(null);
   const [added, setAdded] = useState(false);
   const [sending, setSending] = useState<ReportReason | "line" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,14 +66,15 @@ export function useReport(kind: ReportKind, id: string) {
   const send = (why: ReportReason) =>
     once(why, async () => {
       const path = reportPath(kind, id);
-      if (!user && path in reportedHere()) {
-        setSent({ key: null, maker: null });
+      // What hides a picture always goes: there may be another one by now.
+      if (!user && !hidesAtOnce(why) && path in reportedHere()) {
+        setSent({ key: null, maker: null, why });
         return null;
       }
       const { data, error: refused } = await sendReport(kind, id, why);
       if (!data) return refused;
       if (!user) rememberHere(path);
-      setSent(data);
+      setSent({ ...data, why });
       return null;
     });
 
@@ -85,7 +86,7 @@ export function useReport(kind: ReportKind, id: string) {
     });
 
   return {
-    /** The answer, once it is sent. */
+    /** The answer, once it is sent, and what was sent. */
     sent,
     /** Their line went too. */
     added,

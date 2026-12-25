@@ -23,10 +23,10 @@ Scoring is the heart of the product, and the site's scoring code has years of ma
 - **What was opened from the search**, six at most, that somebody put the first steps on Home away, which new version was put off, and which finished matches are not to be asked about their club again: `localStorage` too. What was opened keeps its name and picture with it; its page puts both right each time it is read (`asItem` of `Detail`), and takes it off the list once it is gone.
 - **Which match somebody made or scored here last**, until they sign out: `localStorage` (`lastScored`). New match offers its scorers again.
 - **Who somebody said they are**, until they have read how that ended ("This is me", below): `localStorage`, for each person who signs in on the phone.
-- **Which version of the terms somebody accepted**, until the next person does: `localStorage`. It counts there at once, and the server hears of it when it can be reached.
+- **Which version of the terms somebody accepted**, and when they last saw the rules in short, until the next person accepts them: `localStorage`. A yes counts there at once, and the server hears of it when it can be reached; of the other it never does.
 - **A list of names pasted for an auction or for a team** (each team has its own), until it is in or emptied, or somebody signs out: `localStorage` (`~/lib/auction/pasted-text`).
 - **Reports and other files** one sent or saved from here: in the app's cache, for an hour (below).
-- **Whom they blocked**, so that the lists leave them out without waiting; what was reported from here without an account, for a week, so that it goes only once; and how many reports wait, for who reads them (below): `localStorage`. Signing out clears the first and the last.
+- **Whom they blocked**, so that the lists leave them out without waiting; what was reported from here without an account, for a week, so that it goes only once (but a report of something naked or sexual always goes: it may be another picture by now); and how many reports wait, for who reads them (below): `localStorage`. Signing out clears the first and the last.
 - **What is on screen now**: Zustand and React Query, as on the site.
 
 ## Balls sent with their match closed
@@ -80,6 +80,8 @@ A photo uploaded here comes small from the site's image service, which takes not
 The words are the site's (`src/lib/legal`), drawn with the app's pieces (`mobile/src/legal`), so they can be read without a signal. An app has the text it was built with: a change reaches a phone with the next version.
 
 Signing in accepts them, as the line under the button says. Who was signed in before there were any is asked once by a sheet that hangs in `_layout.tsx` (`TermsSheet`): on Home, or before the first page where something can be made (`asksOn`, tests: `src/lib/legal`). It is never over a match or an auction, and comes only once the server has said that it knows of no yes. Closed on Home it stays away until the app is started anew; closed before a form it leads to Home.
+
+Three months after the yes, and after every OK, a card on Home says the rules in short (`legal/rules-again.tsx`). It is never there together with the question.
 
 ## The score on the lock screen
 
@@ -328,7 +330,8 @@ Google wants both inside the app: `mobile/src/reports`, `mobile/src/blocks`, the
 
 - **"Report this ..."** is the last row for everybody behind the "⋯" of a player, a team, a club, a tournament and a match. The tap on a reason sends it. Then come the thanks, a line of text if they like, and "Block whoever made this too". A page's one sheet gets these steps from `reportShown` (`reports/report-view.tsx`), and so should a new page with a "⋯".
 - **Blocking** says first what it does. Lists leave out whom one blocked and what they made, but for one's own matches (`useBlocked`, `useShownMatches`): a new list or search in the app has to ask one of them. The pages, squads and scorecards stay whole. `/blocked` unblocks, and brings a phone up to what was blocked on another one.
-- **Reading the reports** is for who is in `moderators`. For everybody else `/reports` is a page that does not exist, and `<ReportsRow />` on More draws nothing: it asks once a day at most.
+- **Something naked or sexual** goes off every page with the report. After one about a child the sheet also has the report's number, to say on the phone, and whom to call (`CHILD_NOW`): a tap on a number opens the phone's own keypad (`WithLinks`).
+- **Reading the reports** is for who is in `moderators`. For everybody else `/reports` is a page that does not exist, and `<ReportsRow />` on More draws nothing: it asks once a day at most. A picture that is hidden, or was reported as naked or sexual, is behind "Show the picture". It comes from storage itself and is kept nowhere (`cachePolicy="none"`), so not by `storedPicture`: that would leave a copy with the site's image service and one on the phone.
 
 ## "This is me"
 

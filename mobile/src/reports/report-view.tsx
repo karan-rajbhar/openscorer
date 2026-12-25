@@ -2,6 +2,7 @@ import { Ban } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { BlockView } from "@/blocks/block-view";
+import { WithLinks } from "@/legal/with-links";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
@@ -9,7 +10,7 @@ import { T } from "@/ui/text";
 import { useBlocked } from "~/lib/blocks/use-blocks";
 import { blockTitle, type Whom } from "~/lib/blocks/words";
 import { useReport } from "~/lib/reports/use-report";
-import { ADD_A_LINE, blockToo, LINE_ADDED, REPORT_REASONS, REPORT_TEXT_MAX, reportTitle, TAP_A_REASON, THANK_YOU, type ReportKind, type ReportReason } from "~/lib/reports/words";
+import { ADD_A_LINE, blockToo, CHILD_NOW, LINE_ADDED, REPORT_REASONS, REPORT_TEXT_MAX, reportNumber, reportPath, reportTitle, TAP_A_REASON, THANK_YOU, type ReportKind, type ReportReason } from "~/lib/reports/words";
 
 type Sending = ReturnType<typeof useReport>;
 
@@ -55,10 +56,11 @@ export function ReportView({ kind, id, onBlock, onClose }: Reported) {
   const blocked = useBlocked();
   const { sent } = report;
   if (!sent) return <Reasons {...report} />;
-  const { key, maker } = sent;
+  const { key, maker, why } = sent;
   return (
     <>
       <T v="strong" accessibilityLiveRegion="polite">{THANK_YOU}</T>
+      {why === "child" ? <><T>{reportNumber(reportPath(kind, id))}</T><WithLinks text={CHILD_NOW} /></> : null}
       {key ? <OneLine {...report} /> : null}
       {maker && !blocked.has(maker.id) ? <List><Row icon={Ban} title={blockToo(kind, maker.name)} titleLines={0} onPress={() => onBlock(maker)} /></List> : null}
       <Button wide label="Done" onPress={onClose} />

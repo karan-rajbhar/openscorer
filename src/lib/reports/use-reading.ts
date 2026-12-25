@@ -8,7 +8,8 @@ import { useAuth } from "~/lib/auth";
 import { whyNotDone } from "~/lib/network-error";
 import type { ShownReport } from "./moderate";
 import { keepWaiting, keptWaiting } from "./on-device";
-import { ACT_WORDS, type ReportAct } from "./words";
+import { doneOf } from "./shown";
+import type { ReportAct } from "./words";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** For who reads them. */
@@ -89,17 +90,20 @@ export function useReports(given?: Reports) {
   const [busy, setBusy] = useState<UnderWay | null>(null);
   const underWay = useRef(false);
   /** Does one thing at a time, and says how it went. */
-  const act = async (id: string, what: ReportAct): Promise<void> => {
+  const act = async ({ id, picture, covered }: ShownReport, what: ReportAct): Promise<void> => {
     // Not told from what is drawn: a second tap can come before that.
     if (underWay.current) return;
     underWay.current = true;
     setBusy({ id, what });
-    const { data: now, error } = await actOnReport(id, what).catch((thrown: unknown) => ({ data: null, error: whyNotDone(thrown) }));
+    // There may be another picture by now, which nobody has seen.
+    const looked = [picture, ...covered.map(({ link }) => link)].filter((link) => link !== null);
+    const { data: now, error } = await actOnReport(id, what, looked).catch((thrown: unknown) => ({ data: null, error: whyNotDone(thrown) }));
     underWay.current = false;
     setBusy(null);
     if (now) {
-      queries.setQueryData<Reports | null>(readKey(uid), (was) => was && { ...was, open: was.open.map((r) => (r.id === id ? now : r)) });
-      toast.success(ACT_WORDS[what].done);
+      const renewed = (reports: ShownReport[]) => reports.map((r) => (r.id === id ? now : r));
+      queries.setQueryData<Reports | null>(readKey(uid), (was) => was && { open: renewed(was.open), closed: renewed(was.closed) });
+      toast.success(doneOf(now.done.at(-1)!));
     } else {
       // It may be done all the same, or no longer be possible.
       void queries.invalidateQueries({ queryKey: readKey(uid) });

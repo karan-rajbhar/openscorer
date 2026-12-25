@@ -2,19 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { adminDataSource } from "~/lib/admin-data-source";
+import { afterResponse } from "~/lib/after-response";
 import { allowanceRefusal } from "~/lib/allowance";
 import type { DataSource, Doc } from "~/lib/firebase/datasource";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isFollowId as isId } from "~/lib/follows/store";
-import { act, isModerator, showReports, type ShownReport } from "~/lib/reports/moderate";
-import { tooManyAtOnce, tooManyToday } from "~/lib/reports/signed-out";
+import { act, hidePictures, isModerator, linksUp, showReports, type ShownReport } from "~/lib/reports/moderate";
+import { mayHide, tooManyAtOnce, tooManyToday } from "~/lib/reports/signed-out";
 import * as store from "~/lib/reports/store";
 import {
   REPORT_TEXT_MAX,
+  hidesAtOnce,
   isReportAct,
   isReportKind,
   isReportReason,
   type ReportKind,
+  type ReportReason,
 } from "~/lib/reports/words";
 
 /**
@@ -55,6 +58,17 @@ async function makerFor(
   return hasGone(user) ? null : { id: maker, name: String(user.full_name ?? "") };
 }
 
+/** Its pictures go off at once, for two of the reasons. The report is in: what fails here fails for nobody, and the next one tries again. */
+async function hideNow(it: Parameters<typeof hidePictures>[0], why: ReportReason, uid: string | null, fine?: string[]): Promise<void> {
+  if (!hidesAtOnce(why)) return;
+  try {
+    const hidden = await hidePictures(it, async () => uid !== null || mayHide(it.ds), fine);
+    if (hidden) revalidatePath("/", "layout");
+  } catch (err) {
+    console.error("Hiding a reported picture failed:", err);
+  }
+}
+
 export interface SentReport {
   /** For {@link addToReport}; null when a line was added before. */
   key: string | null;
@@ -79,11 +93,13 @@ export async function sendReport(
     if (hasGone(thing)) return refused(NOT_HERE);
     const name = String(thing[fields.name] ?? "");
     const maker = typeof thing[fields.maker] === "string" ? (thing[fields.maker] as string) : null;
-    const { isNew, key, times } = await store.addReport(ds, { kind, id, name, maker, by: uid, why });
+    const up = hidesAtOnce(why) ? linksUp(kind, thing) : [];
+    const { isNew, key, times, fine } = await store.addReport(ds, { kind, id, name, maker, by: uid, why, up });
     if (isNew) {
       // For an alert by email: no name in it, and nothing that was typed.
       const message = `[report] ${kind} ${id}: ${why}, reported ${times === 1 ? "once" : `${times} times`}`;
       console.warn(JSON.stringify({ severity: "WARNING", message, kind, id, why, times }));
+      await hideNow({ db, ds, kind, thing }, why, uid, fine);
     }
     return { data: { key, maker: await makerFor(ds, { kind, name, maker, uid }) }, error: null };
   } catch (err) {
@@ -134,27 +150,35 @@ export async function readReports(): Promise<{
   error: string | null;
 }> {
   try {
-    const { uid } = await signedIn();
+    const { db, uid } = await signedIn();
     const ds = adminDataSource();
     if (!uid || !(await isModerator(ds, uid))) return { data: null, error: null };
-    return { data: await showReports(ds, uid, await store.readReports(ds)), error: null };
+    const data = await showReports(ds, uid, await store.readReports(ds));
+    afterResponse("Deleting pictures that were kept their time", () =>
+      store.dropKept(ds, async (paths) => {
+        const { error } = await db.storage.from(store.KEPT).remove(paths);
+        if (error) throw new Error(error.message);
+      }),
+    );
+    return { data, error: null };
   } catch (err) {
     console.error("readReports failed:", err);
     return refused(NOT_LOADED);
   }
 }
 
-/** Does one thing about a report (`ACT_WORDS`). */
+/** Does one thing about a report (`ACT_WORDS`). `looked`: links of the pictures they were shown with it. */
 export async function actOnReport(
   id: string,
   what: string,
+  looked?: string[],
 ): Promise<{ data: ShownReport; error: null } | { data: null; error: string }> {
   try {
     const { db, uid } = await signedIn();
     const ds = adminDataSource();
     // First: nobody else is to tell by the answer what there is.
     if (!uid || !(await isModerator(ds, uid)) || !isId(id) || !isReportAct(what)) return refused(NOT_HERE);
-    const done = await act(db, ds, uid, id, what);
+    const done = await act(db, ds, uid, id, what, Array.isArray(looked) ? looked : undefined);
     if (!done) return refused(NOT_HERE);
     if (done.data) revalidatePath("/", "layout");
     return done;

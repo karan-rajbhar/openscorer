@@ -46,7 +46,7 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "field", "go", "keyboard-room", "list", "screen", "states", "swipe", "tabs", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["claims/kept", "claims/on-pages", "data/claims", "data/in-front", "home/first-steps", "home/new-version", "matches/match-card", "matches/match-rows", "matches/not-loaded", "shortcuts/scoring-now"].map((name) => `@/${name}`),
+  ...["claims/kept", "claims/on-pages", "data/claims", "data/in-front", "home/first-steps", "home/new-version", "legal/rules-again", "matches/match-card", "matches/match-rows", "matches/not-loaded", "shortcuts/scoring-now"].map((name) => `@/${name}`),
   "~/lib/auth",
 ]) vi.doMock(file, () => page);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));

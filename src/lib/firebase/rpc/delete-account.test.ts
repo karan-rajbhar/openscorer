@@ -12,7 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 vi.mock("server-only", () => ({}));
 
 import { FORMER_PLAYER } from "~/lib/former-player";
-import { addReport } from "~/lib/reports/store";
+import { addReport, keepPictures } from "~/lib/reports/store";
 import type { Firestore } from "firebase-admin/firestore";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { MemoryDataSource, type DataSource, type Doc } from "../datasource";
@@ -266,6 +266,15 @@ describe("an account deleted", () => {
     expect(its.fire.photos.has("named/named.jpg")).toBe(true);
     expect(its.all().get("users/named")).toEqual(before.get("users/named"));
     expect(its.all().has("player_merges/named")).toBe(false);
+  });
+
+  it("leaves a picture that was taken off because of a report its 180 days, and says no more than whose account it was", async () => {
+    const its = await world();
+    const kept = await keepPictures(its.ds, `player_${UID}`, [{ field: "avatar_url", path: `kept/user-avatars/${UID}/me.jpg`, url: null }], true);
+    await goes(its);
+    expect(its.all().get(`reports/player_${UID}`)).toEqual({ id: `player_${UID}`, kind: "player", target_id: UID, kept, kept_until: "2027-06-22T10:00:00.000Z" });
+    expect(its.all().has(`reports/player_${GUEST}`)).toBe(false);
+    expect(traces(its.all())).toEqual([]);
   });
 
   it("leaves what they shared to the others", async () => {
