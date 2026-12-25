@@ -87,7 +87,7 @@ export const Bat = ({ size }: { size: number }) => (
 );
 
 /** Blue is a four, violet a six, red a wicket, ice the runs that were run, lilac an extra. */
-const kindOf = (token: string) => (token.startsWith("W") ? "wicket" : /^[0.]$/.test(token) ? "dot" : token === "4" ? "four" : token === "6" ? "six" : /^\d$/.test(token) ? "run" : "extra");
+export const kindOf = (token: string) => (token.startsWith("W") ? "wicket" : /^[0.]$/.test(token) ? "dot" : token === "4" ? "four" : token === "6" ? "six" : /^\d$/.test(token) ? "run" : "extra");
 
 /** The balls of the over: a gauge that fills up, in a dark slot, so that its colours hold on every side's enamel. */
 export function Gauge({ left, top, width, height, play }: { left: number; top: number; width: number; height: number; play: Pick<BarPlay, "balls" | "toCome"> }) {
