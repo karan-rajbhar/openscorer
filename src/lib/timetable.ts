@@ -238,6 +238,10 @@ export function daysOfPlay<M extends { scheduled_at?: string | null }>(
   return days;
 }
 
+/** "1 match", "5 matches". */
+export const matchCount = (n: number): string =>
+  `${n} ${n === 1 ? "match" : "matches"}`;
+
 /** So many days are named one by one; of more, the first three and the last. */
 const DAYS_NAMED = 4;
 
@@ -251,7 +255,7 @@ export function dayLines(
   const named = days.length > DAYS_NAMED ? DAYS_NAMED - 1 : days.length;
   const lines = days.slice(0, named).map((day) => {
     const end = Date.parse(day.at(-1)!.scheduled_at) + minutes * MINUTE;
-    return `${cardDate(day[0]!.scheduled_at, now)}: ${day.length} ${day.length === 1 ? "match" : "matches"}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}`;
+    return `${cardDate(day[0]!.scheduled_at, now)}: ${matchCount(day.length)}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}`;
   });
   return named === days.length
     ? lines

@@ -24,6 +24,7 @@ const TAPPED: Record<string, string> = {
   "scoring/tool-sheets.tsx": FORM,
   "streams/settings.tsx": FORM,
   "tournaments/team-view.tsx": FORM,
+  "tournaments/times.tsx": FORM,
   "tournaments/when-fields.tsx": FORM,
 };
 

@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarDays } from "lucide-react-native";
+import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
@@ -7,7 +7,7 @@ import { MatchCard } from "@/matches/match-card";
 import { MatchRows } from "@/matches/match-rows";
 import { Crest } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
-import { SectionTitle } from "@/ui/list";
+import { List, Row, SectionTitle } from "@/ui/list";
 import { Press } from "@/ui/press";
 import { Empty } from "@/ui/states";
 import { Segmented } from "@/ui/tabs";
@@ -53,6 +53,7 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
       {teams.length > FEW_TEAMS ? <TeamFilter teams={teams} value={team} onChange={setTeam} /> : null}
       <LiveNow matches={matchGroupsOf(shown).live} />
       {both ? <Segmented label="Which matches" items={PARTS} value={part} onChange={setAsked} /> : null}
+      {move ? <List><Row icon={Clock} title="Times" note="Move them later, or plan them again" onPress={() => onView("times")} /></List> : null}
       {byStage(rows.filter((m) => !late.includes(m))).map(({ stage, matches: listed }) => (
         <Fragment key={`${part} ${team} ${stage}`}>
           {stage ? <SectionTitle title={stage} /> : null}

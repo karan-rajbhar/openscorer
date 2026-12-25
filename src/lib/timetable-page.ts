@@ -58,12 +58,15 @@ const ONE_DAY_MINUTES = 8 * 60;
 const daysFrom = (from: string, to: string): number =>
   Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from)) / DAY) + 1;
 
-/** The next quarter of an hour, for the fields. */
-function soon(at: number): { day: string; time: string } {
-  const next = new Date(Math.ceil(at / QUARTER) * QUARTER);
-  const [day = "", time = ""] = toLocalDateTimeInput(next.toISOString()).split("T");
-  return { day, time };
+/** A time as the two fields have it. */
+export function inFields(at: number): { day: string; time: string } {
+  const input = toLocalDateTimeInput(new Date(at).toISOString());
+  return { day: input.slice(0, 10), time: input.slice(11) };
 }
+
+/** The next quarter of an hour. */
+export const soon = (at: number) =>
+  inFields(Math.ceil(at / QUARTER) * QUARTER);
 
 /**
  * Whether the last of these days of play is still on when the next match can
@@ -105,8 +108,8 @@ export function nextStart(
   }
   const free = Math.max(last.at(-1)! + minutes * MINUTE, now.getTime());
   if (goesOn(cup, days, free, now)) return soon(free);
+  const { time } = inFields(last[0]!);
   const began = new Date(last[0]!);
-  const time = toLocalDateTimeInput(began.toISOString()).slice(11);
   began.setDate(began.getDate() + 1);
   return { day: firstFixtureDay(todayLocalDateInput(began), time, now), time };
 }

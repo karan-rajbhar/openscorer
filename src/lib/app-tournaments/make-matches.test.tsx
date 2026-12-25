@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { timeOfDay } from "~/lib/dates";
-import { cup, heard, open, state } from "./__fixtures__/cup-page";
+import { cup, heard, open, planned, state } from "./__fixtures__/cup-page";
 
 /** When a tournament's matches are played, asked on the phone where they are made. */
 
@@ -111,14 +111,8 @@ describe("a cup with groups", () => {
 
   it("goes on with its semi-finals the same day, one after the other", async () => {
     vi.setSystemTime(new Date(2026, 11, 26, 11, 50));
-    const side = (id: string) => ({ id, name: `Team ${id}`, short_name: id, logo_url: null });
-    const match = (id: string, home: string, away: string, hour: number, more: object) => ({
-      id, tournament_id: "850e8400-e29b-41d4-a716-4466554400aa", title: `${home} vs ${away}`, team1_id: home, team2_id: away, team1_snapshot: side(home), team2_snapshot: side(away), created_by: "org",
-      scheduled_at: new Date(2026, 11, 26, hour).toISOString(), created_at: "2026-12-20T00:00:00.000Z", status: "completed", result_type: "win", winning_team_id: home, innings_summary: [], ...more,
-    });
-    cup(["A", "B", "C", "D"], { tournament_format: "mixed" }, {
-      matches: [match("m1", "A", "C", 10, { stage: "group", round: 1, group_name: "A" }), match("m2", "B", "D", 11, { stage: "group", round: 1, group_name: "B" })],
-    });
+    const won = (group_name: string, home: string) => ({ stage: "group", round: 1, group_name, status: "completed", result_type: "win", winning_team_id: home });
+    cup(["A", "B", "C", "D"], { tournament_format: "mixed" }, { matches: [planned("A", "C", [26, 10], won("A", "A")), planned("B", "D", [26, 11], won("B", "B"))] });
     const page = await open();
     await page.tap("More for this tournament");
     await page.tap("Next round");

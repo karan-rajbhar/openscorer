@@ -28,7 +28,7 @@ import { WhenFields } from "./when-fields";
 const matchesOf = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
 
 /** What its timetable goes by. */
-const cupOf = ({ tournament: t, matches }: TournamentPage): CupToPlan => ({ start: t.start_date, end: t.end_date, overs: fixtureRulesOf(t).overs_per_innings, made: matches });
+export const cupOf = ({ tournament: t, matches }: TournamentPage): CupToPlan => ({ start: t.start_date, end: t.end_date, overs: fixtureRulesOf(t).overs_per_innings, made: matches });
 
 /** A league's matches, all at once. */
 export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () => void }) {

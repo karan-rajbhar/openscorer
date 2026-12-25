@@ -64,6 +64,7 @@ import { TeamCrest } from "~/components/ds/avatar";
 import { ProfileHeader } from "~/components/ds/player-header";
 import { EntityActions } from "~/components/follow/entity-actions";
 import { NextRoundDialog } from "~/components/tournaments/next-round-dialog";
+import { TimesDialog } from "~/components/tournaments/times-dialog";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
@@ -115,6 +116,8 @@ interface MatchRow {
   win_margin_type: string | null;
   result_description: string | null;
   winning_team_id: string | null;
+  stage?: string | null;
+  round?: number | null;
   team1_id: string | null;
   team2_id: string | null;
   team1: { id: string; name: string; short_name: string | null } | null;
@@ -815,9 +818,18 @@ export default async function TournamentLayout({
 
             {/* Upcoming Fixtures */}
             <div className={cn("min-w-0 space-y-3", liveBeside && "xl:col-span-2")}>
-              <h3 className="text-base font-semibold text-foreground">
-                Upcoming
-              </h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-semibold text-foreground">
+                  Upcoming
+                </h3>
+                {maySchedule && upcomingMatches.length > 0 && (
+                  <TimesDialog
+                    tournament={{ id: tournament.id, name: tournament.name }}
+                    matches={upcomingMatches}
+                    cup={cupToPlan}
+                  />
+                )}
+              </div>
               {upcomingMatches.length === 0 ? (
                 <EmptyState
                   icon={Calendar}

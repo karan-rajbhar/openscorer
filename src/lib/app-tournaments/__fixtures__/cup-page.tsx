@@ -72,7 +72,7 @@ const page = new Proxy(own, {
 
 const PAGE = "app/tournaments/[id]/index";
 /** What is tried here, and what it works with. All else that they are made of is drawn as `page` has it. */
-const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|when-fields|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
+const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|when-fields|times|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
 standIn([PAGE], REAL, page);
 
 const MODULES = "../../../../mobile/node_modules";
@@ -113,6 +113,15 @@ export async function open() {
     twice: async (id: string) => { const key = drawn.getByTestId(id); act(() => { key.click(); key.click(); }); await settle(); },
     type: async (id: string, value: string) => { fireEvent.input(drawn.getByTestId(id), { target: { value } }); await settle(0); },
     close: drawn.unmount,
+  };
+}
+
+/** A match of the cup between two of its teams, made and still to be played; days and hours by the clock here. */
+export function planned(home: string, away: string, [day, hour, minute = 0]: [number, number, number?], more: object = {}): Doc {
+  const side = (id: string) => ({ id, name: `Team ${id}`, short_name: id, logo_url: null });
+  return {
+    id: `${home}${away}`, tournament_id: CUP, title: `Team ${home} vs Team ${away}`, team1_id: home, team2_id: away, team1_snapshot: side(home), team2_snapshot: side(away), created_by: "org",
+    scheduled_at: new Date(2026, 11, day, hour, minute).toISOString(), created_at: "2026-12-20T00:00:00.000Z", venue: "Mill Lane", status: "scheduled", innings_summary: [], ...more,
   };
 }
 

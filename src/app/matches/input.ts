@@ -16,6 +16,7 @@ import {
   MOST_PITCHES,
   type TimetablePlan,
 } from "~/lib/timetable";
+import type { MatchMove } from "~/lib/timetable-moves";
 import type { PlayAction } from "./mutations";
 import type { RescheduleInput } from "./reschedule";
 import type { MatchFormData } from "./types";
@@ -160,6 +161,22 @@ export const timetablePlanInput = z.object({
     whole(1, MOST_A_DAY, `Choose 1 to ${MOST_A_DAY} matches a day`),
   ),
 } satisfies Fields<TimetablePlan>, NOTHING_SENT);
+
+/** More than any tournament makes. */
+const MOST_MOVES = 500;
+const PICK_MATCHES = `Choose 1 to ${MOST_MOVES} matches`;
+
+export const matchMovesInput = z
+  .array(
+    z.object({
+      id: id("Choose a match of the tournament"),
+      at: time.refine(Boolean, PICK_A_TIME),
+      pitch: whole(1, MOST_PITCHES, `Choose 1 to ${MOST_PITCHES} pitches`).nullish(),
+    } satisfies Fields<MatchMove>, NOTHING_SENT),
+    { error: PICK_MATCHES },
+  )
+  .min(1, PICK_MATCHES)
+  .max(MOST_MOVES, PICK_MATCHES);
 
 export const abandonInput = z.object({
   reason: text("the reason", 500).min(1, "Choose a reason"),
