@@ -38,7 +38,7 @@ export function Tile({ star, cut, y, h, right, single, no, side }: { star: StarM
       )}
       <figcaption className={css.words} data-single={single ? "" : undefined} style={{ left, width: w - left - 22, color: show ? "var(--air-ink-on)" : dye.on, "--soft": show ? "var(--air-ink-soft)" : dye.on } as React.CSSProperties} data-light={!show && dye.on !== "#ffffff" ? "" : undefined}>
         {star.label && <Narrow forms={star.label} size={24} least={22} wide={96} narrow={75} className={css.label} />}
-        <Narrow forms={nameForms(star.person.name)} size={single ? 40 : 36} least={28} wide={96} narrow={77} className={css.name} />
+        <Narrow forms={nameForms(star.person.name)} size={single ? 40 : 36} least={23} wide={96} narrow={75} className={css.name} />
         <span className={css.made}>
           <b>{star.value}</b>
           {star.note && <span>{star.note}</span>}

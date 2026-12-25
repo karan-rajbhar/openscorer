@@ -73,11 +73,12 @@ export function Narrow({
   }, [key, size, least, wide, narrow, hug]);
 
   return (
-    <span ref={box} className={cn("relative block min-w-0 overflow-hidden", className)} style={{ ...style, maxWidth: hug }}>
-      <span className="block overflow-hidden text-ellipsis whitespace-nowrap" style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%` }}>
+    <span ref={box} className={cn("relative flow-root min-w-0", className)} style={{ ...style, maxWidth: hug }}>
+      {/* It is cut at its end only: Hindi and Tamil have signs over and under a line as low as these are. */}
+      <span className="block overflow-hidden text-ellipsis whitespace-nowrap" style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%`, padding: "0.3em 0", margin: "-0.3em 0" }}>
         {draw(texts[fit.form] ?? texts[0] ?? "")}
       </span>
-      <span ref={probe} aria-hidden="true" className="invisible absolute left-0 top-0 whitespace-nowrap" style={{ fontSize: size }}>
+      <span ref={probe} aria-hidden="true" className="invisible absolute inset-0 overflow-hidden whitespace-nowrap" style={{ fontSize: size }}>
         {texts.map((text) => (
           <span key={text} className="absolute left-0 top-0">
             {draw(text)}
