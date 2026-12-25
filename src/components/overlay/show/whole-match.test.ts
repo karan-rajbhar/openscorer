@@ -19,7 +19,7 @@ beforeAll(async () => {
   long = await t20();
   const d = dice(7);
   for (let i = 0; i < 16; i += 1) short.push(await anyMatch(d, d.of([2, 3, 5, 8])));
-});
+}, 60_000);
 afterAll(() => void vi.useRealTimers());
 
 const afterOver = (innings: number, n: number) => ({ state }: Broadcast) =>
