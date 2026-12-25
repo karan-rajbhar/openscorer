@@ -77,6 +77,13 @@ describe("the terms, the privacy policy and the contact page", () => {
     }
   });
 
+  // Nobody is shown who sent a report, and it asks for no address (`~/lib/reports`): there is nobody to write back to.
+  it("promise an answer to whoever writes, and say that a report gets none", () => {
+    const [report, , soon] = CONTACT.sections.map(({ body }) => body.flat().map(plain).join(" "));
+    expect(report).toContain("a report gets no answer.");
+    expect(soon).toMatch(/^When you write to us, .*24 hours/);
+  });
+
   // Signing in counts as a yes (`accept`), so nobody may do it without having been told.
   it("stand under every button that signs in", () => {
     const files = ["src", "mobile/src"].flatMap((dir) => readdirSync(dir, { recursive: true }).map((file) => join(dir, String(file))));

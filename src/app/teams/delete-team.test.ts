@@ -77,11 +77,11 @@ describe("deleting a team", () => {
     failReads(ds, "matches");
     expect(await previewDeleteTeam("t1")).toEqual({ stays: null, error: TRY_AGAIN });
     const half = { error: "The server did not get to the end, so this team may be only partly deleted. Delete it again to finish." };
-    failWrites(ds, "teams");
+    // The first write of a transaction: none of it is done.
+    failWrites(ds, "users_private");
     expect(await deleteTeam("t1")).toEqual(half);
     removeAll.mockRejectedValueOnce(new Error("503 Service Unavailable"));
     expect(await deleteTeam("t1")).toEqual(half);
-    // Also whom the first try took.
     expect(await deleteTeam("t1")).toEqual({ error: null, gone: ["solo"] });
     expect(ds.all("teams")).toEqual([]);
   });

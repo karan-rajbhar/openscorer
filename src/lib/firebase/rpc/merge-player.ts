@@ -283,10 +283,11 @@ export async function moveSome(
   return { moved: batch.length, remaining: 0, done: true };
 }
 
+/** Where a player without an account is kept, in the order it goes. */
+export const PROFILE_TABLES = [USERS_PRIVATE, CAREER_COLLECTION, "users"];
+
 export async function removeProfile(ds: DataSource, userId: string): Promise<void> {
-  await ds.delete(USERS_PRIVATE, userId);
-  await ds.delete(CAREER_COLLECTION, userId);
-  await ds.delete("users", userId);
+  for (const table of PROFILE_TABLES) await ds.delete(table, userId);
 }
 
 /**
