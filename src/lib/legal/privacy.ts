@@ -141,9 +141,10 @@ export const PRIVACY: LegalText = {
         [
           "Your account: until you delete it.",
           "Matches and tournaments: until the people who run them delete them.",
-          `Teams and clubs: there is no button to delete one. Write to ${MAIL}.`,
+          "A team: until whoever made it, or runs its club, deletes it. One that has played stays with its matches.",
+          `A club: there is no button to delete one. Write to ${MAIL}.`,
           "Your own photo: when you change it or take it off, the old one is deleted at once.",
-          `A team's or a club's picture: when somebody who runs it changes it or takes it off, our pages no longer show it, but the file stays. Write to ${MAIL} and we delete it.`,
+          `A team's or a club's picture: when somebody who runs it changes it or takes it off, our pages no longer show it, but the file stays. Write to ${MAIL} and we delete it. The pictures of a deleted team go with it.`,
           "What you sent in for an auction: until the auction or its tournament is deleted.",
           "Invitations and reports: they stay in our records after they are settled.",
           "The notes of our server: 30 days.",

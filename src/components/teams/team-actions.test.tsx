@@ -195,3 +195,84 @@ describe("leaving a team on the site", () => {
     }
   });
 });
+
+describe("deleting a team on the site", () => {
+  const QUESTION = "This removes Harbour XI with its squad and its photo, and players without an account who are in no other team and in no match. It cannot be undone.";
+  const match = (status: string) => ds.insert("matches", [{ id: "m1", status, team1_id: ID, team2_id: "t2", ...at }]);
+  const box = () => within(screen.getByRole("dialog", { name: "Delete the team" }));
+  /** The one in the ⋯, and then the one in the box. */
+  const sure = async () => {
+    fireEvent.click(box().getByRole("button", { name: "Delete the team" }));
+    await settled();
+  };
+
+  it.each([["maker", 0], ["sec", 1]] as const)("is asked once nothing needs it, by %s who made it or runs its club, and leads to its club (⋯ %i)", async (who, which) => {
+    await open(who);
+    await more(which);
+    await tap("Delete the team");
+    expect(box().getByText(QUESTION)).toBeInTheDocument();
+    await tap("Keep it");
+    expect(screen.queryByRole("dialog", { name: "Delete the team" })).toBeNull();
+    expect(ds.all("teams")).toHaveLength(1);
+    await tap("Delete the team");
+    await sure();
+    expect(ds.all("teams")).toEqual([]);
+    expect(ds.all("team_players")).toEqual([]);
+    expect(toast.success).toHaveBeenCalledWith("Harbour XI is deleted");
+    expect(router.replace).toHaveBeenCalledWith(`/clubs/${CLUB}`);
+    // The page anew, as a link to it opens it from now on.
+    await expect(load()).rejects.toThrow("not found");
+  });
+
+  it("says what needs it before anything is asked, each time anew", async () => {
+    await match("completed");
+    await open("maker");
+    await more();
+    await tap("Delete the team");
+    expect(box().getByText("It is in 1 match. A team that has played stays.")).toBeInTheDocument();
+    expect(box().queryByRole("button", { name: "Delete the team" })).toBeNull();
+    fireEvent.click(box().getAllByRole("button", { name: "Close" })[0]!);
+    await settled();
+    await ds.delete("matches", "m1");
+    await tap("Delete the team");
+    expect(box().getByText(QUESTION)).toBeInTheDocument();
+    // Made by somebody else while they thought about it.
+    await match("scheduled");
+    await sure();
+    expect(box().getByRole("alert")).toHaveTextContent("It is in 1 match that has not been played. That has to be deleted first.");
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(ds.all("teams")).toHaveLength(1);
+  });
+
+  it("says that the server was not reached, and does it once it is", async () => {
+    await open("maker");
+    await more();
+    line.down = true;
+    await tap("Delete the team");
+    expect(box().getByText("Could not load its matches")).toBeInTheDocument();
+    expect(box().queryByRole("button", { name: "Delete the team" })).toBeNull();
+    line.down = false;
+    await tap("Try again");
+    line.down = true;
+    await sure();
+    expect(box().getByRole("alert")).toHaveTextContent(NETWORK_ERROR_MESSAGE);
+    expect(ds.all("teams")).toHaveLength(1);
+    line.down = false;
+    await sure();
+    expect(ds.all("teams")).toEqual([]);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("is there for nobody else: not for its captain", async () => {
+    for (const who of ["cap", "bat", null]) {
+      await open(who);
+      for (const which of [0, 1]) {
+        const menu = await more(which);
+        expect(menu.queryByRole("button", { name: "Delete the team" })).toBeNull();
+        fireEvent.click(menu.getByRole("button", { name: "Close" }));
+        await settled();
+      }
+      cleanup();
+    }
+  });
+});

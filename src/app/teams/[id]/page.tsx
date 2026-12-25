@@ -373,7 +373,7 @@ export default async function TeamDetailsPage({
 
   const inSquad = !!user && players.some((p) => p.user_id === user.id);
   const actions: TeamActionsProps = {
-    team: { id: team.id, name: team.name },
+    team: { id: team.id, name: team.name, club_id: team.club_id },
     playerId: inSquad ? user.id : undefined,
     manages: canManageTeam,
     owns,
