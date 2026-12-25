@@ -1,0 +1,264 @@
+/*
+ * Electric. Everything leans by 15 degrees, one light falls from above, and
+ * only what comes or changes ever moves.
+ */
+
+/* One family: upright and semi-condensed for words, in capitals; the italic for every number that lives. */
+.look {
+  position: fixed;
+  color: var(--el-ink);
+  font-family: var(--pkg-font-display);
+  font-feature-settings: "case" 1;
+  font-kerning: normal;
+  font-variant-numeric: lining-nums;
+  line-height: 1.2;
+  text-rendering: geometricPrecision;
+  text-transform: uppercase;
+  white-space: nowrap;
+  word-spacing: 0.11em;
+}
+.name {
+  font-weight: 700;
+  font-stretch: 82%;
+}
+.head {
+  font-weight: 800;
+  font-stretch: 90%;
+  letter-spacing: 0.2px;
+}
+.lab {
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.4px;
+}
+/* The italic leans 11.7 degrees: the rest of the way it is pushed, so that a 1 stands parallel to the edge beside it. */
+.num {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 850;
+  font-stretch: 84%;
+  transform: skewX(-3.4deg);
+  transform-origin: 0 80%;
+}
+/* The score: a little air on both sides of its stroke, and nothing on the bar is as white or as large. */
+.total {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 780;
+  font-stretch: 84%;
+  letter-spacing: 0.01em;
+  transform: skewX(-3.4deg);
+  transform-origin: 0 80%;
+}
+/* Every figure in a cell of one width. A new one rolls up into it. */
+.digit {
+  display: inline-block;
+  font-style: inherit;
+}
+.digit[data-digit] {
+  width: 0.55em;
+  text-align: center;
+}
+.lab .digit[data-digit] {
+  width: 0.525em;
+}
+.total .digit:not([data-digit]) {
+  padding: 0 0.035em;
+}
+/* What leans over its box at the end is not cut there. */
+.num,
+.total,
+.num > span:first-child,
+.total > span:first-child {
+  overflow: visible;
+}
+
+.on {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+}
+.on::before {
+  width: 0;
+  height: 100px;
+  content: "";
+}
+.rows {
+  position: relative;
+  display: block;
+  text-align: center;
+}
+.rows > span {
+  position: absolute;
+  width: 100%;
+}
+.rows > .probe {
+  width: auto;
+  visibility: hidden;
+}
+
+/* ---- crests and players ---- */
+.crest {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(4, 2, 24, 0.6));
+}
+.crestword {
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 80%;
+}
+.frame,
+.shot,
+.shot img {
+  position: absolute;
+}
+.shot {
+  inset: 0;
+}
+.shot img {
+  max-width: none;
+  object-fit: cover;
+}
+
+/* ---- the score bar ---- */
+.bar {
+  left: 0;
+  width: 1920px;
+  height: 97px;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+}
+.current {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1),
+    opacity 0.25s;
+}
+.current[data-off] {
+  opacity: 0;
+}
+/* The letters change when the light is halfway across. */
+.cell {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.cell,
+.cell .lab {
+  transition: color 0s 0.14s;
+}
+/* Two sides, and not three letters of one. */
+.versus {
+  font-weight: 500;
+  text-transform: none;
+}
+.bat {
+  margin-right: 9px;
+  overflow: visible;
+}
+.said,
+.out {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.said[data-gone] {
+  visibility: hidden;
+}
+.out {
+  color: #fff;
+}
+
+/* A mark's window is the strip over the bar: the plate comes up in it from behind the edge. */
+.mark {
+  position: absolute;
+  top: -24px;
+  height: 25px;
+  overflow: hidden;
+  padding: 0 8px;
+  margin-left: -8px;
+}
+.mark[data-below] {
+  top: 96px;
+}
+.mark > span {
+  display: block;
+  height: 100%;
+  padding: 0 14px;
+  color: var(--el-ink);
+  background: linear-gradient(var(--el-g2), var(--el-g0));
+  box-shadow: inset 0 1.5px 0 var(--el-volt);
+  transform: skewX(-15deg);
+}
+.mark > [data-live] {
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a), var(--el-tile-b) 170%);
+  box-shadow: inset 0 1.5px 0 #fff;
+}
+.mark b {
+  display: block;
+  font-size: 19px;
+  line-height: 25px;
+  transform: skewX(15deg);
+}
+
+.gauge {
+  position: absolute;
+  display: flex;
+  gap: 3px;
+  background: rgba(8, 5, 38, 0.72);
+  box-shadow: 0 0 0 4px rgba(8, 5, 38, 0.72), 0 5px 0 rgba(255, 255, 255, 0.4);
+  transform: skewX(-15deg);
+}
+.gauge i {
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  color: #0b0824;
+  font-style: normal;
+}
+.gauge b {
+  font-size: 21px;
+  font-weight: 800;
+  font-stretch: 84%;
+  line-height: 1;
+  transform: skewX(15deg);
+}
+.gauge [data-ball="run"] {
+  background: linear-gradient(#fff, #e8ebff 24%, #b9c1ee);
+  box-shadow: inset 0 1.4px 0 #fff;
+}
+.gauge [data-ball="four"] {
+  color: #fff;
+  background: linear-gradient(#4da3ff, #1763f0 24%, #0a3cb8);
+}
+.gauge [data-ball="six"] {
+  color: #fff;
+  background: linear-gradient(#d18bff, #8f2df0 24%, #5a10bd);
+}
+.gauge [data-ball="wicket"] {
+  color: #fff;
+  background: linear-gradient(#ff7a80, #d9142a 24%, #9a0518);
+}
+.gauge [data-ball="extra"] {
+  background: linear-gradient(#e3dcff, #b7aef5 24%, #8b80dd);
+}
+.gauge [data-ball="dot"] {
+  background: linear-gradient(#4b4580, #2b2558);
+}
+.gauge [data-ball="dot"] b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+.gauge [data-ball="next"] {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 2px var(--el-next);
+}
+.gauge [data-ball="none"] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
