@@ -17,3 +17,16 @@ export function overlayPath(matchId: string): string {
 export function channelPath(channelId: string): string {
   return `/overlay/channel/${channelId}`;
 }
+
+/**
+ * A link for who needs more: `late`, seconds the score waits for a camera
+ * whose picture comes later than the ball; `edges`, lines where some
+ * televisions cut the picture off, while it is set up.
+ */
+export function linkWith(
+  link: string,
+  { late = 0, edges = false }: { late?: number; edges?: boolean },
+): string {
+  const more = [late > 0 && `delay=${late}`, edges && "safe=true"].filter(Boolean);
+  return more.length ? `${link}?${more.join("&")}` : link;
+}

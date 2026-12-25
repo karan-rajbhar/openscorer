@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STREAM_TOOLS, TROUBLESHOOTING } from "./stream-help";
+import { MORE, STREAM_TOOLS, TROUBLESHOOTING } from "./stream-help";
 
 const stepsOf = (id: string) =>
   STREAM_TOOLS.find((t) => t.id === id)!.steps.join(" ");
@@ -15,6 +15,15 @@ describe("how the score gets onto a stream", () => {
     for (const id of ["obs", "vmix"]) {
       expect(stepsOf(id)).toContain("Width to 1920 and Height to 1080");
     }
+  });
+
+  it("begins with the phone, which most people stream from", () => {
+    expect(STREAM_TOOLS.map((t) => t.id)).toEqual(["prism", "obs", "vmix"]);
+  });
+
+  it("does not call another size wrong: the picture fits every window", () => {
+    const said = JSON.stringify([STREAM_TOOLS, TROUBLESHOOTING]);
+    expect(said).not.toMatch(/800|cut off|too small/);
   });
 
   it("helps with what each of them does wrong, in its own words", () => {
@@ -39,6 +48,10 @@ describe("how the score gets onto a stream", () => {
     for (const text of said) {
       expect(text.length, text).toBeLessThanOrEqual(130);
       expect(text, text).not.toMatch(/overlay\b|\buser|website|[–—]| - /);
+    }
+    for (const { title, note } of Object.values(MORE)) {
+      expect(`${title} ${note}`).not.toMatch(/overlay\b|\buser|website|safe.?zone|[–—]| - /i);
+      expect(note.length, note).toBeLessThanOrEqual(160);
     }
   });
 });

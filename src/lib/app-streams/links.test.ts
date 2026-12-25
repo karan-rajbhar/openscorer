@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { groundsOf, inTheWay, whatIsOn } from "../../../mobile/src/streams/links";
-import { channelPath, overlayPath } from "~/lib/overlay/channel-link";
+import { channelPath, linkWith, overlayPath } from "~/lib/overlay/channel-link";
 
 vi.mock("~/app/matches/queries", () => ({ getMatch: vi.fn(), getLiveMatchState: vi.fn() }));
 vi.mock("../../app/overlay/[matchId]/overlay-client", () => ({ OverlayClient: () => null }));
@@ -31,6 +31,10 @@ describe("the links a streaming app is given", () => {
     const shown = async (link: string) => drawnBy(await ChannelPage({ params: Promise.resolve({ channelId: "ch_1" }), searchParams: askedBy(link) }));
     expect(await shown(link)).toMatchObject({ channelId: "ch_1" });
     expect(await shown(old(link))).toEqual(await shown(link));
+    // For a camera that is some seconds late, and to line it up.
+    expect(await shown(linkWith(link, { late: 5 }))).toMatchObject({ channelId: "ch_1", delaySeconds: 5, safeZone: false });
+    expect(await shown(linkWith(link, { late: 0, edges: true }))).toMatchObject({ delaySeconds: 0, safeZone: true });
+    expect(linkWith(link, {})).toBe(link);
   });
 });
 
