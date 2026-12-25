@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberScorer } from "~/lib/offline-match-cache";
 
 vi.mock("../mutations", () => ({ getMatchScorers: vi.fn() }));
+/** Whom this person blocked. */
+let blocked = new Set<string>();
+vi.mock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => blocked }));
 import { getMatchScorers } from "../mutations";
 import { useAlsoScoring } from "./use-also-scoring";
 
@@ -20,6 +23,7 @@ const open = (before?: string) => {
 
 beforeEach(() => {
   localStorage.clear();
+  blocked = new Set();
   read.mockReset().mockResolvedValue({ data: { createdBy: me, matchAdmins: [per, noor] }, error: null });
 });
 
@@ -58,6 +62,14 @@ describe("who scores the next match too", () => {
     expect(read.mock.calls).toEqual([["m5"]]);
   });
 
+  it("is there for who scored a match without being named in it, as one who runs its club", async () => {
+    rememberScorer("m0", "me");
+    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [] }, error: null });
+    for (const now of [open(), open("m0")]) {
+      await waitFor(() => expect(now.current.chosen).toEqual({ scorerIds: ["per"], scorersOf: "m0" }));
+    }
+  });
+
   it("is nobody after a match that this person did not score, or that is gone", async () => {
     read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [noor] }, error: null });
     const theirs = open("m5");
@@ -65,6 +77,13 @@ describe("who scores the next match too", () => {
     const gone = open("m6");
     await waitFor(() => expect([theirs.current.loading, gone.current.loading]).toEqual([false, false]));
     for (const now of [theirs, gone]) expect(now.current).toMatchObject({ people: [], chosen: {} });
+  });
+
+  it("is nobody whom this person blocked since", async () => {
+    blocked = new Set(["per"]);
+    const now = open("m5");
+    await waitFor(() => expect(now.current.chosen).toEqual({ scorerIds: ["noor"], scorersOf: "m5" }));
+    expect(now.current.people).toHaveLength(1);
   });
 
   it("asks nothing before anything was scored here, and does not wait for a lost line", async () => {

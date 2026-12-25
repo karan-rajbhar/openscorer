@@ -50,6 +50,7 @@ let before: { data?: object | null; isLoading?: boolean; error?: Error; refetch?
 const scorersOf = vi.fn<(id: string) => { data?: object[]; isLoading?: boolean; failureCount?: number }>();
 /** Players who have played in the club (`hasClubRecords`). */
 let knownToClub = new Set<string>();
+vi.mock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => new Set() }));
 // The user's own regulars (the tick list has tests of its own).
 vi.mock("~/lib/hooks/useMyPlayers", () => ({ useMyPlayers: () => [] }));
 vi.mock("../mutations", () => ({ createMatch: vi.fn() }));

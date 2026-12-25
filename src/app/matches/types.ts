@@ -39,7 +39,7 @@ export interface MatchFormData {
   noBallCountsAsBallFaced?: boolean;
   /**
    * Who scores it too, from the first moment: of those who scored
-   * `scorersOf`, a match that whoever makes this one scored with them.
+   * `scorersOf`, a match that whoever makes this one may score as well.
    */
   scorerIds?: string[];
   scorersOf?: string;

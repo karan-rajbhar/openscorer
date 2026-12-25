@@ -359,6 +359,12 @@ describe("who scored a match with them and scores the next one too", () => {
     expect(await scorers(["stranger", "per"], "helped")).toEqual(["u1", "stranger", "per"]);
   });
 
+  it("also when their own right to score that match came from their club", async () => {
+    await ds.insert("clubs", [{ id: "home", name: "Riverside CC", owner_id: "u1" }]);
+    await ds.insert("matches", [{ id: "ours", status: "completed", created_by: "noor", match_admins: ["noor"], club_id: "home" }]);
+    expect(await scorers(["noor"], "ours")).toEqual(["u1", "noor"]);
+  });
+
   it("is nobody who did not score with them, and then no match is made", async () => {
     const before = ds.all("matches").length;
     expect(await scorers(["per", "stranger"])).toBe(NOT_WITH_YOU);

@@ -109,8 +109,9 @@ async function takeBackThrough(
 
 /**
  * Who scores a new match besides `uid`, or why it is not made: only people
- * with an account who scored `scorersOf` with them (so no stranger's id is
- * taken), and nobody who blocked them. For each 2 reads, and that match.
+ * with an account who are named in `scorersOf`, a match that `uid` may score
+ * (so no stranger's id is taken), and nobody who blocked them. For each 2
+ * reads, and that match.
  */
 async function alsoScoring(
   db: Awaited<ReturnType<typeof createServerClient>>,
@@ -123,16 +124,17 @@ async function alsoScoring(
     scorersOf
       ? db
           .from("matches")
-          .select("created_by, match_admins")
+          .select("created_by, match_admins, club_id, tournament_id")
           .eq("id", scorersOf)
           .maybeSingle()
           .then(answerOf)
       : null,
     db.from("users").select(CANDIDATE_FIELDS).in("id", ids).then(answerOf),
   ]);
-  const together = [match?.created_by, ...(match?.match_admins ?? [])];
-  const people = withAccounts(users).filter((u) => together.includes(u.id));
-  if (!together.includes(uid) || people.length < ids.length) {
+  const named = [match?.created_by, ...(match?.match_admins ?? [])];
+  const people = withAccounts(users).filter((u) => named.includes(u.id));
+  const theirs = match !== null && (await mayScore(db, match, uid));
+  if (!theirs || people.length < ids.length) {
     return {
       error:
         "Somebody here did not score that match with you. Take them off and try again.",

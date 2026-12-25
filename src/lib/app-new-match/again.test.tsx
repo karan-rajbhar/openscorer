@@ -25,6 +25,7 @@ vi.doMock("@/data/one-request", () => ({ requestIds: () => ({ of: () => "r1", do
 vi.doMock("@/data/use-making", () => ({ useGoOn: () => ({ made: false, goOn: went }) }));
 vi.doMock("@/data/use-sending", () => ({ useSending: () => ({ busy: null, once: (_what: string, work: () => Promise<void>) => work() }) }));
 vi.doMock("~/app/matches/mutations", () => ({ createMatch }));
+vi.doMock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => new Set() }));
 vi.doMock("~/app/teams/actions", () => ({}));
 vi.doMock("~/app/tournaments/actions", () => ({}));
 vi.doMock("~/lib/hooks/useMatchQueries", () => ({

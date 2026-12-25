@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { lastScored } from "~/lib/offline-match-cache";
+import { withoutThem } from "~/lib/blocks/hide";
+import { useBlocked } from "~/lib/blocks/use-blocks";
+import { lastScored, wasScorer } from "~/lib/offline-match-cache";
 import { getMatchScorers } from "../mutations";
 
 /**
@@ -13,6 +15,8 @@ import { getMatchScorers } from "../mutations";
 export function useAlsoScoring(userId: string, before?: string) {
   // The same one for as long as the page is open.
   const [match] = useState(() => before ?? lastScored(userId));
+  // Who runs its club may score a match without being named in it.
+  const [scored] = useState(() => match !== null && wasScorer(match, userId));
   const { data = [], isLoading, failureCount } = useQuery({
     queryKey: ["matchScorers", match],
     queryFn: async () => {
@@ -25,11 +29,13 @@ export function useAlsoScoring(userId: string, before?: string) {
     // The next time the page opens, some may have come or gone.
     gcTime: 0,
   });
+  const blocked = useBlocked();
   const [off, setOff] = useState<string[]>([]);
   // Only who scored it takes its scorers along (`createMatch`).
-  const others = data.some((u) => u.id === userId)
-    ? data.filter((u) => u.id !== userId)
-    : [];
+  const others =
+    scored || data.some((u) => u.id === userId)
+      ? withoutThem(data, blocked).filter((u) => u.id !== userId)
+      : [];
   const scorerIds = others.map((u) => u.id).filter((id) => !off.includes(id));
   return {
     people: others.map((u) => ({
