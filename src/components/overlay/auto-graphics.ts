@@ -385,7 +385,8 @@ function strapFor(
           type: "new_bowler",
           badge: "Bowling",
           title: e.name ?? "Bowler",
-          subtitle: e.balls ? bowlingText(e, ballsPerOver) : "Into the attack",
+          // Their figures stand beside the name.
+          subtitle: e.balls ? "Back into the attack" : "Into the attack",
         },
       };
     case "over_end": {

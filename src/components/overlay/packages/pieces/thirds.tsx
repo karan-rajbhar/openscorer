@@ -6,7 +6,7 @@ import { formatPlayerRole } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import type { ActiveLowerThirdStrap } from "../../types";
 import { useParts, type FactItem, type Forms, type ThirdProps } from "../parts";
-import { ballsPerOverOf, ballsText, battingMarks, batterNow, bowlerNow, lastOutOf, nameForms, personMark, scoreText, strapText, type MatchSide } from "../shared";
+import { ballsPerOverOf, ballsText, battingMarks, batterNow, bowlerNow, lastOutOf, nameForms, oversWords, personMark, scoreText, strapText, type MatchSide } from "../shared";
 import type { ElementBaseProps } from "../types";
 import { joined, known, recordOf, scoreNow, stakes, wordsOf, type Props } from "./words";
 
@@ -92,13 +92,13 @@ export function BatterLowerThird(p: Props<"batterLowerThird">) {
 }
 
 /** Their figures in this innings; null before the first ball. */
-const bowled = (b: ReturnType<typeof bowlerNow>) => (b && b.balls > 0 ? { value: b.figures, note: `${b.overs} overs` } : null);
+const bowled = (b: ReturnType<typeof bowlerNow>, match: Match | null) => (b && b.balls > 0 ? { value: b.figures, note: oversWords(b.balls, ballsPerOverOf(match)) } : null);
 
 export function BowlerLowerThird(p: Props<"bowlerLowerThird">) {
   const b = bowlerNow(p.state, ballsPerOverOf(p.match));
   if (!b) return null;
   const now = b.balls > 0 ? known(["Economy", b.economy], ["Maidens", b.maidens || null]) : [];
-  return <Player of={p} strap={p.strap} id={b.id} name={b.name} side={battingMarks(p.state).bowl} bowler figure={bowled(b)} now={now} more={p.variant === "figures"} />;
+  return <Player of={p} strap={p.strap} id={b.id} name={b.name} side={battingMarks(p.state).bowl} bowler figure={bowled(b, p.match)} now={now} more={p.variant === "figures"} />;
 }
 
 export function NewBatter(p: Props<"newBatter">) {
@@ -116,7 +116,7 @@ export function NewBowler(p: Props<"newBowler">) {
   const name = strap.title || b?.name;
   if (!name) return null;
   const now = name === b?.name ? b : null;
-  return <Player of={p} strap={strap} id={now?.id ?? null} name={name} side={battingMarks(state).bowl} bowler badge="Bowling change" above={null} figure={bowled(now)} />;
+  return <Player of={p} strap={strap} id={now?.id ?? null} name={name} side={battingMarks(state).bowl} bowler badge="Bowling change" above={null} figure={bowled(now, p.match)} />;
 }
 
 export function Chase({ state, match, layout, strap }: Props<"chase">) {

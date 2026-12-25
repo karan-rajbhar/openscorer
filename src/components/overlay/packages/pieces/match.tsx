@@ -197,7 +197,7 @@ export function ThisOver(p: Props<"thisOver">) {
       sub={`${ordinal((state.current_over ?? 0) + 1)} over`}
       figure={{ value: String(runs), note: word }}
       size="slim"
-      foot={footOf(known(["Bowling", bowler?.figures, { note: bowler && `${bowler.overs} overs` }], ["Score", scoreNow(state, match)?.value]), stakes(state, match, true))}
+      foot={footOf(known(["Bowling", bowler?.figures, { note: bowler && oversWords(bowler.balls, perOver) }], ["Score", scoreNow(state, match)?.value]), stakes(state, match, true))}
     >
       <P.Balls tokens={tokens} toCome={overSlotsLeft(thisOverBalls(state), perOver)} size="card" />
     </P.Card>
