@@ -22,6 +22,11 @@
   transform: skewX(-25deg);
   background: linear-gradient(var(--g-metal-1), var(--g-metal-5));
 }
+/* Gold would not be seen on white enamel. */
+.sub .tick {
+  background: currentColor;
+  opacity: 0.6;
+}
 .fill {
   flex: 1 1 0;
 }
@@ -100,6 +105,7 @@
   font-weight: 600;
   font-stretch: 86%;
   letter-spacing: 0.05em;
+  line-height: 1.2;
   text-transform: uppercase;
   color: #e3e9ff;
 }
@@ -185,7 +191,7 @@
 }
 .headSponsor {
   position: absolute;
-  right: 0;
+  right: -16px;
   bottom: calc(100% + 24px);
 }
 

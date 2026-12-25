@@ -71,14 +71,14 @@ function Cell({ column: c, row, size, height, apart }: { column: TableColumn; ro
 }
 
 /** The field of a row that stands out has its room outside the table, or, where another table is beside it, before the names. */
-const insetOf = ({ left }: { left: number }) => (left < 40 ? 50 : 0);
+const insetOf = ({ left }: { left: number }) => (left < 40 ? 54 : 0);
 
 export function Table({ label, columns, rows, dense }: TableProps) {
   const beyond = useContext(Beyond);
   const height = rowHeight(rows.length, dense ? 54 : 68);
   const size = Math.max(23, Math.min(36, Math.round(height * 0.57)));
   const inset = insetOf(beyond);
-  const field = inset ? 38 : 58;
+  const field = inset ? 36 : 51;
   const grid: CSSProperties = { gridTemplateColumns: gridColumns(columns), paddingLeft: inset, columnGap: inset ? 10 : 16 };
   const step = Math.min(34, 330 / rows.length);
   // A number at its column's end comes near to the name after it.
