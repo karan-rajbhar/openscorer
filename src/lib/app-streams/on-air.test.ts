@@ -1,27 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { asSent, AT_THE_GROUND, byThemselves, leftOn, looksFor, lookOf, noticeOn, showNotice, sponsorsRow, switchThem, TEST_SAYS, TEST_SECONDS, testLine } from "../../../mobile/src/streams/on-air";
+import { asSent, AT_THE_GROUND, byThemselves, leftOn, lookOf, noticeOn, showNotice, sponsorsRow, switchThem, TEST_SAYS, TEST_SECONDS, testLine } from "../../../mobile/src/streams/on-air";
 import type { Sponsor } from "~/lib/firebase/types";
 import { applyOverlayPatch, overlayPatchOf, strapOnAir, type OverlayStateDoc } from "~/lib/overlay-state";
 
 const after = (doc: OverlayStateDoc | null, command: Parameters<typeof overlayPatchOf>[0], now = 1_000) => applyOverlayPatch(doc, overlayPatchOf(command, now)!, "x", now);
 
 describe("what is on its way to the picture", () => {
-  const command = { type: "SET_THEME", theme: "light" } as const;
+  const command = { type: "SET_THEME", theme: "world-event" } as const;
 
   it("shows at once, until it is refused", () => {
-    expect(lookOf(asSent(null, null))).toBe("standard");
-    expect(lookOf(asSent(null, { status: "sending", command }))).toBe("light");
-    expect(lookOf(asSent(null, { status: "sent", command }))).toBe("light");
-    expect(lookOf(asSent(null, { status: "failed", command }))).toBe("standard");
+    expect(lookOf(asSent(null, null))).toBe("franchise-night");
+    expect(lookOf(asSent(null, { status: "sending", command }))).toBe("world-event");
+    expect(lookOf(asSent(null, { status: "sent", command }))).toBe("world-event");
+    expect(lookOf(asSent(null, { status: "failed", command }))).toBe("franchise-night");
   });
 
   it("gives way to what is there, which somebody else may have changed since", () => {
-    const doc = after(null, { type: "SET_THEME", theme: "team" });
-    expect(lookOf(asSent(doc, { status: "on_air", command }))).toBe("team");
+    const doc = after(null, { type: "SET_THEME", theme: "summer-bash" });
+    expect(lookOf(asSent(doc, { status: "on_air", command }))).toBe("summer-bash");
     // Stored, and somebody else was right behind it: what came after the tap counts.
-    expect(lookOf(asSent(doc, { status: "sent", command }, 0))).toBe("team");
-    expect(lookOf(asSent(doc, { status: "sent", command }, doc.version))).toBe("light");
-    expect(lookOf(asSent(doc, { status: "sending", command }, 0))).toBe("light");
+    expect(lookOf(asSent(doc, { status: "sent", command }, 0))).toBe("summer-bash");
+    expect(lookOf(asSent(doc, { status: "sent", command }, doc.version))).toBe("world-event");
+    expect(lookOf(asSent(doc, { status: "sending", command }, 0))).toBe("world-event");
   });
 
   it("goes by the time of the tap, a line that is there for some seconds", () => {
@@ -67,11 +67,10 @@ describe("what the stream says during the match", () => {
   });
 });
 
-it("the looks are all there but one whose colours only the website asks for", () => {
-  expect(looksFor("standard").map((l) => l.id)).not.toContain("custom");
-  expect(looksFor("standard").length).toBeGreaterThan(5);
-  // Unless it is the one in use.
-  expect(looksFor("custom").map((l) => l.id)).toContain("custom");
+it("a stream stored with a look that is gone is in the one it is drawn in now", () => {
+  // As it is stored, untouched since. The page finds its name among the looks there are.
+  const stored = (theme: string) => ({ ...after(null, { type: "HIDE_STRAP" }), scene: { theme } });
+  expect(["custom", "light", "hundred-ball"].map((id) => lookOf(stored(id)))).toEqual(["franchise-night", "world-event", "summer-bash"]);
 });
 
 describe("graphics by themselves", () => {
