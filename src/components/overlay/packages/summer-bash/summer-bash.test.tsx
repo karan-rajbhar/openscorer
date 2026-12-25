@@ -131,6 +131,15 @@ describe("fitting text", () => {
     expect(sizeOf("RIVER")).toBeLessThan(sizeOf("RIV"));
   });
 
+  it("writes the chase in the corner card in the band's own colour, not yellow on yellow", () => {
+    const yellow = () => screen.getByText(/^Need/, { selector: "span:not(.sr-only)" }).className.includes("--sb-yellow");
+    const { unmount } = render(bug(DEMO_MATCH_STATE));
+    expect(yellow()).toBe(true);
+    unmount();
+    render(bug(DEMO_MATCH_STATE, "compact"));
+    expect(yellow()).toBe(false);
+  });
+
   it("gives a score of three figures more room in the slim bar, so that the overs stay whole", () => {
     expect(slimScoreWidth(9, 2)).toBe(250);
     expect(slimScoreWidth(99, 9)).toBe(250);
