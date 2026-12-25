@@ -14,7 +14,7 @@ describe("what Match tools offers", () => {
       "This ball": ["fix", "penalty"],
       "This innings": ["retire", "end"],
       "The match": ["scorecard", "share", "stream", "squads", "settings", "scorers", "abandon"],
-      "This phone": ["sunlight", "voice", "lockScreen"],
+      "This phone": ["sunlight", "voice", "askWhere", "lockScreen"],
     });
   });
 
@@ -28,7 +28,7 @@ describe("what Match tools offers", () => {
   it("has nothing to correct before the first ball", () => {
     expect(tools(makeMatch({ status: "scheduled" }))).toEqual({
       "The match": ["share", "stream", "squads", "settings", "scorers", "abandon"],
-      "This phone": ["sunlight", "voice", "lockScreen"],
+      "This phone": ["sunlight", "voice", "askWhere", "lockScreen"],
     });
   });
 

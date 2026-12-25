@@ -52,6 +52,7 @@ import {
   useCanDeleteMatchQuery,
   useMatchAdminQuery,
 } from "~/lib/hooks/useMatchQueries";
+import { heldBall } from "~/lib/held-ball";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
@@ -121,9 +122,11 @@ export function useScoringScreen() {
   const isScorerRef = useRef(false);
   const remoteSyncRef = useRef(false);
   const handleNeedsBowler = useCallback(() => {
+    // The phone app asks where the over's last ball went, and for the bowler after it.
+    if (heldBall(matchId)) return;
     if (!remoteSyncRef.current || isScorerRef.current)
       setShowSelectBowler(true);
-  }, [setShowSelectBowler]);
+  }, [matchId, setShowSelectBowler]);
 
   // At an innings break the openers wait for "Start the chase" on the break
   // card: the scorer checks the total (and undoes a wrong last ball) first.
@@ -825,6 +828,8 @@ export function useScoringScreen() {
     runs: number,
     extra?: { type: string; runs: number; noBallRuns?: NoBallRuns },
     shotZone?: string,
+    /** Where it went is asked once it counts (the phone app). */
+    hold = false,
   ) => {
     if (match?.status === "scheduled") {
       setTossDialogDismissed(false);
@@ -846,13 +851,13 @@ export function useScoringScreen() {
       extra.noBallRuns !== "bat"
         ? { noBallRuns: extra.noBallRuns }
         : {}),
-    });
+    }, { hold });
     if (res?.data) {
       // The innings just ended: the break card comes first (its button
       // opens the next innings' openers).
       if ((res.data as { innings_completed?: boolean }).innings_completed) return;
       if (res.data.over_completed || res.data.needs_bowler) {
-        setShowSelectBowler(true);
+        handleNeedsBowler();
       } else if (res.data.needs_batsman) {
         setShowSelectBatsmen(true);
       }

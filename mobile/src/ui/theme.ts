@@ -39,6 +39,8 @@ const light = {
   onExtra: "hsl(0, 0%, 100%)",
   series1: "hsl(241, 51%, 47.6%)",
   series2: "hsl(17, 82%, 56.3%)",
+  pitch: "hsl(40, 45%, 90%)",
+  pitchEdge: "hsl(40, 30%, 72%)",
   shadow: "hsl(0, 0%, 0%)",
   scrim: "hsla(0, 0%, 0%, 0.45)",
 };
@@ -76,6 +78,8 @@ const dark: Colors = {
   onExtra: "hsl(30, 90%, 10%)",
   series1: "hsl(242, 64%, 66.1%)",
   series2: "hsl(18, 69%, 51.6%)",
+  pitch: "hsl(40, 16%, 26%)",
+  pitchEdge: "hsl(40, 16%, 40%)",
   shadow: "hsl(0, 0%, 0%)",
   scrim: "hsla(0, 0%, 0%, 0.7)",
 };

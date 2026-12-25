@@ -22,6 +22,7 @@ import { SaveState } from "@/scoring/save-state";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
 import { chaseOf } from "@/scoring/settings";
 import { SettingsSheet } from "@/scoring/settings-sheet";
+import { ShotQuestion, useAsksWhere } from "@/scoring/shot-question";
 import { SquadSheet } from "@/scoring/squad-sheet";
 import { openShare } from "@/matches/match-sheet-store";
 import { useRememberScoring } from "@/shortcuts/scoring-now";
@@ -68,6 +69,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const [rain, setRain] = useState<Stopped | null>(null);
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
+  const asksWhere = useAsksWhere();
   const { match } = s;
   const live = match.status === "live";
   const keypad = live && s.isScorer;
@@ -115,11 +117,12 @@ function Scoring({ s }: { s: LoadedScreen }) {
           </>
         )}
       </ScrollView>
+      {keypad ? <ShotQuestion s={s} covered={!inFront || tools || scorers || s.scoringKeyboardSuppressed} /> : null}
       {keypad && (
         <View style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, paddingBottom: Math.max(inset.bottom, 10) }}>
           <View style={{ width: "100%", maxWidth: 640, alignSelf: "center" }}>
             <Keypad
-              onScore={(runs, extra) => void s.onScore(runs, extra)}
+              onScore={(runs, extra) => void s.onScore(runs, extra, undefined, asksWhere(runs))}
               onWicket={s.openWicketDialog}
               onUndo={() => void s.handleUndo()}
               onSwapEnds={swap}

@@ -58,6 +58,7 @@ The keypad and the board are the page. All the rest is a line that comes when th
 - **A note** can go with a retirement, read among the balls, and with an abandoned match, read in its result. "Other" as the reason waits for it: it is the reason then (`whyAbandoned` in `words.ts`).
 - **Squads** are the teams' own. Anybody who scores may add a player. A captain, a keeper or somebody leaving changes the team for its other matches too: that is for those who run it.
 - **Another scorer's** correction or undo is said by name for some seconds (`other-scorer.tsx`), from the live score everybody follows. That they score too is said once: their balls show on the board. A question they answer first, who bowls or who comes in, goes by itself (`use-answered-elsewhere.ts`, the site's too).
+- **"Where did it go?"** (`shot-question.tsx`) is asked only by a scorer who switched it on in Match tools, after fours and sixes or after every run. The ball counts first, and the keys stay free: the question lies over the batters and goes by itself. For as long as it stands the ball is held back from being sent (`src/lib/held-ball.ts`), so that the answer can go with it: no ball can be given a place later. Anything that comes over the question, or after it, lets the ball go as it is. Not asked: a ball that ends the innings, as the page waits for the server then, and one of a match with a limit of balls in an over, as those are sent straight away. After an over's last ball the bowler is asked for once the question is gone.
 
 **Without a signal**: balls, a correction in the over on show and a new player are kept and sent later, by the shared queue. Scorers, settings, the target, the end after rain, roles, a draw, an abandoned match and the player of the match need the server. Their button says so; nothing of ours keeps them for later.
 
@@ -210,6 +211,10 @@ Two parts the club and tournament pages share.
 - "Full scorecard" opens that innings from its start. The page is made anew for it (`key`): `TabbedPage` stays where it was scrolled to when its tab is changed from outside.
 - Head to head reads every match of both sides: at once before the start, later only when it is tapped.
 
+**Scorecard** (`scorecard.tsx`): one innings at a time, as on paper, with captain and keeper marked "(c)" and "(wk)" as in the squad.
+
+- A tap on a bowler opens a line below them (`bowler-line.tsx`): "14 dots, 3 fours, 1 six, 2 wides, 0 no-balls", and the way to their page. The ball log is read only then. Where it is not there, or some of their balls are not in it, the line leaves that out: no 0 that nobody counted.
+
 **Balls** (`balls.tsx`): every ball in words, the latest on top. The words are the site's (`src/lib/ball-words.ts`).
 
 - While somebody reads further down, a new ball waits until the top is in sight again. It would push away the line they are reading.
@@ -221,6 +226,8 @@ Two parts the club and tournament pages share.
 - The card stands above the chart and points at the over. With less room it covers the chart's top. Where that would put it under the finger, it goes to the other side of the chart (`src/lib/over-touch.ts`, the site's too).
 - While a finger slides, the card and the mark in the chart are drawn again and the chart is not. So what the gestures and the drawing are made from has to stay the same from over to over: where the compiler does not see to it, `useMemo` does.
 - A tap anywhere else on the page closes it. `TabbedPage` hears of every touch (`OnPage`); who has dealt with one says so with `preventDefault`. Never `stopPropagation`: the page would think the finger is still down, and swallow the next tap.
+- "Where the runs came from" (`shots.tsx`, its sums in `shot-field.ts`) is the site's wagon wheel, with the same lines (`placeShots`). The names of the parts stand on it, as a phone has nothing to hover with. Only an innings or a batter with a shot that has a place can be chosen, and without one the card is not there.
+- The phases of an innings (`match-figures.ts`) are the site's, in overs and not by name: "Overs 7 to 15". The last says how far it went ("Overs 7 to 12.3"). They are left out where balls are missing and they would not add up to the score.
 
 **"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
 
