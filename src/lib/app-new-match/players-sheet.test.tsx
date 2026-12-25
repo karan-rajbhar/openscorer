@@ -91,6 +91,26 @@ describe("a list of names pasted for a side of a new match", () => {
   });
 });
 
+it("takes whom a pasted name means from the people one plays with, and asks where they are on the other side already", async () => {
+  phone.mine = [{ id: "dev patel", name: "Dev Patel", username: null, teams: 2, latest: ["Elm Row W5", "Fir Lane W4"] }];
+  const p = await page();
+  const check = async () => {
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel");
+    await p.tap("check-names", 1_000);
+  };
+  await p.open(1);
+  await check();
+  expect(p.says("line-Dev Patel")).toBe("Dev Patel Plays for Elm Row W5, Fir Lane W4");
+  await p.tap("add-list", 1_000);
+  expect(await namesOf("lions")).toEqual(["Dev Patel"]);
+  await p.close();
+  // Nobody plays for both: this one may be somebody else.
+  await p.open(2);
+  await check();
+  expect(p.says("line-Dev Patel")).toContain("Is this Dev Patel? Decide");
+});
+
 it("has the keyboard up for a side without anybody, unless there are people to tick", async () => {
   const p = await page();
   await p.open(1);

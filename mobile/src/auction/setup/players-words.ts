@@ -134,4 +134,4 @@ export function outSaid(skipped: readonly { name: string; reason: string }[]): s
 }
 
 /** A pasted list, and what is said of a list of many: the same on the website. */
-export { AT_ONCE, byFirstName, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, toSend, twiceSaid, type Pasted } from "~/lib/auction/pasted";
+export { AT_ONCE, byFirstName, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, toLookUp, toSend, twiceSaid, type Pasted } from "~/lib/auction/pasted";

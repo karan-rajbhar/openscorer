@@ -56,7 +56,8 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
   const find = useCallback((q: string) => lookUpPlayers(q, team.club_id ? { clubId: team.club_id } : undefined), [team.club_id]);
   const search = usePlayerSearch(isWord ? name : "", find);
   const there = new Set([...squad.map((p) => p.user_id), ...added.map((p) => p.id)]);
-  const regulars = matchMyPlayers(useMyPlayers(open ? user?.id : null).filter((p) => !there.has(p.id)), name);
+  const yours = useMyPlayers(open ? user?.id : null);
+  const regulars = matchMyPlayers(yours.filter((p) => !there.has(p.id)), name);
   const mine = new Set(regulars.map((p) => p.id));
   // Those in the squad first: seeing them there answers the question.
   const found = search.players
@@ -76,7 +77,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
     setAdded((before) => [...before, ...players]);
   };
   const paste = usePaste({
-    ...sends, clubId: team.club_id, into: intoTeam(team.id, joined), reads: true,
+    ...sends, clubId: team.club_id, mine: yours, into: intoTeam(team.id, joined), reads: true,
     people: [
       ...squad.flatMap((p): FoundPlayer[] => (p.user ? [{ id: p.user_id, name: p.user.full_name, username: p.user.username, photo: p.user.avatar_url }] : [])),
       ...added.filter((p) => squad.every((s) => s.user_id !== p.id)),

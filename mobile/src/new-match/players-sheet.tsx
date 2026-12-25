@@ -48,8 +48,10 @@ function SideSheet({ m, team, other, open, onClose }: { m: NewMatch; team: Setup
     setWas(open);
     if (open && !sends.busy) setPasting(false);
   }
+  // Not who is on the other side already: nobody plays for both.
+  const mine = useMyPlayers(open ? m.uid : null).filter((p) => !other?.player_ids?.includes(p.id));
   const paste = usePaste({
-    ...sends, clubId: m.club?.id ?? team.club_id, people: team.players ?? [],
+    ...sends, clubId: m.club?.id ?? team.club_id, mine, people: team.players ?? [],
     into: intoTeam(team.id, (players) => {
       noteMyPlayers(players, team.name);
       m.joined(team.id, players);

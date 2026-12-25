@@ -135,11 +135,14 @@ function WhoStep({
         ))}
         <ListRow
           onClick={goes(() => list.say("new"))}
+          disabled={asked.looking}
           leading={
             <UserPlus className={`${icon} text-link`} aria-hidden="true" />
           }
           title="Somebody else"
-          subtitle="Added as a new player"
+          subtitle={
+            asked.looking ? "Looking up the name" : "Added as a new player"
+          }
         />
         <ListRow
           onClick={goes(() => list.say("out"))}
@@ -295,7 +298,11 @@ export function PasteNames({
   // A question's answers stand where those of the next one will: the second
   // tap of a hasty finger must not answer that one.
   const aim = useAim(
-    list.typing ? "the text" : asked ? `who is ${asked.name}` : "the list",
+    list.typing
+      ? "the text"
+      : asked
+        ? `who is ${asked.name} of ${asked.like.length}`
+        : "the list",
   );
   const goes = (go: () => void) => () => {
     if (aim.mayGo() === "go") go();

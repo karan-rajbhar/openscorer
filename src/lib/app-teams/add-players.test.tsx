@@ -97,6 +97,39 @@ describe("a list of names pasted for a team", () => {
   });
 });
 
+describe("a list that names the people one plays with", () => {
+  const mine = (name: string, ...latest: string[]) => ({ id: name.toLowerCase(), name, username: null, teams: latest.length, latest });
+
+  it("knows them at once where nobody can be looked up, and who else has the name when one is asked about", async () => {
+    await ds.insert("users", [{ id: "other", full_name: "Dev Patell" }]);
+    phone.mine = [mine("Dev Patel", "Elm Row W5", "Fir Lane W4"), mine("Amit Jaiswal", "Elm Row W5")];
+    line.trouble = () => "lost";
+    const p = await page();
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nAmit Jaiswal");
+    await p.tap("check-names", 1_000);
+    expect(said).toEqual([]);
+    expect(p.says("sheet")).toContain("Who comes in? 2 on OpenScorer");
+    expect(p.says("line-Dev Patel")).toBe("Dev Patel Plays for Elm Row W5, Fir Lane W4");
+
+    // Whoever has the name too could not be looked up: said, and asked for again with the next tap.
+    await p.tap("line-Dev Patel");
+    expect(said).toEqual([{ kind: "error", text: "Could not reach the server. Try again." }]);
+    await p.tap("phone-back");
+    line.trouble = () => undefined;
+    await p.tap("line-Dev Patel", 25);
+    expect(p.says("sheet")).toContain('Who is "Dev Patel"?');
+    expect(p.says("Dev Patel")).toContain("Plays for Elm Row W5, Fir Lane W4");
+    // Nobody new is made of a name before it is known who has it.
+    expect(p.off("as-new")).toBe(true);
+    await p.pass(600);
+    expect(p.off("as-new")).toBe(false);
+    await p.tap("Dev Patell");
+    await p.tap("add-list", 1_000);
+    expect(line.sent).toEqual(["known other,amit jaiswal"]);
+  });
+});
+
 describe("a list for a team on a weak line", () => {
   it("makes nobody twice when the server did it and its answer was lost", async () => {
     const p = await page();

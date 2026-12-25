@@ -362,4 +362,25 @@ describe("QuickPlayers: a side filled from a pasted list", () => {
     expect(onAdded.mock.calls).toEqual([[{ id: "b" }]]);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("means the user's own player of a name, and asks where they are on the other side", async () => {
+    lookUpPlayers.mockImplementation(async (name: string) => ({
+      players: [{ id: "somebody", name }],
+      more: false,
+    }));
+    open();
+    fireEvent.click(row(/^Paste a list of names$/));
+    fireEvent.change(screen.getByLabelText("One name on each line"), {
+      target: { value: "Rahul Patil\nOmkar Patil" },
+    });
+    fireEvent.click(row(/^Check 2 names$/));
+    expect(
+      await screen.findByText("1 on OpenScorer · 1 to decide"),
+    ).toBeInTheDocument();
+    expect(row(/^Rahul Patil In 12 of your teams/)).toBeInTheDocument();
+    expect(row(/^Omkar Patil Is this Omkar Patil\?/)).toBeInTheDocument();
+    expect(lookUpPlayers.mock.calls.map(([name]) => name as string)).toEqual([
+      "Omkar Patil",
+    ]);
+  });
 });
