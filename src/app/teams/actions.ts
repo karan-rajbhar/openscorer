@@ -4,12 +4,15 @@ import { allowanceRefusal } from "~/lib/allowance";
 import { withoutContact } from "~/lib/auction/names";
 import { BLOCKED_MESSAGE, limitMessage } from "~/lib/firebase/rpc/allowance";
 import type { Doc } from "~/lib/firebase/datasource";
+import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import type { ServerClient } from "~/lib/firebase/server-client";
 import { matchesSearch, searchKey } from "~/lib/firebase/derive.mjs";
 import { sortRows } from "~/lib/firebase/filters";
 import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
+import { searchPlayers } from "~/lib/firebase/search-players";
 import { createServerClient } from "~/lib/firebase/server";
+import { serverDataSource } from "~/lib/firebase/server-ds";
 import { canManageTeam, isClubAdminOf } from "~/lib/firebase/permissions";
 import {
   notifySquadChanged,
@@ -17,11 +20,14 @@ import {
 } from "~/lib/firebase/live-sync";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { isHere } from "~/lib/former-player";
+import { similarNamePlayer } from "~/lib/player-search";
 import {
+  createTeamPlayers,
   PLACEHOLDER_IN_OTHER_TEAMS,
   PLACEHOLDER_OF_OTHER_TEAM,
 } from "~/lib/firebase/rpc/profiles";
 import { PLAYER_GONE } from "~/lib/firebase/rpc/claim-docs";
+import type { TeamDeletion } from "~/lib/firebase/rpc/delete-team";
 import { friendlyError } from "~/app/matches/errors";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -29,6 +35,8 @@ import { parseTeamColor } from "~/lib/team-colors";
 import { readImageUpload } from "~/lib/image-upload";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { maskEmail } from "~/lib/mask-email";
+import { personNameError } from "~/lib/person-name";
+import { NAME_REMOVED } from "~/lib/reports/words";
 import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
@@ -443,15 +451,16 @@ async function placeholderRefusal(
   return error?.message ?? null;
 }
 
-/** Why the caller may not invite a squad player to claim their profile. */
-async function claimRefusal(
+/** Why the caller has no say over a player of this squad. `may`: what they want to do. */
+async function squadRefusal(
   db: ServerClient,
   callerId: string,
   teamId: string,
   playerId: string,
+  may: string,
 ): Promise<string | null> {
   if (!(await canManageTeam(db, teamId, callerId))) {
-    return "Only the team's creator, captain, vice-captain or a club admin can invite its players";
+    return `Only the team's creator, captain, vice-captain or a club admin can ${may}`;
   }
   const { data: entry } = await db
     .from("team_players")
@@ -459,7 +468,18 @@ async function claimRefusal(
     .eq("team_id", teamId)
     .eq("user_id", playerId)
     .maybeSingle();
-  if (!entry) return "That player is not in this team's squad";
+  return entry ? null : "That player is not in this team's squad";
+}
+
+/** Why the caller may not invite a squad player to claim their profile. */
+async function claimRefusal(
+  db: ServerClient,
+  callerId: string,
+  teamId: string,
+  playerId: string,
+): Promise<string | null> {
+  const refusal = await squadRefusal(db, callerId, teamId, playerId, "invite its players");
+  if (refusal) return refusal;
   const refused = await placeholderRefusal(db, teamId, playerId, true);
   if (refused?.includes(PLACEHOLDER_IN_OTHER_TEAMS)) {
     return "Only an admin of every team they play for can invite this player";
@@ -577,6 +597,60 @@ export async function setPlayerClaimEmail(
 }
 
 /**
+ * Corrects the name of a squad player who has no account: it was typed at the
+ * ground, in a hurry. By the rules of a new player's name, and counted as one.
+ * Its copies follow, also in a match being played (`DerivedFieldsDataSource`);
+ * their @username stays, as links lead to it. `name`: as it is kept.
+ */
+export async function correctPlayerName(
+  teamId: string,
+  playerId: string,
+  fullName: string,
+): Promise<{ error: string } | { error: null; name: string }> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { error: "You must be logged in" };
+
+  const refusal = await squadRefusal(db, user.id, teamId, playerId, "correct its players' names");
+  if (refusal) return { error: refusal };
+  const [{ data: profile }, { data: priv }] = await Promise.all([
+    db
+      .from("users")
+      .select("id, full_name, is_placeholder, is_former")
+      .eq("id", playerId)
+      .maybeSingle(),
+    db.from("users_private").select("email").eq("id", playerId).maybeSingle(),
+  ]);
+  if (!isHere(profile)) return { error: "That player no longer exists" };
+  if (!isPlaceholderProfile(profile.is_placeholder, priv?.email)) {
+    return { error: `${profile.full_name} has an account, so only they can change their name` };
+  }
+  // The privacy policy promises it to whoever asked for that.
+  if (profile.full_name === NAME_REMOVED) return { error: "This name was taken off after a report, so it stays off" };
+
+  const name = withoutContact(typeof fullName === "string" ? fullName : "");
+  const wrong = name ? personNameError(name) : "Enter the player's name";
+  if (wrong) return { error: wrong };
+  if (name === profile.full_name) return { error: null, name };
+  const limited = await allowanceRefusal(db, "player");
+  if (limited) return { error: limited };
+  const { error } = await db
+    .from("users")
+    .update({ full_name: name, updated_at: new Date().toISOString() })
+    .eq("id", playerId);
+  if (error) {
+    console.error("Error correcting a player's name:", error);
+    return { error: error.message };
+  }
+
+  revalidatePath(`/teams/${teamId}`);
+  revalidatePath(`/players/${playerId}`);
+  return { error: null, name };
+}
+
+/**
  * Create a team without navigating away — used by inline flows such as
  * "new team" inside the create-match wizard. `requestId`: see `made-once`.
  */
@@ -645,6 +719,7 @@ const ADD_PLAYER_ERRORS: [string, string][] = [
   ],
   ["team_not_found", "Team no longer exists"],
   ["player_not_found", "That player no longer exists"],
+  ["still at squad-", "Another list is being added to this team. Try again in a minute"],
 ];
 
 function addPlayerError(message: string): string {
@@ -709,6 +784,69 @@ export async function createPlayerQuick(
     return {
       data: null,
       error: err instanceof Error ? err.message : "Failed to create player",
+    };
+  }
+}
+
+/**
+ * Adds several people who are not on OpenScorer to a team, from a pasted
+ * list of names (`createTeamPlayers`). Each is looked up the way every "add
+ * a player" box looks: a name that is or sounds like someone found is held
+ * back, for who pasted the list to decide singly. `requestId`: the same
+ * list sent again, as no answer came, makes nobody twice.
+ */
+export async function createPlayersQuick(
+  teamId: string,
+  names: string[],
+  requestId: string,
+): Promise<{
+  data: Awaited<ReturnType<typeof createTeamPlayers>> | null;
+  error: string | null;
+}> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) {
+      return { data: null, error: "You must be logged in to add players" };
+    }
+    await ensureUserProfile(db, user);
+    // Two people with the same list: the second finds whom the first has made.
+    const data = await inTurn(db, `squad-${teamId}`, () =>
+      createTeamPlayers(
+        derivedFieldsDataSource(serverDataSource()),
+        user.id,
+        teamId,
+        names,
+        requestId,
+        async (name, clubId) => {
+          const found = await searchPlayers(db, name, { clubId });
+          // Could not look is never "nobody of that name".
+          if (!found.data) {
+            throw new Error("Could not check the names. Try again");
+          }
+          return similarNamePlayer(name, found.data.players);
+        },
+        async (count) => {
+          const refusal = await allowanceRefusal(db, "player", count);
+          if (refusal) throw new Error(refusal);
+        },
+      ),
+    );
+    if (data.added.length > 0) {
+      revalidatePath(`/teams/${teamId}`);
+      await notifySquadChanged(db, { teamId });
+    }
+    return { data, error: null };
+  } catch (err) {
+    console.error("Error adding a list of players:", err);
+    return {
+      data: null,
+      error:
+        err instanceof Error
+          ? addPlayerError(err.message)
+          : "Failed to add players",
     };
   }
 }
@@ -1081,25 +1219,27 @@ export async function removePlayerFromTeam(
     }
   }
 
-  const { data: team } = await db
+  const { data: team, error: unread } = await db
     .from("teams")
     .select("captain_id, vice_captain_id")
     .eq("id", teamId)
     .maybeSingle();
-  const { error } = await db
-    .from("team_players")
-    .delete()
-    .eq("team_id", teamId)
-    .eq("user_id", userInputId);
+  // First: no captain or vice-captain outside the squad, however far this gets.
+  const leads = team ? leadColumns(team, userInputId, null) : {};
+  const led = Object.keys(leads).length
+    ? await db.from("teams").update(leads).eq("id", teamId)
+    : { error: unread };
+  const { error } = led.error
+    ? led
+    : await db
+        .from("team_players")
+        .delete()
+        .eq("team_id", teamId)
+        .eq("user_id", userInputId);
 
   if (error) {
     console.error("Error removing player:", error);
     return { error: error.message };
-  }
-  // No captain or vice-captain outside the squad.
-  const leads = team ? leadColumns(team, userInputId, null) : {};
-  if (Object.keys(leads).length) {
-    await db.from("teams").update(leads).eq("id", teamId);
   }
 
   revalidatePath(`/teams/${teamId}`);
@@ -1198,6 +1338,61 @@ export async function mergePlayerInto(
       ),
     };
   }
+}
+
+const DELETE_TEAM_REFUSED = "Only the team's creator or a club admin can delete it";
+
+/** Why a team cannot be deleted (`stays`, in words; null: nothing needs it). Asked before anybody is asked whether to. */
+export async function previewDeleteTeam(
+  teamId: string,
+): Promise<{ stays: string | null; error: string | null }> {
+  const db = await createServerClient();
+  const { data, error } = await db.rpc<string | null>("preview_delete_team", {
+    p_team_id: teamId,
+  });
+  if (!error) return { stays: data, error: null };
+  if (error.message === "not_authorized") {
+    return { stays: DELETE_TEAM_REFUSED, error: null };
+  }
+  console.error("previewDeleteTeam failed:", error);
+  return { stays: null, error: friendlyError(error.message) };
+}
+
+/**
+ * Deletes a team that nothing needs, with its squad and its photos
+ * (`rpc/delete-team.ts`). In steps: told again, it does what is left to do.
+ * `gone`: the players who went with it (`~/lib/delete-team`).
+ */
+export async function deleteTeam(
+  teamId: string,
+): Promise<{ error: string | null; gone?: string[] }> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { error: "You must be logged in" };
+
+  const { data, error } = await db.rpc<TeamDeletion>("delete_team", {
+    p_team_id: teamId,
+  });
+  if (error?.message === "not_authorized") return { error: DELETE_TEAM_REFUSED };
+  if (error || !data) {
+    console.error("deleteTeam failed:", error);
+    return {
+      error:
+        "The server did not get to the end, so this team may be only partly deleted. Delete it again to finish.",
+    };
+  }
+  if (!data.stays) {
+    // Structured, so the deletion is traceable in Cloud Logging.
+    console.info(
+      JSON.stringify({ event: "team_deleted", teamId, uid: user.id }),
+    );
+    revalidatePath("/teams");
+    // Its club, and how many teams that has.
+    revalidatePath("/clubs", "layout");
+  }
+  return { error: data.stays, gone: data.gone };
 }
 
 const LOGO_RULES = {

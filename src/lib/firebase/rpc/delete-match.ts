@@ -39,6 +39,7 @@ import { syncMatchRecords } from "../stats-sync";
 import type { MatchesRow } from "../types";
 import { canDeleteMatch, isTournamentOrganiser } from "./auth-helpers";
 import { recalculateTournamentStandings } from "./standings";
+import type { InviteList } from "./streamers";
 import { chunk, IN_CHUNK_SIZE } from "../datasource";
 
 const LIVE_STATE_COLLECTION = "live_state";
@@ -90,6 +91,26 @@ async function deleteInBatches(
   }
 }
 
+/** Takes a match, or a tournament, out of the invites to it, which stay. */
+async function leaveInvites(
+  ds: DataSource,
+  field: InviteList,
+  id: string,
+): Promise<number> {
+  const invites = await ds.query("invitations", [
+    { field, op: "array-contains", value: id },
+  ]);
+  for (const invite of invites) {
+    const ids = Array.isArray(invite[field])
+      ? (invite[field] as unknown[])
+      : [];
+    await ds.update("invitations", invite.id, {
+      [field]: ids.filter((other) => other !== id),
+    });
+  }
+  return invites.length;
+}
+
 /** Steps 3 and 4 (everything after the checks and the points table). */
 async function purge(
   ctx: DeleteMatchContext,
@@ -137,18 +158,7 @@ async function purge(
 
   let invitationsUpdated = 0;
   for (const field of ["scorer_match_ids", "streamer_match_ids"] as const) {
-    const invites = await ds.query("invitations", [
-      { field, op: "array-contains", value: matchId },
-    ]);
-    for (const invite of invites) {
-      const ids = Array.isArray(invite[field])
-        ? (invite[field] as unknown[])
-        : [];
-      await ds.update("invitations", invite.id, {
-        [field]: ids.filter((id) => id !== matchId),
-      });
-      invitationsUpdated += 1;
-    }
+    invitationsUpdated += await leaveInvites(ds, field, matchId);
   }
 
   // Channels showing the match go off air (their overlay goes blank).
@@ -182,10 +192,12 @@ async function purge(
 
 /**
  * For a tournament being deleted: removes its fixtures that never started
- * (status scheduled, no innings) with everything they own (steps 3 and 4).
+ * (status scheduled, no innings) with everything they own (steps 3 and 4),
+ * and takes it out of the invites to score it.
  * Only the tournament's organisers may; the points table is not
  * recomputed, as it goes with the tournament. Matches
- * that started stay. Answers how many fixtures were removed.
+ * that started stay, with their scorers. Answers how many fixtures were
+ * removed.
  */
 export async function deleteUnplayedFixtures(
   ctx: DeleteMatchContext,
@@ -210,6 +222,7 @@ export async function deleteUnplayedFixtures(
   }
   const unplayed = fixtures.filter((m) => !started.has(m.id));
   for (const m of unplayed) await purge(ctx, m.id, true);
+  await leaveInvites(ctx.ds, "scorer_tournament_ids", tournamentId);
   return unplayed.length;
 }
 

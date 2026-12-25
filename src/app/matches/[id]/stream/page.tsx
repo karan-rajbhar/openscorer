@@ -9,6 +9,7 @@ import type { LiveMatchState } from "~/components/overlay/types";
 import { getLiveMatchState, getMatch } from "~/app/matches/queries";
 import { canProduceOverlay } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
+import { NOT_LET_IN } from "~/lib/invited";
 import { requestOrigin } from "~/lib/match-share-server";
 import type { Match } from "~/lib/match-types";
 import { overlayPath } from "~/lib/overlay/channel-link";
@@ -21,19 +22,19 @@ export const metadata: Metadata = {
 };
 
 /**
- * Whether the signed-in user (if any) may run this match's graphics: its
- * admins and streamers (`canProduceOverlay`).
+ * Whether the signed-in user may run this match's graphics: its admins and
+ * streamers (`canProduceOverlay`). null signed out, or when nobody can say.
  */
-async function canProduce(matchId: string): Promise<boolean> {
+async function canProduce(matchId: string): Promise<boolean | null> {
   try {
     const db = await createServerClient();
     const {
       data: { user },
     } = await db.auth.getUser();
-    if (!user) return false;
+    if (!user) return null;
     return await canProduceOverlay(db, matchId, user.id);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -93,11 +94,17 @@ export default async function StreamMatchPage({
           <Link href="/overlay/test/control">Try it on a demo match</Link>
         </Button>
       </div>
+      {producer === false && (
+        <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty xl:max-w-none">
+          The graphics are run by this match&apos;s scorers, organisers and
+          streamers. {NOT_LET_IN}
+        </p>
+      )}
       <StreamSetup
         matchId={id}
         overlayUrl={overlayUrl}
         qrDataUrl={qrDataUrl}
-        canProduce={producer}
+        canProduce={producer === true}
         state={(liveResult.data as LiveMatchState | null) ?? null}
         match={match}
         serverNow={serverNow}

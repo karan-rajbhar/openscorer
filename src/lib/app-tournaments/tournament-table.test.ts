@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { fieldsOf, formOfTournament, newForm, problemOf } from "../../../mobile/src/tournaments/form";
-import { chancesOf, changesOf, columnsOf, fits, formOf, nameIn, nrrText, placesToAsk, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
+import { chancesOf, changesOf, columnsOf, fits, formOf, nameIn, nrrText, placesToAsk, playedOf, resultFor, sayRow, tablesOf } from "../../../mobile/src/tournaments/table";
 import { tournamentRulesFrom, tournamentShapeFrom } from "~/app/tournaments/rules";
 import { makeInnings, makeMatch } from "~/test/factories";
 
@@ -46,6 +46,12 @@ describe("the points table", () => {
     const played = [won("a", "x"), won("a", "b"), won("c", "a"), match("a", "d", { status: "completed", result_type: "tie" }), match("e", "a", { status: "abandoned", result_type: "abandoned" }), won("b", "c"), won("a", "f"), match("a", "g")];
     expect(formOf("a", played)).toEqual(["W", "L", "T", "NR", "W"]);
     expect(formOf("nobody", played)).toEqual([]);
+  });
+
+  it("lists what is over with the latest first, a result given ahead of its day under the day it was given", () => {
+    const awarded = match("a", "d", { status: "abandoned", winning_team_id: "a", scheduled_at: "2026-07-30T04:30:00.000Z", actual_end_time: "2026-07-25T09:00:00.000Z" });
+    const matches = [won("a", "b", { scheduled_at: "2026-07-24T04:30:00.000Z" }), won("b", "c", { scheduled_at: "2026-07-26T04:30:00.000Z" }), match("c", "d", { status: "live" }), awarded, match("b", "d")];
+    expect(playedOf(matches).map((m) => m.id)).toEqual(["bc", "ad", "ab"]);
   });
 
   it("tells a result from one team's side", () => {
@@ -170,6 +176,7 @@ describe("who can still qualify", () => {
     expect(asked("mixed", groups)).toEqual([{ a: 1, b: 1, c: 2 }]);
     // Who went through is known once the knockout is made.
     expect(asked("mixed", [...groups, match("a", "c", { stage: "knockout", round: 1 })])).toEqual([null]);
+    expect(asked("league", [...once.slice(1), match("a", "b", { stage: "knockout", round: 1 })])).toEqual([null]);
   });
 
   it("asks only about fewer places than teams", () => {

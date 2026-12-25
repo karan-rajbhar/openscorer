@@ -283,10 +283,11 @@ export async function moveSome(
   return { moved: batch.length, remaining: 0, done: true };
 }
 
-async function removeProfile(ds: DataSource, userId: string): Promise<void> {
-  await ds.delete(USERS_PRIVATE, userId);
-  await ds.delete(CAREER_COLLECTION, userId);
-  await ds.delete("users", userId);
+/** Where a player without an account is kept, in the order it goes. */
+export const PROFILE_TABLES = [USERS_PRIVATE, CAREER_COLLECTION, "users"];
+
+export async function removeProfile(ds: DataSource, userId: string): Promise<void> {
+  for (const table of PROFILE_TABLES) await ds.delete(table, userId);
 }
 
 /**
@@ -308,8 +309,8 @@ export async function playerLeftover(
   return { placeholder, otherMatches };
 }
 
-/** Whether anything but squads still names the player. */
-export async function stillReferenced(ds: DataSource, userId: string): Promise<boolean> {
+/** Whether anything but squads still names the player. `but`: a team that is about to go. */
+export async function stillReferenced(ds: DataSource, userId: string, but?: string): Promise<boolean> {
   for (const ref of USER_REFERENCES) {
     if (ref.table === "team_players" && ref.column === "user_id") continue;
     const rows = await ds.query(
@@ -321,9 +322,9 @@ export async function stillReferenced(ds: DataSource, userId: string): Promise<b
           value: userId,
         },
       ],
-      { limit: 1 },
+      { limit: 2 },
     );
-    if (rows.length > 0) return true;
+    if (rows.some((row) => row.id !== but)) return true;
   }
   return false;
 }

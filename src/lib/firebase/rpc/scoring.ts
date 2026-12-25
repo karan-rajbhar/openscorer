@@ -717,14 +717,11 @@ async function carriedPenaltyBalls(
 }
 
 /**
- * Close `completed` and open the next innings or finish the match.
- * `completedBalls` is the closed innings' ball log when already loaded;
- * otherwise the penalty runs awarded to the next batting side come from the
- * innings' `carried_penalties` (see {@link carriedPenaltyBalls}).
- */
-/**
- * The chasing side's squad size, for the wickets in hand (one read, when a
- * chase ends; the team document holds the roster). Null for a first innings.
+ * How many players the chasing side has, for the wickets in hand (read when a
+ * chase ends; the team document holds the roster). Null for a first innings,
+ * and when the squads cannot say: one named as it walks in tells who batted,
+ * not how many they are. So a squad counts only with at least half of it there
+ * as the match began, and else the other side's does, as sides are equal.
  */
 async function chaseSquadSizeOf(
   t: ScoringTx,
@@ -732,11 +729,44 @@ async function chaseSquadSizeOf(
   completed: InningsRow,
 ): Promise<number | null> {
   if (!isDecidingInnings(match, completed.innings_number)) return null;
-  return (
-    (await t.doc<TeamsRow>("teams", completed.team_id))?.roster?.length ?? null
+  const squadOf = async (teamId: string) => {
+    const roster = (await t.doc<TeamsRow>("teams", teamId))?.roster ?? [];
+    // (Where a time is not known, they were there.)
+    const by = (at: string | null) =>
+      roster.filter(
+        (p) => !(Date.parse(p.created_at ?? "") > Date.parse(at ?? "")),
+      ).length;
+    // Not who joined after the end: a correction says the same.
+    const size = by(match.actual_end_time);
+    // (Two are named in any case, those at the crease: no squad yet.)
+    const counts = size !== 2 && by(match.actual_start_time) * 2 >= size;
+    return { size, counts };
+  };
+  const own = await squadOf(completed.team_id);
+  if (own.counts) return own.size;
+  const other = await squadOf(
+    completed.team_id === match.team1_id ? match.team2_id : match.team1_id,
   );
+  return other.counts && other.size >= own.size ? other.size : null;
 }
 
+/**
+ * The same as a finished match's result has it (`chase` as it was then), for
+ * a correction to say the same again: the squads can be others by now. Null
+ * when it was not won by wickets.
+ */
+function chaseSquadSizeSaid(match: MatchesRow, chase: InningsRow): number | null {
+  if (match.win_margin_type !== "wickets" || !match.win_margin) return null;
+  const most = match.win_margin + (chase.total_wickets ?? 0);
+  return match.last_man_stands ? most : most + 1;
+}
+
+/**
+ * Close `completed` and open the next innings or finish the match.
+ * `completedBalls` is the closed innings' ball log when already loaded;
+ * otherwise the penalty runs awarded to the next batting side come from the
+ * innings' `carried_penalties` (see {@link carriedPenaltyBalls}).
+ */
 async function applyAdvance(
   t: ScoringTx,
   match: MatchesRow,
@@ -1001,7 +1031,9 @@ async function settleResult(
       allInnings: all,
       teamNames: await teamNamesOf(t, match),
       now,
-      chaseSquadSize: await chaseSquadSizeOf(t, match, last),
+      chaseSquadSize:
+        chaseSquadSizeSaid(match, lastBefore) ??
+        (await chaseSquadSizeOf(t, match, last)),
     },
     newId(),
   );

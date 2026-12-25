@@ -1,6 +1,7 @@
 import type { CupMatch, Standing, TournamentPage } from "../data/tournament";
 import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
-import { bracketMatches, groupsOfMatches, groupStandings, remainingMatchesByTeam } from "~/lib/tournament-scheduler";
+import { fitsStatus, latestFirst } from "~/lib/match-groups";
+import { bracketMatches, groupsOfMatches, groupStandings, remainingMatchesByTeam, tableMatches } from "~/lib/tournament-scheduler";
 import { evaluateQualification } from "~/lib/tournament-standings";
 import { teamsIn } from "./page";
 
@@ -22,17 +23,19 @@ export interface TableOf {
 export const NO_GROUP = "No group";
 
 /**
- * One table, or one for each group. The stored table counts every match, the
- * knockout's too: a group's own is the planner's, which says who goes on.
+ * One table, or one for each group. The stored table counts every match of a
+ * cup, the knockout's too: a group's own is the planner's, which says who goes
+ * on. A league's is the stored one, which leaves its final out.
  */
-export function tablesOf({ tournament: { tournament_format: format }, entries, table, matches }: Pick<TournamentPage, "tournament" | "entries" | "table" | "matches">): TableOf[] {
+export function tablesOf({ tournament, entries, table, matches }: Pick<TournamentPage, "tournament" | "entries" | "table" | "matches">): TableOf[] {
+  const format = tournament.tournament_format;
   const bracket = bracketMatches(matches);
   const groups = groupsOfMatches(bracket);
   const inIt = teamsIn(entries).map((e) => e.team_id);
-  if (!groups.length) return [{ name: null, rows: table, left: isBracketFormat(format) ? null : remainingMatchesByTeam(inIt, matches, meetingsOf(format)) }];
+  const decided = bracket.some((m) => m.stage === "knockout");
+  if (!groups.length) return [{ name: null, rows: table, left: isBracketFormat(format) || decided ? null : remainingMatchesByTeam(inIt, tableMatches(tournament, matches), meetingsOf(format)) }];
   const stored = new Map(table.map((r) => [r.team_id, r]));
   const standings = groupStandings(groups, bracket, table);
-  const decided = bracket.some((m) => m.stage === "knockout");
   const none = table.filter((r) => !groups.some((g) => g.teamIds.includes(r.team_id)));
   return [
     ...groups.map(({ name, teamIds }) => {
@@ -131,6 +134,9 @@ const formIn = (teamId: string, m: CupMatch): Form =>
 const isPlayed = (m: CupMatch) => m.status === "completed" || m.status === "abandoned";
 
 export const matchesOf = (teamId: string, matches: CupMatch[]) => matches.filter((m) => m.team1_id === teamId || m.team2_id === teamId);
+
+/** What is over, the latest first. */
+export const playedOf = (matches: CupMatch[]) => matches.filter((m) => fitsStatus(m.status, "completed")).sort(latestFirst);
 
 /** A team's last five results, the latest last. `matches`: the first played first. */
 export const formOf = (teamId: string, matches: CupMatch[]): Form[] => matchesOf(teamId, matches).filter(isPlayed).slice(-5).map((m) => formIn(teamId, m));

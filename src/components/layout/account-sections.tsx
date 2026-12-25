@@ -29,7 +29,7 @@ import { Button } from "~/components/ui/button";
 import { useAuth } from "~/lib/auth";
 import { firebaseAppCheckSiteKey } from "~/lib/firebase/config";
 import { useSignOut, useUsername } from "~/lib/hooks/useAccount";
-import { SUPPORT_EMAIL } from "~/lib/legal/text";
+import { OFFICER, SUPPORT_EMAIL } from "~/lib/legal/text";
 import { useTheme, type Theme } from "~/lib/theme-provider";
 
 const PLACES = [
@@ -266,12 +266,16 @@ export function AboutSection() {
           leading={<RowIcon icon={FileText} />}
           title="Terms"
         />
-        {/* The address itself: not everybody has an app for mail here. */}
+        {/* The name and the address themselves: this is the one step from Home. */}
         <ListRow
-          href={`mailto:${SUPPORT_EMAIL}`}
+          href="/contact"
           leading={<RowIcon icon={Mail} />}
-          title="Write to us"
-          subtitle={SUPPORT_EMAIL}
+          title="Contact and complaints"
+          subtitle={
+            <span className="whitespace-normal wrap-break-word">
+              Grievance Officer: {OFFICER}, {SUPPORT_EMAIL}
+            </span>
+          }
         />
       </ListCard>
       {user && (

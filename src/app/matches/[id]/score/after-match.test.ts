@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BattingPerformance } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
-import { offersSuperOver, potmChoices, totalsLine } from "./after-match";
+import { againWords, mayPlayAgain, offersSuperOver, potmChoices, totalsLine, whenNext } from "./after-match";
 
 const bat = (id: string, runs: number): BattingPerformance => ({
   id, match_id: "m1", innings_id: "inn-1", user_id: id, runs_scored: runs, balls_faced: runs, fours: 0, sixes: 0, is_out: false, user: { id, full_name: id },
@@ -61,5 +61,40 @@ describe("who may be player of the match", () => {
 
   it("suggests nobody without figures", () => {
     expect(potmChoices(null, [person("a")]).map((c) => c.suggested)).toEqual([false]);
+  });
+});
+
+describe("what comes after a match", () => {
+  it("is the same two teams again, by the rules they played", () => {
+    expect(againWords(makeMatch({ overs_per_innings: 8 }))).toBe("The same two teams, 8 overs");
+    expect(againWords(makeMatch({ overs_per_innings: 1 }))).toBe("The same two teams, 1 over");
+    expect(againWords(makeMatch({ match_format: "Test", overs_per_innings: null, innings_per_side: 2 }))).toBe("The same two teams, two innings each");
+    expect(againWords(makeMatch({ match_format: "Custom", overs_per_innings: null }))).toBe("The same two teams, the same rules");
+  });
+
+  it("is offered to who scored it, or leads or plays in one of the teams", () => {
+    const over = makeMatch({ status: "completed" });
+    const with1 = (more: object) => ({ ...over, team1: { ...over.team1, ...more } });
+    expect(mayPlayAgain(over, "me", true)).toBe(true);
+    expect(mayPlayAgain(with1({ captain_id: "me" }), "me", false)).toBe(true);
+    expect(mayPlayAgain(with1({ team_players: [{ user_id: "me" }] }), "me", false)).toBe(true);
+    // For anybody else both teams would be left out.
+    expect(mayPlayAgain(over, "me", false)).toBe(false);
+    expect(mayPlayAgain(over, undefined, false)).toBe(false);
+  });
+
+  it("is not that while a match goes on, nor in a tournament, whose matches are made there", () => {
+    expect(mayPlayAgain(makeMatch({ status: "abandoned" }), "me", true)).toBe(true);
+    for (const status of ["scheduled", "live", "cancelled"] as const) expect(mayPlayAgain(makeMatch({ status }), "me", true)).toBe(false);
+    expect(mayPlayAgain(makeMatch({ status: "completed", tournament_id: "cup" }), "me", true)).toBe(false);
+  });
+
+  it("says when the next one is, and where only if that is not here", () => {
+    const now = new Date(2026, 11, 25, 9, 40);
+    const next = { scheduled_at: new Date(2026, 11, 25, 9, 50).toISOString(), venue: "Green Park, pitch 1" };
+    expect(whenNext(next, "Green Park, pitch 1", now)).toBe("Today, 09:50");
+    expect(whenNext(next, "Green Park, pitch 2", now)).toBe("Today, 09:50 · Green Park, pitch 1");
+    expect(whenNext({ scheduled_at: new Date(2026, 11, 27, 8, 0).toISOString(), venue: null }, "Green Park", now)).toBe("Sun 27 Dec, 08:00");
+    expect(whenNext({ scheduled_at: null, venue: null }, null, now)).toBe("No time yet");
   });
 });

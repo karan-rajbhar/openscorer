@@ -141,6 +141,21 @@ describe("one rule's form", () => {
     expect(purse.getAttribute("aria-invalid")).toBeNull();
   });
 
+  it("takes no purse below what a category starts at", () => {
+    show("money", { categories: [{ ...category("a", "Icons"), base_price: 9_000 }] });
+    type(/^Purse per team/, "8000");
+    save();
+    expect(
+      screen.getByLabelText(/^Purse per team/).getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(
+      screen.getByText(
+        "Nobody could bid for players in Icons: they start at 9,000 pts",
+      ),
+    ).toBeTruthy();
+    expect(saveAuctionRules).not.toHaveBeenCalled();
+  });
+
   it("says a mistake whose field is in another rule above the buttons", () => {
     show("squads", { purse: 1_000 });
     type("Smallest squad", "6");

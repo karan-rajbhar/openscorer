@@ -5,6 +5,7 @@ const TO = {
   club: { title: "You are invited to join this club", then: "." },
   team: { title: "You were added to this team", then: ", and your matches here become yours." },
   auction: { title: "You are invited to bid in this auction", then: "." },
+  tournament: { title: "You are invited to score this tournament", then: "." },
   stream: { title: "You are invited to run this stream's graphics", then: "." },
 } as const;
 

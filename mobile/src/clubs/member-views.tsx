@@ -40,7 +40,7 @@ export function Invite({ d: { club } }: ViewProps) {
       setDone({ words: answer.message, send: answer.shareEmail });
       setEmail("");
     }
-    return "error" in answer ? answer : null;
+    return answer;
   });
   return (
     <>

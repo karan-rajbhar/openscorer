@@ -78,7 +78,7 @@ describe("AppShell Component", () => {
     // Google asks for the policy on the home page, whoever looks at it.
     expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
-    expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "mailto:support@openscorer.in");
+    expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
   });
 
   it("starts with a link past the navigation to the page (N26)", () => {

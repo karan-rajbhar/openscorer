@@ -1,3 +1,4 @@
+import { latestFirst } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { textHas } from "~/lib/utils";
 import { isLive } from "./match-words";
@@ -82,7 +83,7 @@ export function partsOf(tab: Tab, { live, next, over }: Partial<Record<Of, Liste
   if (over && (over.state === "loading" || over.matches.length || over.foot)) {
     title("Results");
     if (over.state === "loading") parts.push({ key: "wait", kind: "wait" });
-    parts.push(...rowsOf(over.matches, now));
+    parts.push(...rowsOf([...over.matches].sort(latestFirst), now));
     foot("over", over);
   }
   return parts;
@@ -92,15 +93,13 @@ export function partsOf(tab: Tab, { live, next, over }: Partial<Record<Of, Liste
 export const foundSaid = (state: Listed["state"], count: number, more: boolean): string =>
   state === "loading" ? "Looking through all matches" : `${count}${more ? "+" : ""} found${state === "failed" ? " so far" : ""}`;
 
-const at = (m: Match) => m.scheduled_at ?? "";
-
 /**
  * What was looked for: of what is loaded at once, and what was found among all
  * matches there are. What is on first, then what comes, then what was.
  */
 export function foundOf(loaded: readonly Match[], found: readonly Match[], words: string, now = new Date()): Match[] {
   const fit = loaded.filter((m) => [m.title, m.team1?.name, m.team2?.name, m.venue].some((v) => textHas(v, words)));
-  const all = [...new Map([...fit, ...found].map((m) => [m.id, m])).values()].sort((a, b) => at(a).localeCompare(at(b)));
+  const all = [...new Map([...fit, ...found].map((m) => [m.id, m])).values()].sort((a, b) => latestFirst(b, a));
   const coming = all.filter((m) => m.status === "scheduled" && !isOverdue(m, now));
   const was = all.filter((m) => !isLive(m) && !coming.includes(m));
   return [...all.filter(isLive), ...coming, ...was.reverse()];

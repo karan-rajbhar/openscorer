@@ -8,7 +8,8 @@
  *   of a club they run) and the clubs they run;
  * - {@link fetchWizardScope}: what the current picks add: the selected
  *   tournament's confirmed teams, the selected club's teams, and the
- *   tournament / clubs named by the link or by the picked teams.
+ *   tournament / clubs named by the link or by the picked teams;
+ * - {@link fetchMatchBefore}: the match a new one goes by ("Play again").
  *
  * Together they hold every team, tournament and club `teamGroups`,
  * `selectableTournaments` and `selectableClubs` can show.
@@ -18,6 +19,7 @@ import { sortRows } from "~/lib/firebase/filters";
 import type { QueryBuilder } from "~/lib/firebase/query-builder";
 import type { SourceName } from "~/lib/firebase/types";
 import { CLUB_ADMIN_ROLES } from "~/lib/firebase/who-may";
+import { MATCH_BEFORE_FIELDS, type MatchBefore } from "./match-setup";
 
 export interface WizardTeam {
   id: string;
@@ -289,4 +291,18 @@ export async function fetchWizardScope(
     tournaments: tournamentsOf(merged([tournaments]).rows),
     clubs: clubsOf(merged([clubs]).rows),
   };
+}
+
+/** The match a new one goes by (`?again=`, 1 read); null when it is gone. */
+export async function fetchMatchBefore(
+  db: WizardClient,
+  id: string,
+): Promise<MatchBefore | null> {
+  const { data, error } = await db
+    .from("matches")
+    .select(MATCH_BEFORE_FIELDS.join(", "))
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
 }

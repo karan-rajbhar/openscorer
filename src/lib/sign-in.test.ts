@@ -12,6 +12,7 @@ describe("signInHref (N31)", () => {
   it("goes on to Home from the texts one reads before it", () => {
     expect(signInHref("/terms")).toBe("/auth/login");
     expect(signInHref("/privacy")).toBe("/auth/login");
+    expect(signInHref("/contact")).toBe("/auth/login");
   });
 
   it("has nowhere to come back to from the landing or sign-in page", () => {

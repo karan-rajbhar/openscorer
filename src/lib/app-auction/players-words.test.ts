@@ -251,11 +251,15 @@ describe("a pasted list", () => {
     expect(lineSaid(line("out"))).toBe("Left out");
     expect(inSaid(["Asha Rao", "Bala Iyer"])).toBe("Already in the auction: Asha Rao, Bala Iyer");
     expect(inSaid(Array.from({ length: 12 }, (_, i) => `A${i}`))).toBe("Already in the auction: A0, A1, A2, A3, A4, A5, A6, A7 and 4 more");
+    expect(inSaid(["Asha Rao"], "the team")).toBe("Already in the team: Asha Rao");
+    // Called the auction there too, as it always was.
+    expect(inSaid(["Asha Rao"], "the pool")).toBe("Already in the auction: Asha Rao");
     expect(twiceSaid(["Ravi"])).toBe("Twice in your list, and added once: Ravi. If they are two people, add the other one by name.");
   });
 
   it("goes in parts the server takes", async () => {
-    const { MAX_ADD, MAX_NEW_AT_ONCE, MAX_PLAYER_NAME } = await import("~/lib/auction/store");
+    const { MAX_ADD } = await import("~/lib/auction/store");
+    const { MAX_NEW_AT_ONCE, MAX_PLAYER_NAME } = await import("~/lib/auction/new-names");
     expect(AT_ONCE.known).toBe(MAX_ADD);
     expect(AT_ONCE.fresh).toBeLessThanOrEqual(MAX_NEW_AT_ONCE);
     // A sentence is no name. Cut as the server cuts it, it is still found in the auction afterwards.

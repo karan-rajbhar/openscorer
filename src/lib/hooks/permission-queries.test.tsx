@@ -73,6 +73,29 @@ describe("who may run the graphics of a match's stream", () => {
     await result.current.refetch();
     await waitFor(() => expect(result.current.data).toBe(true));
   });
+
+  // They looked at the stream's page, were invited, and opened the link.
+  it("is asked again by the next page after a no, not after a yes", async () => {
+    const client = new QueryClient();
+    const open = async (says: boolean) => {
+      const { result, unmount } = renderHook(
+        () => useCanProduceOverlayQuery("m1", "viewer"),
+        {
+          wrapper: ({ children }) => (
+            <QueryClientProvider client={client}>{children}</QueryClientProvider>
+          ),
+        },
+      );
+      await waitFor(() => expect(result.current.data).toBe(says));
+      unmount();
+    };
+    rpc.mockClear();
+    await open(false);
+    rpc.mockResolvedValueOnce({ data: true, error: null });
+    await open(true);
+    await open(true);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("Add to club", () => {

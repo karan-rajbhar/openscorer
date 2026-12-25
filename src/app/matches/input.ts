@@ -10,6 +10,13 @@
 
 import { z } from "zod";
 import type { AbandonParams, MatchSettingsUpdate } from "~/lib/match-changes";
+import {
+  MATCH_MINUTES,
+  MOST_A_DAY,
+  MOST_PITCHES,
+  type TimetablePlan,
+} from "~/lib/timetable";
+import type { MatchMove } from "~/lib/timetable-moves";
 import type { PlayAction } from "./mutations";
 import type { RescheduleInput } from "./reschedule";
 import type { MatchFormData } from "./types";
@@ -75,6 +82,8 @@ const rules = {
   wideCountsAsBallFaced: optional(yesNo("wides as balls faced")),
   wideRunsToBatsman: optional(yesNo("wides to the batter")),
   noballExtrasToBatsman: optional(yesNo("no-balls to the batter")),
+  freeHit: optional(yesNo("free hit")),
+  noBallCountsAsBallFaced: optional(yesNo("no-balls as balls faced")),
   clubSide: optional(
     z.enum(["both", "team1", "team2"], {
       error: "Choose which side plays for the club",
@@ -92,6 +101,9 @@ const overs = z
   .max(MAX_OVERS, `Overs per innings can be at most ${MAX_OVERS}`);
 
 const PICK_TEAMS = "Both Team 1 and Team 2 must be selected";
+/** More than score one match. */
+const MAX_SCORERS = 20;
+const PICK_SCORERS = `Choose up to ${MAX_SCORERS} people who score it too`;
 
 export const newMatchInput = z.object({
   ...rules,
@@ -115,6 +127,10 @@ export const newMatchInput = z.object({
   clubId: optional(id("Choose a club from the list")),
   tournamentId: optional(id("Choose a tournament from the list")),
   seasonId: optional(id("Choose a season from the list")),
+  scorerIds: optional(
+    z.array(id(PICK_SCORERS), PICK_SCORERS).max(MAX_SCORERS, PICK_SCORERS),
+  ),
+  scorersOf: optional(id(PICK_SCORERS)),
 } satisfies Fields<MatchFormData>, NOTHING_SENT);
 
 export const matchSettingsInput = z.object({
@@ -125,8 +141,6 @@ export const matchSettingsInput = z.object({
   oversPerInnings: optional(overs),
   // Null: not set. A target's own rule (`isTargetRuns`) is the action's.
   targetRuns: z.number({ error: "The target must be at least 1 run" }).nullish(),
-  freeHit: optional(yesNo("free hit")),
-  noBallCountsAsBallFaced: optional(yesNo("no-balls as balls faced")),
 } satisfies Fields<MatchSettingsUpdate>, NOTHING_SENT);
 
 const cleared = <T extends z.ZodType<string>>(schema: T) =>
@@ -138,6 +152,39 @@ export const rescheduleInput = z.object({
   umpire1Name: cleared(umpire),
   umpire2Name: cleared(umpire),
 } satisfies Fields<RescheduleInput>, NOTHING_SENT);
+
+/** When the matches of a tournament are played, as its organiser is asked. */
+export const timetablePlanInput = z.object({
+  every: z.enum(["once", "day", "week"], {
+    error: "Choose one day, every day or every week",
+  }),
+  minutes: whole(
+    MATCH_MINUTES.min,
+    MATCH_MINUTES.max,
+    `A match takes between ${MATCH_MINUTES.min} and ${MATCH_MINUTES.max} minutes`,
+  ),
+  pitches: whole(1, MOST_PITCHES, `Choose 1 to ${MOST_PITCHES} pitches`),
+  perDay: optional(
+    whole(1, MOST_A_DAY, `Choose 1 to ${MOST_A_DAY} matches a day`),
+  ),
+  zone: optional(text("the time zone", 64)),
+} satisfies Fields<TimetablePlan>, NOTHING_SENT);
+
+/** More than any tournament makes. */
+const MOST_MOVES = 500;
+const PICK_MATCHES = `Choose 1 to ${MOST_MOVES} matches`;
+
+export const matchMovesInput = z
+  .array(
+    z.object({
+      id: id("Choose a match of the tournament"),
+      at: time.refine(Boolean, PICK_A_TIME),
+      pitch: whole(1, MOST_PITCHES, `Choose 1 to ${MOST_PITCHES} pitches`).nullish(),
+    } satisfies Fields<MatchMove>, NOTHING_SENT),
+    { error: PICK_MATCHES },
+  )
+  .min(1, PICK_MATCHES)
+  .max(MOST_MOVES, PICK_MATCHES);
 
 export const abandonInput = z.object({
   reason: text("the reason", 500).min(1, "Choose a reason"),

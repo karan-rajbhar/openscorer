@@ -25,14 +25,6 @@ describe("local date and time inputs", () => {
   });
 });
 
-describe("weekdayOf", () => {
-  it("names a date field's weekday, and nothing for a non-date", async () => {
-    const { weekdayOf } = await import("./local-datetime");
-    expect(weekdayOf("2026-11-22")).toBe("Sunday");
-    expect(weekdayOf("")).toBe("");
-  });
-});
-
 describe("the first day offered for fixtures", () => {
   const now = new Date(2026, 11, 22, 14, 30);
 

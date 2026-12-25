@@ -17,6 +17,7 @@ import { askingAgain } from "../after-save";
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError } from "../query-builder";
+import type * as StorageModule from "../storage";
 import { parseScoreBasis } from "~/lib/score-basis";
 import {
   canDeleteMatch,
@@ -39,6 +40,10 @@ import {
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import {
+  changeTournamentScorer,
+  inviteTournamentScorer,
+} from "./tournament-scorers";
+import {
   answerClaim,
   claimPlayer,
   claimsAfterMatch,
@@ -54,6 +59,7 @@ import {
   type ClaimContext,
 } from "./claims";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
+import { deleteTeam, whyTeamStays } from "./delete-team";
 import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
   addTeamPlayer,
@@ -108,6 +114,8 @@ export interface RpcContext {
   user: AppUser | null;
   /** Whether the account was disabled in Firebase Auth (server only). */
   isBlocked?: (uid: string) => Promise<boolean>;
+  /** The files that were uploaded (server only). */
+  storage?: typeof StorageModule.storage;
 }
 
 type Args = Record<string, unknown>;
@@ -431,6 +439,43 @@ export async function callRpc(
         args.p_streams === true,
         ctx.uid,
       );
+    // The list first, then its matches: said again, these two finish what a
+    // database that did not answer left.
+    case "change_tournament_scorer":
+      return askingAgain(() =>
+        changeTournamentScorer(
+          ctx.ds,
+          str(args, "p_tournament_id"),
+          str(args, "p_user_id"),
+          args.p_scores === true,
+          ctx.uid,
+        ),
+      );
+    case "invite_tournament_scorer":
+      return askingAgain(() =>
+        inviteTournamentScorer(
+          ctx.ds,
+          ctx.uid,
+          str(args, "p_email"),
+          str(args, "p_tournament_id"),
+        ),
+      );
+    case "invited_tournament_scorers":
+      return invitedToMatch(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_tournament_id"),
+        "scorer_tournament_ids",
+      );
+    case "take_tournament_scorer_invite_back":
+      await takeInviteBack(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_invitation_id"),
+        str(args, "p_tournament_id"),
+        "scorer_tournament_ids",
+      );
+      return null;
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));
     case "invited_scorers":
@@ -507,6 +552,18 @@ export async function callRpc(
         { ds: ctx.ds, db: ctx.db, uid: ctx.uid },
         str(args, "p_match_id"),
         typeof args.p_confirm_title === "string" ? args.p_confirm_title : "",
+      );
+    case "preview_delete_team":
+      return whyTeamStays({ ds: ctx.ds, uid: ctx.uid }, str(args, "p_team_id"));
+    case "delete_team":
+      return deleteTeam(
+        {
+          ds: ctx.ds,
+          db: ctx.db,
+          uid: ctx.uid,
+          deletePhotos: async (id) => ctx.storage?.from("team-logos").removeAll(id),
+        },
+        str(args, "p_team_id"),
       );
     case "delete_unplayed_fixtures":
       return deleteUnplayedFixtures(

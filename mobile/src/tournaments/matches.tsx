@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarDays } from "lucide-react-native";
+import { CalendarClock, CalendarDays, Clock, Share2 } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
@@ -7,7 +7,7 @@ import { MatchCard } from "@/matches/match-card";
 import { MatchRows } from "@/matches/match-rows";
 import { Crest } from "@/ui/avatar";
 import { IconButton } from "@/ui/button";
-import { SectionTitle } from "@/ui/list";
+import { List, Row, SectionTitle } from "@/ui/list";
 import { Press } from "@/ui/press";
 import { Empty } from "@/ui/states";
 import { Segmented } from "@/ui/tabs";
@@ -18,7 +18,7 @@ import { fitsStatus, matchGroupsOf } from "~/lib/match-groups";
 import { teamsIn } from "./page";
 import { byStage, stageOf } from "./rounds";
 import type { SheetView } from "./sheet";
-import { matchesOf } from "./table";
+import { matchesOf, playedOf } from "./table";
 
 /** On now: a card each, or a line each when there are many. */
 export function LiveNow({ matches }: { matches: CupMatch[] }) {
@@ -40,11 +40,12 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
   // Where the action is: nothing left to come, and it opens with the results.
   const part = (both && asked) || (some("upcoming", matches).length > 0 ? "upcoming" : "results");
   const shown = team ? matchesOf(team, matches) : matches;
-  const rows = part === "upcoming" ? some(part, shown) : some(part, shown).reverse();
+  const rows = part === "upcoming" ? some(part, shown) : playedOf(shown);
   const now = new Date();
   const late = rows.filter((m) => isOverdue(m, now));
   const teams = [...new Map(matches.flatMap((m) => [m.team1, m.team2]).map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  const move = organiser && part === "upcoming" && !isTournamentOver(t.status);
+  const toCome = part === "upcoming" && !isTournamentOver(t.status);
+  const move = organiser && toCome;
   const rowsOf = (listed: CupMatch[]) => (
     <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Day, time, ground or umpires of ${m.team1.name} v ${m.team2.name}`} onPress={() => onView({ move: m.id })} /> : undefined} />
   );
@@ -53,7 +54,14 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
       {teams.length > FEW_TEAMS ? <TeamFilter teams={teams} value={team} onChange={setTeam} /> : null}
       <LiveNow matches={matchGroupsOf(shown).live} />
       {both ? <Segmented label="Which matches" items={PARTS} value={part} onChange={setAsked} /> : null}
-      {byStage(rows.filter((m) => !late.includes(m))).map(({ stage, matches: listed }) => (
+      {toCome ? (
+        <List>
+          {organiser
+            ? <Row icon={Clock} title="Times" note="Move, plan again or send" onPress={() => onView("times")} />
+            : <Row icon={Share2} title="Send the times" note="A picture or text for your group" onPress={() => onView("send")} />}
+        </List>
+      ) : null}
+      {byStage(rows.filter((m) => !late.includes(m)), d).map(({ stage, matches: listed }) => (
         <Fragment key={`${part} ${team} ${stage}`}>
           {stage ? <SectionTitle title={stage} /> : null}
           {rowsOf(listed)}

@@ -11,6 +11,10 @@
 const asParam = (email: string) =>
   encodeURIComponent(email).replace("%40", "@");
 
+/** To somebody signed in who may not do what such a link is for. Which of the two it is, nobody can tell here. */
+export const NOT_LET_IN =
+  "If you were invited, the invitation no longer holds or is for another email. Ask whoever sent you the link.";
+
 /** `page`, for whoever was invited by this email. */
 export const invitedTo = (page: string, email: string): string =>
   `${page}${page.includes("?") ? "&" : "?"}invite=${asParam(email)}`;

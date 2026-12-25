@@ -30,6 +30,7 @@ import {
   typedLadder,
 } from "~/lib/auction/levels";
 import {
+  changedRules,
   cleanRules,
   MAX_SLABS,
   MAX_TIMER_SECONDS,
@@ -55,7 +56,7 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 /**
  * The auction's rules, one line each in plain words: a tap opens the few
  * fields of that one alone (`RuleList`, `PartForm`). Figures are typed as text and checked by
- * the same `cleanRules` the server runs, so a mistake is said under its
+ * the same `changedRules` the server runs, so a mistake is said under its
  * field, with focus on it, before anything is sent (`/design`, a form sent
  * with mistakes). What the server refuses is a callout above the buttons.
  */
@@ -955,14 +956,13 @@ function PartForm({
   };
 
   const save = async () => {
-    const next = rulesWith(rules, part, draft);
     const level = part === "steps" ? levelMistake(draft.increments) : null;
     if (level) {
       mistake(level.field, level.message);
       return;
     }
     try {
-      cleanRules(next);
+      changedRules(rules, changeOf(part, draft));
     } catch (err) {
       mistake(
         err instanceof AuctionError ? err.field : null,

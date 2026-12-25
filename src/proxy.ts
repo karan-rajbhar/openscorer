@@ -62,6 +62,7 @@ export const config = {
     { source: "/matches/:id/score", has: [{ type: "query", key: "invite" }] },
     { source: "/clubs/:id", has: [{ type: "query", key: "invite" }] },
     { source: "/teams/:id", has: [{ type: "query", key: "invite" }] },
+    { source: "/tournaments/:id", has: [{ type: "query", key: "invite" }] },
     {
       source: "/tournaments/:id/auction",
       has: [{ type: "query", key: "invite" }],

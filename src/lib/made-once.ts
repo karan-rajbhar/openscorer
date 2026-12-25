@@ -1,9 +1,10 @@
 /**
  * A request sent twice makes one thing. On a weak signal the answer gets
  * lost and the person taps again, or the second tap arrives while the first
- * is still being served, and nobody can delete the second team or club. So
- * the app gives a request an id of its own and sends it along each time.
- * The site, and an older app, send none: there each request makes another.
+ * is still being served. A second team or club has part of the matches, and
+ * nobody can delete a club. So the app gives a request an id of its own and
+ * sends it along each time. The site, and an older app, send none: there each
+ * request makes another.
  */
 
 import { answerOf } from "~/lib/firebase/permissions";

@@ -1,11 +1,13 @@
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { View } from "react-native";
+import { useViewerQuery, type TournamentPage } from "@/data/tournament";
 import { useOtherAccount } from "@/data/use-other-account";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
 import { T } from "@/ui/text";
+import { isTournamentOver } from "~/app/tournaments/rules";
 import { useAuth } from "~/lib/auth";
 import { useMatchAdminQuery } from "~/lib/hooks/useMatchQueries";
 import { invitedEmail } from "~/lib/invited";
@@ -57,4 +59,12 @@ export function InvitedToScore({ match }: { match: Match }) {
   const { data: mayScore } = useMatchAdminQuery(match.id, user?.id);
   const over = match.status === "completed" || match.status === "abandoned";
   return <Invited to="match" needed={!over && (!user || mayScore === false)} onIn={() => router.replace(`/matches/${match.id}/score`)} />;
+}
+
+/** On the page of a tournament, for somebody who is to score all its matches: from here they go on to those. */
+export function InvitedToScoreAll({ tournament: t, onIn }: { tournament: TournamentPage["tournament"]; onIn: () => void }) {
+  const { user } = useAuth();
+  const { data: viewer } = useViewerQuery(t.id);
+  const scores = viewer?.organiser || Boolean(user && t.scorer_ids?.includes(user.id));
+  return <Invited to="tournament" needed={(!user || viewer !== undefined) && !scores && !isTournamentOver(t.status)} onIn={onIn} />;
 }

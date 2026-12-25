@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, UserPlus, UsersRound } from "lucide-react-native";
+import { UserPlus, UsersRound } from "lucide-react-native";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -16,6 +16,7 @@ import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { addAuctionPlayers, addNewAuctionPlayer, getAuctionPoolCandidates } from "~/app/tournaments/auction-actions";
 import { useAim } from "~/components/auction/use-aim";
+import { intoAuction } from "~/lib/auction/into-auction";
 import { withoutContact } from "~/lib/auction/names";
 import type { PoolSource } from "~/lib/auction/store";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
@@ -25,7 +26,7 @@ import { textHas } from "~/lib/utils";
 import { FEW } from "../board-words";
 import { entryKey } from "../entry";
 import { addKnown, requests, Rows, Tick, useSendPlayers, type AddOf, type Shown, type Skipped } from "./add-parts";
-import { usePaste } from "./players-paste";
+import { PasteRow, usePaste } from "./players-paste";
 import { addedSaid, byFirstName, fullSaid, outSaid, partSaid, playersSaid } from "./players-words";
 
 /** The ways in: one after the other, a list of names, or everybody of a club or a squad. */
@@ -53,7 +54,7 @@ export function AddSheet({ now, club, open, onClose }: Pick<AddOf, "now" | "club
     ...sends, now, club, people,
     went: (names, skipped = []) => setDone((is) => ({ names: [...is.names, ...names], skipped: [...is.skipped.filter((s) => skipped.every((again) => again.id !== s.id)), ...skipped] })),
   };
-  const paste = usePaste(of, open, () => setWay((is) => (is.at === "paste" ? FIND : is)));
+  const paste = usePaste({ ...of, clubId: club?.id, into: intoAuction(now.id) }, open, () => setWay((is) => (is.at === "paste" ? FIND : is)));
   const find = useFind(of, { done, waiting: paste.waiting, onWay: setWay, onClose });
   const many = useMany(of, way, setWay);
   const { title, note, body, footer, back } = way.at === "paste" ? paste : way.at === "many" ? many : find;
@@ -118,7 +119,7 @@ function useFind({ now, club, people, send, busy, went }: AddOf, { done, waiting
         <>
           <T v="small" c="muted">Type a name. Who is not on OpenScorer yet is added by it too.</T>
           <List>
-            <Row testID="way-paste" icon={ClipboardList} title="Paste a list of names" note={waiting ? `${waiting} ${waiting === 1 ? "name is" : "names are"} waiting there` : "From WhatsApp or a note"} onPress={() => onWay({ at: "paste" })} />
+            <PasteRow waiting={waiting} onPress={() => onWay({ at: "paste" })} />
             {club ? <Row testID="way-club" icon={UsersRound} title={`Everybody of ${club.name}`} titleLines={0} onPress={() => onWay({ at: "many", from: { kind: "club" }, name: `Everybody of ${club.name}` })} /> : null}
             {now.auction.teams.map((team) => (
               <Row
@@ -199,7 +200,7 @@ function useMany({ now, people, send, busy, went }: AddOf, way: Way, onWay: Disp
   const add = () => {
     let done = landed;
     setGoal({ of: way, ids: goal ?? coming.map((p) => p.id) });
-    void send("add many", () => addKnown(now.id, coming, (players, skipped) => {
+    void send("add many", () => addKnown(intoAuction(now.id), coming, (players, skipped) => {
       done += players.length;
       went(players.map((p) => p.name), skipped);
     }), () => {

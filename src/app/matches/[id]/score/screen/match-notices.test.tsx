@@ -1,14 +1,23 @@
-import { render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const askedAbout = vi.hoisted(() => vi.fn());
 vi.mock("~/components/matches/club-suggestion", () => ({
   ClubSuggestionCard: ({ match }: { match: unknown }) => void askedAbout(match),
 }));
 
+/** What a scorer goes on to, as `useNextStep` has it. */
+let step: NextStep | null;
+vi.mock("./use-next-step", () => ({ useNextStep: () => step }));
+
 import { makeInnings, makeMatch } from "~/test/factories";
 import { MatchNotices } from "./match-notices";
+import type { NextStep } from "./use-next-step";
 import type { LoadedScreen } from "./use-scoring-screen";
+
+beforeEach(() => {
+  step = null;
+});
 
 it("says how the match ended, and who goes through where nobody won", () => {
   const match = makeMatch({
@@ -62,4 +71,29 @@ it("asks about the match's club with both squads, as only they tell which one it
       team2: expect.objectContaining({ team_players: squad("b1") }),
     }),
   );
+});
+
+it("leads a scorer on to what comes next, after a match given up too", () => {
+  step = { kind: "match", title: "Next: Tin Shed v Copper Mill", note: "Today, 09:50 · Riverside Cricket Ground", path: "/matches/m2/score" };
+  for (const status of ["completed", "abandoned"] as const) {
+    const s = { match: makeMatch({ status }), isScorer: true, matchShare: {}, battingTeamPlayers: [], bowlingTeamPlayers: [] } as unknown as LoadedScreen;
+    const { unmount } = render(<MatchNotices s={s} />);
+    expect(screen.getByRole("link", { name: "Next: Tin Shed v Copper Mill Today, 09:50 · Riverside Cricket Ground" })).toHaveAttribute("href", "/matches/m2/score");
+    // Where it is played comes last, and must not be cut off.
+    expect(screen.getByText(/Riverside Cricket Ground$/)).toHaveClass("whitespace-normal");
+    unmount();
+  }
+});
+
+it("leads nowhere without a signal, and asks again when it did not load", () => {
+  const s = { match: makeMatch({ status: "completed" }), isScorer: true, matchShare: {}, battingTeamPlayers: [], bowlingTeamPlayers: [] } as unknown as LoadedScreen;
+  step = { kind: "again", title: "Play again", note: "Needs a signal: try again later", path: null };
+  const { rerender } = render(<MatchNotices s={s} />);
+  expect(screen.getByText("Needs a signal: try again later")).toBeInTheDocument();
+  expect(screen.queryByRole("link")).toBeNull();
+  const retry = vi.fn();
+  step = { kind: "match", title: "Next match", note: "It did not load. Tap to try again.", path: null, retry };
+  rerender(<MatchNotices s={s} />);
+  fireEvent.click(screen.getByRole("button", { name: /Next match/ }));
+  expect(retry).toHaveBeenCalled();
 });

@@ -37,10 +37,10 @@ for (const file of [
   ...["card", "press", "switch", "text", "theme"].map((name) => `${APP}/src/ui/${name}`),
   ...["avatar", "button", "field", "states", "text", "theme"].map((name) => `@/ui/${name}`),
   "@/bridge/haptics", "@/bridge/toast", "@/bridge/use-online", "@/data/streams", "@/data/use-act", "@/scoring/ask", "@tanstack/react-query",
-  "~/app/invitations/actions", "~/app/matches/streamers", "~/lib/auth",
+  "~/app/invitations/actions", "~/app/matches/streamers", "~/app/tournaments/scorers", "~/lib/auth",
 ]) vi.doMock(file, () => parts);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
-for (const file of ["ui/list", "scoring/people", "scoring/invited-scorers"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
+for (const file of ["ui/list", "ui/load-state", "scoring/people", "scoring/named-people", "scoring/invited-scorers"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 
 const { InvitedScorers } = (await import("../../../mobile/src/scoring/invited-scorers" as string)) as { InvitedScorers: ComponentType<{ match: InviteMatch; from?: string; offline: boolean }> };
 const { Streamers } = (await import("../../../mobile/src/streams/streamers" as string)) as { Streamers: ComponentType<{ matchId: string }> };

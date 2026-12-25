@@ -12,6 +12,7 @@ import {
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
+import { fetchNextMatch } from "~/app/matches/next-match";
 import {
   fetchListMatch,
   fetchMatchList,
@@ -24,6 +25,7 @@ import {
   offerAddToClub,
 } from "~/app/matches/club-data";
 import {
+  fetchMatchBefore,
   fetchWizardBase,
   fetchWizardScope,
   hasClubRecords,
@@ -31,10 +33,10 @@ import {
   type WizardScope,
 } from "~/app/matches/create/wizard-data";
 import { ballEventsOfOver, ballLogContext, mergeOvers } from "~/lib/ball-log";
-import { sortRows } from "~/lib/firebase/filters";
 import { readDoc } from "~/lib/firebase/realtime";
 import { OVERS_COLLECTION, type OversRow } from "~/lib/firebase/scorecard";
 import { putMatch, rereadAround } from "~/lib/listed-match";
+import { latestFirst } from "~/lib/match-groups";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
   applyLiveScorecard,
@@ -93,13 +95,15 @@ export type {
 /**
  * The match wizard's own teams, tournaments and clubs (indexed queries
  * from the browser Firestore client, `fetchWizardBase`), cached for 5
- * minutes.
+ * minutes. `anew`: read again behind that in any case, by this page
+ * (`isFetchedAfterMount`).
  */
-export function useMatchWizardDataQuery(userId?: string | null) {
+export function useMatchWizardDataQuery(userId?: string | null, anew = false) {
   return useQuery<MatchWizardData>({
     queryKey: ["matchWizardData", userId ?? "anon"],
     queryFn: () => fetchWizardBase(createClient(), userId),
     staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnMount: anew ? "always" : true,
     gcTime: 10 * 60 * 1000,
   });
 }
@@ -127,6 +131,35 @@ export function useMatchWizardScopeQuery(scope: WizardScope) {
     ),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+  });
+}
+
+/** The match a new one goes by ("Play again", `fetchMatchBefore`), read once. */
+export function useMatchBeforeQuery(matchId?: string | null) {
+  return useQuery({
+    queryKey: ["matchBefore", matchId ?? ""],
+    queryFn: () => fetchMatchBefore(createClient(), matchId!),
+    enabled: Boolean(matchId),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The match a scorer goes on to once `over`, one of a tournament, is done
+ * (`fetchNextMatch`). Null asks nothing: that is for all who only look. Not
+ * under "matches", which any change of a match reads again.
+ */
+export function useNextMatchQuery(
+  over: { id: string; tournament_id: string; venue?: string | null } | null,
+  userId?: string | null,
+  inFront = true,
+) {
+  return useQuery({
+    queryKey: ["nextMatch", over?.id ?? "", userId ?? ""],
+    queryFn: () => fetchNextMatch(createClient(), over!, userId!),
+    enabled: Boolean(over && userId && inFront),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -617,6 +650,7 @@ export interface HistoricalMatchSummary {
   status: string | null;
   tournament_snapshot?: { name: string | null } | null;
   scheduled_at: string | null;
+  actual_end_time?: string | null;
   venue: string | null;
   winning_team_id: string | null;
   result_type: string | null;
@@ -649,6 +683,7 @@ const HEAD_TO_HEAD_SELECT = `
   status,
   tournament_snapshot,
   scheduled_at,
+  actual_end_time,
   venue,
   winning_team_id,
   result_type,
@@ -693,12 +728,8 @@ export async function fetchHeadToHead(
       rows.push(row);
     }
   }
-  // As `.order("scheduled_at", { ascending: false })` (nulls first) over
-  // rows in id order.
   rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return sortRows(rows, [
-    { field: "scheduled_at", ascending: false, nullsFirst: true },
-  ]);
+  return rows.sort(latestFirst);
 }
 
 /**
@@ -804,7 +835,8 @@ export function useCanProduceOverlayQuery(
       return Boolean(data);
     },
     enabled: Boolean(matchId && userId && enabled),
-    staleTime: 5 * 60 * 1000,
+    // A no is not kept: whoever was invited meanwhile opens the page again.
+    staleTime: ({ state }) => (state.data === false ? 0 : 5 * 60 * 1000),
   });
 }
 

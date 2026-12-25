@@ -90,7 +90,7 @@ export function ClubFields({ form, more: open = false, focus = false }: { form: 
   return (
     <>
       <Line {...line} of="name" next="short" label="Name" maxLength={100} autoFocus={focus} autoCapitalize="words" />
-      <Line {...line} of="short" next="place" label="Short name" maxLength={10} autoCapitalize="characters" hint="For its crest, until there is a picture" />
+      <Line {...line} of="short" next="place" label="Short name" maxLength={10} autoCapitalize="characters" hint="Two letters stand in its crest, until there is a picture" />
       <Line {...line} of="place" label="Place" maxLength={120} placeholder="Ground or town" autoCapitalize="words" />
       {more ? (
         <>

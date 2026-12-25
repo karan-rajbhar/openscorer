@@ -1,5 +1,5 @@
 import { useScrollToTop } from "expo-router";
-import { LogIn, Search, Settings, Share2, Users, UserRound, UsersRound } from "lucide-react-native";
+import { LogIn, Mail, Search, Settings, Share2, Users, UserRound, UsersRound } from "lucide-react-native";
 import { useRef, type ComponentRef } from "react";
 import { ScrollView, Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -11,6 +11,7 @@ import { List, Row } from "@/ui/list";
 import { ScreenTitle, useTabInsets } from "@/ui/screen";
 import { useColors } from "@/ui/theme";
 import { useAuth } from "~/lib/auth";
+import { OFFICER, SUPPORT_EMAIL } from "~/lib/legal/text";
 
 /** The site: the app is in no store yet. */
 const tellSomebody = () => void Share.share({ message: `Score your cricket matches ball by ball, and follow others as they are played: OpenScorer\n${SITE_URL}` }).catch(() => undefined);
@@ -36,6 +37,7 @@ export default function More() {
         {user ? <Row icon={UserRound} title="Edit your profile" note="Photo, name, how you bat and bowl" onPress={() => go("/players/edit")} /> : <Row icon={LogIn} title="Sign in" onPress={() => go("/sign-in")} />}
         <Row icon={Settings} title="Settings" onPress={() => go("/settings")} />
         <Row testID="tell-somebody" icon={Share2} title="Tell somebody about Scorer" titleLines={0} onPress={tellSomebody} />
+        <Row icon={Mail} title="Contact and complaints" note={`Grievance Officer: ${OFFICER}, ${SUPPORT_EMAIL}`} noteLines={0} onPress={() => go("/contact")} />
       </List>
     </ScrollView>
   );

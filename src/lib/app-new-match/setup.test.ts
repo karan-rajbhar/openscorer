@@ -53,8 +53,10 @@ describe("the length of a match", () => {
   it("is said as every page says a format", () => {
     expect(lengthWords(rules())).toBe("T20 · 20 overs a side");
     expect(lengthWords(withLength(rules(), "one", 7, 5))).toBe("7 overs a side");
+    expect(lengthWords(withLength(rules(), "one", 1, 5))).toBe("1 over a side");
     expect(lengthWords(withLength(rules(), "test", 20, 4))).toBe("Test · 4 days");
     expect(lengthWords(withLength(rules(), "two", 40, 1))).toBe("Two innings · 1 day · 40 overs an innings");
+    expect(lengthWords(withLength(rules(), "two", 1, 1))).toBe("Two innings · 1 day · 1 over an innings");
   });
 
   it("comes from the tournament, and says so when it was changed", () => {

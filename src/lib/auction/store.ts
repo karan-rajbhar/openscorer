@@ -34,6 +34,7 @@ import {
   assertMayAddPlayers,
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
+import { isWaiting } from "~/lib/firebase/rpc/streamers";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -50,7 +51,6 @@ import type {
   UsersRow,
 } from "~/lib/firebase/types";
 import { USERS_PRIVATE, userIdsByEmail } from "~/lib/firebase/user-private";
-import { similarNamePlayer } from "~/lib/player-search";
 import {
   BATTING_HANDS,
   BOWLING_STYLES,
@@ -67,6 +67,13 @@ import {
 } from "./engine";
 import { auctionMessage } from "./errors";
 import { withoutContact } from "./names";
+import {
+  MAX_NEW_AT_ONCE,
+  MAX_PLAYER_NAME,
+  namesSent,
+  sortNewNames,
+  type HeldNames,
+} from "./new-names";
 import { addOwner, ownerKey } from "./owner-invites";
 import { auctionOf, liveOf, lotOf, poolOf, resultsOf } from "./parse";
 import { auctionRow, poolRow } from "./rows";
@@ -78,6 +85,8 @@ import {
   MAX_OWNERS,
   OWNERS_FULL,
   teamTotals,
+  tooDear,
+  tooPoor,
 } from "./rules";
 import { applyTrade, type TradeInput } from "./trade";
 import {
@@ -318,6 +327,18 @@ export async function saveRules(
     // Players of a category the rules no longer have are in none.
     const known = new Set(rules.categories.map((c) => c.id));
     const pool = await poolIn(t, id);
+    // As `changedRules` asks of the categories, for a price of their own.
+    const sold = new Set(results.sales.map((sale) => sale.player_id));
+    const poor = pool.players.find(
+      ({ id: playerId, base_price: base }) =>
+        base !== null &&
+        tooDear(base, rules) &&
+        !tooDear(base, auction.rules) &&
+        !sold.has(playerId),
+    );
+    if (poor) {
+      throw new AuctionError(tooPoor(poor.name, poor.base_price!, rules));
+    }
     const lost = (p: PoolPlayer) =>
       p.category_id !== null && !known.has(p.category_id);
     if (pool.players.some(lost)) {
@@ -520,7 +541,7 @@ export async function inviteOwner(
   )
     // Their own invite only: adding to someone else's would hand this
     // auction's organisers a say over that person's invite.
-    .find((invite) => invite.status === "pending" && invite.invited_by === by);
+    .find((invite) => isWaiting(invite) && invite.invited_by === by);
   if (pending) {
     await ds.update("invitations", pending.id, {
       auction_owner_keys: [...(pending.auction_owner_keys ?? []), key],
@@ -920,9 +941,6 @@ function assertRoomFor(pool: PoolDoc | null, more: number): void {
   }
 }
 
-/** A new player's name, as the organiser types it. */
-export const MAX_PLAYER_NAME = 60;
-
 /**
  * Adds someone who is not on OpenScorer to the pool by name: a profile
  * without an account, as a squad's "add as a new player" makes. The
@@ -1153,9 +1171,15 @@ export async function mergePoolPlayer(
     // the category and price set for the new name where theirs are unset.
     const made = current.players.find((p) => p.id === from);
     const own = current.players.find((p) => p.id === to);
+    // Whoever of the two is in a team stays in the category of that sale.
+    const sold = [made, own].find((p) =>
+      results.sales.some((sale) => sale.player_id === p?.id),
+    );
     const kept: PoolPlayer = {
       ...card,
-      category_id: own?.category_id ?? made?.category_id ?? null,
+      category_id: sold
+        ? sold.category_id
+        : (own?.category_id ?? made?.category_id ?? null),
       base_price: own?.base_price ?? made?.base_price ?? null,
     };
     putPool(
@@ -1245,26 +1269,17 @@ export async function mergePoolPlayer(
   return { name: card.name };
 }
 
-/** New players added from one pasted list. */
-export const MAX_NEW_AT_ONCE = 50;
-/** Names looked up on OpenScorer at the same moment. */
-const LOOK_UPS_AT_ONCE = 5;
-
 export interface NewPlayersResult {
   /** The names added as new players. */
   added: string[];
-  /** Names not added, each with why: the organiser decides those singly. */
-  held: Array<{ name: string; reason: string }>;
+  held: HeldNames;
 }
 
 /**
- * Adds several people who are not on OpenScorer from a list of names. A
- * list is the one place a name is not looked at by a person first, so it
- * only makes the players nobody could be mistaken for: a name that is, or
- * sounds like, someone in the pool, earlier in the list or on OpenScorer
- * (`similarTo`, which answers that person's name) is held back with the
- * reason, to be added by search or singly, where a second tap is asked.
- * `similarTo` must throw when it could not look: that is never "nobody".
+ * Adds several people who are not on OpenScorer from a list of names, but
+ * only those nobody could be mistaken for: the others are held back with the
+ * reason (`sortNewNames`), to be added by search or singly, where a second
+ * tap is asked.
  */
 export async function createPoolPlayers(
   ds: DataSource,
@@ -1276,9 +1291,7 @@ export async function createPoolPlayers(
   spend: (count: number) => Promise<void> = async () => undefined,
 ): Promise<NewPlayersResult> {
   const by = await assertOrganiser(ds, id, uid);
-  const names = (Array.isArray(rawNames) ? rawNames : [])
-    .map((name) => withoutContact(clip(name, MAX_PLAYER_NAME)))
-    .filter((name) => name.length >= 2);
+  const names = namesSent(rawNames);
   if (names.length === 0) throw new AuctionError("Enter at least one name");
   if (names.length > MAX_NEW_AT_ONCE) {
     throw new AuctionError(`Add up to ${MAX_NEW_AT_ONCE} names at a time`);
@@ -1292,38 +1305,11 @@ export async function createPoolPlayers(
   }
   const pool = poolOf(await ds.getById(AUCTION_POOL, id));
   const inPool = (pool?.players ?? []).map((p) => ({ id: p.id, name: p.name }));
-  // First what needs no look-up: someone in the pool, or earlier in the list.
-  const reasons = new Map<string, string>();
-  const candidates: Array<{ id: string; name: string }> = [];
-  for (const name of names) {
-    const here = similarNamePlayer(name, inPool);
-    const earlier = here ? null : similarNamePlayer(name, candidates);
-    if (here) {
-      reasons.set(name, `${here.name} is already in the pool`);
-    } else if (earlier) {
-      reasons.set(name, `Sounds like ${earlier.name}, earlier in the list`);
-    } else {
-      candidates.push({
-        id: newPlayerIdOf(id, `list:${name.toLowerCase()}`),
-        name,
-      });
-    }
-  }
-  // Then everyone else is looked up on OpenScorer, a few at a time.
-  for (let i = 0; i < candidates.length; i += LOOK_UPS_AT_ONCE) {
-    await Promise.all(
-      candidates.slice(i, i + LOOK_UPS_AT_ONCE).map(async ({ name }) => {
-        const twin = await similarTo(name);
-        if (twin) {
-          reasons.set(
-            name,
-            `${twin} is already on OpenScorer: add them by search, or this name on its own if it is someone else`,
-          );
-        }
-      }),
-    );
-  }
-  const fresh = candidates.filter(({ name }) => !reasons.has(name));
+  const sorted = await sortNewNames(names, inPool, "the pool", similarTo);
+  const fresh = sorted.fresh.map((name) => ({
+    id: newPlayerIdOf(id, `list:${name.toLowerCase()}`),
+    name,
+  }));
   assertRoomFor(pool, fresh.length);
   const dds = derivedFieldsDataSource(ds);
   for (const player of fresh) {
@@ -1338,13 +1324,7 @@ export async function createPoolPlayers(
       { trusted: true },
     );
   }
-  return {
-    added: fresh.map((player) => player.name),
-    held: names.flatMap((name) => {
-      const reason = reasons.get(name);
-      return reason ? [{ name, reason }] : [];
-    }),
-  };
+  return { added: fresh.map((player) => player.name), held: sorted.held };
 }
 
 /** Takes a player out of the pool, unless the auction has placed them. */
@@ -1448,6 +1428,11 @@ export async function updatePoolPlayer(
       ) {
         throw new AuctionError(auctionMessage("bad_amount"));
       }
+      const dear =
+        base !== null &&
+        base !== player.base_price &&
+        tooDear(base, auction.rules);
+      if (dear) throw new AuctionError(dear);
       next.base_price = base;
     }
     putPool(
@@ -2260,7 +2245,7 @@ export async function approveRegistration(
   uid: string | null,
   id: string,
   registrationId: string,
-  choice: { player_id: string } | { create: true },
+  choice: { player_id: string } | { create: true; name?: string },
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
@@ -2277,6 +2262,15 @@ export async function approveRegistration(
       throw new AuctionError("Player not found");
     }
   } else {
+    // Sent in by an older page it can be a number: the organiser types a name.
+    const name = withoutContact(
+      clip(choice.name, MAX_PLAYER_NAME) || registration.name,
+    );
+    if (!name) {
+      throw new AuctionError(
+        "That is a number or an address, not a name. Add them by their name under Players",
+      );
+    }
     // Asked before the profile is made, as for a name an organiser types: a
     // full pool, or an auction that is over, leaves nobody behind.
     const auction = await loadAuction(ds, id);
@@ -2292,7 +2286,7 @@ export async function approveRegistration(
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
       derivedFieldsDataSource(ds),
-      registration.name,
+      name,
       {
         playing_role: registration.role,
         batting_hand: registration.batting_hand,

@@ -156,7 +156,7 @@ export function tournamentStage(
   return t.status === "ongoing" || daysIn >= 0 ? "ongoing" : "upcoming";
 }
 
-/** Knockout and mixed tournaments get rounds; leagues get round-robin fixtures. */
+/** Knockout and mixed tournaments are played in rounds. A league is not: a final can follow it. */
 export function isBracketFormat(format: string | null | undefined): boolean {
   return format === "knockout" || format === "mixed";
 }
@@ -166,13 +166,16 @@ export function meetingsOf(format: string | null | undefined): number {
   return format === "round_robin" ? 2 : 1;
 }
 
-/** The formats the tournament forms offer. */
-const TOURNAMENT_FORMATS: ReadonlySet<string> = new Set([
-  "league",
-  "knockout",
-  "mixed",
-  "round_robin",
-]);
+/** The formats the tournament forms offer, and what they say of each. */
+export const FORMAT_NOTES = {
+  league: "Everyone plays everyone once. The table decides, or a final after it.",
+  knockout: "The loser is out. You make each round from the winners.",
+  mixed: "Small leagues first, then the best of each group play a knockout.",
+  round_robin: "A league where everyone meets everyone twice.",
+} as const;
+const TOURNAMENT_FORMATS: ReadonlySet<string> = new Set(
+  Object.keys(FORMAT_NOTES),
+);
 
 /** The format and dates a tournament form sends, or what is wrong with them. */
 export function tournamentShapeFrom(formData: FormData):

@@ -1,5 +1,6 @@
 import { clubSeasonOf, NO_SEASON, type SeasonSpan } from "~/lib/club-seasons";
 import { cardDate } from "~/lib/dates";
+import { latestFirst, listedAt } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { isOverdue } from "../matches/list-parts";
 import { isLive } from "../matches/match-words";
@@ -14,7 +15,7 @@ export function inParts(newest: readonly Match[], now = new Date()) {
     /** The soonest first, those without a day last. */
     coming: planned.filter((m) => !isOverdue(m, now)).sort((a, b) => (a.scheduled_at ?? "9").localeCompare(b.scheduled_at ?? "9")),
     late: planned.filter((m) => isOverdue(m, now)),
-    over: newest.filter((m) => !isLive(m) && m.status !== "scheduled"),
+    over: newest.filter((m) => !isLive(m) && m.status !== "scheduled").sort(latestFirst),
   };
 }
 
@@ -31,7 +32,7 @@ const CHUNK = 20;
 
 /** Long lists in pieces that `MatchRows` draws whole, each ended with a day, so that no day has two headings. */
 export function inChunks(matches: readonly Match[], size = CHUNK): Match[][] {
-  const day = (m: Match) => cardDate(m.scheduled_at);
+  const day = (m: Match) => cardDate(listedAt(m));
   const chunks: Match[][] = [];
   let rest = [...matches];
   while (rest.length > size) {

@@ -17,6 +17,7 @@ import {
   inviteMessage,
   ownerInviteMessage,
   streamerInviteMessage,
+  tournamentScorerMessage,
 } from "~/lib/invite-message";
 
 const STATUS_LABEL: Record<SentInvite["status"], string> = {
@@ -29,9 +30,16 @@ const formatDate = (iso: string | null): string => shortDate(iso);
 
 /** The invite once more, with the page it is to: that opens in the phone app. */
 function messageAgain(
-  { email, scorer_matches: [match], stream_match, auction_team }: SentInvite,
+  {
+    email,
+    scorer_matches: [match],
+    scorer_tournaments: [cup],
+    stream_match,
+    auction_team,
+  }: SentInvite,
   inviter?: string,
 ): string {
+  if (cup) return tournamentScorerMessage(inviter, email, cup);
   if (!match && stream_match) {
     return streamerInviteMessage(inviter, email, stream_match);
   }
@@ -50,6 +58,16 @@ function InviteRow({
   inviterName?: string;
 }) {
   const router = useRouter();
+  const toScore = [
+    ...invite.scorer_tournaments.map((t) => ({
+      href: `/tournaments/${t.id}`,
+      name: t.name,
+    })),
+    ...invite.scorer_matches.map((m) => ({
+      href: `/matches/${m.id}`,
+      name: m.title ?? "a deleted match",
+    })),
+  ];
   const [showMessage, setShowMessage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -101,17 +119,17 @@ function InviteRow({
             {invite.status === "revoked" &&
               ` · Revoked ${formatDate(invite.updated_at)}`}
           </p>
-          {invite.scorer_matches.length > 0 && (
+          {toScore.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Scorer for{" "}
-              {invite.scorer_matches.map((m, i) => (
-                <span key={m.id}>
+              {toScore.map(({ href, name }, i) => (
+                <span key={href}>
                   {i > 0 && ", "}
                   <Link
-                    href={`/matches/${m.id}`}
+                    href={href}
                     className="text-foreground underline-offset-2 hover:underline"
                   >
-                    {m.title ?? "a deleted match"}
+                    {name}
                   </Link>
                 </span>
               ))}

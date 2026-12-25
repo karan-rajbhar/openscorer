@@ -6,7 +6,9 @@ import {
   ownQueue,
   sendUnowned,
   sentElsewhere,
+  tellOwner,
 } from "./queue-owner";
+import type { QueuedAction } from "./offline-queue";
 
 /** A send that ends when told to. */
 function slowSend() {
@@ -61,6 +63,21 @@ describe("who sends a match's queue", () => {
     third();
     expect(under).toHaveBeenCalledTimes(1);
     expect(over).not.toHaveBeenCalled();
+  });
+
+  it("tells the page on top what the server has, and says when there is none", () => {
+    const [under, over] = [vi.fn(), vi.fn()];
+    const ball = { queueId: "a1" } as QueuedAction;
+    expect(tellOwner("M1", ball)).toBe(false);
+    const first = ownQueue("M1", vi.fn(), undefined, under);
+    const second = ownQueue("M1", vi.fn(), undefined, over);
+    expect(tellOwner("M1", ball)).toBe(true);
+    expect(over).toHaveBeenCalledWith(ball);
+    second();
+    expect(under).not.toHaveBeenCalled();
+    tellOwner("M1", ball);
+    expect(under).toHaveBeenCalledTimes(1);
+    first();
   });
 
   it("never has two sends from outside at once, and may have another after", async () => {

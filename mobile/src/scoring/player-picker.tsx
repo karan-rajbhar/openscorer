@@ -39,6 +39,8 @@ interface PickerProps {
   onAdded?: (name: string) => void;
   /** Said where the list has nobody. */
   empty?: string;
+  /** Comes up by itself where nobody is there to tap: typing is all one can do. */
+  keyboard?: boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ interface PickerProps {
  * else is on OpenScorer, and only then a new name is offered, so a regular's
  * figures stay with one person.
  */
-export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAdded, empty = "Nobody is in this squad yet. Type a name to add them." }: PickerProps) {
+export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAdded, empty = "Nobody is in this squad yet. Type a name to add them.", keyboard }: PickerProps) {
   const { team, onAdd, find, mine, describe, busy } = joins;
   const colors = useColors();
   const [query, setQuery] = useState("");
@@ -90,7 +92,7 @@ export function PlayerPicker({ rows, chosen, onPick: picked, onOpen, joins, onAd
   const waits = <ActivityIndicator color={colors.primary} />;
   return (
     <View style={{ gap: 12 }}>
-      <SearchField value={query} onChange={setQuery} placeholder="Find or add a player" />
+      <SearchField autoFocus={keyboard && people.length === 0 && rows.every((r) => r.disabledReason)} value={query} onChange={setQuery} placeholder="Find or add a player" />
       {shown.length > 0 && (
         <List>
           {shown.map((r) => (

@@ -21,7 +21,7 @@ import {
   Filter,
 } from "lucide-react";
 import { clubSeasonOf, NO_SEASON } from "~/lib/club-seasons";
-import { fitsStatus } from "~/lib/match-groups";
+import { fitsStatus, latestFirst } from "~/lib/match-groups";
 import { textHas } from "~/lib/utils";
 import type { ClubSeasonItem } from "./club-tournaments-tab";
 
@@ -33,6 +33,7 @@ export interface ClubMatchItem {
   status: string;
   venue?: string | null;
   scheduled_at?: string | null;
+  actual_end_time?: string | null;
   result_type?: string | null;
   win_margin?: number | null;
   win_margin_type?: string | null;
@@ -86,7 +87,7 @@ export function ClubMatchesTab({
   const someWithout = [...seasonOf.values()].includes(NO_SEASON);
 
   const filteredMatches = useMemo(() => {
-    return matches.filter((m) => {
+    const fitting = matches.filter((m) => {
       if (selectedSeason !== "all" && seasonOf.get(m.id) !== selectedSeason) {
         return false;
       }
@@ -99,6 +100,7 @@ export function ClubMatchesTab({
       }
       return true;
     });
+    return fitting.sort(latestFirst);
   }, [matches, seasonOf, selectedSeason, selectedStatus, searchQuery]);
 
   return (

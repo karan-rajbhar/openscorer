@@ -81,9 +81,9 @@ describe("More", () => {
     render(<MorePage />);
     expect(link(/^Privacy policy/)).toHaveAttribute("href", "/privacy");
     expect(link(/^Terms/)).toHaveAttribute("href", "/terms");
-    expect(link(/^Write to us support@openscorer\.in/)).toHaveAttribute(
+    expect(link(/^Contact and complaints Grievance Officer: .+, support@openscorer\.in/)).toHaveAttribute(
       "href",
-      "mailto:support@openscorer.in",
+      "/contact",
     );
   });
 

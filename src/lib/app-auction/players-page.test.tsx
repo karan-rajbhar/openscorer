@@ -63,7 +63,7 @@ for (const file of [
   ...["avatar", "button", "card", "chip", "choices", "dock", "field", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "tabs", "text", "theme"].map((name) => `@/ui/${name}`),
   "@/bridge/toast", "@/data/pages", "@/data/tournament", "~/lib/auth", "~/lib/firebase/client", "~/lib/firebase/realtime", "~/lib/player-lookup",
 ]) vi.doMock(file, () => all);
-for (const file of ["data/list-query", "data/one-request", "data/use-sending", "teams/found-players", "tournaments/send"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
+for (const file of ["data/list-query", "data/one-request", "data/use-sending", "teams/found-players", "tournaments/send", "ui/to-top"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 vi.doMock("@/ui/load-state", () => vi.importActual(`${APP}/src/ui/load-state`));
 // The app has its own copy of React: its pages are drawn by the one here. So is what holds its sending.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
@@ -863,6 +863,19 @@ describe("one player", () => {
     await p.type("own-price", "");
     await p.tap("save-price");
     expect([p.says("sheet"), hall.sent]).toEqual([null, []]);
+  });
+
+  it("starts at no more than a team has to spend", async () => {
+    const p = await phone();
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-price");
+    await p.type("own-price", "10001");
+    expect(p.says("sheet")).toContain("Nobody could bid: a team has 10,000 pts to spend");
+    await p.tap("save-price");
+    expect(hall.sent).toEqual([]);
+    await p.type("own-price", "10000");
+    await p.tap("save-price");
+    expect(await p.of("asha")).toMatchObject({ base_price: 10_000 });
   });
 
   it("keeps the category that was tapped in sight, and goes back to the old one when it is refused", async () => {

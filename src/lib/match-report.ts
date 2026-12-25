@@ -48,6 +48,7 @@ import {
   topBatters,
   topBowlers,
   matchFormatLabel,
+  overWord,
   namedFormat,
   rankPlayersByImpact,
   type PlayerImpactScore,
@@ -1145,12 +1146,14 @@ function oversOf(match: Match): MatchReportModel["overs"] {
  */
 function oversRowsOf(match: Match): [string, string][] {
   const overs = match.overs_per_innings;
-  if (!isTwoInningsMatch(match)) return [["Overs", `${overs ?? 20} overs a side`]];
+  if (!isTwoInningsMatch(match)) {
+    return [["Overs", `${overs ?? 20} ${overWord(overs)} a side`]];
+  }
   const days = daysOf(match) ?? 1;
   return [
     ["Innings", "Two a side"],
     ["Days", `${days} ${days === 1 ? "day" : "days"}`],
-    ["Overs", overs ? `${overs} overs an innings` : "No overs limit"],
+    ["Overs", overs ? `${overs} ${overWord(overs)} an innings` : "No overs limit"],
   ];
 }
 

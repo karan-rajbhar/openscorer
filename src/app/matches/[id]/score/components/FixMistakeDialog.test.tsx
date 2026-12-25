@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamPlayer } from "~/lib/match-types";
 import type { LoggedBall } from "../ball-correction";
-import type { FixInnings, FixTeam } from "../fix-mistake";
+import type { FixInnings, FixStart, FixTeam } from "../fix-mistake";
 import { FixMistakeDialog } from "./FixMistakeDialog";
 
 const ball = (
@@ -207,6 +208,29 @@ describe("FixMistakeDialog", () => {
       overNumber: 1,
       bowlerId: "w1",
     });
+  });
+
+  // A slow line: they closed it meanwhile, and have another ball open.
+  it("leaves alone what is open by the time a late answer comes, and says how it went", async () => {
+    const [saved, refused] = [vi.spyOn(toast, "success"), vi.spyOn(toast, "error")];
+    for (const error of [null, "Another scorer changed this over"]) {
+      let answer: (how: { error: string | null }) => void = () => undefined;
+      const late = () => new Promise<{ error: string | null }>((done) => (answer = done));
+      const onOpenChange = vi.fn();
+      const dialog = (open: boolean, start: FixStart) => (
+        <FixMistakeDialog open={open} start={start} onOpenChange={onOpenChange} onEditBall={vi.fn()} onSwapBatters={late} onCorrectOverBowler={late} innings={innings} defaultInningsId="i2" teams={teams} rules={rules} loadBalls={async () => chase()} />
+      );
+      const { rerender, unmount } = render(dialog(true, { inningsId: "i2", ballId: "b0.3", mode: "wrong_batter_out" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Give the wicket to Asha" }));
+      rerender(dialog(false, { inningsId: "i2", ballId: "b0.3", mode: "wrong_batter_out" }));
+      rerender(dialog(true, { inningsId: "i2", over: 1, mode: "bowler" }));
+      await act(async () => answer({ error }));
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("radio", { name: /Wren/ })).toBeInTheDocument();
+      unmount();
+    }
+    expect(saved.mock.calls).toEqual([["Wicket at 0.3 given to Asha"]]);
+    expect(refused.mock.calls).toEqual([["Another scorer changed this over"]]);
   });
 
   it("switches to another innings", async () => {

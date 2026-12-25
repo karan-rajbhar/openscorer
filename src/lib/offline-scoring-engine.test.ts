@@ -180,7 +180,10 @@ describe("offline-scoring-engine", () => {
     expect(result.totalRuns).toBe(102);
     expect(result.inningsCompleted).toBe(true);
     expect(result.matchCompleted).toBe(true);
-    expect(result.resultDescription).toContain("Batting team won by 7 wickets");
+    // By how many wickets goes by the squads: only the server knows them.
+    expect(result.resultDescription).toBe("Batting team won");
+    // Another ball sent to it says the same.
+    expect(processDeliveryLocally(result, { runsScored: 1 }).resultDescription).toBe("Batting team won");
   });
 
   it("buildContextFromMatch extracts accurate data from match object", () => {

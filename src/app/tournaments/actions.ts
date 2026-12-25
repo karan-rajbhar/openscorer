@@ -16,11 +16,14 @@ import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
 import type { TeamSnapshot } from "~/lib/firebase/types";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
+import { withTimes, type TimetablePlan } from "~/lib/timetable";
+import { checked, timetablePlanInput } from "~/app/matches/input";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   fixtureRulesOf,
   isTournamentOver,
+  meetingsOf,
   TOURNAMENT_STATUSES,
   tournamentRulesFrom,
   tournamentShapeFrom,
@@ -536,15 +539,19 @@ export async function updateRegistrationStatus(
  * `every: "week"`, one a week, on the first match's weekday: a club that
  * plays on Sundays) starting at `firstMatchAt` (an ISO timestamp the
  * organiser's browser builds from their local day and time). Without it:
- * the start date (or today) at 10:00 UTC. Matches take the rules the match
+ * the start date (or today) at 10:00 UTC. A `plan` says more than `every`:
+ * how the matches of a day follow each other, and on how many pitches (an
+ * app from before has none). Matches take the rules the match
  * wizard would (`fixtureRulesOf`); a pair that already has a fixture gets
  * none, so generating again, from a stale page or by a second organiser,
- * creates no fixture twice.
+ * creates no fixture twice. Where everyone meets everyone twice, the second
+ * half follows the first: a pair with one fixture gets the other.
  */
 export async function generateTournamentFixtures(
   tournamentId: string,
   firstMatchAt?: string,
   every: "day" | "week" = "day",
+  plan?: TimetablePlan,
 ): ReturnType<typeof makeFixtures> {
   const db = await createServerClient();
   const {
@@ -569,9 +576,11 @@ export async function generateTournamentFixtures(
   if (chosen && Number.isNaN(chosen.getTime())) {
     return { error: "Pick the first match's day and time" };
   }
+  const asked = plan && checked(timetablePlanInput, plan);
+  if (asked && "error" in asked) return { error: asked.error };
 
   return inTurn(db, `matches-${tournamentId}`, () =>
-    makeFixtures(db, user, tournamentId, chosen, every),
+    makeFixtures(db, user, tournamentId, chosen, every, asked?.value),
   );
 }
 
@@ -582,6 +591,7 @@ async function makeFixtures(
   tournamentId: string,
   chosen: Date | null,
   every: "day" | "week",
+  plan: TimetablePlan | undefined,
 ) {
   const { byEntry, missingFixtures, roundAt } = await import(
     "~/lib/tournament-scheduler"
@@ -591,7 +601,7 @@ async function makeFixtures(
   const { data: tournament, error: tourError } = await db
     .from("tournaments")
     .select(
-      "id, name, status, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, wickets_per_innings, last_man_stands, golden_ball, season_id",
+      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, wickets_per_innings, last_man_stands, golden_ball, season_id",
     )
     .eq("id", tournamentId)
     .single();
@@ -618,16 +628,18 @@ async function makeFixtures(
 
   const { data: made, error: madeError } = await db
     .from("matches")
-    .select("team1_id, team2_id")
+    .select("team1_id, team2_id, stage")
     .eq("tournament_id", tournamentId);
   if (madeError) return { error: madeError.message };
   const teamIds = [...regs]
     .sort(byEntry)
     .map((r) => r.team_id)
     .filter(Boolean) as string[];
-  const pairings = missingFixtures(teamIds, made ?? []);
+  const meetings = meetingsOf(tournament.tournament_format);
+  const pairings = missingFixtures(teamIds, made ?? [], meetings);
   if (pairings.length === 0) {
-    return { error: "Every pair of teams already has a fixture." };
+    const all = meetings > 1 ? "both its fixtures" : "a fixture";
+    return { error: `Every pair of teams already has ${all}.` };
   }
 
   const teamById = new Map<string, TeamSnapshot>();
@@ -645,7 +657,7 @@ async function makeFixtures(
   const startDate =
     chosen ?? (Number.isNaN(fallback.getTime()) ? new Date() : fallback);
 
-  const matchesToInsert = pairings.map((p) => {
+  const all = pairings.map((p) => {
     const team1 = teamById.get(p.homeTeamId) ?? null;
     const team2 = teamById.get(p.awayTeamId) ?? null;
     const team1Name = team1?.name ?? "Team 1";
@@ -670,6 +682,8 @@ async function makeFixtures(
       match_admins: [user.id],
     };
   });
+  const turns = pairings.map((p) => p.turn);
+  const matchesToInsert = plan ? withTimes(all, turns, startDate, plan) : all;
 
   const refusal = await allowanceRefusal(
     db,
@@ -744,7 +758,7 @@ export async function updateTournament(
 
   const { data: currentTourn, error: readError } = await db
     .from("tournaments")
-    .select("club_id")
+    .select("club_id, tournament_format")
     .eq("id", tournamentId)
     .single();
   if (readError) return { error: readError.message };
@@ -788,6 +802,11 @@ export async function updateTournament(
     return { error: error.message };
   }
 
+  // A league's table leaves its final out, a cup's counts it.
+  const formatBefore = currentTourn?.tournament_format ?? "league";
+  if (formatBefore !== shape.tournament_format) {
+    await updateTable(db, tournamentId);
+  }
   await refreshLiveMatchesFor(db, { tournamentId });
 
   revalidatePath(`/tournaments/${tournamentId}`);

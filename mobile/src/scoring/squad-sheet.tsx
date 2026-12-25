@@ -1,9 +1,12 @@
-import { Check, UserCog, UserMinus } from "lucide-react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Pencil, UserCog, UserMinus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
+import { readNamesAgain } from "@/data/list-query";
 import { useTeamViewer } from "@/data/team";
 import { replacePath } from "@/matches/replace";
+import { NameForm } from "@/teams/name-form";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { go } from "@/ui/go";
@@ -17,6 +20,7 @@ import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useSave } from "~/app/matches/[id]/score/useSave";
 import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
+import { correctName } from "~/lib/correct-name";
 import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
 import { Ask } from "./ask";
 import { joining, PlayerPicker } from "./player-picker";
@@ -76,15 +80,18 @@ function Squads({ s }: { s: LoadedScreen }) {
   );
 }
 
-/** One of a squad: what they are in it, and out of it while they have not played. */
+/** One of a squad: what they are in it, their name while they have no account, and out of it while they have not played. */
 function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: MatchTeam; players: TeamPlayer[]; row: SquadRow; onDone: () => void }) {
   const colors = useColors();
+  const queries = useQueryClient();
   const { saving, save: send } = useSave(`member:${team.id}:${row.id}`, onDone);
-  /** What was tapped here: a role, or that they leave. */
+  const claims = useTeamViewer(team.id, row.id)?.claims;
+  /** What was tapped here: a role, their name, or that they leave. */
   const [tapped, setTapped] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
+  const [naming, setNaming] = useState(false);
   const has = players.find((p) => p.user_id === row.id)?.role_in_team;
-  const save = (what: string, work: () => Promise<{ error?: string }>, done: string) => {
+  const save = (what: string, work: () => Promise<{ error?: string | null }>, done: string) => {
     setTapped(what);
     send(async () => {
       const { error } = await callServer(work);
@@ -94,6 +101,15 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
       return !error;
     });
   };
+  if (naming) {
+    const correct = (name: string) => save("name", async () => {
+      const answer = await correctName(team.id, row.id, name);
+      // The match and the team lie open under this page.
+      if (!answer.error) void readNamesAgain(queries);
+      return answer;
+    }, `${row.name} is now ${name}`);
+    return <NameForm name={row.name} busy={saving} stopped={s.isOffline ? NO_SIGNAL : null} onSave={correct} onKeep={() => setNaming(false)} />;
+  }
   return (
     <>
       {s.isOffline || (saving && !tapped) ? <T v="small" c="muted">{saving ? SAVING_LAST : NO_SIGNAL}</T> : null}
@@ -115,6 +131,11 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
           );
         })}
       </List>
+      {claims?.[row.id] ? (
+        <List>
+          <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" disabled={saving || s.isOffline} onPress={() => setNaming(true)} />
+        </List>
+      ) : null}
       {!row.removable ? (
         <>
           <T v="small" c="muted" center>Has played in this match, so they stay in the squad.</T>

@@ -14,6 +14,7 @@ import {
   progressEventOf,
   type MatchProgress,
 } from "~/lib/push/notify";
+import { CANNOT_BE_ADDED } from "~/lib/blocks/store";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { isHere } from "~/lib/former-player";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
@@ -22,7 +23,7 @@ import {
   isTwoInningsMatch,
   MATCH_DAYS,
 } from "~/lib/multi-innings";
-import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
+import type { CloseOfPlay, InningsRow, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
@@ -104,6 +105,52 @@ async function takeBackThrough(
     await refreshLiveState(db, id);
     invalidateMatchCache(id);
   }
+}
+
+/**
+ * Who scores a new match besides `uid`, or why it is not made: only people
+ * with an account who are named in `scorersOf`, a match that `uid` may score
+ * (so no stranger's id is taken), and nobody who blocked them. For each 2
+ * reads, and that match.
+ */
+async function alsoScoring(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  uid: string,
+  { scorerIds = [], scorersOf }: MatchFormData,
+): Promise<{ ids: string[]; error: null } | { error: string }> {
+  const ids = [...new Set(scorerIds)].filter((id) => id !== uid);
+  if (ids.length === 0) return { ids, error: null };
+  const [match, users] = await Promise.all([
+    scorersOf
+      ? db
+          .from("matches")
+          .select("created_by, match_admins, club_id, tournament_id")
+          .eq("id", scorersOf)
+          .maybeSingle()
+          .then(answerOf)
+      : null,
+    db.from("users").select(CANDIDATE_FIELDS).in("id", ids).then(answerOf),
+  ]);
+  const named = [match?.created_by, ...(match?.match_admins ?? [])];
+  const people = withAccounts(users).filter((u) => named.includes(u.id));
+  const theirs = match !== null && (await mayScore(db, match, uid));
+  if (!theirs || people.length < ids.length) {
+    return {
+      error:
+        "Somebody here did not score the last match with you. Take them off and try again.",
+    };
+  }
+  for (const { id, full_name } of people) {
+    const { error } = await db.rpc("assert_may_add", { p_user_id: id });
+    if (!error) continue;
+    return {
+      error:
+        error.message === CANNOT_BE_ADDED
+          ? `${full_name} cannot be added. Take them off and try again.`
+          : friendlyError(error.message),
+    };
+  }
+  return { ids, error: null };
 }
 
 /** `requestId`: see `~/lib/made-once`. */
@@ -342,7 +389,22 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
 
   return inTurn(db, request.id, async () => {
     const before = await madeBefore(db, "matches", request.id);
-    if (before) return { data: before, error: null };
+    if (before) {
+      // Who scores it too may be known only since the first try.
+      const named: string[] = before.match_admins ?? [];
+      const since = formData.scorerIds?.filter((id) => !named.includes(id));
+      const more = await alsoScoring(db, user.id, { ...formData, scorerIds: since });
+      for (const id of more.error === null ? more.ids : []) {
+        await db.rpc("change_match_scorer", {
+          p_match_id: before.id,
+          p_user_id: id,
+          p_scores: true,
+        });
+      }
+      return { data: before, error: null };
+    }
+    const others = await alsoScoring(db, user.id, formData);
+    if (others.error !== null) return { data: null, error: others.error };
     const refusal = await allowanceRefusal(db, "match");
     if (refusal) return { data: null, error: refusal };
 
@@ -362,6 +424,8 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
         wide_counts_as_ball_faced: formData.wideCountsAsBallFaced ?? false,
         wide_runs_to_batsman: formData.wideRunsToBatsman ?? false,
         noball_extras_to_batsman: formData.noballExtrasToBatsman ?? false,
+        free_hit: formData.freeHit ?? null,
+        noball_counts_as_ball_faced: formData.noBallCountsAsBallFaced ?? null,
         team1_id: formData.team1Id,
         team2_id: formData.team2Id,
         team1_snapshot: teamSnapshot(team1),
@@ -391,7 +455,7 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
               golden_ball: formData.goldenBall ?? false,
             }),
         created_by: user.id,
-        match_admins: [user.id],
+        match_admins: [user.id, ...others.ids],
         status: "scheduled",
       })
       .select()
@@ -1012,6 +1076,47 @@ export async function endInnings(
   }
 }
 
+/**
+ * What to answer when a player is of neither side of a match, or null when
+ * they are of one: in its squad, or with a part in the match, as a guest who
+ * came in for somebody has.
+ */
+async function sideRefusal(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  matchId: string,
+  playerId: string,
+): Promise<string | null> {
+  const { data: match, error: unread } = await db
+    .from("matches")
+    .select("team1_id, team2_id")
+    .eq("id", matchId)
+    .single();
+  if (unread) return friendlyError(unread.message);
+  const [squads, played] = await Promise.all([
+    db
+      .from("team_players")
+      .select("id")
+      .in("team_id", [match.team1_id, match.team2_id])
+      .eq("user_id", playerId),
+    db
+      .from("innings")
+      .select("batting, bowling, fall_of_wickets")
+      .eq("match_id", matchId),
+  ]);
+  const failed = squads.error ?? played.error;
+  if (failed) return friendlyError(failed.message);
+  const innings = (played.data ?? []) as Partial<InningsRow>[];
+  const isPart = innings.some(
+    (i) =>
+      [...(i.batting ?? []), ...(i.bowling ?? [])].some(
+        (p) => p.user_id === playerId,
+      ) || i.fall_of_wickets?.some((f) => f.fielder_id === playerId),
+  );
+  return squads.data?.length || isPart
+    ? null
+    : "Choose a player from one of the two sides";
+}
+
 export async function setPlayerOfTheMatch(
   matchId: string,
   playerId: string,
@@ -1041,10 +1146,13 @@ export async function setPlayerOfTheMatch(
     p_user_ids: [playerId],
   });
   if (unread) return { success: false, error: friendlyError(unread.message) };
+  const id = now?.[playerId] ?? playerId;
+  const neither = await sideRefusal(db, matchId, id);
+  if (neither) return { success: false, error: neither };
 
   const { error } = await db
     .from("matches")
-    .update({ player_of_the_match_id: now?.[playerId] ?? playerId })
+    .update({ player_of_the_match_id: id })
     .eq("id", matchId);
 
   if (error) {
@@ -2225,6 +2333,8 @@ export async function getMatchScorers(matchId: string): Promise<{
   data: {
     createdBy: MatchScorerUser | null;
     matchAdmins: MatchScorerUser[];
+    /** Whose match it is: null for one by itself. */
+    tournamentId: string | null;
   } | null;
   error: string | null;
 }> {
@@ -2232,7 +2342,7 @@ export async function getMatchScorers(matchId: string): Promise<{
     const db = await createServerClient();
     const { data: match, error: matchErr } = await db
       .from("matches")
-      .select("created_by, match_admins")
+      .select("created_by, match_admins, tournament_id")
       .eq("id", matchId)
       .single();
 
@@ -2248,8 +2358,12 @@ export async function getMatchScorers(matchId: string): Promise<{
       ),
     );
 
+    const tournamentId = match.tournament_id ?? null;
     if (allUserIds.length === 0) {
-      return { data: { createdBy: null, matchAdmins: [] }, error: null };
+      return {
+        data: { createdBy: null, matchAdmins: [], tournamentId },
+        error: null,
+      };
     }
 
     const { data: users, error: userErr } = await db
@@ -2271,7 +2385,7 @@ export async function getMatchScorers(matchId: string): Promise<{
         Boolean(u),
       );
 
-    return { data: { createdBy, matchAdmins }, error: null };
+    return { data: { createdBy, matchAdmins, tournamentId }, error: null };
   } catch (err) {
     console.error("getMatchScorers error:", err);
     return { data: null, error: "Failed to fetch scorers" };

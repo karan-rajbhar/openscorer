@@ -1,9 +1,9 @@
 import {
   defaultTitle, formatForOvers, matchesTeamQuery, mayMeetInClub, sortByRecent, teamGroups, tournamentRules,
-  type EligibilityInput, type SetupTeam, type SetupValues, type StoredSetup, type TeamGroup, type TournamentRulesSource,
+  type EligibilityInput, type OtherRules, type SetupTeam, type SetupValues, type StoredSetup, type TeamGroup, type TournamentRulesSource,
 } from "~/app/matches/create/match-setup";
 import type { MatchFormData } from "~/app/matches/types";
-import { matchFormatLabel } from "~/lib/cricket";
+import { matchFormatLabel, overWord } from "~/lib/cricket";
 import { cardDate } from "~/lib/dates";
 import type { ClubSide } from "~/lib/firebase/types";
 
@@ -12,7 +12,7 @@ import type { ClubSide } from "~/lib/firebase/types";
 export type Side = 1 | 2;
 
 /** What is played, as the phone keeps it for next time. */
-export type Rules = Omit<StoredSetup, "recentTeamIds" | "lastTeam1Id">;
+export type Rules = Omit<StoredSetup, "recentTeamIds" | "lastTeam1Id"> & OtherRules;
 
 /** The rest, which can all be left as it is. */
 export interface Details {
@@ -54,7 +54,7 @@ const oversOf = (r: Rules) => (r.matchFormat === "Test" ? null : r.oversPerInnin
 export function lengthWords(r: Rules): string {
   const two = inningsOf(r) !== "one";
   const match = { match_format: r.matchFormat, innings_per_side: two ? 2 : 1, days: r.days, overs_per_innings: oversOf(r) };
-  return matchFormatLabel(match, two ? "overs an innings" : "overs a side");
+  return matchFormatLabel(match, `${overWord(match.overs_per_innings)} ${two ? "an innings" : "a side"}`);
 }
 
 /** Whose the length is, or what the tournament would have. Null: it leaves that open. */

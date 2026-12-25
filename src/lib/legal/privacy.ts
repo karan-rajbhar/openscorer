@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL, type LegalText } from "./text";
+import { OFFICER, SUPPORT_EMAIL, type LegalText } from "./text";
 
 const MAIL = `[${SUPPORT_EMAIL}](mailto:${SUPPORT_EMAIL})`;
 
@@ -21,8 +21,8 @@ export const PRIVACY: LegalText = {
     {
       title: "Who are we?",
       body: [
-        "OpenScorer is the website openscorer.in. Scorer is its app for phones. Both show the same matches. One independent developer in India makes and runs them.",
-        `Questions, wishes and complaints about your data go to ${MAIL}.`,
+        `OpenScorer is the website openscorer.in. Scorer is its app for phones. Both show the same matches. ${OFFICER}, an independent developer in India, makes and runs them.`,
+        `Questions, wishes and complaints about your data go to ${MAIL}. ${OFFICER} answers them and is the Grievance Officer: see [Contact and complaints](/contact).`,
       ],
     },
     {
@@ -74,7 +74,7 @@ export const PRIVACY: LegalText = {
         "All of this is public, also for people without an account. Search engines such as Google can show it too.",
         [
           "Your name, your @name, your photo, your city, your role, and how you bat and bowl",
-          "Matches, scorecards and statistics with your name in them, and who made each match",
+          "Matches, scorecards and statistics with your name in them, and who made and who scores each match",
           "Teams, clubs and tournaments, and who is in them",
           "Auctions: the players, the prices and who may bid for which team",
           "A club's phone number, email address, place and links, if somebody filled them in",
@@ -87,7 +87,7 @@ export const PRIVACY: LegalText = {
       body: [
         [
           "Your email address. But somebody who is signed in and already knows it can type it in to add or invite you, and then sees your name.",
-          "Invitations. The people who run that match, club, team or auction can see the address that was typed in.",
+          "Invitations. The people who run that match, tournament, club, team or auction can see the address that was typed in.",
           "What you follow, and whom you blocked. Nobody is told.",
           "Who sent us a report. Whoever looks into it is not shown that either.",
           "What you send in to be in an auction, such as your role and a note. Its organisers read it. Once they take you in, your name, your role and how you play are public there. The note is not.",
@@ -112,7 +112,7 @@ export const PRIVACY: LegalText = {
           "balls that have not been sent yet",
           "the last few matches you scored",
           "players you picked lately, which player you said you are, your shortlist for an auction, and your settings",
-          "names you pasted for an auction, until they are in it",
+          "names you pasted for an auction or a team, until they are in it",
           "whom you blocked, so that your lists leave them out",
           "who last accepted our terms here",
           "in the app, what you last opened from the search",
@@ -141,9 +141,10 @@ export const PRIVACY: LegalText = {
         [
           "Your account: until you delete it.",
           "Matches and tournaments: until the people who run them delete them.",
-          `Teams and clubs: there is no button to delete one. Write to ${MAIL}.`,
+          "A team: until whoever made it, or runs its club, deletes it. One that has played stays with its matches.",
+          `A club: there is no button to delete one. Write to ${MAIL}.`,
           "Your own photo: when you change it or take it off, the old one is deleted at once.",
-          `A team's or a club's picture: when somebody who runs it changes it or takes it off, our pages no longer show it, but the file stays. Write to ${MAIL} and we delete it.`,
+          `A team's or a club's picture: when somebody who runs it changes it or takes it off, our pages no longer show it, but the file stays. Write to ${MAIL} and we delete it. The pictures of a deleted team go with it.`,
           "What you sent in for an auction: until the auction or its tournament is deleted.",
           "Invitations and reports: they stay in our records after they are settled.",
           "The notes of our server: 30 days.",
@@ -159,7 +160,7 @@ export const PRIVACY: LegalText = {
           "Sign out on every phone and computer at once: in Settings in the app, under More on the site.",
           "Block somebody: tap the three dots on their page. They can no longer add you to a team, a club or an auction or make you a scorer, and what they ask does not reach you. Your lists and searches leave out them and what they made, but not your own matches. Only whoever scores a match can still put you in it, so that the game goes on. The list is under [People you blocked](/blocked).",
           "Report what should not be here: tap the three dots on its page.",
-          "Leave a club: on its page. To leave a team, ask who runs it, or write to us.",
+          "Leave a team or a club: on its page.",
           `Get a copy of what we have about you, or have something put right: write to ${MAIL}.`,
           "Leave for good: [delete your account](/account/delete).",
         ],
@@ -174,7 +175,7 @@ export const PRIVACY: LegalText = {
           "your name, @name, photo, city, role, and how you bat and bowl",
           "your settings, what you follow, who follows you and whom you blocked",
           "your place in teams and clubs, and your say over matches, streams and auctions",
-          "invitations to your email address, and unanswered ones you sent, unless others run that match, club or auction too",
+          "invitations to your email address, and unanswered ones you sent, unless others run that match, tournament, club or auction too",
         ],
         "This stays: matches with their scores, and teams, clubs, tournaments and auctions. They belong to the others in them too. A club you own goes to the admin who has been there longest. Your name is taken out: \"Former player\" stands there instead, with no photo and no page. The numbers of a match do not change.",
         "We keep the code of the account: where it stood, without your name, and in a note with the day it was deleted.",

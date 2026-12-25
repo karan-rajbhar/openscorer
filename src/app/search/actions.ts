@@ -16,6 +16,7 @@ export interface GlobalSearchResult {
     status: string;
     venue: string | null;
     scheduled_at: string | null;
+    actual_end_time?: string | null;
     result_description?: string | null;
     winning_team_id?: string | null;
     through?: MatchesRow["through"];
@@ -72,7 +73,7 @@ export async function globalSearch(
   const db = await createServerClient();
   const [matchesRes, teamsRes, playersRes, clubsRes, tournamentsRes, blocked] =
     await Promise.all([
-      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, result_description, winning_team_id, through, team1_snapshot, team2_snapshot, created_by, match_admins, team1_id, team2_id", SHOWN + 1),
+      prefixSearch(db, "matches", q, "id, title, status, venue, scheduled_at, actual_end_time, result_description, winning_team_id, through, team1_snapshot, team2_snapshot, created_by, match_admins, team1_id, team2_id", SHOWN + 1),
       prefixSearch(db, "teams", q, "id, name, short_name, logo_url, created_by", SHOWN + 1),
       prefixSearch(db, "users", q, "id, full_name, avatar_url, username", SHOWN + 1),
       prefixSearch(db, "clubs", q, "id, name, short_name, location, logo_url, is_public, owner_id", SHOWN + 1),

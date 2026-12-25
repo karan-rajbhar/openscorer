@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRegistrableTeams } from "~/app/tournaments/actions";
+import { getTournamentScorers } from "~/app/tournaments/scorers";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
 import { prefixSearch } from "~/lib/firebase/search";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
+import { byPitch } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { hasMissedResult } from "~/lib/table-check";
-import { byEntry, withGroups } from "~/lib/tournament-scheduler";
+import { byEntry, tableMatches, withGroups } from "~/lib/tournament-scheduler";
 import { inTableOrder } from "~/lib/tournament-standings";
 import { callAction } from "../bridge/call-action";
 import { SLOW } from "./list-query";
@@ -114,6 +116,8 @@ export interface TournamentPage {
     auction_status?: "setup" | "live" | "paused" | "finished" | null;
     knockout_seeds?: string[] | null;
     knockout_made_at?: string | null;
+    /** Who scores all its matches, besides the organisers. */
+    scorer_ids?: string[] | null;
     club: { id: string; name: string } | null;
   };
   table: Standing[];
@@ -128,7 +132,7 @@ const catchUpTable = callAction("tournaments", "catchUpTable") as (id: string) =
 export const tournamentKey = (id: string) => ["matches", "tournament", id] as const;
 
 /** Told each time and not when it is read: a match that is put in later (`putMatch`) comes without its group. */
-const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(d.matches) };
+const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(byPitch(d.matches)) };
 
 /** The page in front keeps it fresh (`useKeptFresh`): behind the scoring page it would be read for nobody. */
 export function useTournamentPage(id: string) {
@@ -142,10 +146,10 @@ export function useTournamentPage(id: string) {
       const [stored, entries, matches] = await Promise.all([
         readTable(),
         read<Entry[]>(db.from("tournament_registrations").select("*, team:teams(id, name, short_name, logo_url, team_players(count), captain:users!teams_captain_id_fkey(full_name))").eq("tournament_id", id)),
-        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, created_at, wickets_per_innings, dls_revision, umpire1_name, umpire2_name, actual_end_time`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
+        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, created_at, wickets_per_innings, dls_revision, umpire1_name, umpire2_name`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
       ]);
       // A result whose update of the table failed: the server puts it in.
-      const behind = hasMissedResult(stored ?? [], matches) && (await catchUpTable(id).catch(() => false));
+      const behind = hasMissedResult(stored ?? [], tableMatches(tournament, matches)) && (await catchUpTable(id).catch(() => false));
       const table = (behind ? await readTable() : stored) ?? [];
       // The table's teams have come already: with their entry, or with a match of a side that plays without one.
       const sides = [...matches.flatMap((m) => [m.team1, m.team2]), ...(entries ?? []).map((e) => e.team)].flatMap((t) => t ?? []);
@@ -190,4 +194,15 @@ export const useRegistrableTeams = (id: string, enabled: boolean) =>
       return data;
     },
     enabled,
+  });
+
+/** The names of those (`scorer_ids`). */
+export const useTournamentScorers = (id: string) =>
+  useQuery({
+    queryKey: ["app", "tournament-scorers", id],
+    queryFn: async () => {
+      const { data, error } = await getTournamentScorers(id);
+      if (!data) throw new Error(error ?? "Not found");
+      return data;
+    },
   });

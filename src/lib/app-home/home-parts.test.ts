@@ -71,6 +71,15 @@ describe("what stands where on Home", () => {
     // Read twice, told once, in its place.
     expect(told({ latest: latest.slice(0, 3), ofTeams: [latest[1]!] }).results).toEqual(["r0", "r1", "r2"]);
   });
+
+  it("goes by the day a result was given, when that was before the match's own", () => {
+    const awarded = (id: string, given: number, more: Partial<Match> = {}) => match(id, "abandoned", at(5), ["x", "y"], { winning_team_id: "x", actual_end_time: at(given), ...more });
+    const latest = [awarded("old", -9), awarded("new", -2), match("r1", "completed", at(-1)), match("r3", "completed", at(-3))];
+    expect(told({ latest }).results).toEqual(["r1", "new", "r3", "old"]);
+    // Older than a week, it takes no place kept for my teams.
+    const many = Array.from({ length: 6 }, (_, i) => match(`m${i}`, "completed", at(-1, 20 - i)));
+    expect(told({ latest: [latest[0]!, ...many], ofTeams: [latest[0]!] }).results).toEqual(["m0", "m1", "m2", "m3", "m4", "m5"]);
+  });
 });
 
 describe("the first steps", () => {

@@ -43,6 +43,8 @@ describe("a category as it is typed", () => {
     // The other one of that name comes later in the list: it is still this field.
     expect(typed({ name: "Juniors" }, "a").wrong?.field).toBe("name");
     expect(typed({ name: "Keepers", base_price: "" }).wrong?.field).toBe("base_price");
+    const dear = typed({ name: "Keepers", base_price: "10001" }).wrong;
+    expect([dear?.field, plain(dear?.message ?? null)]).toEqual(["base_price", "Nobody could bid: a team has 10,000 pts to spend"]);
     // Never sent as "none": that would lift the limit.
     // A number too large is a whole one too: that would be no answer.
     for (const max_per_team of ["0", "50"]) expect(typed({ name: "Keepers", max_per_team }).wrong).toEqual({ field: "max_per_team", message: "A category's limit is between 1 and 40 players" });

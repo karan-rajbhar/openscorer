@@ -203,6 +203,7 @@ function Batters({ s }: { s: LoadedScreen }) {
       {listOpen && (
         <PlayerPicker
           key={first ?? "first"}
+          keyboard={!changing && !stays}
           rows={rows.map((r) => (r.id === first ? { ...r, disabledReason: `Faces the ${begun ? "next" : "first"} ball` } : r))}
           onPick={pick}
           joins={joining(s, "batting")}
@@ -263,7 +264,7 @@ export function BowlerSheet({ s }: { s: LoadedScreen }) {
           <Button wide look="outline" label="Back to the list" onPress={() => setChosen(null)} />
         </>
       ) : (
-        <PlayerPicker rows={rows} chosen={currentBowlerId} onPick={pick} joins={joining(s, "bowling")} />
+        <PlayerPicker keyboard rows={rows} chosen={currentBowlerId} onPick={pick} joins={joining(s, "bowling")} />
       )}
     </Sheet>
   );

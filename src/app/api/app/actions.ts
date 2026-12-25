@@ -25,6 +25,7 @@ import * as terms from "~/app/terms/actions";
 import * as tournaments from "~/app/tournaments/actions";
 import * as auctions from "~/app/tournaments/auction-actions";
 import * as brackets from "~/app/tournaments/bracket-actions";
+import * as tournamentScorers from "~/app/tournaments/scorers";
 import * as tournamentViewer from "~/app/tournaments/viewer";
 
 /**
@@ -61,6 +62,7 @@ export const APP_ACTIONS = {
   tournaments: {
     ...tournaments,
     ...brackets,
+    ...tournamentScorers,
     ...tournamentViewer,
     // Setting an auction up and finishing it off. The bidding goes by
     // commands (`/api/auction/command`).

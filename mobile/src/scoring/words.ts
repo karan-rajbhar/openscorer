@@ -79,7 +79,7 @@ export const SAVING_LAST = "Still saving the last change.";
 export const stillSaving = (what: "ball" | "over") => `This ${what} is still being saved. Try again in a moment.`;
 
 /** On the button of what only the server can do. */
-export const NO_SIGNAL = "Needs a signal: try again later";
+export { NO_SIGNAL } from "~/app/matches/[id]/score/after-match";
 
 /** As much of the live score as tells whether a ball was taken back. */
 interface Score { innings_number?: number | null; last_ball_seq?: number | null }

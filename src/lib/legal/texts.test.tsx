@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { APP_PAGES, SITE_PAGES } from "../app-links/__fixtures__/pages";
 import { parts } from "../app-auction/__fixtures__/parts";
+import { CONTACT } from "./contact";
 import { PRIVACY } from "./privacy";
 import { TERMS } from "./terms";
-import { BY_CONTINUING, LAST_CHANGED, piecesOf, SUPPORT_EMAIL, type LegalText } from "./text";
+import { BY_CONTINUING, LAST_CHANGED, OFFICER, piecesOf, SUPPORT_EMAIL, type LegalText } from "./text";
 
 // As in `run-page.test.tsx`: the app's page needs a document, and is drawn by the React that is here.
 await builtinEnvironments.jsdom.setup(globalThis, {});
@@ -37,18 +38,20 @@ const PAGES: [string, LegalText, ComponentType][] = [
   ["the site's terms", TERMS, await page("../../app/terms/page")],
   ["the app's privacy policy", PRIVACY, await page(`${APP}/src/app/privacy`)],
   ["the app's terms", TERMS, await page(`${APP}/src/app/terms`)],
+  ["the site's contact page", CONTACT, await page("../../app/contact/page")],
+  ["the app's contact page", CONTACT, await page(`${APP}/src/app/contact`)],
 ];
 
 const plain = (text: string) => piecesOf(text).map((p) => (typeof p === "string" ? p : p.words)).join("");
 const wordsOf = ({ sections }: LegalText) => sections.flatMap(({ title, body }) => [title, ...body.flat()]);
 const linksIn = (texts: string[]) => texts.flatMap(piecesOf).flatMap((p) => (typeof p === "string" ? [] : [p.to]));
-const ALL = [...wordsOf(PRIVACY), ...wordsOf(TERMS), BY_CONTINUING, PRIVACY.lead, TERMS.lead];
+const ALL = [...wordsOf(PRIVACY), ...wordsOf(TERMS), ...wordsOf(CONTACT), BY_CONTINUING, PRIVACY.lead, TERMS.lead, CONTACT.lead];
 
 const AppTerms = PAGES[3]![2];
 
 beforeEach(() => { cleanup(); did.length = 0; phone.mail = true; });
 
-describe("the terms and the privacy policy", () => {
+describe("the terms, the privacy policy and the contact page", () => {
   it.each(PAGES)("%s: every section in full, and the day it last changed", (_which, text, Page) => {
     const { container } = render(<Page />);
     const shown = container.textContent;
@@ -62,6 +65,23 @@ describe("the terms and the privacy policy", () => {
       expect(SITE_PAGES, link).toContain(link);
       expect(APP_PAGES, link).toContain(link);
     }
+  });
+
+  // India's rules want both one step from Home; what the footer and More show is held by their own tests.
+  it("say who looks after complaints and where to write, each of them", () => {
+    for (const text of [PRIVACY, TERMS, CONTACT]) {
+      const words = wordsOf(text).map(plain).join(" ");
+      expect(words, text.title).toContain(OFFICER);
+      expect(words, text.title).toContain(SUPPORT_EMAIL);
+      expect(words, text.title).toContain("Grievance Officer");
+    }
+  });
+
+  // Nobody is shown who sent a report, and it asks for no address (`~/lib/reports`): there is nobody to write back to.
+  it("promise an answer to whoever writes, and say that a report gets none", () => {
+    const [report, , soon] = CONTACT.sections.map(({ body }) => body.flat().map(plain).join(" "));
+    expect(report).toContain("a report gets no answer.");
+    expect(soon).toMatch(/^When you write to us, .*24 hours/);
   });
 
   // Signing in counts as a yes (`accept`), so nobody may do it without having been told.

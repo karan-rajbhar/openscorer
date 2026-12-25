@@ -28,6 +28,7 @@ const inviteToApp = vi.fn();
 vi.mock("~/app/invitations/actions", () => ({
   inviteToApp: (email: string, matchId?: string) => inviteToApp(email, matchId),
   getInvitedStreamers: vi.fn().mockResolvedValue({ data: [], error: null }),
+  takeStreamerInviteBack: vi.fn(),
 }));
 
 vi.mock("~/lib/auth", () => ({
@@ -55,6 +56,7 @@ describe("MatchScorersDialog Component", () => {
         avatar_url: null,
       },
     ],
+    tournamentId: null,
   };
 
   beforeEach(() => {

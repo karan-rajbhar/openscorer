@@ -9,13 +9,14 @@ import { cn } from "~/lib/utils";
 
 export { clubInviteMessage, inviteLink, inviteMessage } from "~/lib/invite-message";
 
-/** Read-only invite message with Share on WhatsApp and Copy actions. */
+/** A message to send, read-only, with Share on WhatsApp and Copy actions. */
 export function InviteShare({
   text,
   id = "invite-message",
   label = "Invite message",
   hint,
   link,
+  rows = 4,
   className,
 }: {
   text: string;
@@ -27,6 +28,8 @@ export function InviteShare({
   hint?: string;
   /** Copy puts only this link on the clipboard (the message holds it). */
   link?: string;
+  /** Lines of it in sight. */
+  rows?: number;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -49,7 +52,7 @@ export function InviteShare({
       <Textarea
         id={id}
         readOnly
-        rows={4}
+        rows={rows}
         value={text}
         aria-describedby={hint ? hintId : undefined}
         onFocus={(e) => e.currentTarget.select()}

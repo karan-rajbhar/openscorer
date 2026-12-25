@@ -67,7 +67,7 @@ import type { ExtraType, NoBallRuns } from "../../../types";
 import { toast } from "sonner";
 import { economyRate } from "~/lib/cricket";
 import { useMatchShare } from "~/components/matches/use-match-share";
-import { invitedEmail, invitedTo } from "~/lib/invited";
+import { invitedEmail, invitedTo, NOT_LET_IN } from "~/lib/invited";
 import { matchParts, playedForTeams, sideRuleOf, withPlayed } from "~/lib/match-players";
 import type { SideRules } from "../components/player-rows";
 import { lookUpPlayers } from "~/lib/player-lookup";
@@ -86,10 +86,11 @@ export function useScoringScreen() {
   // The browser's own check (the match's public documents, through the
   // Firebase client); the server's answer, which comes with the scoring
   // state, stands over it once it is there (`isAdminData` below).
-  const { data: adminQuery, isLoading: adminQueryLoading } = useMatchAdminQuery(
-    matchId,
-    user?.id,
-  );
+  const {
+    data: adminQuery,
+    isLoading: adminQueryLoading,
+    isFetchedAfterMount: askedHere,
+  } = useMatchAdminQuery(matchId, user?.id);
 
   const sunlightMode = usePreferencesStore((s) => s.sunlightMode);
   const toggleSunlightMode = usePreferencesStore((s) => s.toggleSunlightMode);
@@ -299,16 +300,27 @@ export function useScoringScreen() {
   const spectator = isKnownSpectator({
     hasUser: Boolean(user),
     authLoading,
-    isAdmin: isAdminData,
+    // Not by a "no" from before this page was opened: they may have been
+    // made a scorer since. The server's own comes with the scoring state.
+    isAdmin: serverAnswer ?? (askedHere ? adminQuery : undefined),
     offline: isOffline,
   });
   // In the phone app the link's own `?invite=` is among the params: the match
-  // page then says whom it is for.
+  // page then says whom it is for, to anybody else.
   const invited = invitedEmail(params.invite);
+  const hearsWhy = Boolean(user) && (!invited || invited === user?.email);
   useEffect(() => {
+    if (!spectator) return;
     const page = `/matches/${matchId}`;
-    if (spectator) router.replace(invited ? invitedTo(page, invited) : page);
-  }, [spectator, router, matchId, invited]);
+    if (hearsWhy) {
+      toast.info("You cannot score this match", {
+        id: "no-scorer",
+        description: NOT_LET_IN,
+        duration: 8000,
+      });
+    }
+    router.replace(invited ? invitedTo(page, invited) : page);
+  }, [spectator, router, matchId, invited, hearsWhy]);
   useEffect(() => {
     isScorerRef.current = isScorer;
     if (isScorer) void sendQueued();

@@ -10,7 +10,7 @@ vi.mock("~/lib/firebase/server", () => ({
 }));
 
 import type { AppUser } from "~/lib/firebase/auth-types";
-import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import {
   ACCOUNT_USAGE,
   BLOCKED_MESSAGE,
@@ -379,6 +379,24 @@ describe("tournament rules", () => {
     });
   });
 
+  it("works the table out again when the format changes, as a league does not count its final", async () => {
+    signIn("org");
+    await ds.update("tournaments", "tour", { tournament_format: "mixed" });
+    const match = { tournament_id: "tour", team1_id: "tigers", team2_id: "lions", status: "completed", result_type: "win", winning_team_id: "tigers" };
+    await ds.insert("matches", [
+      { id: "m", ...match, stage: "group", group_name: "A", created_at: "2026-07-01T10:00:00.000Z" },
+      { id: "f", ...match, stage: "knockout", round: 1, created_at: "2026-07-02T10:00:00.000Z" },
+    ]);
+    const fd = new FormData();
+    fd.set("name", "Summer Cup");
+    fd.set("tournament_format", "league");
+    expect(await updateTournament("tour", fd)).toEqual({ success: true });
+    expect(await standingOf("tigers")).toMatchObject({ matches_played: 1, points: 2 });
+    fd.set("tournament_format", "mixed");
+    await updateTournament("tour", fd);
+    expect(await standingOf("tigers")).toMatchObject({ matches_played: 2, points: 4 });
+  });
+
   it("refuses an end date before the start and an unknown format", async () => {
     signIn("org");
     const fd = new FormData();
@@ -508,6 +526,35 @@ describe("generateTournamentFixtures", () => {
       }
     });
 
+    it("is made with its second meeting, where everyone meets everyone twice", async () => {
+      await ds.update("tournaments", "tour", { tournament_format: "round_robin" });
+      await league("f", "b", "d", "a");
+      const all = await fixtures();
+      expect(all).toHaveLength(12);
+      // The second half after the first, a round a day, home and away swapped.
+      const at = (home: unknown, away: unknown) => all.find((m) => m.team1_id === home && m.team2_id === away)!;
+      const round = (m: Doc) => Number(/\(Round (\d+)\)$/.exec(String(m.title))![1]);
+      for (const m of all) {
+        const [first, second] = [m, at(m.team2_id, m.team1_id)].sort((x, y) => round(x) - round(y));
+        expect(round(second!) - round(first!)).toBe(3);
+        expect(m.scheduled_at).toBe(new Date(Date.parse(FIRST) + (round(m) - 1) * 86_400_000).toISOString());
+      }
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ error: "Every pair of teams already has both its fixtures." });
+      for (const { id, title } of all) {
+        await ds.delete("matches", id);
+        expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+        expect((await fixtures()).find((m) => m.title === title)?.scheduled_at).toBe(AGAIN);
+      }
+    });
+
+    it("gets the second half where only the first was made", async () => {
+      await league("f", "b", "d");
+      await ds.update("tournaments", "tour", { tournament_format: "round_robin" });
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 3 });
+      const second = (await fixtures()).filter((m) => String(m.scheduled_at) >= AGAIN);
+      expect(second.map((m) => m.scheduled_at).sort()).toEqual([0, 1, 2].map(day));
+    });
+
     it("begins on the day that was chosen, and leaves no round free", async () => {
       await league("f", "b", "d", "a", "e", "c");
       await ds.insert("teams", [{ id: "late", name: "late", created_by: "org" }]);
@@ -515,6 +562,98 @@ describe("generateTournamentFixtures", () => {
       expect(await generateTournamentFixtures("tour", AGAIN, "week")).toEqual({ success: true, count: 6 });
       const its = (await fixtures()).filter((m) => [m.team1_id, m.team2_id].includes("late"));
       expect(its.map((m) => m.scheduled_at).sort()).toEqual([0, 7, 14, 21, 28, 35].map(day));
+    });
+
+    it("makes one that was lacking once, when the final is played already", async () => {
+      await league("f", "b", "d", "a");
+      const [gone, ...played] = await fixtures();
+      await ds.delete("matches", gone!.id);
+      for (const { id } of played) await ds.update("matches", id, { status: "completed", result_type: "win", created_at: "2026-07-01T10:00:00.000Z" });
+      await ds.insert("matches", [{ id: "final", tournament_id: "tour", team1_id: "f", team2_id: "b", stage: "knockout", round: 1, status: "completed", result_type: "win", created_at: "2026-07-05T10:00:00.000Z", actual_end_time: "2026-07-06T13:00:00.000Z" }]);
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ error: "Every pair of teams already has a fixture." });
+      expect(await fixtures()).toHaveLength(7);
+    });
+  });
+
+  describe("with a timetable", () => {
+    const FIRST = "2026-11-01T04:30:00.000Z";
+    const at = (minutes: number) =>
+      new Date(Date.parse(FIRST) + minutes * 60_000).toISOString();
+    const made = async () =>
+      (await ds.query("matches", [{ field: "tournament_id", op: "==", value: "tour" }]))
+        .map((m) => `${String(m.scheduled_at)} ${String(m.venue)}`)
+        .sort();
+    beforeEach(async () => {
+      await ds.insert("teams", ["hawks", "owls"].map((id) => ({ id, name: id, created_by: "org" })));
+      await enter("lions", "tigers", "hawks", "owls");
+    });
+
+    it("plays all of it on one morning, one after the other", async () => {
+      await ds.update("tournaments", "tour", { venue: "Mill Lane" });
+      expect(
+        await generateTournamentFixtures("tour", FIRST, "day", { every: "once", minutes: 45, pitches: 1 }),
+      ).toEqual({ success: true, count: 6 });
+      expect(await made()).toEqual([0, 45, 90, 135, 180, 225].map((m) => `${at(m)} Mill Lane`));
+    });
+
+    it("says on which of the pitches, at the ground or without one", async () => {
+      await ds.update("tournaments", "tour", { venue: "Mill Lane" });
+      const plan = { every: "once", minutes: 60, pitches: 2 } as const;
+      await generateTournamentFixtures("tour", FIRST, "day", plan);
+      expect(await made()).toEqual(
+        [0, 60, 120].flatMap((m) => [`${at(m)} Mill Lane, pitch 1`, `${at(m)} Mill Lane, pitch 2`]),
+      );
+      for (const { id } of await ds.query("matches", [])) await ds.delete("matches", id);
+      await ds.update("tournaments", "tour", { venue: null });
+      await generateTournamentFixtures("tour", FIRST, "day", plan);
+      expect((await made())[0]).toBe(`${at(0)} Pitch 1`);
+    });
+
+    it("plays both meetings, the second after the first, and nobody twice at once", async () => {
+      await ds.update("tournaments", "tour", { tournament_format: "round_robin", venue: "Mill Lane" });
+      const plan = { every: "once", minutes: 60, pitches: 2 } as const;
+      expect(await generateTournamentFixtures("tour", FIRST, "day", plan)).toEqual({ success: true, count: 12 });
+      const all = await ds.query("matches", []);
+      expect(await made()).toEqual([0, 60, 120, 180, 240, 300].flatMap((m) => [`${at(m)} Mill Lane, pitch 1`, `${at(m)} Mill Lane, pitch 2`]));
+      const round = (m: Doc) => Number(/\(Round (\d+)\)$/.exec(String(m.title))![1]);
+      for (const m of all) {
+        const other = all.find((o) => o.team1_id === m.team2_id && o.team2_id === m.team1_id)!;
+        // The second half has the higher rounds.
+        expect(String(other.scheduled_at) > String(m.scheduled_at)).toBe(round(other) > round(m));
+        const same = all.filter((o) => o.scheduled_at === m.scheduled_at).flatMap((o) => [o.team1_id, o.team2_id]);
+        expect(new Set(same).size).toBe(4);
+      }
+    });
+
+    it("plays so many a day, every week", async () => {
+      await generateTournamentFixtures("tour", FIRST, "week", { every: "week", minutes: 60, pitches: 1, perDay: 3 });
+      const week = 7 * 24 * 60;
+      expect(await made()).toEqual([0, 60, 120, week, week + 60, week + 120].map((m) => `${at(m)} null`));
+    });
+
+    it("begins each week at the same hour by the clock of whoever makes it", async () => {
+      // From half past five in the morning in London, a week before summer time ends there.
+      await generateTournamentFixtures("tour", "2026-10-18T04:30:00.000Z", "week", { every: "week", minutes: 60, pitches: 1, perDay: 3, zone: "Europe/London" });
+      expect((await made()).filter((_, i) => i % 3 === 0)).toEqual(["2026-10-18T04:30:00.000Z null", "2026-10-25T05:30:00.000Z null"]);
+    });
+
+    it("takes none that cannot be played", async () => {
+      const plan = { every: "once", minutes: 45, pitches: 1 } as const;
+      for (const wrong of [
+        { ...plan, minutes: 0 },
+        { ...plan, minutes: "45" },
+        { ...plan, pitches: 9 },
+        { ...plan, pitches: 1.5 },
+        { ...plan, perDay: 0 },
+        { ...plan, every: "hour" },
+        { ...plan, zone: { a: 1 } },
+        "soon",
+      ])
+        expect(await generateTournamentFixtures("tour", FIRST, "day", wrong as never)).toEqual({
+          error: expect.any(String),
+        });
+      expect(await made()).toEqual([]);
     });
   });
 
@@ -598,7 +737,7 @@ describe("deleteTournament", () => {
       { id: "inn1", match_id: started!.id, team_id: started!.team1_id, innings_number: 1 },
     ]);
     await ds.insert("invitations", [
-      { id: "inv1", scorer_match_ids: [unplayed!.id, "other"] },
+      { id: "inv1", scorer_match_ids: [unplayed!.id, "other"], scorer_tournament_ids: ["tour", "next"] },
     ]);
 
     expect(await deleteTournament("tour")).toEqual({ success: true });
@@ -612,6 +751,7 @@ describe("deleteTournament", () => {
     }
     expect(await ds.getById("invitations", "inv1")).toMatchObject({
       scorer_match_ids: ["other"],
+      scorer_tournament_ids: ["next"],
     });
     expect(ds.all("tournament_standings")).toEqual([]);
     expect(ds.all("tournament_registrations")).toEqual([]);

@@ -19,6 +19,7 @@ import {
   formatFowOvers,
   inningsBalls,
   inningsOvers,
+  overWord,
   runRate,
   requiredRunRate,
   strikeRate,
@@ -238,7 +239,7 @@ export function MatchLivePanel({
             <p>
               <span className="font-semibold">Innings break.</span> {batting}{" "}
               need {target} {target === 1 ? "run" : "runs"} to win
-              {dls ? ` in ${dls.overs} overs` : ""}.
+              {dls ? ` in ${dls.overs} ${overWord(dls.overs)}` : ""}.
             </p>
           ) : inn.innings_number > 1 ? (
             <p>
@@ -307,7 +308,8 @@ export function MatchLivePanel({
                 ? "Target revised:"
                 : "Target revised by the DLS method:"}{" "}
               {dls.target_runs}{" "}
-              {dls.target_runs === 1 ? "run" : "runs"} in {dls.overs} overs.
+              {dls.target_runs === 1 ? "run" : "runs"} in {dls.overs}{" "}
+              {overWord(dls.overs)}.
             </p>
           )}
           {estimateLine && (

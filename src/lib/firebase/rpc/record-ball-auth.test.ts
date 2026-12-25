@@ -10,6 +10,7 @@ import {
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import { seqCounterOf } from "../scorecard";
 import type { InningsRow, MatchesRow } from "../types";
+import { changeTournamentScorer } from "./tournament-scorers";
 
 /**
  * The record_ball server action no longer checks scoring rights itself; the
@@ -69,6 +70,18 @@ describe("record_ball authorization", () => {
     as("scorer-1");
     await allowed();
     expect(await seq()).toBe((before ?? 0) + 1);
+  });
+
+  it("lets who scores the whole tournament record a ball, until they are taken off its list", async () => {
+    const { side, seq, as, refused, allowed } = await setup();
+    await changeTournamentScorer(side.ds, "T1", "scorer-1", true);
+    as("scorer-1");
+    await allowed();
+    const before = await seq();
+    // In the middle of the over: what they scored stays.
+    await changeTournamentScorer(side.ds, "T1", "scorer-1", false);
+    await refused();
+    expect(await seq()).toBe(before);
   });
 
   it("lets the tournament creator record a ball", async () => {

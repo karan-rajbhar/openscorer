@@ -59,8 +59,16 @@ async function remapPlayer(
       { field: "player_id", op: "==", value: oldId },
     ]);
     if (pool) {
+      // Of two cards the first stays, in the category their sale was made in.
+      const sale = results?.sales.find((s) => swap(s.player_id) === newId);
+      const sold = pool.players.find((p) => p.id === sale?.player_id);
       const players = firstOf(
-        pool.players.map((p) => ({ ...p, id: swap(p.id) })),
+        pool.players.map((p) => {
+          const card = { ...p, id: swap(p.id) };
+          return sold && card.id === newId
+            ? { ...card, category_id: sold.category_id }
+            : card;
+        }),
         (p) => p.id,
       );
       t.put(

@@ -75,6 +75,7 @@ describe("an invitation to a page (`?invite=`)", () => {
       ["/matches/m1/score?invite=new%2B1@example.com", "/matches/m1/score"],
       ["/clubs/c1?invite=new%2B1@example.com", "/clubs/c1"],
       ["/teams/t1?tab=squad&invite=new%2B1@example.com", "/teams/t1?tab=squad"],
+      ["/tournaments/t1?invite=new%2B1@example.com", "/tournaments/t1"],
       ["/tournaments/t1/auction?invite=new%2B1@example.com", "/tournaments/t1/auction"],
       ["/matches/m1/stream?invite=new%2B1@example.com", "/matches/m1/stream"],
       ["/overlay/m1/control?invite=new%2B1@example.com", "/overlay/m1/control"],

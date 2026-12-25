@@ -13,9 +13,10 @@ import { T } from "@/ui/text";
 import { alpha, useColors, type Colors } from "@/ui/theme";
 import { overridePointsTableEntry } from "~/app/tournaments/actions";
 import { cardDate, timeOfDay } from "~/lib/dates";
+import { listedAt } from "~/lib/match-groups";
 import type { CupMatch, Standing } from "@/data/tournament";
 import { stageOf } from "./rounds";
-import { formOf, matchesOf, resultFor, type Form } from "./table";
+import { formOf, matchesOf, playedOf, resultFor, type Form } from "./table";
 import { useSend } from "./send";
 
 const SAID: Record<Form, string> = { W: "won", L: "lost", T: "tied", D: "drawn", NR: "no result" };
@@ -45,7 +46,7 @@ function Against({ teamId, matches, onOpen }: { teamId: string; matches: CupMatc
     <List>
       {matches.map((m) => {
         const other = m.team1_id === teamId ? m.team2 : m.team1;
-        const when = m.scheduled_at ? cardDate(m.scheduled_at) : "No date yet";
+        const when = cardDate(listedAt(m)) || "No date yet";
         const words = m.status === "live" ? [m.venue] : m.status === "scheduled" ? [[when, timeOfDay(m.scheduled_at)].filter(Boolean).join(", "), m.venue] : [resultFor(teamId, m), when];
         return (
           <Row
@@ -68,7 +69,7 @@ export function TeamView({ tournamentId, row, matches, organiser, onClose }: { t
   const now = new Date();
   const planned = its.filter((m) => m.status === "scheduled");
   const next = its.find((m) => m.status === "live") ?? planned.find((m) => !isOverdue(m, now)) ?? planned[0];
-  const played = its.filter((m) => m.status !== "live" && m.status !== "scheduled").reverse();
+  const played = playedOf(its);
   const open = (path: string) => { onClose(); go(path); };
   if (changing) return <ChangePoints tournamentId={tournamentId} row={row} onDone={() => setChanging(false)} />;
   return (

@@ -350,6 +350,28 @@ describe("the pool", () => {
     expect(pool.players[0]!.category_id).toBeNull();
   });
 
+  it("takes no base price that no team can pay", async () => {
+    await ready();
+    const own = (base_price: number) =>
+      updatePoolPlayer(ds, ORG, T, "p1", { base_price });
+    await expect(own(10_001)).rejects.toThrow(/^Nobody could bid: a team has/);
+    await own(9_000);
+    // Nor a purse that is less than somebody starts at.
+    await expect(saveRules(ds, ORG, T, { purse: 8_000 })).rejects.toThrow(
+      /^Nobody could bid for Player p1: they start at 9,000/,
+    );
+    // Whom a team has already is bid for by nobody.
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await saveRules(ds, ORG, T, { purse: 8_000 });
+    // From before it was asked: everything else about them still changes.
+    await unplacePlayer(ds, ORG, T, "p1");
+    await saveRules(ds, ORG, T, { purse: 7_000 });
+    await updatePoolPlayer(ds, ORG, T, "p1", {
+      category_id: null,
+      base_price: 9_000,
+    });
+  });
+
   it("leaves the category of a player in a team or on the block", async () => {
     await ready({
       categories: [
@@ -570,6 +592,15 @@ describe("owners", () => {
       { id: "new-uid", name: "New Owner" },
     ]);
     expect(await pendingOwners(ds, ORG, T)).toEqual([]);
+  });
+
+  it("puts nothing more into an invite they are signing in to: it is read already", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    const [invite] = ds.all("invitations");
+    await ds.update("invitations", invite!.id, { accepted_by: "new-uid" });
+    await inviteOwner(ds, ORG, T, "tb", "new@example.org");
+    expect(ds.all("invitations").map((i) => i.auction_owner_keys)).toEqual([[`${T}|ta`], [`${T}|tb`]]);
   });
 
   it("can take an owner or a pending invite off a team", async () => {
@@ -987,6 +1018,30 @@ describe("registrations", () => {
     expect(JSON.stringify(ds.all("users"))).not.toContain("98765");
   });
 
+  it("whose name is only a number get one from the organiser", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const { id } = await submitRegistration(ds, T, { name: "Asha Rao" });
+    // From before a number was left out.
+    await ds.update(AUCTION_REGISTRATIONS, id, { name: "98765 43210" });
+    const add = (name?: string) =>
+      approveRegistration(ds, ORG, T, id, { create: true, name });
+    for (const none of [undefined, "", "asha@example.org"]) {
+      await expect(add(none)).rejects.toThrow(
+        new AuctionError(
+          "That is a number or an address, not a name. Add them by their name under Players",
+        ),
+      );
+    }
+    await add("Asha Rao");
+    expect(
+      poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => p.name),
+    ).toEqual(["Asha Rao"]);
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved" },
+    ]);
+  });
+
   it("enter the pool when an organiser approves them", async () => {
     await createAuction(ds, ORG, T);
     await setRegistrationOpen(ds, ORG, T, true);
@@ -1371,6 +1426,26 @@ describe("what the review found", () => {
     await send({ type: "bid", team_id: "tb", amount: 200 });
     await send({ type: "sell" });
     expect((await results()).sales.map((s) => s.player_id)).toEqual(["p2"]);
+  });
+
+  it("keeps a bought player in the category of the sale when two profiles become one", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+      ],
+    });
+    await updatePoolPlayer(ds, ORG, T, "p2", { category_id: "m" });
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p2" });
+    await send({ type: "bid", team_id: "ta", amount: 900 });
+    await send({ type: "sell" });
+    // Entered twice: the card that comes first in the pool is in no category.
+    await remapAuctionUser(ds, "p2", "p1");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => [p.id, p.category_id])).toEqual([
+      ["p1", "m"],
+      ...["p3", "p4", "p5", "p6"].map((id) => [id, null]),
+    ]);
   });
 
   it("recounts the teams when two profiles become one player", async () => {
@@ -2171,6 +2246,29 @@ describe("a new player who was somebody already", () => {
       category_id: "m",
       base_price: 1_000,
     });
+  });
+
+  it("stays in the category the sale was made in, whoever of the two was sold", async () => {
+    const categories = [
+      { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+    ];
+    for (const sold of ["made", "p2"]) {
+      ds = seed();
+      await ready({ categories });
+      const made = await newOne();
+      const [up, other] = sold === "p2" ? ["p2", made] : [made, "p2"];
+      await updatePoolPlayer(ds, ORG, T, other, { category_id: "m" });
+      await send({ type: "start" });
+      await send({ type: "next", player_id: up });
+      await send({ type: "bid", team_id: "ta", amount: 200 });
+      await send({ type: "sell" });
+      await mergePoolPlayer(ds, ORG, T, made, "p2");
+      const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+      expect([
+        pool.players.find((p) => p.id === "p2")!.category_id,
+        (await results()).sales[0]!.category_id,
+      ]).toEqual([null, null]);
+    }
   });
 
   it("cannot bring in another team's player without an account", async () => {

@@ -17,7 +17,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { forgetAuctionUser } from "~/lib/auction/remap";
 import { AUCTION_REGISTRATIONS } from "~/lib/auction/types";
 import { BLOCKS } from "~/lib/blocks/store";
-import { FOLLOWS, followKey, setFollowTarget } from "~/lib/follows/store";
+import { FOLLOWS, followKey, setFollowTarget, type FollowKind } from "~/lib/follows/store";
 import { FORMER_PLAYER, isHere } from "~/lib/former-player";
 import { OVERLAY_STATE_COLLECTION, type OverlayStateDoc } from "~/lib/overlay-state";
 import { PUSH_SUBSCRIPTIONS } from "~/lib/push/subscriptions";
@@ -72,9 +72,10 @@ const AGAIN_MS = 2 * 60_000;
 
 const inMs = (ms: number) => new Date(Date.now() + ms).toISOString();
 const isId = (id: unknown): id is string => typeof id === "string" && id !== "";
-const idsIn = (docs: Doc[], field: string) => [...new Set(docs.map((d) => d[field]).filter(isId))];
-const where = (ds: DataSource, table: string, field: string, value: string) => ds.query(table, [{ field, op: "==", value }]);
+export const idsIn = (docs: Doc[], field: string) => [...new Set(docs.map((d) => d[field]).filter(isId))];
+export const where = (ds: DataSource, table: string, field: string, value: string) => ds.query(table, [{ field, op: "==", value }]);
 const listing = (ds: DataSource, table: string, field: string, value: string) => ds.query(table, [{ field, op: "array-contains", value }]);
+const list = (doc: Doc, field: string) => (doc[field] ?? []) as string[];
 /** Somebody who signs in: not a player added by name, nor who has gone. */
 const hasAccount = (who: Doc) => isHere(who) && who.is_placeholder !== true;
 
@@ -82,7 +83,7 @@ const hasAccount = (who: Doc) => isHere(who) && who.is_placeholder !== true;
 const idsOf = (uid: string, merges: Doc[]) => [uid, ...merges.filter((m) => underWay(m as unknown as PlayerMerge)).map((m) => m.id)];
 
 /** So many at a time. One that fails holds up none of the others, and is said once they are done. */
-async function allOf(steps: (() => Promise<unknown>)[], atOnce = 10): Promise<void> {
+export async function allOf(steps: (() => Promise<unknown>)[], atOnce = 10): Promise<void> {
   const failed: unknown[] = [];
   for (const some of chunk(steps, atOnce)) {
     for (const end of await Promise.allSettled(some.map((step) => step()))) {
@@ -102,7 +103,7 @@ async function change(ctx: DeletionContext, table: string, id: string, to: (doc:
   });
 }
 
-const deleteWhere = async (ds: DataSource, table: string, field: string, value: string) => {
+export const deleteWhere = async (ds: DataSource, table: string, field: string, value: string) => {
   const rows = await where(ds, table, field, value);
   await allOf(rows.map((r) => () => ds.delete(table, r.id)));
 };
@@ -150,7 +151,7 @@ export async function deleteAccount(ctx: DeletionContext, uid: string): Promise<
     () => ds.delete(BLOCKS, uid),
     () => forgetInReports(ds, uid, ids),
     () => ds.delete(ACCOUNT_USAGE, uid),
-    () => unfollow(ds, uid),
+    () => unfollow(ds, "player", uid),
     () => forgetContact(ctx, uid, own),
     () => leaveClubs(ctx, uid, own),
     () => leaveTeams(ctx, uid),
@@ -158,6 +159,9 @@ export async function deleteAccount(ctx: DeletionContext, uid: string): Promise<
     ...merges.map((m) => () => forgetMerge(ctx, uid, m.id)),
     () => forgetAuctionUser(ds, uid),
     async () => {
+      // The tournaments they score first: a match made now begins with who is on that list.
+      const cups = await listing(ds, "tournaments", "scorer_ids", uid);
+      await allOf(cups.map((c) => () => change(ctx, "tournaments", c.id, (cup) => ({ scorer_ids: list(cup, "scorer_ids").filter((id) => id !== uid) }))));
       const theirs = await Promise.all(["match_admins", "match_streamers"].map((field) => listing(ds, "matches", field, uid)));
       await allOf(idsIn(theirs.flat(), "id").map((id) => () => forgetInMatch(ctx, id, { ids, name })));
     },
@@ -167,9 +171,10 @@ export async function deleteAccount(ctx: DeletionContext, uid: string): Promise<
   await ctx.deleteSignIn(uid);
 }
 
-async function unfollow(ds: DataSource, uid: string): Promise<void> {
-  const key = followKey("player", uid);
-  const followers = (await listing(ds, FOLLOWS, "targets", key)).filter((f) => f.id !== uid);
+/** Out of everybody's list but their own, which goes whole. */
+export async function unfollow(ds: DataSource, kind: FollowKind, id: string): Promise<void> {
+  const key = followKey(kind, id);
+  const followers = (await listing(ds, FOLLOWS, "targets", key)).filter((f) => f.id !== id);
   await allOf(followers.map((f) => () => setFollowTarget(ds, f.id, key, false)));
 }
 
@@ -255,18 +260,19 @@ async function forgetInvited(ctx: DeletionContext, uid: string): Promise<void> {
   for (const invite of await where(ds, "club_invitations", "invited_by", uid)) {
     if (invite.status !== "accepted" && !(await othersRun(ds, uid, "clubs", invite.club_id))) await ds.delete("club_invitations", invite.id);
   }
-  const list = (invite: Doc, field: string) => (invite[field] ?? []) as string[];
   for (const invite of await where(ds, "invitations", "invited_by", uid)) {
     const lost = new Set<string>();
     for (const id of new Set([...list(invite, "scorer_match_ids"), ...list(invite, "streamer_match_ids")])) {
       if (!(await othersRun(ds, uid, "matches", id))) lost.add(id);
     }
-    for (const id of list(invite, "auction_ids")) if (!(await othersRun(ds, uid, "tournaments", id))) lost.add(id);
+    for (const id of new Set([...list(invite, "scorer_tournament_ids"), ...list(invite, "auction_ids")])) {
+      if (!(await othersRun(ds, uid, "tournaments", id))) lost.add(id);
+    }
     await change(ctx, "invitations", invite.id, (now) => {
       // Answered: it is the other's by now.
       if (now.status === "accepted") return null;
       const left = Object.fromEntries(
-        ["scorer_match_ids", "streamer_match_ids", "auction_owner_keys", "auction_ids"].map((field) => [field, list(now, field).filter((key) => !lost.has(key.split("|")[0]!))]),
+        ["scorer_match_ids", "streamer_match_ids", "scorer_tournament_ids", "auction_owner_keys", "auction_ids"].map((field) => [field, list(now, field).filter((key) => !lost.has(key.split("|")[0]!))]),
       );
       return now.status !== "pending" || Object.values(left).every((ids) => ids.length === 0) ? "delete" : left;
     });

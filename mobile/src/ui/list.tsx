@@ -15,7 +15,8 @@ export function List({ children }: { children: ReactNode }) {
     <Card style={{ overflow: "hidden" }}>
       {rows.map((row, i) => (
         <Fragment key={i}>
-          {i > 0 && <Divider inset={16} />}
+          {/* Over the edge of the row: between two that are chosen, what the line leaves free would show as a white stroke. */}
+          {i > 0 && <View style={{ height: 0, zIndex: 1 }}><Divider inset={16} /></View>}
           {row}
         </Fragment>
       ))}
@@ -63,7 +64,7 @@ export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Ic
 }
 
 /** A setting that is on or off: the whole row turns it, not the switch alone. */
-export function SwitchRow({ on, onToggle, title, ...row }: Pick<RowProps, "title" | "note" | "noteLines" | "icon" | "testID"> & { on: boolean; onToggle: () => void }) {
+export function SwitchRow({ on, onToggle, title, ...row }: Pick<RowProps, "title" | "note" | "titleLines" | "noteLines" | "icon" | "testID"> & { on: boolean; onToggle: () => void }) {
   return (
     <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => { onToggle(); play(on ? "off" : "on"); }} testID={row.testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={[title, row.note].filter(Boolean).join(", ")}>
       <Row {...row} title={title} end={<View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Toggle on={on} /></View>} />
@@ -76,7 +77,7 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 8 }}>
       <T v="heading" accessibilityRole="header" style={{ flexShrink: 1 }}>{title}</T>
       {action && onAction && (
-        <Press onPress={onAction} hitSlop={12} accessibilityLabel={`${action}: ${title}`} style={{ borderRadius: 8, paddingHorizontal: 4 }}>
+        <Press onPress={onAction} hitSlop={15} accessibilityLabel={`${action}: ${title}`} style={{ borderRadius: 8, paddingHorizontal: 4 }}>
           <T v="label" c="onSoft">{action}</T>
         </Press>
       )}

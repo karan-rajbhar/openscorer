@@ -170,6 +170,8 @@ export interface InvitationsRow {
   scorer_match_ids?: string[] | null;
   /** Matches the invitee becomes a streamer for (overlay graphics only). */
   streamer_match_ids?: string[] | null;
+  /** Tournaments whose matches the invitee is to score, all of them. */
+  scorer_tournament_ids?: string[] | null;
   /**
    * Auction teams the invitee becomes an owner of (may bid from their own
    * phone): `auctionId|teamId` each, with the auctions in `auction_ids`
@@ -332,6 +334,12 @@ export interface TournamentsRow {
   last_man_stands: boolean | null;
   golden_ball: boolean | null;
   created_by: string;
+  /**
+   * Who scores every match of it: put into each match's `match_admins`,
+   * which is what is asked (`rpc/tournament-scorers.ts`). Anybody can read
+   * this document: ids only, never an address.
+   */
+  scorer_ids?: string[] | null;
   /** Overlay sponsor logos, in display order (ahead of the club's). */
   sponsors?: Sponsor[] | null;
   /**
