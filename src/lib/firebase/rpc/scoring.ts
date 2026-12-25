@@ -748,6 +748,17 @@ async function chaseSquadSizeOf(
 }
 
 /**
+ * The same as a finished match's result has it (`chase` as it was then), for
+ * a correction to say the same again: the squads can be others by now. Null
+ * when it was not won by wickets.
+ */
+function chaseSquadSizeSaid(match: MatchesRow, chase: InningsRow): number | null {
+  if (match.win_margin_type !== "wickets" || !match.win_margin) return null;
+  const most = match.win_margin + (chase.total_wickets ?? 0);
+  return match.last_man_stands ? most : most + 1;
+}
+
+/**
  * Close `completed` and open the next innings or finish the match.
  * `completedBalls` is the closed innings' ball log when already loaded;
  * otherwise the penalty runs awarded to the next batting side come from the
@@ -1017,7 +1028,9 @@ async function settleResult(
       allInnings: all,
       teamNames: await teamNamesOf(t, match),
       now,
-      chaseSquadSize: await chaseSquadSizeOf(t, match, last),
+      chaseSquadSize:
+        chaseSquadSizeSaid(match, lastBefore) ??
+        (await chaseSquadSizeOf(t, match, last)),
     },
     newId(),
   );
