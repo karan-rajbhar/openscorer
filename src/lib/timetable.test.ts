@@ -241,6 +241,13 @@ describe("days of play", () => {
     expect(dayLines(night, 45, NOW)).toEqual(["Sat 26 Dec: 9 matches, 21:00 to 03:45"]);
   });
 
+  it("says on which day it ends when that is a whole day later or more", () => {
+    // Eight teams on one pitch: 28 matches do not go into a Saturday.
+    const line = (minutes: number) => dayLines(timetable(league(8), SATURDAY, oneDay({ minutes })), minutes, NOW);
+    expect(line(75)).toEqual(["Sat 26 Dec: 28 matches, 10:00 to 21:00 on Sun 27 Dec"]);
+    expect(line(45)).toEqual(["Sat 26 Dec: 28 matches, 10:00 to 07:00"]);
+  });
+
   it("begins anew the next morning, or after the night on the same date", () => {
     const days = daysOfPlay([at(26, 22), at(27, 14), at(27, 0, 30), at(28, 9), at(28, 20)]);
     expect(days.map((d) => d.length)).toEqual([2, 1, 2]);

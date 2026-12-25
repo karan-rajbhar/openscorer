@@ -292,7 +292,10 @@ export function dayLines(
   const named = days.length > DAYS_NAMED ? DAYS_NAMED - 1 : days.length;
   const lines = days.slice(0, named).map((day) => {
     const end = Date.parse(day.at(-1)!.scheduled_at) + minutes * MINUTE;
-    return `${cardDate(day[0]!.scheduled_at, now)}: ${matchCount(day.length)}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}`;
+    // Round the clock: the hour alone would be taken for one of that day.
+    const late = end - Date.parse(day[0]!.scheduled_at) >= DAY * MINUTE;
+    const on = late ? ` on ${cardDate(end, now)}` : "";
+    return `${cardDate(day[0]!.scheduled_at, now)}: ${matchCount(day.length)}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}${on}`;
   });
   return named === days.length
     ? lines
