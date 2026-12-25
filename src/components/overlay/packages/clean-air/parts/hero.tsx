@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import type { FactItem, HeroProps, LookParts } from "../../parts";
 import { useImageFallback } from "../../shared/use-image-fallback";
 import { Painted } from "../canvas";
@@ -12,11 +12,12 @@ import { Narrow } from "../narrow";
 import type { Shape } from "../paint";
 import { Photo } from "../photo";
 import { Sponsor } from "../small";
-import { asideAt, cutAt, paintNight, paintPanel, paintPlates, paintSeam, type Plan } from "./hero-paint";
+import { Ground } from "./card";
+import { ROUND } from "./card-paint";
+import { asideAt, cutAt, LEFT, paintPanel, paintPlates, paintSeam, type Plan } from "./hero-paint";
 import css from "./hero.module.css";
-import { useMeasured } from "./measured";
+import { useBox } from "./sheet";
 
-const LEFT = 150;
 const HEAD = 190;
 
 /** As high as what there is to say, in the middle of the picture. */
@@ -35,24 +36,23 @@ export const Hero: LookParts["Hero"] = ({ label, person, side, crest, eyebrow, t
   const air = useAir();
   const moves = useMoves();
   const img = useImageFallback(person.photo);
-  const [name, { width }] = useMeasured<HTMLSpanElement>();
+  const name = useRef<HTMLSpanElement>(null);
+  const { w: width } = useBox(name);
   const items = [...facts, ...(foot?.facts ?? [])].slice(0, 8);
   const plan = planOf(items.length, !!figure);
   const { y, h, head, cuts, lean } = plan;
   const dye = air.side(side);
-  const frame: Shape = { y, h, left: { x: LEFT, round: 2 }, right: cutAt(plan, cuts.photo), round: 2 };
+  const frame: Shape = { y, h, left: { x: LEFT, round: ROUND }, right: cutAt(plan, cuts.photo), round: 0.01 };
   const text = Math.round(cuts.photo + lean / 2 + 40);
   return (
     <section aria-label={label} className={css.hero} data-still={moves ? undefined : ""}>
-      <span className={css.night}>
-        <Painted width={1920} height={1080} paint={paintNight} from={{ one: dye, two: air.side(side === 1 ? 2 : side === 2 ? 1 : null) }} />
-      </span>
+      <Ground side={side} />
       <span className={css.photo}>
         {img.show ? (
           <Photo src={person.photo!} onError={img.onError} shape={frame} ground={dye.silk} />
         ) : (
           <>
-            <Painted x={LEFT} y={y} width={cuts.photo - LEFT + lean} height={h} pad={40} paint={paintPanel} from={{ shape: frame, dye }} />
+            <Painted x={LEFT} y={y} width={cuts.photo - LEFT + lean} height={h} pad={40} paint={paintPanel} from={{ shape: frame, w: cuts.photo - LEFT, dye }} />
             {crest && (
               <span className={css.crest} style={{ left: (LEFT + cuts.photo) / 2, top: y + h / 2 }}>
                 <Medal team={crest} size={Math.round(h * 0.6)} />

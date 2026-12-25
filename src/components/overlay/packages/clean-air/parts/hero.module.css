@@ -6,7 +6,6 @@
   line-height: 1.2;
 }
 
-.night,
 .photo,
 .plates {
   position: absolute;
@@ -129,11 +128,7 @@
   right: 64px;
 }
 
-/* ---- the night, the photo, the plates; then the name, then the figures ---- */
-
-.night {
-  animation: dawns 240ms ease-out backwards;
-}
+/* ---- the photo, the plates; then the name, then the figures ---- */
 
 .photo {
   animation: from-left 460ms cubic-bezier(0.16, 1, 0.3, 1) 60ms backwards;
@@ -202,5 +197,5 @@
 }
 
 .hero[data-still] * {
-  animation: none;
+  animation: none !important;
 }

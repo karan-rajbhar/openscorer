@@ -46,8 +46,7 @@ export function Narrow({
       for (const [form, line] of all.entries()) {
         for (let stretch = wide; stretch >= narrow; stretch -= 3) {
           ruler.style.fontStretch = `${stretch}%`;
-          // Its width is a rounded one: half a pixel too much cuts the last letter.
-          if (line.offsetWidth < room) return { form, size, stretch };
+          if (line.offsetWidth <= room) return { form, size, stretch };
         }
         ruler.style.fontStretch = `${narrow}%`;
         // They do not shrink quite evenly.

@@ -1,23 +1,31 @@
 .banner {
-  font-family: var(--pkg-font-display);
   position: relative;
   display: flex;
   align-items: center;
   gap: 18px;
-  margin: 6px 0 14px;
-  padding: 0 34px 0 22px;
-  line-height: 1.25;
+  margin: 6px 0 12px;
+  color: var(--on);
+}
+
+/* Under both sides: they and it fill the sheet. */
+.banner[data-alone]:last-child {
+  margin: 0 0 calc(-1 * var(--sheet-foot));
+}
+
+.strip {
+  animation: wipes 300ms cubic-bezier(0.3, 0, 0.2, 1) 280ms backwards;
 }
 
 /* The medal stands out over the strip, as in the bar. */
 .crest {
   position: relative;
-  margin: -6px 0 -6px -30px;
+  margin: -6px 0 -6px -8px;
 }
 
 .text {
   flex: 1 1 0;
   font-weight: 740;
+  word-spacing: 0.06em;
 }
 
 .banner[data-alone] .text {
@@ -29,8 +37,7 @@
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin-right: -34px;
-  padding: 0 44px 0 34px;
+  padding: 0 10px 0 40px;
   white-space: nowrap;
   color: var(--air-ink-on);
 }
@@ -47,9 +54,19 @@
   color: var(--air-ink-soft);
 }
 
+.crest,
 .text,
 .end {
-  animation: settles 260ms ease-out 380ms backwards;
+  animation: settles 260ms ease-out 400ms backwards;
+}
+
+@keyframes wipes {
+  from {
+    clip-path: polygon(0 0, 40px 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, calc(100% + 40px) 0, 100% 100%, 0 100%);
+  }
 }
 
 @keyframes settles {
@@ -57,8 +74,4 @@
     opacity: 0;
     transform: translateX(-20px);
   }
-}
-
-.banner[data-still] * {
-  animation: none;
 }

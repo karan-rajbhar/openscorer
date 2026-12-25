@@ -1,5 +1,4 @@
 .people {
-  font-family: var(--pkg-font-display);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -48,23 +47,16 @@
 }
 
 .name {
-  display: flex;
   flex: 1 1 0;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
-.words {
   font-weight: 680;
   word-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .mark {
-  flex-shrink: 0;
   font-size: max(22px, 0.76em);
   font-weight: 560;
+  text-transform: none;
   color: var(--air-text-3);
 }
 
@@ -86,8 +78,4 @@
     opacity: 0;
     transform: translateX(-20px);
   }
-}
-
-.people[data-still] * {
-  animation: none;
 }
