@@ -297,7 +297,8 @@ export function dlsChange(
   if (!isTargetRuns(sent.targetRuns)) return { error: TARGET_TOO_LOW };
   const chase = innings.find((i) => i.id === sent.inningsId);
   if (!chase) return { error: "That innings is not part of this match" };
-  const refusal = revisedOversRefusal(match, chase, sent.overs);
+  const refusal =
+    chaseRefusal(match, chase) ?? revisedOversRefusal(match, chase, sent.overs);
   if (refusal) return { error: refusal };
   return {
     match: {
