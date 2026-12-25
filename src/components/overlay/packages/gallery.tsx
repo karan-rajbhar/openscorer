@@ -332,7 +332,8 @@ const STILL = `[data-still] *,[data-still] *::before,[data-still] *::after{anima
 /**
  * A look as a picture to choose it by: its score bar and one card, drawn from
  * the demo match with the parts that go on air, still. 1920x1080, wherever a
- * box of that size is (`look-picture.tsx` makes it small).
+ * box of that size is (`ScaledFrame` makes it small, `scripts/overlay-shots.mjs
+ * --looks` a file for the app).
  */
 export function LookFrame({ look, colours = null }: { look: string; colours?: OwnColours | null }) {
   const { scoreBug: Bar, scorecard: Card } = resolveOverlayPackage(look).elements;
@@ -375,7 +376,7 @@ function GalleryIndex() {
             {pkg.label} <span className="font-normal text-[#63667e]">({pkg.id})</span>
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-            {OVERLAY_ELEMENTS.map((el) => (
+            {["look", ...OVERLAY_ELEMENTS].map((el) => (
               <li key={el}>
                 <Link
                   className="rounded border border-[#e2e4ee] px-2 py-1 hover:bg-[#e7e8fd]"

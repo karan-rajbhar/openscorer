@@ -5,6 +5,11 @@
  *
  *   node scripts/overlay-shots.mjs --package <id> [--port 3021] [--out <dir>]
  *        [--all] [--only scoreBug,sting] [--wait 2500] [--bg day|night]
+ *   node scripts/overlay-shots.mjs --looks [--port 3021]
+ *
+ * `--looks` makes the pictures the app shows to choose a look from, one for
+ * each there is, at 960x540: `public/overlay/looks/<id>.webp`. Phones keep
+ * them: raise `v` in `lookPicture` (`src/lib/overlay/choices.ts`) after it.
  *
  * Start the dev server first (`npx next dev --webpack -p <port>`). It
  * shoots every element in its main state, the score bug in every phase and
@@ -21,14 +26,15 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
  * @typedef {{ pkg?: string, port: number, out?: string, wait: number,
- *   bg: string, all: boolean, only: string[] | null, help?: boolean }} Args
+ *   bg: string, all: boolean, only: string[] | null, looks?: boolean, help?: boolean }} Args
  * @typedef {{ element: string, state?: string, variant?: string,
  *   kind?: string, layout?: string }} Shot
- * @typedef {{ wait: number, width?: number, height?: number }} ShootOptions
+ * @typedef {{ wait: number, width?: number, height?: number, small?: boolean }} ShootOptions
+ *   `small`: at half the size, as WebP
  * @typedef {{ shoot: (url: string, file: string, opts: ShootOptions) => Promise<void>,
  *   close: () => Promise<void> }} Browser
  */
@@ -49,6 +55,7 @@ function parseArgs(argv) {
     else if (a === "--bg") out.bg = next();
     else if (a === "--only") out.only = next().split(",");
     else if (a === "--all") out.all = true;
+    else if (a === "--looks") out.looks = true;
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`Unknown argument ${a}`);
   }
@@ -56,16 +63,21 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-if (args.help || !args.pkg) {
+if (args.help || !(args.pkg || args.looks)) {
   console.log(
-    "Usage: node scripts/overlay-shots.mjs --package <id> [--port 3021] [--out <dir>] [--all] [--only a,b] [--wait ms] [--bg day|night]",
+    "Usage: node scripts/overlay-shots.mjs --package <id> | --looks [--port 3021] [--out <dir>] [--all] [--only a,b] [--wait ms] [--bg day|night]",
   );
   process.exit(args.help ? 0 : 1);
 }
-const pkg = args.pkg;
+const pkg = args.pkg ?? "looks";
 const only = args.only;
 const base = `http://localhost:${args.port}/overlay/gallery`;
-const outDir = resolve(args.out ?? join(tmpdir(), "overlay-shots", pkg));
+const outDir = resolve(
+  args.out ??
+    (args.looks
+      ? fileURLToPath(new URL("../public/overlay/looks", import.meta.url))
+      : join(tmpdir(), "overlay-shots", pkg)),
+);
 mkdirSync(outDir, { recursive: true });
 
 // ---- what to shoot ------------------------------------------------------------
@@ -292,7 +304,7 @@ async function cdpBrowser(binary) {
     send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await size(1920, 1080);
   return {
-    async shoot(url, file, { wait, width = 1920, height = 1080 }) {
+    async shoot(url, file, { wait, width = 1920, height = 1080, small = false }) {
       await size(width, height);
       const done = loaded();
       await send("Page.navigate", { url });
@@ -304,8 +316,8 @@ async function cdpBrowser(binary) {
         expression: "document.querySelectorAll('nextjs-portal').forEach((e) => e.remove())",
       });
       const shot = await send("Page.captureScreenshot", {
-        format: "png",
-        clip: { x: 0, y: 0, width, height, scale: 1 },
+        ...(small ? { format: "webp", quality: 85 } : { format: "png" }),
+        clip: { x: 0, y: 0, width, height, scale: small ? 0.5 : 1 },
         captureBeyondViewport: true,
       });
       writeFileSync(file, Buffer.from(shot.result?.data ?? "", "base64"));
@@ -326,7 +338,8 @@ async function playwrightBrowser() {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   return {
     /** @param {string} url @param {string} file @param {ShootOptions} opts */
-    async shoot(url, file, { wait, width = 1920, height = 1080 }) {
+    async shoot(url, file, { wait, width = 1920, height = 1080, small = false }) {
+      if (small) throw new Error("WebP needs Chrome or Chromium: set CHROME_PATH");
       await page.setViewportSize({ width, height });
       await page.goto(url, { waitUntil: "load" });
       await page.evaluate(() => document.fonts.ready);
@@ -380,6 +393,25 @@ figcaption{height:${TILE.label}px;line-height:${TILE.label}px;color:#9aa1b5;font
 }
 
 // ---- run ---------------------------------------------------------------------------
+
+if (args.looks) {
+  const index = await fetchWhenUp(base);
+  const ids = new Set([...index.matchAll(/package=([a-z0-9-]+)&(?:amp;)?element=look\b/g)].map((m) => m[1] ?? ""));
+  if (!ids.size) throw new Error(`No looks listed at ${base}`);
+  const browser = await openBrowser();
+  try {
+    for (const id of ids) {
+      const url = `${base}?package=${id}&element=look`;
+      await fetchWhenUp(url);
+      await browser.shoot(url, join(outDir, `${id}.webp`), { wait: args.wait, small: true });
+      console.log(`shot ${id}`);
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`${ids.size} looks in ${outDir}: raise v in src/lib/overlay/choices.ts`);
+  process.exit(0);
+}
 
 const elements = await galleryElements();
 /** @type {Shot[]} */

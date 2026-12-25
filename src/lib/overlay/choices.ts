@@ -4,13 +4,15 @@
  * What goes up by hand is in `desk.ts`. No web parts here.
  */
 
-import { AUTO_RULE_LABELS, type AutoRuleId } from "~/components/overlay/auto-graphics";
+import { AUTO_RULE_IDS, AUTO_RULE_LABELS, type AutoRuleId } from "~/components/overlay/auto-graphics";
 import { contrastRatio, parseHex, readableTextOn, shade, type OwnColours } from "~/components/overlay/overlay-themes";
+import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
+import { automaticRules, autoRulesIn, isAutomatic, isReplayRule, manualAutoRules, type AutoRule, type OverlayStateDoc } from "~/lib/overlay-state";
 
 /**
  * A look as the app shows it to choose from: its bar and one card
- * (`scripts/overlay-looks.mjs` makes the files). Phones keep a picture by its
- * address: when the looks are drawn anew, `v` goes up.
+ * (`node scripts/overlay-shots.mjs --looks` makes the files). Phones keep a
+ * picture by its address: when they are made anew, `v` goes up.
  */
 export const lookPicture = (look: string): string => `/overlay/looks/${look}.webp?v=1`;
 
@@ -72,6 +74,30 @@ export const coloursName = (now: OwnColours | null, pairs: readonly ColourPair[]
 
 /** What it does that graphics come by themselves. */
 export const BY_ITSELF = "The stream shows these as the match goes on. Nobody has to press a key.";
+
+/** Which of them do. Replays are not counted: those want OBS to be set up. */
+export function byThemselves(doc: OverlayStateDoc | null): "all" | "some" | "none" {
+  if (isAutomatic(doc)) return "all";
+  const rules = autoRulesIn(doc);
+  return AUTO_RULE_IDS.some((id) => !isReplayRule(id) && rules[id]?.on) ? "some" : "none";
+}
+export const THEY_COME: Record<ReturnType<typeof byThemselves>, string> = {
+  all: "Fours, wickets, scorecards and more, as they happen",
+  some: "Only some of them are on",
+  none: "Only the score, until somebody shows one",
+};
+
+export const switchThem = (doc: OverlayStateDoc | null, on: boolean): OverlayCommand => ({
+  type: "SET_AUTO",
+  auto: on ? automaticRules(autoRulesIn(doc)) : manualAutoRules(autoRulesIn(doc)),
+});
+
+/** One rule on or off, or for so long; the others as they are, as they are stored whole. */
+export const changeRule = (doc: OverlayStateDoc | null, id: AutoRuleId, to: Partial<AutoRule>): OverlayCommand => {
+  const rules = autoRulesIn(doc);
+  return { type: "SET_AUTO", auto: { ...rules, [id]: { ...rules[id]!, ...to } } };
+};
+
 export const REPLAYS_NEED = "Only for OBS on a laptop, once replays are set up there.";
 
 /** A rule's name, and what it shows. */

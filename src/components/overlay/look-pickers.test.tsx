@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALIKE, COLOUR_PAIRS, OWN_TWO, THE_LOOKS } from "~/lib/overlay/choices";
 import { ColourPicker, LookPicker, PlacePicker } from "./look-pickers";
@@ -24,11 +24,12 @@ beforeEach(() => {
 });
 
 describe("the looks", () => {
-  it("are all there, each drawn with its bar and a card, in the colours chosen", () => {
+  it("are all there, each drawn with its bar and a card, in the colours chosen", async () => {
     const [first, second] = OVERLAY_THEMES;
     const { container } = render(<LookPicker value={first!.id} colours={COLOUR_PAIRS[0]!.colours} onPick={onPick} />);
     const looks = screen.getAllByRole("button");
     expect(looks).toHaveLength(OVERLAY_THEMES.length);
+    await waitFor(() => expect(container.querySelectorAll("[data-still]")).toHaveLength(OVERLAY_THEMES.length));
     OVERLAY_THEMES.forEach(({ id, label, description }, i) => {
       const look = within(looks[i]!);
       expect(look.getByText(label)).toBeInTheDocument();
@@ -36,16 +37,10 @@ describe("the looks", () => {
       expect(looks[i]!.querySelector(`[data-package="${id}"]`)?.textContent).toMatch(/\d/);
     });
     // Nothing comes in with a motion, and nothing is read out of a picture.
-    expect(container.querySelectorAll("[data-still]")).toHaveLength(OVERLAY_THEMES.length);
     expect(looks[0]!.querySelector("[data-still]")!.closest("[aria-hidden=true]")).not.toBeNull();
     expect(looks.map((l) => l.getAttribute("aria-pressed"))).toEqual(OVERLAY_THEMES.map((t) => String(t === first)));
     fireEvent.click(looks[1]!);
     expect(onPick).toHaveBeenCalledWith(second!.id, second!.label);
-  });
-
-  it("can only be looked at by who does not run the graphics", () => {
-    render(<LookPicker value="" colours={null} onPick={onPick} disabled />);
-    for (const look of screen.getAllByRole("button")) expect(look).toBeDisabled();
   });
 });
 

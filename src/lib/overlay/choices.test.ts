@@ -1,8 +1,9 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AUTO_RULE_GROUPS, AUTO_RULE_IDS } from "~/components/overlay/auto-graphics";
 import { contrastRatio, OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
-import { scenePatchOf } from "~/lib/overlay-state";
-import { alike, COLOUR_PAIRS, colourOf, coloursName, lookPicture, OWN_TWO, ruleWords, teamPairs, THE_LOOKS } from "./choices";
+import { applyOverlayPatch, autoRulesIn, DEFAULT_AUTO_RULES, overlayPatchOf, scenePatchOf, type OverlayStateDoc } from "~/lib/overlay-state";
+import { alike, byThemselves, changeRule, COLOUR_PAIRS, colourOf, coloursName, lookPicture, OWN_TWO, ruleWords, switchThem, teamPairs, THE_LOOKS } from "./choices";
 
 const team = (name: string, primary_color: string | null = null, secondary_color: string | null = null) => ({ id: name.toLowerCase(), name, primary_color, secondary_color });
 
@@ -65,7 +66,9 @@ describe("what the colours in use are called", () => {
   });
 });
 
-it("has a picture of each look there is, by its id", () => {
+it("has a picture of each look there is and of no other: `node scripts/overlay-shots.mjs --looks` makes them", () => {
+  const files = readdirSync("public/overlay/looks");
+  expect(files.sort()).toEqual(OVERLAY_THEMES.map(({ id }) => `${id}.webp`).sort());
   for (const { id } of OVERLAY_THEMES) expect(lookPicture(id)).toMatch(new RegExp(`^/overlay/looks/${id}\\.webp\\?v=\\d+$`));
 });
 
@@ -83,5 +86,32 @@ describe("what comes by itself, in words", () => {
 
   it("has every rule in one group", () => {
     expect(AUTO_RULE_GROUPS.flatMap((g) => g.ids).sort()).toEqual([...AUTO_RULE_IDS].sort());
+  });
+});
+
+describe("graphics by themselves", () => {
+  const after = (doc: OverlayStateDoc | null, command: Parameters<typeof overlayPatchOf>[0]) => applyOverlayPatch(doc, overlayPatchOf(command, 1_000)!, "x", 1_000);
+
+  it("are on where nobody chose", () => {
+    expect(byThemselves(null)).toBe("all");
+  });
+
+  it("go off and on again, all of them", () => {
+    const off = after(null, switchThem(null, false));
+    expect(byThemselves(off)).toBe("none");
+    expect(byThemselves(after(off, switchThem(off, true)))).toBe("all");
+  });
+
+  it("may be on in part: one rule changes, the others stay as they are", () => {
+    const off = after(null, switchThem(null, false));
+    const some = after(off, changeRule(off, "sting_six", { on: true }));
+    expect(byThemselves(some)).toBe("some");
+    expect({ ...autoRulesIn(some), sting_six: autoRulesIn(off).sting_six }).toEqual(autoRulesIn(off));
+    expect(autoRulesIn(after(null, changeRule(null, "over_end", { seconds: 12 }))).over_end).toEqual({ ...DEFAULT_AUTO_RULES.over_end, seconds: 12 });
+  });
+
+  it("do not count replays, which want OBS to be set up", () => {
+    const off = after(null, switchThem(null, false));
+    expect(byThemselves(after(off, changeRule(off, "replay_six", { on: true })))).toBe("none");
   });
 });

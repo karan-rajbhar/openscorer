@@ -10,6 +10,7 @@
  * would send one for every arrow key.
  */
 
+import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "~/components/ds/button";
@@ -31,27 +32,28 @@ import { LAYOUTS } from "~/lib/overlay/desk";
 import type { SceneLayout } from "~/lib/overlay-state";
 import { cn } from "~/lib/utils";
 import { OVERLAY_THEMES, type OwnColours } from "./overlay-themes";
-import { LookFrame } from "./packages/gallery";
 import { ScaledFrame } from "./scaled-frame";
+
+/** All the parts of every look: on a weak line the page is there before them. */
+const LookFrame = dynamic(
+  () => import("./packages/gallery").then((m) => m.LookFrame),
+  { ssr: false },
+);
 
 interface PickerProps<T> {
   value: T;
   /** `name`: what was chosen, in words. */
   onPick: (value: T, name: string) => void;
-  /** Who may only look. */
-  disabled?: boolean;
 }
 
 function Option({
   on,
   onPick,
-  disabled,
   className,
   children,
 }: {
   on: boolean;
   onPick: () => void;
-  disabled?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -59,13 +61,12 @@ function Option({
     <button
       type="button"
       aria-pressed={on}
-      disabled={disabled}
       onClick={onPick}
       className={cn(
-        "border text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
+        "border text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         on
           ? "border-primary bg-primary-soft text-primary-soft-foreground"
-          : "border-border bg-card text-foreground hover:bg-accent disabled:hover:bg-card",
+          : "border-border bg-card text-foreground hover:bg-accent",
         className,
       )}
     >
@@ -79,7 +80,6 @@ export function LookPicker({
   value,
   colours,
   onPick,
-  disabled,
 }: PickerProps<string> & { colours: OwnColours | null }) {
   return (
     <div
@@ -92,7 +92,6 @@ export function LookPicker({
         <Option
           key={id}
           on={value === id}
-          disabled={disabled}
           onPick={() => onPick(id, label)}
           className="flex flex-col rounded-xl p-2"
         >
@@ -132,7 +131,6 @@ export function ColourPicker({
   value,
   teams,
   onPick,
-  disabled,
 }: PickerProps<OwnColours | null> & {
   teams: readonly (Team | null | undefined)[];
 }) {
@@ -149,14 +147,13 @@ export function ColourPicker({
         </strong>
       </p>
       <div role="group" aria-label="Colours" className="flex flex-wrap gap-2">
-        <Option on={!value} disabled={disabled} onPick={() => onPick(null, THE_LOOKS)} className={pill}>
+        <Option on={!value} onPick={() => onPick(null, THE_LOOKS)} className={pill}>
           {THE_LOOKS}
         </Option>
         {pairs.map(({ id, name, colours }) => (
           <Option
             key={id}
             on={sameColours(value, colours)}
-            disabled={disabled}
             onPick={() => onPick(colours, name)}
             className={pill}
           >
@@ -165,7 +162,7 @@ export function ColourPicker({
           </Option>
         ))}
       </div>
-      {!disabled && <OwnTwo value={value} onPick={onPick} />}
+      <OwnTwo value={value} onPick={onPick} />
     </div>
   );
 }
@@ -252,14 +249,13 @@ const BAR: Record<SceneLayout, string> = {
 };
 
 /** Where the score bar sits, each place with a drawing of it. */
-export function PlacePicker({ value, onPick, disabled }: PickerProps<SceneLayout>) {
+export function PlacePicker({ value, onPick }: PickerProps<SceneLayout>) {
   return (
     <div role="group" aria-label="Where the score bar sits" className="grid max-w-md grid-cols-3 gap-2">
       {LAYOUTS.map(({ id, label }) => (
         <Option
           key={id}
           on={value === id}
-          disabled={disabled}
           onPick={() => onPick(id, label)}
           className="rounded-xl p-2 text-center font-medium"
         >
