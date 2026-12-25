@@ -349,15 +349,12 @@ describe("behind More", () => {
     expect(page.has("stream-sound")).toBe(false);
   });
 
-  it("is the sound, and the score bar: shown or not, and higher up", async () => {
+  it("is the sound, and the score bar: shown or not, and further up", async () => {
     const page = open(MoreOf, { may: true });
     await page.tap("stream-sound");
     await page.tap("score-bar");
     await page.tap("choice-64");
     expect(scene()).toMatchObject({ sound: true, showBug: false, marginOffsetPx: 64 });
     expect(page.text()).toContain("Replay Buffer");
-    // At the top nothing lifts it.
-    await act(async () => store({ type: "SET_LAYOUT", layout: "top" }));
-    expect(page.has("choice-64")).toBe(false);
   });
 });

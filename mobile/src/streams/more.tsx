@@ -14,7 +14,8 @@ import type { Desk } from "./use-desk";
 export const MoreRow = ({ onOpen }: { onOpen: () => void }) => <Row testID="stream-more" icon={SlidersHorizontal} title="More" note="A camera that is late, lines at the edges, sound" noteLines={0} onPress={onOpen} />;
 
 const LATE = LATE_SECONDS.map((s) => [String(s), s ? `${s} s` : "Not at all"] as const);
-const LIFT = "The score bar, higher up from the bottom edge";
+/** Where another app lays something over the lower edge. */
+const LIFT = "Higher up from the bottom edge";
 const LIFTS = [["0", "No"], ["32", "A little"], ["64", "More"], ["96", "Most"]] as const;
 
 /** What only few need. The link is for everybody; `may`: change what the stream shows. */
@@ -33,14 +34,14 @@ export function MoreOf({ link, desk, may }: { link: string; desk: Desk; may: boo
 }
 
 function Shown({ desk: { now, choose } }: { desk: Desk }) {
-  const { sound, showBug, layout, marginOffsetPx } = sceneOf({}, now?.scene);
+  const { sound, showBug, marginOffsetPx } = sceneOf({}, now?.scene);
   return (
     <>
       <List>
         <SwitchRow testID="stream-sound" title={MORE.sound.title} note={MORE.sound.note} noteLines={0} on={sound} onToggle={() => choose({ type: "TOGGLE_AUDIO", audioEnabled: !sound }, MORE.sound.title)} />
         <SwitchRow testID="score-bar" title="The score bar" note="Off, there is only your video, and the graphics when they come" noteLines={0} on={showBug} onToggle={() => choose({ type: "TOGGLE_BUG", visible: !showBug }, "The score bar")} />
       </List>
-      {layout === "top" ? null : <Choices label={LIFT} items={LIFTS} value={String(marginOffsetPx)} onChange={(px) => choose({ type: "SET_MARGIN_OFFSET", marginOffsetPx: Number(px) }, LIFT)} />}
+      <Choices label={LIFT} items={LIFTS} value={String(marginOffsetPx)} onChange={(px) => choose({ type: "SET_MARGIN_OFFSET", marginOffsetPx: Number(px) }, LIFT)} />
       <SectionTitle title={MORE.replays.title} />
       <T c="muted">{MORE.replays.note}</T>
       {OBS_REPLAY_SETUP_STEPS.map((step, i) => <Step key={step} n={i + 1}>{step}</Step>)}
