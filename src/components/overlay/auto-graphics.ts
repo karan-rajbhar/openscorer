@@ -405,6 +405,8 @@ function strapFor(
           badge: `End of over ${e.number ?? ""}`.trim(),
           title: `${runs} ${runs === 1 ? "run" : "runs"}${wkts ? `, ${wkts} ${wkts === 1 ? "wicket" : "wickets"}` : ""}`,
           subtitle: [e.name, figures].filter(Boolean).join(" ") || undefined,
+          // Without them none: the row has those of the next over.
+          detail: e.over ?? "",
         },
       };
     }

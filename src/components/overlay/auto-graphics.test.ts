@@ -85,8 +85,9 @@ describe("autoGraphics", () => {
       title: "7 runs, 1 wicket",
       subtitle: "K Bowler 2-14 off 2 overs",
     });
-    // A row written before the figures came with it.
-    expect(strapOf(ev("over_end", over))?.subtitle).toBe("K Bowler");
+    expect(strapOf(ev("over_end", { ...over, over: "1 W 0 wd 2 1 2" }))?.detail).toBe("1 W 0 wd 2 1 2");
+    // A row written before the figures and the balls came with it: never the balls of the next over.
+    expect(strapOf(ev("over_end", over))).toMatchObject({ subtitle: "K Bowler", detail: "" });
   });
 
   it("says that an opener opens, and what a later batter comes in at", () => {
