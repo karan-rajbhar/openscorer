@@ -2,8 +2,6 @@ import { redirect } from "next/navigation";
 import { createServerClient } from "~/lib/firebase/server";
 import { PageContainer, PageHeader } from "~/components/layout/page";
 import { InviteDialog } from "~/components/invite-dialog";
-import { Button } from "~/components/ui/button";
-import { UserPlus } from "lucide-react";
 import { SentInvitesList } from "~/components/invitations/sent-invites-list";
 import { listSentInvitations, SENT_INVITES_LIMIT } from "./data";
 
@@ -37,16 +35,7 @@ export default async function InvitationsPage() {
             : "People you invited to OpenScorer."
         }
         // The page's one action: primary, 44px (N36).
-        actions={
-          <InviteDialog
-            trigger={
-              <Button>
-                <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Invite
-              </Button>
-            }
-          />
-        }
+        actions={<InviteDialog main />}
       />
       <SentInvitesList invites={invites} inviterName={inviterName} />
     </PageContainer>

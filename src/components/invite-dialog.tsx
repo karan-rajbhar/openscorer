@@ -21,18 +21,19 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 /**
  * Any signed-in user can invite an email to OpenScorer. No email
  * is sent: the inviter shares the generated message (e.g. on WhatsApp).
- * Pass `trigger` for a custom button, or `open`/`onOpenChange` to control it
- * from a menu item (render it outside the menu so closing the menu does not
- * unmount it).
+ * `main` for the button of a page that has no other, or `open`/`onOpenChange`
+ * to control it from a menu item (render it outside the menu so closing the
+ * menu does not unmount it). It draws its button itself: one handed down from
+ * a server page may still be on its way as the page is drawn, and was missing.
  */
 export function InviteDialog({
   className,
-  trigger,
+  main = false,
   open: controlledOpen,
   onOpenChange,
 }: {
   className?: string;
-  trigger?: React.ReactNode;
+  main?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -91,12 +92,14 @@ export function InviteDialog({
     >
       {!controlled && (
         <DialogTrigger asChild>
-          {trigger ?? (
-            <Button size="sm" variant="outline" className={className}>
-              <UserPlus className="h-4 w-4 shrink-0" />
-              Invite
-            </Button>
-          )}
+          <Button
+            size={main ? "default" : "sm"}
+            variant={main ? "default" : "outline"}
+            className={className}
+          >
+            <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Invite
+          </Button>
         </DialogTrigger>
       )}
       <DialogContent className="max-h-[90vh] overflow-y-auto">
