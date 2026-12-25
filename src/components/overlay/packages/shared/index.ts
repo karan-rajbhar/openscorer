@@ -10,6 +10,7 @@
  *   shorter one.
  * - `derive`: figures from the element props (the chase, balls, projections,
  *   partnership, this over's balls, batter / bowler figures, short names...).
+ * - `use-crease`: the two batters, each in a row of their own.
  * - `charts` / `use-chart-data`: per-over runs, the worm, phase rates and
  *   wagon-wheel shots (series and geometry; each package draws its own).
  * - `slots`: crest and photo slots that fall back to initials.
@@ -27,3 +28,4 @@ export * from "./info";
 export * from "./layout";
 export * from "./slots";
 export * from "./use-chart-data";
+export * from "./use-crease";

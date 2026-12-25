@@ -30,6 +30,7 @@ import { useScorecardInnings } from "./overlay-data";
 import { OnAir, OverlayElement } from "./packages/element";
 import { OverlayPackageScope } from "./packages/registry";
 import { overlayPhaseOf } from "./packages/shared/facts";
+import { LOWER, TICKER } from "./packages/shared/layout";
 import type { ElementBaseProps } from "./packages/types";
 import { stingKindOf } from "./stings";
 import type { LiveMatchState } from "./types";
@@ -104,6 +105,11 @@ export function OverlayStage({
     !full &&
     !(third && strapHidesScoreBug(layers.strap));
 
+  const running = (scene.tickerVisible && scene.tickerText.trim()) || null;
+  const corner = scene.layout === "compact";
+  // A bar has a strip the text runs in; else it has a line of its own.
+  const ownLine = !!running && !full && !held && (corner || !barShown);
+
   return (
     <OverlayPackageScope
       theme={scene.theme}
@@ -125,20 +131,19 @@ export function OverlayStage({
           props={{
             ...base,
             sponsorLine: scene.sponsor.trim() || null,
+            ticker: corner ? null : running,
             marginOffsetPx: scene.marginOffsetPx,
             phase,
           }}
         />
 
-        {/* Lifted with the bar: a transformed box is where its fixed parts
-            are placed. */}
+        {/* Lifted with the bar, and over a running text: a transformed box is
+            where its fixed parts are placed. */}
         <div
           className="fixed inset-0"
-          style={
-            scene.layout === "top"
-              ? undefined
-              : { transform: `translateY(-${scene.marginOffsetPx}px)` }
-          }
+          style={{
+            transform: `translateY(-${(scene.layout === "top" ? 0 : scene.marginOffsetPx) + (ownLine ? TICKER.height + LOWER.gap : 0)}px)`,
+          }}
         >
           <OnAir graphic={third} motionKey={layers.strap?.id ?? null} />
         </div>
@@ -152,11 +157,9 @@ export function OverlayStage({
 
         <OverlayElement
           id="ticker"
-          present={
-            scene.tickerVisible && !!scene.tickerText.trim() && !full && !held
-          }
-          motionKey={scene.tickerText}
-          props={{ ...base, text: scene.tickerText }}
+          present={ownLine}
+          motionKey={running}
+          props={running ? { ...base, text: running } : undefined}
         />
 
         <OverlayElement

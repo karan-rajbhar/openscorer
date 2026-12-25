@@ -42,6 +42,10 @@ export const TYPE = {
 export const BAR = { row: 112, strip: 52, height: 164 } as const;
 /** A lower third, and how far it stands above the bar. */
 export const LOWER = { height: 208, gap: 20 } as const;
+/** The score as a block in the corner, and what stands to the right of it (lower thirds, the running text). */
+export const CORNER = { width: 640, height: 268, gap: 24 } as const;
+/** The running text's own line, where no bar has a strip for it. */
+export const TICKER = { height: 60 } as const;
 /** A card over the whole picture. */
 export const CARD = { width: 1720, height: 900 } as const;
 

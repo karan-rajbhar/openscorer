@@ -12,7 +12,7 @@
  * decides what is on air, never lets two of them lie over each other, keeps
  * one mounted while its exit plays and passes the latest live row.
  *
- * `shared/sizes.ts` has the sizes every look keeps to.
+ * `shared/layout.ts` has the sizes every look keeps to.
  */
 
 import type { ComponentType, CSSProperties } from "react";
@@ -117,6 +117,11 @@ export interface OverlayElementProps {
   scoreBug: ElementBaseProps & {
     /** A producer's short line for the info strip ("Brought to you by ..."). */
     sponsorLine: string | null;
+    /**
+     * The producer's running text: it runs in the strip, in place of the facts
+     * that take turns there (what the chase needs stays).
+     */
+    ticker: string | null;
     marginOffsetPx: number;
     phase: OverlayPhase;
   };
@@ -194,6 +199,7 @@ export interface OverlayElementProps {
   sponsors: ElementBaseProps & { sponsor: SponsorItem };
   /** All of them on a full card: "Our sponsors". */
   sponsorWall: ElementBaseProps & { sponsors: SponsorItem[] };
+  /** The running text where no bar carries it: without a bar, and beside the corner. */
   ticker: ElementBaseProps & { text: string };
   runsPerOver: ElementBaseProps;
   worm: ElementBaseProps;

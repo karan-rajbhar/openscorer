@@ -9,7 +9,7 @@
  * plus `data` (normal, long, alone, photos, bare: `gallery-data.ts`),
  * `variant` (an element's variant: strap / card / figures / split /
  * career / tournament / team1 / team2 / batting / single / double /
- * baseline), `kind` (a sting: four, six, wicket, fifty, hundred,
+ * baseline / last_out; ticker: the score bar with a running text), `kind` (a sting: four, six, wicket, fifty, hundred,
  * three_for, five_for, hat_trick, free_hit; a break: drinks, rain_delay,
  * timeout, innings_break, powerplay), `layout` (where the score bar sits:
  * bottom, top, compact; lower thirds keep clear of it), `colours`
@@ -20,7 +20,7 @@
 
 import Link from "next/link";
 import type { OwnColours } from "../overlay-themes";
-import { inningsTeamName, overlayPhaseOf } from "./shared/facts";
+import { inningsTeamName, lastOutOf, overlayPhaseOf } from "./shared/facts";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -80,6 +80,12 @@ const STING: Record<StingKind, Omit<ActiveEventSting, "id" | "durationMs">> = {
   },
   milestone: { type: "milestone", kind: "milestone", title: "Milestone" },
 };
+
+/** What a bowler did. */
+const BOWLERS: StingKind[] = ["three_for", "five_for", "hat_trick"];
+
+const TICKER_TEXT =
+  "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground";
 
 const BREAK_KINDS: BreakKind[] = [
   "drinks",
@@ -145,6 +151,7 @@ export function galleryElementProps<E extends OverlayElementId>(
     scoreBug: () => ({
       ...base,
       sponsorLine: `Brought to you by ${sponsors[0]!.name}`,
+      ticker: v === "ticker" ? TICKER_TEXT : null,
       marginOffsetPx: 0,
       phase: overlayPhaseOf(state),
     }),
@@ -201,14 +208,21 @@ export function galleryElementProps<E extends OverlayElementId>(
     sting: () => {
       const kind = (options.kind ?? "four") as StingKind;
       const s = STING[kind] ?? STING.four;
+      const out = lastOutOf(state);
+      const [who, did] =
+        kind === "wicket" && out
+          ? [out.name, `${out.runs} (${out.balls}) · ${out.how}`]
+          : BOWLERS.includes(kind)
+            ? [state.current_bowler_name, kind === "five_for" ? "5-31" : "3-24"]
+            : [state.striker_name, `${state.striker_runs ?? 0} (${state.striker_balls ?? 0})`];
       return {
         ...base,
         kind: s.kind ?? "four",
         sting: {
           id: `gallery-${kind}`,
           durationMs: 600_000,
-          subtitle: state.striker_name ?? undefined,
-          detail: `${state.striker_runs ?? 0} (${state.striker_balls ?? 0})`,
+          subtitle: who ?? undefined,
+          detail: did,
           ...s,
         },
       };
@@ -279,7 +293,7 @@ export function galleryElementProps<E extends OverlayElementId>(
     sponsorWall: () => ({ ...base, sponsors }),
     ticker: () => ({
       ...base,
-      text: "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground",
+      text: TICKER_TEXT,
     }),
     runsPerOver: () => base,
     worm: () => base,

@@ -5,6 +5,7 @@
  * the phone's remote.
  */
 
+import { formatHowOut } from "~/lib/cricket";
 import { playingXi, tossWinnerName, overTokens } from "~/lib/overlay/desk";
 import type { Innings, Match } from "~/lib/match-types";
 import {
@@ -14,6 +15,7 @@ import {
   strikeRateText,
   type StrapText,
 } from "~/lib/overlay/strap-text";
+import { surnameOf } from "~/lib/surname";
 import { winPredictorFromLive, type WinEstimate } from "~/lib/win-predictor";
 import type { LiveMatchState } from "../../types";
 
@@ -283,6 +285,48 @@ export function playerInSlot(
         bowler: false,
       };
   }
+}
+
+export interface LastOut {
+  id: string;
+  name: string;
+  runs: number;
+  balls: number;
+  /** "121.4"; null before a ball. */
+  strikeRate: string | null;
+  /** "c Moss b Khan", "run out (Shah)", "lbw b Khan". */
+  how: string;
+  /** The score when they were out: "88/4". */
+  score: string;
+  /** "11.2". */
+  overs: string;
+}
+
+/** Who was out last, and how; null before the first wicket. */
+export function lastOutOf(state: LiveMatchState): LastOut | null {
+  const w = state.last_wicket;
+  if (!w?.name) return null;
+  // The row names a fielder only with the ball itself.
+  const fielder =
+    state.last_ball_is_wicket && state.last_ball_dismissed_player === w.name
+      ? state.last_ball_fielder
+      : null;
+  return {
+    id: w.player_id,
+    name: w.name,
+    runs: w.runs,
+    balls: w.balls,
+    strikeRate: strikeRateText(w.runs, w.balls),
+    how: formatHowOut(
+      true,
+      w.dismissal_type,
+      surnameOf(w.bowler_name),
+      surnameOf(fielder),
+      !!fielder && fielder === w.bowler_name,
+    ),
+    score: `${w.score}/${w.wicket_number}`,
+    overs: String(w.overs),
+  };
 }
 
 /** One figure of a player: "SR", 142.5. */
