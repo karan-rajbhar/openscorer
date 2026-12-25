@@ -32,6 +32,7 @@ import {
   toLocalDateTimeInput,
 } from "~/lib/local-datetime";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { PLAY_ON, playOnWords } from "~/lib/tournament-scheduler";
 import {
   Select,
   SelectContent,
@@ -42,6 +43,7 @@ import {
 
 const GROUP_OPTIONS = [2, 3, 4, 5, 6, 7, 8];
 const QUALIFIER_OPTIONS = [1, 2, 3, 4];
+const AFTER_LEAGUE = [...PLAY_ON].sort((a, b) => a - b);
 
 /**
  * The first match's day and time to offer, in local time: the day after
@@ -201,14 +203,19 @@ function WhoGoesOn({
  * be created (groups, a knockout round with its byes) or why nothing can
  * be yet, and creates it on confirm from the day and time chosen (group
  * rounds a day apart, a knockout round's matches together). Of a match that
- * nobody won it asks who goes on.
+ * nobody won it asks who goes on. After a league (`league`) it is the final,
+ * or a round before that, between the first of the table.
  */
 export function NextRoundDialog({
   tournamentId,
+  league = false,
+  title = "Create next round",
   startDate,
   latestScheduledAt,
 }: {
   tournamentId: string;
+  league?: boolean;
+  title?: string;
   /** The tournament's start date ("2026-11-01"). */
   startDate?: string | null;
   /** When its latest fixture is scheduled (ISO). */
@@ -318,16 +325,16 @@ export function NextRoundDialog({
   return (
     <>
       <Button size="sm" variant="outline" onClick={show}>
-        Create next round
+        {title}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create next round</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              Matches are created between known teams only, so create each
-              round once the previous one has results. Seeds follow the order
-              teams were confirmed; the best seed left plays the worst.
+              {league
+                ? "The first of the table play on, the best of them against the last. Create each round once the one before has results."
+                : "Matches are created between known teams only, so create each round once the previous one has results. Seeds follow the order teams were confirmed; the best seed left plays the worst."}
             </DialogDescription>
           </DialogHeader>
 
@@ -359,7 +366,7 @@ export function NextRoundDialog({
             {preview?.needsQualifiers && (
               <div className="space-y-2">
                 <Label htmlFor="next-round-qualifiers">
-                  Teams through from each group
+                  {league ? "Who plays on" : "Teams through from each group"}
                 </Label>
                 <Select
                   value={String(through)}
@@ -367,13 +374,20 @@ export function NextRoundDialog({
                     choose({ ...options, qualifiersPerGroup: Number(v) })
                   }
                 >
-                  <SelectTrigger id="next-round-qualifiers">
+                  <SelectTrigger
+                    id="next-round-qualifiers"
+                    // A whole sentence takes another line on a phone.
+                    className="h-auto min-h-10 whitespace-normal text-left [&>span]:line-clamp-none"
+                  >
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
-                    {QUALIFIER_OPTIONS.map((n) => (
+                  <SelectContent className="max-w-(--radix-select-trigger-width)">
+                    {(league
+                      ? AFTER_LEAGUE.filter((n) => n <= preview.teamCount)
+                      : QUALIFIER_OPTIONS
+                    ).map((n) => (
                       <SelectItem key={n} value={String(n)}>
-                        {n}
+                        {league ? playOnWords(n) : n}
                       </SelectItem>
                     ))}
                   </SelectContent>

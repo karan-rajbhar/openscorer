@@ -18,10 +18,12 @@ import { useColors } from "@/ui/theme";
 import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough, type UndecidedMatch } from "~/app/tournaments/bracket-actions";
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import { cardDate } from "~/lib/dates";
 import { localDateTimeToIso, todayLocalDateInput } from "~/lib/local-datetime";
 import { roundAt } from "~/lib/tournament-scheduler";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
+import { AfterLeague } from "./after-league";
 import { teamsIn } from "./page";
 import { firstDay, fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
@@ -45,17 +47,17 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const [when, setWhen] = useState(() => firstDay(d));
   const [every, setEvery] = useState<"day" | "week">("day");
   const teams = teamsIn(d.entries);
-  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches);
-  const left = stillToMeet(teams, d.matches);
+  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches, d.tournament);
+  const left = stillToMeet(teams, d.matches, d.tournament);
   const at = localDateTimeToIso(when.day, when.time);
   const make = () => {
     if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
   };
-  if (!n) return <T c="muted">Every pair of teams has a match already. You can still add one with New match.</T>;
+  if (!n) return <T c="muted">All the matches are made already. You can still add one with New match.</T>;
   return (
     <>
       <T>
-        {left ?? `${matchesOf(n)}: every team against every other${d.tournament.tournament_format === "round_robin" ? ", once. Add the second meetings with New match" : ""}`}.
+        {left ?? `${matchesOf(n)}: every team against every other${meetingsOf(d.tournament.tournament_format) > 1 ? ", twice" : ""}`}.
       </T>
       <WhenFields value={when} onChange={setWhen} />
       {rounds > 1 ? <Segmented label="A round" items={[{ value: "day", label: "A round a day" }, { value: "week", label: "A round a week" }]} value={every} onChange={setEvery} /> : null}
@@ -102,9 +104,10 @@ function WhoGoesOn({ tournamentId, match: m, busy, send, onClose }: WhoGoesOnOf)
   );
 }
 
-/** The groups, or a round of the knockout: seen before it is made. */
-export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => void }) {
+/** The groups, a round of the knockout, or what comes after a league: seen before it is made. */
+export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose: () => void; onTable: () => void }) {
   const { id } = d.tournament;
+  const league = !isBracketFormat(d.tournament.tournament_format);
   const { busy, send } = useSend();
   const [when, setWhen] = useState(() => firstDay(d));
   const [groupCount, setGroups] = useState(2);
@@ -132,7 +135,8 @@ export function RoundView({ d, onClose }: { d: TournamentPage; onClose: () => vo
   return (
     <>
       {data.needsGroupCount ? <><T v="label">How many groups</T><Tiles across={4} items={UP_TO(Math.min(8, Math.floor(data.teamCount / 2)), 2)} value={groupCount} onChange={setGroups} /></> : null}
-      {data.needsQualifiers ? <><T v="label">How many of each group go on</T><Tiles across={4} items={UP_TO(4, 1)} value={through} onChange={setThrough} /></> : null}
+      {data.needsQualifiers && !league ? <><T v="label">How many of each group go on</T><Tiles across={4} items={UP_TO(4, 1)} value={through} onChange={setThrough} /></> : null}
+      {data.needsQualifiers && league ? <AfterLeague through={through} most={data.teamCount} onChange={setThrough} onTable={onTable} /> : null}
       {asked.map((m) => <WhoGoesOn key={m.id} tournamentId={id} match={m} busy={busy} send={send} onClose={onClose} />)}
       {data.message && !(asked.length > 0 && data.kind === "undecided") ? <T c="muted">{data.message}</T> : null}
       {data.matches.length > 0 ? (

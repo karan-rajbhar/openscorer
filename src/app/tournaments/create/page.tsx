@@ -33,6 +33,7 @@ import {
   TEST_DAYS_DEFAULT,
 } from "~/app/matches/create/match-setup";
 import type { MatchFormat } from "~/app/matches/types";
+import { FORMAT_NOTES } from "../rules";
 
 function CreateTournamentForm() {
   const searchParams = useSearchParams();
@@ -49,6 +50,7 @@ function CreateTournamentForm() {
   );
   const clubs = clubsData ?? [];
   const [selectedClubId, setSelectedClubId] = useState<string>(prefilledClubId);
+  const [played, setPlayed] = useState<keyof typeof FORMAT_NOTES>("league");
   const [matchFormat, setMatchFormat] = useState<MatchFormat>("T20");
   const [overs, setOvers] = useState("20");
   const [matchDays, setMatchDays] = useState(String(TEST_DAYS_DEFAULT));
@@ -179,9 +181,13 @@ function CreateTournamentForm() {
           </Field>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Tournament format">
+            <Field label="Tournament format" hint={FORMAT_NOTES[played]}>
               {(p) => (
-                <Select name="tournament_format" defaultValue="league">
+                <Select
+                  name="tournament_format"
+                  value={played}
+                  onValueChange={(v) => setPlayed(v as typeof played)}
+                >
                   <SelectTrigger id={p.id} aria-describedby={p["aria-describedby"]}>
                     <SelectValue />
                   </SelectTrigger>

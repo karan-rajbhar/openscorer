@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CircleCheckBig, Flag, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPen, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Flag, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, Trophy, UserPen, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
 import { toast } from "@/bridge/toast";
@@ -14,9 +14,11 @@ import { Sheet } from "@/ui/sheet";
 import { T } from "@/ui/text";
 import { completeTournament, deleteTournament, reopenTournament } from "~/app/tournaments/actions";
 import { setUpAuction } from "~/app/tournaments/auction-actions";
+import { markFinal } from "~/app/tournaments/bracket-actions";
 import { isBracketFormat, isTournamentOver } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { reportTitle } from "~/lib/reports/words";
+import { finalByHand } from "~/lib/tournament-scheduler";
 import { AddTeamsView } from "./add-teams";
 import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
@@ -70,7 +72,7 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
     case "add": return { title: viewer.organiser ? "Add teams" : "Register a team", body: <AddTeamsView d={d} viewer={viewer} /> };
     case "scorers": return { title: "Scorers", body: <ScorersView tournament={d.tournament} /> };
     case "fixtures": return { title: "Make the matches", body: <FixturesView d={d} onClose={onClose} /> };
-    case "round": return { title: roundTitle(d), body: <RoundView d={d} onClose={onClose} /> };
+    case "round": return { title: roundTitle(d), body: <RoundView d={d} onClose={onClose} onTable={() => onView("close")} /> };
     case "chances": return { title: "Who can still qualify", body: <ChancesView d={d} /> };
     case "picture": return { title: "Share the table", body: <TablePictureView d={d} onClose={onClose} /> };
     case "close": return { title: "Close the tournament?", body: <CloseView d={d} onClose={onClose} /> };
@@ -87,7 +89,10 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
   const over = isTournamentOver(t.status);
   const bracket = isBracketFormat(t.tournament_format);
   const inIt = teamsIn(d.entries).map((e) => e.team_id);
-  const toMake = bracket ? inIt.length > 1 : fixturesToMake(inIt, matches).matches > 0;
+  const toMake = !bracket && fixturesToMake(inIt, matches, t).matches > 0;
+  // A league can go on as well, once it has matches.
+  const rounds = inIt.length > 1 && (bracket || matches.length > 0);
+  const begun = bracket || matches.some((m) => m.stage === "knockout");
   const leave = (then: () => unknown) => () => { onClose(); void then(); };
   // What an iPhone shows over the app stands on this sheet, and would go with it: the sheet closes after.
   const closeAfter = (work: () => Promise<unknown>) => () => void work().then(onClose, onClose);
@@ -99,6 +104,11 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
     onClose();
     go(`/tournaments/${t.id}/auction/run`);
   });
+  // Made with New match, a league's final counts in its table until somebody says what it is.
+  const final = finalByHand(t, matches);
+  const markIt = () => {
+    if (final) void send("final", () => markFinal(t.id, final.match.id, !final.marked), (_, there) => { toast.success(final.marked ? "The match counts in the table again" : "The table leaves the final out"); if (there) onClose(); });
+  };
   const reopen = () => void send("reopen", () => reopenTournament(t.id), (_, there) => { toast.success("The tournament is open again"); if (there) onClose(); });
   return (
     <>
@@ -106,7 +116,8 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
         <List>
           {row(Plus, "New match", leave(() => go(`/matches/create?tournamentId=${t.id}`)))}
           {row(UserPlus, "Add teams", () => onView("add"))}
-          {toMake ? row(Swords, bracket ? roundTitle(d) : "Make the matches", () => onView(bracket ? "round" : "fixtures"), bracket ? undefined : (stillToMeet(teamsIn(d.entries), matches) ?? "Every team against every other")) : null}
+          {toMake ? row(CalendarPlus, "Make the matches", () => onView("fixtures"), stillToMeet(teamsIn(d.entries), matches, t) ?? "Every team against every other") : null}
+          {rounds ? row(Swords, begun ? roundTitle(d) : "Final or semi-finals", () => onView("round"), begun ? undefined : "For the first of the table") : null}
           {t.auction_status ? null : <Row testID="hold-auction" icon={Gavel} title="Hold a player auction" note={busy === "auction" ? "Setting it up" : "Teams bid for players from a purse"} disabled={busy !== null} onPress={holdAuction} />}
         </List>
       ) : null}
@@ -121,6 +132,12 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
           {row(Pencil, "Edit details", leave(() => go(`/tournaments/edit?id=${t.id}`)))}
           {row(UserPen, "Scorers", () => onView("scorers"), "They score every match")}
           {row(Handshake, "Sponsors", leave(() => go(`/sponsors/tournament/${t.id}`)))}
+          {final ? (
+            <Row
+              testID="mark-final" icon={Trophy} title={final.marked ? "This is not the final" : "This is the final"} noteLines={0} disabled={busy !== null} onPress={markIt}
+              note={busy === "final" ? "Saving" : `${final.match.team1.name} v ${final.match.team2.name}. ${final.marked ? "Count it in the table again" : "Leave it out of the table"}`}
+            />
+          ) : null}
           {over
             ? <Row icon={RotateCcw} title="Open it again" note="For more teams and matches" disabled={busy !== null} onPress={reopen} />
             : row(CircleCheckBig, "Close the tournament", () => onView("close"))}

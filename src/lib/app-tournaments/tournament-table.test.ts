@@ -176,6 +176,7 @@ describe("who can still qualify", () => {
     expect(asked("mixed", groups)).toEqual([{ a: 1, b: 1, c: 2 }]);
     // Who went through is known once the knockout is made.
     expect(asked("mixed", [...groups, match("a", "c", { stage: "knockout", round: 1 })])).toEqual([null]);
+    expect(asked("league", [...once.slice(1), match("a", "b", { stage: "knockout", round: 1 })])).toEqual([null]);
   });
 
   it("asks only about fewer places than teams", () => {

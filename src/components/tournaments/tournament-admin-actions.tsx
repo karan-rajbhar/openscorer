@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "~/components/ui/button";
 import {
@@ -34,6 +34,7 @@ import {
   generateTournamentFixtures,
   updateRegistrationStatus,
 } from "~/app/tournaments/actions";
+import { markFinal } from "~/app/tournaments/bracket-actions";
 import { toast } from "sonner";
 
 interface PointsOverrideButtonProps {
@@ -112,10 +113,16 @@ export function QualificationCalculatorButton({
 export function GenerateFixturesButton({
   tournamentId,
   startDate,
+  twice,
+  some,
 }: {
   tournamentId: string;
   /** The tournament's start date ("2026-11-01"), the first day offered. */
   startDate?: string | null;
+  /** Everyone meets everyone twice. */
+  twice: boolean;
+  /** There are matches already: only those that are missing are made. */
+  some: boolean;
 }) {
   const router = useRouter();
   const ids = { day: useId(), time: useId(), error: useId() };
@@ -168,7 +175,11 @@ export function GenerateFixturesButton({
   return (
     <Dialog open={open} onOpenChange={openDialog}>
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
+        <Button
+          size="sm"
+          variant={some ? "outline" : "default"}
+          className="gap-1.5"
+        >
           Generate fixtures
         </Button>
       </DialogTrigger>
@@ -179,9 +190,11 @@ export function GenerateFixturesButton({
               Generate fixtures
             </DialogTitle>
             <DialogDescription>
-              Every confirmed team plays every other team once, a round at a
-              time from the first match. You can reschedule any match
-              afterwards.
+              Every confirmed team plays every other team{" "}
+              {twice ? "twice, home and away swapped" : "once"}, a round at a
+              time from the first match.{" "}
+              {some && "Matches that are there already stay as they are. "}
+              You can reschedule any match afterwards.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -247,6 +260,61 @@ export function GenerateFixturesButton({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A league's final that was made with Schedule match counts in the points
+ * table until its organiser says what it is: in one tap, and back again.
+ */
+export function MarkFinalButton({
+  tournamentId,
+  matchId,
+  teams,
+  marked,
+}: {
+  tournamentId: string;
+  matchId: string;
+  /** "Lions vs Tigers". */
+  teams: string;
+  /** It is out of the table. */
+  marked: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const save = () =>
+    startTransition(async () => {
+      try {
+        const { error } = await markFinal(tournamentId, matchId, !marked);
+        if (error) {
+          toast.error(error);
+          return;
+        }
+        toast.success(
+          marked
+            ? "The match counts in the table again"
+            : "The table leaves the final out",
+        );
+        router.refresh();
+      } catch {
+        toast.error(NETWORK_ERROR_MESSAGE);
+      }
+    });
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={save}
+      className="h-auto whitespace-normal py-2 wrap-anywhere"
+    >
+      {pending
+        ? "Saving…"
+        : marked
+          ? `${teams} is not the final: count it in the table`
+          : `${teams} is the final: leave it out of the table`}
+    </Button>
   );
 }
 

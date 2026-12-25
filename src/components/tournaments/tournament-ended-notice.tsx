@@ -8,17 +8,21 @@ import { Button } from "~/components/ui/button";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 
 /**
- * For the organiser of a tournament past its end date but never closed
- * (T12): say so, and close it in one tap. Its dates can still be changed
- * in Manage instead.
+ * For the organiser of a tournament that is over but was never closed (T12):
+ * its `words` say so, and it is closed in one tap.
  */
 export function TournamentEndedNotice({
   tournamentId,
-  endDate,
+  words,
+  label,
+  children,
 }: {
   tournamentId: string;
-  /** "30 Aug 2024". */
-  endDate: string;
+  words: string;
+  /** On the button that closes it. */
+  label: string;
+  /** What can come instead. */
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -40,18 +44,21 @@ export function TournamentEndedNotice({
       role="status"
       className="mt-4 flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:flex-row sm:items-center sm:justify-between lg:py-2"
     >
-      <p className="text-foreground">
-        Its end date, {endDate}, has passed. Mark it completed to close it, or
-        change its dates in Manage.
-      </p>
-      <Button
-        type="button"
-        onClick={close}
-        disabled={pending}
-        className="shrink-0 lg:h-9"
-      >
-        {pending ? "Closing…" : "Mark completed"}
-      </Button>
+      <p className="text-foreground">{words}</p>
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+        {children}
+        <Button
+          type="button"
+          onClick={close}
+          disabled={pending}
+          // Beside another choice it looks like that one.
+          variant={children ? "outline" : "default"}
+          size={children ? "sm" : "default"}
+          className="lg:h-9"
+        >
+          {pending ? "Closing…" : label}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,43 +1,35 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
-import { isBracketFormat } from "~/app/tournaments/rules";
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
-import { bracketMatches, missingFixtures, planNextRound, type NextRound } from "~/lib/tournament-scheduler";
+import { bracketMatches, missingFixtures, planNextRound, tableMatches, type LeagueOf, type NextRound } from "~/lib/tournament-scheduler";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
 
-/** "Group stage", "Semi-final", "Final", as the server put it in the title. Null for a match outside the rounds. */
-export function stageOf({ stage, round, title }: Pick<CupMatch, "stage" | "round" | "title">): string | null {
-  if (stage === "group") return "Group stage";
-  if (stage !== "knockout") return null;
-  return /^(.+?)(?: \d+)?: /.exec(title ?? "")?.[1] ?? `Round ${round ?? 1}`;
-}
+export { byStage, stageOf } from "~/lib/tournament-scheduler";
 
-/** Matches under the round each belongs to, rounds and matches in the order given. A league has one part, without a name. */
-export function byStage(matches: CupMatch[]): { stage: string | null; matches: CupMatch[] }[] {
-  const stages = new Map<string | null, CupMatch[]>();
-  for (const m of matches) stages.set(stageOf(m), [...(stages.get(stageOf(m)) ?? []), m]);
-  return [...stages].map(([stage, listed]) => ({ stage, matches: listed }));
-}
-
-/** Null in a league: it has no rounds. */
+/** What comes after a league too: its final, or a round before that. Null until it has a match. */
 export function nextRoundOf({ tournament, entries, matches, table }: TournamentPage): NextRound | null {
-  if (!isBracketFormat(tournament.tournament_format)) return null;
+  if (!isBracketFormat(tournament.tournament_format) && !matches.length) return null;
   const seeds = entries.filter((e) => e.status === "confirmed").map((e) => e.team_id);
-  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
+  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches, tournament), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
-/** Every pair of teams without a match yet, as the server will make them: how many, over how many rounds. */
-export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): { matches: number; rounds: number } {
-  const left = missingFixtures(teamIds, matches);
+/** The league's matches that nobody has made yet, both of a pair where everyone meets everyone twice. */
+const toMakeOf = (teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf) => missingFixtures(teamIds, tableMatches(league, matches), meetingsOf(league.tournament_format));
+
+/** As the server will make them: how many, over how many rounds. */
+export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): { matches: number; rounds: number } {
+  const left = toMakeOf(teamIds, matches, league);
   return { matches: left.length, rounds: left.at(-1)?.turn ?? 0 };
 }
 
-/** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". */
-export function stillToMeet(teams: { team_id: string; team: { name: string } | null }[], matches: Pick<CupMatch, "team1_id" | "team2_id">[]): string | null {
-  const left = missingFixtures(teams.map((t) => t.team_id), matches);
+/** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". Where all meet twice these two may have met. */
+export function stillToMeet(teams: { team_id: string; team: { name: string } | null }[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): string | null {
+  const left = toMakeOf(teams.map((t) => t.team_id), matches, league);
   if (!matches.length || !left.length) return null;
   const name = (id: string) => teams.find((t) => t.team_id === id)?.team?.name ?? "A team";
-  return `No match yet: ${left.length > 3 ? `${left.length} pairs of teams` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;
+  const [words, many] = meetingsOf(league.tournament_format) > 1 ? ["Still to make", "matches"] : ["No match yet", "pairs of teams"];
+  return `${words}: ${left.length > 3 ? `${left.length} ${many}` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;
 }
 
 const addDays = (day: string, days: number) => {

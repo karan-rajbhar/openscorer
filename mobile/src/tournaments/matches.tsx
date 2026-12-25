@@ -53,7 +53,7 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
       {teams.length > FEW_TEAMS ? <TeamFilter teams={teams} value={team} onChange={setTeam} /> : null}
       <LiveNow matches={matchGroupsOf(shown).live} />
       {both ? <Segmented label="Which matches" items={PARTS} value={part} onChange={setAsked} /> : null}
-      {byStage(rows.filter((m) => !late.includes(m))).map(({ stage, matches: listed }) => (
+      {byStage(rows.filter((m) => !late.includes(m)), d).map(({ stage, matches: listed }) => (
         <Fragment key={`${part} ${team} ${stage}`}>
           {stage ? <SectionTitle title={stage} /> : null}
           {rowsOf(listed)}
