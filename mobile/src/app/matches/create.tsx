@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { SlidersHorizontal, Timer } from "lucide-react-native";
+import { SlidersHorizontal, Timer, UserPen } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { DetailsSheet } from "@/new-match/details-sheet";
@@ -12,7 +12,7 @@ import { useNewMatch, type NewMatch as Match } from "@/new-match/use-new-match";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Button } from "@/ui/button";
 import { Dock } from "@/ui/dock";
-import { List, Row, SectionTitle } from "@/ui/list";
+import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { loadState } from "@/ui/load-state";
 import { Screen } from "@/ui/screen";
 import { Bone, CouldNotLoad } from "@/ui/states";
@@ -65,6 +65,12 @@ function Form({ uid, asked, before }: { uid: string; asked: { tournamentId?: str
         {before && m.ready ? <T v="small" c="muted">{beforeWords(before, [team1?.id, team2?.id])}</T> : null}
         {m.trouble ? <CouldNotLoad what="your teams" error={m.trouble} onRetry={m.retry} /> : <Sides m={m} onTeam={(n) => show("team", n)} onPlayers={(n) => show("players", n)} />}
         <Overs m={m} onOther={() => show("overs")} />
+        {/* Seen before the match is there, so not behind the quiet row. */}
+        {m.also.people.length > 0 ? (
+          <List>
+            {m.also.people.map((p) => <SwitchRow key={p.id} testID={`also-${p.id}`} icon={UserPen} title={`Also scores: ${p.name}`} titleLines={0} on={p.on} onToggle={() => m.also.toggle(p.id)} />)}
+          </List>
+        ) : null}
         <List><Row testID="details" icon={SlidersHorizontal} {...detailWords(m.rules, m.details)} onPress={() => show("details")} /></List>
       </Screen>
       <Dock problem={m.problem}>

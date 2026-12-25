@@ -7,6 +7,7 @@ import { requestIds } from "@/data/one-request";
 import { useGoOn } from "@/data/use-making";
 import { useSending } from "@/data/use-sending";
 import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, saveSetup, setupAfter, setupBlocker, sidesAfter, type MatchBefore, type SetupTeam } from "~/app/matches/create/match-setup";
+import { useAlsoScoring } from "~/app/matches/create/use-also-scoring";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeamQuick } from "~/app/teams/actions";
 import { createTournamentTeam } from "~/app/tournaments/actions";
@@ -14,6 +15,7 @@ import type { ClubSide } from "~/lib/firebase/types";
 import { leadsTeam } from "~/lib/firebase/who-may";
 import { useClubRecordsQuery, useMatchWizardDataQuery, useMatchWizardScopeQuery, useTournamentRegistrationsQuery } from "~/lib/hooks/useMatchQueries";
 import { whyNotDone } from "~/lib/network-error";
+import { rememberScorer } from "~/lib/offline-match-cache";
 import { distinctShortName } from "~/lib/utils";
 import { lastTeams, matchToMake, NOTHING_SET, sidesToChoose, valuesOf, withTournament, type Details, type Rules, type Side } from "./setup";
 import { withAdded } from "./who-can-join";
@@ -102,6 +104,7 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const lost = Boolean(scope.data && (tournamentId
     ? !tournament || (entered.data?.size && !scope.data.teams.length)
     : askedClub && !scope.data.clubs.some((c) => c.id === askedClub)));
+  const also = useAlsoScoring(uid, before?.id);
   const [again, setAgain] = useState(before);
   const ready = Boolean(mine && !mine.error && !lost && (scope.data || !(tournamentId || (again && askedClub))));
   // Both teams of the match before, now that it is known which may still be chosen.
@@ -154,7 +157,7 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     const [team1, team2] = [sides[1], sides[2]];
     if (missing || !team1 || !team2) return;
     setProblem(null);
-    const match = matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide });
+    const match = { ...matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide }), ...also.chosen };
     // Sent again after no answer came it is one match; with something changed, another. "Now" is no change.
     const request = JSON.stringify({ ...match, scheduledAt: details.later && match.scheduledAt });
     const answer = await createMatch(match, requests.of(request)).catch((e) => ({ data: null, error: whyNotDone(e) }));
@@ -164,15 +167,18 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
       return;
     }
     saveSetup(rules, team1.id, team2.id);
+    rememberScorer(id, uid);
     // Every list it is in now, and the page this one was opened from.
     for (const queryKey of [["matches"], ["myUpcoming"], ["app"]]) void queries.invalidateQueries({ queryKey });
     goOn("The match is made", details.later ? `/matches/${id}` : `/matches/${id}/score`);
   });
 
   return {
-    uid, online, busy: saving !== null || isThere || deciding, problem, forget: () => setProblem(null), create, makeTeam,
+    uid, online, busy: saving !== null || isThere || deciding || also.loading, problem, forget: () => setProblem(null), create, makeTeam,
     rules, setRules,
     details, setDetails: (more: Partial<Details>) => setDetails((d) => ({ ...d, ...more })),
+    /** Who scored the match before with them, and scores this one too. */
+    also,
     teams, choices, sides, recentTeamIds,
     lastTime: lastTeams(recentTeamIds, choices, { 1: sides[1]?.id, 2: sides[2]?.id }),
     /** "Your team" and the opponent; two teams to who runs the tournament. */

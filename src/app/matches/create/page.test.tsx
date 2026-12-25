@@ -12,6 +12,9 @@ vi.mock("~/lib/auth", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  // Of `useAlsoScoring`, the only one here that is not a hook of its own.
+  useQuery: ({ queryKey, enabled }: { queryKey: string[]; enabled: boolean }) =>
+    enabled ? scorersOf(queryKey[1]!) : { isLoading: false },
 }));
 const TEAMS: Record<string, unknown>[] = [
   { id: "t1", name: "Lions", short_name: "LIO", created_by: "u1", player_count: 12 },
@@ -43,6 +46,8 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
 }));
 /** The match a new one goes by (`?again=`), as its query stands. */
 let before: { data?: object | null; isLoading?: boolean; error?: Error; refetch?: () => void } = {};
+/** Who scored a match, as its query stands. */
+const scorersOf = vi.fn<(id: string) => { data?: object[]; isLoading?: boolean; failureCount?: number }>();
 /** Players who have played in the club (`hasClubRecords`). */
 let knownToClub = new Set<string>();
 // The user's own regulars (the tick list has tests of its own).
@@ -65,6 +70,7 @@ import {
   createTeamQuick,
 } from "../../teams/actions";
 import { createTournamentTeam } from "../../tournaments/actions";
+import { lastScored, rememberScorer } from "~/lib/offline-match-cache";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { SETUP_STORAGE_KEY } from "./match-setup";
 
@@ -86,6 +92,7 @@ describe("New match form", () => {
     wizard.clubAdminIds = [];
     wizard.teams = [...TEAMS];
     before = {};
+    scorersOf.mockReset().mockReturnValue({ isLoading: false });
     knownToClub = new Set();
     vi.mocked(lookUpPlayers).mockResolvedValue({ players: [], more: false });
   });
@@ -552,6 +559,53 @@ describe("New match form", () => {
       render(<CreateMatchPage />);
       expect(screen.getByLabelText("Overs per side")).toHaveValue(20);
       expect(screen.queryByText(/Filled in/)).toBeNull();
+    });
+  });
+
+  describe("who else scored the last match", () => {
+    const scored = { data: [{ id: "u1", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }] };
+    const row = (name: string) => screen.getByRole("button", { name: `Also scores: ${name}` });
+    const start = async () => {
+      vi.mocked(createMatch).mockResolvedValue({ data: { id: "m1" }, error: null } as never);
+      chooseTeam(/your team/i, "Lions");
+      chooseTeam(/opponent/i, "Tigers");
+      fireEvent.click(startButton());
+      await waitFor(() => expect(createMatch).toHaveBeenCalled());
+      return vi.mocked(createMatch).mock.calls[0]![0];
+    };
+
+    it("scores this one too, unless a tap takes them off", async () => {
+      rememberScorer("m0", "u1");
+      scorersOf.mockReturnValue(scored);
+      render(<CreateMatchPage />);
+      expect(scorersOf).toHaveBeenCalledWith("m0");
+      expect(row("Per Dal")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByText(/Also scores: Me/)).toBeNull();
+      fireEvent.click(row("Noor Iqbal"));
+      expect(row("Noor Iqbal")).toHaveAttribute("aria-pressed", "false");
+      expect(await start()).toMatchObject({ scorerIds: ["per"], scorersOf: "m0" });
+      // The one just made is the last one now.
+      await waitFor(() => expect(lastScored("u1")).toBe("m1"));
+    });
+
+    it("is waited for, so that a quick tap does not leave them out", () => {
+      search = new URLSearchParams("again=m5");
+      before = { data: { id: "m5", team1_id: "t1", team2_id: "t2" } };
+      scorersOf.mockReturnValue({ isLoading: true, failureCount: 0 });
+      const { rerender } = render(<CreateMatchPage />);
+      expect(startButton()).toBeDisabled();
+      expect(startButton()).toHaveAccessibleDescription("Loading who else scores");
+      scorersOf.mockReturnValue(scored);
+      rerender(<CreateMatchPage />);
+      expect(scorersOf).toHaveBeenLastCalledWith("m5");
+      expect(row("Per Dal")).toBeInTheDocument();
+      expect(startButton()).toBeEnabled();
+    });
+
+    it("says nothing when nobody did", async () => {
+      render(<CreateMatchPage />);
+      expect(screen.queryByText(/Also scores/)).toBeNull();
+      expect(await start()).not.toHaveProperty("scorerIds");
     });
   });
 

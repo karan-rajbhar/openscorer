@@ -27,6 +27,7 @@ import {
 import { segmentedItem, segmentedTrack } from "~/components/ui/segmented";
 import { ClubSideChoice } from "~/components/matches/club-side-choice";
 import type { ClubSide } from "~/lib/firebase/types";
+import { ListCard, ListRow, RowTick } from "~/components/ds/list";
 import { PageContainer } from "~/components/layout/page";
 import { useAuth } from "~/lib/auth";
 import {
@@ -37,6 +38,7 @@ import {
   useTournamentRegistrationsQuery,
 } from "~/lib/hooks/useMatchQueries";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
+import { rememberScorer } from "~/lib/offline-match-cache";
 import { cn } from "~/lib/utils";
 import { createMatch } from "../mutations";
 import { createTeamQuick } from "../../teams/actions";
@@ -67,6 +69,7 @@ import {
 } from "./match-setup";
 import { followOnLeadFor, MATCH_DAYS } from "~/lib/multi-innings";
 import { TeamPicker, type CreateTeamResult } from "./team-picker";
+import { useAlsoScoring } from "./use-also-scoring";
 import { QuickPlayers } from "./quick-players";
 
 interface TournamentOption extends TournamentRulesSource {
@@ -291,6 +294,7 @@ function MatchSetupForm({
   // The match before: both its teams, once it is known which may be chosen,
   // and its club only for someone who may put a match in it.
   const [again, setAgain] = useState(before);
+  const also = useAlsoScoring(userId, before?.id);
   if (again && wizardData && !wizardData.error && !scopeLoading) {
     const sides = sidesAfter(again, eligible1, eligible2);
     const first = teams.find((t) => t.id === sides.team1Id);
@@ -409,6 +413,7 @@ function MatchSetupForm({
   ) {
     blocker = `Your team is not registered in ${selectedTournament?.name ?? "this tournament"}`;
   }
+  if (!blocker && also.loading) blocker = "Loading who else scores";
 
   const pickFormat = (format: MatchFormat) => {
     setMatchFormat(format);
@@ -518,6 +523,7 @@ function MatchSetupForm({
         tournamentId: tournamentId || undefined,
         clubId: clubId || undefined,
         clubSide: clubId ? clubSide : undefined,
+        ...also.chosen,
       });
     } catch {
       setSubmitError(NETWORK_ERROR_MESSAGE);
@@ -545,6 +551,7 @@ function MatchSetupForm({
       effectiveTeam1,
       team2Id,
     );
+    rememberScorer(String(result.data.id), userId);
     // Start now: straight to scoring, where the toss opens first.
     router.push(
       when === "now"
@@ -701,6 +708,27 @@ function MatchSetupForm({
             )}
           </CardContent>
         </Card>
+
+        {/* Not under More options: whoever makes the match sees who may
+            score it before it is there. */}
+        {also.people.length > 0 && (
+          <ListCard>
+            {also.people.map((p) => (
+              <ListRow
+                key={p.id}
+                onClick={() => also.toggle(p.id)}
+                selected={p.on}
+                pressed={p.on}
+                leading={<RowTick on={p.on} />}
+                title={
+                  <span className="whitespace-normal wrap-anywhere">
+                    Also scores: {p.name}
+                  </span>
+                }
+              />
+            ))}
+          </ListCard>
+        )}
 
         <Card>
           <CardContent className="space-y-4 p-4 sm:p-6">

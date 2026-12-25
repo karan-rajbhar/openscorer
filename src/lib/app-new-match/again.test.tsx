@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import type { MatchBefore, SetupTeam } from "~/app/matches/create/match-setup";
-import type { NewMatch } from "../../../mobile/src/new-match/use-new-match";
+import { lastScored, rememberScorer } from "~/lib/offline-match-cache";
 
 // As in `app-scoring/squad-sheet.test.tsx`: `@/` is not known here.
 await builtinEnvironments.jsdom.setup(globalThis, {});
@@ -12,8 +12,12 @@ const APP = "../../../mobile";
 const createMatch = vi.fn();
 const went = vi.fn();
 /** What the pages before this one have read. */
-let read: { mine?: object; club?: object };
-vi.doMock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: () => undefined }) }));
+let read: { mine?: object; club?: object; scorers?: object };
+vi.doMock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: () => undefined }),
+  // Of `useAlsoScoring`: who scored the match before.
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({ isLoading: false, ...(queryKey[1] === "m0" ? read.scorers : {}) }),
+}));
 vi.doMock("@/bridge/toast", () => ({ toast: {} }));
 vi.doMock("@/bridge/use-online", () => ({ useOnline: () => true }));
 vi.doMock("@/claims/kept", () => ({ noteRuns: () => undefined }));
@@ -30,6 +34,19 @@ vi.doMock("~/lib/hooks/useMatchQueries", () => ({
   useClubRecordsQuery: () => ({}),
 }));
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
+/** What these tests look at. */
+interface NewMatch {
+  ready: boolean;
+  busy: boolean;
+  missing: string | null;
+  sides: { 1?: SetupTeam; 2?: SetupTeam };
+  rules: { oversPerInnings: number };
+  details: { venue: string };
+  club?: object;
+  also: { people: { name: string; on: boolean }[]; toggle: (id: string) => void };
+  choose: (side: 1 | 2, id: string) => void;
+  create: () => Promise<void>;
+}
 const { useNewMatch } = (await import(`${APP}/src/new-match/use-new-match` as string)) as { useNewMatch: (uid: string, asked: object, before?: MatchBefore | null) => NewMatch };
 
 const team = (id: string, name: string, more: Partial<SetupTeam> = {}): SetupTeam => ({ id, name, ...more });
@@ -108,6 +125,29 @@ describe("a new match that goes by another", () => {
     expect(result.current.club).toBeUndefined();
     await act(async () => { await result.current.create(); });
     expect(createMatch.mock.calls[0]![0]).not.toHaveProperty("clubId");
+  });
+
+  it("is scored by whoever scored that one with them, except who is taken off", async () => {
+    read = { mine: mine([lions, tigers]), scorers: { isLoading: true, failureCount: 0 } };
+    createMatch.mockResolvedValue({ data: { id: "m1" }, error: null });
+    const { result, rerender } = open(before());
+    // A quick thumb would leave them out.
+    expect(result.current.busy).toBe(true);
+    read = { ...read, scorers: { data: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }] } };
+    rerender();
+    expect(result.current.busy).toBe(false);
+    expect(result.current.also.people).toMatchObject([{ name: "Per Dal", on: true }, { name: "Noor Iqbal", on: true }]);
+    act(() => result.current.also.toggle("noor"));
+    await act(async () => { await result.current.create(); });
+    expect(createMatch.mock.calls[0]![0]).toMatchObject({ scorerIds: ["per"], scorersOf: "m0" });
+    // And the next match begins from this one.
+    expect(lastScored("me")).toBe("m1");
+  });
+
+  it("is scored by whoever scored the last one here, when it goes by none", async () => {
+    rememberScorer("m0", "me");
+    read = { mine: mine([lions, tigers]), scorers: { data: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }] } };
+    expect(open(null).result.current.also.people).toMatchObject([{ name: "Per Dal", on: true }]);
   });
 
   it("is a match like any other without one", () => {

@@ -4,7 +4,7 @@ import {
   resolveScorerAccess,
   serverScorerAnswer,
 } from "./scorer-access";
-import { forgetScorer, rememberScorer, wasScorer } from "~/lib/offline-match-cache";
+import { clearScorerData, forgetScorer, lastScored, rememberScorer, wasScorer } from "~/lib/offline-match-cache";
 
 const base = {
   hasUser: true,
@@ -54,6 +54,28 @@ describe("remembered scorer", () => {
     expect(wasScorer("m1", null)).toBe(false);
     forgetScorer("m1");
     expect(wasScorer("m1", "u1")).toBe(false);
+  });
+
+  it("knows which match they made or scored last here, until they sign out", async () => {
+    expect(lastScored("u1")).toBeNull();
+    rememberScorer("m1", "u1");
+    rememberScorer("m2", "u1");
+    expect(lastScored("u1")).toBe("m2");
+    // Whoever else signs in here has not scored it.
+    expect(lastScored("u2")).toBeNull();
+    // Another match they may no longer score says nothing about the last one.
+    forgetScorer("m1");
+    expect(lastScored("u1")).toBe("m2");
+    await clearScorerData(new Set(["m2"]));
+    expect(lastScored("u1")).toBeNull();
+    localStorage.setItem("cric_last_scored", "not ours");
+    expect(lastScored("u1")).toBeNull();
+  });
+
+  it("forgets the last match once they may not score it any more", () => {
+    rememberScorer("m1", "u1");
+    forgetScorer("m1");
+    expect(lastScored("u1")).toBeNull();
   });
 });
 
