@@ -7,10 +7,12 @@ import { Banner } from "./banner";
 import { Card } from "./card";
 import { Facts } from "./facts";
 import { Hero } from "./hero";
+import { Balls, Share } from "./over";
 import { People } from "./people";
 import { Portrait } from "./portrait";
 import { Sponsor } from "./sponsor";
 import { Names, Table } from "./table";
+import { Line, Note, Third } from "./third";
 import { Versus } from "./versus";
 
 const chart: ChartInk = {
@@ -29,4 +31,4 @@ const chart: ChartInk = {
   large: 36,
 };
 
-export const GOLD_PARTS = { Card, Table, Facts, Names, Portrait, Crest, Sponsor, Hero, Versus, People, Banner, chart };
+export const GOLD_PARTS = { Card, Table, Third, Hero, Versus, People, Banner, Facts, Share, Names, Balls, Note, Portrait, Crest, Sponsor, Line, chart };

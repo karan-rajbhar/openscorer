@@ -15,7 +15,7 @@ const between = (x0: number, x1: number) => ({ clipPath: `polygon(${x0 + HALF}px
 const [START, END] = [-HALF - 10, 1920 + HALF + 10];
 
 const open = (from: [number, number], durationMs: number): MotionSpec => ({ keyframes: [between(...from), between(START, END)], durationMs, easing: "cubic-bezier(0.22, 0.9, 0.3, 1)" });
-const close = (to: [number, number], durationMs: number): MotionSpec => ({ keyframes: [between(START, END), between(...to)], durationMs, easing: "cubic-bezier(0.6, 0, 0.8, 0.5)" });
+const close = (to: [number, number], durationMs: number): MotionSpec => ({ keyframes: [between(START, END), between(...to)], durationMs, easing: "cubic-bezier(0.35, 0.3, 0.75, 0.8)" });
 
 const MIDDLE: [number, number] = [955, 965];
 const LEFT: [number, number] = [START, START + 4];

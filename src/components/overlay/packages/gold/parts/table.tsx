@@ -14,7 +14,7 @@ import { Beyond } from "./card";
 import { Between, ROOM } from "./figure";
 import css from "./parts.module.css";
 
-const STAR = "M0 -11L3.200 -3.700L11 -3.100L5 2.100L6.900 9.800L0 5.700L-6.900 9.800L-5 2.100L-11 -3.100L-3.200 -3.700Z";
+const STAR = "M0 -11L3.200 -3.7L11 -3.1L5 2.1L6.900 9.8L0 5.7L-6.9 9.8L-5 2.1L-11 -3.1L-3.2 -3.7Z";
 
 interface BandProps {
   side: SideNo | null;
@@ -36,7 +36,7 @@ const Band = memo(function Band({ side, best, mark, height: h, field }: BandProp
           <>
             {pen.double(lean / 2, 0, h, -1, { w: 3, gap: 3.2, hair: 1.2 })}
             {best ? <path d={slab(lean / 2, field, 0, h, m)} fill={pen.down(0, h, [[0, g("metal-0")], [0.2, g("metal-2")], [0.55, g("metal-4")], [1, g("metal-5")]])} /> : enamel(pen, side, lean / 2, field, 0, h, m)}
-            {[[2.5, 6], [12, 4], [19.500, 2.200]].map(([from, w]) => (
+            {[[2.5, 6], [12, 4], [19.5, 2.2]].map(([from, w]) => (
               <path key={from} d={slab(field + from!, field + from! + w!, 0, h, m)} fill={best ? g("metal-4") : inkOf(side)("glow")} />
             ))}
             {best && <path d={STAR} transform={`translate(${(lean / 2 + field) / 2} ${m})`} fill={g("on-gold")} />}
@@ -70,13 +70,15 @@ function Cell({ column: c, row, size, height, apart }: { column: TableColumn; ro
   );
 }
 
+/** The field of a row that stands out has its room outside the table, or, where another table is beside it, before the names. */
+const insetOf = ({ left }: { left: number }) => (left < 40 ? 54 : 0);
+
 export function Table({ label, columns, rows, dense }: TableProps) {
   const beyond = useContext(Beyond);
   const height = rowHeight(rows.length, dense ? 54 : 68);
   const size = Math.max(23, Math.min(36, Math.round(height * 0.57)));
-  // Between the card's edge and the first name there is room for the field of a row that stands out.
-  const inset = beyond.left < 40 ? 50 : 0;
-  const field = beyond.left < 40 ? 38 : 58;
+  const inset = insetOf(beyond);
+  const field = inset ? 36 : 51;
   const grid: CSSProperties = { gridTemplateColumns: gridColumns(columns), paddingLeft: inset, columnGap: inset ? 10 : 16 };
   const step = Math.min(34, 330 / rows.length);
   // A number at its column's end comes near to the name after it.
@@ -109,9 +111,10 @@ export function Table({ label, columns, rows, dense }: TableProps) {
 }
 
 export const Names: LookParts["Names"] = ({ label, names }) => {
+  const inset = insetOf(useContext(Beyond));
   const lines = namesInLine(names);
   return (
-    <p className={css.names}>
+    <p className={css.names} style={{ paddingLeft: inset }}>
       <span>{label}</span>
       <Fit forms={lines.map((line) => line.join(ROOM))} max={30} min={23} className={css.fill}>
         {(form) => <Between parts={lines[form]!} />}

@@ -6,7 +6,7 @@ import { Fragment } from "react";
 import type { Forms } from "../../parts";
 import { Fit } from "../../shared";
 import { Art } from "../draw";
-import { Shine } from "../letters";
+import { inTwo, Shine } from "../letters";
 import css from "./parts.module.css";
 
 /** The blade between runs and wickets, as high as the figures beside it. */
@@ -55,12 +55,25 @@ export const Between = ({ parts }: { parts: readonly string[] }) =>
     </Fragment>
   ));
 
-/** A line whose parts (" · ") the look sets apart itself. */
-export function Ticked({ forms, max, min, className }: { forms: Forms; max: number; min: number; className?: string }) {
-  const texts = [forms].flat().map((form) => form.split(" · "));
+/** What two lines are measured as: the longer one, and a letter more, as the letters of the other may be wider. */
+export const longest = ([one = "", two]: readonly string[]) => (two ? `${one.length > two.length ? one : two}n` : one);
+
+/** A line whose parts (" · ") the look sets apart itself. `two`: what has no room on one line takes two. */
+export function Ticked({ forms, max, min, two = false, className }: { forms: Forms; max: number; min: number; two?: boolean; className?: string }) {
+  const texts = [forms].flat().map((form) => [form]);
+  // The line may break where a blade would stand.
+  const halves = two ? inTwo(texts.at(-1)![0]!).map((line) => line.replace(/^· | ·$/, "")) : [];
+  if (halves.length > 1) texts.push(halves);
   return (
-    <Fit forms={texts.map((parts) => parts.join(ROOM))} max={max} min={min} className={className}>
-      {(form) => <Between parts={texts[form]!} />}
+    <Fit forms={texts.map((lines) => longest(lines.map((line) => line.split(" · ").join(ROOM))))} max={max} min={min} className={className}>
+      {(form) =>
+        texts[form]!.map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && <br />}
+            <Between parts={line.split(" · ")} />
+          </Fragment>
+        ))
+      }
     </Fit>
   );
 }
