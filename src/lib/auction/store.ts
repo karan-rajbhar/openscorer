@@ -2285,7 +2285,7 @@ export async function approveRegistration(
   uid: string | null,
   id: string,
   registrationId: string,
-  choice: { player_id: string } | { create: true },
+  choice: { player_id: string } | { create: true; name?: string },
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
@@ -2302,6 +2302,15 @@ export async function approveRegistration(
       throw new AuctionError("Player not found");
     }
   } else {
+    // Sent in by an older page it can be a number: the organiser types a name.
+    const name = withoutContact(
+      clip(choice.name, MAX_PLAYER_NAME) || registration.name,
+    );
+    if (!name) {
+      throw new AuctionError(
+        "That is a number or an address, not a name. Add them by their name under Players",
+      );
+    }
     // Asked before the profile is made, as for a name an organiser types: a
     // full pool, or an auction that is over, leaves nobody behind.
     const auction = await loadAuction(ds, id);
@@ -2317,7 +2326,7 @@ export async function approveRegistration(
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
       derivedFieldsDataSource(ds),
-      registration.name,
+      name,
       {
         playing_role: registration.role,
         batting_hand: registration.batting_hand,

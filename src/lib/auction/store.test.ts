@@ -1009,6 +1009,30 @@ describe("registrations", () => {
     expect(JSON.stringify(ds.all("users"))).not.toContain("98765");
   });
 
+  it("whose name is only a number get one from the organiser", async () => {
+    await createAuction(ds, ORG, T);
+    await setRegistrationOpen(ds, ORG, T, true);
+    const { id } = await submitRegistration(ds, T, { name: "Asha Rao" });
+    // From before a number was left out.
+    await ds.update(AUCTION_REGISTRATIONS, id, { name: "98765 43210" });
+    const add = (name?: string) =>
+      approveRegistration(ds, ORG, T, id, { create: true, name });
+    for (const none of [undefined, "", "asha@example.org"]) {
+      await expect(add(none)).rejects.toThrow(
+        new AuctionError(
+          "That is a number or an address, not a name. Add them by their name under Players",
+        ),
+      );
+    }
+    await add("Asha Rao");
+    expect(
+      poolOf(await ds.getById(AUCTION_POOL, T))!.players.map((p) => p.name),
+    ).toEqual(["Asha Rao"]);
+    expect(await listRegistrations(ds, ORG, T)).toMatchObject([
+      { status: "approved" },
+    ]);
+  });
+
   it("enter the pool when an organiser approves them", async () => {
     await createAuction(ds, ORG, T);
     await setRegistrationOpen(ds, ORG, T, true);

@@ -564,6 +564,32 @@ describe("who somebody is", () => {
     expect(p.all()).toContain("Bunty Added as Ravi Kumar · Today 09:0");
   });
 
+  it("is typed by the organiser where only a number was sent in", async () => {
+    await sendIn("Asha");
+    await state.ds.update("auction_registrations", idOf("Asha"), { name: "98765 43210" });
+    const p = await open();
+    await p.begin("98765 43210");
+    expect(p.sheet()).toContain("A number or an address was sent in, not a name.");
+    expect(p.says("new")).toBe("Type their name");
+    p.tap("new");
+    await p.pass(700);
+    // Nobody is called by a username or a number.
+    for (const none of ["@asha", "98765"]) {
+      p.type(`${none}43210`);
+      await p.pass(1000);
+      expect(p.says("new")).toBeNull();
+    }
+    p.type("Asha Rao");
+    await p.pass(1000);
+    p.tap("new");
+    await p.pass(200);
+    expect(out).toEqual(['approve 98765 43210 {"create":true,"name":"Asha Rao"}']);
+    expect((await pool()).map((x) => x.name)).toEqual(["Asha Rao"]);
+    // The number stays with what was sent in: it may be the only way to reach them.
+    p.tap("Show");
+    expect(p.all()).toContain("98765 43210 Added as Asha Rao");
+  });
+
   it("is known without the search from the list, or one's own teams", async () => {
     await sendIn("Kiran Das", "Kiran");
     state.mine = [{ id: "m1", name: "Kiran Das", username: null, teams: 12, latest: ["Lions", "Tigers"] }];

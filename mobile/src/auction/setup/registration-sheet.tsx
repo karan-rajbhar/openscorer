@@ -11,6 +11,7 @@ import { Sheet } from "@/ui/sheet";
 import { T, useTextScale } from "@/ui/text";
 import { approveAuctionRegistration, rejectAuctionRegistration } from "~/app/tournaments/auction-actions";
 import { registrationDetailLine } from "~/components/auction/registration-message";
+import { NAMELESS, nameless, typedName } from "~/lib/auction/setup-words";
 import type { AuctionRegistration, PoolPlayer } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
@@ -86,7 +87,9 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const { busy, decide } = useDecide(id, uid);
   // Without the player just made of this name: that one is live, and here before the answer.
   const around = { pool: (pool?.players ?? []).filter((p) => p.id !== at?.id), mine: useMyPlayers(uid) };
-  const found = useFound(at?.name ?? "", clubId);
+  /** A number was sent in: they are looked up, and made, by the name that is typed. */
+  const unnamed = at !== null && nameless(at);
+  const found = useFound(at && !unnamed ? at.name : "", clubId);
   // Whom the next one may be is there when they are.
   useFound(open ? turns.next : "", clubId);
   const tooSoon = useTooSoon(`${at?.id} ${view}`);
@@ -94,7 +97,7 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const justFound = useTooSoon(found.status);
 
   if (!at) return <Sheet open={false} onClose={turns.close} title="" tall>{null}</Sheet>;
-  const all = likely(at.name, { ...around, found: found.players });
+  const all = unnamed ? [] : likely(at.name, { ...around, found: found.players });
   const twin = twinOf(at.name, all);
   // Whoever is in it already can still be chosen.
   const full = around.pool.length >= MOST;
@@ -102,7 +105,7 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
   const doing = busy && (busy.startsWith(at.id) ? busy.slice(at.id.length + 1) : "for another");
   const show = (to: Turn["view"]) => { if (!tooSoon()) turns.show(to); };
   const them = (playerId: string) => { if (!tooSoon()) decide(at, playerId, () => approveAuctionRegistration(id, at.id, { player_id: playerId }), { status: "approved", player_id: playerId }); };
-  const asNew = () => { if (!tooSoon() && !justFound()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true }), { status: "approved", player_id: at.id }); };
+  const asNew = (name?: string) => { if (!tooSoon() && !justFound()) decide(at, "new", () => approveAuctionRegistration(id, at.id, { create: true, ...(name && { name }) }), { status: "approved", player_id: at.id }); };
   const leaveOut = () => { if (!tooSoon()) decide(at, "no", () => rejectAuctionRegistration(id, at.id), { status: "rejected", player_id: null }); };
 
   const asks = view === "no" ? `${at.name} is not told. They can send in their name again.` : twin && twinSaid(twin);
@@ -110,13 +113,13 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
     <>
       {said ? <Said key={at.id} c={said.good ? "success" : "muted"} center aloud={`${said.text}. Next: ${at.name}`}>{said.text}</Said> : null}
       {/* Waits for the search: who is on OpenScorer already is not made a second time. */}
-      <Key of="new" doing={doing} disabled={full || found.status === "searching"} look={all.length ? "outline" : "primary"} label={all.length ? "None of them: add as new" : "Add as new"} onPress={twin ? () => show("second") : asNew} />
+      <Key of="new" doing={doing} disabled={full || found.status === "searching"} look={all.length ? "outline" : "primary"} label={unnamed ? "Type their name" : newSaid(all)} onPress={unnamed ? () => show("look") : twin ? () => show("second") : () => asNew()} />
       <Key of="leave-out" doing={doing} look="ghost" label="Do not add" onPress={() => show("no")} />
     </>
   ) : (
     <>
       {asks ? <Said>{asks}</Said> : null}
-      {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} disabled={full} label="Yes, add as new" onPress={asNew} />}
+      {view === "no" ? <Key of="no" doing={doing} look="danger" label="Do not add" onPress={leaveOut} /> : <Key of="new" doing={doing} disabled={full} label="Yes, add as new" onPress={() => asNew()} />}
       <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
     </>
   );
@@ -125,16 +128,20 @@ export function RegistrationSheet({ now: { id, pool }, turns, clubId }: SheetOf)
     <Sheet open={open} onClose={view === "who" ? turns.close : () => turns.show("who")} tall title={at.name} note={full ? FULL : moreSaid(turns.more)} footer={view === "look" ? undefined : footer}>
       {view === "look" ? (
         <>
-          <Look around={around} clubId={clubId} doing={doing} full={full} onThem={them} />
+          <Look around={around} clubId={clubId} doing={doing} full={full} onThem={them} onNew={unnamed ? asNew : undefined} />
           <Key of="go-back" doing={doing} look="ghost" label="Go back" onPress={() => show("who")} />
         </>
       ) : (
         <>
           <Sent of={at} />
-          {all.length ? <T v="label" c="muted">Is it one of these?</T> : null}
-          <People of={all.slice(0, LOOKED)} doing={doing} full={full} onThem={them} />
-          <SearchNote search={{ ...found, more: found.more || all.length > LOOKED }} typed={at.name} found={all.length} />
-          <Button testID="look" size="sm" look="ghost" icon={Search} label="Find by another name" disabled={doing !== null} onPress={() => show("look")} />
+          {unnamed ? <T>{NAMELESS}</T> : (
+            <>
+              {all.length ? <T v="label" c="muted">Is it one of these?</T> : null}
+              <People of={all.slice(0, LOOKED)} doing={doing} full={full} onThem={them} />
+              <SearchNote search={{ ...found, more: found.more || all.length > LOOKED }} typed={at.name} found={all.length} />
+              <Button testID="look" size="sm" look="ghost" icon={Search} label="Find by another name" disabled={doing !== null} onPress={() => show("look")} />
+            </>
+          )}
         </>
       )}
     </Sheet>
@@ -182,22 +189,27 @@ function Person({ of: { player: p, hint, inList }, above, doing, full, onThem }:
 const People = ({ of, ...rest }: PeopleOf & { of: Likely[] }) =>
   of.length ? <List>{of.map((one, i) => <Person key={one.player.id} of={one} above={of.slice(0, i).map(({ player }) => player.id).join()} {...rest} />)}</List> : null;
 
+const newSaid = (all: Likely[]): string => (all.length ? "None of them: add as new" : "Add as new");
+
 /** As many as one looks through; the others are found by more of the name. */
 const LOOKED = 20;
 
-/** Somebody who is called otherwise on OpenScorer: by a nickname, or by their whole name. */
-function Look({ around, clubId, ...people }: PeopleOf & { around: { pool: PoolPlayer[]; mine: MyPlayer[] }; clubId: string | null }) {
+/** Somebody who is called otherwise on OpenScorer: by a nickname, or by their whole name. `onNew`: whoever is not there can be made by what is typed. */
+function Look({ around, clubId, onNew, ...people }: PeopleOf & { around: { pool: PoolPlayer[]; mine: MyPlayer[] }; clubId: string | null; onNew?: (name: string) => void }) {
   const [typed, setTyped] = useState("");
   const name = typed.trim().replace(/\s+/g, " ");
   const isWord = (typedHandle(name) ?? name).length > 1;
   const find = useCallback((words: string) => findPlayers(words, clubId), [clubId]);
   const search = usePlayerSearch(isWord ? name : "", find);
   const all = isWord ? likely(name, { ...around, found: search.players }, true) : [];
+  const called = onNew ? typedName(name) : "";
+  const justFound = useTooSoon(search.status);
   return (
     <>
       <SearchField autoFocus value={typed} onChange={setTyped} placeholder="Name or @username" />
       <People of={all.slice(0, LOOKED)} {...people} />
       {isWord ? <SearchNote search={{ ...search, more: search.more || all.length > LOOKED }} typed={name} found={all.length} /> : null}
+      {called ? <Key of="new" doing={people.doing} disabled={people.full || search.status === "searching"} look={all.length ? "outline" : "primary"} label={newSaid(all)} onPress={() => { if (!justFound()) onNew?.(called); }} /> : null}
     </>
   );
 }
