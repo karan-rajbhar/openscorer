@@ -34,6 +34,7 @@ it("says how a match ended, and who goes through where nobody won", async () => 
         match("tied", { status: "completed", result_description: "Match tied", through: { team_ids: ["b"], cup: false } }),
         match("won", { status: "completed", result_description: "Bay Crows won by 16 runs", winning_team_id: "a" }),
         match("on", { status: "live", result_description: null }),
+        match("early", { status: "completed", result_description: "Mill Owls won by 3 runs", winning_team_id: "b", scheduled_at: "2026-12-30T09:00:00.000Z", actual_end_time: "2026-12-24T09:00:00.000Z" }),
         match("given", { status: "abandoned", result_type: "win", result_description: "Match awarded to Bay Crows: A side did not turn up", winning_team_id: "a" }),
       ],
       clubs: [],
@@ -51,4 +52,6 @@ it("says how a match ended, and who goes through where nobody won", async () => 
   expect(text("won")).toContain("Bay Crows won by 16 runs");
   expect(text("on")).toContain("Date to be confirmed");
   expect(text("given")).toContain("Awarded");
+  // Played before its day: a result does not lie ahead.
+  expect(text("early")).toContain("24 Dec");
 });

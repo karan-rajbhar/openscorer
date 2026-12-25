@@ -43,6 +43,7 @@ describe("Something wrong? on a finished match", () => {
       data: {
         createdBy: { id: "k", full_name: "Karan", avatar_url: null },
         matchAdmins: [{ id: "r", full_name: "Ravi", avatar_url: null }],
+        tournamentId: null,
       },
       error: null,
     });

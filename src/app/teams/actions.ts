@@ -36,6 +36,7 @@ import { readImageUpload } from "~/lib/image-upload";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { maskEmail } from "~/lib/mask-email";
 import { personNameError } from "~/lib/person-name";
+import { NAME_REMOVED } from "~/lib/reports/words";
 import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
@@ -626,6 +627,8 @@ export async function correctPlayerName(
   if (!isPlaceholderProfile(profile.is_placeholder, priv?.email)) {
     return { error: `${profile.full_name} has an account, so only they can change their name` };
   }
+  // The privacy policy promises it to whoever asked for that.
+  if (profile.full_name === NAME_REMOVED) return { error: "This name was taken off after a report, so it stays off" };
 
   const name = withoutContact(typeof fullName === "string" ? fullName : "");
   const wrong = name ? personNameError(name) : "Enter the player's name";
@@ -716,6 +719,7 @@ const ADD_PLAYER_ERRORS: [string, string][] = [
   ],
   ["team_not_found", "Team no longer exists"],
   ["player_not_found", "That player no longer exists"],
+  ["still at squad-", "Another list is being added to this team. Try again in a minute"],
 ];
 
 function addPlayerError(message: string): string {
@@ -808,24 +812,27 @@ export async function createPlayersQuick(
       return { data: null, error: "You must be logged in to add players" };
     }
     await ensureUserProfile(db, user);
-    const data = await createTeamPlayers(
-      derivedFieldsDataSource(serverDataSource()),
-      user.id,
-      teamId,
-      names,
-      requestId,
-      async (name, clubId) => {
-        const found = await searchPlayers(db, name, { clubId });
-        // Could not look is never "nobody of that name".
-        if (!found.data) {
-          throw new Error("Could not check the names. Try again");
-        }
-        return similarNamePlayer(name, found.data.players);
-      },
-      async (count) => {
-        const refusal = await allowanceRefusal(db, "player", count);
-        if (refusal) throw new Error(refusal);
-      },
+    // Two people with the same list: the second finds whom the first has made.
+    const data = await inTurn(db, `squad-${teamId}`, () =>
+      createTeamPlayers(
+        derivedFieldsDataSource(serverDataSource()),
+        user.id,
+        teamId,
+        names,
+        requestId,
+        async (name, clubId) => {
+          const found = await searchPlayers(db, name, { clubId });
+          // Could not look is never "nobody of that name".
+          if (!found.data) {
+            throw new Error("Could not check the names. Try again");
+          }
+          return similarNamePlayer(name, found.data.players);
+        },
+        async (count) => {
+          const refusal = await allowanceRefusal(db, "player", count);
+          if (refusal) throw new Error(refusal);
+        },
+      ),
     );
     if (data.added.length > 0) {
       revalidatePath(`/teams/${teamId}`);
@@ -1212,25 +1219,27 @@ export async function removePlayerFromTeam(
     }
   }
 
-  const { data: team } = await db
+  const { data: team, error: unread } = await db
     .from("teams")
     .select("captain_id, vice_captain_id")
     .eq("id", teamId)
     .maybeSingle();
-  const { error } = await db
-    .from("team_players")
-    .delete()
-    .eq("team_id", teamId)
-    .eq("user_id", userInputId);
+  // First: no captain or vice-captain outside the squad, however far this gets.
+  const leads = team ? leadColumns(team, userInputId, null) : {};
+  const led = Object.keys(leads).length
+    ? await db.from("teams").update(leads).eq("id", teamId)
+    : { error: unread };
+  const { error } = led.error
+    ? led
+    : await db
+        .from("team_players")
+        .delete()
+        .eq("team_id", teamId)
+        .eq("user_id", userInputId);
 
   if (error) {
     console.error("Error removing player:", error);
     return { error: error.message };
-  }
-  // No captain or vice-captain outside the squad.
-  const leads = team ? leadColumns(team, userInputId, null) : {};
-  if (Object.keys(leads).length) {
-    await db.from("teams").update(leads).eq("id", teamId);
   }
 
   revalidatePath(`/teams/${teamId}`);

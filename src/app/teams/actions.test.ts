@@ -338,7 +338,8 @@ describe("createPlayersQuick (a squad from a pasted list of names)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     searchPlayers.mockResolvedValue(nobody);
-    mockRpc.mockResolvedValue({ data: null, error: null });
+    // It is its turn at once (made-once.test.ts has two at the same time).
+    mockRpc.mockImplementation(async (name: string) => ({ data: name === "take_turn" || null, error: null }));
     mockGetUser.mockResolvedValue({
       data: { user: { id: "captain", email: "c@test.com" } },
       error: null,

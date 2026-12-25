@@ -204,6 +204,7 @@ export function QuickPlayers({
       for (const { id } of fresh) onAdded({ id });
     }),
     clubId: clubId ?? null,
+    mine: regulars.filter((p) => !otherSide.has(p.id)),
     people: inSquad.map(({ id, name }) => ({ id, name })),
     onBusy: setSaving,
     onDone: () => setPasting(false),
@@ -409,7 +410,8 @@ export function QuickPlayers({
       <Label htmlFor={inputId} className="text-xs">
         Add a player to {teamName}
       </Label>
-      <div className="mt-1.5 flex gap-2">
+      {/* Beside the button a narrow phone has no room for the words in the field. */}
+      <div className="mt-1.5 flex gap-2 max-[374px]:flex-col">
         <Input
           ref={inputRef}
           id={inputId}

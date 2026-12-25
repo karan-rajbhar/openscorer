@@ -897,6 +897,15 @@ describe("a Test's report", () => {
     expect(r.innings.map((i) => i.target)).toEqual([null, null, null, 201]);
   });
 
+  it("speaks of one over as one", () => {
+    const oversOf = (match: Match) =>
+      buildMatchReport(match).info.find((row) => row.label === "Overs")?.value;
+    expect(oversOf({ ...test, overs_per_innings: 1 })).toBe("1 over an innings");
+    expect(
+      oversOf({ ...test, match_format: "Custom", innings_per_side: 1, overs_per_innings: 1 }),
+    ).toBe("1 over a side");
+  });
+
   it("says the days and no overs limit, and leaves out the over-by-over comparison", () => {
     const r = buildMatchReport(test);
     const info = Object.fromEntries(r.info.map((row) => [row.label, row.value]));

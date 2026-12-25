@@ -1,7 +1,8 @@
 import { Square, SquareCheck, UserPlus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { PasteRow, usePaste } from "@/auction/setup/players-paste";
+import type { AddOf } from "@/auction/setup/add-parts";
+import { PasteRow, useLeftOut, usePaste } from "@/auction/setup/players-paste";
 import { toast } from "@/bridge/toast";
 import { requestIds } from "@/data/one-request";
 import { useSending } from "@/data/use-sending";
@@ -42,14 +43,17 @@ export const PlayersSheet = ({ m, open, side, onClose }: { m: NewMatch; open: bo
 function SideSheet({ m, team, other, open, onClose }: { m: NewMatch; team: SetupTeam; other?: SetupTeam; open: boolean; onClose: () => void }) {
   const [ticked, setTicked] = useState<readonly Person[]>([]);
   const sends = useSend(squadOf(team));
+  const { leftOut, went } = useLeftOut(open, sends.busy !== null);
   const [pasting, setPasting] = useState(false);
   const [was, setWas] = useState(open);
   if (was !== open) {
     setWas(open);
     if (open && !sends.busy) setPasting(false);
   }
+  // Not who is on the other side already: nobody plays for both.
+  const mine = useMyPlayers(open ? m.uid : null).filter((p) => !other?.player_ids?.includes(p.id));
   const paste = usePaste({
-    ...sends, clubId: m.club?.id ?? team.club_id, people: team.players ?? [],
+    ...sends, went, clubId: m.club?.id ?? team.club_id, mine, people: team.players ?? [],
     into: intoTeam(team.id, (players) => {
       noteMyPlayers(players, team.name);
       m.joined(team.id, players);
@@ -66,9 +70,10 @@ function SideSheet({ m, team, other, open, onClose }: { m: NewMatch; team: Setup
     <Sheet
       open={open} tall={more} onClose={close} title={team.name}
       note={count ? `${playersWords(count)}. Others can join while you score.` : "Players can also join while you score."}
-      footer={ticked.length > 0 ? <AddTicked m={m} team={team} ticked={ticked} onTicked={setTicked} onClose={close} /> : undefined}
+      footer={ticked.length > 0 ? <AddTicked m={m} team={team} ticked={ticked} onTicked={setTicked} went={went} onClose={close} /> : undefined}
     >
       {team.players?.length ? <T c="muted">{team.players.map((p) => p.name).join(", ")}</T> : null}
+      {leftOut}
       {more ? <Joining m={m} team={team} other={other} ticked={ticked} onTicked={setTicked} waiting={paste.waiting} onPaste={() => setPasting(true)} /> : null}
     </Sheet>
   );
@@ -86,16 +91,14 @@ const squadOf = (team: SetupTeam) => `squad ${team.id}`;
 const useSquad = (team: SetupTeam) => useSending(squadOf(team));
 
 /** It goes with its sheet: an answer that comes later closes nothing. */
-function AddTicked({ m, team, ticked, onTicked, onClose }: Ticking & { onClose: () => void }) {
+function AddTicked({ m, team, ticked, onTicked, went, onClose }: Ticking & Pick<AddOf, "went"> & { onClose: () => void }) {
   const { busy, there, once } = useSquad(team);
   const add = () => once("add", async () => {
     const { data, error } = await addExistingPlayersQuick(team.id, ticked.map((p) => p.id)).catch((e) => ({ data: null, error: whyNotDone(e) }));
     if (!data) return void toast.error(error ?? "They were not added. Try again.");
     m.joined(team.id, data.added.map((p) => ({ id: p.user_id, name: p.full_name })));
-    const [refused] = data.refused;
-    if (refused) {
-      const left = ticked.filter((p) => data.refused.some((r) => r.user_id === p.id));
-      toast.error(`${left.map((p) => p.name).join(", ")} could not be added: ${refused.reason}`);
+    went([], data.refused.map((r) => ({ id: r.user_id, name: ticked.find((p) => p.id === r.user_id)?.name ?? "A player", reason: r.reason })));
+    if (data.refused.length) {
       if (there.current) onTicked([]);
     } else if (there.current) onClose();
     else toast.success(`${playersWords(data.added.length)} added to ${team.name}`);

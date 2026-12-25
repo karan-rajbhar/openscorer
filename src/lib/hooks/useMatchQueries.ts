@@ -33,10 +33,10 @@ import {
   type WizardScope,
 } from "~/app/matches/create/wizard-data";
 import { ballEventsOfOver, ballLogContext, mergeOvers } from "~/lib/ball-log";
-import { sortRows } from "~/lib/firebase/filters";
 import { readDoc } from "~/lib/firebase/realtime";
 import { OVERS_COLLECTION, type OversRow } from "~/lib/firebase/scorecard";
 import { putMatch, rereadAround } from "~/lib/listed-match";
+import { latestFirst } from "~/lib/match-groups";
 import type { BallEvent, Match } from "~/lib/match-types";
 import {
   applyLiveScorecard,
@@ -95,13 +95,15 @@ export type {
 /**
  * The match wizard's own teams, tournaments and clubs (indexed queries
  * from the browser Firestore client, `fetchWizardBase`), cached for 5
- * minutes.
+ * minutes. `anew`: read again behind that in any case, by this page
+ * (`isFetchedAfterMount`).
  */
-export function useMatchWizardDataQuery(userId?: string | null) {
+export function useMatchWizardDataQuery(userId?: string | null, anew = false) {
   return useQuery<MatchWizardData>({
     queryKey: ["matchWizardData", userId ?? "anon"],
     queryFn: () => fetchWizardBase(createClient(), userId),
     staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnMount: anew ? "always" : true,
     gcTime: 10 * 60 * 1000,
   });
 }
@@ -648,6 +650,7 @@ export interface HistoricalMatchSummary {
   status: string | null;
   tournament_snapshot?: { name: string | null } | null;
   scheduled_at: string | null;
+  actual_end_time?: string | null;
   venue: string | null;
   winning_team_id: string | null;
   result_type: string | null;
@@ -680,6 +683,7 @@ const HEAD_TO_HEAD_SELECT = `
   status,
   tournament_snapshot,
   scheduled_at,
+  actual_end_time,
   venue,
   winning_team_id,
   result_type,
@@ -724,12 +728,8 @@ export async function fetchHeadToHead(
       rows.push(row);
     }
   }
-  // As `.order("scheduled_at", { ascending: false })` (nulls first) over
-  // rows in id order.
   rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return sortRows(rows, [
-    { field: "scheduled_at", ascending: false, nullsFirst: true },
-  ]);
+  return rows.sort(latestFirst);
 }
 
 /**

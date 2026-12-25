@@ -333,7 +333,11 @@ export function MatchScorersDialog({
           >
             Add scorer by name or email
           </label>
-          <form onSubmit={handleFormSubmit} className="flex gap-2">
+          {/* Beside the button a narrow phone has no room for the words in the field. */}
+          <form
+            onSubmit={handleFormSubmit}
+            className="flex gap-2 max-[374px]:flex-col"
+          >
             <SearchField
               id="scorer-search-input"
               value={query}

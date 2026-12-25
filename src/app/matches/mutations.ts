@@ -389,7 +389,20 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
 
   return inTurn(db, request.id, async () => {
     const before = await madeBefore(db, "matches", request.id);
-    if (before) return { data: before, error: null };
+    if (before) {
+      // Who scores it too may be known only since the first try.
+      const named: string[] = before.match_admins ?? [];
+      const since = formData.scorerIds?.filter((id) => !named.includes(id));
+      const more = await alsoScoring(db, user.id, { ...formData, scorerIds: since });
+      for (const id of more.error === null ? more.ids : []) {
+        await db.rpc("change_match_scorer", {
+          p_match_id: before.id,
+          p_user_id: id,
+          p_scores: true,
+        });
+      }
+      return { data: before, error: null };
+    }
     const others = await alsoScoring(db, user.id, formData);
     if (others.error !== null) return { data: null, error: others.error };
     const refusal = await allowanceRefusal(db, "match");
@@ -2318,6 +2331,8 @@ export async function getMatchScorers(matchId: string): Promise<{
   data: {
     createdBy: MatchScorerUser | null;
     matchAdmins: MatchScorerUser[];
+    /** Whose match it is: null for one by itself. */
+    tournamentId: string | null;
   } | null;
   error: string | null;
 }> {
@@ -2325,7 +2340,7 @@ export async function getMatchScorers(matchId: string): Promise<{
     const db = await createServerClient();
     const { data: match, error: matchErr } = await db
       .from("matches")
-      .select("created_by, match_admins")
+      .select("created_by, match_admins, tournament_id")
       .eq("id", matchId)
       .single();
 
@@ -2341,8 +2356,12 @@ export async function getMatchScorers(matchId: string): Promise<{
       ),
     );
 
+    const tournamentId = match.tournament_id ?? null;
     if (allUserIds.length === 0) {
-      return { data: { createdBy: null, matchAdmins: [] }, error: null };
+      return {
+        data: { createdBy: null, matchAdmins: [], tournamentId },
+        error: null,
+      };
     }
 
     const { data: users, error: userErr } = await db
@@ -2364,7 +2383,7 @@ export async function getMatchScorers(matchId: string): Promise<{
         Boolean(u),
       );
 
-    return { data: { createdBy, matchAdmins }, error: null };
+    return { data: { createdBy, matchAdmins, tournamentId }, error: null };
   } catch (err) {
     console.error("getMatchScorers error:", err);
     return { data: null, error: "Failed to fetch scorers" };

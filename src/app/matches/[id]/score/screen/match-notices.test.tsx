@@ -74,11 +74,13 @@ it("asks about the match's club with both squads, as only they tell which one it
 });
 
 it("leads a scorer on to what comes next, after a match given up too", () => {
-  step = { kind: "match", title: "Next: Tin Shed v Copper Mill", note: "Today, 09:50", path: "/matches/m2/score" };
+  step = { kind: "match", title: "Next: Tin Shed v Copper Mill", note: "Today, 09:50 · Riverside Cricket Ground", path: "/matches/m2/score" };
   for (const status of ["completed", "abandoned"] as const) {
     const s = { match: makeMatch({ status }), isScorer: true, matchShare: {}, battingTeamPlayers: [], bowlingTeamPlayers: [] } as unknown as LoadedScreen;
     const { unmount } = render(<MatchNotices s={s} />);
-    expect(screen.getByRole("link", { name: "Next: Tin Shed v Copper Mill Today, 09:50" })).toHaveAttribute("href", "/matches/m2/score");
+    expect(screen.getByRole("link", { name: "Next: Tin Shed v Copper Mill Today, 09:50 · Riverside Cricket Ground" })).toHaveAttribute("href", "/matches/m2/score");
+    // Where it is played comes last, and must not be cut off.
+    expect(screen.getByText(/Riverside Cricket Ground$/)).toHaveClass("whitespace-normal");
     unmount();
   }
 });

@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from "react";
-import { formatDismissalType, formatFowOvers } from "~/lib/cricket";
+import { formatDismissalType, formatFowOvers, overWord } from "~/lib/cricket";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
@@ -991,7 +991,8 @@ function StateOfPlay({ state, bpo, kind }: { state: LiveMatchState; bpo: number;
   const tones = matchTones(state);
   const { batting } = sidesOf(state);
   const chasing = state.target_runs !== null && (state.runs_needed ?? 0) > 0;
-  const limit = inningsBalls(state, bpo);
+  const balls = inningsBalls(state, bpo);
+  const limit = balls === null ? null : Math.round(balls / bpo);
   const proj = projectedTotals(state, bpo)[0];
   const cols: ReactNode[] = [];
   cols.push(
@@ -1006,7 +1007,7 @@ function StateOfPlay({ state, bpo, kind }: { state: LiveMatchState; bpo: number;
         </span>
         <span className={cn(FIGURE, "mt-1 block")} style={{ fontSize: "1.375rem", color: FN.muted, fontWeight: 600 }}>
           {oversText(state.total_balls, bpo)}
-          {limit !== null && ` of ${Math.round(limit / bpo)}`} overs
+          {limit !== null && ` of ${limit}`} {overWord(limit)}
         </span>
       </span>
     </div>,

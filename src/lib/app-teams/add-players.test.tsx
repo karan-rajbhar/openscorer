@@ -97,6 +97,39 @@ describe("a list of names pasted for a team", () => {
   });
 });
 
+describe("a list that names the people one plays with", () => {
+  const mine = (name: string, ...latest: string[]) => ({ id: name.toLowerCase(), name, username: null, teams: latest.length, latest });
+
+  it("knows them at once where nobody can be looked up, and who else has the name when one is asked about", async () => {
+    await ds.insert("users", [{ id: "other", full_name: "Dev Patell" }]);
+    phone.mine = [mine("Dev Patel", "Elm Row W5", "Fir Lane W4"), mine("Amit Jaiswal", "Elm Row W5")];
+    line.trouble = () => "lost";
+    const p = await page();
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel\nAmit Jaiswal");
+    await p.tap("check-names", 1_000);
+    expect(said).toEqual([]);
+    expect(p.says("sheet")).toContain("Who comes in? 2 on OpenScorer");
+    expect(p.says("line-Dev Patel")).toBe("Dev Patel Plays for Elm Row W5, Fir Lane W4");
+
+    // Whoever has the name too could not be looked up: said, and asked for again with the next tap.
+    await p.tap("line-Dev Patel");
+    expect(said).toEqual([{ kind: "error", text: "Could not reach the server. Try again." }]);
+    await p.tap("phone-back");
+    line.trouble = () => undefined;
+    await p.tap("line-Dev Patel", 25);
+    expect(p.says("sheet")).toContain('Who is "Dev Patel"?');
+    expect(p.says("Dev Patel")).toContain("Plays for Elm Row W5, Fir Lane W4");
+    // Nobody new is made of a name before it is known who has it.
+    expect(p.off("as-new")).toBe(true);
+    await p.pass(600);
+    expect(p.off("as-new")).toBe(false);
+    await p.tap("Dev Patell");
+    await p.tap("add-list", 1_000);
+    expect(line.sent).toEqual(["known other,amit jaiswal"]);
+  });
+});
+
 describe("a list for a team on a weak line", () => {
   it("makes nobody twice when the server did it and its answer was lost", async () => {
     const p = await page();
@@ -112,22 +145,89 @@ describe("a list for a team on a weak line", () => {
     expect(await ds.query("users", [])).toHaveLength(4);
     expect(said.at(-1)).toEqual({ kind: "success", text: "2 players added" });
   });
+});
 
-  it("says who could not be added, and why", async () => {
-    await ds.insert("users", [{ id: "ivo", full_name: "Ivo Penn", is_placeholder: true }]);
-    await ds.insert("teams", [{ id: "theirs", name: "Panthers", created_by: "else", roster: [] }]);
-    await ds.insert("team_players", [{ id: "tp", team_id: "theirs", user_id: "ivo" }]);
+/** People without an account, in a team that somebody else runs. */
+async function ofOthers(...names: string[]) {
+  const id = (name: string) => name.toLowerCase();
+  await ds.insert("teams", [{ id: "theirs", name: "Panthers", created_by: "else", roster: [] }]);
+  await ds.insert("users", names.map((full_name) => ({ id: id(full_name), full_name, is_placeholder: true })));
+  await ds.insert("team_players", names.map((name) => ({ id: `theirs ${name}`, team_id: "theirs", user_id: id(name) })));
+}
+
+describe("somebody who may not be added to the team", () => {
+  /** A list with two of them, as far as "Add 3 players". */
+  async function pasted() {
+    await ofOthers("Ivo Penn", "Jai Sen");
     const p = await page();
     await p.tap("way-paste");
-    await p.type("names", "Ivo Penn\nBala Iyer");
+    await p.type("names", "Ivo Penn\nBala Iyer\nJai Sen");
     await p.tap("check-names", 1_000);
     await p.tap("decide");
     await p.tap("Ivo Penn");
+    await p.tap("Jai Sen");
+    return p;
+  }
+  const NOT_IN = /Not added: Ivo Penn, Jai Sen\. \S/;
+
+  it("is named with the reason, and that stays for as long as the sheet is open", async () => {
+    const p = await pasted();
     await p.tap("add-list", 1_000);
     expect(await namesOf("lions")).toEqual(["Bala Iyer"]);
-    expect(said.map((s) => s.kind)).toEqual(["error", "success"]);
-    expect(said[0]!.text).toMatch(/^Ivo Penn could not be added: /);
-    expect(said[1]!.text).toBe("1 player added");
+    // Not by a toast: that is gone before anybody misses one of many.
+    expect(said).toEqual([{ kind: "success", text: "1 player added" }]);
+    expect(p.says("sheet")).toContain("Added: Bala Iyer");
+    expect(p.says("sheet")).toMatch(NOT_IN);
+    await p.type("search", "Chand Mia", 1_000);
+    await p.tap("new-player", 1_000);
+    expect(p.says("sheet")).toContain("Added: Bala Iyer, Chand Mia");
+    expect(p.says("sheet")).toMatch(NOT_IN);
+    await p.close();
+    await p.reopen();
+    expect(p.says("sheet")).not.toContain("Not added");
+  });
+
+  it.each([
+    ["before the answer", 0, [{ kind: "error", text: expect.stringMatching(NOT_IN) }, { kind: "success", text: "1 player added" }]],
+    ["while the others still came in", 150, [{ kind: "success", text: "1 player added" }]],
+  ])("is named when it is opened again after it was pulled down %s", async (_when, after, toasts) => {
+    const p = await pasted();
+    await p.tap("add-list", after);
+    await p.tap("close", 0);
+    await p.show();
+    await p.pass(1_000);
+    expect(said).toEqual(toasts);
+    await p.reopen();
+    expect(p.says("sheet")).toMatch(NOT_IN);
+    // Read by now.
+    await p.close();
+    await p.reopen();
+    expect(p.says("sheet")).not.toContain("Not added");
+  });
+
+  it("is named in a toast to who has left the page", async () => {
+    const p = await pasted();
+    await p.tap("add-list", 0);
+    p.leave();
+    await p.pass(1_000);
+    expect(said[0]).toEqual({ kind: "error", text: expect.stringMatching(NOT_IN) });
+  });
+
+  it("is named so too when they were ticked", async () => {
+    await ofOthers("Ivo Penn");
+    phone.mine = ["Ivo Penn", "Dev Patel"].map((name) => ({ id: name.toLowerCase(), name, username: null, teams: 3, latest: ["Sunday A"] }));
+    const p = await page();
+    await p.tap("Ivo Penn");
+    await p.tap("Dev Patel");
+    const { tops } = phone;
+    await p.tap("add-ticked", 1_000);
+    expect(p.says("sheet")).toContain("Added: Dev Patel");
+    expect(p.says("sheet")).toMatch(/Not added: Ivo Penn\. \S/);
+    expect(said).toEqual([]);
+    // It stands at the top, and they were ticked further down. After that it moves nothing any more.
+    expect(phone.tops).toBe(tops + 1);
+    await p.type("search", "Chand Mia", 1_000);
+    expect(phone.tops).toBe(tops + 1);
   });
 });
 

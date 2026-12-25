@@ -12,7 +12,7 @@ import { setBlock } from "~/lib/blocks/store";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { createMatch } from "./mutations";
+import { createMatch, getMatchScorers } from "./mutations";
 
 let ds: MemoryDataSource;
 
@@ -384,6 +384,12 @@ describe("who scored a match with them and scores the next one too", () => {
     expect(await scorers(["noor"])).toEqual(["u1", "noor"]);
   });
 
+  it("come from a match that says whose tournament it was", async () => {
+    await ds.update("matches", "helped", { tournament_id: "cup" });
+    expect((await getMatchScorers("helped")).data).toMatchObject({ createdBy: { id: "stranger" }, matchAdmins: [{ id: "u1" }, { id: "per" }], tournamentId: "cup" });
+    expect((await getMatchScorers("last")).data!.tournamentId).toBeNull();
+  });
+
   it("is a list of people, and no long one", async () => {
     const TOO_MANY = "Choose up to 20 people who score it too";
     for (const sent of ["per", [5], [{ id: "per" }], Array(21).fill("per")]) {
@@ -397,5 +403,15 @@ describe("who scored a match with them and scores the next one too", () => {
     const first = await make();
     await setBlock(ds, "per", "u1", true);
     expect((await make()).data!.id).toBe(first.data!.id);
+  });
+
+  it("scores the match also when a first try, whose answer was lost, did not name them yet", async () => {
+    const make = (more: object = {}) => createMatch({ ...base, ...more }, "1766000000000_ab12cd3");
+    const id = (await make()).data!.id as string;
+    expect((await make({ scorerIds: ["per", "noor"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
+    // Nobody comes in this way who could not before.
+    expect((await make({ scorerIds: ["stranger"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
   });
 });

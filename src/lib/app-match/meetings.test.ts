@@ -4,9 +4,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("~/app/matches/queries", () => ({}));
 
 import { goingOn, sidesInBattingOrder } from "~/lib/cricket";
+import { cardDate } from "~/lib/dates";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { fetchHeadToHead } from "~/lib/hooks/useMatchQueries";
+import { listedAt } from "~/lib/match-groups";
 import type { MatchSide } from "~/lib/match-lines";
 import { makeMatch } from "~/test/factories";
 import { isQuiet } from "../../../mobile/src/matches/match-words";
@@ -58,6 +60,11 @@ describe("earlier meetings of two sides", () => {
       ["Royal Tigers 163/4", "Coastal Kings 88/3 (bold)", "Live 10.5 ov"],
       ["Royal Tigers 245 & 290/8d (bold)", "Coastal Kings 312 & 148/10", "Won by 75 runs"],
     ]);
+  });
+
+  it("stand under the day they were played, also when that was before the one planned", async () => {
+    await source.insert("matches", [{ ...sides, id: "early", title: "Early", status: "completed", scheduled_at: "2026-10-10T05:00:00.000Z", actual_end_time: "2026-08-02T05:00:00.000Z", winning_team_id: "t2", result_type: "runs", result_description: "Coastal Kings won by 5 runs" }]);
+    expect((await meetings()).past.map((m) => [m.id, cardDate(listedAt(m))])).toEqual([["test", "Tue 1 Sept"], ["early", "Sun 2 Aug"]]);
   });
 
   it("say who went through from a tie, which is no win", async () => {

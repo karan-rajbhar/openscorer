@@ -1,4 +1,5 @@
 import { normalizeText } from "~/lib/firebase/derive.mjs";
+import { asFound, type MyPlayer } from "~/lib/my-players";
 import {
   foundPlayerHint,
   nameSoundKey,
@@ -59,8 +60,10 @@ const MAX_NAME = 60;
 /** A name of a pasted list. */
 export interface Pasted {
   name: string;
-  /** Whom it may mean: in the auction, in the club, or elsewhere on OpenScorer. */
+  /** Whom it may mean: in the auction, among those you play with, in the club, or elsewhere on OpenScorer. */
   like: FoundPlayer[];
+  /** Others of the name are being looked up: until then nobody new is made of it. */
+  looking?: boolean;
   /** Why else it is asked about, or was left out. */
   why: string | null;
   /** What becomes of it: somebody new, somebody who is on OpenScorer, nobody, or somebody has to say. */
@@ -89,41 +92,51 @@ export function byFirstName(players: readonly FoundPlayer[] = []) {
 /**
  * A list of names, each with what is likely to become of it: nobody is taken
  * for somebody else unasked. In a chat a first name is enough, so it is for
- * those in the auction (`here`) and in the club too. A stranger, `found` on
- * OpenScorer, is one only by the whole name.
+ * those in the auction (`here`), the people you play with (`mine`) and those
+ * in the club too. A stranger, `found` on OpenScorer, is one only by the whole
+ * name.
  */
 export function pastedOf(
   names: readonly string[],
   here: readonly FoundPlayer[],
   found: (name: string) => readonly FoundPlayer[],
+  mine: readonly MyPlayer[] = [],
 ): Pasted[] {
   const inThere = byFirstName(here);
   const ids = new Set(here.map((p) => p.id));
+  const regulars = byFirstName(mine.filter((p) => !ids.has(p.id)).map(asFound));
   const before = byFirstName();
   return names.map((typed) => {
     const name = typed.slice(0, MAX_NAME).trim();
     const near = (p: FoundPlayer) => similarNamePlayer(name, [], [p]) !== null;
     const known = inThere.of(name);
+    const others = found(typed).filter((p) => !ids.has(p.id));
+    // Looked up, they have a photo as well.
+    const own: FoundPlayer[] = regulars
+      .of(name)
+      .filter(near)
+      .map((p) => ({ ...p, ...others.find((o) => o.id === p.id) }));
     const like = [
       ...known.filter(near),
-      ...found(typed).filter(
+      ...own,
+      ...others.filter(
         (p) =>
-          !ids.has(p.id) &&
+          own.every((o) => o.id !== p.id) &&
           (p.clubMember ? near(p) : similarNamePlayer(name, [p]) !== null),
       ),
     ];
     const twice = similarNamePlayer(name, before.of(name));
     before.add({ id: name, name });
-    // The club's one member of that very name is who a list of the club means.
-    const [member, second] = like.filter(
-      (p) => p.clubMember && sameNamePlayer(name, [p]),
+    // Of those you play with and the club's members, the one of that very name is who the list means.
+    const [ours, second] = like.filter(
+      (p) => (own.includes(p) || p.clubMember) && sameNamePlayer(name, [p]),
     );
     const as =
       sameNamePlayer(name, known) ??
       (twice
         ? "ask"
-        : member && !second
-          ? member
+        : ours && !second
+          ? ours
           : like.length > 0
             ? "ask"
             : "new");
@@ -134,6 +147,21 @@ export function pastedOf(
       as,
     };
   });
+}
+
+/**
+ * Those of a list whom only the server knows. One who is there already, or whom
+ * you play with, by that very name is known on the weakest line. Not where there
+ * is a club: a member of it may have the same name.
+ */
+export function toLookUp(
+  names: readonly string[],
+  here: readonly FoundPlayer[],
+  mine: readonly MyPlayer[],
+  clubId: string | null | undefined,
+): string[] {
+  const lines = pastedOf(names, here, () => [], mine);
+  return names.filter((_, i) => clubId || typeof lines[i]!.as !== "object");
 }
 
 /** The list was changed and looked at again: what the organiser had said of a name stays. */
@@ -218,6 +246,19 @@ export const inSaid = (
   `Already in ${place === "the pool" ? "the auction" : place}: ${someOf(names, 8)}`;
 export const twiceSaid = (names: readonly string[]): string =>
   `Twice in your list, and added once: ${someOf(names, 8)}. If they are two people, add the other one by name.`;
+
+/** Who was left out and why, those with the same reason together. */
+export function outSaid(
+  skipped: readonly { name: string; reason: string }[],
+): string[] {
+  const names = new Map<string, string[]>();
+  for (const { name, reason } of skipped) {
+    names.set(reason, [...(names.get(reason) ?? []), name]);
+  }
+  return [...names].map(
+    ([reason, those]) => `Not added: ${those.join(", ")}. ${reason}`,
+  );
+}
 
 /** A later part of many did not go through. Without a `rest` only the last answer got lost, or whoever is left is not to come. */
 export const partSaid = (done: number, of: number, rest: number): string =>

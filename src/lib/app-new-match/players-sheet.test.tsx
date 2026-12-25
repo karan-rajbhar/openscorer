@@ -2,7 +2,7 @@
 import { useState, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SetupTeam } from "~/app/matches/create/match-setup";
-import { begin, draw, end, line, namesOf, phone, said } from "../app-teams/__fixtures__/squad-phone";
+import { begin, draw, ds, end, line, namesOf, phone, said } from "../app-teams/__fixtures__/squad-phone";
 
 const { PlayersSheet } = (await import("../../../mobile/src/new-match/players-sheet" as string)) as { PlayersSheet: ComponentType<Record<string, unknown>> };
 const { withAdded } = (await import("../../../mobile/src/new-match/who-can-join" as string)) as { withAdded: (team: SetupTeam, added?: { id: string; name: string }[]) => SetupTeam };
@@ -89,6 +89,55 @@ describe("a list of names pasted for a side of a new match", () => {
     expect(p.says("sheet")).toContain("Lions");
     expect(p.has("way-paste")).toBe(false);
   });
+});
+
+it("names who could not be added, and why, for as long as the sheet is open", async () => {
+  await ds.insert("teams", [{ id: "theirs", name: "Panthers", created_by: "else", roster: [] }]);
+  await ds.insert("users", ["ivo", "jai"].map((id) => ({ id, full_name: id === "ivo" ? "Ivo Penn" : "Jai Sen", is_placeholder: true })));
+  await ds.insert("team_players", ["ivo", "jai"].map((id) => ({ id: `theirs ${id}`, team_id: "theirs", user_id: id })));
+  phone.mine = [{ id: "jai", name: "Jai Sen", username: null, teams: 3, latest: ["Sunday A"] }];
+  const p = await page();
+  await p.open(1);
+  await p.tap("way-paste");
+  await p.type("names", "Ivo Penn\nBala Iyer");
+  await p.tap("check-names", 1_000);
+  await p.tap("decide");
+  await p.tap("Ivo Penn");
+  await p.tap("add-list", 1_000);
+  // Not by a toast: that is gone before anybody misses one of many.
+  expect(said).toEqual([{ kind: "success", text: "1 player added" }]);
+  expect(p.says("sheet")).toMatch(/Lions 1 player\. .* Bala Iyer *Not added: Ivo Penn\. \S/);
+  // Ticked, it is the same.
+  await p.tap("tick-Jai Sen");
+  await p.tap("add-ticked", 1_000);
+  expect(p.says("sheet")).toMatch(/Not added: Ivo Penn, Jai Sen\. \S/);
+  expect(said).toHaveLength(1);
+  await p.close();
+  await p.open(2);
+  expect(p.says("sheet")).not.toContain("Not added");
+  await p.close();
+  await p.open(1);
+  expect(p.says("sheet")).not.toContain("Not added");
+});
+
+it("takes whom a pasted name means from the people one plays with, and asks where they are on the other side already", async () => {
+  phone.mine = [{ id: "dev patel", name: "Dev Patel", username: null, teams: 2, latest: ["Elm Row W5", "Fir Lane W4"] }];
+  const p = await page();
+  const check = async () => {
+    await p.tap("way-paste");
+    await p.type("names", "Dev Patel");
+    await p.tap("check-names", 1_000);
+  };
+  await p.open(1);
+  await check();
+  expect(p.says("line-Dev Patel")).toBe("Dev Patel Plays for Elm Row W5, Fir Lane W4");
+  await p.tap("add-list", 1_000);
+  expect(await namesOf("lions")).toEqual(["Dev Patel"]);
+  await p.close();
+  // Nobody plays for both: this one may be somebody else.
+  await p.open(2);
+  await check();
+  expect(p.says("line-Dev Patel")).toContain("Is this Dev Patel? Decide");
 });
 
 it("has the keyboard up for a side without anybody, unless there are people to tick", async () => {

@@ -9,7 +9,7 @@ import {
 } from "../scoring/__fixtures__/golden";
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import type { OversRow } from "../scorecard";
-import { updateBall } from "./scoring";
+import { updateBall, type UpdateBallArgs } from "./scoring";
 
 const START = "2026-01-10T09:00:00.000Z";
 /** A squad with `there` as the match began, and `late` as they walked in. */
@@ -77,5 +77,23 @@ describe("the wickets in hand of a chase that is won", () => {
     expect(side.ds.all("innings").at(-1)).toMatchObject({ total_runs: 10 });
     expect(match()).toMatchObject({ status: "completed", win_margin: 5 });
     expect(said()).toBe("Bravo won by 5 wickets");
+  });
+
+  it("goes by the squad as it was then in a correction, whoever has left since", async () => {
+    const { side, said } = await wonBy(squad(8), squad(11));
+    expect(said()).toBe("Bravo won by 7 wickets");
+    await side.ds.update("teams", "TB", { roster: squad(5) });
+    const chase = (side.ds.all("overs") as unknown as OversRow[]).at(-1)!;
+    const corrected = (more: Partial<UpdateBallArgs>) =>
+      updateBall(side.ctx, {
+        p_match_id: "M",
+        p_ball_id: chase.balls.at(-1)!.id,
+        p_runs_scored: 6,
+        ...more,
+      });
+    await corrected({});
+    expect(said()).toBe("Bravo won by 7 wickets");
+    await corrected({ p_is_wicket: true, p_dismissal_type: "run_out" });
+    expect(said()).toBe("Bravo won by 6 wickets");
   });
 });

@@ -2,10 +2,9 @@ import { Check, UserPlus } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import type { Shown } from "@/auction/setup/add-parts";
-import { PasteRow, usePaste } from "@/auction/setup/players-paste";
+import { PasteRow, useLeftOut, usePaste } from "@/auction/setup/players-paste";
 import type { TeamPage } from "@/data/team";
 import { useAct } from "@/data/use-act";
-import { toast } from "@/bridge/toast";
 import { useSend } from "@/tournaments/send";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
@@ -41,6 +40,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
   const [typed, setTyped] = useState("");
   const [ticked, setTicked] = useState(NOBODY);
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  const { leftOut, went } = useLeftOut(open, busy);
   const [was, setWas] = useState(open);
   if (was !== open) {
     setWas(open);
@@ -56,7 +56,8 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
   const find = useCallback((q: string) => lookUpPlayers(q, team.club_id ? { clubId: team.club_id } : undefined), [team.club_id]);
   const search = usePlayerSearch(isWord ? name : "", find);
   const there = new Set([...squad.map((p) => p.user_id), ...added.map((p) => p.id)]);
-  const regulars = matchMyPlayers(useMyPlayers(open ? user?.id : null).filter((p) => !there.has(p.id)), name);
+  const yours = useMyPlayers(open ? user?.id : null);
+  const regulars = matchMyPlayers(yours.filter((p) => !there.has(p.id)), name);
   const mine = new Set(regulars.map((p) => p.id));
   // Those in the squad first: seeing them there answers the question.
   const found = search.players
@@ -76,7 +77,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
     setAdded((before) => [...before, ...players]);
   };
   const paste = usePaste({
-    ...sends, clubId: team.club_id, into: intoTeam(team.id, joined), reads: true,
+    ...sends, went, clubId: team.club_id, mine: yours, into: intoTeam(team.id, joined), reads: true,
     people: [
       ...squad.flatMap((p): FoundPlayer[] => (p.user ? [{ id: p.user_id, name: p.user.full_name, username: p.user.username, photo: p.user.avatar_url }] : [])),
       ...added.filter((p) => squad.every((s) => s.user_id !== p.id)),
@@ -86,9 +87,8 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
     const { data, error } = await addExistingPlayersQuick(team.id, [...ticked.keys()]);
     if (error || !data) return { error: error ?? "The players could not be added" };
     joined(data.added.map((p) => ({ id: p.user_id, name: p.full_name })));
+    went([], data.refused.map((r) => ({ id: r.user_id, name: ticked.get(r.user_id)?.name ?? "A player", reason: r.reason })));
     setTicked(NOBODY);
-    const { refused } = data;
-    if (refused.length) toast.error(`${refused.map((r) => ticked.get(r.user_id)?.name ?? "A player").join(", ")} could not be added: ${refused[0]!.reason}`);
     return null;
   });
   const addNew = () => act(async () => {
@@ -118,6 +118,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
       {/* With nobody to tick, typing is all one can do. Not again over a squad just filled. */}
       <SearchField autoFocus={!others.length && !regulars.length && !added.length} value={typed} onChange={setTyped} placeholder="Name or @username" />
       {added.length ? <T v="small" c="success" accessibilityLiveRegion="polite">{`Added: ${added.map((p) => p.name).join(", ")}`}</T> : null}
+      {leftOut}
       {name ? null : <List><PasteRow waiting={paste.waiting} onPress={() => setPasting(true)} /></List>}
       {others.length || regulars.length ? (
         <>

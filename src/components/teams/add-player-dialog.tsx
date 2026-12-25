@@ -22,6 +22,7 @@ import { PasteButton, PasteNames } from "~/components/auction/paste-names";
 import { usePastedList } from "~/components/auction/use-pasted-list";
 import { TickPlayers } from "~/components/players/tick-players";
 import { intoTeam } from "~/lib/auction/into-team";
+import { outSaid } from "~/lib/auction/pasted";
 import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { matchMyPlayers, noteMyPlayers } from "~/lib/my-players";
@@ -78,6 +79,10 @@ export function AddPlayerDialog({
   // Added since the box opened: no longer offered, and listed so the user
   // sees the squad filling.
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  // Ticked, and not taken: a toast is gone before anybody misses one of many.
+  const [leftOut, setLeftOut] = useState<
+    { id: string; name: string; reason: string }[]
+  >([]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
   const { user: me } = useAuth();
@@ -133,6 +138,7 @@ export function AddPlayerDialog({
       onSuccess?.();
     }),
     clubId: clubId ?? null,
+    mine: regulars,
     people: [
       ...squad,
       ...added.filter((a) => squad.every((p) => p.id !== a.id)),
@@ -152,6 +158,7 @@ export function AddPlayerDialog({
       setQuery("");
       setPicked(new Set());
       setAdded([]);
+      setLeftOut([]);
     }
   };
   // Stays open for the next player: the name box is ready again.
@@ -192,13 +199,18 @@ export function AddPlayerDialog({
         name: p.full_name,
       }));
       setPicked(new Set());
-      const refused = res.data.refused;
-      if (refused.length > 0) {
-        const nameOf = (id: string) =>
-          regulars.find((p) => p.id === id)?.name ?? "A player";
-        toast.error(
-          `${refused.map((r) => nameOf(r.user_id)).join(", ")} could not be added: ${refused[0]!.reason}`,
-        );
+      const refused = res.data.refused.map(({ user_id: id, reason }) => ({
+        id,
+        name: regulars.find((p) => p.id === id)?.name ?? "A player",
+        reason,
+      }));
+      setLeftOut((prev) => [
+        ...prev.filter((p) => refused.every((r) => r.id !== p.id)),
+        ...refused,
+      ]);
+      // Closed by then, the box cannot say it.
+      if (!inputRef.current) {
+        for (const said of outSaid(refused)) toast.error(said);
       }
       if (joined.length > 0) {
         finish(
@@ -409,6 +421,15 @@ export function AddPlayerDialog({
                 />
               </div>
             ))}
+          {outSaid(leftOut).map((said) => (
+            <p
+              key={said}
+              role="alert"
+              className="text-xs text-destructive wrap-anywhere"
+            >
+              {said}
+            </p>
+          ))}
           <div className="flex items-center gap-3">
             <p
               className="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere"

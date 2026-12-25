@@ -13,10 +13,11 @@ const state: { client: unknown } = { client: null };
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
+vi.mock("~/lib/firebase/server-ds", () => ({ serverDataSource: () => ds }));
 
 import { createClub, createSeason, inductHallOfFame } from "~/app/clubs/actions";
 import { createMatch } from "~/app/matches/mutations";
-import { createTeam, createTeamQuick } from "~/app/teams/actions";
+import { createPlayersQuick, createTeam, createTeamQuick } from "~/app/teams/actions";
 import {
   createTournament,
   createTournamentTeam,
@@ -311,6 +312,21 @@ describe("a season or an honour, which goes without a request id", () => {
     for (const other of [{ title: "Champion" }, { seasonOrYear: "2027" }, { seasonOrYear: null }, { recordMetric: "1,420 runs" }, { playerId: "org" }]) {
       expect(await honour(other)).toEqual({ success: true });
     }
+  });
+});
+
+describe("a pasted list of names", () => {
+  it("makes each player once when two people send it for one team at once", async () => {
+    const send = (who: string, request: string) => {
+      signIn(who);
+      return createPlayersQuick("a", ["Imran Qureshi", "Sandeep Patil"], request);
+    };
+    const [first, second] = await Promise.all([send("org", REQUEST), send("other", "1766000000000_other01")]);
+    expect(first.data!.added).toHaveLength(2);
+    expect(second.data).toEqual(first.data);
+    expect((await ds.getById("teams", "a"))!.roster).toHaveLength(2);
+    expect(ds.all("users").filter((u) => u.is_placeholder)).toHaveLength(2);
+    expect(ds.all(TURNS)).toEqual([]);
   });
 });
 

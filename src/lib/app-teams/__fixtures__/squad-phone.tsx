@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { createElement, useState, useSyncExternalStore, type ComponentType, type Context, type ReactNode } from "react";
 import { vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { MemoryDataSource, type DataSource } from "~/lib/firebase/datasource";
@@ -24,8 +24,8 @@ const APP = "../../../../mobile";
 export const said: { kind: string; text: string }[] = [];
 const say = (kind: string) => (text: string) => void said.push({ kind, text });
 
-/** What the phone has copied, and the people of one's teams. */
-export const phone = { clipboard: "", mine: [] as MyPlayer[] };
+/** What the phone has copied, and the people of one's teams. `tops`: how often the sheet was taken back to its top. */
+export const phone = { clipboard: "", mine: [] as MyPlayer[], tops: 0 };
 
 /** Every request that left the phone, in order, and what becomes of one. `lost`: it never got there. `unheard`: it did, and its answer was lost. */
 export const line: { sent: string[]; trouble: (sent: string) => "lost" | "unheard" | undefined } = { sent: [], trouble: () => undefined };
@@ -52,7 +52,7 @@ interface SheetOf { open: boolean; title: string; note?: string | null; children
 /** One that is mounted already open fades in on Android, and slides up otherwise. */
 function Sheet({ open, title, note, children, footer, onClose, onBack }: SheetOf) {
   const [fades] = useState(open);
-  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /><button type="button" data-testid="phone-back" onClick={onBack ?? onClose} /></section> : null;
+  return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} <ToTop value={() => { phone.tops += 1; }}>{children}</ToTop> {footer}<button type="button" data-testid="close" onClick={onClose} /><button type="button" data-testid="phone-back" onClick={onBack ?? onClose} /></section> : null;
 }
 
 /** The keyboard comes up with it as it appears, or not at all. */
@@ -88,7 +88,7 @@ for (const file of [
   ...["delete-team", "merge-player", "player-views", "squad-picture", "team-menu"].map((name) => `${APP}/src/teams/${name}`),
   "@/bridge/toast", "@/claims/answer", "@/reports/report-view", "@/scoring/words", "~/lib/auth", "~/lib/player-lookup", "~/lib/hooks/useMyPlayers",
 ]) vi.doMock(file, () => phoneParts);
-for (const file of ["auction/setup/players-paste", "data/list-query", "data/one-request", "data/use-act", "data/use-sending", "teams/found-players", "tournaments/send"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
+for (const file of ["auction/setup/players-paste", "data/list-query", "data/one-request", "data/use-act", "data/use-sending", "teams/found-players", "tournaments/send", "ui/to-top"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 // The app has its own copy of React: its pages are drawn by the one here. So is what holds its sending.
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock(`${APP}/node_modules/zustand/esm/index.mjs`, () => ({
@@ -105,6 +105,8 @@ vi.doMock("~/app/teams/actions", () => ({
   createPlayerQuick: (team: string, name: string, _match: null, request: string) => answer(`new ${name}`, () => createTeamPlayer(ds, "me", team, name, null, null, request)),
   createPlayersQuick: (team: string, names: string[], request: string) => answer(`names ${names.join(",")}`, () => createTeamPlayers(ds, "me", team, names, request, similar)),
 }));
+
+const { ToTop } = await vi.importActual<{ ToTop: Context<() => void> }>(`${APP}/src/ui/to-top`);
 
 const pass = async (ms: number) => { for (let left = ms; left > 0; left -= 25) await act(() => vi.advanceTimersByTimeAsync(Math.min(25, left))); };
 
@@ -142,6 +144,7 @@ export async function draw(page: () => ReactNode) {
     type: async (id: string, value: string, wait = 600) => { fireEvent.input(drawn.getByTestId(id), { target: { value } }); await pass(wait); },
     value: (id: string) => (drawn.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value,
     has: (id: string) => drawn.queryByTestId(id) !== null,
+    off: (id: string) => (drawn.getByTestId(id) as HTMLButtonElement).disabled,
     says: (id: string) => drawn.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ").trim() ?? null,
     /** Whether the keyboard comes up by itself. */
     typing: () => drawn.getByTestId("search").dataset.typing !== undefined,

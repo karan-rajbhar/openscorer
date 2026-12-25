@@ -17,6 +17,7 @@ import { ACCOUNT_USAGE, DAILY_LIMITS, limitMessage } from "~/lib/firebase/rpc/al
 import { everything, UID, wholeAccount } from "~/lib/firebase/rpc/__fixtures__/whole-account";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import type { RosterEntry } from "~/lib/firebase/types";
+import { NAME_REMOVED } from "~/lib/reports/words";
 import { correctPlayerName } from "./actions";
 
 type Whole = Awaited<ReturnType<typeof wholeAccount>>;
@@ -90,6 +91,13 @@ describe("the name of a player without an account", () => {
     await its.raw.update("users", "a2", { is_placeholder: false, is_former: true, full_name: "Former player" });
     expect(await correctPlayerName("TA", "a2", RIGHT)).toEqual({ error: "That player no longer exists" });
     expect(await nameOf("a2")).toBe("Former player");
+  });
+
+  // Whoever asked for that has no account: the privacy policy tells them that it stays so.
+  it("stays off once it was taken off after a report", async () => {
+    await its.raw.update("users", "a2", { full_name: NAME_REMOVED });
+    expect(await correctPlayerName("TA", "a2", WRONG)).toEqual({ error: "This name was taken off after a report, so it stays off" });
+    expect(await nameOf("a2")).toBe(NAME_REMOVED);
   });
 
   it("goes by the rules of a new player's name", async () => {

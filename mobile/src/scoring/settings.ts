@@ -1,6 +1,6 @@
 import type { MatchSettings } from "~/app/matches/[id]/score/match-settings";
 import { FORMAT_PRESETS, LIMITS } from "~/app/matches/create/match-setup";
-import { dlsRevisionFor, matchFormatLabel, namedFormat, oversFromBalls } from "~/lib/cricket";
+import { dlsRevisionFor, matchFormatLabel, namedFormat, oversFromBalls, overWord } from "~/lib/cricket";
 import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { oversGovern } from "~/lib/match-changes";
 import type { Innings, Match } from "~/lib/match-types";
@@ -61,8 +61,8 @@ export function settingsNotes(match: Match, changed: Partial<MatchSettings>): st
   return [
     its && !namedFormat(named) ? `${changed.matchFormat} means ${its} overs a side. The match is shown as ${matchFormatLabel(named)}.` : null,
     cut === undefined ? null
-      : own ? `The chase keeps its own ${own.overs} overs and its target of ${chase.target_runs}.`
-      : chase ? `Both innings count as ${cut} overs. The target stays ${chase.target_runs}.`
+      : own ? `The chase keeps its own ${own.overs} ${overWord(own.overs)} and its target of ${chase.target_runs}.`
+      : chase ? `Both innings count as ${cut} ${overWord(cut)}. The target stays ${chase.target_runs}.`
       : null,
     over && (cut !== undefined || changed.wicketsPerInnings !== undefined) ? "The result stays as it is." : null,
     played && CREDITED.some((key) => changed[key] !== undefined) ? "Every ball so far is counted again for its batter. The totals stay." : null,

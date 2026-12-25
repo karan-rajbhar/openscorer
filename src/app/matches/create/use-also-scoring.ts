@@ -10,19 +10,28 @@ import { getMatchScorers } from "../mutations";
 /**
  * Who scored the match before with this person, to score the next one too:
  * of the match it goes by (`before`), or else of the last one made or scored
- * on this device. All of them, until they are taken off.
+ * on this device. All of them, until they are taken off. Who scores a
+ * tournament's match does it for the tournament: they come along only within
+ * the same one (`tournamentId`, of the new match).
  */
-export function useAlsoScoring(userId: string, before?: string) {
+export function useAlsoScoring(
+  userId: string,
+  tournamentId: string,
+  before?: string,
+) {
   // The same one for as long as the page is open.
   const [match] = useState(() => before ?? lastScored(userId));
   // Who runs its club may score a match without being named in it.
   const [scored] = useState(() => match !== null && wasScorer(match, userId));
-  const { data = [], isLoading, failureCount } = useQuery({
+  const { data, isLoading, failureCount } = useQuery({
     queryKey: ["matchScorers", match],
     queryFn: async () => {
       // Without an answer to give (the match is gone) it is nobody.
       const scorers = (await getMatchScorers(match!)).data;
-      return [scorers?.createdBy, ...(scorers?.matchAdmins ?? [])].filter((u) => !!u);
+      return {
+        people: [scorers?.createdBy, ...(scorers?.matchAdmins ?? [])].filter((u) => !!u),
+        tournamentId: scorers?.tournamentId ?? "",
+      };
     },
     enabled: match !== null,
     staleTime: Infinity,
@@ -33,8 +42,9 @@ export function useAlsoScoring(userId: string, before?: string) {
   const [off, setOff] = useState<string[]>([]);
   // Only who scored it takes its scorers along (`createMatch`).
   const others =
-    scored || data.some((u) => u.id === userId)
-      ? withoutThem(data, blocked).filter((u) => u.id !== userId)
+    data?.tournamentId === tournamentId &&
+    (scored || data.people.some((u) => u.id === userId))
+      ? withoutThem(data.people, blocked).filter((u) => u.id !== userId)
       : [];
   const scorerIds = others.map((u) => u.id).filter((id) => !off.includes(id));
   return {

@@ -97,6 +97,15 @@ export function myPlayerHint(player: MyPlayer): string {
 }
 
 /**
+ * One of them as somebody found by name is: `foundPlayerHint` says of them
+ * what `myPlayerHint` does. (Of more teams than two it says only how many.)
+ */
+export const asFound = ({ teams, latest, ...p }: MyPlayer): FoundPlayer => ({
+  ...p,
+  teams: teams > 2 ? Array<string>(teams).fill("") : latest,
+});
+
+/**
  * Those matching what is typed, in the list's order: the rule the boxes
  * use for the players already on the screen (`playerMatches`).
  */

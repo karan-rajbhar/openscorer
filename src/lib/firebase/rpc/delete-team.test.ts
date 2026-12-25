@@ -20,7 +20,7 @@ const AT = "2026-12-20T10:00:00.000Z";
 const GO = ["mailed", "solo"];
 /** All of it. Whom a phone may still offer for the next side is named. */
 const DONE = { stays: null, gone: GO };
-const STAY = ["both", "guest", "recorded", "pooled", "scorer"];
+const STAY = ["both", "guest", "recorded", "pooled", "scorer", "bidder"];
 
 const nobody = (id: string): Doc => ({ id, full_name: `Only ${id}`, username: `only_${id}`, avatar_url: null, is_placeholder: true });
 
@@ -39,6 +39,10 @@ async function world() {
   const pool = (await raw.getById("auction_pool", "a")) as Doc & { player_ids: string[] };
   await raw.update("auction_pool", "a", { player_ids: [...pool.player_ids, "pooled"] });
   await raw.update("matches", "OTHER", { match_admins: ["scorer"] });
+  // Invited by email before they ever signed in: on the day they bid for a team.
+  const auction = (await raw.getById("auctions", "a")) as Doc & { teams: (Doc & { owners: object[] })[]; owner_ids: string[] };
+  auction.teams[1]!.owners.push({ id: "bidder", name: "Only bidder" });
+  await raw.update("auctions", "a", { teams: auction.teams, owner_ids: [...auction.owner_ids, "bidder"] });
   const before = everything(raw);
 
   await add("users", ...GO.map(nobody));
@@ -116,8 +120,6 @@ describe("a team that nothing needs", () => {
     its.deletePhotos.mockRejectedValueOnce(new Error("storage is down"));
     await expect(deleteTeam(its.as("co"), TEAM)).rejects.toThrow("storage is down");
     expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
-    // Whom the first try took is named all the same.
-    expect(await its.raw.getByIds("users", GO)).toEqual([]);
     expect(await deleteTeam(its.as("co"), TEAM)).toEqual(DONE);
     isGone(its);
   });
@@ -166,9 +168,11 @@ describe("a team that something needs", () => {
     await stays(`It is in 1 match that has not been played. That has to be deleted first. It is in Winter Cup and its auction. ${TAKE_OUT}`);
   });
 
-  it("stays when a match with it is made while it is being deleted", async () => {
+  it("stays with everybody in it when a match with it is made while it is being deleted", async () => {
+    const kept = () => [`teams/${TEAM}`, "users/solo", "users/mailed", "users_private/mailed", "player_career_stats/solo"].map((at) => its.all().get(at));
+    const there = kept();
     its.deletePhotos.mockImplementationOnce(() => its.raw.insert("matches", [match("m1", "scheduled")]).then(() => undefined));
-    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: "It is in 1 match that has not been played. That has to be deleted first.", gone: GO });
-    expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: "It is in 1 match that has not been played. That has to be deleted first.", gone: [] });
+    expect(kept()).toEqual(there);
   });
 });

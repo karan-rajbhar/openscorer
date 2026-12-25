@@ -44,7 +44,13 @@ function NextStepCard({ step }: { step: NextStep }) {
         title={
           <span className="whitespace-normal wrap-anywhere">{step.title}</span>
         }
-        subtitle={step.note}
+        subtitle={
+          step.note && (
+            <span className="block whitespace-normal wrap-anywhere">
+              {step.note}
+            </span>
+          )
+        }
         href={step.path ?? undefined}
         onClick={step.retry}
       />
