@@ -216,10 +216,12 @@ function look(report: ReportDoc, thing: Doc | null): Pick<ShownReport, "picture"
   const hidden = hiddenOf(report, thing);
   const back = backOf(report, thing);
   const cover = report.said.some(({ why }) => hidesAtOnce(why));
+  // One that went only half way is among them: its file may be here, or where it was.
+  const off = report.open_at === null ? back : (report.kept ?? []).filter((k) => k.hidden);
   return {
     picture: (!cover && up[0]) || null,
     covered: [
-      ...(report.open_at === null ? back : hidden).map((k) => ({ link: linkOf(k), up: false })),
+      ...off.map(linkOf).filter((link) => !up.includes(link)).map((link) => ({ link, up: false })),
       ...(cover ? up : []).map((link) => ({ link, up: true })),
     ],
     hidden: (thing && hidden[0]?.at) ?? null,
@@ -329,12 +331,13 @@ async function takePicturesOff(it: Case, pictures: Picture[], hidden = false): P
   await mirror(it, { photoURL: null });
 }
 
-/** Puts them back where they were, each with its link now. A file that is no longer there stays away. */
+/** Puts them back where they were, each with its link now. A file that is nowhere stays away. */
 async function putPicturesBack(it: Case, pictures: KeptPicture[]): Promise<(KeptPicture & { link: string })[]> {
   const back = [];
   for (const picture of pictures) {
     const { field, path, key, url } = picture;
-    const link = path ? await it.db.storage.move(path, pathBefore(path), key, { immutable: true }) : url;
+    // Not among those that were kept: it never went, and its page has the link.
+    const link = path ? ((await it.db.storage.move(path, pathBefore(path), key, { immutable: true })) ?? textOf(it.thing[field])) : url;
     if (!link) continue;
     // Google's goes on changing with the one they have there.
     await write(it, { [field]: link, ...(it.kind === "player" && { avatar_source: path ? "upload" : null }) }, field);

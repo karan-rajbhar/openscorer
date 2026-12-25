@@ -354,6 +354,40 @@ describe("a picture that is hidden", () => {
     expect(await doc("users", "maker")).toMatchObject({ avatar_url: google, avatar_source: null });
   });
 
+  it("can be decided too where it stopped half way, and is seen first", async () => {
+    const logo = async () => (await doc("teams", "t1")).logo_url as string;
+    const first = await logo();
+    its.fails = true;
+    const up = await hidden("team", "t1");
+    its.fails = false;
+    // Everybody still sees it: that has a time.
+    expect(up).toMatchObject({ hidden: null, due: expect.any(String), covered: [{ up: false }, { link: first, up: true }] });
+    expect((await actOnReport("team_t1", "fine", links(up))).data).toMatchObject({ open: false, back: false, can: ["picture", "name", "account"] });
+    expect(await reportOf("team_t1")).toMatchObject({ kept: [], fine: expect.arrayContaining([first]) });
+    expect(its.opens(await logo())).toBe(true);
+
+    // The file has gone, and the page could not be told.
+    await ds.update(REPORTS, "team_t1", { fine: [] });
+    const update = vi.spyOn(ds, "update").mockRejectedValueOnce(new Error("unavailable"));
+    const gone = await hidden("team", "t1");
+    update.mockRestore();
+    expect(links(gone).map(its.opens)).toEqual([true, false]);
+    expect((await actOnReport("team_t1", "fine", links(gone))).data).toMatchObject({ open: false, back: false });
+    expect(its.opens(await logo())).toBe(true);
+    expect([...its.files.keys()]).toContain("team-logos/t1/logo-1.png");
+  });
+
+  it("is shown once where it stopped half way and is Google's", async () => {
+    const google = "https://lh3.googleusercontent.com/a/x=s96-c";
+    await ds.update("users", "maker", { avatar_url: google, avatar_source: null });
+    const update = vi.spyOn(ds, "update").mockRejectedValueOnce(new Error("unavailable"));
+    const report = await hidden("player", "maker");
+    update.mockRestore();
+    expect(report.covered).toEqual([{ link: google, up: true }]);
+    expect((await actOnReport("player_maker", "fine", links(report))).data).toMatchObject({ open: false, back: false });
+    expect(await doc("users", "maker")).toMatchObject({ avatar_url: google, avatar_source: null });
+  });
+
   const andAnother = async () => {
     await hidden("team", "t1");
     const another = its.put("team-logos/t1/logo-2.png");
