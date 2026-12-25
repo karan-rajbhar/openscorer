@@ -8,6 +8,7 @@ vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
 
+import { setBlock } from "~/lib/blocks/store";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
@@ -324,5 +325,71 @@ describe("createMatch: what it is sent", () => {
       max_balls_per_over: null,
       last_man_stands: true,
     });
+  });
+});
+
+describe("who scored a match with them and scores the next one too", () => {
+  beforeEach(async () => {
+    await ds.insert("users", [
+      { id: "per", full_name: "Per Dal" },
+      { id: "noor", full_name: "Noor Iqbal" },
+      { id: "stranger", full_name: "Somebody Else" },
+      { id: "guest", full_name: "Guest", is_placeholder: true },
+      { id: "gone", full_name: "Former player", is_former: true },
+    ]);
+    await ds.insert("matches", [
+      { id: "last", status: "completed", created_by: "u1", match_admins: ["u1", "per", "noor", "guest", "gone"] },
+      { id: "theirs", status: "completed", created_by: "stranger", match_admins: ["stranger", "per"] },
+      { id: "helped", status: "completed", created_by: "stranger", match_admins: ["u1", "per"] },
+    ]);
+  });
+  /** Who scores the match that was made, or why it was not. */
+  const scorers = async (scorerIds: string[], scorersOf: string | undefined = "last") => {
+    const { data, error } = await createMatch({ ...base, scorerIds, scorersOf });
+    return error ?? (await ds.getById("matches", data!.id as string))!.match_admins;
+  };
+  const NOT_WITH_YOU = "Somebody here did not score that match with you. Take them off and try again.";
+
+  it("may do so from the first moment", async () => {
+    expect(await scorers(["per", "noor"])).toEqual(["u1", "per", "noor"]);
+    // Each once, and whoever makes it does in any case.
+    expect(await scorers(["per", "u1", "per"])).toEqual(["u1", "per"]);
+    expect(await scorers([])).toEqual(["u1"]);
+    // Whoever made that one scored it too.
+    expect(await scorers(["stranger", "per"], "helped")).toEqual(["u1", "stranger", "per"]);
+  });
+
+  it("is nobody who did not score with them, and then no match is made", async () => {
+    const before = ds.all("matches").length;
+    expect(await scorers(["per", "stranger"])).toBe(NOT_WITH_YOU);
+    // Without an account nobody scores, nor once theirs is deleted.
+    expect(await scorers(["guest"])).toBe(NOT_WITH_YOU);
+    expect(await scorers(["gone"])).toBe(NOT_WITH_YOU);
+    // A match that others scored says nothing, nor one that is not there.
+    expect(await scorers(["per"], "theirs")).toBe(NOT_WITH_YOU);
+    expect(await scorers(["per"], "nowhere")).toBe(NOT_WITH_YOU);
+    expect((await createMatch({ ...base, scorerIds: ["per"] })).error).toBe(NOT_WITH_YOU);
+    expect(ds.all("matches")).toHaveLength(before);
+  });
+
+  it("is nobody who blocked them: it says whom to take off, not why", async () => {
+    await setBlock(ds, "per", "u1", true);
+    expect(await scorers(["noor", "per"])).toBe("Per Dal cannot be added. Take them off and try again.");
+    expect(await scorers(["noor"])).toEqual(["u1", "noor"]);
+  });
+
+  it("is a list of people, and no long one", async () => {
+    const TOO_MANY = "Choose up to 20 people who score it too";
+    for (const sent of ["per", [5], [{ id: "per" }], Array(21).fill("per")]) {
+      expect(await scorers(sent as never)).toBe(TOO_MANY);
+    }
+  });
+
+  it("is asked about once: sent again after a lost answer, it is the match that was made", async () => {
+    const sent = { ...base, scorerIds: ["per"], scorersOf: "last" };
+    const make = () => createMatch(sent, "1766000000000_ab12cd3");
+    const first = await make();
+    await setBlock(ds, "per", "u1", true);
+    expect((await make()).data!.id).toBe(first.data!.id);
   });
 });

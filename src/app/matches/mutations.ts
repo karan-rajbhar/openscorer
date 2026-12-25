@@ -14,6 +14,7 @@ import {
   progressEventOf,
   type MatchProgress,
 } from "~/lib/push/notify";
+import { CANNOT_BE_ADDED } from "~/lib/blocks/store";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { isHere } from "~/lib/former-player";
 import { teamSnapshot } from "~/lib/firebase/team-snapshot";
@@ -104,6 +105,50 @@ async function takeBackThrough(
     await refreshLiveState(db, id);
     invalidateMatchCache(id);
   }
+}
+
+/**
+ * Who scores a new match besides `uid`, or why it is not made: only people
+ * with an account who scored `scorersOf` with them (so no stranger's id is
+ * taken), and nobody who blocked them. For each 2 reads, and that match.
+ */
+async function alsoScoring(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  uid: string,
+  { scorerIds = [], scorersOf }: MatchFormData,
+): Promise<{ ids: string[]; error: null } | { error: string }> {
+  const ids = [...new Set(scorerIds)].filter((id) => id !== uid);
+  if (ids.length === 0) return { ids, error: null };
+  const [match, users] = await Promise.all([
+    scorersOf
+      ? db
+          .from("matches")
+          .select("created_by, match_admins")
+          .eq("id", scorersOf)
+          .maybeSingle()
+          .then(answerOf)
+      : null,
+    db.from("users").select(CANDIDATE_FIELDS).in("id", ids).then(answerOf),
+  ]);
+  const together = [match?.created_by, ...(match?.match_admins ?? [])];
+  const people = withAccounts(users).filter((u) => together.includes(u.id));
+  if (!together.includes(uid) || people.length < ids.length) {
+    return {
+      error:
+        "Somebody here did not score that match with you. Take them off and try again.",
+    };
+  }
+  for (const { id, full_name } of people) {
+    const { error } = await db.rpc("assert_may_add", { p_user_id: id });
+    if (!error) continue;
+    return {
+      error:
+        error.message === CANNOT_BE_ADDED
+          ? `${full_name} cannot be added. Take them off and try again.`
+          : friendlyError(error.message),
+    };
+  }
+  return { ids, error: null };
 }
 
 /** `requestId`: see `~/lib/made-once`. */
@@ -343,6 +388,8 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
   return inTurn(db, request.id, async () => {
     const before = await madeBefore(db, "matches", request.id);
     if (before) return { data: before, error: null };
+    const others = await alsoScoring(db, user.id, formData);
+    if (others.error !== null) return { data: null, error: others.error };
     const refusal = await allowanceRefusal(db, "match");
     if (refusal) return { data: null, error: refusal };
 
@@ -393,7 +440,7 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
               golden_ball: formData.goldenBall ?? false,
             }),
         created_by: user.id,
-        match_admins: [user.id],
+        match_admins: [user.id, ...others.ids],
         status: "scheduled",
       })
       .select()

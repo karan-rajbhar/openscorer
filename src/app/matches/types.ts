@@ -37,6 +37,12 @@ export interface MatchFormData {
   /** Both on unless switched off, as in the match's settings. */
   freeHit?: boolean;
   noBallCountsAsBallFaced?: boolean;
+  /**
+   * Who scores it too, from the first moment: of those who scored
+   * `scorersOf`, a match that whoever makes this one scored with them.
+   */
+  scorerIds?: string[];
+  scorersOf?: string;
 }
 
 export type ExtraType =

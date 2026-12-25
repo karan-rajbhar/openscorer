@@ -94,6 +94,9 @@ const overs = z
   .max(MAX_OVERS, `Overs per innings can be at most ${MAX_OVERS}`);
 
 const PICK_TEAMS = "Both Team 1 and Team 2 must be selected";
+/** More than score one match. */
+const MAX_SCORERS = 20;
+const PICK_SCORERS = `Choose up to ${MAX_SCORERS} people who score it too`;
 
 export const newMatchInput = z.object({
   ...rules,
@@ -117,6 +120,10 @@ export const newMatchInput = z.object({
   clubId: optional(id("Choose a club from the list")),
   tournamentId: optional(id("Choose a tournament from the list")),
   seasonId: optional(id("Choose a season from the list")),
+  scorerIds: optional(
+    z.array(id(PICK_SCORERS), PICK_SCORERS).max(MAX_SCORERS, PICK_SCORERS),
+  ),
+  scorersOf: optional(id(PICK_SCORERS)),
 } satisfies Fields<MatchFormData>, NOTHING_SENT);
 
 export const matchSettingsInput = z.object({
